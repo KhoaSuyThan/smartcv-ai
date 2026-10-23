@@ -121,6 +121,7 @@ namespace DoAnCS.Controllers
 
             // === MATCHING LOGIC: So khớp kỹ năng CV với yêu cầu công việc ===
             var matchScores = new Dictionary<string, int>(); // job_id (string) -> MatchScore %
+            var matchDetails = new Dictionary<string, JobMatchDetail>(); // job_id (string) -> Chi tiết giải thích
             var userIdClaim = User.FindFirst("UserID")?.Value;
             List<Resume> userResumes = null;
             Resume selectedResume = null;
@@ -156,8 +157,10 @@ namespace DoAnCS.Controllers
             int totalItemCount = 0;
             List<Job> jobsRaw = null;
 
+            bool isCvEmpty = (selectedResume != null && (userSkills == null || !userSkills.Any()));
+
             // Xác định xem có cần sắp xếp theo độ tương thích (Match Score) hay không
-            // Điều kiện: người dùng đăng nhập, có CV, và không yêu cầu sắp xếp theo lương (sortBy == "salary")
+            // Điều kiện: người dùng đăng nhập, có CV, có kỹ năng và không yêu cầu sắp xếp theo lương (sortBy == "salary")
             bool sortByMatchScore = (selectedResume != null && userSkills != null && userSkills.Any() && sortBy != "salary");
 
             if (sortByMatchScore)
@@ -168,8 +171,9 @@ namespace DoAnCS.Controllers
                 // Tính match score cho tất cả jobs
                 foreach (var job in allActiveJobs)
                 {
-                    int score = CalculateMatchScore(userSkills, job);
-                    matchScores[job.JobID.ToString()] = score;
+                    var detail = CalculateMatchDetail(userSkills, job, isCvEmpty);
+                    matchScores[job.JobID.ToString()] = detail.Score;
+                    matchDetails[job.JobID.ToString()] = detail;
                 }
 
                 // Sắp xếp danh sách Jobs theo match score trước, sau đó theo thời gian tạo
@@ -189,19 +193,22 @@ namespace DoAnCS.Controllers
                 totalItemCount = await query.CountAsync();
                 jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
 
-                // Nếu người dùng có CV, tính match score chỉ cho 10 tin hiển thị hiện tại để tối ưu hiệu năng
-                if (selectedResume != null && userSkills != null && userSkills.Any())
+                // Nếu người dùng có CV đã chọn, tính match detail cho các tin hiển thị trên trang hiện tại
+                if (selectedResume != null)
                 {
                     foreach (var job in jobsRaw)
                     {
-                        int score = CalculateMatchScore(userSkills, job);
-                        matchScores[job.JobID.ToString()] = score;
+                        var detail = CalculateMatchDetail(userSkills, job, isCvEmpty);
+                        matchScores[job.JobID.ToString()] = detail.Score;
+                        matchDetails[job.JobID.ToString()] = detail;
                     }
                 }
             }
 
             ViewBag.MatchScores = matchScores;
+            ViewBag.MatchDetails = matchDetails;
             ViewBag.UserResumes = userResumes;
+            ViewBag.IsCvEmpty = isCvEmpty;
 
             // 6. Mapping sang JobDto (chỉ map tối đa 10 tin hiển thị trên trang hiện tại)
             var jobDtos = jobsRaw.Select(j => new JobDto
@@ -524,21 +531,39 @@ namespace DoAnCS.Controllers
         }
 
         /// <summary>
-        /// Tính điểm match score (0-100) dựa trên keyword matching
+        /// Tính chi tiết giải thích điểm match score dựa trên keyword matching
         /// </summary>
-        private int CalculateMatchScore(List<string> userSkills, Job job)
+        private JobMatchDetail CalculateMatchDetail(List<string>? userSkills, Job job, bool isCvEmpty = false)
         {
-            if (userSkills == null || !userSkills.Any()) return 0;
+            var detail = new JobMatchDetail();
+            var jobKeywords = ExtractJobKeywords(job);
+            detail.JobKeywords = jobKeywords;
 
-            var jobText = $"{job.Title} {job.Description} {job.Requirements}".ToLower();
+            if (isCvEmpty || userSkills == null || !userSkills.Any())
+            {
+                detail.Score = 0;
+                detail.Status = JobMatchStatus.InsufficientData;
+                detail.TotalCvSkills = 0;
+                detail.SummaryText = "CV của bạn chưa có đủ thông tin về kỹ năng hoặc mô tả dự án để phân tích đối soát.";
+                return detail;
+            }
 
-            int matched = 0;
             // Chỉ lấy các kỹ năng có ý nghĩa (độ dài >= 2)
             var validUserSkills = userSkills.Where(s => !string.IsNullOrWhiteSpace(s) && s.Trim().Length >= 2).ToList();
-            int total = validUserSkills.Count;
+            detail.TotalCvSkills = validUserSkills.Count;
 
-            if (total == 0) return 0;
+            if (validUserSkills.Count == 0)
+            {
+                detail.Score = 0;
+                detail.Status = JobMatchStatus.InsufficientData;
+                detail.SummaryText = "CV của bạn chưa có đủ thông tin về kỹ năng hoặc mô tả dự án để phân tích đối soát.";
+                return detail;
+            }
 
+            var jobText = $"{job.Title} {job.Description} {job.Requirements}".ToLower();
+            var matchedSkillSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            int matched = 0;
             foreach (var skill in validUserSkills)
             {
                 var skillLower = skill.ToLower().Trim();
@@ -550,28 +575,55 @@ namespace DoAnCS.Controllers
                 if (jobText.Contains(skillLower))
                 {
                     matched++;
+                    matchedSkillSet.Add(skill.Trim());
                 }
             }
 
             // Tính thêm: Có bao nhiêu keywords trong Job mà CV có
-            var jobKeywords = ExtractJobKeywords(job);
             int jobMatched = 0;
             foreach (var keyword in jobKeywords)
             {
                 var keywordLower = keyword.ToLower();
                 // Phải khớp toàn bộ từ khóa công nghệ, không chơi chứa một phần (Contains) để tránh "a" khớp với "Java"
-                if (validUserSkills.Any(s => s.ToLower().Trim() == keywordLower || s.ToLower().Contains(keywordLower)))
+                var foundSkill = validUserSkills.FirstOrDefault(s => s.ToLower().Trim() == keywordLower || s.ToLower().Contains(keywordLower));
+                if (foundSkill != null)
                 {
                     jobMatched++;
+                    matchedSkillSet.Add(keyword);
                 }
             }
 
             // Điểm = trung bình giữa (% kỹ năng user khớp) và (% yêu cầu job khớp)
-            double userRate = total > 0 ? (double)matched / total : 0;
+            double userRate = validUserSkills.Count > 0 ? (double)matched / validUserSkills.Count : 0;
             double jobRate = jobKeywords.Count > 0 ? (double)jobMatched / jobKeywords.Count : 0;
 
             int score = (int)Math.Round((userRate * 40 + jobRate * 60) * 100); 
-            return Math.Min(score, 100);
+            score = Math.Min(score, 100);
+
+            detail.Score = score;
+            detail.MatchedSkills = matchedSkillSet.ToList();
+            detail.MissingSkills = jobKeywords.Where(k => !matchedSkillSet.Contains(k)).ToList();
+
+            if (score > 0 || detail.MatchedSkills.Any())
+            {
+                detail.Status = JobMatchStatus.Matched;
+                detail.SummaryText = $"Tìm thấy {detail.MatchedSkills.Count} kỹ năng nhận diện được trong CV phù hợp với tin tuyển dụng.";
+            }
+            else
+            {
+                detail.Status = JobMatchStatus.NoMatch;
+                detail.SummaryText = "Hệ thống chưa tìm thấy từ khóa kỹ năng nào trùng khớp giữa CV và tin tuyển dụng. Điều này không khẳng định bạn không phù hợp!";
+            }
+
+            return detail;
+        }
+
+        /// <summary>
+        /// Tính điểm match score (0-100) dựa trên keyword matching
+        /// </summary>
+        private int CalculateMatchScore(List<string> userSkills, Job job)
+        {
+            return CalculateMatchDetail(userSkills, job).Score;
         }
 
         /// <summary>

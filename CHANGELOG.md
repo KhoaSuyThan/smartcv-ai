@@ -5,6 +5,20 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-10-23] - Khởi Tạo Master Roadmap 60 Ngày Nâng Cấp Chuẩn Production
+
+- **Triển Khai Tính Năng Giải Thích Điểm Phù Hợp Việc Làm (`HomeController.cs`, `Jobs.cshtml`, `JobMatchDetail.cs`):** 
+  - Phân loại 3 trạng thái rõ ràng: *Khớp kỹ năng* (`Matched`), *Chưa khớp từ khóa* (`NoMatch` thay cho nhãn 0% gây hiểu nhầm), và *Chưa đủ dữ liệu CV* (`InsufficientData` khi CV rỗng/chưa điền kỹ năng).
+  - Tích hợp Dropdown Popover nổi tương tác (`.match-explain-menu`) ngay cạnh badge, hiển thị danh sách kỹ năng khớp, từ khóa vị trí tìm kiếm và lời khuyên cải thiện mà không làm dãn/dài thẻ việc làm khi chưa mở.
+  - Hỗ trợ toàn diện Dark Mode, bảo toàn 100% công thức tính điểm cũ và tuyệt đối không can thiệp CSDL (Zero DB Migration).
+- **Thiết Lập Kế Hoạch Chiến Lược 60 Ngày (`MASTER_ROADMAP_60DAYS.md`):** Xây dựng lộ trình 8 tuần toàn diện gồm 4 chặng: (1) Chuẩn hóa Design System & Full Dark Mode, (2) Khép kín luồng Tuyển dụng 2 chiều & Real-time SignalR, (3) Phỏng vấn giọng nói AI (Voice STT/TTS) & Live ATS CV Tailor, (4) Đóng gói Docker Compose Offline 4 container & Đo đạc Benchmark NCKH chuyên sâu.
+- **Điều Chỉnh Roadmap Theo MVP Khả Thi:** Làm rõ 8 tuần = 56 ngày cộng 4 ngày dự phòng; ưu tiên luồng ứng tuyển và một điểm nhấn AI; thêm điều kiện phụ thuộc, cổng nghiệm thu và bằng chứng đo lường; chuyển các hạng mục mở rộng thành tùy chọn.
+
+## [2026-10-18] - Tối Ưu Hóa & Tinh Gọn Bộ Slide Báo Cáo 5 Phút NCKH SmartCV AI
+
+- **Gộp Slide 7 & Slide 8 Thành 1 Trang Duy Nhất (`NCKH_SmartCV_Slide7_Gop.pptx`):** Tinh giản thời lượng thuyết trình 5 phút bằng cách hợp nhất Lộ trình 12 tuần (4 chặng & 3 kịch bản đối chứng) với 4 Sản phẩm nghiệm thu cụ thể bàn giao cho Trường; xuất tệp PowerPoint chuẩn 16:9 hỗ trợ kéo thả trực tiếp vào Canva.
+- **Tái Thiết Kế Sơ Đồ Kiến Trúc Slide 6 (`NCKH_SmartCV_Slide6_Moi.pptx`):** Khắc phục lỗi đánh số thứ tự phân tán; tổ chức lại thành cấu trúc 2 tầng trực quan: Tầng 1 - Chu trình Nghiên cứu & Huấn luyện (Offline R&D) và Tầng 2 - Hệ thống Vận hành Thực tế (On-Premise Production); khử bỏ chi tiết nhạy cảm Cloud LLM.
+
 ## [2026-10-17] - Hoàn thiện Tính năng Trắc nghiệm Chuyên môn AI & Sửa Lỗi Nghiệp vụ
 
 - **Kéo Dãn 100% Vùng Cuộn Lịch Sử Lấp Đầy Đáy Card (`Practice.cshtml`):** Chuyển đổi `.history-scroll-area` sang cơ chế Flexbox kéo dãn (`flex: 1 1 0px; height: 0; min-height: 0; max-height: none;`), triệt tiêu hoàn toàn khoảng trống trắng thừa bên dưới và giúp thanh cuộn kéo dài chạm sát đáy card cân đối với form thiết lập bên trái.
