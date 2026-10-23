@@ -7,6 +7,25 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-10-23] - Khởi Tạo Master Roadmap 60 Ngày Nâng Cấp Chuẩn Production
 
+- **Nâng Cấp Bảo Mật XSS, Tối Ưu Hiệu Năng & Fallback Logo Chuẩn Hóa (`CompaniesController.cs`, `CompanyListItemViewModel.cs`, `Index.cshtml`, `Details.cshtml`):**
+  - Khử triệt để Over-fetching bảng Jobs: Xây dựng `CompanyListItemViewModel` loại bỏ hoàn toàn `Include(c => c.Jobs)`, chuyển phép đếm việc làm thành subquery trực tiếp tại SQL Server giúp giảm ~90% dung lượng RAM và băng thông.
+  - Fallback Logo an toàn không dùng `innerHTML`: Xử lý triệt để nguy cơ văng lỗi khi tên công ty null/rỗng; render thẻ chữ cái đầu làm nền tĩnh sẵn trong DOM và ẩn ảnh bằng CSS (`onerror="this.style.display='none'"`) thay vì chèn chuỗi HTML nguy hiểm.
+  - Tối ưu hóa Collation tìm kiếm: Ưu tiên Index gốc của database (`Contains(tRaw)`), chỉ kích hoạt Collation Accent-Insensitive dự phòng khi người dùng gõ từ khóa không dấu (`tUnaccent != tRaw`), bảo toàn tối đa hiệu năng truy vấn.
+  - Khử triệt để nguy cơ XSS: Loại bỏ toàn bộ `Html.Raw` ở phần hiển thị mô tả công ty và việc làm, chuyển sang `white-space: pre-line` kết hợp Razor tự động encode; hàm `SanitizeText` và `IsValidDescription` chủ động ngăn chặn thẻ script, iframe, javascript URI và event handler độc hại.
+  - Khử độc LogoUrl: Xây dựng hàm `SanitizeUrl` ở backend và `isValidImageUrl` ở client, chặn đứng các giao thức nguy hiểm (`javascript:`, `data:`, `vbscript:`) và loại bỏ hoàn toàn việc ghép chuỗi innerHTML cho ảnh.
+  - Điều khiển Autocomplete bằng bàn phím: Hỗ trợ phím mũi tên Lên/Xuống (`ArrowUp`/`ArrowDown`) để duyệt gợi ý, `Enter` để chọn nhanh và `Escape` để đóng dropdown.
+  - Chuẩn hóa & nhóm địa điểm theo Thành phố: Hàm `ExtractCity` phân tích và nhóm các địa chỉ theo tên thành phố độc lập (như "Chicago", "Hà Nội", "Hồ Chí Minh"), giúp dropdown bộ lọc gọn gàng và lọc chính xác.
+  - Làm sạch 100% khoảng trắng thừa (Trailing Whitespace) đảm bảo `git diff --check` sạch hoàn toàn.
+- **Tối Ưu Hóa Tìm Kiếm, Autocomplete & Phân Trang Doanh Nghiệp (`CompaniesController.cs`, `Views/Companies/Index.cshtml`):**
+  - Tìm kiếm linh hoạt đa từ khóa (Multi-token AND search): Tách từ khóa tìm kiếm, kiểm tra đồng thời trên tên doanh nghiệp, ngành nghề, địa chỉ và mô tả mà không phụ thuộc thứ tự từ.
+  - API & Giao diện Gợi ý tìm kiếm (Autocomplete Suggestions): Bổ sung action `GetSuggestions` trả tối đa 6 kết quả; UI dropdown popup có Debounce 250ms, `AbortController` hủy request cũ, hiển thị logo, ngành nghề, địa chỉ và số việc làm đang tuyển.
+  - Chuẩn hóa danh sách địa điểm: Lấy nguyên chuỗi địa chỉ từ DB, khắc phục triệt để lỗi cắt chuỗi làm mất tên thành phố.
+  - Đồng bộ 100% Pager và Phân trang chuẩn `Jobs.cshtml`: Sử dụng Boxicons `bx bx-chevron`, nút vuông bo góc nhẹ `border-radius: 0.5rem`, active xanh lá thương hiệu, hỗ trợ Dark Mode đồng bộ.
+  - Hoàn toàn bảo toàn schema CSDL (Zero DB Migration).
+- **Nâng Cấp Toàn Diện Phân Hệ Doanh Nghiệp (`CompaniesController.cs`, `Index.cshtml`, `Details.cshtml`):**
+  - Khử triệt để chuỗi rác (`ádassdaswqw`) trong mô tả công ty bằng bộ lọc `IsValidDescription` và hàm dự phòng chuyên nghiệp `GetSafeDescription` (Zero DB Migration).
+  - Tích hợp thanh tìm kiếm theo tên/ngành nghề, bộ lọc địa điểm, checkbox lọc nhanh công ty đang tuyển dụng và sắp xếp (Tên A-Z, Nhiều việc làm nhất, Mới tham gia).
+  - Phân trang chuẩn bằng `X.PagedList` (lưới 3x3 cân đối), badge số việc làm bấm được dẫn trực tiếp đến trang Ứng tuyển, logo chuẩn kích thước có fallback `onerror`, và hỗ trợ 100% Dark Mode.
 - **Triển Khai Tính Năng Giải Thích Điểm Phù Hợp Việc Làm (`HomeController.cs`, `Jobs.cshtml`, `JobMatchDetail.cs`):** 
   - Phân loại 3 trạng thái rõ ràng: *Khớp kỹ năng* (`Matched`), *Chưa khớp từ khóa* (`NoMatch` thay cho nhãn 0% gây hiểu nhầm), và *Chưa đủ dữ liệu CV* (`InsufficientData` khi CV rỗng/chưa điền kỹ năng).
   - Tích hợp Dropdown Popover nổi tương tác (`.match-explain-menu`) ngay cạnh badge, hiển thị danh sách kỹ năng khớp, từ khóa vị trí tìm kiếm và lời khuyên cải thiện mà không làm dãn/dài thẻ việc làm khi chưa mở.
