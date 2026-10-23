@@ -2,6 +2,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using X.PagedList;
+using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Text;
 
 namespace DoAnCS.Controllers
 {
@@ -14,18 +18,160 @@ namespace DoAnCS.Controllers
             _context = context;
         }
 
-        public async Task<IActionResult> Index()
+        /// <summary>
+        /// Trang danh sách công ty: Tìm kiếm đa từ khóa không dấu, Lọc thành phố, Lọc việc làm, Sắp xếp và Phân trang tối ưu (Không over-fetching Jobs)
+        /// </summary>
+        public async Task<IActionResult> Index(string? searchQuery, string? location, bool? hasJobs, string? sortBy, int? page)
         {
-            var companies = await _context.Companies
-                .Include(c => c.Jobs)
-                .OrderBy(c => c.Name)
+            IQueryable<Company> query = _context.Companies.AsNoTracking();
+
+            // 1. Tìm kiếm đa từ khóa bỏ dấu tiếng Việt (ưu tiên Index gốc, kết hợp Collation linh hoạt khi tìm kiếm không dấu)
+            if (!string.IsNullOrWhiteSpace(searchQuery))
+            {
+                var rawTokens = searchQuery.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(5).ToList();
+                foreach (var token in rawTokens)
+                {
+                    var tRaw = token.ToLower();
+                    var tUnaccent = RemoveDiacritics(token).ToLower();
+
+                    query = query.Where(c =>
+                        c.Name.ToLower().Contains(tRaw) ||
+                        (tUnaccent != tRaw && EF.Functions.Collate(c.Name, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)) ||
+                        (c.Industry != null && (c.Industry.ToLower().Contains(tRaw) || (tUnaccent != tRaw && EF.Functions.Collate(c.Industry, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)))) ||
+                        (c.Address != null && (c.Address.ToLower().Contains(tRaw) || (tUnaccent != tRaw && EF.Functions.Collate(c.Address, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)))) ||
+                        (c.Description != null && (c.Description.ToLower().Contains(tRaw) || (tUnaccent != tRaw && EF.Functions.Collate(c.Description, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent))))
+                    );
+                }
+            }
+
+            // 2. Lọc theo địa điểm (chuẩn hóa không phân biệt hoa thường theo thành phố hoặc địa chỉ)
+            if (!string.IsNullOrWhiteSpace(location))
+            {
+                var loc = location.Trim().ToLower();
+                var locUnaccent = RemoveDiacritics(location).ToLower();
+                query = query.Where(c => c.Address != null && (
+                    c.Address.ToLower().Contains(loc) ||
+                    (locUnaccent != loc && EF.Functions.Collate(c.Address, "SQL_Latin1_General_CP1_CI_AI").Contains(locUnaccent))
+                ));
+            }
+
+            // 3. Lọc chỉ lấy công ty đang có việc làm mở (Dịch sang EXISTS tại database, không tải Job entity)
+            if (hasJobs == true)
+            {
+                query = query.Where(c => c.Jobs.Any(j => j.Status == 1));
+            }
+
+            // 4. Sắp xếp trực tiếp trên Database
+            if (sortBy == "jobs_desc")
+            {
+                query = query.OrderByDescending(c => c.Jobs.Count(j => j.Status == 1)).ThenBy(c => c.Name);
+            }
+            else if (sortBy == "newest")
+            {
+                query = query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Name);
+            }
+            else
+            {
+                query = query.OrderBy(c => c.Name); // Mặc định A - Z
+            }
+
+            // 5. Phân trang và chiếu sang ViewModel nhẹ (loại bỏ hoàn toàn Over-fetching Jobs)
+            int pageSize = 9; // Lưới 3x3 cân đối
+            int pageNumber = page ?? 1;
+            if (pageNumber < 1) pageNumber = 1;
+
+            int totalCount = await query.CountAsync();
+            var companies = await query
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .Select(c => new CompanyListItemViewModel
+                {
+                    CompanyID = c.CompanyID,
+                    Name = c.Name,
+                    LogoUrl = c.LogoUrl,
+                    Address = c.Address,
+                    Industry = c.Industry,
+                    Description = c.Description,
+                    CreatedAt = c.CreatedAt,
+                    ActiveJobsCount = c.Jobs.Count(j => j.Status == 1)
+                })
                 .ToListAsync();
-            return View(companies);
+
+            var pagedList = new StaticPagedList<CompanyListItemViewModel>(companies, pageNumber, pageSize, totalCount);
+
+            // 6. Dữ liệu phục vụ bộ lọc trên giao diện
+            ViewBag.SearchQuery = searchQuery;
+            ViewBag.SelectedLocation = location;
+            ViewBag.HasJobs = hasJobs;
+            ViewBag.SortBy = sortBy;
+
+            // Thống kê toàn hệ thống
+            ViewBag.TotalCompanies = await _context.Companies.CountAsync();
+            ViewBag.TotalActiveJobs = await _context.Jobs.CountAsync(j => j.Status == 1);
+
+            // 7. Lấy danh sách địa điểm và chuẩn hóa / nhóm theo thành phố
+            var rawAddresses = await _context.Companies
+                .AsNoTracking()
+                .Where(c => !string.IsNullOrEmpty(c.Address))
+                .Select(c => c.Address!.Trim())
+                .Distinct()
+                .ToListAsync();
+
+            var cities = rawAddresses
+                .Select(ExtractCity)
+                .Where(c => !string.IsNullOrEmpty(c))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(c => c)
+                .ToList();
+
+            ViewBag.Locations = cities;
+
+            return View(pagedList);
         }
 
+        /// <summary>
+        /// API gợi ý tìm kiếm tức thì (Autocomplete Suggestions) - Trả tối đa 6 kết quả, hỗ trợ tìm kiếm không dấu
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetSuggestions(string? term)
+        {
+            if (string.IsNullOrWhiteSpace(term))
+            {
+                return Json(new List<object>());
+            }
+
+            var tRaw = term.Trim().ToLower();
+            var tUnaccent = RemoveDiacritics(term).ToLower();
+
+            var suggestions = await _context.Companies
+                .AsNoTracking()
+                .Where(c => c.Name.ToLower().Contains(tRaw) ||
+                            (tUnaccent != tRaw && EF.Functions.Collate(c.Name, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)) ||
+                            (c.Industry != null && (c.Industry.ToLower().Contains(tRaw) || (tUnaccent != tRaw && EF.Functions.Collate(c.Industry, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)))) ||
+                            (c.Address != null && (c.Address.ToLower().Contains(tRaw) || (tUnaccent != tRaw && EF.Functions.Collate(c.Address, "SQL_Latin1_General_CP1_CI_AI").Contains(tUnaccent)))))
+                .OrderBy(c => c.Name)
+                .Take(6)
+                .Select(c => new
+                {
+                    id = c.CompanyID,
+                    name = c.Name,
+                    logoUrl = SanitizeUrl(c.LogoUrl),
+                    industry = c.Industry,
+                    address = c.Address,
+                    activeJobsCount = c.Jobs.Count(j => j.Status == 1)
+                })
+                .ToListAsync();
+
+            return Json(suggestions);
+        }
+
+        /// <summary>
+        /// Trang chi tiết công ty kèm danh sách việc làm đang tuyển dụng
+        /// </summary>
         public async Task<IActionResult> Details(int id)
         {
             var company = await _context.Companies
+                .AsNoTracking()
                 .Include(c => c.Users)
                 .FirstOrDefaultAsync(m => m.CompanyID == id);
 
@@ -34,16 +180,156 @@ namespace DoAnCS.Controllers
                 return NotFound();
             }
 
-            // Lấy danh sách công việc của công ty này (thông qua các User thuộc công ty hoặc trực tiếp nếu Job có CompanyID)
-            // Theo Model Job.cs, có CompanyID trực tiếp.
             var jobs = await _context.Jobs
+                .AsNoTracking()
                 .Where(j => j.CompanyID == id && j.Status == 1)
                 .OrderByDescending(j => j.CreatedAt)
                 .ToListAsync();
 
             ViewBag.Jobs = jobs;
+            ViewBag.SafeDescription = GetSafeDescription(company.Description, company.Name, company.Industry);
 
             return View(company);
+        }
+
+        /// <summary>
+        /// Chuẩn hóa bỏ dấu tiếng Việt phục vụ tìm kiếm không phân biệt dấu
+        /// </summary>
+        public static string RemoveDiacritics(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            var normalizedString = text.Normalize(NormalizationForm.FormD);
+            var stringBuilder = new StringBuilder();
+
+            foreach (var c in normalizedString)
+            {
+                var unicodeCategory = CharUnicodeInfo.GetUnicodeCategory(c);
+                if (unicodeCategory != UnicodeCategory.NonSpacingMark)
+                {
+                    stringBuilder.Append(c);
+                }
+            }
+
+            return stringBuilder.ToString()
+                .Normalize(NormalizationForm.FormC)
+                .Replace("đ", "d")
+                .Replace("Đ", "D");
+        }
+
+        /// <summary>
+        /// Trích xuất và chuẩn hóa tên thành phố từ chuỗi địa chỉ
+        /// </summary>
+        public static string ExtractCity(string address)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return string.Empty;
+            var clean = address.Trim();
+
+            var parts = clean.Split(new[] { ',', '-' }, StringSplitOptions.RemoveEmptyEntries)
+                             .Select(p => p.Trim())
+                             .Where(p => !string.IsNullOrEmpty(p))
+                             .ToArray();
+
+            if (parts.Length == 0) return string.Empty;
+            if (parts.Length == 1) return parts[0];
+
+            // Dạng "Chicago, IL": parts[1] là mã bang 2 ký tự -> City là parts[0]
+            if (parts.Length == 2 && parts[1].Length <= 3)
+            {
+                return parts[0];
+            }
+
+            // Dạng "123 Cầu Giấy, Hà Nội" -> City là phần cuối cùng
+            var last = parts.Last();
+            if (last.Length > 2) return last;
+
+            return parts[parts.Length - 2];
+        }
+
+        /// <summary>
+        /// Kiểm tra tính an toàn của URL (chặn javascript:, data:, ký tự HTML injection)
+        /// </summary>
+        public static string? SanitizeUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return null;
+            var trimmed = url.Trim();
+
+            // Chặn các scheme nguy hiểm
+            if (Regex.IsMatch(trimmed, @"^(?i)(javascript|data|vbscript|file):")) return null;
+
+            // Chặn ký tự đặc biệt nguy hiểm trong attribute HTML
+            if (trimmed.IndexOfAny(new[] { '"', '\'', '<', '>', '`' }) >= 0) return null;
+
+            if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uriResult))
+            {
+                if (uriResult.Scheme == Uri.UriSchemeHttp || uriResult.Scheme == Uri.UriSchemeHttps)
+                {
+                    return trimmed;
+                }
+                return null;
+            }
+
+            if (trimmed.StartsWith("/"))
+            {
+                return trimmed;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Khử bỏ triệt để các thẻ HTML và đoạn mã script nguy hiểm
+        /// </summary>
+        public static string SanitizeText(string? input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+            var stripped = Regex.Replace(input, @"<[^>]*>", string.Empty);
+            stripped = Regex.Replace(stripped, @"(?i)(javascript:|on\w+\s*=)", string.Empty);
+            return stripped.Trim();
+        }
+
+        /// <summary>
+        /// Kiểm tra tính hợp lệ của mô tả công ty (khử rác, spam và ngăn chặn mã độc XSS)
+        /// </summary>
+        public static bool IsValidDescription(string? desc)
+        {
+            if (string.IsNullOrWhiteSpace(desc)) return false;
+            var trimmed = desc.Trim();
+
+            // Kiểm tra rủi ro XSS: nếu chứa thẻ HTML hoặc đoạn mã độc hại -> không hợp lệ
+            if (Regex.IsMatch(trimmed, @"(?i)(<\s*script|<\s*iframe|javascript:|onerror\s*=|onload\s*=|eval\s*\()")) return false;
+
+            // Nếu quá ngắn thường là dữ liệu test
+            if (trimmed.Length < 20) return false;
+
+            // Kiểm tra nếu có bất kỳ từ nào dài hơn 20 ký tự không dấu cách -> chuỗi rác
+            var words = trimmed.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Any(w => w.Length > 20)) return false;
+
+            // Nếu chuỗi dài mà chỉ có 1-2 từ
+            if (words.Length <= 2 && trimmed.Length > 15) return false;
+
+            // Kiểm tra lặp ký tự liên tiếp (ví dụ 'aaaaa', 'sssss')
+            if (Regex.IsMatch(trimmed, @"(.)\1{4,}")) return false;
+
+            // Kiểm tra chuỗi bắt đầu bằng tổ hợp phím ngẫu nhiên phổ biến
+            if (Regex.IsMatch(trimmed, @"(?i)^(asdf|qwer|zxcv|test|ádas|asda|1234)")) return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Tạo nội dung mô tả an toàn, đã khử HTML cho công ty nếu mô tả gốc rỗng hoặc là chuỗi rác
+        /// </summary>
+        public static string GetSafeDescription(string? desc, string companyName, string? industry)
+        {
+            if (IsValidDescription(desc))
+            {
+                return SanitizeText(desc);
+            }
+
+            var safeName = SanitizeText(companyName);
+            var field = !string.IsNullOrWhiteSpace(industry) ? SanitizeText(industry) : "Công nghệ và Dịch vụ";
+            return $"{safeName} là doanh nghiệp uy tín hoạt động trong lĩnh vực {field}, luôn hướng tới môi trường làm việc chuyên nghiệp, năng động cùng nhiều cơ hội phát triển nghề nghiệp hấp dẫn cho ứng viên.";
         }
     }
 }

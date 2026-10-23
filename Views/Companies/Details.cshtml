@@ -3,6 +3,10 @@
 @{
     ViewData["Title"] = Model.Name;
     var jobs = ViewBag.Jobs as IEnumerable<DoAnCS.Models.Job>;
+    var safeName = !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name.Trim() : "Doanh nghiệp";
+    var initialChar = !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name.Trim().Substring(0, 1).ToUpper() : "C";
+    var safeLogoUrl = DoAnCS.Controllers.CompaniesController.SanitizeUrl(Model.LogoUrl);
+    var safeDesc = ViewBag.SafeDescription as string ?? DoAnCS.Controllers.CompaniesController.GetSafeDescription(Model.Description, Model.Name, Model.Industry);
 }
 
 <div class="company-detail-wrapper bg-light min-vh-100 pb-5">
@@ -12,14 +16,13 @@
             <div class="row align-items-center">
                 <div class="col-md-auto text-center text-md-start mb-4 mb-md-0">
                     <div class="company-logo-box p-3 rounded-4 shadow-lg d-inline-block" style="width: 160px; height: 160px;">
-                        <div class="w-100 h-100 d-flex align-items-center justify-content-center overflow-hidden">
-                            @if (!string.IsNullOrEmpty(Model.LogoUrl))
+                        <div class="w-100 h-100 d-flex align-items-center justify-content-center overflow-hidden position-relative">
+                            <span class="display-2 fw-bold text-success user-select-none">@initialChar</span>
+                            @if (!string.IsNullOrEmpty(safeLogoUrl))
                             {
-                                <img src="@Model.LogoUrl" alt="@Model.Name" class="img-fluid" style="max-height: 130px;">
-                            }
-                            else
-                            {
-                                <span class="display-2 fw-bold text-success">@Model.Name.Substring(0, 1).ToUpper()</span>
+                                <img src="@safeLogoUrl" alt="@safeName" class="img-fluid position-absolute top-0 start-0 w-100 h-100 bg-white"
+                                     style="max-height: 130px; object-fit: contain; padding: 8px;"
+                                     onerror="this.style.display='none';">
                             }
                         </div>
                     </div>
@@ -28,20 +31,26 @@
                     <nav aria-label="breadcrumb" class="mb-2">
                         <ol class="breadcrumb mb-0 bg-transparent p-0">
                             <li class="breadcrumb-item"><a asp-action="Index" class="text-white text-opacity-75 text-decoration-none">Công ty</a></li>
-                            <li class="breadcrumb-item active text-white" aria-current="page">@Model.Name</li>
+                            <li class="breadcrumb-item active text-white" aria-current="page">@safeName</li>
                         </ol>
                     </nav>
-                    <h1 class="display-4 fw-bold mb-3">@Model.Name</h1>
+                    <h1 class="display-4 fw-bold mb-3">@safeName</h1>
                     <div class="d-flex flex-wrap justify-content-center justify-content-md-start gap-4">
                         @if (!string.IsNullOrEmpty(Model.Website))
                         {
-                            <a href="@Model.Website" target="_blank" class="text-white text-decoration-none hover-opacity transition-all">
+                            <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none hover-opacity transition-all">
                                 <i class="fas fa-external-link-alt me-2 text-warning"></i> Website công ty
                             </a>
                         }
                         <span class="text-white">
                             <i class="fas fa-map-marker-alt me-2 text-warning"></i> @(Model.Address ?? "Toàn quốc")
                         </span>
+                        @if (!string.IsNullOrEmpty(Model.Industry))
+                        {
+                            <span class="badge bg-white text-success py-2 px-3 rounded-pill shadow-sm">
+                                <i class="fas fa-tag me-2"></i> @Model.Industry
+                            </span>
+                        }
                         <span class="badge bg-white text-success py-2 px-3 rounded-pill shadow-sm">
                             <i class="fas fa-briefcase me-2"></i> @(jobs?.Count() ?? 0) Vị trí mở rộng
                         </span>
@@ -68,17 +77,8 @@
                         <h4 class="fw-bold mb-0">Giới thiệu về chúng tôi</h4>
                     </div>
                     <div class="card-body p-4 pt-0">
-                        <div class="company-description text-muted fs-6" style="line-height: 1.8; text-align: justify;">
-                            @if (!string.IsNullOrEmpty(Model.Description))
-                            {
-                                @Html.Raw(Model.Description.Replace("\n", "<br/>"))
-                            }
-                            else
-                            {
-                                <div class="text-center py-4">
-                                    <p class="mb-0">Chưa có thông tin giới thiệu chi tiết cho doanh nghiệp này.</p>
-                                </div>
-                            }
+                        <div class="company-description text-muted fs-6" style="line-height: 1.8; text-align: justify; white-space: pre-line;">
+                            @safeDesc
                         </div>
                     </div>
                 </div>
@@ -104,7 +104,7 @@
                                                         <a href="/Home/Details/@job.JobID" class="text-dark text-decoration-none hover-text-success transition-all">@job.Title</a>
                                                     </h5>
                                                     <p class="text-muted small mb-2 text-break" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: justify;">
-                                                        @Html.Raw(System.Text.RegularExpressions.Regex.Replace(job.Description ?? "Chưa có mô tả", "<.*?>", String.Empty))
+                                                        @(System.Text.RegularExpressions.Regex.Replace(job.Description ?? "Chưa có mô tả", "<.*?>", string.Empty))
                                                     </p>
                                                     <div class="d-flex flex-wrap gap-3 mb-0">
                                                         <span class="text-success fw-bold bg-success bg-opacity-10 px-2 py-1 rounded small"><i class="fas fa-money-bill-wave me-1"></i>@job.Salary</span>
@@ -160,7 +160,7 @@
                                     </div>
                                     <div>
                                         <p class="small text-muted mb-1">Trang web chính thức</p>
-                                        <a href="@Model.Website" target="_blank" class="text-decoration-none text-dark fw-medium text-break">@Model.Website</a>
+                                        <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark fw-medium text-break">@Model.Website</a>
                                     </div>
                                 </div>
                             }
@@ -169,13 +169,11 @@
                                 <a href="/Home/Jobs" class="btn btn-success py-2 rounded-pill fw-bold shadow-sm">
                                     <i class="fas fa-search me-2"></i> Khám phá ngay
                                 </a>
-                                <button class="btn btn-outline-success py-2 rounded-pill fw-bold" onclick="chatboxOpen('Tôi muốn hỏi thông tin về công ty @Model.Name')">
+                                <button class="btn btn-outline-success py-2 rounded-pill fw-bold" onclick="chatboxOpen('Tôi muốn hỏi thông tin về công ty @safeName')">
                                     <i class="fas fa-comment-alt me-2"></i> Nhắn tin hỏi đáp
                                 </button>
                             </div>
                         </div>
-                    </div>
-                    
                     </div>
                 </div>
             </div>
@@ -196,16 +194,16 @@
     .z-1 { z-index: 1; }
     .hover-opacity:hover { opacity: 0.8; }
     .fa-15x { font-size: 15rem; }
-    
+
     .job-item-card:hover {
         transform: scale(1.01);
         box-shadow: 0 0.5rem 1.5rem rgba(25, 135, 84, 0.1) !important;
         border-left: 4px solid #198754 !important;
     }
-    
+
     .hover-text-success:hover { color: #198754 !important; }
     .hover-lift:hover { transform: translateY(-2px); }
-    
+
     .icon-box {
         width: 38px;
         height: 38px;
@@ -213,5 +211,32 @@
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+    }
+
+    /* Dark Mode Details */
+    [data-bs-theme="dark"] .company-detail-wrapper {
+        background-color: transparent !important;
+    }
+    [data-bs-theme="dark"] .card {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .card-header {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .card-header h4,
+    [data-bs-theme="dark"] .card-header h5,
+    [data-bs-theme="dark"] .job-item-card h5 a {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .company-description,
+    [data-bs-theme="dark"] .job-item-card p,
+    [data-bs-theme="dark"] .fw-medium {
+        color: #cbd5e1 !important;
+    }
+    [data-bs-theme="dark"] .job-item-card {
+        background-color: #1e293b !important;
+        border: 1px solid #334155 !important;
     }
 </style>
