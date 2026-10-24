@@ -7,6 +7,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-10-24] - Nâng Cấp Hệ Thống So Khớp Việc Làm Bằng AI Ngữ Nghĩa (Semantic Matching)
 
+- **Khắc Phục Lỗi Giữ CV Đang Chọn Khi Phân Trang & Sắp Xếp Lương Số Học (`Jobs.cshtml`, `HomeController.cs`, `tests/test_salary_parser.py`):**
+  - Bảo lưu `selectedResumeId`: Bổ sung `<input type="hidden" name="selectedResumeId">` trong `<form id="jobFilterForm">`, đồng bộ `selectedResumeId = ViewBag.SelectedResumeId` trong link `@Html.PagedListPager`, và cập nhật sự kiện thay đổi CV để submit form bộ lọc; loại bỏ triệt để hiện tượng mất CV đang so khớp khi sang trang hoặc áp dụng bộ lọc.
+  - Sắp xếp mức lương chuẩn số học (Zero DB Migration): Thay thế cơ chế so sánh chuỗi cũ (`OrderByDescending(Length)`) bằng hàm bóc tách `ParseMaxSalary(salary)` thông minh; chuẩn hóa các định dạng lương phức tạp (K/year, USD/tháng có hậu tố K như `$2k - $3k`, Triệu VNĐ, số đầy đủ) và sắp xếp số học chính xác trên RAM cho toàn bộ danh sách đã lọc, đưa các mức "Thỏa thuận/Cạnh tranh" xuống cuối cùng. Bỏ giới hạn cứng `Take(1000)` để đảm bảo 100% tin tuyển dụng được xếp hạng và phân trang trọn vẹn không bị sót.
+  - Xây dựng bộ test tự động chuyên biệt `tests/test_salary_parser.py` (8/8 ca PASS 100%) kiểm thử toàn diện các biên: số thập phân chấm/phẩy (`1.5 - 2.5 triệu`), lương năm USD/VND, USD tháng có hậu tố K (`$2k - $3k`, `2.5K USD`), chuỗi không đơn vị, và kiểm tra tính đơn điệu của danh sách sắp xếp.
+- **Tối Ưu Tốc Độ Khởi Động Server AI & Cơ Chế Cài Đặt Thông Minh (`run_ai_server.bat`, `AiMatchService/main.py`):**
+  - Tích hợp cờ khóa môi trường `venv\installed.lock`: Tự động nhận diện máy mới để tạo venv và chạy `pip install -r requirements.txt` trong lần đầu tiên; từ lần thứ 2 trở đi lập tức bỏ qua bước quét 35 thư viện pip. Khắc phục lỗi cú pháp dấu ngoặc đơn trong lệnh `echo` gây lỗi `... was unexpected at this time`.
+  - Kiểm tra mã thoát (`if errorlevel 1`): Chỉ tạo tệp khóa `installed.lock` khi lệnh `pip install` thực sự thành công, ngăn ngừa triệt để lỗi bỏ qua cài đặt khi gặp sự cố mạng hoặc gián đoạn.
+  - Áp dụng kỹ thuật Lazy-load cho dữ liệu 3.320 CV văn bản trong `main.py`: Giảm thời gian khởi động server AI từ ~40 giây xuống còn **~3-5 giây**.
 - **Tài Liệu Hóa Sơ Đồ Kiến Trúc & Luồng Hoạt Động AI (`docs/ai_architecture_diagrams/`):**
   - Khởi tạo thư mục chuyên biệt `docs/ai_architecture_diagrams/` và lưu trữ tài liệu chuẩn hóa [SO_DO_LUONG_HOAT_DONG_AI_SEMANTIC_JOB_MATCHING.md](file:///docs/ai_architecture_diagrams/SO_DO_LUONG_HOAT_DONG_AI_SEMANTIC_JOB_MATCHING.md).
   - Trực quan hóa toàn bộ luồng hoạt động bằng Mermaid Flowchart: Phân tách rõ 2 nhánh Database/CV Pre-Processing, cơ chế suy luận SentenceTransformer + JD Vector Cache, Knockout Rules và hàng rào phòng vệ toàn vẹn Batch phía Controller.

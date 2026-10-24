@@ -642,6 +642,7 @@
                             <i class='bx bx-search position-absolute text-muted' style="left: 1rem; top: 50%; transform: translateY(-50%);"></i>
                         </div>
                         <input type="hidden" name="sortBy" id="hiddenSortBy" value="@Model.SortBy">
+                        <input type="hidden" name="selectedResumeId" id="hiddenSelectedResumeId" value="@(ViewBag.SelectedResumeId ?? "")">
                     </div>
 
                     @if (Model.AllCompanies != null && Model.AllCompanies.Any())
@@ -1044,7 +1045,8 @@
                     selectedCompanies = Model.SelectedCompanies,
                     selectedProvince = Model.SelectedProvince,
                     selectedDistrict = Model.SelectedDistrict,
-                    sortBy = Model.SortBy 
+                    sortBy = Model.SortBy,
+                    selectedResumeId = ViewBag.SelectedResumeId
                 }), 
                     new PagedListRenderOptions {
                         UlElementClasses = new string[] { "pagination", "justify-content-center" },
@@ -1254,9 +1256,18 @@
         const cvSelector = document.getElementById('cvMatchSelector');
         if (cvSelector) {
             cvSelector.addEventListener('change', function() {
-                const url = new URL(window.location.href);
-                url.searchParams.set('selectedResumeId', this.value);
-                window.location.href = url.toString();
+                const hiddenResume = document.getElementById('hiddenSelectedResumeId');
+                if (hiddenResume) {
+                    hiddenResume.value = this.value;
+                }
+                const filterForm = document.getElementById('jobFilterForm');
+                if (filterForm) {
+                    filterForm.submit();
+                } else {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('selectedResumeId', this.value);
+                    window.location.href = url.toString();
+                }
             });
         }
     });
