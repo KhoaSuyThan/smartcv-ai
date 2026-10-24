@@ -41,3 +41,13 @@ Data/JobMatchResults/*
 # Dữ liệu ứng viên Benchmark đã lưu theo Recruiter
 Data/SavedBenchmark/
 Data/SavedBenchmark/*
+
+# Dữ liệu JD thu thập và các bản xử lý/ẩn danh
+/Data/jobs_itopenday_hutech.json
+/Data/jobs_khoacntt_hutech.json
+/Data/processed/
+/Data/normalized/
+/Data/pilot/
+
+# Tệp và thư mục tạm
+/scratch/
