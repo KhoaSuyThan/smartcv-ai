@@ -171,8 +171,8 @@ cached_index = None
 cached_cv_texts = None
 
 
-def load_vector_assets():
-    """Tải trước Vector Cache và metadata chỉ mục vào RAM để truy vấn siêu tốc."""
+def load_vector_assets(load_texts: bool = False):
+    """Tải trước Vector Cache vào RAM. Văn bản CV lớn chỉ tải khi cần (Lazy-load)."""
     global cached_matrix, cached_index, cached_cv_texts
     if cached_matrix is None and os.path.exists(NPY_PATH) and os.path.exists(IDX_PATH):
         try:
@@ -183,7 +183,7 @@ def load_vector_assets():
         except Exception as e:
             print(f"⚠️ Lỗi nạp Vector Cache: {e}")
 
-    if cached_cv_texts is None and os.path.exists(CVS_PATH):
+    if load_texts and cached_cv_texts is None and os.path.exists(CVS_PATH):
         try:
             with open(CVS_PATH, "r", encoding="utf-8") as f:
                 cvs = json.load(f)
@@ -193,8 +193,8 @@ def load_vector_assets():
             print(f"⚠️ Lỗi nạp văn bản CV: {e}")
 
 
-# Tự động nạp cache khi module được khởi tạo
-load_vector_assets()
+# Tự động nạp vector matrix lúc startup (cực nhanh, không nghẽn)
+load_vector_assets(load_texts=False)
 
 
 class FastFilterRequest(BaseModel):
@@ -260,7 +260,7 @@ async def hybrid_match(req: HybridMatchRequest):
     - Vòng 2: Chấm điểm ATS chuyên sâu (chống nhồi từ khóa, Knockout rule, số năm KN, học vấn).
     - Tái xếp hạng (Re-rank) và trả về Top 10 ứng viên chính xác nhất.
     """
-    load_vector_assets()
+    load_vector_assets(load_texts=True)
     if cached_matrix is None or cached_index is None or cached_cv_texts is None:
         return {"success": False, "message": "Dữ liệu Vector Cache hoặc tệp CV sạch chưa sẵn sàng."}
 

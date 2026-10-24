@@ -117,13 +117,8 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 4. Sắp xếp
-            if (sortBy == "salary")
-            {
-                // Sắp xếp theo lương (chuỗi): Thử mẹo sắp xếp theo độ dài trước để số lớn hơn đứng đầu
-                query = query.OrderByDescending(j => j.Salary.Length).ThenByDescending(j => j.Salary);
-            }
-            else
+            // 4. Sắp xếp (nếu không chọn salary thì sắp xếp theo ngày tạo mới nhất trên Database)
+            if (sortBy != "salary")
             {
                 query = query.OrderByDescending(j => j.CreatedAt);
             }
@@ -160,11 +155,45 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Cấu hình phân trang trên Database để đảm bảo hiệu năng
+            // Cấu hình phân trang và sắp xếp dữ liệu
             int pageSize = 10; // Mỗi trang hiện 10 tin
             int pageNumber = page ?? 1;
-            int totalItemCount = await query.CountAsync();
-            var jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
+            int totalItemCount;
+            List<Job> jobsRaw;
+
+            if (sortBy == "salary")
+            {
+                // Lấy toàn bộ danh sách tóm tắt các tin thỏa mãn bộ lọc để sắp xếp theo lương chính xác 100%
+                // (Chỉ nạp 3 trường nhẹ JobID, Salary, CreatedAt trên RAM; đảm bảo không sót tin và phân trang toàn vẹn)
+                var candidateSummary = await query
+                    .Select(j => new { j.JobID, j.Salary, j.CreatedAt })
+                    .ToListAsync();
+
+                var sortedIds = candidateSummary
+                    .OrderByDescending(j => ParseMaxSalary(j.Salary))
+                    .ThenByDescending(j => j.CreatedAt)
+                    .Select(j => j.JobID)
+                    .ToList();
+
+                totalItemCount = sortedIds.Count;
+                var pageIds = sortedIds.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+
+                var loadedJobs = await _context.Jobs
+                    .Include(j => j.Company)
+                    .Where(j => pageIds.Contains(j.JobID))
+                    .ToListAsync();
+
+                // Giữ đúng thứ tự sắp xếp lương theo pageIds
+                jobsRaw = pageIds
+                    .Select(id => loadedJobs.FirstOrDefault(j => j.JobID == id))
+                    .Where(j => j != null)
+                    .ToList()!;
+            }
+            else
+            {
+                totalItemCount = await query.CountAsync();
+                jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
+            }
 
             CandidateMatchProfile? candidateProfile = null;
             bool isCvEmpty = false;
@@ -784,6 +813,192 @@ namespace DoAnCS.Controllers
         {
             if (string.IsNullOrEmpty(input)) return input;
             return System.Text.RegularExpressions.Regex.Replace(input, "<[^>]*>", "").Replace("&nbsp;", " ").Trim();
+        }
+
+        /// <summary>
+        /// Tỷ giá USD/VND tham chiếu cố định khi chưa tích hợp Live Exchange API
+        /// </summary>
+        public const double UsdToVndReferenceRate = 25400.0;
+
+        /// <summary>
+        /// Phân tích bóc tách mức lương tối đa (VND quy chuẩn / tháng) để sắp xếp số học chính xác.
+        /// Hỗ trợ các định dạng: Triệu (kể cả số thập phân dấu chấm/phẩy), USD/tháng, K/year, Triệu/năm, VNĐ đầy đủ, không ghi đơn vị, và gán -1.0 cho "Thỏa thuận"
+        /// </summary>
+        public static double ParseMaxSalary(string? salary)
+        {
+            if (string.IsNullOrWhiteSpace(salary)) return -1.0;
+
+            string s = salary.Trim().ToLowerInvariant();
+
+            // Các từ khóa không xác định mức lương cụ thể -> xếp cuối cùng
+            if (s.Contains("thỏa thuận") || s.Contains("thoả thuận") ||
+                s.Contains("cạnh tranh") || s.Contains("theo quy định") ||
+                s.Contains("theo hợp đồng") || s.Contains("negotiable") ||
+                s.Contains("thương lượng"))
+            {
+                return -1.0;
+            }
+
+            try
+            {
+                // 1. Dạng lương theo năm
+                bool isPerYear = s.Contains("/ year") || s.Contains("/year") || s.Contains("per year") ||
+                                 s.Contains("/năm") || s.Contains("/nam") || s.Contains("mỗi năm");
+
+                // 1.1. Dạng K / year (USD hàng năm, ví dụ: "145K - 195K / year")
+                if (isPerYear && s.Contains("k"))
+                {
+                    var matchesKYear = System.Text.RegularExpressions.Regex.Matches(s, @"(\d+(?:[.,]\d+)?)\s*k", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (matchesKYear.Count > 0)
+                    {
+                        double maxVal = -1.0;
+                        foreach (System.Text.RegularExpressions.Match m in matchesKYear)
+                        {
+                            if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                            {
+                                if (val > maxVal) maxVal = val;
+                            }
+                        }
+                        if (maxVal > 0)
+                        {
+                            // Đổi sang VND hàng tháng: maxVal * 1,000 USD * tỷ giá / 12 tháng
+                            return (maxVal * 1000.0 * UsdToVndReferenceRate) / 12.0;
+                        }
+                    }
+                }
+
+                // 1.2. Dạng Triệu / năm (ví dụ: "120 - 240 triệu/năm")
+                if (isPerYear && (s.Contains("triệu") || s.Contains("trieu") || System.Text.RegularExpressions.Regex.IsMatch(s, @"\btr\b")))
+                {
+                    var matchesYearTrieu = System.Text.RegularExpressions.Regex.Matches(s, @"(\d+(?:[.,]\d+)?)");
+                    if (matchesYearTrieu.Count > 0)
+                    {
+                        double maxVal = -1.0;
+                        foreach (System.Text.RegularExpressions.Match m in matchesYearTrieu)
+                        {
+                            if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                            {
+                                if (val > maxVal) maxVal = val;
+                            }
+                        }
+                        if (maxVal > 0)
+                        {
+                            return (maxVal * 1_000_000.0) / 12.0;
+                        }
+                    }
+                }
+
+                // 2. Dạng số đầy đủ có phân tách hàng nghìn (ví dụ: "15.000.000 - 25.000.000 VNĐ" hoặc "15000000")
+                var matchesFull = System.Text.RegularExpressions.Regex.Matches(s, @"\b(\d{1,3}(?:[.,]\d{3}){2,})\b");
+                if (matchesFull.Count > 0)
+                {
+                    double maxVal = -1.0;
+                    foreach (System.Text.RegularExpressions.Match m in matchesFull)
+                    {
+                        string cleaned = m.Groups[1].Value.Replace(".", "").Replace(",", "");
+                        if (double.TryParse(cleaned, out double val))
+                        {
+                            if (val > maxVal) maxVal = val;
+                        }
+                    }
+                    if (maxVal > 0)
+                    {
+                        return isPerYear ? (maxVal / 12.0) : maxVal;
+                    }
+                }
+
+                // 3. Dạng "triệu" hoặc "tr" (hỗ trợ cả số thập phân dấu chấm/phẩy, ví dụ: "1.5 - 2.5 triệu", "8,5 - 15 triệu")
+                if (s.Contains("triệu") || s.Contains("trieu") || System.Text.RegularExpressions.Regex.IsMatch(s, @"\btr\b"))
+                {
+                    var matchesTrieu = System.Text.RegularExpressions.Regex.Matches(s, @"(\d+(?:[.,]\d+)?)");
+                    if (matchesTrieu.Count > 0)
+                    {
+                        double maxVal = -1.0;
+                        foreach (System.Text.RegularExpressions.Match m in matchesTrieu)
+                        {
+                            if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                            {
+                                if (val > maxVal) maxVal = val;
+                            }
+                        }
+                        if (maxVal > 0)
+                        {
+                            return maxVal * 1_000_000.0;
+                        }
+                    }
+                }
+
+                // 4. Dạng USD / $ (hỗ trợ cả hậu tố 'k' như $2k - $3k, 2.5K USD và số đầy đủ như $1000 - $2500)
+                if (s.Contains("usd") || s.Contains("$"))
+                {
+                    // 4.1. Kiểm tra nếu có hậu tố 'k' (ví dụ: "$2k - $3k", "2.5K USD/tháng", "$1.5k - $2k")
+                    var matchesUsdK = System.Text.RegularExpressions.Regex.Matches(s, @"(\d+(?:[.,]\d+)?)\s*k", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (matchesUsdK.Count > 0)
+                    {
+                        double maxValK = -1.0;
+                        foreach (System.Text.RegularExpressions.Match m in matchesUsdK)
+                        {
+                            if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                            {
+                                if (val > maxValK) maxValK = val;
+                            }
+                        }
+                        if (maxValK > 0)
+                        {
+                            double monthlyVnd = maxValK * 1000.0 * UsdToVndReferenceRate;
+                            return isPerYear ? (monthlyVnd / 12.0) : monthlyVnd;
+                        }
+                    }
+
+                    // 4.2. Dạng USD thông thường không có 'k' (ví dụ: "$1000 - $2500" hoặc "1500 USD")
+                    var matchesUsd = System.Text.RegularExpressions.Regex.Matches(s, @"(\d[\d,.]*)");
+                    if (matchesUsd.Count > 0)
+                    {
+                        double maxVal = -1.0;
+                        foreach (System.Text.RegularExpressions.Match m in matchesUsd)
+                        {
+                            string cleaned = m.Groups[1].Value.Replace(",", "").Replace(".", "");
+                            if (double.TryParse(cleaned, out double val))
+                            {
+                                if (val > maxVal) maxVal = val;
+                            }
+                        }
+                        if (maxVal > 0)
+                        {
+                            return isPerYear ? ((maxVal * UsdToVndReferenceRate) / 12.0) : (maxVal * UsdToVndReferenceRate);
+                        }
+                    }
+                }
+
+                // 5. Chuỗi số không ghi rõ đơn vị (ví dụ: "15 - 20" hoặc "35")
+                var generalNumbers = System.Text.RegularExpressions.Regex.Matches(s, @"(\d+(?:[.,]\d+)?)");
+                if (generalNumbers.Count > 0)
+                {
+                    double maxVal = -1.0;
+                    foreach (System.Text.RegularExpressions.Match m in generalNumbers)
+                    {
+                        if (double.TryParse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                        {
+                            if (val > maxVal) maxVal = val;
+                        }
+                    }
+                    if (maxVal > 0)
+                    {
+                        // Nếu số nhỏ (<= 150): Mặc định là triệu đồng theo thông lệ thị trường tuyển dụng CNTT
+                        if (maxVal <= 150) return maxVal * 1_000_000.0;
+                        // Nếu số từ 151 đến 10,000: Có khả năng là USD
+                        if (maxVal <= 10000) return maxVal * UsdToVndReferenceRate;
+                        // Nếu số lớn (>= 100,000): Là số tiền VND
+                        return maxVal;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback an toàn nếu có ngoại lệ bất thường
+            }
+
+            return -1.0;
         }
     }
 }
