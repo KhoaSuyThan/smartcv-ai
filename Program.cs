@@ -38,6 +38,8 @@ builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddScoped<IEmailService, EmailService>(); 
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
+builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
+builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddHostedService<ProExpirationService>();
 

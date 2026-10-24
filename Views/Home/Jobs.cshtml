@@ -184,13 +184,16 @@
         box-shadow: none;
     }
     .match-explain-menu {
-        width: 320px;
-        max-width: calc(100vw - 40px);
+        width: 480px;
+        min-width: 420px;
+        max-width: min(520px, calc(100vw - 32px));
         border-radius: 1rem !important;
         box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.15), 0 10px 15px -5px rgba(0, 0, 0, 0.08) !important;
         border: 1px solid rgba(0, 0, 0, 0.08) !important;
         animation: fadeInBadge 0.2s ease;
         z-index: 1060;
+        max-height: 440px;
+        overflow-y: auto;
     }
     /* Dark Mode cho Popover & Badges */
     [data-bs-theme="dark"] .match-badge-none {
@@ -722,6 +725,45 @@
                 </div>
             </div>
             <div id="job-list">
+                @if (ViewBag.IsAiMatchingActive == true)
+                {
+                    <div class="alert border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
+                         style="background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); border-left: 4px solid #4f46e5 !important;">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class='bx bx-brain text-primary fs-3'></i>
+                            <div>
+                                <span class="fw-bold small text-dark">Đã kích hoạt AI So khớp Ngữ nghĩa (Sentence-Transformers)</span>
+                                <div class="text-muted" style="font-size: 0.75rem;">Đối soát ngữ nghĩa đa chiều & bằng chứng thực chiến | Độ trễ xử lý: @(ViewBag.AiMatchLatency ?? 0)ms</div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            @if (ViewBag.AiMatchIsTruncated == true)
+                            {
+                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2.5 py-1" style="font-size: 0.72rem;" title="Dữ liệu CV hoặc mô tả công việc đã được rút gọn an toàn do vượt quá giới hạn ký tự tối ưu (CV <= 3000, JD <= 2000 ký tự) để đảm bảo hiệu năng suy luận.">
+                                    <i class='bx bx-cut me-1'></i>Dữ liệu đã cắt gọn an toàn
+                                </span>
+                            }
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                                @(ViewBag.AiMatchAlgorithm ?? "v2.0-semantic-hybrid")
+                            </span>
+                        </div>
+                    </div>
+                }
+                else if (ViewBag.AiBatchIncomplete == true)
+                {
+                    <div class="alert alert-warning border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center gap-2" style="font-size: 0.8rem;">
+                        <i class='bx bx-error-circle fs-5 text-warning'></i>
+                        <span>Dịch vụ AI chỉ phản hồi một phần (@(ViewBag.AiBatchPartialCount ?? 0)/@(ViewBag.AiBatchExpectedCount ?? 0) việc làm). Hệ thống đã tự động chuyển toàn bộ danh sách sang đối soát từ khóa dự phòng để đảm bảo tính công bằng và nhất quán trong xếp hạng.</span>
+                    </div>
+                }
+                else if (ViewBag.AiServiceUnavailable == true)
+                {
+                    <div class="alert alert-warning border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center gap-2" style="font-size: 0.8rem;">
+                        <i class='bx bx-wifi-off fs-5'></i>
+                        <span>Dịch vụ AI Ngữ nghĩa đang tạm thời ngoại tuyến. Hệ thống đang tự động hiển thị chế độ đối soát từ khóa cơ bản.</span>
+                    </div>
+                }
+
                 @if (Model.RealJobs != null && Model.RealJobs.Any())
                 {
                     @foreach (var job in Model.RealJobs)
@@ -765,120 +807,188 @@
                                         {
                                             var score2 = detail2?.Score ?? (matchScores2 != null && matchScores2.ContainsKey(job.job_id) ? matchScores2[job.job_id] : 0);
                                             var status2 = detail2?.Status ?? (score2 > 0 ? DoAnCS.Models.JobMatchStatus.Matched : DoAnCS.Models.JobMatchStatus.NoMatch);
+                                            bool isAi = detail2?.IsAiEvaluated == true;
 
                                             string badgeClass2;
                                             string badgeText2;
                                             string emoji2;
 
-                                            if (status2 == DoAnCS.Models.JobMatchStatus.InsufficientData)
+                                            if (status2 == DoAnCS.Models.JobMatchStatus.InsufficientData || detail2?.MatchLevel == "Chưa đủ dữ liệu")
                                             {
                                                 badgeClass2 = "match-badge-empty";
                                                 emoji2 = "📋";
                                                 badgeText2 = "Chưa đủ dữ liệu CV";
                                             }
+                                            else if (isAi)
+                                            {
+                                                // Đưa số điểm ra ngoài badge trực tiếp để quan sát nhanh không cần mở chi tiết
+                                                if (detail2.MatchLevel == "Phù hợp cao")
+                                                {
+                                                    badgeClass2 = "match-badge-high";
+                                                    emoji2 = "🎯";
+                                                    badgeText2 = $"{score2}% • Phù hợp cao";
+                                                }
+                                                else if (detail2.MatchLevel == "Phù hợp một phần")
+                                                {
+                                                    badgeClass2 = "match-badge-medium";
+                                                    emoji2 = "👍";
+                                                    badgeText2 = $"{score2}% • Phù hợp một phần";
+                                                }
+                                                else
+                                                {
+                                                    badgeClass2 = "match-badge-low";
+                                                    emoji2 = "💡";
+                                                    badgeText2 = $"{score2}% • Liên quan thấp";
+                                                }
+                                            }
                                             else if (status2 == DoAnCS.Models.JobMatchStatus.NoMatch || score2 == 0)
                                             {
                                                 badgeClass2 = "match-badge-none";
                                                 emoji2 = "🔍";
-                                                badgeText2 = "Chưa khớp từ khóa";
+                                                badgeText2 = "0% • Chưa khớp từ khóa";
                                             }
                                             else
                                             {
                                                 badgeClass2 = score2 >= 70 ? "match-badge-high" : (score2 >= 40 ? "match-badge-medium" : "match-badge-low");
                                                 emoji2 = score2 >= 70 ? "🎯" : (score2 >= 40 ? "👍" : "💡");
-                                                badgeText2 = $"Phù hợp {score2}%";
+                                                badgeText2 = $"{score2}% • Khớp từ khóa";
                                             }
 
                                             <div class="d-inline-flex align-items-center gap-1">
-                                                <span class="match-badge @badgeClass2">
+                                                <span class="match-badge @badgeClass2 d-inline-flex align-items-center gap-1">
                                                     @emoji2 @badgeText2
+                                                    @if (isAi)
+                                                    {
+                                                        <span class="badge bg-white text-dark rounded-pill ms-1" style="font-size: 0.65rem; padding: 2px 5px; opacity: 0.9;">AI</span>
+                                                    }
                                                 </span>
                                                 <div class="dropdown d-inline-block">
-                                                    <button class="btn btn-sm match-info-btn" 
-                                                            type="button" 
-                                                            data-bs-toggle="dropdown" 
+                                                    <button class="btn btn-sm match-info-btn"
+                                                            type="button"
+                                                            data-bs-toggle="dropdown"
                                                             data-bs-auto-close="true"
-                                                            aria-expanded="false" 
-                                                            title="Xem giải thích độ phù hợp">
+                                                            aria-expanded="false"
+                                                            title="Xem giải thích đối soát AI">
                                                         <i class='bx bx-info-circle'></i>
                                                     </button>
-                                                    <div class="dropdown-menu dropdown-menu-start match-explain-menu p-3">
+                                                    <div class="dropdown-menu dropdown-menu-start match-explain-menu p-3" style="width: 480px; min-width: 420px; max-width: min(520px, calc(100vw - 32px));">
                                                         <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
                                                             <span class="fw-bold small text-dark d-flex align-items-center gap-1">
-                                                                <i class='bx bx-analyse text-primary'></i> Phân tích độ tương thích
+                                                                <i class='bx bx-brain text-primary fs-5'></i>
+                                                                @(isAi ? "Đối soát AI Ngữ nghĩa" : "Đối soát Từ khóa")
                                                             </span>
-                                                            @if (status2 == DoAnCS.Models.JobMatchStatus.Matched)
+                                                            @if (isAi)
                                                             {
-                                                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-0.5" style="font-size: 0.72rem;">
+                                                                <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.72rem;">
+                                                                    Điểm ước lượng: @score2/100
+                                                                </span>
+                                                            }
+                                                            else if (status2 == DoAnCS.Models.JobMatchStatus.Matched)
+                                                            {
+                                                                <span class="badge rounded-pill bg-secondary-subtle text-secondary border px-2 py-0.5" style="font-size: 0.72rem;">
                                                                     Khớp: @score2%
                                                                 </span>
                                                             }
                                                         </div>
 
-                                                        <p class="text-secondary small mb-2 lh-sm" style="font-size: 0.8rem;">
+                                                        @if (isAi)
+                                                        {
+                                                            <!-- Thước đo đa chiều: Ngữ nghĩa & Bằng chứng đặt song song 2 cột -->
+                                                            <div class="mb-2.5 p-2 rounded-3 bg-light border">
+                                                                <div class="row g-2">
+                                                                    <div class="col-6 border-end pe-2">
+                                                                        <div class="d-flex justify-content-between align-items-center small mb-1" style="font-size: 0.72rem;">
+                                                                            <span class="text-secondary text-truncate" title="Tương đồng ngữ nghĩa đa chiều"><i class='bx bx-line-chart me-1'></i>Tương đồng ngữ nghĩa:</span>
+                                                                            <span class="fw-bold text-dark">@((int)(detail2.SemanticSimilarity * 100))%</span>
+                                                                        </div>
+                                                                        <div class="progress" style="height: 5px;">
+                                                                            <div class="progress-bar bg-primary" role="progressbar" style="width: @((int)(detail2.SemanticSimilarity * 100))%"></div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="col-6 ps-2">
+                                                                        <div class="d-flex justify-content-between align-items-center small mb-1" style="font-size: 0.72rem;">
+                                                                            <span class="text-secondary text-truncate" title="Độ phủ yêu cầu kỹ thuật"><i class='bx bx-check-shield me-1'></i>Độ phủ kỹ thuật:</span>
+                                                                            <span class="fw-bold text-dark">@((int)(detail2.EvidenceScore * 100))%</span>
+                                                                        </div>
+                                                                        <div class="progress" style="height: 5px;">
+                                                                            <div class="progress-bar bg-success" role="progressbar" style="width: @((int)(detail2.EvidenceScore * 100))%"></div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        }
+
+                                                        <p class="text-secondary small mb-2 lh-sm" style="font-size: 0.78rem;">
                                                             @(detail2?.SummaryText ?? (score2 > 0 ? $"Khớp khoảng {score2}% từ khóa giữa CV và tin tuyển dụng." : "Hệ thống chưa tìm thấy từ khóa chung giữa CV và tin tuyển dụng."))
                                                         </p>
 
-                                                        @if (detail2 != null && detail2.MatchedSkills.Any())
+                                                        @if (detail2 != null && (detail2.MatchedSkills.Any() || detail2.MissingSkills.Any()))
                                                         {
-                                                            <div class="mb-2">
-                                                                <div class="text-muted small fw-bold mb-1" style="font-size: 0.7rem; text-transform: uppercase;">Kỹ năng nhận diện khớp (@detail2.MatchedSkills.Count):</div>
-                                                                <div class="d-flex flex-wrap gap-1">
-                                                                    @foreach (var sk in detail2.MatchedSkills.Take(8))
-                                                                    {
-                                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
-                                                                            <i class='bx bx-check me-0.5'></i>@sk
-                                                                        </span>
-                                                                    }
-                                                                    @if (detail2.MatchedSkills.Count > 8)
-                                                                    {
-                                                                        <span class="badge bg-light text-muted border rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
-                                                                            +@(detail2.MatchedSkills.Count - 8)
-                                                                        </span>
-                                                                    }
-                                                                </div>
+                                                            <!-- Bằng chứng và Yêu cầu chưa có được bố trí 2 cột ngang để không kéo dài popup -->
+                                                            <div class="row g-2 mb-2">
+                                                                @if (detail2.MatchedSkills.Any())
+                                                                {
+                                                                    <div class="@(detail2.MissingSkills.Any() ? "col-6" : "col-12")">
+                                                                        <div class="text-muted small fw-bold mb-1" style="font-size: 0.68rem; text-transform: uppercase;">
+                                                                            <i class='bx bx-check-circle text-success me-1'></i>Bằng chứng tìm thấy (@detail2.MatchedSkills.Count):
+                                                                        </div>
+                                                                        <div class="d-flex flex-wrap gap-1">
+                                                                            @foreach (var sk in detail2.MatchedSkills.Take(6))
+                                                                            {
+                                                                                bool isProven = detail2.ProvenInProjects != null && detail2.ProvenInProjects.Contains(sk, StringComparer.OrdinalIgnoreCase);
+                                                                                <span class="badge @(isProven ? "bg-success text-white" : "bg-success-subtle text-success border border-success-subtle") rounded-pill px-1.5 py-0.5"
+                                                                                      style="font-size: 0.68rem;"
+                                                                                      title="@(isProven ? "Kỹ năng có xuất hiện trong phần mô tả kinh nghiệm/dự án" : "Kỹ năng được ghi nhận")">
+                                                                                    @if (isProven) { <i class='bx bxs-star me-0.5' title="Có trong ngữ cảnh dự án"></i> }
+                                                                                    else { <i class='bx bx-check me-0.5'></i> }
+                                                                                    @sk
+                                                                                </span>
+                                                                            }
+                                                                            @if (detail2.MatchedSkills.Count > 6)
+                                                                            {
+                                                                                <span class="badge bg-light text-muted border rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">
+                                                                                    +@(detail2.MatchedSkills.Count - 6)
+                                                                                </span>
+                                                                            }
+                                                                        </div>
+                                                                    </div>
+                                                                }
+
+                                                                @if (detail2.MissingSkills.Any())
+                                                                {
+                                                                    <div class="@(detail2.MatchedSkills.Any() ? "col-6" : "col-12")">
+                                                                        <div class="text-muted small fw-bold mb-1" style="font-size: 0.68rem; text-transform: uppercase;">
+                                                                            <i class='bx bx-x-circle text-danger me-1'></i>Chưa có bằng chứng (@detail2.MissingSkills.Count):
+                                                                        </div>
+                                                                        <div class="d-flex flex-wrap gap-1">
+                                                                            @foreach (var kw in detail2.MissingSkills.Take(6))
+                                                                            {
+                                                                                <span class="badge bg-light text-secondary border rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">
+                                                                                    @kw
+                                                                                </span>
+                                                                            }
+                                                                            @if (detail2.MissingSkills.Count > 6)
+                                                                            {
+                                                                                <span class="badge bg-light text-muted border rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">
+                                                                                    +@(detail2.MissingSkills.Count - 6)
+                                                                                </span>
+                                                                            }
+                                                                        </div>
+                                                                    </div>
+                                                                }
                                                             </div>
                                                         }
 
-                                                        @if (detail2 != null && detail2.JobKeywords.Any())
-                                                        {
-                                                            var unMatched = detail2.JobKeywords.Where(k => !detail2.MatchedSkills.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
-                                                            if (unMatched.Any())
-                                                            {
-                                                                <div class="mb-2">
-                                                                    <div class="text-muted small fw-bold mb-1" style="font-size: 0.7rem; text-transform: uppercase;">Từ khóa JD tìm kiếm:</div>
-                                                                    <div class="d-flex flex-wrap gap-1">
-                                                                        @foreach (var kw in unMatched.Take(6))
-                                                                        {
-                                                                            <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
-                                                                                @kw
-                                                                            </span>
-                                                                        }
-                                                                        @if (unMatched.Count > 6)
-                                                                        {
-                                                                            <span class="badge bg-light text-muted border rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
-                                                                                +@(unMatched.Count - 6)
-                                                                            </span>
-                                                                        }
-                                                                    </div>
-                                                                </div>
-                                                            }
-                                                        }
+                                                        <div class="mt-1 pt-1.5 border-top text-muted" style="font-size: 0.66rem; line-height: 1.25;">
+                                                            <em>* Lưu ý: Kết quả trên là ước tính tương đồng văn bản & từ khóa theo mô hình AI; dấu sao (*) chỉ ghi nhận kỹ năng xuất hiện trong ngữ cảnh mô tả kinh nghiệm/dự án (chưa xác minh hiệu quả thực tế) và không đại diện cho xác suất tuyển dụng.</em>
+                                                        </div>
 
                                                         @if (status2 == DoAnCS.Models.JobMatchStatus.InsufficientData)
                                                         {
-                                                            <div class="mt-2 pt-2 border-top">
+                                                            <div class="mt-2 pt-1">
                                                                 <a href="/Resume" class="btn btn-sm btn-outline-primary w-100 rounded-pill py-1" style="font-size: 0.75rem;">
-                                                                    <i class='bx bx-edit-alt me-1'></i>Cập nhật kỹ năng CV
+                                                                    <i class='bx bx-edit-alt me-1'></i>Cập nhật thông tin CV
                                                                 </a>
-                                                            </div>
-                                                        }
-                                                        else if (status2 == DoAnCS.Models.JobMatchStatus.NoMatch)
-                                                        {
-                                                            <div class="mt-2 pt-2 border-top">
-                                                                <div class="text-muted" style="font-size: 0.7rem;">
-                                                                    <i class='bx bx-bulb text-warning me-1'></i>Gợi ý: Cập nhật các từ khóa công nghệ bạn đã biết vào CV để tăng tỷ lệ tương thích nhé!
-                                                                </div>
                                                             </div>
                                                         }
                                                     </div>

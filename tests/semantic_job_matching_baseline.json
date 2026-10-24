@@ -1,0 +1,511 @@
+[
+  {
+    "id": "TC-01",
+    "name": "False Positive 1 từ khóa (Bẫy kinh điển)",
+    "scenario": "CV Frontend chỉ có Vue, nộp vào JD Senior Backend .NET có nhắc Vue ở phần cộng điểm",
+    "cv": {
+      "title": "Junior Frontend Developer",
+      "skills": [
+        "Vue"
+      ],
+      "experience": "Lập trình giao diện web landing page bằng VueJS và HTML/CSS cơ bản."
+    },
+    "job": {
+      "title": "Senior .NET Backend Developer",
+      "requirements": "Yêu cầu 4+ năm kinh nghiệm C#, ASP.NET Core, SQL Server, Microservices, Redis, Docker. Biết thêm Vue là điểm cộng.",
+      "description": "Xây dựng hệ thống thanh toán cốt lõi xử lý hàng triệu giao dịch mỗi ngày trên nền tảng .NET Core."
+    },
+    "ground_truth": {
+      "expected_label": "Thấp",
+      "reason": "Vị trí là Senior Backend .NET với các yêu cầu bắt buộc C#, SQL Server, Docker. Ứng viên chỉ có Vue là một kỹ năng phụ/frontend, thiếu toàn bộ năng lực cốt lõi."
+    },
+    "baseline_current_algorithm": {
+      "score": 46,
+      "status": "Matched",
+      "matched_skills": [
+        "Vue"
+      ],
+      "missing_skills": [
+        "C#",
+        ".NET",
+        "ASP.NET",
+        "ASP.NET Core",
+        "SQL",
+        "SQL Server",
+        "Redis",
+        "Docker",
+        "Microservices"
+      ],
+      "user_rate": 1.0,
+      "job_rate": 0.1,
+      "job_keywords_count": 10
+    }
+  },
+  {
+    "id": "TC-02",
+    "name": "Ngữ nghĩa tương đương (Diễn đạt khác từ khóa)",
+    "scenario": "CV có kinh nghiệm thiết kế API và CSDL quan hệ nhưng dùng câu văn mô tả thay vì từ khóa cứng",
+    "cv": {
+      "title": "Software Engineer",
+      "skills": [
+        "C#",
+        "SQL"
+      ],
+      "experience": "Chịu trách nhiệm thiết kế hệ thống web service RESTful phân tán, xử lý nghiệp vụ đơn hàng, tối ưu hóa câu truy vấn CSDL quan hệ và áp dụng kiến trúc phần mềm nhiều lớp."
+    },
+    "job": {
+      "title": "Backend .NET Developer",
+      "requirements": "Thành thạo C#, ASP.NET Core, SQL Server, Clean Architecture, Entity Framework.",
+      "description": "Phát triển các API backend phục vụ ứng dụng thương mại điện tử, tối ưu cơ sở dữ liệu và triển khai kiến trúc Clean Architecture."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Ứng viên có nền tảng cốt lõi C# và SQL, kinh nghiệm làm RESTful web service và kiến trúc nhiều lớp tương đồng ngữ nghĩa sâu sắc với JD Backend .NET."
+    },
+    "baseline_current_algorithm": {
+      "score": 52,
+      "status": "Matched",
+      "matched_skills": [
+        "C#",
+        "SQL"
+      ],
+      "missing_skills": [
+        ".NET",
+        "ASP.NET",
+        "ASP.NET Core",
+        "Entity Framework",
+        "SQL Server",
+        "API",
+        "Clean Architecture",
+        "AI"
+      ],
+      "user_rate": 1.0,
+      "job_rate": 0.2,
+      "job_keywords_count": 10
+    }
+  },
+  {
+    "id": "TC-03",
+    "name": "Chỉ liệt kê từ khóa không có kinh nghiệm thực tế",
+    "scenario": "CV gõ hàng loạt từ khóa nhưng mục kinh nghiệm trống rỗng hoặc làm việc trái ngành",
+    "cv": {
+      "title": "Sinh viên mới tốt nghiệp",
+      "skills": [
+        "C#",
+        ".NET",
+        "SQL Server",
+        "Docker",
+        "Kubernetes",
+        "AWS",
+        "Microservices",
+        "Redis"
+      ],
+      "experience": "Chưa có kinh nghiệm thực tế. Từng làm thu ngân tại cửa hàng tiện lợi."
+    },
+    "job": {
+      "title": "Lead Cloud Solutions Architect (.NET)",
+      "requirements": "Kinh nghiệm thực chiến triển khai Microservices trên AWS, Kubernetes, bảo đảm SLA 99.99%, thành thạo C#, .NET, Docker.",
+      "description": "Chịu trách nhiệm kiến trúc đám mây toàn diện cho hệ thống ngân hàng số."
+    },
+    "ground_truth": {
+      "expected_label": "Thấp",
+      "reason": "Vị trí yêu cầu Lead với kinh nghiệm thực chiến kiến trúc ngân hàng số. Ứng viên chỉ liệt kê từ khóa mà không có bằng chứng kinh nghiệm trong phần dự án."
+    },
+    "baseline_current_algorithm": {
+      "score": 75,
+      "status": "Matched",
+      "matched_skills": [
+        "Microservices",
+        "Kubernetes",
+        "AWS",
+        "Docker",
+        "C#",
+        ".NET"
+      ],
+      "missing_skills": [
+        "AI",
+        "Cloud"
+      ],
+      "user_rate": 0.75,
+      "job_rate": 0.75,
+      "job_keywords_count": 8
+    }
+  },
+  {
+    "id": "TC-04",
+    "name": "CV rỗng / Thiếu dữ liệu",
+    "scenario": "CV không có kỹ năng và không có kinh nghiệm",
+    "cv": {
+      "title": "",
+      "skills": [],
+      "experience": ""
+    },
+    "job": {
+      "title": "Fullstack Developer",
+      "requirements": "Yêu cầu React, Node.js, TypeScript, PostgreSQL.",
+      "description": "Phát triển web app toàn diện từ giao diện tới server."
+    },
+    "ground_truth": {
+      "expected_label": "Chưa đủ dữ liệu",
+      "reason": "CV rỗng hoàn toàn, hệ thống phải báo rõ chưa đủ thông tin phân tích, không được gán 0% giả tạo hay crash."
+    },
+    "baseline_current_algorithm": {
+      "score": 0,
+      "status": "InsufficientData",
+      "matched_skills": [],
+      "missing_skills": [],
+      "summary": "CV chưa có đủ thông tin về kỹ năng"
+    }
+  },
+  {
+    "id": "TC-05",
+    "name": "Lệch ngành hoàn toàn",
+    "scenario": "CV Kế toán - Kiểm toán nộp vào vị trí Lập trình viên React/NodeJS",
+    "cv": {
+      "title": "Chuyên viên Kế toán Tổng hợp",
+      "skills": [
+        "Excel",
+        "Kế toán tài chính",
+        "Báo cáo thuế",
+        "Phần mềm MISA"
+      ],
+      "experience": "5 năm lập báo cáo tài chính, quyết toán thuế, quản lý công nợ và dòng tiền doanh nghiệp."
+    },
+    "job": {
+      "title": "Senior Frontend Developer (React)",
+      "requirements": "Thành thạo React, TypeScript, Redux, Tailwind CSS, tối ưu Web Vitals.",
+      "description": "Xây dựng giao diện ứng dụng quản lý doanh nghiệp SaaS tốc độ cao."
+    },
+    "ground_truth": {
+      "expected_label": "Thấp",
+      "reason": "Hoàn toàn khác biệt về ngành nghề và chuyên môn (Kế toán vs Lập trình viên Frontend)."
+    },
+    "baseline_current_algorithm": {
+      "score": 0,
+      "status": "NoMatch",
+      "matched_skills": [],
+      "missing_skills": [
+        "TypeScript",
+        "React",
+        "Tailwind",
+        "CSS",
+        "AI",
+        "UX"
+      ],
+      "user_rate": 0.0,
+      "job_rate": 0.0,
+      "job_keywords_count": 6
+    }
+  },
+  {
+    "id": "TC-06",
+    "name": "Fullstack Phù hợp cao",
+    "scenario": "CV Fullstack có cả C# .NET và React, kinh nghiệm 3 năm thực tế",
+    "cv": {
+      "title": "Fullstack Web Developer",
+      "skills": [
+        "C#",
+        ".NET",
+        "ASP.NET Core",
+        "React",
+        "TypeScript",
+        "SQL Server",
+        "Docker"
+      ],
+      "experience": "3 năm xây dựng web app quản trị ERP: Backend viết bằng ASP.NET Core Web API, SQL Server; Frontend dùng React, TypeScript; đóng gói container Docker."
+    },
+    "job": {
+      "title": "Fullstack .NET & React Developer",
+      "requirements": "2+ năm kinh nghiệm với ASP.NET Core, C#, React, TypeScript, SQL Server, Git.",
+      "description": "Tham gia đội ngũ phát triển sản phẩm SaaS, đảm nhiệm cả tính năng API backend và giao diện người dùng React."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Trùng khớp gần như tuyệt đối cả về chức danh, công nghệ cốt lõi (C#, .NET, React, SQL Server) và bằng chứng kinh nghiệm thực tế 3 năm."
+    },
+    "baseline_current_algorithm": {
+      "score": 82,
+      "status": "Matched",
+      "matched_skills": [
+        "SQL",
+        "ASP.NET Core",
+        "React",
+        "TypeScript",
+        "C#",
+        ".NET",
+        "SQL Server",
+        "ASP.NET"
+      ],
+      "missing_skills": [
+        "Git",
+        "API"
+      ],
+      "user_rate": 0.86,
+      "job_rate": 0.8,
+      "job_keywords_count": 10
+    }
+  },
+  {
+    "id": "TC-07",
+    "name": "Frontend Chuyên sâu Chuẩn",
+    "scenario": "CV Frontend Vue/React nộp vào tin Tuyển dụng Frontend Vue",
+    "cv": {
+      "title": "Frontend Developer",
+      "skills": [
+        "Vue",
+        "Vue.js",
+        "JavaScript",
+        "TypeScript",
+        "HTML",
+        "CSS",
+        "Tailwind"
+      ],
+      "experience": "Phát triển giao diện người dùng responsive cho sàn thương mại điện tử bằng Vue 3, Pinia, tối ưu hóa CSS với Tailwind."
+    },
+    "job": {
+      "title": "Frontend Engineer (Vue.js)",
+      "requirements": "Thành thạo Vue.js, Vue 3, TypeScript, HTML, CSS, Tailwind CSS, REST API.",
+      "description": "Xây dựng dashboard quản lý đơn hàng thời gian thực cho đối tác logistics."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Kỹ năng chuyên sâu và kinh nghiệm dự án đều xoay quanh Vue.js và hệ sinh thái Frontend."
+    },
+    "baseline_current_algorithm": {
+      "score": 81,
+      "status": "Matched",
+      "matched_skills": [
+        "AI",
+        "CSS",
+        "Vue.js",
+        "TypeScript",
+        "Tailwind",
+        "Vue",
+        "HTML"
+      ],
+      "missing_skills": [
+        "REST",
+        "API"
+      ],
+      "user_rate": 0.86,
+      "job_rate": 0.78,
+      "job_keywords_count": 9
+    }
+  },
+  {
+    "id": "TC-08",
+    "name": "DevOps & Cloud Engineer Chuẩn",
+    "scenario": "CV Kỹ sư DevOps nộp vào vị trí DevOps/SRE",
+    "cv": {
+      "title": "DevOps Engineer",
+      "skills": [
+        "Docker",
+        "Kubernetes",
+        "AWS",
+        "CI/CD",
+        "Terraform",
+        "Linux"
+      ],
+      "experience": "Xây dựng pipeline CI/CD tự động bằng GitHub Actions, quản lý cụm Kubernetes trên AWS EKS, triển khai hạ tầng dưới dạng mã với Terraform."
+    },
+    "job": {
+      "title": "DevOps / Infrastructure Engineer",
+      "requirements": "Thành thạo Docker, Kubernetes, AWS, CI/CD, Linux, Terraform.",
+      "description": "Đảm bảo độ sẵn sàng của hệ thống, thiết lập hạ tầng đám mây và tối ưu quy trình phát hành sản phẩm."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Bộ kỹ năng hạ tầng Docker, K8s, AWS, Terraform và kinh nghiệm CI/CD khớp hoàn toàn với yêu cầu tuyển dụng."
+    },
+    "baseline_current_algorithm": {
+      "score": 92,
+      "status": "Matched",
+      "matched_skills": [
+        "UX",
+        "Kubernetes",
+        "AWS",
+        "Terraform",
+        "Docker",
+        "Linux",
+        "CI/CD"
+      ],
+      "missing_skills": [
+        "DevOps"
+      ],
+      "user_rate": 1.0,
+      "job_rate": 0.88,
+      "job_keywords_count": 8
+    }
+  },
+  {
+    "id": "TC-09",
+    "name": "QA / Software Tester Chuẩn",
+    "scenario": "CV Chuyên viên kiểm thử nộp vào vị trí QA Automation",
+    "cv": {
+      "title": "QA Automation Engineer",
+      "skills": [
+        "Selenium",
+        "Postman",
+        "Cypress",
+        "Git",
+        "Agile"
+      ],
+      "experience": "Thiết kế test plan, viết kịch bản automation test bằng Selenium và Cypress cho web app; kiểm thử tích hợp API qua Postman."
+    },
+    "job": {
+      "title": "Automation QA Engineer",
+      "requirements": "Kinh nghiệm viết test tự động Selenium hoặc Cypress, kiểm thử API Postman, làm việc trong môi trường Agile/Scrum.",
+      "description": "Chịu trách nhiệm kiểm thử tự động hệ thống thanh toán và cổng quản trị."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Trùng khớp toàn bộ bộ công cụ kiểm thử (Selenium, Postman, Cypress) và vai trò công việc."
+    },
+    "baseline_current_algorithm": {
+      "score": 72,
+      "status": "Matched",
+      "matched_skills": [
+        "Postman",
+        "Cypress",
+        "Agile",
+        "Selenium"
+      ],
+      "missing_skills": [
+        "API",
+        "Scrum"
+      ],
+      "user_rate": 0.8,
+      "job_rate": 0.67,
+      "job_keywords_count": 6
+    }
+  },
+  {
+    "id": "TC-10",
+    "name": "AI / Data Science Chuẩn",
+    "scenario": "CV Kỹ sư Trí tuệ Nhân tạo nộp vào vị trí AI/NLP Engineer",
+    "cv": {
+      "title": "AI Engineer",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "NLP",
+        "Machine Learning",
+        "FastAPI"
+      ],
+      "experience": "Huấn luyện và tinh chỉnh mô hình Transformer NLP, đóng gói mô hình thành dịch vụ API bằng FastAPI, triển khai suy luận trên GPU."
+    },
+    "job": {
+      "title": "Machine Learning Engineer (NLP)",
+      "requirements": "Thành thạo Python, PyTorch/TensorFlow, kinh nghiệm xử lý ngôn ngữ tự nhiên NLP, triển khai model qua REST API/FastAPI.",
+      "description": "Nghiên cứu và ứng dụng các mô hình ngôn ngữ lớn, semantic search và recommendation system cho sản phẩm."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Kỹ năng Python, PyTorch, NLP, FastAPI trùng khớp tuyệt đối với lĩnh vực Machine Learning NLP."
+    },
+    "baseline_current_algorithm": {
+      "score": 80,
+      "status": "Matched",
+      "matched_skills": [
+        "Python",
+        "NLP",
+        "API",
+        "Machine Learning",
+        "FastAPI",
+        "PyTorch"
+      ],
+      "missing_skills": [
+        "TensorFlow",
+        "REST",
+        "AI"
+      ],
+      "user_rate": 1.0,
+      "job_rate": 0.67,
+      "job_keywords_count": 9
+    }
+  },
+  {
+    "id": "TC-11",
+    "name": "Phù hợp một phần (Junior chuyển mảng)",
+    "scenario": "CV có nền tảng C# cơ bản từ trường học nộp vào vị trí Middle .NET",
+    "cv": {
+      "title": "Fresher Developer",
+      "skills": [
+        "C#",
+        "SQL Server",
+        "OOP",
+        "Git"
+      ],
+      "experience": "Làm đồ án tốt nghiệp quản lý thư viện bằng WinForms C# và SQL Server."
+    },
+    "job": {
+      "title": "Middle Backend Developer (.NET Core)",
+      "requirements": "2-3 năm kinh nghiệm với ASP.NET Core Web API, SQL Server, Microservices, Redis, Docker, Entity Framework, C#.",
+      "description": "Phát triển backend cho ứng dụng ngân hàng số, tối ưu hiệu năng và chịu tải cao."
+    },
+    "ground_truth": {
+      "expected_label": "Một phần",
+      "reason": "Ứng viên có ngôn ngữ nền tảng C# và SQL Server nhưng thiếu hoàn toàn kinh nghiệm Web API, Microservices, Redis, Docker và chưa đủ độ chín cho level Middle."
+    },
+    "baseline_current_algorithm": {
+      "score": 17,
+      "status": "Matched",
+      "matched_skills": [
+        "C#"
+      ],
+      "missing_skills": [
+        ".NET",
+        "ASP.NET",
+        "ASP.NET Core",
+        "Entity Framework",
+        "Redis",
+        "Docker",
+        "API",
+        "Microservices"
+      ],
+      "user_rate": 0.25,
+      "job_rate": 0.11,
+      "job_keywords_count": 9
+    }
+  },
+  {
+    "id": "TC-12",
+    "name": "Backend Senior nhưng không gõ từ khóa lặp lại",
+    "scenario": "CV ghi kinh nghiệm sâu sắc về kiến trúc, nhưng phần skills chỉ ghi vắn tắt",
+    "cv": {
+      "title": "Backend Architect",
+      "skills": [
+        "Go",
+        "PostgreSQL"
+      ],
+      "experience": "5 năm xây dựng hệ thống xử lý hàng trăm nghìn thông điệp qua hàng đợi phân tán, tối ưu hóa I/O mạng, xử lý concurrency cao và thiết kế cơ chế caching đa tầng."
+    },
+    "job": {
+      "title": "Senior Golang Engineer",
+      "requirements": "Thành thạo Go/Golang, PostgreSQL, Kafka/RabbitMQ, Redis, kiến trúc phân tán chịu tải cao.",
+      "description": "Xây dựng core engine xử lý dữ liệu streaming thời gian thực."
+    },
+    "ground_truth": {
+      "expected_label": "Phù hợp cao",
+      "reason": "Kinh nghiệm thực chiến về hệ thống phân tán, concurrency cao, caching và Go/PostgreSQL là năng lực kiến trúc cao cấp phù hợp với Senior Golang."
+    },
+    "baseline_current_algorithm": {
+      "score": 66,
+      "status": "Matched",
+      "matched_skills": [
+        "PostgreSQL",
+        "Go",
+        "SQL"
+      ],
+      "missing_skills": [
+        "Golang",
+        "Redis",
+        "RabbitMQ",
+        "Kafka"
+      ],
+      "user_rate": 1.0,
+      "job_rate": 0.43,
+      "job_keywords_count": 7
+    }
+  }
+]

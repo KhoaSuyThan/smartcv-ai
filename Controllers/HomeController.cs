@@ -13,12 +13,21 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly JobApiService _jobApiService;
         private readonly IWebHostEnvironment _env;
+        private readonly IResumeDataExtractor _resumeDataExtractor;
+        private readonly IJobMatchingAiService _jobMatchingAiService;
 
-        public HomeController(AppDbContext context, JobApiService jobApiService, IWebHostEnvironment env)
+        public HomeController(
+            AppDbContext context,
+            JobApiService jobApiService,
+            IWebHostEnvironment env,
+            IResumeDataExtractor resumeDataExtractor,
+            IJobMatchingAiService jobMatchingAiService)
         {
             _context = context;
             _jobApiService = jobApiService;
             _env = env;
+            _resumeDataExtractor = resumeDataExtractor;
+            _jobMatchingAiService = jobMatchingAiService;
         }
 
         public async Task<IActionResult> Index()
@@ -151,54 +160,131 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Cấu hình phân trang
+            // Cấu hình phân trang trên Database để đảm bảo hiệu năng
             int pageSize = 10; // Mỗi trang hiện 10 tin
             int pageNumber = page ?? 1;
-            int totalItemCount = 0;
-            List<Job> jobsRaw = null;
+            int totalItemCount = await query.CountAsync();
+            var jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
 
-            bool isCvEmpty = (selectedResume != null && (userSkills == null || !userSkills.Any()));
+            CandidateMatchProfile? candidateProfile = null;
+            bool isCvEmpty = false;
 
-            // Xác định xem có cần sắp xếp theo độ tương thích (Match Score) hay không
-            // Điều kiện: người dùng đăng nhập, có CV, có kỹ năng và không yêu cầu sắp xếp theo lương (sortBy == "salary")
-            bool sortByMatchScore = (selectedResume != null && userSkills != null && userSkills.Any() && sortBy != "salary");
-
-            if (sortByMatchScore)
+            if (selectedResume != null)
             {
-                // Tải tất cả các job đang tuyển dụng để tính match score trước (phân trang trên bộ nhớ để đảm bảo tính đúng đắn khi sắp xếp theo Score)
-                var allActiveJobs = await query.ToListAsync();
+                // 1. Trích xuất dữ liệu CV sạch, loại bỏ hoàn toàn PII
+                candidateProfile = _resumeDataExtractor.ExtractProfile(selectedResume);
+                isCvEmpty = !candidateProfile.HasSufficientData;
+                userSkills = candidateProfile.Skills;
 
-                // Tính match score cho tất cả jobs
-                foreach (var job in allActiveJobs)
+                // 2. Gọi dịch vụ AI Semantic Matching cho danh sách tin của trang hiện tại
+                CandidateJobMatchResponseDto? aiMatchResult = null;
+                if (!isCvEmpty && jobsRaw.Any())
                 {
-                    var detail = CalculateMatchDetail(userSkills, job, isCvEmpty);
-                    matchScores[job.JobID.ToString()] = detail.Score;
-                    matchDetails[job.JobID.ToString()] = detail;
+                    aiMatchResult = await _jobMatchingAiService.MatchJobsAsync(candidateProfile, jobsRaw);
                 }
 
-                // Sắp xếp danh sách Jobs theo match score trước, sau đó theo thời gian tạo
-                var sortedJobs = allActiveJobs
-                    .OrderByDescending(j => matchScores.ContainsKey(j.JobID.ToString()) ? matchScores[j.JobID.ToString()] : 0)
-                    .ThenByDescending(j => j.CreatedAt)
-                    .ToList();
+                // Kiểm tra kết quả AI: Phải thành công, có kết quả và ProcessedJobsCount hợp lệ
+                bool hasAiResults = aiMatchResult != null
+                    && aiMatchResult.Success
+                    && aiMatchResult.Results != null
+                    && aiMatchResult.Results.Any()
+                    && aiMatchResult.ProcessedJobsCount > 0;
 
-                totalItemCount = sortedJobs.Count;
+                // Tập hợp các JobID hợp lệ trong batch gửi đi của trang hiện tại
+                var validBatchJobIds = jobsRaw.Select(j => j.JobID.ToString()).ToHashSet();
+                var aiResultMap = new Dictionary<string, JobMatchResultDto>();
 
-                // Phân trang trên bộ nhớ
-                jobsRaw = sortedJobs.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
-            }
-            else
-            {
-                // Phân trang thực sự trên Database
-                totalItemCount = await query.CountAsync();
-                jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
-
-                // Nếu người dùng có CV đã chọn, tính match detail cho các tin hiển thị trên trang hiện tại
-                if (selectedResume != null)
+                if (hasAiResults)
                 {
+                    foreach (var r in aiMatchResult!.Results)
+                    {
+                        // Kiểm tra tính hợp lệ: JobId không rỗng, thuộc batch gửi đi và không bị lặp khóa
+                        if (!string.IsNullOrEmpty(r.JobId) && validBatchJobIds.Contains(r.JobId) && !aiResultMap.ContainsKey(r.JobId))
+                        {
+                            aiResultMap[r.JobId] = r;
+                        }
+                    }
+                }
+
+                // Tiêu chí toàn vẹn Batch: AI phải xử lý đầy đủ 100% các tin trong batch hiện tại
+                bool isBatchComplete = hasAiResults
+                    && aiMatchResult!.ProcessedJobsCount == jobsRaw.Count
+                    && aiResultMap.Count == jobsRaw.Count;
+
+                if (isBatchComplete)
+                {
+                    // === ÁP DỤNG KẾT QUẢ TỪ AI SEMANTIC MATCHING (SENTENCE-TRANSFORMERS) ===
+                    ViewBag.IsAiMatchingActive = true;
+                    ViewBag.AiBatchIncomplete = false;
+                    ViewBag.AiMatchAlgorithm = aiMatchResult!.AlgorithmVersion;
+                    ViewBag.AiMatchModel = aiMatchResult.ModelName;
+                    ViewBag.AiMatchLatency = aiMatchResult.LatencyMs;
+                    ViewBag.AiMatchIsTruncated = aiMatchResult.IsTruncated;
+
+                    var validMatchLevels = new HashSet<string> { "Phù hợp cao", "Phù hợp một phần", "Liên quan thấp", "Chưa đủ dữ liệu" };
+
+                    foreach (var job in jobsRaw)
+                    {
+                        var jId = job.JobID.ToString();
+                        var r = aiResultMap[jId];
+                        int safeScore = Math.Clamp(r.MatchScore, 0, 100);
+
+                        // Chuẩn hóa nhãn trả về để tránh dữ liệu bất thường từ AI
+                        string safeMatchLevel = (!string.IsNullOrEmpty(r.MatchLevel) && validMatchLevels.Contains(r.MatchLevel))
+                            ? r.MatchLevel
+                            : (isCvEmpty ? "Chưa đủ dữ liệu" : (safeScore >= 68 ? "Phù hợp cao" : (safeScore >= 38 ? "Phù hợp một phần" : "Liên quan thấp")));
+
+                        var detail = new JobMatchDetail
+                        {
+                            Score = safeScore,
+                            MatchLevel = safeMatchLevel,
+                            SemanticSimilarity = Math.Clamp(r.SemanticSimilarity, 0.0, 1.0),
+                            EvidenceScore = Math.Clamp(r.EvidenceScore, 0.0, 1.0),
+                            IsAiEvaluated = true,
+                            AlgorithmVersion = aiMatchResult.AlgorithmVersion,
+                            MatchedSkills = r.MatchedEvidence ?? new List<string>(),
+                            MissingSkills = r.MissingEvidence ?? new List<string>(),
+                            ProvenInProjects = r.ProvenInProjects ?? new List<string>(),
+                            TotalCvSkills = candidateProfile.Skills.Count,
+                            SummaryText = r.Explanation,
+                            Status = safeScore > 0 ? JobMatchStatus.Matched : (isCvEmpty ? JobMatchStatus.InsufficientData : JobMatchStatus.NoMatch)
+                        };
+                        matchScores[jId] = safeScore;
+                        matchDetails[jId] = detail;
+                    }
+
+                    // Sắp xếp lại danh sách tin trong phạm vi trang hiện tại theo điểm tương thích AI giảm dần
+                    if (sortBy != "salary")
+                    {
+                        jobsRaw = jobsRaw
+                            .OrderByDescending(j => matchScores.ContainsKey(j.JobID.ToString()) ? matchScores[j.JobID.ToString()] : 0)
+                            .ThenByDescending(j => j.CreatedAt)
+                            .ToList();
+                    }
+                }
+                else
+                {
+                    // === CƠ CHẾ FALLBACK TOÀN BATCH ĐỒNG NHẤT (GRACEFUL BATCH FALLBACK) ===
+                    // Nếu AI offline/timeout hoặc chỉ phản hồi một phần batch, không trộn điểm để tránh làm lệch bảng xếp hạng.
+                    ViewBag.IsAiMatchingActive = false;
+                    bool isPartialResponse = hasAiResults && (aiResultMap.Count < jobsRaw.Count || aiMatchResult!.ProcessedJobsCount != jobsRaw.Count);
+                    ViewBag.AiBatchIncomplete = isPartialResponse;
+                    ViewBag.AiBatchPartialCount = aiResultMap.Count;
+                    ViewBag.AiBatchExpectedCount = jobsRaw.Count;
+                    ViewBag.AiServiceUnavailable = !isCvEmpty && !isPartialResponse;
+
                     foreach (var job in jobsRaw)
                     {
                         var detail = CalculateMatchDetail(userSkills, job, isCvEmpty);
+                        if (isCvEmpty)
+                        {
+                            detail.MatchLevel = "Chưa đủ dữ liệu";
+                            detail.SummaryText = "CV của bạn chưa có đủ thông tin về kỹ năng hoặc mô tả dự án để phân tích đối soát.";
+                        }
+                        else
+                        {
+                            detail.MatchLevel = detail.Score >= 70 ? "Phù hợp cao (Từ khóa)" : (detail.Score >= 40 ? "Phù hợp một phần (Từ khóa)" : "Liên quan thấp");
+                        }
                         matchScores[job.JobID.ToString()] = detail.Score;
                         matchDetails[job.JobID.ToString()] = detail;
                     }

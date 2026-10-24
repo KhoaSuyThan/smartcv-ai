@@ -10,6 +10,11 @@ import os
 import time
 from pii_extractor import extract_text_adaptive, anonymize_text
 from ats_scorer import score_ats_candidate
+from candidate_job_matcher import (
+    CandidateJobMatchRequest,
+    CandidateJobMatchResponse,
+    match_candidate_with_jobs
+)
 
 app = FastAPI()
 
@@ -324,6 +329,17 @@ async def hybrid_match(req: HybridMatchRequest):
         },
         "top_candidates": final_top
     }
+
+# =========================================================================
+# ENDPOINT MỚI: SO KHỚP CV ỨNG VIÊN VỚI DANH SÁCH TIN TUYỂN DỤNG (CANDIDATE -> JOBS)
+# =========================================================================
+@app.post("/api/match/candidate-jobs", response_model=CandidateJobMatchResponse)
+async def api_match_candidate_jobs(req: CandidateJobMatchRequest):
+    """
+    So khớp ngữ nghĩa (Semantic Relevance) và độ phủ bằng chứng (Evidence Coverage)
+    giữa 1 hồ sơ CV ứng viên với danh sách tin tuyển dụng trên trang /Home/Jobs.
+    """
+    return match_candidate_with_jobs(model, req)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
