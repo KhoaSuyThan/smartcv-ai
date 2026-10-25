@@ -5,6 +5,79 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-10-25] - Rà Soát, Nghiệm Thu Dữ Liệu & Phân Hoạch Toàn Diện 182 JD (Bước 1 – Bước 5)
+
+- **Triển Khai Giai Đoạn 6 - Xuất Bản Phiên Bản Dữ Liệu Chuẩn Hóa V2 & Nghiệm Thu Tổng Thể (`Data/normalized/jd_normalized_approved_v2.json`):**
+  - Xuất bản chính thức tập dữ liệu chuẩn hóa V2 hợp nhất: **40 bản ghi JD chuẩn hóa** (35 baseline V1 nguyên vẹn 100% + 5 JD con CMC Telecom bóc tách phân đoạn), tổng cộng **275 kỹ năng chuẩn hóa** (93 required, 68 preferred, 114 unspecified).
+  - Khóa tuyệt đối cờ huấn luyện trên toàn bộ tập dữ liệu: **40/40 JD có `is_train_eligible: false`**; phân luồng truy cập minh bạch (`ANONYMIZED_REVIEW_EXPORT` cho 35 JD V1, `INTERNAL_REVIEW_ONLY` cho 5 JD con pilot).
+  - Xác lập chữ ký băm toàn vẹn trong Manifest V2 (`Data/normalized/jd_normalized_v2_manifest.json`): bảo toàn tính bất biến của Raw V1 (`5541fd1e...`), Raw V2 (`dd2e9de9...`), và Approved V1 (`105d15a3...`).
+  - Xuất bản Báo cáo Tổng kết Dự án Section Splitter & Nghiệm thu Dữ liệu V2 tại `Data/normalized/section_splitter_phase6_final_report_v1.md`. Toàn bộ 6 giai đoạn kế hoạch đạt chuẩn kiểm định 100%.
+
+- **Triển Khai Giai Đoạn 5 - Chuẩn Hóa & Kiểm Định Validator 5 JD Con CMC Telecom (`Data/normalized/section_splitter_child_jds_pilot_v1.json`):**
+  - Chuẩn hóa cấu trúc 5 JD con theo schema tương thích hoàn toàn với 35 JD nghiệm thu V1: bóc tách chính xác 138 source spans (26 responsibilities [4,5,8,5,4], 94 requirements [16,20,26,16,16], 18 benefits [3,4,5,3,3]).
+  - Áp dụng nguyên tắc kỹ năng chuẩn hóa duy nhất mỗi JD (Unique Canonical Skills per JD): 58 nhãn chuẩn hóa duy nhất (phân bố [8, 9, 24, 11, 6]) từ 60 lượt xuất hiện trong văn bản nguồn; bảo toàn 100% bằng chứng nguyên văn.
+  - Tinh chỉnh chính xác bằng chứng nguồn và ngữ nghĩa kỹ năng: 1) Sửa bằng chứng nguồn của `Windows Server` trong JD System khớp nguyên văn: `"Tham gia vận hành, quản trị hệ thống hạ tầng IT (Windows/Linux)"` và `"Nắm vững kiến thức về Windows Server / Linux, AD, DNS, DHCP"`; 2) Chuẩn hóa kỹ năng `Windows` trong JD Information Security về đúng `"Windows"` (Operating Systems) thay vì over-specify thành `Windows Server`; 3) Tách chuẩn ranh giới Fresher; 4) Đưa `OSPF`/`BGP` về `required`, loại bỏ `CCNP` và `Cloud` khỏi kỹ năng tuyển dụng.
+  - Vượt qua 7/7 tiêu chuẩn kiểm định validator: 138/138 source spans và 100% bằng chứng kỹ năng khớp văn bản gốc (0 lỗi), 0 rò rỉ PII, 100% `is_train_eligible: false`. Xuất bản Báo cáo kiểm định tại `Data/normalized/section_splitter_child_jds_pilot_audit_v1.md`.
+
+- **Triển Khai Giai Đoạn 4 - Thí Điểm Section Splitter Trên Bài Đa Vị Trí CMC Telecom (`Data/processed/section_splitter_pilot_v1.json`):**
+  - Thực thi thí điểm Section Splitter trên bài viết đa vị trí `KHOACNTT_ART_0009` (Công ty Cổ phần Hạ tầng Viễn thông CMC).
+  - Tách thành công **5 JD con độc lập**: `Cloud Intern / Fresher` (offset: 92–1035), `System Intern / Fresher` (1037–2449), `Network Intern / Fresher` (2451–4144), `Security Intern / Fresher` (4146–5291), `Data & AI Intern / Fresher` (5293–6172).
+  - Cắt bỏ hoàn toàn footer tin liên quan (`14632165...`), lưu riêng `shared_context` (0–91), bóc tách cấu trúc 3 phần rõ rệt (mô tả, yêu cầu, quyền lợi) cho từng vị trí.
+  - Bổ sung định danh truy vết toàn vẹn: `parent_content_hash: 0d5378428154c3d9` và `parent_raw_text_sha256`.
+  - Kiểm định tự động: **5/5 (100%) source spans khớp chính xác từng ký tự** với văn bản gốc (`span_text_exact_match: True`). Trạng thái duy trì `PILOT_CANDIDATE_READY_FOR_REVIEW`, `is_train_eligible: false`.
+  - Xuất bản Báo cáo nghiệm thu thí điểm tại `Data/processed/section_splitter_pilot_report_v1.md`. Bảo toàn 100% hai file raw và 35 JD V1.
+
+- **Triển Khai Giai Đoạn 3 - Phân Loại Cấu Trúc Toàn Bộ 483 Bài Viết (`Data/processed/khoacntt_article_classification_v1.json`):**
+  - Xây dựng pipeline heuristic phân loại cấu trúc bài viết độc lập theo Article (bảo toàn quan hệ cha-con).
+  - Phân loại toàn diện 483 bài viết thành 5 nhóm: 20 bài `SINGLE_DETAILED_JD` (4.1%), 127 bài `MULTI_JD_SECTIONED` (26.3% - ứng viên trọng tâm tách JD cho Giai đoạn 4), 206 bài `MULTI_ROLE_LIST_ONLY` (42.7%), 127 bài `GENERAL_RECRUITMENT` (26.3%), và 3 bài `NON_RECRUITMENT` (0.6% - tin sự kiện/hợp tác năm 2012 được cách ly hoàn toàn khỏi tập tuyển dụng).
+  - Xuất bản Báo cáo phân loại cấu trúc chi tiết tại `Data/processed/khoacntt_article_classification_report_v1.md`. Đối soát đủ 100% 483 bài viết.
+
+- **Triển Khai Giai Đoạn 1 & 2 - Section Splitter (Đóng Băng Raw & Khắc Phục Encoding Mojibake):**
+  - Giai đoạn 1: Tạo manifest kiểm kê đầu vào `Data/raw/section_splitter_input_manifest_v1.json`, xác nhận toàn vẹn 483 bài viết (483 URLs duy nhất, SHA-256: `dd2e9de91033337afbf0eb4c26833a4e5ce6fb1bcf3ff904554dd27205ba9c96`), đối chiếu 120/120 bài đầu khớp URL hoàn toàn với raw v1. Thống kê độ đầy đủ: 100% (483/483) có `detail_url`, `article_title`, `raw_article_text`, `published_date`; 217/483 có `company_name` (266 bài để trống). Phân bố độ dài: min 649 ký tự, max 29.601 ký tự, trung bình 3.856 ký tự (100% bài viết đều có nội dung thực chất, 0 bài dưới 200 ký tự).
+  - Giai đoạn 2: Khôi phục thành công 100% bảng mã (156 bài lỗi font Mojibake được đưa về Unicode Tiếng Việt chuẩn), 327 bài sạch nguyên bản, 0 bài lỗi không khôi phục được (`ENCODING_UNRECOVERABLE`: 0, 0 bài cần cách ly). Tinh chỉnh thuật toán tránh bắt nhầm chữ hoa có dấu ngã.
+  - Xuất bản Báo cáo nghiệm thu kiểm định chính thức Giai đoạn 1 & 2 tại `Data/processed/section_splitter_phase1_2_audit_v1.md` kèm bảng đối soát 15 bài viết đại diện (bài cũ, bài mới sạch, bài khôi phục, bài chữ in hoa). Bảo toàn 100% dữ liệu raw v2 và 35 JD V1.
+
+- **Cào Vét Cạn Toàn Bộ 41 Trang Tuyển Dụng Khoa CNTT HUTECH (`Data/jobs_khoacntt_hutech_v2.json`):**
+  - Quét trọn vẹn 41 trang index của Khoa CNTT HUTECH (hỗ trợ cả 2 mẫu URL `/khoacntt/tuyen-dung/` và `/khoacntt/doanh-nghiep/tuyen-dung/`).
+  - Thu thập thành công **363 bài viết tuyển dụng hoàn toàn mới** (từ trang 11 đến trang 41), nâng tổng quy mô cơ sở dữ liệu bài viết từ 120 bài lên **483 bài viết tuyển dụng thực tế** (100% bài viết đều có nội dung chi tiết > 100 ký tự, 0 URL lỗi, 0 bản ghi rỗng).
+  - Xuất bản tệp dữ liệu raw gộp mới: `Data/jobs_khoacntt_hutech_v2.json` (SHA-256: `DD2E9DE91033337AFBF0EB4C26833A4E5CE6FB1BCF3FF904554DD27205BA9C96`) và tệp theo dõi [Data/raw/crawl_v2_manifest.json](file:///Data/raw/crawl_v2_manifest.json).
+  - Bảo toàn tuyệt đối 100% mã hash SHA-256 của tệp raw cũ `Data/jobs_khoacntt_hutech.json` (`5541FD1ECF6EB50D7C1BD78F5C00CA65A144A91601C906B98B5467F28BECAD4B`) và tập 35 JD đã nghiệm thu ở V1.
+
+- **Kiểm Định Validator File Nghiệm Thu & Phân Hoạch Toàn Diện 182 JD (Bước 4–5, `Data/normalized/approved_dataset_audit_v1.md`):**
+  - Chạy validator kiểm định độc lập trên `Data/normalized/jd_normalized_approved_v1.json`: 35 JD duy nhất, 0 lỗi khóa ngoại (khớp candidate, card, article), giao tập với 147 JD còn lại bằng rỗng ($\emptyset$).
+  - Đối soát cấu trúc 1.029 source spans khớp 100% văn bản nguồn (309 trách nhiệm, 296 yêu cầu, 125 quyền lợi, 217 kỹ năng, 82 metadata); 217/217 kỹ năng gốc xuất hiện chính xác trong span.
+  - Xác nhận áp dụng chuẩn xác 100% quyết định taxonomy trên 6 JD (8 APPROVED, 4 REJECTED_KEEP_ORIGINAL).
+  - Khóa huấn luyện mô hình an toàn 100% (`is_train_eligible: false` ở cả 35 bản ghi). Quét 0 rò rỉ email/phone trong text; báo cáo rõ các trường metadata định danh (`company_name`, URL) thể hiện tính chất bản lưu trữ nội bộ (2 `PII_AUDITED_VERIFIED`, 33 `MASK_APPLIED_UNAUDITED`), tuyệt đối không chia sẻ/train.
+  - Hoàn tất phân hoạch toán học toàn bộ 182 JD thành 4 nhóm rời rạc ($35 + 133 + 6 + 8 = 182$): 35 JD nghiệm thu, 133 `UNALIGNED_MULTI_JOB`, 6 `INSUFFICIENT_DATA` (bao gồm `JD_0049`), và 8 JD `TITLE_ALIAS_MATCH` / `CROSS_LINGUAL_SUSPECTED` bổ sung ngoài nhóm thiếu dữ liệu (tổng 9 issue alias/song ngữ tiếp tục duy trì `KEEP_REVIEW_REQUIRED`).
+  - Xuất bản báo cáo kiểm toán đầy đủ `Data/normalized/approved_dataset_audit_v1.md` và chốt kết luận điều hành.
+  - Bảo toàn tuyệt đối mã băm SHA-256 hai tệp raw và các file normalized nguồn.
+
+- **Xuất Bản Tập Dữ Liệu JD Đã Nghiệm Thu Độc Lập (`Data/normalized/jd_normalized_approved_v1.json`):**
+  - Đóng gói riêng biệt **35 bản ghi JD đã qua đầy đủ tiêu chí nghiệm thu** (29 `CANDIDATE_MATCH` ban đầu + 6 `EXACT_MATCH` đã chốt quyết định taxonomy `JD_0001`, `JD_0002`, `JD_0021`, `JD_0038`, `JD_0041`, `JD_0173`).
+  - **Lưu ý kiểm soát truy cập:** Tệp này là bản lưu trữ nội bộ đối soát kỹ thuật (vẫn chứa `company_name`, URL nguồn và toàn văn `job_description_candidate`); 33/35 bản ghi mang trạng thái `MASK_APPLIED_UNAUDITED` (chỉ có `JD_0003` và `JD_0054` là `PII_AUDITED_VERIFIED`); **tuyệt đối không chia sẻ công khai hoặc dùng để huấn luyện mô hình trực tiếp**.
+  - **Phân rã tập 147 JD còn lại:** Gồm 133 `UNALIGNED_MULTI_JOB`, 6 `INSUFFICIENT_DATA` (trong đó có `JD_0049` là cross-lingual) và 8 JD `TITLE_ALIAS_MATCH` / `CROSS_LINGUAL_SUSPECTED` rời ngoài nhóm thiếu dữ liệu (tổng số issue alias/song ngữ trên queue là 9). Toàn bộ 147 JD tiếp tục được lưu giữ an toàn tại review queue để đối soát.
+  - Vượt qua bộ kiểm định tự động: 1.029/1.029 source spans khớp 100% văn bản nguồn; 0 lỗi khóa ngoại; 100% `is_train_eligible: false`.
+  - Bảo toàn nguyên vẹn 100% các file normalized nguồn (`internal`, `review_export`, `rules`), toàn bộ thư mục `Data/processed/` và mã băm SHA-256 hai tệp raw.
+
+- **Chốt Quyết Định 12 Issue Kỹ Năng & Thiết Lập Trạng Thái Hàng Đợi (Bước 3):**
+  - **12 Issue Kỹ Năng Tồn Đọng (`JD_0054`, `JD_0134`, `JD_0173`):** Phê duyệt `APPROVED` có căn cứ theo ngữ cảnh nguồn cho toàn bộ 12 kỹ năng (TCP/IP, VLAN, Linux, Windows, Firewall, Zabbix tại JD_0054; Docker, Kubernetes, CI/CD và đặc biệt `REST` $\rightarrow$ `REST API` theo đúng ngữ cảnh câu "REST/gRPC API" tại JD_0134; HTML, CSS tại JD_0173).
+  - **Thiết Lập Trạng Thái Queue:** Cập nhật metadata `queue_status: "TRIAGED_WITH_PENDING_REVIEW"`, `decision_recording_completion_rate: "100%"` (đạt 175/175 issues có quyết định, 0 mục bỏ sót), và `pending_review_items: 9` (ghi nhận rõ 7 alias và 2 song ngữ tiếp tục giữ trạng thái `KEEP_REVIEW_REQUIRED` chờ xác thực thêm).
+  - **Phạm Vi Cập Nhật & Bảo Toàn:** Chỉ cập nhật `full_normalization_review_queue_v1.json` và các file nhật ký; bảo toàn nguyên vẹn 100% `normalization_rules_v1.json`, hai file normalized nguồn, toàn bộ thư mục `Data/processed/` và mã băm SHA-256 hai tệp raw.
+
+- **Rà Soát & Chốt Quyết Định Các Trường Hợp Ghép JD & Ẩn Danh (Bước 2):**
+  - **7 `TITLE_ALIAS_MATCH` & 2 `CROSS_LINGUAL_SUSPECTED`:** Duy trì trạng thái `REVIEW_REQUIRED` (chưa duyệt thành `CANDIDATE_MATCH`) do có sự chênh lệch tiêu đề (Developer vs Engineer, Anh vs Việt), đặc biệt phát hiện lệch vai trò tại `JD_0005` (thẻ ghi AI Developer nhưng bài là AI Project Intern) và thiếu dữ liệu tại `JD_0049` (chỉ dài 455 ký tự banner).
+  - **2 mục PII Redaction (`JD_0003`, `JD_0054`):** Thẩm định xác nhận (`AUDITED_REDACTION_VERIFIED`) toàn bộ thông tin doanh nghiệp đối tác, khách hàng và đơn vị bảo hiểm (`[CLIENT_COMPANY_001]`, `[CLIENT_COMPANY_002]`, `[AFFILIATE_COMPANY_001]`, `[AFFILIATE_COMPANY_002]`) đã được che bằng placeholder an toàn, không còn bất kỳ rò rỉ nào.
+  - **133 `UNALIGNED_MULTI_JOB`:** Xác nhận quyết định `CONFIRMED_NON_USABLE`: Giữ lại để truy vết provenance nhưng loại bỏ hoàn toàn khỏi nhóm JD sử dụng được do không có mô tả riêng.
+  - **6 `INSUFFICIENT_DATA`:** Xác nhận quyết định `CONFIRMED_INSUFFICIENT_DATA`: Đánh dấu thiếu dữ liệu, tuyệt đối không suy diễn nội dung, loại khỏi tập dữ liệu sử dụng được.
+  - Đồng bộ 150 quyết định này vào `full_normalization_review_queue_v1.json`, bảo toàn nguyên vẹn 100% hash SHA-256 hai tệp raw.
+
+- **Đánh Giá & Chốt Quyết Định 12 Quy Tắc Taxonomy (`Data/normalized/full_normalization_review_queue_v1.json`):**
+  - Thực hiện thẩm định độc lập 12 quy tắc taxonomy `REVIEW_REQUIRED` (5 role, 7 skill):
+    + **Duyệt (APPROVED) 8 quy tắc tương đương 100%:** SKILL_020 (X-12 $\rightarrow$ ANSI X12), SKILL_023 (Netsuite $\rightarrow$ NetSuite ERP), SKILL_025 (SAGE $\rightarrow$ Sage ERP), SKILL_013 (service desk $\rightarrow$ IT Service Desk), SKILL_014 (SLA $\rightarrow$ SLA Management), ROLE_008 (BI Database Developer Intern $\rightarrow$ BI Database Developer), ROLE_009 (QC/Tester $\rightarrow$ QA/QC Engineer), ROLE_004 (Fresher Developer $\rightarrow$ Software Developer).
+    + **Chưa duyệt / Giữ nguyên gốc an toàn (REJECTED_KEEP_ORIGINAL) 4 quy tắc không chắc chắn 1-1:** ROLE_002 (giữ "Service Desk Consultant"), ROLE_003 (giữ "Implementation Consultant"), SKILL_053 (giữ "API"), SKILL_054 (giữ "Integration").
+  - Ghi nhận đầy đủ quyết định và lý do kỹ thuật vào `full_normalization_review_queue_v1.json` (12 quy tắc taxonomy và 13 issues liên quan trong các bản ghi JD).
+  - Bảo toàn nguyên vẹn 100% dữ liệu raw, các file normalized và processed gốc.
+
 ## [2026-10-24] - Nâng Cấp Hệ Thống So Khớp Việc Làm Bằng AI Ngữ Nghĩa (Semantic Matching)
 
 - **Kiểm Định Độc Lập Source Spans V2 & Thiết Lập Hàng Đợi Rà Soát (`Data/normalized/full_normalization_audit_v2.md`, `Data/normalized/full_normalization_review_queue_v1.json`):**
