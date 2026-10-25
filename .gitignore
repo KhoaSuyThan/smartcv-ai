@@ -45,6 +45,8 @@ Data/SavedBenchmark/*
 # Dữ liệu JD thu thập và các bản xử lý/ẩn danh
 /Data/jobs_itopenday_hutech.json
 /Data/jobs_khoacntt_hutech.json
+/Data/jobs_khoacntt_hutech_v2.json
+/Data/raw/
 /Data/processed/
 /Data/normalized/
 /Data/pilot/
