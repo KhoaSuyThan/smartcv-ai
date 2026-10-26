@@ -66,4 +66,4 @@ Trước khi dùng hoặc chia sẻ V2, cần hoàn tất audit PII cho 33 JD c�
 - Raw: `Data/jobs_itopenday_hutech.json`, `Data/jobs_khoacntt_hutech_v2.json`.
 - Candidate/processed: `Data/processed/job_cards.json`, `Data/processed/jd_candidates.json`, `Data/processed/khoacntt_article_classification_v1.json`.
 - Approved: `Data/normalized/jd_normalized_approved_v1.json`, `Data/normalized/jd_normalized_approved_v2.json`.
-- Phân loại và review: `Data/processed/khoacntt_article_classification_report_v1.md`, `Data/normalized/approved_dataset_audit_v1.md`.
+- Phân loại và review: `Data/processed/khoacntt_article_classification_report_v1.md`, `Data/normalized/history/reports/approved_dataset_audit_v1.md`.

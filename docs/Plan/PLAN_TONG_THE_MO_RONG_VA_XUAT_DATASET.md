@@ -1,7 +1,7 @@
 # Kế hoạch hoàn thiện JD và tạo bản dữ liệu dùng trong dự án
 
 **Ngày lập:** 25/10/2026  
-**Thời điểm bắt đầu:** Sau khi hoàn tất và nghiệm thu các batch mở rộng Section Splitter trong `PLAN_SECTION_SPLITTER_EXPANSION_2026-10-25.md`.  
+**Thời điểm bắt đầu:** Sau khi hoàn tất và nghiệm thu các batch mở rộng Section Splitter trong `PLAN_TACH_VA_CHUAN_HOA_JD_CON.md`.  
 **Phạm vi được chọn:** (1) tìm thêm JD chuẩn hóa từ bài đơn vị trí và rà các nhóm classifier có thể bỏ sót section; (2) audit PII và tạo bản export phù hợp sử dụng trong dự án.  
 **Ngoài phạm vi:** huấn luyện/fine-tune, tạo train/val/test, mở khóa `is_train_eligible`, crawl thêm website.
 
