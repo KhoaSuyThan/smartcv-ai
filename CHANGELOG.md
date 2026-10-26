@@ -7,6 +7,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-10-26] - Triển Khai Kế Hoạch Mở Rộng Section Splitter (GĐ 0-6) & Pipeline Single-Detailed JD
 
+- **Tạo Script SQL Seeding 325 JD & Tích Hợp Cờ Trong `Program.cs`:**
+  - Xuất bản tệp SQL độc lập [DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql](file:///DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql) nạp an toàn 102 công ty đối tác và 325 tin tuyển dụng (đầy đủ mô tả, yêu cầu, quyền lợi, địa điểm, hạn nộp và liên kết khóa ngoại; chống trùng lặp bằng `IF NOT EXISTS`).
+  - Cập nhật [Program.cs](file:///Program.cs) bổ sung logic đọc và thực thi script qua cờ `args.Contains("--seed-jobs")` (mặc định khi khởi động ứng dụng bình thường sẽ **không tự chạy**, giữ mã nguồn gọn nhẹ và trao toàn quyền chủ động cho người dùng).
+- **Xuất Bản Kho Tổng Hợp 325 JD Chuẩn Hóa (`jd_master_325.json`):**
+  - Hợp nhất 188 JD Baseline V3 và 137 JD Backlog mới vào một tệp duy nhất [Data/normalized/jd_master_325.json](file:///Data/normalized/jd_master_325.json) (SHA-256 `8b45d295...`).
+  - Phục hồi và bổ sung 100% tên công ty thật (`company_name`) từ dữ liệu bài viết và slug URL, đầy đủ thông tin chuẩn bị nạp vào CSDL SQL Server và sinh vector AI.
 - Phát hành Dataset V4 gồm 325 JD (188 baseline + 137 JD người dùng duyệt), tạo Runtime Export V2 và manifest; giữ nguyên các bản V3/runtime cũ, không bật train.
 - **Tiếp Thu Phản Biện & Hiệu Chỉnh Toàn Diện Bộ Bóc Tách Kho 333 Bài Backlog (V2 Chốt):**
   - **Đồng bộ chuẩn xác số liệu cấu trúc:** Phân loại chính xác **106 candidate `BACKLOG_SECTIONED_EXTRACTION`** và **31 candidate `BACKLOG_SINGLE_EXTRACTION`** (tổng cộng **137 candidate** từ 54 bài cha tiềm năng); 292 bài cha loại trừ an toàn ($54 + 292 = 346$ bài true backlog).
@@ -20,12 +26,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
   - **Quét sâu cấu trúc & bóc tách JD:** Khai thác thành công **105 JD chi tiết** từ 105 bài cha tiềm năng; phân loại loại trừ an toàn **241 bài** không đủ chi tiết (danh sách tên chức danh suông / thông báo sự kiện / quá ngắn).
   - **Chuẩn hóa & kiểm định Validator (100% PASS):** 105 candidate con mới đạt 100% ID duy nhất, 100% UNIQUE (0 trùng vị trí Baseline 188 JD), 0 rò rỉ contact PII, 0 lệch nhãn bằng chứng kỹ năng, 100% khóa train (`INTERNAL_REVIEW_ONLY`).
   - **Bảo toàn tập phát hành V3:** Giữ nguyên trạng 188 JD trong `jd_normalized_approved_v3.json` và `jd_project_export_v1.json`; lưu trữ 105 candidate mới tại `Data/normalized/backlog_105_normalized_v1.json` và xuất bản Báo cáo nghiệm thu tại `Data/normalized/backlog_333_audit_and_harvest_report_v1.md`.
-  - **Quy hoạch tài liệu:** Đã chuyển [docs/Plan/PLAN_RA_SOAT_333_BAI_JD.md](file:///docs/Plan/PLAN_RA_SOAT_333_BAI_JD.md) vào thư mục `docs/Plan/`.
+  - **Quy hoạch tài liệu:** Đã chuyển [PLAN_RA_SOAT_333_BAI_JD.md](docs/Plan/PLAN_RA_SOAT_333_BAI_JD.md) vào thư mục `docs/Plan/`.
 
 - Sắp xếp Data/normalized thành nhóm phát hành, staging, pilot và lịch sử; giữ nguyên dữ liệu, chuyển tham chiếu và manifest theo vị trí mới.
 
 - **Quy Hoạch Tài Liệu & Di Chuyển Toàn Bộ Các Plan Vào Thư Mục Tập Trung (`docs/Plan/`):**
-  - Tạo mới thư mục [docs/Plan/](file:///docs/Plan/) theo yêu cầu người dùng để quản lý tập trung toàn bộ tài liệu kế hoạch kỹ thuật.
+  - Tạo mới thư mục [docs/Plan/](docs/Plan/) theo yêu cầu người dùng để quản lý tập trung toàn bộ tài liệu kế hoạch kỹ thuật.
   - Di chuyển an toàn 13 tệp kế hoạch từ thư mục gốc vào `docs/Plan/` (gồm 10 tệp kế hoạch mở rộng & xử lý JD, 2 kế hoạch hệ thống `IMPLEMENTATION_PLAN.md`, `INTERVIEW_STAR_PLAN.md` và 1 tệp tài liệu nâng cấp trắc nghiệm).
   - Làm sạch thư mục gốc dự án, bảo toàn 100% nội dung và tính toàn vẹn biên dịch hệ thống.
 
