@@ -899,4 +899,42 @@ using (var migrationScope = app.Services.CreateScope())
     }
 }
 
+// --- SEEDING DỮ LIỆU THỰC TẾ 325 VIỆC LÀM & ĐỐI TÁC DOANH NGHIỆP (SMARTCV) ---
+// Chế độ: Người dùng tự kích hoạt khi khởi chạy với đối số '--seed-jobs' (Mặc định: không tự chạy)
+bool enableAutoSeedJobs = args.Contains("--seed-jobs");
+if (enableAutoSeedJobs)
+{
+    using (var seedScope = app.Services.CreateScope())
+    {
+        try
+        {
+            var dbContext = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            string seedSqlPath = Path.Combine(app.Environment.ContentRootPath, "DtbDoAnCS", "Seed_325_Real_Jobs_Companies.sql");
+            if (File.Exists(seedSqlPath))
+            {
+                Console.WriteLine("[Database Seeding] Bắt đầu nạp 325 việc làm và đối tác doanh nghiệp thực tế từ SQL...");
+                var sqlContent = File.ReadAllText(seedSqlPath);
+                // Phân tách từng batch ngăn cách bởi GO để EF Core ExecuteSqlRaw thực thi an toàn
+                var commands = System.Text.RegularExpressions.Regex.Split(sqlContent, @"^\s*GO\s*$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                foreach (var cmd in commands)
+                {
+                    if (!string.IsNullOrWhiteSpace(cmd))
+                    {
+                        dbContext.Database.ExecuteSqlRaw(cmd);
+                    }
+                }
+                Console.WriteLine("[Database Seeding] Hoàn tất nạp 325 việc làm thực tế thành công!");
+            }
+            else
+            {
+                Console.WriteLine($"[Database Seeding Warning] Không tìm thấy file script SQL tại {seedSqlPath}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Database Seeding Error] Lỗi thực thi nạp dữ liệu: {ex.Message}");
+        }
+    }
+}
+
 app.Run();

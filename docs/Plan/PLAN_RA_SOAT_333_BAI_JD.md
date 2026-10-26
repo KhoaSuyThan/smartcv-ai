@@ -1,6 +1,6 @@
 # Kế hoạch rà soát và khai thác 333 bài viết tuyển dụng còn lại
 
-**Trạng thái:** Chưa thực hiện  
+**Trạng thái:** Đã thực hiện; kết quả và kiểm định được ghi tại `Data/normalized/backlog_333_audit_and_harvest_report_v2.md`.
 **Mục tiêu:** Rà soát một lượt toàn bộ bài viết còn lại để tìm JD chi tiết bị bộ phân loại cũ bỏ sót; tách, chuẩn hóa, khử định danh và kiểm định các JD đủ căn cứ.  
 **Phạm vi:** Kho 483 bài Khoa CNTT HUTECH đã thu thập; tập trung nhóm được báo cáo là 333 bài `LIST_OR_EVENT_ONLY` / `GENERAL_ANNOUNCEMENT`. Đây là kế hoạch xử lý dữ liệu, không phải kế hoạch cào lại website.
 
