@@ -7,6 +7,21 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-10-26] - Triển Khai Kế Hoạch Mở Rộng Section Splitter (GĐ 0-6) & Pipeline Single-Detailed JD
 
+- Phát hành Dataset V4 gồm 325 JD (188 baseline + 137 JD người dùng duyệt), tạo Runtime Export V2 và manifest; giữ nguyên các bản V3/runtime cũ, không bật train.
+- **Tiếp Thu Phản Biện & Hiệu Chỉnh Toàn Diện Bộ Bóc Tách Kho 333 Bài Backlog (V2 Chốt):**
+  - **Đồng bộ chuẩn xác số liệu cấu trúc:** Phân loại chính xác **106 candidate `BACKLOG_SECTIONED_EXTRACTION`** và **31 candidate `BACKLOG_SINGLE_EXTRACTION`** (tổng cộng **137 candidate** từ 54 bài cha tiềm năng); 292 bài cha loại trừ an toàn ($54 + 292 = 346$ bài true backlog).
+  - **Khắc phục triệt để 5 mã bài viết CMS:** Loại bỏ 100% các dòng chứa mã số CMS (`14601662`, `14600691`, `14600610`, `14600559`, `14600457`) lọt vào requirements/benefits (0/137 leak).
+  - **Sửa ánh xạ kỹ năng sai ngữ nghĩa:** Tinh chỉnh regex cho kỹ năng hạ tầng `Networking`, loại bỏ hoàn toàn việc bắt nhầm từ ngữ cảnh kinh doanh ("mạng lưới khách hàng" ở Sales IoT, "mạng lưới đại lý" ở Sales).
+  - **Chuẩn hóa chức danh gọn, chuẩn:** Loại bỏ triệt để các tiền tố "Thông tin tuyển dụng", "Tuyển dụng :" (kể cả chứa khoảng trắng `\xa0`); chuẩn hóa canonical Title Case (`IoT Sales Executive`, `IoT Deployment Engineer`, `Mobile Developer`, `Sales Executive`, `Web Developer`).
+  - **Phân định rõ ràng tệp dữ liệu:** Khôi phục đúng 105 bản ghi V1 lịch sử trong `backlog_105_normalized_v1.json`; lưu trữ tập staging chuẩn hóa V2 (137 JD sạch) tại `backlog_candidates_normalized_v2.json`; cập nhật báo cáo `backlog_333_audit_and_harvest_report_v2.md`.
+
+- **Triển Khai Hoàn Tất Kế Hoạch Rà Soát Toàn Diện 333 Bài Viết Backlog (Giai Đoạn A-F):**
+  - **Đối soát toán học kho 483 bài:** Nhận diện và loại trừ 83 bài cha trùng URL/Hash với Baseline/Candidate cũ; xác định chính xác phạm vi True Backlog gồm **346 bài** chưa từng được xử lý.
+  - **Quét sâu cấu trúc & bóc tách JD:** Khai thác thành công **105 JD chi tiết** từ 105 bài cha tiềm năng; phân loại loại trừ an toàn **241 bài** không đủ chi tiết (danh sách tên chức danh suông / thông báo sự kiện / quá ngắn).
+  - **Chuẩn hóa & kiểm định Validator (100% PASS):** 105 candidate con mới đạt 100% ID duy nhất, 100% UNIQUE (0 trùng vị trí Baseline 188 JD), 0 rò rỉ contact PII, 0 lệch nhãn bằng chứng kỹ năng, 100% khóa train (`INTERNAL_REVIEW_ONLY`).
+  - **Bảo toàn tập phát hành V3:** Giữ nguyên trạng 188 JD trong `jd_normalized_approved_v3.json` và `jd_project_export_v1.json`; lưu trữ 105 candidate mới tại `Data/normalized/backlog_105_normalized_v1.json` và xuất bản Báo cáo nghiệm thu tại `Data/normalized/backlog_333_audit_and_harvest_report_v1.md`.
+  - **Quy hoạch tài liệu:** Đã chuyển [docs/Plan/PLAN_RA_SOAT_333_BAI_JD.md](file:///docs/Plan/PLAN_RA_SOAT_333_BAI_JD.md) vào thư mục `docs/Plan/`.
+
 - Sắp xếp Data/normalized thành nhóm phát hành, staging, pilot và lịch sử; giữ nguyên dữ liệu, chuyển tham chiếu và manifest theo vị trí mới.
 
 - **Quy Hoạch Tài Liệu & Di Chuyển Toàn Bộ Các Plan Vào Thư Mục Tập Trung (`docs/Plan/`):**
