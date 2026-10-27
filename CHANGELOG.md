@@ -5,7 +5,16 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-10-26] - Triển Khai Kế Hoạch Mở Rộng Section Splitter (GĐ 0-6) & Pipeline Single-Detailed JD
+## [2026-10-27] - Xây Dựng Component Phân Trang Dùng Chung & Thuật Toán Cửa Sổ Trượt (Smart Pagination)
+
+- **Phát triển Component Phân Trang Dùng Chung (`Views/Shared/_Pagination.cshtml`):**
+  - Xây dựng [Models/PaginationModel.cs](file:///Models/PaginationModel.cs) đóng gói toàn bộ thuộc tính phân trang (`CurrentPage`, `TotalPages`, `TotalItems`, `PageUrlTemplate`, `GenerateUrl`).
+  - Áp dụng thuật toán **Cửa sổ trượt (Sliding Window)**: Luôn cố định trang đầu (`1`) và trang cuối (`totalPages`, VD: `34`); khi ở trang giữa (VD: `14`), tự động hiển thị 2 trang trước và 2 trang sau (`1 ... 12 13 [14] 15 16 ... 34`).
+  - Tích hợp tính năng **Quick Page Jump tại nút `...`**: Nhấp vào nút `...` sẽ mở ô nhập số trang nhanh, người dùng gõ số trang rồi nhấn `Enter` để nhảy trực tiếp tới trang mong muốn mà không cần bấm lật từng trang.
+  - **Khắc phục lỗi UX ô nhập nhanh**: Tách rời thẻ `input` ra khỏi thẻ `button` tránh xung đột nổi bọt sự kiện (click vào ô sửa số không còn bị xóa trắng); đồng thời bổ sung bộ lọc thời gian thực `handleQuickJumpInput` tự động khóa giới hạn số trang tối đa (không cho nhập số vượt quá tổng số trang như 2113).
+- **Tích hợp Vào Giao Diện Trang Việc Làm ([Views/Home/Jobs.cshtml](file:///Views/Home/Jobs.cshtml)):**
+  - Thay thế khối phân trang tĩnh cũ bằng lời gọi `_Pagination.cshtml`, bảo toàn 100% các tham số bộ lọc tìm kiếm, công ty, địa điểm, sắp xếp và CV đang chọn.
+
 
 - **Tạo Script SQL Seeding 325 JD & Tích Hợp Cờ Trong `Program.cs`:**
   - Xuất bản tệp SQL độc lập [DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql](file:///DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql) nạp an toàn 102 công ty đối tác và 325 tin tuyển dụng (đầy đủ mô tả, yêu cầu, quyền lợi, địa điểm, hạn nộp và liên kết khóa ngoại; chống trùng lặp bằng `IF NOT EXISTS`).
