@@ -1037,37 +1037,38 @@
                 }
             </div>
 
-            <div class="d-flex justify-content-center mt-5 mb-3">
-                @Html.PagedListPager(Model.RealJobs, page => Url.Action("Jobs", new { 
-                    page, 
-                    searchQuery = Model.SearchQuery, 
-                    specialties = Model.SelectedSpecialties, 
-                    selectedCompanies = Model.SelectedCompanies,
-                    selectedProvince = Model.SelectedProvince,
-                    selectedDistrict = Model.SelectedDistrict,
-                    sortBy = Model.SortBy,
-                    selectedResumeId = ViewBag.SelectedResumeId
-                }), 
-                    new PagedListRenderOptions {
-                        UlElementClasses = new string[] { "pagination", "justify-content-center" },
-                        LiElementClasses = new string[] { "page-item" },
-                        PageClasses = new string[] { "page-link" },
-                        
-                        DisplayLinkToFirstPage = PagedListDisplayMode.Always,
-                        DisplayLinkToLastPage = PagedListDisplayMode.Always,
-                        DisplayLinkToPreviousPage = PagedListDisplayMode.Always,
-                        DisplayLinkToNextPage = PagedListDisplayMode.Always,
-                        DisplayLinkToIndividualPages = true,
-                        
-                        MaximumPageNumbersToDisplay = 5, 
-                        DisplayEllipsesWhenNotShowingAllPageNumbers = true,
-                        
-                        LinkToFirstPageFormat = "<i class='bx bx-chevrons-left'></i>",
-                        LinkToPreviousPageFormat = "<i class='bx bx-chevron-left'></i>",
-                        LinkToNextPageFormat = "<i class='bx bx-chevron-right'></i>",
-                        LinkToLastPageFormat = "<i class='bx bx-chevrons-right'></i>"
-                    })
-            </div>
+            @if (Model.RealJobs != null && Model.RealJobs.PageCount > 1)
+            {
+                var paginationModel = new DoAnCS.Models.PaginationModel
+                {
+                    CurrentPage = Model.RealJobs.PageNumber,
+                    TotalPages = Model.RealJobs.PageCount,
+                    TotalItems = Model.RealJobs.TotalItemCount,
+                    PageSize = Model.RealJobs.PageSize,
+                    PageUrlTemplate = Url.Action("Jobs", new { 
+                        page = -99999, 
+                        searchQuery = Model.SearchQuery, 
+                        specialties = Model.SelectedSpecialties, 
+                        selectedCompanies = Model.SelectedCompanies,
+                        selectedProvince = Model.SelectedProvince,
+                        selectedDistrict = Model.SelectedDistrict,
+                        sortBy = Model.SortBy,
+                        selectedResumeId = ViewBag.SelectedResumeId
+                    })?.Replace("-99999", "{page}") ?? "?page={page}",
+                    GenerateUrl = p => Url.Action("Jobs", new { 
+                        page = p, 
+                        searchQuery = Model.SearchQuery, 
+                        specialties = Model.SelectedSpecialties, 
+                        selectedCompanies = Model.SelectedCompanies,
+                        selectedProvince = Model.SelectedProvince,
+                        selectedDistrict = Model.SelectedDistrict,
+                        sortBy = Model.SortBy,
+                        selectedResumeId = ViewBag.SelectedResumeId
+                    }) ?? $"?page={p}"
+                };
+
+                <partial name="_Pagination" model="paginationModel" />
+            }
         </div>
     </div>
     </form>

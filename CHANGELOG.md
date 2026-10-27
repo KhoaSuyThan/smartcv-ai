@@ -5,7 +5,25 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-10-26] - Triển Khai Kế Hoạch Mở Rộng Section Splitter (GĐ 0-6) & Pipeline Single-Detailed JD
+## [2026-10-27] - Xây Dựng Component Phân Trang Dùng Chung & Thuật Toán Cửa Sổ Trượt (Smart Pagination)
+
+- **Mở Rộng & Tối Ưu Hóa Phân Trang Thông Minh Cho 5 Phân Hệ:**
+  - Hoàn thiện phân trang dùng chung `_Pagination` cho: Quản lý yêu cầu Pro (`Admin/UpgradeRequests`), Quản lý tài khoản (`Admin/Users`), Quản lý tin tuyển dụng (`Jobs/Manage`), Săn ứng viên tiềm năng (`Talent`), và Danh sách CV của tôi (`Resume/MyResumes`).
+  - **Tối ưu hóa tầng truy vấn Database (Server-side Pagination):** Chuyển toàn bộ 5 controller sang phân trang trực tiếp ở tầng SQL Server bằng `CountAsync()`, `Skip((page - 1) * pageSize)` và `Take(pageSize)` kết hợp `StaticPagedList`, loại bỏ hoàn toàn việc nạp toàn bộ danh sách vào RAM trước khi phân trang.
+  - **Khắc phục lỗi biên tham số trang (Boundary Validation):** Chuẩn hóa kiểm tra `page` trong khoảng `1..totalPages` trước khi gọi `Skip()` cho tất cả các Controller, ngăn chặn triệt để lỗi SQL OFFSET âm khi nhập `page <= 0` và tránh trang rỗng khi nhập số trang vượt quá giới hạn.
+  - **Sửa lỗi hiển thị số lượng ứng viên tại `Talent/Index`:** Thay thế `@Model.Count()` bằng `@Model.TotalItemCount` để hiển thị chính xác tổng số ứng viên tìm thấy thay vì số lượng ứng viên trên trang hiện tại (tối đa 8).
+- **Phát triển Component Phân Trang Dùng Chung (`Views/Shared/_Pagination.cshtml`):**
+  - Xây dựng [Models/PaginationModel.cs](file:///Models/PaginationModel.cs) đóng gói toàn bộ thuộc tính phân trang (`CurrentPage`, `TotalPages`, `TotalItems`, `PageUrlTemplate`, `GenerateUrl`).
+  - Áp dụng thuật toán **Cửa sổ trượt (Sliding Window)**: Luôn cố định trang đầu (`1`) và trang cuối (`totalPages`, VD: `34`); khi ở trang giữa (VD: `14`), tự động hiển thị 2 trang trước và 2 trang sau (`1 ... 12 13 [14] 15 16 ... 34`).
+  - Tích hợp tính năng **Quick Page Jump tại nút `...`**: Nhấp vào nút `...` sẽ mở ô nhập số trang nhanh, người dùng gõ số trang rồi nhấn `Enter` để nhảy trực tiếp tới trang mong muốn mà không cần bấm lật từng trang.
+  - **Khắc phục lỗi UX ô nhập nhanh**: Tách rời thẻ `input` ra khỏi thẻ `button` tránh xung đột nổi bọt sự kiện (click vào ô sửa số không còn bị xóa trắng); đồng thời bổ sung bộ lọc thời gian thực `handleQuickJumpInput` tự động khóa giới hạn số trang tối đa (không cho nhập số vượt quá tổng số trang như 2113).
+- **Tích hợp Vào Giao Diện Trang Việc Làm ([Views/Home/Jobs.cshtml](file:///Views/Home/Jobs.cshtml)):**
+  - Thay thế khối phân trang tĩnh cũ bằng lời gọi `_Pagination.cshtml`, bảo toàn 100% các tham số bộ lọc tìm kiếm, công ty, địa điểm, sắp xếp và CV đang chọn.
+- **Tích hợp Vào Giao Diện Danh Sách Doanh Nghiệp ([Views/Companies/Index.cshtml](file:///Views/Companies/Index.cshtml)):**
+  - Thay thế khối phân trang thư viện cũ bằng `_Pagination.cshtml`, hỗ trợ duyệt qua 102 đối tác doanh nghiệp thực tế với cơ chế nhảy trang nhanh và cửa sổ trượt mượt mà.
+- **Đồng Bộ Toàn Bộ 5 Trang Quản Trị Viên (Admin Portal):**
+  - Cập nhật [Views/Admin/Jobs.cshtml](file:///Views/Admin/Jobs.cshtml), [Views/Admin/Companies.cshtml](file:///Views/Admin/Companies.cshtml), [Views/Admin/Feedbacks.cshtml](file:///Views/Admin/Feedbacks.cshtml), [Views/Admin/Templates.cshtml](file:///Views/Admin/Templates.cshtml) và [Views/Admin/VueTemplates.cshtml](file:///Views/Admin/VueTemplates.cshtml) sang sử dụng component `_Pagination`, mang lại trải nghiệm phân trang nhất quán, hiện đại và đồng bộ toàn hệ thống.
+
 
 - **Tạo Script SQL Seeding 325 JD & Tích Hợp Cờ Trong `Program.cs`:**
   - Xuất bản tệp SQL độc lập [DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql](file:///DtbDoAnCS/Seed_325_Real_Jobs_Companies.sql) nạp an toàn 102 công ty đối tác và 325 tin tuyển dụng (đầy đủ mô tả, yêu cầu, quyền lợi, địa điểm, hạn nộp và liên kết khóa ngoại; chống trùng lặp bằng `IF NOT EXISTS`).

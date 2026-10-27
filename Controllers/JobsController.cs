@@ -6,6 +6,8 @@ using DoAnCS.Models;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
+using X.PagedList;
+using X.PagedList.Extensions;
 
 namespace DoAnCS.Controllers
 {
@@ -40,7 +42,7 @@ namespace DoAnCS.Controllers
         // 2. DÀNH CHO NHÀ TUYỂN DỤNG & ADMIN (Quản lý tin)
         // ==========================================
         [Authorize(Roles = "Recruiter,Admin")]
-        public async Task<IActionResult> Manage()
+        public async Task<IActionResult> Manage(int page = 1)
         {
             // 1. Khởi tạo Query lấy kèm thông tin Công ty
             IQueryable<Job> query = _context.Jobs.Include(j => j.Company).Include(j => j.Applications);
@@ -60,19 +62,33 @@ namespace DoAnCS.Controllers
                 else
                 {
                     // Nếu không tìm thấy CompanyID, trả về danh sách rỗng để bảo mật
-                    return View(new List<Job>());
+                    return View(new StaticPagedList<Job>(new List<Job>(), 1, 10, 0));
                 }
             }
             // Nếu là Admin thì không lọc (query giữ nguyên để thấy hết)
 
-            // 3. Sắp xếp và thực thi truy vấn
-            var jobs = await query
+            // 3. Đếm số lượng tổng thể và nạp danh sách phân trang trực tiếp từ Database
+            int pageSize = 10;
+            int totalJobs = await query.CountAsync();
+            int pendingJobs = await query.CountAsync(j => j.Status == 0);
+
+            int totalPages = (int)Math.Ceiling((double)totalJobs / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var pagedJobsList = await query
                 .OrderBy(j => j.Status == 0 ? 0 : 1) // Tin chờ duyệt lên đầu
                 .ThenByDescending(j => j.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
 
+            var pagedJobs = new StaticPagedList<Job>(pagedJobsList, page, pageSize, totalJobs);
+
             // === DASHBOARD STATS CALCULATION ===
-            var jobIds = jobs.Select(j => j.JobID).ToList();
+            // Chỉ lấy danh sách JobID số nguyên nhẹ từ Database để tính lượt ứng tuyển và biểu đồ
+            var jobIds = await query.Select(j => j.JobID).ToListAsync();
             int totalApps = 0;
             int pendingApps = 0;
             int reviewingApps = 0;
@@ -155,8 +171,14 @@ namespace DoAnCS.Controllers
                     "Git", "GitHub", "REST", "API", "Microservices", "Figma", "UI/UX", "DevOps"
                 };
 
+                var recentJobTexts = await query
+                    .OrderByDescending(j => j.CreatedAt)
+                    .Take(50)
+                    .Select(j => new { j.Title, j.Description, j.Requirements })
+                    .ToListAsync();
+
                 var skillCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (var job in jobs)
+                foreach (var job in recentJobTexts)
                 {
                     var jobText = $"{job.Title} {job.Description} {job.Requirements}".ToLower();
                     foreach (var term in techTerms)
@@ -178,13 +200,13 @@ namespace DoAnCS.Controllers
                     { 
                         Skill = x.Key, 
                         Count = x.Value, 
-                        Percentage = jobs.Any() ? (int)Math.Round((double)x.Value / jobs.Count * 100) : 0 
+                        Percentage = recentJobTexts.Any() ? (int)Math.Round((double)x.Value / recentJobTexts.Count * 100) : 0 
                     })
                     .ToList();
             }
 
-            ViewBag.TotalJobs = jobs.Count;
-            ViewBag.PendingJobs = jobs.Count(j => j.Status == 0);
+            ViewBag.TotalJobs = totalJobs;
+            ViewBag.PendingJobs = pendingJobs;
             ViewBag.TotalApplications = totalApps;
             ViewBag.PendingApps = pendingApps;
             ViewBag.ReviewingApps = reviewingApps;
@@ -196,7 +218,7 @@ namespace DoAnCS.Controllers
             ViewBag.TimelineMonthValues = timelineMonthValues;
             ViewBag.TopSkills = topSkills;
 
-            return View(jobs);
+            return View(pagedJobs);
         }
 
         // ==========================================

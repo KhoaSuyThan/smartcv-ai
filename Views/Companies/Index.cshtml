@@ -253,36 +253,32 @@
             </div>
         }
 
-        <!-- Phân Trang X.PagedList (Đồng bộ kiểu dáng với Jobs) -->
-        @if (Model.PageCount > 1)
+        <!-- Phân Trang Thông Minh (Component _Pagination dùng chung) -->
+        @if (Model != null && Model.PageCount > 1)
         {
-            <div class="d-flex justify-content-center mt-5 mb-3 pagination-container-companies">
-                @Html.PagedListPager(Model, page => Url.Action("Index", new {
-                    page,
+            var paginationModel = new DoAnCS.Models.PaginationModel
+            {
+                CurrentPage = Model.PageNumber,
+                TotalPages = Model.PageCount,
+                TotalItems = Model.TotalItemCount,
+                PageSize = Model.PageSize,
+                PageUrlTemplate = Url.Action("Index", "Companies", new {
+                    page = -99999,
                     searchQuery,
                     location = selectedLocation,
                     hasJobs,
                     sortBy
-                }), new PagedListRenderOptions {
-                    UlElementClasses = new string[] { "pagination", "justify-content-center" },
-                    LiElementClasses = new string[] { "page-item" },
-                    PageClasses = new string[] { "page-link" },
+                })?.Replace("-99999", "{page}") ?? "?page={page}",
+                GenerateUrl = p => Url.Action("Index", "Companies", new {
+                    page = p,
+                    searchQuery,
+                    location = selectedLocation,
+                    hasJobs,
+                    sortBy
+                }) ?? $"?page={p}"
+            };
 
-                    DisplayLinkToFirstPage = PagedListDisplayMode.Always,
-                    DisplayLinkToLastPage = PagedListDisplayMode.Always,
-                    DisplayLinkToPreviousPage = PagedListDisplayMode.Always,
-                    DisplayLinkToNextPage = PagedListDisplayMode.Always,
-                    DisplayLinkToIndividualPages = true,
-
-                    MaximumPageNumbersToDisplay = 5,
-                    DisplayEllipsesWhenNotShowingAllPageNumbers = true,
-
-                    LinkToFirstPageFormat = "<i class='bx bx-chevrons-left'></i>",
-                    LinkToPreviousPageFormat = "<i class='bx bx-chevron-left'></i>",
-                    LinkToNextPageFormat = "<i class='bx bx-chevron-right'></i>",
-                    LinkToLastPageFormat = "<i class='bx bx-chevrons-right'></i>"
-                })
-            </div>
+            <partial name="_Pagination" model="paginationModel" />
         }
     </div>
 </div>

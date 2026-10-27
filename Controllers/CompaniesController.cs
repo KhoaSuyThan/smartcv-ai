@@ -77,10 +77,14 @@ namespace DoAnCS.Controllers
 
             // 5. Phân trang và chiếu sang ViewModel nhẹ (loại bỏ hoàn toàn Over-fetching Jobs)
             int pageSize = 9; // Lưới 3x3 cân đối
+            int totalCount = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
+            if (totalPages < 1) totalPages = 1;
+
             int pageNumber = page ?? 1;
             if (pageNumber < 1) pageNumber = 1;
+            else if (pageNumber > totalPages) pageNumber = totalPages;
 
-            int totalCount = await query.CountAsync();
             var companies = await query
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)

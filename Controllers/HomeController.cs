@@ -176,6 +176,11 @@ namespace DoAnCS.Controllers
                     .ToList();
 
                 totalItemCount = sortedIds.Count;
+                int totalPages = (int)Math.Ceiling((double)totalItemCount / pageSize);
+                if (totalPages < 1) totalPages = 1;
+                if (pageNumber < 1) pageNumber = 1;
+                else if (pageNumber > totalPages) pageNumber = totalPages;
+
                 var pageIds = sortedIds.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
 
                 var loadedJobs = await _context.Jobs
@@ -192,6 +197,11 @@ namespace DoAnCS.Controllers
             else
             {
                 totalItemCount = await query.CountAsync();
+                int totalPages = (int)Math.Ceiling((double)totalItemCount / pageSize);
+                if (totalPages < 1) totalPages = 1;
+                if (pageNumber < 1) pageNumber = 1;
+                else if (pageNumber > totalPages) pageNumber = totalPages;
+
                 jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
             }
 

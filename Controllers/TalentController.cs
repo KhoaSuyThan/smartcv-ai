@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using X.PagedList;
+using X.PagedList.Extensions;
 
 namespace DoAnCS.Controllers
 {
@@ -16,7 +18,7 @@ namespace DoAnCS.Controllers
             _context = context;
         }
 
-        public async Task<IActionResult> Index(string searchTerm, string jobTitle, string location, string district, int? minSalary, int? maxSalary)
+        public async Task<IActionResult> Index(string searchTerm, string jobTitle, string location, string district, int? minSalary, int? maxSalary, int page = 1)
         {
             var query = _context.Resumes
                 .Include(r => r.User)
@@ -66,15 +68,27 @@ namespace DoAnCS.Controllers
             {
                 query = query.Where(r => r.User != null && r.User.ExpectedSalary <= maxSalary.Value);
             }
-            // Nhóm theo UserID để mỗi người chỉ xuất hiện 1 lần
-            var aggregatedResumes = await query
-                .GroupBy(r => r.UserID)
+            // Nhóm theo UserID để mỗi người chỉ xuất hiện 1 lần và phân trang trực tiếp từ Database
+            var userGroupQuery = query.GroupBy(r => r.UserID);
+            int totalCandidates = await userGroupQuery.CountAsync();
+
+            int pageSize = 8;
+            int totalPages = (int)Math.Ceiling((double)totalCandidates / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var aggregatedResumes = await userGroupQuery
                 .Select(g => new
                 {
                     UserID = g.Key,
+                    MaxUpdated = g.Max(r => r.UpdatedAt),
                     LatestResume = g.OrderByDescending(r => r.UpdatedAt).First(),
                     JobTitles = g.Select(r => r.JobTitle).Where(t => t != null).Distinct().ToList()
                 })
+                .OrderByDescending(x => x.MaxUpdated)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
 
             var resumes = aggregatedResumes.Select(a =>
@@ -116,7 +130,8 @@ namespace DoAnCS.Controllers
             ViewBag.MinSalaryFilter = minSalary;
             ViewBag.MaxSalaryFilter = maxSalary;
 
-            return View(resumes);
+            var pagedResumes = new StaticPagedList<Resume>(resumes, page, pageSize, totalCandidates);
+            return View(pagedResumes);
         }
 
         public async Task<IActionResult> Details(int id)
