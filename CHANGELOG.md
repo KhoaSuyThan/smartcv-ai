@@ -7,6 +7,9 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-10-27] - Xây Dựng Component Phân Trang Dùng Chung & Thuật Toán Cửa Sổ Trượt (Smart Pagination)
 
+- **Đồng Bộ Hoàn Chỉnh Chế Độ Tối (Dark Mode) Cho Component Phân Trang (`_Pagination.cshtml`):**
+  - Khắc phục triệt để tình trạng khối phân trang bị nổi nền trắng chói lóa trên nền tối khi kích hoạt Dark Mode (`[data-bs-theme="dark"]`).
+  - Đồng bộ màu nền card phân trang (`#1e293b`), viền (`#334155`), màu chữ liên kết trang (`#94a3b8`), hiệu ứng hover (`#334155` / `#38bdf8`), nút mũi tên trước/sau (`#0f172a`), ô nhập nhảy trang nhanh (`#0f172a`, border `#3b82f6`) và dòng thông báo số trang (`#94a3b8` / `#f1f5f9`), đảm bảo tính thẩm mỹ đồng nhất 100% trên toàn bộ các trang việc làm, công ty, ứng viên và admin.
 - **Mở Rộng & Tối Ưu Hóa Phân Trang Thông Minh Cho 5 Phân Hệ:**
   - Hoàn thiện phân trang dùng chung `_Pagination` cho: Quản lý yêu cầu Pro (`Admin/UpgradeRequests`), Quản lý tài khoản (`Admin/Users`), Quản lý tin tuyển dụng (`Jobs/Manage`), Săn ứng viên tiềm năng (`Talent`), và Danh sách CV của tôi (`Resume/MyResumes`).
   - **Tối ưu hóa tầng truy vấn Database (Server-side Pagination):** Chuyển toàn bộ 5 controller sang phân trang trực tiếp ở tầng SQL Server bằng `CountAsync()`, `Skip((page - 1) * pageSize)` và `Take(pageSize)` kết hợp `StaticPagedList`, loại bỏ hoàn toàn việc nạp toàn bộ danh sách vào RAM trước khi phân trang.
