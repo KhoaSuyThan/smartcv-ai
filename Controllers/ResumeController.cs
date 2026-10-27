@@ -9,6 +9,8 @@ using DoAnCS.Models.ViewModels;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using X.PagedList;
+using X.PagedList.Extensions;
 
 namespace DoAnCS.Controllers
 {
@@ -521,7 +523,7 @@ namespace DoAnCS.Controllers
 
         // 5. Hiển thị trang "CV của tôi"
         [HttpGet]
-        public async Task<IActionResult> MyResumes()
+        public async Task<IActionResult> MyResumes(int page = 1)
         {
             int userId = GetCurrentUserId();
             if (userId == 0) 
@@ -529,12 +531,24 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            // Lấy danh sách CV của User, Include thêm Template để sau này lấy ảnh Thumbnail mẫu
-            var myResumes = await _context.Resumes
+            int pageSize = 8; // 8 CV trên một trang (2 hàng x 4 cột)
+            var query = _context.Resumes
                 .Include(r => r.Template) 
-                .Where(r => r.UserID == userId)
+                .Where(r => r.UserID == userId);
+
+            int totalResumes = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalResumes / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var resumesList = await query
                 .OrderByDescending(r => r.UpdatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            var myResumes = new StaticPagedList<Resume>(resumesList, page, pageSize, totalResumes);
 
             // Lấy thêm danh sách VueTemplates để map thumbnail cho CV Vue
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();

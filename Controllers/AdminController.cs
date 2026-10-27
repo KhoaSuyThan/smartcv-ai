@@ -232,9 +232,26 @@ namespace DoAnCS.Controllers
         }
 
         // 2. Danh sách tất cả người dùng
-        public async Task<IActionResult> Users()
+        public async Task<IActionResult> Users(int page = 1)
         {
-            var users = await _context.Users.Include(u => u.Company).ToListAsync();
+            int pageSize = 10;
+            var query = _context.Users.Include(u => u.Company);
+
+            int totalUsers = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalUsers / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var usersList = await query
+                .OrderByDescending(u => u.UserID)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var users = new StaticPagedList<User>(usersList, page, pageSize, totalUsers);
+
+            ViewBag.TotalUsersCount = totalUsers;
             ViewBag.Companies = await _context.Companies.ToListAsync(); // Nạp danh sách công ty phục vụ dropdown sửa User qua Modal
             return View(users);
         }
@@ -812,6 +829,9 @@ namespace DoAnCS.Controllers
 
             int totalCompanies = await query.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalCompanies / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
 
             var companies = await query
                 .OrderByDescending(c => c.CreatedAt)
@@ -1058,12 +1078,26 @@ namespace DoAnCS.Controllers
         // ==========================================
 
         [HttpGet]
-        public async Task<IActionResult> UpgradeRequests()
+        public async Task<IActionResult> UpgradeRequests(int page = 1)
         {
-            var requests = await _context.UpgradeRequests
-                .Include(r => r.User)
+            int pageSize = 10;
+            var query = _context.UpgradeRequests.Include(r => r.User);
+
+            int totalRequests = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalRequests / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var requestsList = await query
                 .OrderByDescending(r => r.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            var requests = new StaticPagedList<UpgradeRequest>(requestsList, page, pageSize, totalRequests);
+
+            ViewBag.PendingCount = await _context.UpgradeRequests.CountAsync(r => r.Status == 0);
             return View(requests);
         }
 

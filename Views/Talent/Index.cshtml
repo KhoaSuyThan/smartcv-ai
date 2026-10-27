@@ -1,4 +1,4 @@
-@model IEnumerable<DoAnCS.Models.Resume>
+@model X.PagedList.IPagedList<DoAnCS.Models.Resume>
 @{
     ViewData["Title"] = "Tìm kiếm ứng viên tiềm năng";
 }
@@ -450,7 +450,7 @@
                 <div>
                     <h3 class="fw-bold text-dark mb-1">Ứng viên tiềm năng</h3>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3">@Model.Count() Kết quả</span>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3">@Model.TotalItemCount Kết quả</span>
                         @if (!string.IsNullOrEmpty(ViewBag.SearchTerm) || !string.IsNullOrEmpty(ViewBag.JobTitleFilter) || !string.IsNullOrEmpty(ViewBag.LocationFilter) || !string.IsNullOrEmpty(ViewBag.DistrictFilter))
                         {
                             <a href="@Url.Action("Index", "Talent")" class="text-muted small text-decoration-none hover-primary">
@@ -538,6 +538,40 @@
                             </div>
                         </div>
                     }
+                }
+
+                <!-- Phân trang thông minh -->
+                @if (Model != null && Model.PageCount > 1)
+                {
+                    var paginationModel = new DoAnCS.Models.PaginationModel
+                    {
+                        CurrentPage = Model.PageNumber,
+                        TotalPages = Model.PageCount,
+                        TotalItems = Model.TotalItemCount,
+                        PageSize = Model.PageSize,
+                        PageUrlTemplate = Url.Action("Index", new { 
+                            page = -99999, 
+                            searchTerm = ViewBag.SearchTerm, 
+                            jobTitle = ViewBag.JobTitleFilter, 
+                            location = ViewBag.LocationFilter, 
+                            district = ViewBag.DistrictFilter, 
+                            minSalary = ViewBag.MinSalaryFilter, 
+                            maxSalary = ViewBag.MaxSalaryFilter 
+                        })?.Replace("-99999", "{page}") ?? "?page={page}",
+                        GenerateUrl = p => Url.Action("Index", new { 
+                            page = p, 
+                            searchTerm = ViewBag.SearchTerm, 
+                            jobTitle = ViewBag.JobTitleFilter, 
+                            location = ViewBag.LocationFilter, 
+                            district = ViewBag.DistrictFilter, 
+                            minSalary = ViewBag.MinSalaryFilter, 
+                            maxSalary = ViewBag.MaxSalaryFilter 
+                        }) ?? $"?page={p}"
+                    };
+
+                    <div class="mt-4 mb-3">
+                        <partial name="_Pagination" model="paginationModel" />
+                    </div>
                 }
             </div>
         </div>
