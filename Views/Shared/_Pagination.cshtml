@@ -141,7 +141,7 @@
         </ul>
     </nav>
     <div class="small text-muted mt-2 page-indicator-info">
-        Trang <span class="fw-bold text-dark">@currentPage</span> / <span class="fw-bold text-dark">@totalPages</span>
+        Trang <span class="fw-bold page-highlight-text">@currentPage</span> / <span class="fw-bold page-highlight-text">@totalPages</span>
         @if (Model.TotalItems > 0)
         {
             <span>(@Model.TotalItems kết quả)</span>
@@ -247,6 +247,69 @@
     .page-indicator-info {
         font-size: 0.82rem;
         letter-spacing: 0.2px;
+    }
+    .page-highlight-text {
+        color: #1e293b;
+    }
+
+    /* ========================================================
+       TỐI ƯU ĐỒNG BỘ DARK MODE (Bootstrap 5.3 data-bs-theme)
+       ======================================================== */
+    [data-bs-theme="dark"] .pagination-modern,
+    .dark-theme .pagination-modern {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-link,
+    .dark-theme .pagination-modern .page-link {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-link:hover:not(.active),
+    .dark-theme .pagination-modern .page-link:hover:not(.active) {
+        background-color: #334155 !important;
+        color: #38bdf8 !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-item.active .page-link,
+    .dark-theme .pagination-modern .page-item.active .page-link {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-arrow,
+    .dark-theme .pagination-modern .page-arrow {
+        background-color: #0f172a !important;
+        color: #cbd5e1 !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-arrow:hover,
+    .dark-theme .pagination-modern .page-arrow:hover {
+        background-color: #334155 !important;
+        color: #38bdf8 !important;
+    }
+    [data-bs-theme="dark"] .pagination-modern .page-item.disabled .page-link,
+    .dark-theme .pagination-modern .page-item.disabled .page-link {
+        background-color: transparent !important;
+        color: #475569 !important;
+    }
+    [data-bs-theme="dark"] .page-ellipsis-btn:hover,
+    .dark-theme .page-ellipsis-btn:hover {
+        background-color: #334155 !important;
+        color: #38bdf8 !important;
+    }
+    [data-bs-theme="dark"] .quick-jump-input,
+    .dark-theme .quick-jump-input {
+        background: #0f172a !important;
+        color: #60a5fa !important;
+        border-color: #3b82f6 !important;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35) !important;
+    }
+    [data-bs-theme="dark"] .page-indicator-info,
+    .dark-theme .page-indicator-info {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .page-highlight-text,
+    .dark-theme .page-highlight-text {
+        color: #f1f5f9 !important;
     }
 </style>
 
