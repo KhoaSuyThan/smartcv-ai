@@ -5,6 +5,24 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-01] - Mở Toàn Bộ Tab Điều Hướng & Tính Năng Nghiệp Vụ Cho Tài Khoản Quản Trị Viên (Admin)
+
+- **Mở Rộng Menu Điều Hướng Chính (Top Navbar):**
+  - Mở rộng menu dropdown **Ứng tuyển** cho tài khoản Admin, cung cấp quyền truy cập nhanh vào Việc làm tuyển dụng (`Home/Jobs`), Luyện phỏng vấn AI tự do (`Interview/Practice`) và Lời mời phỏng vấn (`Interview/Assigned`).
+  - Mở tab **Tuyển dụng** (`Jobs/Manage`) cho Admin để quản trị và theo dõi toàn bộ tin tuyển dụng trong hệ thống.
+  - Mở dropdown **Tìm ứng viên** gồm *Săn ứng viên* (`Talent/Index`) và *Smart Match AI* (`SmartMatch/Index`) trên Navbar chính cho Admin.
+  - Mở tab **CV của tôi** (`Resume/MyResumes`) cho phép Admin quản lý danh sách hồ sơ CV cá nhân.
+  - Mở mục **Quản lý Ứng tuyển** (`Account/Applications`) trong menu người dùng (User Dropdown góc trên bên phải) cho Admin.
+- **Tối Ưu Bố Cục & Ngăn Ngừa Tràn Khung (Áp Dụng Riêng Cho Admin - Phương Án B):**
+  - **Dành riêng cho Admin:** Gom nhóm các tính năng để thanh Navbar không bị tràn:
+    + Gom nhóm **Tuyển dụng** và **Tìm ứng viên** thành dropdown `Tuyển dụng & Nhân tài` (gồm: *Quản lý tin tuyển dụng*, *Tìm kiếm ứng viên*, *Smart Match AI*; đã loại bỏ nút thừa *Đăng tin mới* do trang quản lý đã có nút này).
+    + Chuyển tab **Quản trị hệ thống** về vị trí cuối cùng của thanh menu để tạo sự phân cấp thẩm mỹ và logic.
+    + Gom nhóm **Mẫu CV** và **Mẫu CV Beta** thành dropdown `Mẫu CV` khi ở môi trường Dev.
+  - **Giữ nguyên giao diện cho các Role khác:** 
+    + Nhà tuyển dụng (`Recruiter`): Giữ nguyên 2 tab rời độc lập là `Tuyển dụng` và dropdown `Tìm ứng viên` như ban đầu.
+    + Ứng viên (`User`) & Khách vãng lai: Giữ nguyên các tab tìm việc độc lập (`Mẫu CV Beta`, `Mẫu CV`, `Ứng tuyển`, `Công ty`, `CV của tôi`).
+  - Mở rộng `max-width` của `.container-navbar` từ `1450px` lên `1650px`, tinh chỉnh khoảng cách `padding` (`0.65rem`) đảm bảo trải nghiệm hiển thị hoàn hảo trên mọi kích thước màn hình.
+
 ## [2026-10-27] - Xây Dựng Component Phân Trang Dùng Chung & Thuật Toán Cửa Sổ Trượt (Smart Pagination)
 
 - **Đồng Bộ Hoàn Chỉnh Chế Độ Tối (Dark Mode) Cho Component Phân Trang (`_Pagination.cshtml`):**
