@@ -5,7 +5,18 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-01] - Bổ Sung Việc Làm Yêu Thích 3 Cột, Hoàn Thiện Dark Mode & Tối Ưu Điều Hướng Quản Trị Viên
+## [2026-11-01] - Thẻ AI So Khớp CV–JD Trang Chi Tiết, Bổ Sung Việc Làm Yêu Thích 3 Cột, Hoàn Thiện Dark Mode & Tối Ưu Quản Trị Viên
+
+- **Thẻ AI So Khớp CV–JD Tại Trang Chi Tiết Việc Làm (`/Home/Details/{id}`):**
+  - **Tối Ưu Vị Trí Lên Góc Phải Hero Card (Tiêu Đề):** Đẩy khối đối soát lên góc phải ô tiêu đề công việc dưới dạng Mini Card cao cấp (`.hero-ai-match-compact`), chỉ hiển thị cô đọng điểm số (ví dụ `36%`), nhãn mức độ (`Liên quan thấp`), tên CV và icon mở rộng; nhấp vào mở Modal Popup chi tiết `#aiMatchDetailModal` chuẩn chỉnh.
+  - **Khôi Phục Vị Trí Ưu Tiên Cột Phải Sidebar:** Xóa bỏ thẻ AI to cồng kềnh ở cột phải; đưa hộp thao tác "Hồ sơ ứng tuyển" (nút Ứng tuyển nhanh 1-Click) lên vị trí đầu tiên trên cùng của sidebar để ứng viên nộp hồ sơ thuận tiện nhất, tiếp theo là Bảng thông tin chung.
+  - **Sửa Chuẩn Xác Đường Dẫn Tạo CV (`/Resume/VueTemplates`):** Khắc phục lỗi nút tạo CV trỏ sang đường dẫn không tồn tại `/CV/Create`, chuyển sang đúng luồng chọn mẫu CV thực tế `/Resume/VueTemplates`.
+  - **Chấp Nhận CV Có Văn Bản Dài Cho Semantic Matching:** Tinh chỉnh điều kiện gửi AI matching, chấp nhận các CV có văn bản đủ độ dài ($\ge 40$ ký tự) phục vụ embedding ngữ nghĩa dù chưa trích xuất được từ khóa kỹ năng cứng, tránh trường hợp CV có kinh nghiệm thực tế bị gạt bỏ oan.
+  - **Tách Biệt Trạng Thái `InsufficientData` (Chưa Đủ Dữ Liệu):** Không gộp CV thiếu dữ liệu vào `Ready` với điểm 0% và modal giả mạo; phân loại riêng trạng thái `InsufficientData`, hiển thị badge thông báo kèm liên kết hướng dẫn bổ sung kỹ năng sang `/Resume/MyResumes`.
+  - **Đồng Bộ Tuyệt Đối Ngưỡng Phân Cấp Điểm (68/38):** Thống nhất dải màu giao diện và nhãn phân loại: $\ge 68$ điểm hiển thị Phù hợp cao (xanh lá), $\ge 38$ điểm hiển thị Phù hợp một phần (xanh tím), $< 38$ điểm hiển thị Liên quan thấp (cam) trên cả Controller và View.
+  - **Khắc Phục Lỗi Dính Chữ, Xuyên Thấu & Bỏ Dòng Lưu Ý:** Bỏ hoàn toàn dòng ghi chú `* Lưu ý: ...` ở cả `Views/Home/Jobs.cshtml` và `Views/Home/Details.cshtml`; tách biệt khoảng cách thanh tiến trình (progress bar `mt-1.5`), tăng `line-height: 1.55`, nâng `z-index: 9999` và thêm `isolation: isolate` triệt tiêu lỗi xuyên thấu card bên dưới.
+  - **Nâng Cấp Thẩm Mỹ UI Tổng Thể (Loại Bỏ "Trắng Bóc"):** Chuyển nền trang sang `#f8fafc` thanh lịch; bổ sung viền gradient nhẹ, bo góc `1.5rem`, hiệu ứng đổ bóng mềm mại `0 10px 25px -5px rgba(15, 23, 42, 0.05)` cho Hero Card, Main Card và Sidebar Card; hỗ trợ hoàn hảo cả Light Mode lẫn Dark Mode.
+  - **Bảo Vệ Quyền Riêng Tư & An Toàn Tuyệt Đối:** Trích xuất CV sạch không chứa PII (tên, email, số điện thoại), chỉ lấy CV của tài khoản đang đăng nhập, timeout 5s và tự động fallback không làm lỗi trang.
 
 - **Tối Ưu Bố Cục 3 Cột (20% - 60% - 20%), Bỏ Mô Tả Ngoài Card & Sửa Lỗi Dính Chữ Popover AI:**
   - **Tái Cấu Trúc Tỷ Lệ 3 Cột (20% - 60% - 20%):** Thu hẹp 2 cột bên (Cột 1 So khớp & Cột 3 Yêu thích) về 20% bề rộng (`.col-jobs-sidebar-left`, `.col-jobs-sidebar-right`); mở rộng cột Việc làm ở giữa lên 60% (`.col-jobs-main-center`), giúp vùng danh sách tuyển dụng rộng rãi hơn 20%, hiển thị chữ thoáng đãng và không bị dồn ép.

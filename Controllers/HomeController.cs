@@ -494,18 +494,101 @@ namespace DoAnCS.Controllers
                 job_apply_link = jobDb.Company?.Website ?? "#"
             };
 
-            // Lấy danh sách CV của người dùng (nếu đã đăng nhập)
-            if (User.Identity.IsAuthenticated)
+            // Lấy danh sách CV của người dùng (nếu đã đăng nhập) và xử lý Thẻ AI So khớp
+            var matchCardVm = new JobMatchCardViewModel();
+
+            if (User.Identity?.IsAuthenticated == true)
             {
                 var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (int.TryParse(userIdClaim, out int userId))
                 {
-                    ViewBag.UserResumes = await _context.Resumes
+                    var userResumes = await _context.Resumes
                         .Where(r => r.UserID == userId)
                         .OrderByDescending(r => r.UpdatedAt)
                         .ToListAsync();
+
+                    ViewBag.UserResumes = userResumes;
+
+                    // Lấy CV mới nhất của tài khoản để đối sánh
+                    var latestResume = userResumes.FirstOrDefault();
+                    if (latestResume != null)
+                    {
+                        matchCardVm.ResumeId = latestResume.ResumeID;
+                        matchCardVm.ResumeTitle = !string.IsNullOrWhiteSpace(latestResume.Title) ? latestResume.Title : "Hồ sơ của bạn";
+
+                        try
+                        {
+                            // Trích xuất thông tin profile không chứa thông tin định danh cá nhân (PII)
+                            var candidateProfile = _resumeDataExtractor.ExtractProfile(latestResume);
+                            
+                            // Bộ so khớp AI chấp nhận CV có văn bản đủ dài (dù chưa bóc tách được kỹ năng) hoặc có kỹ năng
+                            bool hasSufficientContent = candidateProfile.Skills.Any() 
+                                || (!string.IsNullOrWhiteSpace(candidateProfile.CleanTextForEmbedding) && candidateProfile.CleanTextForEmbedding.Length >= 40);
+
+                            if (!hasSufficientContent)
+                            {
+                                matchCardVm.Status = JobMatchCardStatus.InsufficientData;
+                                matchCardVm.MatchScore = 0;
+                                matchCardVm.MatchLevel = "Chưa đủ dữ liệu";
+                                matchCardVm.Explanation = "Hồ sơ của bạn chưa có đủ thông tin kinh nghiệm hoặc kỹ năng để AI so khớp độ tương thích.";
+                            }
+                            else
+                            {
+                                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                                var matchResponse = await _jobMatchingAiService.MatchJobsAsync(
+                                    candidateProfile,
+                                    new List<Job> { jobDb },
+                                    cts.Token);
+
+                                if (matchResponse != null && matchResponse.Success && matchResponse.Results?.Any() == true)
+                                {
+                                    var result = matchResponse.Results.First();
+                                    matchCardVm.Status = JobMatchCardStatus.Ready;
+                                    matchCardVm.MatchScore = Math.Clamp(result.MatchScore, 0, 100);
+                                    
+                                    var validMatchLevels = new HashSet<string> { "Phù hợp cao", "Phù hợp một phần", "Liên quan thấp", "Chưa đủ dữ liệu" };
+                                    matchCardVm.MatchLevel = (!string.IsNullOrEmpty(result.MatchLevel) && validMatchLevels.Contains(result.MatchLevel))
+                                        ? result.MatchLevel
+                                        : (matchCardVm.MatchScore >= 68 ? "Phù hợp cao" : (matchCardVm.MatchScore >= 38 ? "Phù hợp một phần" : "Liên quan thấp"));
+
+                                    matchCardVm.SemanticSimilarity = Math.Clamp(result.SemanticSimilarity, 0.0, 1.0);
+                                    matchCardVm.EvidenceCoverage = Math.Clamp(result.EvidenceScore, 0.0, 1.0);
+                                    matchCardVm.Explanation = result.Explanation;
+                                    matchCardVm.MatchedSkills = result.MatchedEvidence ?? new List<string>();
+                                    matchCardVm.MissingSkills = result.MissingEvidence ?? new List<string>();
+                                    matchCardVm.ProvenInProjects = result.ProvenInProjects ?? new List<string>();
+                                    matchCardVm.AlgorithmVersion = matchResponse.AlgorithmVersion;
+                                    matchCardVm.LatencyMs = matchResponse.LatencyMs;
+                                }
+                                else
+                                {
+                                    _logger.LogWarning("AI Job Matching phản hồi không thành công hoặc không có dữ liệu cho Job {JobId} và Resume {ResumeId}", id, latestResume.ResumeID);
+                                    matchCardVm.Status = JobMatchCardStatus.Unavailable;
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "Ngoại lệ khi gọi AI Matching trong Details cho Job {JobId} và Resume {ResumeId}", id, latestResume.ResumeID);
+                            matchCardVm.Status = JobMatchCardStatus.Unavailable;
+                        }
+                    }
+                    else
+                    {
+                        matchCardVm.Status = JobMatchCardStatus.NoResume;
+                    }
+                }
+                else
+                {
+                    matchCardVm.Status = JobMatchCardStatus.NotLoggedIn;
                 }
             }
+            else
+            {
+                matchCardVm.Status = JobMatchCardStatus.NotLoggedIn;
+            }
+
+            ViewBag.JobMatchCard = matchCardVm;
 
             // 4. Lưu CompanyID vào ViewBag để liên kết sang trang chi tiết công ty
             ViewBag.CompanyID = jobDb.CompanyID;
