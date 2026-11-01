@@ -35,6 +35,7 @@ namespace DoAnCS.Data
         public DbSet<Notification> Notifications { get; set; } // Bảng thông báo hệ thống
         public DbSet<InterviewSchedule> InterviewSchedules { get; set; } // Bảng lịch phỏng vấn
         public DbSet<JobOffer> JobOffers { get; set; } // Bảng thư mời nhận việc
+        public DbSet<SavedJob> SavedJobs { get; set; } // Bảng lưu việc làm yêu thích
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -154,6 +155,11 @@ namespace DoAnCS.Data
                 entity.Property(j => j.Requirements).IsRequired(false);
                 entity.Property(j => j.Salary).IsRequired(false);
             });
+
+            // Cấu hình Unique Index và quan hệ cho SavedJob (Tránh lưu trùng lặp)
+            modelBuilder.Entity<SavedJob>()
+                .HasIndex(s => new { s.UserId, s.JobId })
+                .IsUnique();
         }
     }
 }

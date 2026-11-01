@@ -15,19 +15,22 @@ namespace DoAnCS.Controllers
         private readonly IWebHostEnvironment _env;
         private readonly IResumeDataExtractor _resumeDataExtractor;
         private readonly IJobMatchingAiService _jobMatchingAiService;
+        private readonly ILogger<HomeController> _logger;
 
         public HomeController(
             AppDbContext context,
             JobApiService jobApiService,
             IWebHostEnvironment env,
             IResumeDataExtractor resumeDataExtractor,
-            IJobMatchingAiService jobMatchingAiService)
+            IJobMatchingAiService jobMatchingAiService,
+            ILogger<HomeController> logger)
         {
             _context = context;
             _jobApiService = jobApiService;
             _env = env;
             _resumeDataExtractor = resumeDataExtractor;
             _jobMatchingAiService = jobMatchingAiService;
+            _logger = logger;
         }
 
         public async Task<IActionResult> Index()
@@ -153,6 +156,23 @@ namespace DoAnCS.Controllers
                     userSkills = ExtractSkillsFromResume(selectedResume);
                     ViewBag.SelectedResumeId = selectedResume.ResumeID;
                 }
+
+                // Lấy danh sách việc làm yêu thích của người dùng
+                var savedJobsList = await _context.SavedJobs
+                    .Include(s => s.Job)
+                        .ThenInclude(j => j.Company)
+                    .Where(s => s.UserId == userId)
+                    .OrderByDescending(s => s.SavedAt)
+                    .ToListAsync();
+
+                ViewBag.SavedJobIds = savedJobsList.Select(s => s.JobId).ToHashSet();
+                ViewBag.SavedJobs = savedJobsList;
+            }
+
+            if (ViewBag.SavedJobIds == null)
+            {
+                ViewBag.SavedJobIds = new HashSet<int>();
+                ViewBag.SavedJobs = new List<SavedJob>();
             }
 
             // Cấu hình phân trang và sắp xếp dữ liệu
@@ -492,6 +512,90 @@ namespace DoAnCS.Controllers
 
             // 5. Trả về View với Model là đối tượng JobDto
             return View(jobDto);
+        }
+
+        // ==========================================
+        // LƯU VIỆC LÀM YÊU THÍCH (SAVED JOBS)
+        // ==========================================
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleSaveJob(int jobId)
+        {
+            if (!User.Identity.IsAuthenticated)
+            {
+                return Json(new { success = false, requireLogin = true, message = "Vui lòng đăng nhập để lưu việc làm yêu thích!" });
+            }
+
+            var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(userIdClaim, out int userId))
+            {
+                return Json(new { success = false, requireLogin = true, message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!" });
+            }
+
+            try
+            {
+                var existing = await _context.SavedJobs.FirstOrDefaultAsync(s => s.UserId == userId && s.JobId == jobId);
+                bool isSaved;
+                if (existing != null)
+                {
+                    _context.SavedJobs.Remove(existing);
+                    await _context.SaveChangesAsync();
+                    isSaved = false;
+                }
+                else
+                {
+                    var jobExists = await _context.Jobs.AnyAsync(j => j.JobID == jobId);
+                    if (!jobExists)
+                    {
+                        return Json(new { success = false, message = "Không tìm thấy việc làm!" });
+                    }
+
+                    var newSave = new SavedJob
+                    {
+                        UserId = userId,
+                        JobId = jobId,
+                        SavedAt = DateTime.Now
+                    };
+                    _context.SavedJobs.Add(newSave);
+                    await _context.SaveChangesAsync();
+                    isSaved = true;
+                }
+
+                var totalSaved = await _context.SavedJobs.CountAsync(s => s.UserId == userId);
+
+                // Nạp thông tin tóm tắt của việc làm để UI cập nhật ngay mà không cần reload
+                object? savedJobData = null;
+                if (isSaved)
+                {
+                    savedJobData = await _context.Jobs
+                        .Include(j => j.Company)
+                        .Where(j => j.JobID == jobId)
+                        .Select(j => new
+                        {
+                            id = j.JobID,
+                            title = j.Title,
+                            company = j.Company != null ? j.Company.Name : "Doanh nghiệp",
+                            salary = !string.IsNullOrEmpty(j.Salary) ? j.Salary : "Thỏa thuận",
+                            location = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company != null ? j.Company.Address : "Toàn quốc"),
+                            logo = j.Company != null ? j.Company.LogoUrl : null
+                        })
+                        .FirstOrDefaultAsync();
+                }
+
+                return Json(new
+                {
+                    success = true,
+                    isSaved,
+                    totalSaved,
+                    job = savedJobData,
+                    message = isSaved ? "Đã lưu việc làm vào danh sách yêu thích!" : "Đã bỏ lưu việc làm!"
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[ToggleSaveJob] Đã xảy ra lỗi khi lưu/bỏ lưu việc làm (JobId: {JobId}, UserId: {UserId})", jobId, userId);
+                return Json(new { success = false, message = "Không thể xử lý yêu cầu lúc này. Vui lòng thử lại sau!" });
+            }
         }
 
         // ==========================================

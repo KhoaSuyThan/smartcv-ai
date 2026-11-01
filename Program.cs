@@ -892,6 +892,24 @@ using (var migrationScope = app.Services.CreateScope())
                 ALTER TABLE InterviewMessages ADD AiProvider VARCHAR(50) NULL;
         ");
         Console.WriteLine("[Database Auto-Migration] Xác thực các cột điểm STAR trong InterviewMessages thành công.");
+
+        // Tự động kiểm tra và tạo bảng SavedJobs (Lưu việc làm yêu thích) nếu chưa tồn tại
+        dbContext.Database.ExecuteSqlRaw(@"
+            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'SavedJobs')
+            BEGIN
+                CREATE TABLE SavedJobs (
+                    Id INT PRIMARY KEY IDENTITY(1,1),
+                    UserId INT NOT NULL,
+                    JobId INT NOT NULL,
+                    SavedAt DATETIME NOT NULL DEFAULT GETDATE(),
+                    CONSTRAINT FK_SavedJobs_User FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
+                    CONSTRAINT FK_SavedJobs_Job FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE CASCADE,
+                    CONSTRAINT UQ_SavedJobs_User_Job UNIQUE (UserId, JobId)
+                );
+                CREATE INDEX IX_SavedJobs_UserId ON SavedJobs(UserId);
+            END
+        ");
+        Console.WriteLine("[Database Auto-Migration] Xác thực bảng SavedJobs (Việc làm yêu thích) thành công.");
     }
     catch (Exception ex)
     {

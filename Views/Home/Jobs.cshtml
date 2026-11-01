@@ -53,11 +53,30 @@
         color: #4b5563;
     }
 
+    /* Tỷ lệ 3 Cột: Cột 1 (20%) - Cột 2 (60%) - Cột 3 (20%) */
+    @@media (min-width: 1200px) {
+        .col-jobs-sidebar-left {
+            flex: 0 0 20% !important;
+            max-width: 20% !important;
+            width: 20% !important;
+        }
+        .col-jobs-main-center {
+            flex: 0 0 60% !important;
+            max-width: 60% !important;
+            width: 60% !important;
+        }
+        .col-jobs-sidebar-right {
+            flex: 0 0 20% !important;
+            max-width: 20% !important;
+            width: 20% !important;
+        }
+    }
+
     .job-item-row {
         background: #ffffff;
-        border-radius: 1.25rem;
-        padding: 1.5rem;
-        margin-bottom: 1.25rem;
+        border-radius: 1rem;
+        padding: 1rem 1.25rem;
+        margin-bottom: 0.85rem;
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         border: 1px solid transparent;
         box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
@@ -65,28 +84,29 @@
     
     .job-item-row:hover {
         border-color: #e0e7ff;
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        transform: translateY(-4px);
+        box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.08), 0 6px 8px -5px rgba(0, 0, 0, 0.04);
+        transform: translateY(-2px);
     }
 
     .company-logo-container {
         position: relative;
-        padding: 0.5rem;
+        padding: 0.35rem;
         background: #ffffff;
-        border-radius: 1rem;
+        border-radius: 0.75rem;
         border: 1px solid #f3f4f6;
+        flex-shrink: 0;
     }
 
     .company-logo-img {
-        width: 64px;
-        height: 64px;
+        width: 48px;
+        height: 48px;
         object-fit: contain;
         border-radius: 0.5rem;
     }
 
     .company-logo-letter {
-        width: 64px;
-        height: 64px;
+        width: 48px;
+        height: 48px;
         background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
         color: #4338ca;
         border-radius: 0.5rem;
@@ -94,7 +114,14 @@
         align-items: center;
         justify-content: center;
         font-weight: 800;
-        font-size: 1.75rem;
+        font-size: 1.25rem;
+    }
+
+    .job-title-link {
+        font-size: 1.08rem;
+        font-weight: 700;
+        line-height: 1.4;
+        color: #1e293b;
     }
     
     /* Pagination */
@@ -188,10 +215,11 @@
         min-width: 420px;
         max-width: min(520px, calc(100vw - 32px));
         border-radius: 1rem !important;
-        box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.15), 0 10px 15px -5px rgba(0, 0, 0, 0.08) !important;
-        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        background-color: #ffffff !important;
+        box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.2), 0 10px 15px -5px rgba(0, 0, 0, 0.08) !important;
+        border: 1px solid rgba(0, 0, 0, 0.1) !important;
         animation: fadeInBadge 0.2s ease;
-        z-index: 1060;
+        z-index: 1070 !important;
         max-height: 440px;
         overflow-y: auto;
     }
@@ -308,13 +336,13 @@
        ĐỒNG BỘ DARK MODE CHO TRANG JOBS
        ========================================== */
     [data-bs-theme="dark"] body {
-        background-color: #121212 !important;
+        background-color: #0f172a !important;
     }
     
     [data-bs-theme="dark"] .job-filter-sidebar {
-        background: #1e1e1e !important;
-        border: 1px solid #2d2d2d !important;
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3) !important;
+        background: #1e293b !important;
+        border: 1px solid #334155 !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4) !important;
     }
 
     [data-bs-theme="dark"] .job-filter-sidebar .text-dark {
@@ -322,14 +350,14 @@
     }
 
     [data-bs-theme="dark"] .filter-scroll-container {
-        border-color: #2d2d2d !important;
-        background-color: #121212 !important;
+        border-color: #334155 !important;
+        background-color: #0f172a !important;
     }
 
     [data-bs-theme="dark"] .form-control, 
     [data-bs-theme="dark"] .form-select {
-        background-color: #121212 !important;
-        border-color: #2d2d2d !important;
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
         color: #cbd5e1 !important;
     }
 
@@ -338,17 +366,18 @@
     }
 
     [data-bs-theme="dark"] .job-item-row {
-        background: #1e1e1e !important;
-        border: 1px solid #2d2d2d !important;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2) !important;
+        background: #1e293b !important;
+        border: 1px solid #334155 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3) !important;
     }
 
     [data-bs-theme="dark"] .job-item-row:hover {
         border-color: #4f46e5 !important;
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4) !important;
+        box-shadow: 0 15px 20px -5px rgba(0, 0, 0, 0.5) !important;
     }
 
-    [data-bs-theme="dark"] .job-item-row h5 a {
+    [data-bs-theme="dark"] .job-item-row h5 a,
+    [data-bs-theme="dark"] .job-title-link {
         color: #f8fafc !important;
     }
 
@@ -586,12 +615,154 @@
     [data-bs-theme="dark"] .custom-combobox .input-group:focus-within {
         box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15) !important;
     }
+
+    /* AI Matching Alert Styling */
+    .ai-matching-alert {
+        background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+        border-left: 4px solid #4f46e5 !important;
+        transition: all 0.3s ease;
+    }
+    .ai-matching-alert .ai-alert-title {
+        color: #1e1b4b;
+    }
+    .ai-matching-alert .ai-alert-subtitle {
+        color: #4b5563;
+    }
+
+    /* Dark Mode cho ô AI Matching Alert */
+    [data-bs-theme="dark"] .ai-matching-alert {
+        background: linear-gradient(135deg, rgba(30, 27, 75, 0.75) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+        border: 1px solid rgba(99, 102, 241, 0.3) !important;
+        border-left: 4px solid #818cf8 !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
+    }
+    [data-bs-theme="dark"] .ai-matching-alert .ai-alert-title {
+        color: #e0e7ff !important;
+    }
+    [data-bs-theme="dark"] .ai-matching-alert .ai-alert-subtitle {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .ai-matching-alert .bx-brain {
+        color: #818cf8 !important;
+    }
+
+    /* Nút lưu việc làm yêu thích (Bookmark) */
+    .btn-save-job {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 50%;
+        width: 38px;
+        height: 38px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        color: #64748b;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        cursor: pointer;
+    }
+    .btn-save-job:hover {
+        background: rgba(99, 102, 241, 0.08);
+        color: #4f46e5;
+        border-color: #818cf8;
+        transform: scale(1.08);
+    }
+    .btn-save-job.saved {
+        background: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.45);
+        color: #f59e0b;
+    }
+    .btn-save-job.saved:hover {
+        background: rgba(245, 158, 11, 0.2);
+        border-color: #f59e0b;
+    }
+    [data-bs-theme="dark"] .btn-save-job {
+        background: #1e1e1e !important;
+        border-color: #334155 !important;
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .btn-save-job:hover {
+        background: rgba(99, 102, 241, 0.2) !important;
+        color: #a5b4fc !important;
+        border-color: #6366f1 !important;
+    }
+    [data-bs-theme="dark"] .btn-save-job.saved {
+        background: rgba(245, 158, 11, 0.2) !important;
+        border-color: rgba(245, 158, 11, 0.5) !important;
+        color: #fbbf24 !important;
+    }
+
+    /* Sidebar Việc làm yêu thích */
+    .saved-jobs-sidebar {
+        background: #ffffff;
+        border-radius: 1.25rem;
+        padding: 1.25rem;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+        border: 1px solid #f1f5f9;
+        transition: all 0.3s ease;
+    }
+    [data-bs-theme="dark"] .saved-jobs-sidebar {
+        background: #18191a !important;
+        border-color: #2d2d2d !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
+    }
+    .saved-job-mini-item {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.85rem;
+        padding: 0.85rem;
+        margin-bottom: 0.75rem;
+        transition: all 0.2s ease;
+    }
+    .saved-job-mini-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+        border-color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] .saved-job-mini-item {
+        background: #242526 !important;
+        border-color: #3a3b3c !important;
+    }
+    [data-bs-theme="dark"] .saved-job-mini-item:hover {
+        border-color: #4f46e5 !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+    }
+    .saved-jobs-guest-card {
+        background: #f8fafc;
+        border: 1.5px dashed #cbd5e1;
+    }
+    [data-bs-theme="dark"] .saved-jobs-guest-card {
+        background: #242526 !important;
+        border-color: #3a3b3c !important;
+    }
+    .guest-icon-circle {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: rgba(79, 70, 229, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    [data-bs-theme="dark"] .guest-icon-circle {
+        background: rgba(99, 102, 241, 0.2);
+    }
 </style>
 
-<div class="container py-5">
+@{
+    var currentRequestPath = Context.Request.Path + Context.Request.QueryString;
+    var loginReturnUrl = Url.Action("Login", "Account", new { returnUrl = currentRequestPath }) ?? $"/Account/Login?returnUrl={Uri.EscapeDataString(currentRequestPath)}";
+}
+
+<div class="container-fluid px-3 px-xl-4 px-xxl-5 py-4" style="max-width: 1720px;">
+    <!-- Form ẩn lưu trữ Token chống CSRF cho các thao tác AJAX POST (tránh lọt vào query string của Form GET bên dưới) -->
+    <form id="antiForgeryForm" method="post" class="d-none">
+        @Html.AntiForgeryToken()
+    </form>
+
     <form id="jobFilterForm" asp-action="Jobs" method="get" class="mb-0">
         <div class="row">
-            <div class="col-lg-3 mb-4">
+            <div class="col-12 col-lg-3 col-jobs-sidebar-left mb-4">
                 <div class="job-filter-sidebar">
                     @* === DROPDOWN CHỌN CV ĐỂ SO KHỚP === *@
                     @if (User.Identity.IsAuthenticated && ViewBag.UserResumes != null && ((List<DoAnCS.Models.Resume>)ViewBag.UserResumes).Any())
@@ -603,7 +774,7 @@
                                 <i class='bx bx-brain me-1'></i> So khớp việc làm
                             </h6>
                             <p class="text-muted small mb-3" style="font-size: 0.8rem; font-weight: 500;">Chọn CV để phân tích mức độ phù hợp:</p>
-                            <select id="cvMatchSelector" class="form-select form-select-sm">
+                            <select id="cvMatchSelector" class="form-select form-select-sm text-truncate">
                                 @foreach (var resume in userResumes)
                                 {
                                     var isSelected = resume.ResumeID == (int)selectedId;
@@ -671,7 +842,7 @@
                 </div>
             </div>
 
-        <div class="col-lg-9">
+        <div class="col-12 col-lg-6 col-jobs-main-center mb-4">
             <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
                 <h4 class="fw-bold mb-0 text-dark">
                     <span class="text-primary">@(Model.RealJobs?.TotalItemCount ?? 0)</span> cơ hội việc làm
@@ -728,13 +899,12 @@
             <div id="job-list">
                 @if (ViewBag.IsAiMatchingActive == true)
                 {
-                    <div class="alert border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
-                         style="background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); border-left: 4px solid #4f46e5 !important;">
+                    <div class="alert border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 ai-matching-alert">
                         <div class="d-flex align-items-center gap-2">
                             <i class='bx bx-brain text-primary fs-3'></i>
                             <div>
-                                <span class="fw-bold small text-dark">Đã kích hoạt AI So khớp Ngữ nghĩa (Sentence-Transformers)</span>
-                                <div class="text-muted" style="font-size: 0.75rem;">Đối soát ngữ nghĩa đa chiều & bằng chứng thực chiến | Độ trễ xử lý: @(ViewBag.AiMatchLatency ?? 0)ms</div>
+                                <span class="fw-bold small ai-alert-title">Đã kích hoạt AI So khớp Ngữ nghĩa (Sentence-Transformers)</span>
+                                <div class="ai-alert-subtitle" style="font-size: 0.75rem;">Đối soát ngữ nghĩa đa chiều & bằng chứng thực chiến | Độ trễ xử lý: @(ViewBag.AiMatchLatency ?? 0)ms</div>
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -772,7 +942,7 @@
                         var ms2 = ViewBag.MatchScores as Dictionary<string, int>;
                         var isHighMatch = User.Identity.IsAuthenticated && ms2 != null && ms2.ContainsKey(job.job_id) && ms2[job.job_id] >= 70;
                         <div class="job-item-row d-md-flex align-items-center @(isHighMatch ? "match-highlight" : "")">
-                            <div class="me-4 mb-3 mb-md-0 company-logo-container">
+                            <div class="me-3 mb-2 mb-md-0 company-logo-container">
                                 @if (!string.IsNullOrEmpty(job.employer_logo))
                                 {
                                     <img src="@job.employer_logo" 
@@ -788,10 +958,10 @@
                                 }
                             </div>
                             <div class="flex-grow-1">
-                                <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
-                                    <h5 class="fw-bold mb-0">
+                                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                    <h5 class="fw-bold mb-0" style="font-size: 1.05rem;">
                                         <a asp-controller="Home" asp-action="Details" asp-route-id="@job.job_id" 
-                                           class="text-decoration-none text-dark hover-primary" style="transition: color 0.2s;">
+                                           class="text-decoration-none text-dark hover-primary job-title-link" style="transition: color 0.2s;">
                                             @job.job_title
                                         </a>
                                     </h5>
@@ -919,7 +1089,7 @@
                                                             </div>
                                                         }
 
-                                                        <p class="text-secondary small mb-2 lh-sm" style="font-size: 0.78rem;">
+                                                        <p class="text-secondary small mb-2.5 mt-2" style="font-size: 0.82rem; line-height: 1.45;">
                                                             @(detail2?.SummaryText ?? (score2 > 0 ? $"Khớp khoảng {score2}% từ khóa giữa CV và tin tuyển dụng." : "Hệ thống chưa tìm thấy từ khóa chung giữa CV và tin tuyển dụng."))
                                                         </p>
 
@@ -998,28 +1168,35 @@
                                         }
                                     }
                                 </div>
-                                <p class="text-muted small mb-2">
+                                <p class="text-muted small mb-0 mt-1" style="font-size: 0.875rem;">
                                     <i class='bx bx-building-house text-secondary me-1'></i><span class="text-dark fw-bold me-3">@job.employer_name</span>
                                     <i class='bx bx-map text-secondary me-1'></i>@job.job_city
                                 </p>
-                                <p class="mb-0 text-secondary small" style="line-height: 1.6;">
-                                    @{
-                                        var desc = job.job_description ?? "Thông tin chi tiết công việc đang được cập nhật...";
-                                        @(desc.Length > 150 ? desc.Substring(0, 150) + "..." : desc)
-                                    }
-                                </p>
                             </div>
-                            <div class="text-md-end mt-4 mt-md-0 ms-md-4" style="min-width: 220px; flex-shrink: 0;">
-                                <div class="text-primary fw-bold mb-3 fs-5 text-nowrap">@job.job_salary</div>
+                            <div class="text-md-end mt-3 mt-md-0 ms-md-3" style="min-width: 185px; flex-shrink: 0;">
+                                @{
+                                    var savedIds = ViewBag.SavedJobIds as HashSet<int> ?? new HashSet<int>();
+                                    int.TryParse(job.job_id, out int currentJobId);
+                                    bool isJobSaved = savedIds.Contains(currentJobId);
+                                }
+                                <div class="d-flex align-items-center justify-content-md-end gap-2 mb-2">
+                                    <div class="text-primary fw-bold text-nowrap" style="font-size: 1.05rem;">@job.job_salary</div>
+                                    <button type="button" 
+                                            class="btn btn-save-job @(isJobSaved ? "saved" : "")" 
+                                            data-job-id="@job.job_id"
+                                            title="@(isJobSaved ? "Bỏ lưu việc làm này" : "Lưu vào việc làm yêu thích")">
+                                        <i class='bx @(isJobSaved ? "bxs-bookmark-star" : "bx-bookmark") fs-5'></i>
+                                    </button>
+                                </div>
                                 @if (!string.IsNullOrEmpty(job.job_apply_link) && job.job_apply_link != "#")
                                 {
-                                    <a href="@job.job_apply_link" target="_blank" class="btn btn-sm btn-outline-primary px-3 py-2 rounded-pill mb-1 d-block w-100 fw-bold">
+                                    <a href="@job.job_apply_link" target="_blank" class="btn btn-sm btn-outline-primary px-3 py-1.5 rounded-pill mb-0 d-block w-100 fw-bold" style="font-size: 0.825rem;">
                                         Đến Website <i class='bx bx-link-external ms-1'></i>
                                     </a>
                                 }
                                 else
                                 {
-                                    <a href="/Home/Details/@job.job_id" class="btn btn-sm btn-apply-1click px-3 py-2 rounded-pill fw-bold d-block w-100">
+                                    <a href="/Home/Details/@job.job_id" class="btn btn-sm btn-apply-1click px-3 py-1.5 rounded-pill fw-bold d-block w-100" style="font-size: 0.825rem;">
                                         Ứng tuyển ngay <i class="fas fa-paper-plane ms-1"></i>
                                     </a>
                                 }
@@ -1070,9 +1247,110 @@
                 <partial name="_Pagination" model="paginationModel" />
             }
         </div>
+
+        <!-- Cột 3: Việc làm yêu thích (Saved Jobs Sidebar) -->
+        <div class="col-12 col-lg-3 col-jobs-sidebar-right mb-4">
+            <div class="saved-jobs-sidebar position-sticky" style="top: 85px;">
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class='bx bxs-bookmark-star text-warning fs-4'></i>
+                        <h6 class="fw-bold mb-0 text-dark">Việc làm yêu thích</h6>
+                    </div>
+                    <span class="badge bg-primary rounded-pill px-2.5 py-1" id="savedJobsCountBadge">
+                        @(ViewBag.SavedJobs != null ? ((List<DoAnCS.Models.SavedJob>)ViewBag.SavedJobs).Count : 0)
+                    </span>
+                </div>
+
+                @if (!User.Identity.IsAuthenticated)
+                {
+                    <div class="card border-0 rounded-4 p-4 text-center saved-jobs-guest-card">
+                        <div class="guest-icon-circle mx-auto mb-3">
+                            <i class='bx bx-lock-alt fs-2 text-primary'></i>
+                        </div>
+                        <h6 class="fw-bold mb-2 text-dark">Yêu cầu đăng nhập</h6>
+                        <p class="text-muted small mb-3" style="line-height: 1.5;">
+                            Vui lòng đăng nhập để lưu trữ các cơ hội việc làm yêu thích và theo dõi hồ sơ của bạn.
+                        </p>
+                        <a href="@loginReturnUrl" class="btn btn-primary btn-sm rounded-pill py-2 px-3 fw-bold w-100 shadow-sm">
+                            <i class='bx bx-log-in me-1'></i> Đăng nhập ngay
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    var savedList = ViewBag.SavedJobs as List<DoAnCS.Models.SavedJob> ?? new List<DoAnCS.Models.SavedJob>();
+                    <div id="savedJobsEmptyState" class="@(savedList.Any() ? "d-none" : "") text-center py-4 px-2">
+                        <div class="guest-icon-circle mx-auto mb-3" style="background: rgba(148, 163, 184, 0.1);">
+                            <i class='bx bx-bookmark-heart fs-2 text-secondary'></i>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1" style="font-size: 0.95rem;">Chưa có việc làm yêu thích</h6>
+                        <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
+                            Nhấn vào biểu tượng bookmark <i class='bx bx-bookmark text-primary'></i> trên mỗi tin tuyển dụng để lưu lại xem sau.
+                        </p>
+                    </div>
+
+                    <div id="savedJobsListContainer" style="max-height: 650px; overflow-y: auto; padding-right: 4px;">
+                        @foreach (var item in savedList)
+                        {
+                            if (item.Job != null)
+                            {
+                                <div class="saved-job-mini-item" id="saved-job-item-@item.JobId">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                        <a href="/Home/Details/@item.JobId" class="text-decoration-none fw-bold text-dark hover-primary small text-truncate" 
+                                           style="max-width: 180px;" title="@item.Job.Title">
+                                            @item.Job.Title
+                                        </a>
+                                        <button type="button" class="btn btn-link text-danger p-0 border-0 btn-remove-saved" 
+                                                data-job-id="@item.JobId" title="Bỏ lưu">
+                                            <i class='bx bx-trash fs-6'></i>
+                                        </button>
+                                    </div>
+                                    <div class="text-muted small text-truncate mb-1" style="font-size: 0.76rem;" title="@(item.Job.Company?.Name ?? "Doanh nghiệp")">
+                                        <i class='bx bx-building-house me-1'></i>@(item.Job.Company?.Name ?? "Doanh nghiệp")
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mt-2">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">
+                                            @(string.IsNullOrEmpty(item.Job.Salary) ? "Thỏa thuận" : item.Job.Salary)
+                                        </span>
+                                        <a href="/Home/Details/@item.JobId" class="text-primary small text-decoration-none fw-semibold" style="font-size: 0.75rem;">
+                                            Chi tiết <i class='bx bx-chevron-right'></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        </div>
     </div>
     </form>
 </div>
+
+<!-- Modal thông báo yêu cầu đăng nhập -->
+<div class="modal fade" id="loginRequiredModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-body p-4 text-center">
+                <div class="guest-icon-circle mx-auto mb-3" style="width: 60px; height: 60px;">
+                    <i class='bx bx-lock-alt fs-1 text-primary'></i>
+                </div>
+                <h5 class="fw-bold mb-2 text-dark">Yêu cầu đăng nhập</h5>
+                <p class="text-muted small mb-4" style="line-height: 1.5;">
+                    Bạn cần đăng nhập tài khoản để lưu các cơ hội việc làm yêu thích vào danh sách cá nhân và quản lý dễ dàng.
+                </p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-light rounded-pill flex-grow-1 fw-semibold py-2" data-bs-dismiss="modal">Để sau</button>
+                    <a id="modalLoginBtn" href="@loginReturnUrl" class="btn btn-primary rounded-pill flex-grow-1 fw-bold py-2 shadow-sm">
+                        Đăng nhập ngay <i class='bx bx-log-in ms-1'></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
 
 <script>
     document.getElementById('companySearch').addEventListener('keyup', function() {
@@ -1271,5 +1549,188 @@
                 }
             });
         }
+
+        // ====================================================
+        // XỬ LÝ LƯU / BỎ LƯU VIỆC LÀM YÊU THÍCH (SAVED JOBS)
+        // ====================================================
+        async function handleToggleSaveJob(jobId, triggerBtn) {
+            try {
+                const formData = new FormData();
+                formData.append('jobId', jobId);
+
+                // Bảo mật CSRF Token
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+                if (token) {
+                    formData.append('__RequestVerificationToken', token);
+                }
+
+                const response = await fetch('/Home/ToggleSaveJob', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.requireLogin) {
+                    // Cập nhật URL quay lại kèm theo toàn bộ bộ lọc, từ khóa và trang hiện tại
+                    const currentUrl = window.location.pathname + window.location.search;
+                    const modalLoginBtn = document.getElementById('modalLoginBtn');
+                    if (modalLoginBtn) {
+                        modalLoginBtn.setAttribute('href', '/Account/Login?returnUrl=' + encodeURIComponent(currentUrl));
+                    }
+
+                    // Mở Modal yêu cầu đăng nhập
+                    const loginModalEl = document.getElementById('loginRequiredModal');
+                    if (loginModalEl) {
+                        const modal = new bootstrap.Modal(loginModalEl);
+                        modal.show();
+                    } else {
+                        alert(data.message || 'Vui lòng đăng nhập trước để lưu việc làm yêu thích!');
+                        window.location.href = '/Account/Login?returnUrl=' + encodeURIComponent(currentUrl);
+                    }
+                    return;
+                }
+
+                if (!data.success) {
+                    alert(data.message || 'Có lỗi xảy ra, vui lòng thử lại!');
+                    return;
+                }
+
+                // Cập nhật số lượng trên badge Cột 3
+                const countBadge = document.getElementById('savedJobsCountBadge');
+                if (countBadge) {
+                    countBadge.innerText = data.totalSaved;
+                }
+
+                // Cập nhật nút bookmark ở danh sách việc làm
+                const allButtonsForThisJob = document.querySelectorAll(`.btn-save-job[data-job-id="${jobId}"]`);
+                allButtonsForThisJob.forEach(btn => {
+                    const icon = btn.querySelector('i');
+                    if (data.isSaved) {
+                        btn.classList.add('saved');
+                        btn.title = "Bỏ lưu việc làm này";
+                        if (icon) {
+                            icon.className = 'bx bxs-bookmark-star fs-5';
+                        }
+                    } else {
+                        btn.classList.remove('saved');
+                        btn.title = "Lưu vào việc làm yêu thích";
+                        if (icon) {
+                            icon.className = 'bx bx-bookmark fs-5';
+                        }
+                    }
+                });
+
+                // Cập nhật danh sách Cột 3
+                const container = document.getElementById('savedJobsListContainer');
+                const emptyState = document.getElementById('savedJobsEmptyState');
+
+                if (container) {
+                    if (data.isSaved && data.job) {
+                        if (emptyState) emptyState.classList.add('d-none');
+                        
+                        // Kiểm tra xem đã có phần tử này trong sidebar chưa
+                        let existingItem = document.getElementById(`saved-job-item-${jobId}`);
+                        if (!existingItem) {
+                            // Tạo phần tử DOM an toàn, chống triệt để tấn công XSS
+                            const newItem = document.createElement('div');
+                            newItem.className = 'saved-job-mini-item';
+                            newItem.id = `saved-job-item-${jobId}`;
+
+                            // Hàng tiêu đề & nút xóa
+                            const headerRow = document.createElement('div');
+                            headerRow.className = 'd-flex justify-content-between align-items-start gap-2 mb-1';
+
+                            const titleLink = document.createElement('a');
+                            titleLink.href = `/Home/Details/${data.job.id}`;
+                            titleLink.className = 'text-decoration-none fw-bold text-dark hover-primary small text-truncate';
+                            titleLink.style.maxWidth = '180px';
+                            titleLink.title = data.job.title || '';
+                            titleLink.textContent = data.job.title || '';
+
+                            const removeBtn = document.createElement('button');
+                            removeBtn.type = 'button';
+                            removeBtn.className = 'btn btn-link text-danger p-0 border-0 btn-remove-saved';
+                            removeBtn.setAttribute('data-job-id', data.job.id);
+                            removeBtn.title = 'Bỏ lưu';
+                            const trashIcon = document.createElement('i');
+                            trashIcon.className = 'bx bx-trash fs-6';
+                            removeBtn.appendChild(trashIcon);
+
+                            headerRow.appendChild(titleLink);
+                            headerRow.appendChild(removeBtn);
+
+                            // Dòng thông tin công ty
+                            const companyDiv = document.createElement('div');
+                            companyDiv.className = 'text-muted small text-truncate mb-1';
+                            companyDiv.style.fontSize = '0.76rem';
+                            companyDiv.title = data.job.company || '';
+                            const buildingIcon = document.createElement('i');
+                            buildingIcon.className = 'bx bx-building-house me-1';
+                            companyDiv.appendChild(buildingIcon);
+                            companyDiv.appendChild(document.createTextNode(data.job.company || 'Doanh nghiệp'));
+
+                            // Hàng chân thẻ (Lương & Xem chi tiết)
+                            const footerRow = document.createElement('div');
+                            footerRow.className = 'd-flex justify-content-between align-items-center mt-2';
+
+                            const salaryBadge = document.createElement('span');
+                            salaryBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0.5';
+                            salaryBadge.style.fontSize = '0.7rem';
+                            salaryBadge.textContent = data.job.salary || 'Thỏa thuận';
+
+                            const detailLink = document.createElement('a');
+                            detailLink.href = `/Home/Details/${data.job.id}`;
+                            detailLink.className = 'text-primary small text-decoration-none fw-semibold';
+                            detailLink.style.fontSize = '0.75rem';
+                            detailLink.textContent = 'Chi tiết ';
+                            const chevronIcon = document.createElement('i');
+                            chevronIcon.className = 'bx bx-chevron-right';
+                            detailLink.appendChild(chevronIcon);
+
+                            footerRow.appendChild(salaryBadge);
+                            footerRow.appendChild(detailLink);
+
+                            newItem.appendChild(headerRow);
+                            newItem.appendChild(companyDiv);
+                            newItem.appendChild(footerRow);
+
+                            container.prepend(newItem);
+                        }
+                    } else if (!data.isSaved) {
+                        const existingItem = document.getElementById(`saved-job-item-${jobId}`);
+                        if (existingItem) {
+                            existingItem.remove();
+                        }
+                        if (data.totalSaved === 0 && emptyState) {
+                            emptyState.classList.remove('d-none');
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error("Lỗi khi toggle lưu việc làm:", err);
+            }
+        }
+
+        // Lắng nghe click nút bookmark ở danh sách và nút bỏ lưu ở Cột 3
+        document.addEventListener('click', function(e) {
+            const saveBtn = e.target.closest('.btn-save-job');
+            if (saveBtn) {
+                e.preventDefault();
+                const jobId = saveBtn.getAttribute('data-job-id');
+                if (jobId) {
+                    handleToggleSaveJob(jobId, saveBtn);
+                }
+                return;
+            }
+
+            const removeBtn = e.target.closest('.btn-remove-saved');
+            if (removeBtn) {
+                e.preventDefault();
+                const jobId = removeBtn.getAttribute('data-job-id');
+                if (jobId) {
+                    handleToggleSaveJob(jobId, removeBtn);
+                }
+            }
+        });
     });
 </script>

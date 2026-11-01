@@ -439,3 +439,16 @@ CREATE TABLE JobOffers (
     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_JobOffers_Applications FOREIGN KEY (ApplicationID) REFERENCES Applications(ApplicationID) ON DELETE CASCADE
 );
+
+-- 31. Bảng lưu việc làm yêu thích (SavedJobs)
+CREATE TABLE SavedJobs (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    UserId INT NOT NULL,
+    JobId INT NOT NULL,
+    SavedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_SavedJobs_User FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT FK_SavedJobs_Job FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE CASCADE,
+    CONSTRAINT UQ_SavedJobs_User_Job UNIQUE (UserId, JobId)
+);
+
+CREATE INDEX IX_SavedJobs_UserId ON SavedJobs(UserId);

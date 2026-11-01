@@ -100,6 +100,13 @@
             flex: 1;
         }
 
+        /* Đồng bộ nền Dark Mode toàn màn hình khi zoom 80% */
+        [data-bs-theme="dark"],
+        [data-bs-theme="dark"] html,
+        [data-bs-theme="dark"] body {
+            background-color: #0f172a !important;
+        }
+
         /* 2. Ép phần nội dung chính giãn ra để đẩy footer xuống */
         .content-wrapper {
             flex: 1 0 auto; /* Tự động giãn ra để chiếm hết khoảng trống, đẩy footer xuống dưới */

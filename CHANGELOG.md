@@ -5,7 +5,23 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-01] - Mở Toàn Bộ Tab Điều Hướng & Tính Năng Nghiệp Vụ Cho Tài Khoản Quản Trị Viên (Admin)
+## [2026-11-01] - Bổ Sung Việc Làm Yêu Thích 3 Cột, Hoàn Thiện Dark Mode & Tối Ưu Điều Hướng Quản Trị Viên
+
+- **Tối Ưu Bố Cục 3 Cột (20% - 60% - 20%), Bỏ Mô Tả Ngoài Card & Sửa Lỗi Dính Chữ Popover AI:**
+  - **Tái Cấu Trúc Tỷ Lệ 3 Cột (20% - 60% - 20%):** Thu hẹp 2 cột bên (Cột 1 So khớp & Cột 3 Yêu thích) về 20% bề rộng (`.col-jobs-sidebar-left`, `.col-jobs-sidebar-right`); mở rộng cột Việc làm ở giữa lên 60% (`.col-jobs-main-center`), giúp vùng danh sách tuyển dụng rộng rãi hơn 20%, hiển thị chữ thoáng đãng và không bị dồn ép.
+  - **Bỏ Hoàn Toàn Mô Tả Ngoài Card & Tinh Chỉnh Thoáng Đãng:** Loại bỏ thẻ mô tả công việc ở ngoài danh sách (do trang chi tiết `Home/Details` đã có đầy đủ), giữ lại các thông tin cốt lõi (Logo, Tiêu đề, Badge AI, Công ty, Địa điểm, Lương, Bookmark và Nút bấm); tăng nhẹ padding lên `1rem 1.25rem`, tiêu đề font `1.08rem` thoáng mát giúp chiều cao card cực kỳ thanh thoát và chuẩn sàn tuyển dụng.
+  - **Sửa Triệt Để Lỗi Popover Đối Soát AI Bị Dính Chữ & Xuyên Thấu:** Bổ sung nền trắng đục `background-color: #ffffff !important;` (Light Mode) và `#1e293b !important;` (Dark Mode), nâng `z-index: 1070;` chống đè lấn từ các badge bên dưới; loại bỏ `lh-sm`, tăng `line-height: 1.45`, bổ sung margin giữa thanh tiến trình và đoạn tóm tắt AI.
+  - **Triệt Tiêu 2 Cột Đen 2 Bên Ở Dark Mode:** Khắc phục lỗi lệch màu nền giữa `.container-fluid` (`#0f172a`, `max-width: 1720px`) và nền đen canvas trình duyệt ngoài lề khi zoom 80%; chuyển `.container-fluid` sang trong suốt (`transparent`) và đồng bộ màu nền `#0f172a` toàn diện cho `html`, `body`, `.content-wrapper` và `main`, giúp nền trang trải đều 100% từ mép này sang mép kia không còn vệt đen.
+
+- **Bổ Sung Cột Việc Làm Yêu Thích & Hoàn Thiện Dark Mode Trang Việc Làm (`Home/Jobs`):**
+  - **Bố Cục 3 Cột Cân Bằng (Tỷ Lệ 25% - 50% - 25%):** Khắc phục lỗi co hẹp cột Bộ lọc & So khớp việc làm khi zoom 80% hoặc ở màn hình lớn bằng cách chuẩn hóa lưới Bootstrap thành `col-lg-3 col-xl-3 col-xxl-3` (Cột 1), `col-lg-6 col-xl-6 col-xxl-6` (Cột 2) và `col-lg-3 col-xl-3 col-xxl-3` (Cột 3), đảm bảo không gian rộng rãi không bị cắt chữ.
+  - **Bảo Vệ Chống Tấn Công CSRF & Làm Sạch URL:** Kích hoạt `[ValidateAntiForgeryToken]` tại action `ToggleSaveJob` phía Backend; tách token sang form POST ẩn riêng (`#antiForgeryForm`), loại bỏ hoàn toàn khỏi form GET để không làm lộ token trên query string của URL trình duyệt khi người dùng lọc việc làm.
+  - **Che Giấu Chi Tiết Exception Phía Client:** Khắc phục triệt để lỗi lộ thông báo exception thô tại action `ToggleSaveJob`; tích hợp `ILogger<HomeController>` ghi log chi tiết lỗi phía server và chỉ trả về thông báo lỗi chung an toàn cho client.
+  - **Bảo Mật Chống XSS Tuyệt Đối:** Loại bỏ việc nối chuỗi `innerHTML` nguy hiểm khi thêm item mới vào sidebar yêu thích; chuyển sang xây dựng phần tử bằng DOM API (`createElement`, `textContent`) triệt tiêu hoàn toàn nguy cơ HTML/Script Injection.
+  - **Bảo Toàn Bộ Lọc & Phân Trang Khi Đăng Nhập:** Tự động bắt và truyền toàn bộ URL hiện tại kèm query string (`returnUrl`) vào cả thẻ hướng dẫn khách và Modal popup đăng nhập, giúp người dùng sau khi đăng nhập được điều hướng chuẩn xác về đúng trang, từ khóa và bộ lọc đang xem.
+  - **Tương Tác Bookmark Realtime:** Thêm nút Bookmark tại mỗi thẻ việc làm; gửi AJAX toggle lưu/xóa và đồng bộ ngay với Cột 3 mà không cần reload trang.
+  - **Sửa Lỗi Dark Mode Alert AI:** Khắc phục triệt để lỗi nền trắng chói của ô *"Đã kích hoạt AI So khớp Ngữ nghĩa (Sentence-Transformers)"*, chuyển sang gradient tối sang trọng (`rgba(30, 27, 75, 0.75)` -> `rgba(15, 23, 42, 0.9)`), viền tím neon và chữ tương phản cao trên Dark Mode.
+  - **Cơ Sở Dữ Liệu & Auto-Migration:** Tạo bảng `SavedJobs(Id, UserId, JobId, SavedAt)` với Unique Index tránh trùng lặp; cập nhật script `DtbDoAnCS/CreateTables.sql` và cấu hình tự động tạo bảng trong `Program.cs`.
 
 - **Mở Rộng Menu Điều Hướng Chính (Top Navbar):**
   - Mở rộng menu dropdown **Ứng tuyển** cho tài khoản Admin, cung cấp quyền truy cập nhanh vào Việc làm tuyển dụng (`Home/Jobs`), Luyện phỏng vấn AI tự do (`Interview/Practice`) và Lời mời phỏng vấn (`Interview/Assigned`).
