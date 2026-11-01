@@ -594,7 +594,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Applications()
         {
             var userIdClaim = User.FindFirst("UserID")?.Value;

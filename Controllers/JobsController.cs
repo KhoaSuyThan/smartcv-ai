@@ -760,7 +760,7 @@ namespace DoAnCS.Controllers
 
         // API phản hồi Offer từ ứng viên
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> RespondToOffer(int applicationId, string response)
         {
             var offer = await _context.JobOffers
@@ -943,7 +943,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> WithdrawApplication(int applicationId)
         {
             try

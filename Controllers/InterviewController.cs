@@ -141,7 +141,7 @@ namespace DoAnCS.Controllers
         #region 1. CHỨC NĂNG LUYỆN TẬP TỰ DO (ỨNG VIÊN)
 
         // Trang chủ Luyện phỏng vấn tự do: Cho phép chọn CV và chế độ luyện tập
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Practice()
         {
             int userId = CurrentUserId;
@@ -192,7 +192,7 @@ namespace DoAnCS.Controllers
 
         // Bắt đầu một phiên phỏng vấn luyện tập mới
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = false)
         {
@@ -503,7 +503,7 @@ Yêu cầu bắt buộc:
         }
 
         // Màn hình chat tự luận tương tác 1-1
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> PracticeChat(int sessionId)
         {
             int userId = CurrentUserId;
@@ -538,7 +538,7 @@ Yêu cầu bắt buộc:
 
         // Endpoint giải phóng AI khi người dùng thoát ra khỏi link phòng phỏng vấn
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [IgnoreAntiforgeryToken]
         public async Task<IActionResult> ReleaseInterviewAi()
         {
@@ -548,7 +548,7 @@ Yêu cầu bắt buộc:
 
         // Gửi câu trả lời trong chat tự luận 1-1
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer)
         {
@@ -1071,7 +1071,7 @@ Yêu cầu bắt buộc:
         }
 
         // Màn hình làm bài thi trắc nghiệm luyện tập (Bảo mật đáp án: không gửi đáp án đúng xuống client khi chưa nộp bài)
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> PracticeQuiz(int sessionId)
         {
             int userId = CurrentUserId;
@@ -1287,7 +1287,7 @@ Yêu cầu bắt buộc:
 
         // Nộp bài thi trắc nghiệm
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SubmitQuizAnswer(int sessionId, Dictionary<int, string> answers)
         {
@@ -1422,7 +1422,7 @@ Yêu cầu bắt buộc:
         #region 2. CHỨC NĂNG LỜI MỜI PHÒNG VẤN TỪ RECRUITER (ỨNG VIÊN)
 
         // Danh sách lời mời phỏng vấn do Nhà tuyển dụng giao
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Assigned()
         {
             int userId = CurrentUserId;
@@ -1438,7 +1438,7 @@ Yêu cầu bắt buộc:
         }
 
         // Màn hình làm bài phỏng vấn tự luận do nhà tuyển dụng giao
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> AssignedInterview(int sessionId)
         {
             int userId = CurrentUserId;
@@ -1461,7 +1461,7 @@ Yêu cầu bắt buộc:
 
         // Nộp bài thi tự luận do nhà tuyển dụng giao
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SubmitAssignedAnswers(int sessionId, Dictionary<int, string> answers)
         {

@@ -123,7 +123,7 @@ namespace DoAnCS.Controllers
         // UPLOAD CV PDF MỚI NHẤT
         // ==========================================
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> UploadPdf(IFormFile pdfFile)
         {
@@ -250,7 +250,7 @@ namespace DoAnCS.Controllers
         // XÓA CV
         // ==========================================
         [HttpPost]
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteCVProfile(int id)
         {
