@@ -433,6 +433,29 @@
                     </span>
                 </div>
 
+                @if (!isAdmin && !isRecruiter)
+                {
+                    <div class="card p-3 border-0 rounded-4 shadow-sm text-start mb-4" id="openToWorkCard" 
+                         style="background: @(Model.IsOpenToWork ? "rgba(16, 185, 129, 0.08)" : "rgba(100, 116, 139, 0.06)"); border: 1.5px solid @(Model.IsOpenToWork ? "rgba(16, 185, 129, 0.35)" : "rgba(203, 213, 225, 0.5)") !important; transition: all 0.3s ease;">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge rounded-circle p-2" id="openToWorkIcon" style="background: @(Model.IsOpenToWork ? "#10b981" : "#94a3b8"); color: #fff;">
+                                    <i class="bi bi-briefcase-fill"></i>
+                                </span>
+                                <div>
+                                    <div class="fw-bold fs-6 text-dark mb-0">Trạng thái tìm việc</div>
+                                    <small id="openToWorkStatusText" class="@(Model.IsOpenToWork ? "text-success fw-bold" : "text-muted")">
+                                        @(Model.IsOpenToWork ? "#OpenToWork (Đang bật)" : "Đang tắt tìm việc")
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch mb-0 fs-4">
+                                <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="openToWorkSwitch" @(Model.IsOpenToWork ? "checked" : "") onchange="toggleOpenToWork(this)">
+                            </div>
+                        </div>
+                    </div>
+                }
+
                 <hr class="my-4 opacity-50">
                 
                 <div class="row g-3">
@@ -1968,6 +1991,66 @@
             })
             .catch(err => {
                 alert("Lỗi kết nối mạng.");
+            });
+        }
+
+        function toggleOpenToWork(switchEl) {
+            const isChecked = switchEl.checked;
+            const tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            const token = tokenEl ? tokenEl.value : '';
+
+            // Tạm thời vô hiệu hóa switch trong khi gửi request
+            switchEl.disabled = true;
+
+            fetch('/Account/ToggleOpenToWork', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body: `isOpenToWork=${isChecked}&__RequestVerificationToken=${encodeURIComponent(token)}`
+            })
+            .then(res => res.json())
+            .then(data => {
+                switchEl.disabled = false;
+                if (data.success) {
+                    const statusText = document.getElementById('openToWorkStatusText');
+                    const icon = document.getElementById('openToWorkIcon');
+                    const card = document.getElementById('openToWorkCard');
+
+                    if (data.isOpenToWork) {
+                        switchEl.checked = true;
+                        if (statusText) {
+                            statusText.className = 'text-success fw-bold';
+                            statusText.innerText = '#OpenToWork (Đang bật)';
+                        }
+                        if (icon) icon.style.background = '#10b981';
+                        if (card) {
+                            card.style.background = 'rgba(16, 185, 129, 0.08)';
+                            card.style.setProperty('border', '1.5px solid rgba(16, 185, 129, 0.35)', 'important');
+                        }
+                    } else {
+                        switchEl.checked = false;
+                        if (statusText) {
+                            statusText.className = 'text-muted';
+                            statusText.innerText = 'Đang tắt tìm việc';
+                        }
+                        if (icon) icon.style.background = '#94a3b8';
+                        if (card) {
+                            card.style.background = 'rgba(100, 116, 139, 0.06)';
+                            card.style.setProperty('border', '1.5px solid rgba(203, 213, 225, 0.5)', 'important');
+                        }
+                    }
+                } else {
+                    switchEl.checked = !isChecked; // khôi phục trạng thái cũ
+                    alert(data.message || 'Không thể cập nhật trạng thái tìm việc.');
+                }
+            })
+            .catch(err => {
+                switchEl.disabled = false;
+                switchEl.checked = !isChecked;
+                console.error(err);
+                alert('Lỗi kết nối khi cập nhật trạng thái tìm việc.');
             });
         }
     </script>

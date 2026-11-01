@@ -18,7 +18,7 @@ namespace DoAnCS.Controllers
             _context = context;
         }
 
-        public async Task<IActionResult> Index(string searchTerm, string jobTitle, string location, string district, int? minSalary, int? maxSalary, int page = 1)
+        public async Task<IActionResult> Index(string searchTerm, string jobTitle, string location, string district, int? minSalary, int? maxSalary, bool? openToWorkOnly = null, int page = 1)
         {
             var query = _context.Resumes
                 .Include(r => r.User)
@@ -68,6 +68,13 @@ namespace DoAnCS.Controllers
             {
                 query = query.Where(r => r.User != null && r.User.ExpectedSalary <= maxSalary.Value);
             }
+
+            // Lọc theo Trạng thái đang tìm việc (#OpenToWork)
+            if (openToWorkOnly == true)
+            {
+                query = query.Where(r => r.User != null && r.User.IsOpenToWork);
+            }
+
             // Nhóm theo UserID để mỗi người chỉ xuất hiện 1 lần và phân trang trực tiếp từ Database
             var userGroupQuery = query.GroupBy(r => r.UserID);
             int totalCandidates = await userGroupQuery.CountAsync();
@@ -129,6 +136,7 @@ namespace DoAnCS.Controllers
             ViewBag.DistrictFilter = district;
             ViewBag.MinSalaryFilter = minSalary;
             ViewBag.MaxSalaryFilter = maxSalary;
+            ViewBag.OpenToWorkOnly = openToWorkOnly == true;
 
             var pagedResumes = new StaticPagedList<Resume>(resumes, page, pageSize, totalCandidates);
             return View(pagedResumes);

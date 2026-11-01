@@ -910,6 +910,15 @@ using (var migrationScope = app.Services.CreateScope())
             END
         ");
         Console.WriteLine("[Database Auto-Migration] Xác thực bảng SavedJobs (Việc làm yêu thích) thành công.");
+
+        // Tự động kiểm tra và thêm cột IsOpenToWork (Trạng thái tìm việc #OpenToWork) vào bảng Users
+        dbContext.Database.ExecuteSqlRaw(@"
+            IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = 'IsOpenToWork')
+            BEGIN
+                ALTER TABLE Users ADD IsOpenToWork BIT NOT NULL DEFAULT 0;
+            END
+        ");
+        Console.WriteLine("[Database Auto-Migration] Xác thực cột IsOpenToWork trong bảng Users thành công.");
     }
     catch (Exception ex)
     {

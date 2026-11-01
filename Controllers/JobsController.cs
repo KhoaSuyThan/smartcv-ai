@@ -883,6 +883,13 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
+            if (application.Resume != null)
+            {
+                var candidateUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == application.Resume.UserID);
+                ViewBag.IsOpenToWork = candidateUser?.IsOpenToWork ?? false;
+                ViewBag.IsOwnerPro = candidateUser?.IsPro ?? false;
+            }
+
             ViewBag.ResumeId = application.ResumeID;
             return View("~/Views/Resume/PublicViewerCVVue.cshtml", application.Resume);
         }
