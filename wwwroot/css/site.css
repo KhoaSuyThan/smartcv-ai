@@ -172,13 +172,21 @@ footer {
   --step-bg-bottom: #1e1e1e;
 }
 
+[data-bs-theme="dark"],
+[data-bs-theme="dark"] html,
 [data-bs-theme="dark"] body,
+[data-bs-theme="dark"] .content-wrapper,
+[data-bs-theme="dark"] main[role="main"],
 [data-bs-theme="dark"] .bg-light:not(.cv-preview-card *):not(.cv-preview-wrapper *):not(#cv-printable-area *):not(#resume-preview *):not(.template-card *),
 [data-bs-theme="dark"] section,
-[data-bs-theme="dark"] .container-fluid,
 [data-bs-theme="dark"] .bg-mesh {
   background-color: #0f172a !important; /* Xanh Slate tối sang trọng */
   background-image: none !important;
+}
+
+/* Đảm bảo container-fluid trong suốt như Light Mode để màu nền trải đều toàn màn hình */
+[data-bs-theme="dark"] .container-fluid {
+  background-color: transparent !important;
 }
 
 [data-bs-theme="dark"] .bg-white:not(.cv-preview-card *):not(.cv-preview-wrapper *):not(#cv-printable-area *):not(#resume-preview *):not(.template-card *) {
