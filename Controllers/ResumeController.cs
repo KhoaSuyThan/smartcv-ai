@@ -799,6 +799,7 @@ namespace DoAnCS.Controllers
             // Kiểm tra trạng thái Pro của chủ sở hữu CV (để hiển thị watermark cho Free)
             var owner = await _context.Users.FirstOrDefaultAsync(u => u.UserID == resume.UserID);
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
+            ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
 
             ViewBag.ResumeId = resume.ResumeID;
             return View("PublicViewerCVVue", resume);
@@ -873,6 +874,7 @@ namespace DoAnCS.Controllers
 
             var owner = await _context.Users.FirstOrDefaultAsync(u => u.UserID == resume.UserID);
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
+            ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
             ViewBag.ResumeId = resume.ResumeID;
 
             return View("PublicViewerCVVue", resume);

@@ -439,6 +439,23 @@
                         <i class="bi bi-funnel"></i> Tìm kiếm
                     </button>
                 </div>
+                <div class="col-12 mt-2 pt-2 border-top border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                        <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="openToWorkOnlySwitch" name="openToWorkOnly" value="true" @(ViewBag.OpenToWorkOnly == true ? "checked" : "") onchange="this.form.submit()">
+                        <label class="form-check-label fw-bold small text-dark cursor-pointer d-inline-flex align-items-center gap-2" for="openToWorkOnlySwitch">
+                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                <i class="bi bi-broadcast me-1"></i>#OpenToWork
+                            </span>
+                            Chỉ hiện ứng viên đang tìm việc
+                        </label>
+                    </div>
+                    @if (ViewBag.OpenToWorkOnly == true)
+                    {
+                        <span class="text-success small fw-medium">
+                            <i class="bi bi-check2-circle me-1"></i>Đang áp dụng bộ lọc ứng viên sẵn sàng nhận việc
+                        </span>
+                    }
+                </div>
             </form>
         </div>
     </div>
@@ -492,14 +509,25 @@
                                 </button>
 
                                 <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="avatar-ring">
+                                    <div class="avatar-ring position-relative">
                                         <img src="@(!string.IsNullOrWhiteSpace(resume.AvatarUrl) ? resume.AvatarUrl : (!string.IsNullOrWhiteSpace(resume.User?.AvatarUrl) ? resume.User.AvatarUrl : $"https://ui-avatars.com/api/?name={resume.FullName}&background=random"))" 
                                              class="candidate-img" alt="@resume.FullName" onerror="this.src='https://ui-avatars.com/api/?name=@resume.FullName&background=random'">
-                                        <div class="status-badge"></div>
+                                        @if (resume.User?.IsOpenToWork == true)
+                                        {
+                                            <div class="status-badge" title="Đang tìm việc (#OpenToWork)"></div>
+                                        }
                                     </div>
                                     <div class="overflow-hidden">
-                                        <h5 class="card-title text-truncate" title="@resume.FullName">@resume.FullName</h5>
-                                        <div class="card-role-list">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <h5 class="card-title text-truncate mb-0" title="@resume.FullName">@resume.FullName</h5>
+                                            @if (resume.User?.IsOpenToWork == true)
+                                            {
+                                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold px-2 py-0" style="font-size: 0.72rem; white-space: nowrap;" title="Ứng viên đang tìm việc">
+                                                    <i class="bi bi-broadcast me-1"></i>#OpenToWork
+                                                </span>
+                                            }
+                                        </div>
+                                        <div class="card-role-list mt-1">
                                             @if (!string.IsNullOrEmpty(resume.JobTitle))
                                             {
                                                 foreach (var title in resume.JobTitle.Split('|'))
@@ -556,7 +584,8 @@
                             location = ViewBag.LocationFilter, 
                             district = ViewBag.DistrictFilter, 
                             minSalary = ViewBag.MinSalaryFilter, 
-                            maxSalary = ViewBag.MaxSalaryFilter 
+                            maxSalary = ViewBag.MaxSalaryFilter,
+                            openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
                         })?.Replace("-99999", "{page}") ?? "?page={page}",
                         GenerateUrl = p => Url.Action("Index", new { 
                             page = p, 
@@ -565,7 +594,8 @@
                             location = ViewBag.LocationFilter, 
                             district = ViewBag.DistrictFilter, 
                             minSalary = ViewBag.MinSalaryFilter, 
-                            maxSalary = ViewBag.MaxSalaryFilter 
+                            maxSalary = ViewBag.MaxSalaryFilter,
+                            openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
                         }) ?? $"?page={p}"
                     };
 

@@ -768,6 +768,40 @@ namespace DoAnCS.Controllers
         }
 
         // ==========================================
+        // BẬT / TẮT TRẠNG THÁI TÌM VIỆC (#OpenToWork)
+        // ==========================================
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleOpenToWork(bool? isOpenToWork = null)
+        {
+            var userIdClaim = User.FindFirst("UserID")?.Value;
+            if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out int userId))
+            {
+                return Json(new { success = false, message = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." });
+            }
+
+            var user = await _context.Users.FindAsync(userId);
+            if (user == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy thông tin tài khoản người dùng." });
+            }
+
+            // Cập nhật trạng thái tìm việc: dùng giá trị client truyền lên nếu có, hoặc đảo ngược trạng thái hiện tại
+            user.IsOpenToWork = isOpenToWork.HasValue ? isOpenToWork.Value : !user.IsOpenToWork;
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                isOpenToWork = user.IsOpenToWork,
+                message = user.IsOpenToWork
+                    ? "Đã bật trạng thái Đang tìm việc (#OpenToWork). Hồ sơ của bạn đã sẵn sàng tiếp cận các nhà tuyển dụng!"
+                    : "Đã tắt trạng thái Đang tìm việc."
+            });
+        }
+
+        // ==========================================
         // ĐỔI MẬT KHẨU (CHANGE PASSWORD)
         // ==========================================
         [HttpPost]

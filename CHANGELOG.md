@@ -7,6 +7,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-01] - Thẻ AI So Khớp CV–JD Trang Chi Tiết, Bổ Sung Việc Làm Yêu Thích 3 Cột, Hoàn Thiện Dark Mode & Tối Ưu Quản Trị Viên
 
+- **Tính Năng Trạng Thái “Đang Tìm Việc” (#OpenToWork) Toàn Diện:**
+  - **Mô Hình & CSDL:** Bổ sung thuộc tính `IsOpenToWork` (kiểu `bool`, mặc định `false`) vào `User.cs` và bảng `Users` (`BIT NOT NULL DEFAULT 0`) trong `CreateTables.sql`; tích hợp auto-migration idempotent trong `Program.cs` tự động thêm cột an toàn khi khởi động.
+  - **Hồ Sơ Cá Nhân (`/Account/Profile`):** Thêm action POST `ToggleOpenToWork` bảo vệ bởi `[Authorize]`, `[ValidateAntiForgeryToken]` và định danh qua Claim `UserID`; bổ sung switch toggle trực quan với phản hồi AJAX tức thì cho tài khoản ứng viên.
+  - **Săn Ứng Viên (`/Talent`):** Bổ sung tham số `openToWorkOnly` lọc trực tiếp ở tầng CSDL trước `GroupBy` và `CountAsync`; duy trì tham số qua phân trang; hiển thị nhãn `#OpenToWork` xanh lá trên thẻ ứng viên và modal chi tiết.
+  - **CV Công Khai (`/Resume/PublicViewerCVVue`):** Truyền `IsOpenToWork` từ `ResumeController` và `JobsController`; hiển thị floating badge banner trang nhã trên CV công khai (tự động ẩn khi in/xuất PDF với `no-print`).
+
 - **Thẻ AI So Khớp CV–JD Tại Trang Chi Tiết Việc Làm (`/Home/Details/{id}`):**
   - **Tối Ưu Vị Trí Lên Góc Phải Hero Card (Tiêu Đề):** Đẩy khối đối soát lên góc phải ô tiêu đề công việc dưới dạng Mini Card cao cấp (`.hero-ai-match-compact`), chỉ hiển thị cô đọng điểm số (ví dụ `36%`), nhãn mức độ (`Liên quan thấp`), tên CV và icon mở rộng; nhấp vào mở Modal Popup chi tiết `#aiMatchDetailModal` chuẩn chỉnh.
   - **Khôi Phục Vị Trí Ưu Tiên Cột Phải Sidebar:** Xóa bỏ thẻ AI to cồng kềnh ở cột phải; đưa hộp thao tác "Hồ sơ ứng tuyển" (nút Ứng tuyển nhanh 1-Click) lên vị trí đầu tiên trên cùng của sidebar để ứng viên nộp hồ sơ thuận tiện nhất, tiếp theo là Bảng thông tin chung.

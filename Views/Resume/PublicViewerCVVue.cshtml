@@ -105,6 +105,16 @@
     });
 </script>
 
+@if (ViewBag.IsOpenToWork == true)
+{
+    <div class="no-print position-fixed top-0 start-50 translate-middle-x mt-3 px-4 py-2 rounded-pill shadow-lg d-flex align-items-center gap-2" 
+         style="z-index: 1050; background: rgba(16, 185, 129, 0.95); backdrop-filter: blur(8px); color: #fff; font-weight: 600; font-size: 0.88rem; border: 1.5px solid rgba(255,255,255,0.4); box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35) !important;">
+        <span class="spinner-grow spinner-grow-sm text-light" style="width: 8px; height: 8px;" role="status"></span>
+        <i class="bi bi-briefcase-fill"></i>
+        <span>#OpenToWork: Ứng viên đang sẵn sàng đón nhận cơ hội việc làm mới</span>
+    </div>
+}
+
 @if (Model != null && !string.IsNullOrEmpty(Model.FileUploadUrl))
 {
     @* Nếu đây là CV được người dùng upload dưới dạng PDF *@
