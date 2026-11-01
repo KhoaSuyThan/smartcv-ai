@@ -387,6 +387,88 @@
     [data-bs-theme="dark"] .btn-close {
         filter: invert(1) grayscale(1) brightness(2);
     }
+
+    /* ==========================================
+       HERO AI MATCH COMPACT BADGE (GÓC PHẢI TIÊU ĐỀ)
+       ========================================== */
+    .hero-ai-match-compact {
+        border-radius: 1.25rem !important;
+        transition: all 0.25s ease-in-out;
+        min-width: 230px;
+        position: relative;
+    }
+    .hero-ai-match-compact:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px -4px rgba(79, 70, 229, 0.18) !important;
+    }
+    .hero-ai-match-compact .match-score-pill {
+        flex-shrink: 0;
+        transition: transform 0.2s ease;
+    }
+    .hero-ai-match-compact:hover .match-score-pill {
+        transform: scale(1.05);
+    }
+
+    /* Modal Chi tiết Đối soát AI */
+    .ai-match-modal-dialog {
+        max-width: 500px;
+    }
+    .ai-match-modal-content {
+        border-radius: 1.25rem !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+        background-color: #ffffff !important;
+        overflow: hidden;
+    }
+    .match-multi-metric-box {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.85rem;
+    }
+    .match-skill-tag {
+        font-size: 0.78rem;
+        font-weight: 500;
+        padding: 0.35rem 0.7rem;
+        border-radius: 0.5rem;
+    }
+    .match-skill-matched {
+        background-color: #ecfdf5;
+        color: #059669;
+        border: 1px solid #d1fae5;
+    }
+    .match-skill-missing {
+        background-color: #fffbeb;
+        color: #d97706;
+        border: 1px solid #fef3c7;
+    }
+
+    /* Dark Mode cho Hero AI Compact & Modal */
+    [data-bs-theme="dark"] .hero-ai-match-compact {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .hero-ai-match-compact .match-score-pill {
+        background: #0f172a !important;
+    }
+    [data-bs-theme="dark"] .ai-match-modal-content {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .match-multi-metric-box {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .match-skill-matched {
+        background-color: rgba(16, 185, 129, 0.15) !important;
+        color: #34d399 !important;
+        border-color: rgba(16, 185, 129, 0.3) !important;
+    }
+    [data-bs-theme="dark"] .match-skill-missing {
+        background-color: rgba(245, 158, 11, 0.15) !important;
+        color: #fbbf24 !important;
+        border-color: rgba(245, 158, 11, 0.3) !important;
+    }
 </style>
 
 <div class="container py-4 job-details-container">
@@ -441,9 +523,205 @@
                         </span>
                     </div>
                 </div>
+
+                <!-- GÓC PHẢI TIÊU ĐỀ: MINI BADGE ĐỘ TƯƠNG THÍCH HỒ SƠ -->
+                @{
+                    var matchCard = ViewBag.JobMatchCard as DoAnCS.Models.JobMatchCardViewModel;
+                }
+
+                @if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.Ready)
+                {
+                    var score = matchCard.MatchScore;
+                    // Đồng bộ ngưỡng màu chuẩn xác với Controller: >= 68 Phù hợp cao (xanh lá), >= 38 Phù hợp một phần (xanh tím), < 38 Liên quan thấp (cam)
+                    var scoreColor = score >= 68 ? "#059669" : (score >= 38 ? "#4f46e5" : "#d97706");
+                    var scoreBg = score >= 68 ? "#ecfdf5" : (score >= 38 ? "#eef2ff" : "#fffbeb");
+                    var scoreBorder = score >= 68 ? "#a7f3d0" : (score >= 38 ? "#c7d2fe" : "#fde68a");
+
+                    <div class="col-12 col-md-auto ms-md-auto">
+                        <div class="hero-ai-match-compact p-3 rounded-4 shadow-sm border d-flex align-items-center gap-3 cursor-pointer"
+                             style="background: @scoreBg; border-color: @scoreBorder !important;"
+                             data-bs-toggle="modal"
+                             data-bs-target="#aiMatchDetailModal"
+                             role="button"
+                             title="Nhấp để xem đối soát AI chi tiết">
+                            <div class="match-score-pill rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                 style="width: 52px; height: 52px; background: #ffffff; color: @scoreColor; font-size: 1.25rem; border: 2.5px solid @scoreColor;">
+                                @score%
+                            </div>
+                            <div>
+                                <div class="d-flex align-items-center gap-1.5 mb-0.5">
+                                    <span class="fw-bold" style="color: @scoreColor; font-size: 0.95rem;">@matchCard.MatchLevel</span>
+                                    <span class="badge bg-white text-dark border rounded-pill shadow-xs" style="font-size: 0.65rem; padding: 2px 5px;">AI</span>
+                                </div>
+                                <div class="text-secondary small text-truncate" style="max-width: 145px; font-size: 0.78rem;" title="@matchCard.ResumeTitle">
+                                    <i class="far fa-file-alt me-1"></i> @matchCard.ResumeTitle
+                                </div>
+                            </div>
+                            <div class="ms-1 text-secondary opacity-75">
+                                <i class='bx bx-chevron-right fs-4'></i>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.InsufficientData)
+                {
+                    <div class="col-12 col-md-auto ms-md-auto">
+                        <a href="/Resume/MyResumes"
+                           class="hero-ai-match-compact p-3 rounded-4 shadow-sm border text-decoration-none d-flex align-items-center gap-3 bg-white"
+                           style="border-color: #fde68a !important; background: #fffbeb !important;"
+                           title="Hồ sơ chưa đủ dữ liệu kỹ năng hoặc kinh nghiệm để so khớp">
+                            <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm"
+                                 style="width: 50px; height: 50px; background: #ffffff; color: #d97706; font-size: 1.35rem; border: 2.5px solid #f59e0b;">
+                                <i class='bx bx-info-circle'></i>
+                            </div>
+                            <div>
+                                <div class="d-flex align-items-center gap-1.5 mb-0.5">
+                                    <span class="fw-bold" style="color: #d97706; font-size: 0.92rem;">Chưa đủ dữ liệu</span>
+                                    <span class="badge bg-white text-dark border rounded-pill shadow-xs" style="font-size: 0.65rem; padding: 2px 5px;">AI</span>
+                                </div>
+                                <div class="text-secondary small text-truncate" style="max-width: 145px; font-size: 0.78rem;" title="@matchCard.ResumeTitle">
+                                    <i class="far fa-file-alt me-1"></i> @matchCard.ResumeTitle
+                                </div>
+                                <div class="text-warning small" style="font-size: 0.72rem; font-weight: 500;">
+                                    Bổ sung kỹ năng vào CV <i class="fas fa-arrow-right ms-1"></i>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                }
+                else if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.NotLoggedIn)
+                {
+                    <div class="col-12 col-md-auto ms-md-auto">
+                        <a href="/Account/Login?returnUrl=/Home/Details/@Model.job_id"
+                           class="hero-ai-match-compact p-3 rounded-4 shadow-sm border text-decoration-none d-flex align-items-center gap-2 bg-white"
+                           style="border-color: #e2e8f0 !important;">
+                            <i class='bx bx-brain text-indigo fs-3'></i>
+                            <div>
+                                <span class="d-block fw-bold text-dark small">Độ tương thích hồ sơ</span>
+                                <span class="text-indigo small" style="font-size: 0.75rem;">Đăng nhập để xem <i class="fas fa-arrow-right ms-1"></i></span>
+                            </div>
+                        </a>
+                    </div>
+                }
+                else if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.NoResume)
+                {
+                    <div class="col-12 col-md-auto ms-md-auto">
+                        <a href="/Resume/VueTemplates"
+                           class="hero-ai-match-compact p-3 rounded-4 shadow-sm border text-decoration-none d-flex align-items-center gap-2 bg-white"
+                           style="border-color: #e2e8f0 !important;">
+                            <i class='bx bx-file-blank text-indigo fs-3'></i>
+                            <div>
+                                <span class="d-block fw-bold text-dark small">Độ tương thích hồ sơ</span>
+                                <span class="text-indigo small" style="font-size: 0.75rem;">Tạo CV để AI phân tích <i class="fas fa-plus ms-1"></i></span>
+                            </div>
+                        </a>
+                    </div>
+                }
             </div>
         </div>
     </div>
+
+    <!-- MODAL POPUP CHI TIẾT ĐỐI SOÁT AI NGỮ NGHĨA (MỞ KHI CLICK VÀO Ô GÓC PHẢI) -->
+    @if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.Ready)
+    {
+        var modalScore = matchCard.MatchScore;
+        var modalScoreBadge = modalScore >= 68 ? "bg-success-subtle text-success border border-success-subtle" : (modalScore >= 38 ? "bg-primary-subtle text-primary border border-primary-subtle" : "bg-warning-subtle text-warning border border-warning-subtle");
+
+        <div class="modal fade" id="aiMatchDetailModal" tabindex="-1" aria-labelledby="aiMatchDetailModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered ai-match-modal-dialog">
+                <div class="modal-content ai-match-modal-content border-0 p-4">
+                    <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+                        <span class="fw-bold text-dark d-flex align-items-center gap-2 fs-6" id="aiMatchDetailModalLabel">
+                            <i class='bx bx-brain text-primary fs-4'></i> Đối soát AI Ngữ nghĩa
+                        </span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge rounded-pill @modalScoreBadge px-2.5 py-1" style="font-size: 0.78rem;">
+                                Điểm ước lượng: @modalScore/100
+                            </span>
+                            <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                    </div>
+
+                    <!-- Thước đo đa chiều: Ngữ nghĩa & Bằng chứng đặt song song 2 cột -->
+                    <div class="match-multi-metric-box p-3 mb-3">
+                        <div class="row g-3">
+                            <div class="col-6 border-end pe-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1.5" style="font-size: 0.78rem;">
+                                    <span class="text-secondary text-truncate" title="Tương đồng ngữ nghĩa đa chiều"><i class='bx bx-line-chart me-1'></i>Tương đồng ngữ nghĩa:</span>
+                                    <span class="fw-bold text-dark">@((int)((matchCard.SemanticSimilarity ?? 0) * 100))%</span>
+                                </div>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar bg-primary" role="progressbar" style="width: @((int)((matchCard.SemanticSimilarity ?? 0) * 100))%"></div>
+                                </div>
+                            </div>
+                            <div class="col-6 ps-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1.5" style="font-size: 0.78rem;">
+                                    <span class="text-secondary text-truncate" title="Độ phủ yêu cầu kỹ thuật"><i class='bx bx-check-shield me-1'></i>Độ phủ kỹ thuật:</span>
+                                    <span class="fw-bold text-dark">@((int)((matchCard.EvidenceCoverage ?? 0) * 100))%</span>
+                                </div>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar bg-success" role="progressbar" style="width: @((int)((matchCard.EvidenceCoverage ?? 0) * 100))%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tóm tắt giải thích AI -->
+                    @if (!string.IsNullOrEmpty(matchCard.Explanation))
+                    {
+                        <p class="text-secondary small mb-3" style="font-size: 0.88rem; line-height: 1.55;">
+                            @matchCard.Explanation
+                        </p>
+                    }
+
+                    <!-- Hai cột Bằng chứng tìm thấy & Chưa có bằng chứng -->
+                    @if (matchCard.MatchedSkills.Any() || matchCard.MissingSkills.Any())
+                    {
+                        <div class="row g-3">
+                            @if (matchCard.MatchedSkills.Any())
+                            {
+                                <div class="@(matchCard.MissingSkills.Any() ? "col-6" : "col-12")">
+                                    <div class="text-muted small fw-bold mb-2" style="font-size: 0.72rem; text-transform: uppercase;">
+                                        <i class='bx bx-check-circle text-success me-1'></i>Bằng chứng tìm thấy (@matchCard.MatchedSkills.Count):
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1.5">
+                                        @foreach (var sk in matchCard.MatchedSkills)
+                                        {
+                                            bool isProven = matchCard.ProvenInProjects != null && matchCard.ProvenInProjects.Contains(sk, StringComparer.OrdinalIgnoreCase);
+                                            <span class="badge @(isProven ? "bg-success text-white" : "match-skill-matched") rounded-pill px-2 py-1"
+                                                  style="font-size: 0.72rem;"
+                                                  title="@(isProven ? "Kỹ năng có trong kinh nghiệm/dự án" : "Kỹ năng được ghi nhận")">
+                                                @if (isProven) { <i class='bx bxs-star me-0.5' title="Có trong ngữ cảnh dự án"></i> }
+                                                else { <i class='bx bx-check me-0.5'></i> }
+                                                @sk
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            @if (matchCard.MissingSkills.Any())
+                            {
+                                <div class="@(matchCard.MatchedSkills.Any() ? "col-6" : "col-12")">
+                                    <div class="text-muted small fw-bold mb-2" style="font-size: 0.72rem; text-transform: uppercase;">
+                                        <i class='bx bx-x-circle text-danger me-1'></i>Chưa có bằng chứng (@matchCard.MissingSkills.Count):
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1.5">
+                                        @foreach (var kw in matchCard.MissingSkills)
+                                        {
+                                            <span class="badge match-skill-missing rounded-pill px-2 py-1" style="font-size: 0.72rem;">
+                                                @kw
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- Bố cục lưới thông tin chính -->
     <div class="row g-4">
@@ -478,7 +756,7 @@
         <!-- Cột Phải (Sidebar Hành động / 30% width) -->
         <div class="col-lg-4">
             <div class="job-sidebar-sticky">
-                <!-- Hộp thao tác nộp đơn -->
+                <!-- Hộp thao tác nộp đơn (ĐƯỢC ĐẶT LÊN HÀNG ĐẦU TIÊN) -->
                 <div class="card job-sidebar-card border-0 shadow-sm p-4 mb-4 text-center">
                     <h5 class="fw-bold mb-3 text-dark">Hồ sơ ứng tuyển</h5>
                     <p class="text-secondary small mb-4">Nhấp vào nút bên dưới để gửi hồ sơ trực tuyến trực tiếp đến nhà tuyển dụng.</p>

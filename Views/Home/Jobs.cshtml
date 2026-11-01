@@ -210,18 +210,24 @@
         outline: none;
         box-shadow: none;
     }
+    .job-item-row:has(.dropdown.show),
+    .job-item-row:has(.match-explain-menu.show) {
+        z-index: 1060 !important;
+        position: relative !important;
+    }
     .match-explain-menu {
         width: 480px;
         min-width: 420px;
         max-width: min(520px, calc(100vw - 32px));
         border-radius: 1rem !important;
         background-color: #ffffff !important;
-        box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.2), 0 10px 15px -5px rgba(0, 0, 0, 0.08) !important;
-        border: 1px solid rgba(0, 0, 0, 0.1) !important;
+        box-shadow: 0 20px 40px -5px rgba(0, 0, 0, 0.25), 0 10px 20px -5px rgba(0, 0, 0, 0.1) !important;
+        border: 1px solid rgba(0, 0, 0, 0.12) !important;
         animation: fadeInBadge 0.2s ease;
-        z-index: 1070 !important;
+        z-index: 9999 !important;
         max-height: 440px;
         overflow-y: auto;
+        isolation: isolate !important;
     }
     /* Dark Mode cho Popover & Badges */
     [data-bs-theme="dark"] .match-badge-none {
@@ -1149,10 +1155,6 @@
                                                                 }
                                                             </div>
                                                         }
-
-                                                        <div class="mt-1 pt-1.5 border-top text-muted" style="font-size: 0.66rem; line-height: 1.25;">
-                                                            <em>* Lưu ý: Kết quả trên là ước tính tương đồng văn bản & từ khóa theo mô hình AI; dấu sao (*) chỉ ghi nhận kỹ năng xuất hiện trong ngữ cảnh mô tả kinh nghiệm/dự án (chưa xác minh hiệu quả thực tế) và không đại diện cho xác suất tuyển dụng.</em>
-                                                        </div>
 
                                                         @if (status2 == DoAnCS.Models.JobMatchStatus.InsufficientData)
                                                         {
