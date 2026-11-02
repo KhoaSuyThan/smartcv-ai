@@ -3,6 +3,8 @@
     ViewData["Title"] = "Luyện phỏng vấn AI";
     var resumes = ViewBag.Resumes as IEnumerable<DoAnCS.Models.Resume>;
     var history = ViewBag.History as IEnumerable<DoAnCS.Models.InterviewSession>;
+    int? selectedJobId = ViewBag.SelectedJobId as int?;
+    bool isJdMode = selectedJobId.HasValue && selectedJobId.Value > 0;
 }
 
 <div class="container py-4">
@@ -109,9 +111,9 @@
                             <div class="row g-3">
                                 <!-- Ô 1: Theo CV -->
                                 <div class="col-md-6">
-                                    <div class="p-3 border rounded-3 h-100 transition-hover border-primary bg-light" id="cardModeCv" style="cursor: pointer;" onclick="selectTargetMode('cv')">
+                                    <div class="p-3 border rounded-3 h-100 transition-hover @(isJdMode ? "" : "border-primary bg-light")" id="cardModeCv" style="cursor: pointer;" onclick="selectTargetMode('cv')">
                                         <div class="form-check d-flex align-items-center mb-2">
-                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeCv" value="cv" checked onchange="toggleTargetMode()">
+                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeCv" value="cv" @(isJdMode ? "" : "checked") onchange="toggleTargetMode()">
                                             <label class="form-check-label fw-bold text-dark mb-0" for="modeCv" style="cursor: pointer;">
                                                 <i class="fas fa-file-alt text-primary me-1"></i> Theo CV
                                             </label>
@@ -136,9 +138,9 @@
 
                                 <!-- Ô 2: Theo JD -->
                                 <div class="col-md-6">
-                                    <div class="p-3 border rounded-3 h-100 transition-hover" id="cardModeJd" style="cursor: pointer;" onclick="selectTargetMode('jd')">
+                                    <div class="p-3 border rounded-3 h-100 transition-hover @(isJdMode ? "border-primary bg-light" : "")" id="cardModeJd" style="cursor: pointer;" onclick="selectTargetMode('jd')">
                                         <div class="form-check d-flex align-items-center mb-2">
-                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeJd" value="jd" onchange="toggleTargetMode()">
+                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeJd" value="jd" @(isJdMode ? "checked" : "") onchange="toggleTargetMode()">
                                             <label class="form-check-label fw-bold text-dark mb-0" for="modeJd" style="cursor: pointer;">
                                                 <i class="fas fa-briefcase text-success me-1"></i> Theo JD
                                             </label>
@@ -150,7 +152,14 @@
                                                 {
                                                     foreach (var j in ViewBag.TargetJobs)
                                                     {
-                                                        <option value="@j.JobID">🎯 @j.Title - @j.CompanyName</option>
+                                                        if (isJdMode && j.JobID == selectedJobId.Value)
+                                                        {
+                                                            <option value="@j.JobID" selected>🎯 @j.Title - @j.CompanyName</option>
+                                                        }
+                                                        else
+                                                        {
+                                                            <option value="@j.JobID">🎯 @j.Title - @j.CompanyName</option>
+                                                        }
                                                     }
                                                 }
                                             </select>

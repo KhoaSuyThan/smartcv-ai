@@ -5,6 +5,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-02] - Nối Luồng Luyện Phỏng Vấn Theo JD
+
+- Nối trang chi tiết việc làm với phiên luyện phỏng vấn theo JD, xác thực quyền truy cập, bổ sung ngữ cảnh JD cho STAR/trắc nghiệm và hiển thị JD trong phiên; giữ nguyên schema và luồng Theo CV.
+- Nạp quan hệ JD khi nhận câu trả lời STAR để giữ ngữ cảnh JD trong chấm điểm và câu hỏi tiếp theo.
+
 ## [2026-11-01] - Thẻ AI So Khớp CV–JD Trang Chi Tiết, Bổ Sung Việc Làm Yêu Thích 3 Cột, Hoàn Thiện Dark Mode & Tối Ưu Quản Trị Viên
 
 - **Tính Năng Trạng Thái “Đang Tìm Việc” (#OpenToWork) Toàn Diện:**

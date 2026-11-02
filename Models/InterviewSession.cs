@@ -58,4 +58,12 @@ namespace DoAnCS.Models
         // Danh sách tin nhắn/câu hỏi câu trả lời trong phiên phỏng vấn
         public List<InterviewMessage> Messages { get; set; } = new List<InterviewMessage>();
     }
+
+    // Lựa chọn tin tuyển dụng mục tiêu khi ứng viên luyện phỏng vấn
+    public class TargetJobOption
+    {
+        public int JobID { get; set; }
+        public string Title { get; set; } = "";
+        public string CompanyName { get; set; } = "";
+    }
 }
