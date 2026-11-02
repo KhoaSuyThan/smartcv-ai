@@ -31,7 +31,7 @@ namespace DoAnCS.Controllers
         /// Trích xuất chẩn đoán kỹ năng từ SmartMatch Cache (Data/JobMatchResults/{jobId}.json)
         /// hoặc từ chính nội dung CV nếu chưa từng quét qua Job cụ thể.
         /// </summary>
-        private async Task<(List<string> unverifiedSkills, List<string> missingSkills, string seniority, string jobTitle)> ExtractSkillDiagnosticsAsync(Resume resume, int? jobId)
+        private async Task<(List<string> unverifiedSkills, List<string> missingSkills, string seniority, string jobTitle)> ExtractSkillDiagnosticsAsync(Resume resume, int? jobId, Job? jobEntity = null)
         {
             var unverifiedSkills = new List<string>();
             var missingSkills = new List<string>();
@@ -92,7 +92,56 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 2. Nếu chưa có unverifiedSkills từ cache, tự động trích xuất từ CV JsonContent
+            // 2. Nếu có Job (từ database) và chưa có đủ chẩn đoán kỹ năng từ cache
+            if (jobId.HasValue && jobId.Value > 0 && (!unverifiedSkills.Any() || string.IsNullOrWhiteSpace(jobTitle) || jobTitle == (resume.JobTitle ?? "Kỹ sư phần mềm")))
+            {
+                if (jobEntity == null)
+                {
+                    jobEntity = await _context.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.JobID == jobId.Value);
+                }
+
+                if (jobEntity != null)
+                {
+                    jobTitle = jobEntity.Title;
+
+                    var cvSkillsList = new List<string>();
+                    if (!string.IsNullOrEmpty(resume.JsonContent))
+                    {
+                        try
+                        {
+                            using (JsonDocument doc = JsonDocument.Parse(resume.JsonContent))
+                            {
+                                var root = doc.RootElement;
+                                if (root.TryGetProperty("skills", out var skillsProp) && skillsProp.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (var s in skillsProp.EnumerateArray())
+                                    {
+                                        if (s.TryGetProperty("name", out var sName) && !string.IsNullOrWhiteSpace(sName.GetString()))
+                                        {
+                                            cvSkillsList.Add(sName.GetString()!.Trim());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
+                    string jobContext = BuildJobProfessionalContext(jobEntity);
+                    var diag = DiagnoseSkillGaps(cvSkillsList, jobContext);
+
+                    if (!unverifiedSkills.Any())
+                    {
+                        unverifiedSkills = diag.MatchedSkills.Take(4).ToList();
+                    }
+                    if (!missingSkills.Any())
+                    {
+                        missingSkills = diag.GapSkills.Take(3).ToList();
+                    }
+                }
+            }
+
+            // 3. Nếu chưa có unverifiedSkills từ cache/JD, tự động trích xuất từ CV JsonContent
             if (!unverifiedSkills.Any())
             {
                 var cvSkills = new List<string>();
@@ -140,9 +189,37 @@ namespace DoAnCS.Controllers
 
         #region 1. CHỨC NĂNG LUYỆN TẬP TỰ DO (ỨNG VIÊN)
 
+        /// <summary>
+        /// Trích xuất ngữ cảnh chuyên môn tối giản từ tin tuyển dụng (JD) phục vụ phỏng vấn AI.
+        /// Giới hạn chặt chẽ ở chức danh, yêu cầu kỹ thuật và nhiệm vụ chuyên môn; loại bỏ hoàn toàn PII, mức lương, địa chỉ và thông tin nội bộ.
+        /// Xử lý an toàn khi JD thiếu trường Yêu cầu (Requirements rỗng) bằng cách khai thác nhiệm vụ từ Mô tả (Description) hoặc chức danh.
+        /// </summary>
+        private static string BuildJobProfessionalContext(Job job)
+        {
+            string title = !string.IsNullOrWhiteSpace(job.Title) ? job.Title.Trim() : "Kỹ sư chuyên môn";
+            string req = !string.IsNullOrWhiteSpace(job.Requirements) ? job.Requirements.Trim() : "";
+            string desc = !string.IsNullOrWhiteSpace(job.Description) ? job.Description.Trim() : "";
+
+            if (!string.IsNullOrWhiteSpace(req))
+            {
+                string sanitizedReq = MinimizeCvAndJobContext(req);
+                if (sanitizedReq.Length > 600) sanitizedReq = sanitizedReq.Substring(0, 600) + "...";
+                return $"Vị trí công việc: {title}. Yêu cầu chuyên môn: {sanitizedReq}";
+            }
+
+            if (!string.IsNullOrWhiteSpace(desc))
+            {
+                string sanitizedDesc = MinimizeCvAndJobContext(desc);
+                if (sanitizedDesc.Length > 500) sanitizedDesc = sanitizedDesc.Substring(0, 500) + "...";
+                return $"Vị trí công việc: {title}. Nhiệm vụ chuyên môn: {sanitizedDesc}";
+            }
+
+            return $"Vị trí công việc: {title}. Yêu cầu chuyên môn: Năng lực kỹ thuật, tư duy kiến trúc và kỹ năng giải quyết bài toán thực tế của vị trí {title}.";
+        }
+
         // Trang chủ Luyện phỏng vấn tự do: Cho phép chọn CV và chế độ luyện tập
         [Authorize(Roles = "User,Admin")]
-        public async Task<IActionResult> Practice()
+        public async Task<IActionResult> Practice(int? jobId = null)
         {
             int userId = CurrentUserId;
             // Chỉ hiện mẫu CV đã có public trong Profile
@@ -176,7 +253,7 @@ namespace DoAnCS.Controllers
                 .Where(j => j.Status == 1)
                 .OrderByDescending(j => j.CreatedAt)
                 .Take(20)
-                .Select(j => new { j.JobID, j.Title, CompanyName = j.Company != null ? j.Company.Name : "Doanh nghiệp tuyển dụng" })
+                .Select(j => new TargetJobOption { JobID = j.JobID, Title = j.Title, CompanyName = j.Company != null ? j.Company.Name : "Doanh nghiệp tuyển dụng" })
                 .ToListAsync();
 
             ViewBag.Resumes = resumes;
@@ -184,7 +261,45 @@ namespace DoAnCS.Controllers
             ViewBag.TodaySessionsCount = todaySessionsCount;
             ViewBag.MaxDailySessions = maxDailySessions;
             ViewBag.IsPro = isPro;
+            int? selectedJobId = null;
+            if (jobId.HasValue && jobId.Value > 0)
+            {
+                var requestedJob = await _context.Jobs
+                    .Include(j => j.Company)
+                    .FirstOrDefaultAsync(j => j.JobID == jobId.Value);
+
+                if (requestedJob == null)
+                {
+                    TempData["ErrorMessage"] = "Tin tuyển dụng được yêu cầu không tồn tại hoặc đã bị xóa.";
+                }
+                else
+                {
+                    bool isPublic = requestedJob.Status == 1;
+                    bool isApplied = await _context.Applications.AnyAsync(a => a.JobID == requestedJob.JobID && a.Resume.UserID == userId);
+                    bool isAdmin = User.IsInRole("Admin");
+
+                    if (!isPublic && !isApplied && !isAdmin)
+                    {
+                        TempData["ErrorMessage"] = "Tin tuyển dụng này hiện không công khai hoặc bạn không có quyền truy cập.";
+                    }
+                    else
+                    {
+                        selectedJobId = requestedJob.JobID;
+                        if (!targetJobs.Any(j => j.JobID == requestedJob.JobID))
+                        {
+                            targetJobs.Insert(0, new TargetJobOption
+                            {
+                                JobID = requestedJob.JobID,
+                                Title = requestedJob.Title,
+                                CompanyName = requestedJob.Company != null ? requestedJob.Company.Name : "Doanh nghiệp tuyển dụng"
+                            });
+                        }
+                    }
+                }
+            }
+
             ViewBag.TargetJobs = targetJobs;
+            ViewBag.SelectedJobId = selectedJobId;
             return View();
         }
 
@@ -223,6 +338,9 @@ namespace DoAnCS.Controllers
                 return RedirectToAction(nameof(Practice));
             }
 
+            Job? targetJob = null;
+            string jobProfessionalContext = "";
+
             // 3. Phân biệt rõ nguồn phỏng vấn: "Theo CV" hay "Theo JD"
             if (targetMode == "cv")
             {
@@ -231,29 +349,38 @@ namespace DoAnCS.Controllers
             }
             else if (targetMode == "jd")
             {
-                // Người dùng chọn "Theo JD": KIỂM SOÁT QUYỀN TRUY CẬP JD
-                if (jobId.HasValue && jobId.Value > 0)
+                // Người dùng chọn "Theo JD": Bắt buộc phải chọn JD cụ thể và kiểm tra quyền truy cập
+                if (!jobId.HasValue || jobId.Value <= 0)
                 {
-                    // Chỉ cho phép nếu: JD công khai đang mở (Status == 1) HOẶC ứng viên đã nộp đơn vào JD đó
-                    bool isPublicJob = await _context.Jobs.AnyAsync(j => j.JobID == jobId.Value && j.Status == 1);
-                    if (!isPublicJob)
-                    {
-                        bool isApplied = await _context.Applications.AnyAsync(a => a.JobID == jobId.Value && a.Resume.UserID == userId);
-                        if (!isApplied)
-                        {
-                            jobId = null; // Từ chối truy cập JD nháp, ẩn hoặc không thuộc quyền xem
-                        }
-                    }
+                    TempData["ErrorMessage"] = "Vui lòng chọn một tin tuyển dụng (JD) cụ thể để bắt đầu phỏng vấn.";
+                    return RedirectToAction(nameof(Practice));
                 }
-                else
+
+                targetJob = await _context.Jobs
+                    .Include(j => j.Company)
+                    .FirstOrDefaultAsync(j => j.JobID == jobId.Value);
+
+                if (targetJob == null)
                 {
-                    // Nếu chưa chọn cụ thể, chỉ tìm JD từ đơn ứng tuyển gần nhất của ứng viên mà JD đó đang công khai
-                    jobId = await _context.Applications
-                        .Where(a => a.ResumeID == resumeId && a.Resume.UserID == userId && a.Job != null && a.Job.Status == 1)
-                        .OrderByDescending(a => a.AppliedAt)
-                        .Select(a => (int?)a.JobID)
-                        .FirstOrDefaultAsync();
+                    // Backend từ chối JD không tồn tại, tuyệt đối không tự thay bằng JD khác
+                    TempData["ErrorMessage"] = "Tin tuyển dụng đã chọn không tồn tại hoặc đã bị xóa.";
+                    return RedirectToAction(nameof(Practice));
                 }
+
+                bool isPublicJob = targetJob.Status == 1;
+                bool isApplied = await _context.Applications.AnyAsync(a => a.JobID == targetJob.JobID && a.Resume.UserID == userId);
+                bool isAdmin = User.IsInRole("Admin");
+
+                if (!isPublicJob && !isApplied && !isAdmin)
+                {
+                    // Backend từ chối JD không có quyền truy cập, tuyệt đối không tự thay bằng JD khác
+                    TempData["ErrorMessage"] = "Tin tuyển dụng này hiện không công khai hoặc bạn không có quyền truy cập.";
+                    return RedirectToAction(nameof(Practice));
+                }
+
+                // Giới hạn ngữ cảnh gửi AI vào chức danh, yêu cầu và nhiệm vụ chuyên môn cần thiết
+                jobProfessionalContext = BuildJobProfessionalContext(targetJob);
+
             }
 
             // 4. Giới hạn số câu hỏi hợp lệ (phòng ngừa Client gửi sai lệch)
@@ -340,19 +467,22 @@ namespace DoAnCS.Controllers
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                string jobInfo = "";
+                string jobInfo = targetMode == "jd" ? jobProfessionalContext : "";
                 SkillDiagnosticDto? diagnostic = null;
 
                 if (interviewType == 1)
                 {
                     if (targetMode == "jd" && jobId.HasValue && jobId.Value > 0)
                     {
-                        var targetJob = await _context.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.JobID == jobId.Value);
+                        if (targetJob == null)
+                        {
+                            targetJob = await _context.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.JobID == jobId.Value);
+                        }
                         if (targetJob != null)
                         {
                             // CHẾ ĐỘ TRẮC NGHIỆM: Tuyệt đối KHÔNG truyền Description (chứa phần giới thiệu công ty, địa chỉ, phúc lợi...)
                             // Chỉ truyền Vị trí tuyển dụng và Yêu cầu chuyên môn kỹ thuật để bảo đảm Privacy by Design
-                            jobInfo = $"Vị trí công việc: {targetJob.Title}. Yêu cầu chuyên môn: {targetJob.Requirements}";
+                            jobInfo = !string.IsNullOrWhiteSpace(jobProfessionalContext) ? jobProfessionalContext : BuildJobProfessionalContext(targetJob);
                         }
                     }
 
@@ -417,7 +547,7 @@ namespace DoAnCS.Controllers
                 else
                 {
                     // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Phỏng vấn chuyên sâu chuẩn STAR với Local AI (Qwen 2.5 3B)
-                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = await ExtractSkillDiagnosticsAsync(resume, jobId);
+                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = await ExtractSkillDiagnosticsAsync(resume, jobId, targetJob);
 
                     // Tổng hợp danh sách kỹ năng mục tiêu (ưu tiên unverified -> missing -> technical skills)
                     var targetSkillsList = new List<string>();
@@ -433,13 +563,14 @@ namespace DoAnCS.Controllers
                     await _context.SaveChangesAsync();
 
                     string primaryTarget = targetSkillsList.First();
+                    string jdStarContext = !string.IsNullOrWhiteSpace(jobProfessionalContext) ? $"\n- Yêu cầu vị trí tuyển dụng (JD): {jobProfessionalContext}" : "";
 
-                    string leadTechPrompt = $@"Bạn là Tech Lead phỏng vấn ứng viên cho vị trí {matchedJobTitle} (Cấp bậc: {seniority}).
+                    string leadTechPrompt = $@"Bạn là Tech Lead phỏng vấn ứng viên cho vị trí {matchedJobTitle} (Cấp bậc: {seniority}).{jdStarContext}
 Hồ sơ chẩn đoán kỹ năng của ứng viên:
 - Kỹ năng cần kiểm chứng thực tế: {(unverifiedSkills.Any() ? string.Join(", ", unverifiedSkills) : "Chưa có bằng chứng dự án rõ ràng")}
 - Lỗ hổng kỹ năng so với yêu cầu: {(missingSkills.Any() ? string.Join(", ", missingSkills) : "Cần hoàn thiện thêm")}
 
-Nhiệm vụ: Hãy đặt MỘT câu hỏi tình huống kỹ thuật thực tế số 1/{questionCount} tập trung kiểm tra kỹ năng [{primaryTarget}].
+Nhiệm vụ: Hãy đặt MỘT câu hỏi tình huống kỹ thuật thực tế số 1/{questionCount} tập trung kiểm tra kỹ năng [{primaryTarget}]{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $" bám sát yêu cầu nghiệp vụ của vị trí {matchedJobTitle}" : "")}.
 Yêu cầu bắt buộc:
 1. Đặt một câu hỏi tình huống thực tế mà kỹ sư thường gặp khi làm việc với [{primaryTarget}] và hỏi cách ứng viên giải quyết.
 2. Bạn là người phỏng vấn. Tuyệt đối KHÔNG tự trả lời, KHÔNG viết bài luận mẫu, KHÔNG dùng các từ 'SITUATION', 'SITTING', 'TASK', 'ACTION', 'RESULT'.
@@ -509,6 +640,7 @@ Yêu cầu bắt buộc:
             int userId = CurrentUserId;
             var session = await _context.InterviewSessions
                 .Include(s => s.Resume)
+                .Include(s => s.Job)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
 
@@ -555,6 +687,7 @@ Yêu cầu bắt buộc:
             int userId = CurrentUserId;
             var session = await _context.InterviewSessions
                 .Include(s => s.Resume)
+                .Include(s => s.Job)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
 
@@ -616,7 +749,9 @@ Yêu cầu bắt buộc:
                 cleanQuestion = cleanQuestion.Substring(0, hintIdx).Trim();
             }
 
-            string evalJobTitle = session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
+            string evalJobTitle = session.Job?.Title ?? session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
+            string jobProfessionalContext = session.Job != null ? BuildJobProfessionalContext(session.Job) : "";
+            string evalJdLine = !string.IsNullOrWhiteSpace(jobProfessionalContext) ? $"\n- Yêu cầu vị trí tuyển dụng (JD): {jobProfessionalContext}" : "";
             if (!string.IsNullOrEmpty(session.AiEvaluation))
             {
                 var parts = session.AiEvaluation.Split('|');
@@ -635,7 +770,7 @@ Yêu cầu bắt buộc:
 Hãy đánh giá câu trả lời của ứng viên cho câu hỏi kỹ thuật dưới đây.
 
 Ngữ cảnh:
-- Vị trí: {evalJobTitle}
+- Vị trí: {evalJobTitle}{evalJdLine}
 - Câu hỏi của bạn: ""{cleanQuestion}""
 - Câu trả lời của ứng viên: ""{answer}""
 
@@ -836,7 +971,7 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA 
                 session.OverallScore = (int)Math.Round(avgOverall);
 
                 // Tạo nhận xét tổng quan toàn diện từ AI
-                string summaryPrompt = $@"Bạn là Giám khảo Phỏng vấn Cấp cao. Hãy tổng kết toàn diện buổi phỏng vấn vị trí {evalJobTitle} của ứng viên.
+                string summaryPrompt = $@"Bạn là Giám khảo Phỏng vấn Cấp cao. Hãy tổng kết toàn diện buổi phỏng vấn vị trí {evalJobTitle} của ứng viên{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $" đối chiếu với yêu cầu công việc (JD): {jobProfessionalContext}" : "")}.
 Dữ liệu điểm STAR trung bình đạt được:
 - Situation (Bối cảnh): {avgS:F1}/20 điểm
 - Task (Nhiệm vụ): {avgT:F1}/20 điểm
@@ -870,7 +1005,7 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                     }
                     catch
                     {
-                        finalEvaluation = $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn với điểm trung bình {session.OverallScore}/100. Điểm thành phần STAR: S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20.";
+                        finalEvaluation = $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn{(session.Job != null ? $" cho vị trí {session.Job.Title}" : "")} với điểm trung bình {session.OverallScore}/100. Điểm thành phần STAR: S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20.";
                     }
                 }
 
@@ -891,7 +1026,7 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
             else
             {
                 // Sinh câu hỏi tiếp theo dựa trên danh sách lỗ hổng kỹ năng (SmartMatch Diagnostics)
-                string jobTitle = session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
+                string jobTitle = session.Job?.Title ?? session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
                 var targetSkillsList = new List<string>();
 
                 // Phân tích cấu hình từ AiEvaluation: MaxQuestions:X|Job:Title|Skills:Skill1,Skill2,...
@@ -929,12 +1064,12 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                 // Cơ chế Hỏi dồn (Drill-down Follow-up) nếu ứng viên trả lời quá ngắn (< 20 từ) và chưa từng hỏi dồn câu trước
                 if (wordCount < 20 && !isLastQuestionDrillDown && answerCount < maxQuestions)
                 {
-                    string drillDownPrompt = $@"Bạn là Tech Lead kiêm Trưởng ban phỏng vấn kỹ thuật cấp cao cho vị trí {jobTitle}.
+                    string drillDownPrompt = $@"Bạn là Tech Lead kiêm Trưởng ban phỏng vấn kỹ thuật cấp cao cho vị trí {jobTitle}.{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $"\nNgữ cảnh yêu cầu công việc (JD): {jobProfessionalContext}" : "")}
 Ứng viên vừa trả lời rất ngắn gọn ({wordCount} từ) cho câu hỏi về [{currentTargetSkill}].
 Câu hỏi trước: ""{lastQuestion}""
 Câu trả lời của ứng viên: ""{answer}""
 
-Nhiệm vụ: Hãy đặt một câu hỏi đào sâu kỹ thuật (Follow-up drill-down) để xoáy tiếp vào kỹ năng [{currentTargetSkill}].
+Nhiệm vụ: Hãy đặt một câu hỏi đào sâu kỹ thuật (Follow-up drill-down) để xoáy tiếp vào kỹ năng [{currentTargetSkill}]{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $" gắn với bài toán thực tế của vị trí {jobTitle}" : "")}.
 Yêu cầu:
 1. Nhận xét ngắn gọn rằng câu trả lời chưa làm rõ chi tiết kỹ thuật thực tế (Action) và kết quả (Result).
 2. Yêu cầu ứng viên đi thẳng vào giải pháp kỹ thuật cụ thể: đã cấu hình/viết code ra sao, giải quyết bài toán/lỗi nào và kết quả đo lường được là gì.
@@ -1010,8 +1145,8 @@ Yêu cầu:
                     cleanLastQuestion = cleanLastQuestion.Substring(0, 250) + "...";
                 }
 
-                string nextQuestionPrompt = $@"Bạn là Tech Lead phỏng vấn ứng viên cho vị trí {jobTitle}.
-Nhiệm vụ: Hãy đặt MỘT câu hỏi tình huống kỹ thuật thực tế số {answerCount + 1}/{maxQuestions} để kiểm tra kỹ năng [{nextTargetSkill}].
+                string nextQuestionPrompt = $@"Bạn là Tech Lead phỏng vấn ứng viên cho vị trí {jobTitle}.{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $"\nNgữ cảnh yêu cầu công việc (JD): {jobProfessionalContext}" : "")}
+Nhiệm vụ: Hãy đặt MỘT câu hỏi tình huống kỹ thuật thực tế số {answerCount + 1}/{maxQuestions} để kiểm tra kỹ năng [{nextTargetSkill}]{(!string.IsNullOrWhiteSpace(jobProfessionalContext) ? $" bám sát yêu cầu nhiệm vụ của vị trí {jobTitle}" : "")}.
 Yêu cầu bắt buộc:
 1. Đặt một câu hỏi tình huống thực tế mà kỹ sư thường gặp khi làm việc với [{nextTargetSkill}] và hỏi cách ứng viên giải quyết.
 2. Bạn là người phỏng vấn. Tuyệt đối KHÔNG tự trả lời, KHÔNG viết bài luận mẫu, KHÔNG dùng các từ 'SITUATION', 'SITTING', 'TASK', 'ACTION', 'RESULT', KHÔNG lặp lại câu hỏi trước.
