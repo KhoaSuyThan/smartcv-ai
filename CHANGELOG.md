@@ -7,6 +7,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-08] - Tính Năng So Sánh Đối Soát 2-3 Ứng Viên SmartMatch & Rà Soát Tiến Độ Hệ Thống
 
+- **Triển Khai & Hoàn Thiện Tính Năng Phỏng Vấn Bằng Giọng Nói (Voice Interview - STT & TTS) (`Views/Interview/PracticeChat.cshtml`):**
+  - **Khắc phục lỗi phạm vi [P1] Window Scope:** Gán tường minh `window.VoiceManager = VoiceManager`, đảm bảo các handler vòng đời (`doSubmitChatMessage`, `pagehide`, `beforeunload`) dừng micro và âm thanh đúng cách.
+  - **Tách biệt ngôn ngữ độc lập [P2] STT & TTS:** Cung cấp thuộc tính `data-tts-lang="vi-VN"` cho từng câu hỏi, tách hoàn toàn ngôn ngữ phát đọc câu hỏi của AI khỏi nút chọn ngôn ngữ thu âm Micro (`VI`/`EN`), ngăn việc chọn nói tiếng Anh làm câu hỏi tiếng Việt bị ép đọc bằng giọng Anh.
+  - **Khắc phục triệt để lỗi ép giọng tiếng Anh [P2] Fallback TTS:** Loại bỏ fallback gán ép giọng mặc định máy tính (`Microsoft David`), trả về `null` khi không có giọng local để trình duyệt tự kích hoạt Cloud Engine chuẩn tiếng Việt (`Google tiếng Việt` / `Microsoft HoaiMy`).
+  - **Chuyển đổi trạng thái bàn phím dứt khoát [P2] Unsupported Mic:** Vô hiệu hóa nút micro (`disabled = true`, icon `fa-microphone-slash`, tooltip rõ ràng) khi trình duyệt không hỗ trợ Web Speech API, chuyển dứt khoát sang nhập bàn phím.
+  - **Xử lý toàn diện mã lỗi micro [P3]:** Bổ sung bắt lỗi `service-not-allowed`, `language-not-supported`, `aborted`, `bad-grammar` kèm thông báo hướng dẫn người dùng chi tiết.
+  - **Cơ chế tích lũy văn bản an toàn (Safe Text Accumulation):** Tách biệt `baseText`, `finalTranscript` và `interimTranscript`, bảo toàn chữ gõ sẵn, không tự động submit form để ứng viên chủ động rà soát trước khi gửi.
+
 - **Hoàn Thiện Toàn Diện Tính Năng AI CV Import (Upload PDF $\rightarrow$ Review Modal $\rightarrow$ Đổ Tự Động Vào Vue CV Builder):**
   - **Sửa lỗi thiếu `import re` trong Python:** Bổ sung `import re` vào đầu tệp `AiMatchService/main.py` loại bỏ triệt để lỗi NameError Pyrefly.
   - **Khắc phục các lỗ hổng logic & Bảo mật ([P1] & [P2]):**
