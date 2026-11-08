@@ -373,6 +373,160 @@ namespace DoAnCS.Controllers
             });
         }
 
+        /// <summary>
+        /// API POST: Lấy dữ liệu đối soát so sánh song song 2-3 ứng viên theo JobID từ kết quả cache đã xác thực
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GetComparisonCandidates([FromBody] CandidateComparisonRequest request)
+        {
+            if (request == null || request.ResumeIds == null)
+            {
+                return Json(new { success = false, message = "Dữ liệu yêu cầu không hợp lệ." });
+            }
+
+            var isProClaim = User.FindFirst("IsPro")?.Value;
+            bool isPro = (isProClaim == "True") || User.IsInRole("Admin");
+            if (!isPro)
+            {
+                return Json(new { success = false, message = "Vui lòng nâng cấp tài khoản Pro để sử dụng tính năng so sánh ứng viên." });
+            }
+
+            var distinctIds = request.ResumeIds.Distinct().ToList();
+            if (distinctIds.Count < 2 || distinctIds.Count > 3)
+            {
+                return Json(new { success = false, message = "Chỉ được chọn so sánh từ 2 đến 3 ứng viên." });
+            }
+
+            // Kiểm tra quyền đối với Job
+            var job = await _context.Jobs.Include(j => j.Company).FirstOrDefaultAsync(j => j.JobID == request.JobId);
+            if (job == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy tin tuyển dụng." });
+            }
+
+            if (User.IsInRole("Recruiter"))
+            {
+                var companyIdClaim = User.FindFirst("CompanyID")?.Value;
+                if (companyIdClaim == null || !int.TryParse(companyIdClaim, out int cid) || job.CompanyID != cid)
+                {
+                    return Json(new { success = false, message = "Bạn không có quyền xem dữ liệu của tin tuyển dụng này." });
+                }
+            }
+
+            // 1. Kiểm tra cache tệp JSON
+            string cachePath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{request.JobId}.json");
+            if (System.IO.File.Exists(cachePath))
+            {
+                try
+                {
+                    string jsonStr = await System.IO.File.ReadAllTextAsync(cachePath);
+                    var cachedData = JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JObject>(jsonStr);
+                    var candidatesArray = cachedData?["candidates"] as Newtonsoft.Json.Linq.JArray;
+                    if (candidatesArray != null)
+                    {
+                        var matchedList = new List<CandidateComparisonItemDto>();
+                        foreach (var token in candidatesArray)
+                        {
+                            int resId = (int?)token["resumeId"] ?? 0;
+                            if (distinctIds.Contains(resId))
+                            {
+                                var item = new CandidateComparisonItemDto
+                                {
+                                    Rank = (int?)token["rank"] ?? 0,
+                                    ResumeId = resId,
+                                    FullName = (string?)token["fullName"] ?? $"Ứng viên #{resId}",
+                                    JobTitle = (string?)token["jobTitle"] ?? "Chưa rõ",
+                                    AvatarUrl = (string?)token["avatarUrl"],
+                                    MatchScore = (int?)token["matchScore"] ?? 0,
+                                    SemanticScore = token["semanticScore"] != null ? (double?)token["semanticScore"] : null,
+                                    MatchedSkills = token["matchedSkills"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    ProvenSkills = token["provenSkills"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    MissingSkills = token["missingSkills"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    UnverifiedSkills = token["unverifiedSkills"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    KnockoutPassed = (bool?)token["knockoutPassed"] ?? true,
+                                    SeniorityFit = (string?)token["seniorityFit"] ?? "Phù hợp",
+                                    ExperienceYearsDetected = (double?)token["experienceYearsDetected"] ?? 0.0,
+                                    ExperienceEval = (string?)token["experienceEval"] ?? "Phù hợp yêu cầu",
+                                    Strengths = token["strengths"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    Suggestions = token["suggestions"]?.ToObject<List<string>>() ?? new List<string>(),
+                                    Summary = (string?)token["summary"] ?? "",
+                                    Recommendation = (string?)token["recommendation"] ?? "good_match"
+                                };
+                                matchedList.Add(item);
+                            }
+                        }
+
+                        if (matchedList.Count >= 2)
+                        {
+                            // Sắp xếp đúng theo thứ tự ID được chọn
+                            matchedList = matchedList.OrderBy(c => distinctIds.IndexOf(c.ResumeId)).ToList();
+
+                            return Json(new
+                            {
+                                success = true,
+                                jobId = job.JobID,
+                                jobTitle = job.Title,
+                                companyName = job.Company?.Name ?? "N/A",
+                                candidates = matchedList
+                            });
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[SmartMatch Comparison Cache Error] {ex.Message}");
+                }
+            }
+
+            // 2. Fallback: Nếu không có trong cache, kiểm tra từ CSDL SQL Server (CVMatchResults)
+            var dbCandidates = await _context.CVMatchResults
+                .Include(r => r.Resume)
+                    .ThenInclude(r => r.User)
+                .Where(r => r.JobID == request.JobId && distinctIds.Contains(r.ResumeID))
+                .ToListAsync();
+
+            if (dbCandidates.Count >= 2)
+            {
+                var mappedList = dbCandidates
+                    .OrderBy(r => distinctIds.IndexOf(r.ResumeID))
+                    .Select((r, idx) => new CandidateComparisonItemDto
+                    {
+                        Rank = idx + 1,
+                        ResumeId = r.ResumeID,
+                        FullName = r.Resume?.User?.FullName ?? r.Resume?.FullName ?? $"Ứng viên #{r.ResumeID}",
+                        JobTitle = r.Resume?.JobTitle ?? "Chưa rõ",
+                        AvatarUrl = !string.IsNullOrWhiteSpace(r.Resume?.AvatarUrl) ? r.Resume.AvatarUrl
+                                   : (!string.IsNullOrWhiteSpace(r.Resume?.User?.AvatarUrl) ? r.Resume.User.AvatarUrl : null),
+                        MatchScore = r.MatchScore,
+                        SemanticScore = null, // Giữ null nếu CSDL không lưu điểm ngữ nghĩa riêng, tránh gây hiểu nhầm
+                        MatchedSkills = SafeParseJsonArray(r.MatchedSkills),
+                        MissingSkills = SafeParseJsonArray(r.MissingSkills),
+                        ProvenSkills = new List<string>(),
+                        UnverifiedSkills = new List<string>(),
+                        KnockoutPassed = true,
+                        SeniorityFit = "Phù hợp",
+                        ExperienceYearsDetected = 0.0,
+                        ExperienceEval = "Dữ liệu CSDL",
+                        Strengths = SafeParseJsonArray(r.Strengths),
+                        Suggestions = SafeParseJsonArray(r.Suggestions),
+                        Summary = r.Summary ?? "Hồ sơ ứng viên lưu trong cơ sở dữ liệu.",
+                        Recommendation = r.Recommendation ?? "good_match"
+                    }).ToList();
+
+                return Json(new
+                {
+                    success = true,
+                    jobId = job.JobID,
+                    jobTitle = job.Title,
+                    companyName = job.Company?.Name ?? "N/A",
+                    candidates = mappedList
+                });
+            }
+
+            return Json(new { success = false, message = "Không tìm thấy đủ hồ sơ ứng viên hợp lệ trong kết quả của tin tuyển dụng này." });
+        }
+
         /// <summary>Lưu hoặc bỏ lưu ứng viên (Hỗ trợ cả ứng viên trong DB lẫn ứng viên Benchmark 3.320 CV)</summary>
         [HttpPost]
         public async Task<IActionResult> ToggleSaveCandidate(int resumeId, string? fullName, string? jobTitle, int? matchScore)
@@ -937,6 +1091,35 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                 System.IO.File.WriteAllText(path, json);
                 return true;
             }
+        }
+
+        public class CandidateComparisonRequest
+        {
+            public int JobId { get; set; }
+            public List<int>? ResumeIds { get; set; }
+        }
+
+        public class CandidateComparisonItemDto
+        {
+            public int Rank { get; set; }
+            public int ResumeId { get; set; }
+            public string FullName { get; set; } = string.Empty;
+            public string JobTitle { get; set; } = string.Empty;
+            public string? AvatarUrl { get; set; }
+            public int MatchScore { get; set; }
+            public double? SemanticScore { get; set; }
+            public List<string> MatchedSkills { get; set; } = new();
+            public List<string> ProvenSkills { get; set; } = new();
+            public List<string> MissingSkills { get; set; } = new();
+            public List<string> UnverifiedSkills { get; set; } = new();
+            public bool KnockoutPassed { get; set; }
+            public string SeniorityFit { get; set; } = string.Empty;
+            public double ExperienceYearsDetected { get; set; }
+            public string ExperienceEval { get; set; } = string.Empty;
+            public List<string> Strengths { get; set; } = new();
+            public List<string> Suggestions { get; set; } = new();
+            public string Summary { get; set; } = string.Empty;
+            public string Recommendation { get; set; } = string.Empty;
         }
     }
 }

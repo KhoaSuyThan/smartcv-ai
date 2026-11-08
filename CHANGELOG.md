@@ -5,7 +5,21 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-02] - Nối Luồng Luyện Phỏng Vấn Theo JD
+## [2026-11-08] - Tính Năng So Sánh Đối Soát 2-3 Ứng Viên SmartMatch & Rà Soát Tiến Độ Hệ Thống
+
+- **Nâng Cấp Giao Diện Bảng So Sánh & Bảo Mật Khử Khuẩn Dữ Liệu (XSS Sanitization):**
+  - **Khử khuẩn XSS & HTML Injection toàn diện:** Escape triệt để giá trị thuộc tính HTML (`escapeHtmlAttr`) cho thuộc tính `aria-label` của checkbox chọn ứng viên trong `Views/SmartMatch/Index.cshtml`; bổ sung cơ chế kiểm duyệt URL an toàn (`sanitizeUrl`) cho ảnh đại diện; chuyển đổi cơ chế nút lưu ứng viên sang `data-*` attributes (`data-fullname`, `data-jobtitle`, `data-score`) thay vì truyền chuỗi thô qua inline `onclick`, ngăn chặn triệt để nguy cơ inject mã độc từ dữ liệu do người dùng nhập.
+  - **Chuẩn hóa bản chất điểm ngữ nghĩa (Fallback Database):** Tại `SmartMatchController.cs`, đặt `SemanticScore = null` khi truy vấn từ `CVMatchResults` (do bảng chỉ lưu điểm tổng `MatchScore`), đồng thời hiển thị tường minh nhãn "Không có dữ liệu" trên giao diện thay vì hiển thị nhầm điểm tổng thành điểm ngữ nghĩa.
+  - **Tối ưu DTO Allowlist từ Cache:** Ánh xạ tường minh qua `CandidateComparisonItemDto` từ tệp cache JSON, loại bỏ hoàn toàn việc trả object động `JObject`, đảm bảo client chỉ nhận đúng danh sách trường cần thiết và giải quyết lỗi serialize rỗng.
+  - **Nâng cấp giao diện Modal sáng rõ, tương phản cao (High Contrast UI):** Tái thiết kế toàn bộ CSS cho modal so sánh; thiết kế lại thẻ kỹ năng (Proven, Missing, Unverified) sang dạng Chip hiện đại sắc nét kèm icon trực quan, tự động lọc bỏ các phần tử rỗng; tối ưu nền trắng tuyết/xám khói ở Light Mode và xanh navy/slate ở Dark Mode, mang lại trải nghiệm xem đối soát trực quan, chuyên nghiệp.
+- **Tính Năng So Sánh Đối Soát 2-3 Ứng Viên Song Song (Side-by-Side Comparison) trong SmartMatch:**
+  - **Backend (`SmartMatchController.cs`):** Bổ sung endpoint `POST /SmartMatch/GetComparisonCandidates` bảo vệ bởi `[Authorize]`, `[ValidateAntiForgeryToken]` và kiểm tra quyền Pro/Admin; xác thực quyền sở hữu Job của Recruiter (`job.CompanyID == cid`); giới hạn nghiêm ngặt 2–3 ứng viên duy nhất (Distinct ID); đọc trực tiếp từ cache JSON `Data/JobMatchResults/{jobId}.json` (kèm fallback `CVMatchResults` CSDL); chỉ trả về các trường dữ liệu cần thiết phục vụ đối soát, không lộ PII nhạy cảm và không ghi thay đổi vào Database.
+  - **Giao diện & Tương tác (`Views/SmartMatch/Index.cshtml`):** Thêm checkbox lựa chọn trên từng hàng ứng viên; thanh điều khiển nổi (Floating Action Bar) trượt mượt mà hiển thị số lượng ứng viên đã chọn (`X/3`), nút Bỏ chọn và nút So sánh (tự động bật khi chọn 2 hoặc 3 người, khóa chọn ứng viên thứ 4); tự động dọn dẹp trạng thái chọn khi đổi Job hoặc phân tích lại.
+  - **Modal So Sánh Đối Soát Responsive:** Thiết kế bảng so sánh Bootstrap `modal-xl` hỗ trợ cuộn ngang trên màn hình nhỏ và đồng bộ Dark Mode; hiển thị song song 2–3 cột ứng viên gồm 10 tiêu chí đối soát: Avatar/Chức danh, Điểm tổng ATS & Điểm ngữ nghĩa (tự động gắn huy hiệu 👑 Người dẫn đầu), Tiêu chuẩn Knockout, Kỹ năng kiểm chứng (Proven), Kỹ năng thiếu (Missing), Kỹ năng chưa xác minh (Unverified), Kinh nghiệm & Cấp bậc, Điểm mạnh, Gợi ý cải thiện và Tóm tắt AI Mentor.
+- **Hiệu chỉnh Gap Analysis:** Đối chiếu báo cáo với mã nguồn hiện tại; cập nhật các tính năng đã có (Cover Letter, thông báo realtime, đặt lịch phỏng vấn, upload/trích xuất PDF, Docker 3 dịch vụ), xác định phần còn thiếu và bổ sung quyền riêng tư, kiểm soát AI, vận hành, khả năng tiếp cận cùng yêu cầu benchmark tái lập.
+- **Rà soát & Đối soát Quy mô Dữ liệu:** Xác thực tính toàn vẹn của bộ 325 JD thực tế chuẩn hóa (Dataset V4) và 3.320 CV sạch kèm ma trận Vector Cache 384 chiều; kiểm tra hoàn tất biên dịch .NET 10 (0 lỗi) và Vue 3 CV Builder.
+- **Tài liệu Phân tích & Đề xuất Tính năng:** Khởi tạo báo cáo chi tiết `docs/FEATURE_PROPOSALS_AND_GAP_ANALYSIS.md` đối chiếu SmartCV với các nền tảng TopCV, Jobscan, Rezi; đề xuất 10 tính năng nâng cấp (AI CV Import PDF to Editor, Radar Chart & PDF Export phòng phỏng vấn STAR, So sánh đối đầu ứng viên, Voice Interview, Docker Compose 4 containers) phân loại theo 3 gói ưu tiên.
+
 
 - Nối trang chi tiết việc làm với phiên luyện phỏng vấn theo JD, xác thực quyền truy cập, bổ sung ngữ cảnh JD cho STAR/trắc nghiệm và hiển thị JD trong phiên; giữ nguyên schema và luồng Theo CV.
 - Nạp quan hệ JD khi nhận câu trả lời STAR để giữ ngữ cảnh JD trong chấm điểm và câu hỏi tiếp theo.
