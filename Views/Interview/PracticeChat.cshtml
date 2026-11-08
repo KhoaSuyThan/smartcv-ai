@@ -68,13 +68,82 @@
     var interviewMsgs = Model.Messages.OrderBy(m => m.CreatedAt).ToList();
     int currentAnswerCount = interviewMsgs.Count(m => m.Role == "candidate");
 
-    // Tính điểm trung bình các trụ cột STAR cho cột Đánh giá chung cuộc
+    // Tính điểm trung bình các trụ cột STAR cho cột Đánh giá chung cuộc & Biểu đồ Radar
     var candidateMsgs = interviewMsgs.Where(m => m.Role == "candidate").ToList();
     int? latestCandidateMsgId = candidateMsgs.LastOrDefault()?.MessageID;
-    double avgS = candidateMsgs.Any() ? candidateMsgs.Average(m => m.StarSituationScore ?? 0) : 0;
-    double avgT = candidateMsgs.Any() ? candidateMsgs.Average(m => m.StarTaskScore ?? 0) : 0;
-    double avgA = candidateMsgs.Any() ? candidateMsgs.Average(m => m.StarActionScore ?? 0) : 0;
-    double avgR = candidateMsgs.Any() ? candidateMsgs.Average(m => m.StarResultScore ?? 0) : 0;
+
+    // Lọc các câu trả lời thực sự đã có dữ liệu chấm STAR độc lập cho từng trụ cột
+    var scoredSMsgs = candidateMsgs.Where(m => m.StarSituationScore.HasValue).ToList();
+    var scoredTMsgs = candidateMsgs.Where(m => m.StarTaskScore.HasValue).ToList();
+    var scoredAMsgs = candidateMsgs.Where(m => m.StarActionScore.HasValue).ToList();
+    var scoredRMsgs = candidateMsgs.Where(m => m.StarResultScore.HasValue).ToList();
+
+    bool hasS = scoredSMsgs.Any();
+    bool hasT = scoredTMsgs.Any();
+    bool hasA = scoredAMsgs.Any();
+    bool hasR = scoredRMsgs.Any();
+
+    bool hasFullStarData = hasS && hasT && hasA && hasR;
+    bool hasAnyStarData = hasS || hasT || hasA || hasR;
+
+    double? avgS = hasS ? scoredSMsgs.Average(m => m.StarSituationScore!.Value) : null;
+    double? avgT = hasT ? scoredTMsgs.Average(m => m.StarTaskScore!.Value) : null;
+    double? avgA = hasA ? scoredAMsgs.Average(m => m.StarActionScore!.Value) : null;
+    double? avgR = hasR ? scoredRMsgs.Average(m => m.StarResultScore!.Value) : null;
+
+    // Chuẩn hóa điểm 4 trục lên thang 0 - 100 để so sánh hình dạng cân bằng
+    // Situation (S): 0-20 (x 5.0) | Task (T): 0-20 (x 5.0) | Action (A): 0-40 (x 2.5) | Result (R): 0-20 (x 5.0)
+    double normS = avgS.HasValue ? Math.Min(100.0, Math.Max(0.0, (avgS.Value / 20.0) * 100.0)) : 0.0;
+    double normT = avgT.HasValue ? Math.Min(100.0, Math.Max(0.0, (avgT.Value / 20.0) * 100.0)) : 0.0;
+    double normA = avgA.HasValue ? Math.Min(100.0, Math.Max(0.0, (avgA.Value / 40.0) * 100.0)) : 0.0;
+    double normR = avgR.HasValue ? Math.Min(100.0, Math.Max(0.0, (avgR.Value / 20.0) * 100.0)) : 0.0;
+
+    // Danh sách các trụ cột còn thiếu dữ liệu (phục vụ cảnh báo trực quan)
+    var missingStarPillars = new List<string>();
+    if (!hasS) missingStarPillars.Add("Situation (Bối cảnh)");
+    if (!hasT) missingStarPillars.Add("Task (Nhiệm vụ)");
+    if (!hasA) missingStarPillars.Add("Action (Hành động)");
+    if (!hasR) missingStarPillars.Add("Result (Kết quả)");
+
+    // Tính tọa độ Toán học cho Biểu đồ Radar 4 cánh (SVG thuần: Tâm cx=150, cy=150, Bán kính tối đa R=95)
+    double radarMaxR = 95.0;
+    double ptSx = 150.0;
+    double ptSy = 150.0 - (normS / 100.0 * radarMaxR);
+    double ptTx = 150.0 + (normT / 100.0 * radarMaxR);
+    double ptTy = 150.0;
+    double ptAx = 150.0;
+    double ptAy = 150.0 + (normA / 100.0 * radarMaxR);
+    double ptRx = 150.0 - (normR / 100.0 * radarMaxR);
+    double ptRy = 150.0;
+
+    // Tọa độ riêng cho Biểu đồ Radar trong Báo Cáo A4 & Modal (Tâm cx=190, cy=135, Bán kính R=75 trong khung 380x270, căn chỉnh đối xứng toán học tuyệt đối)
+    double repRadarR = 75.0;
+    double repCx = 190.0;
+    double repCy = 135.0;
+    double repSx = repCx;
+    double repSy = repCy - (normS / 100.0 * repRadarR);
+    double repTx = repCx + (normT / 100.0 * repRadarR);
+    double repTy = repCy;
+    double repAx = repCx;
+    double repAy = repCy + (normA / 100.0 * repRadarR);
+    double repRx = repCx - (normR / 100.0 * repRadarR);
+    double repRy = repCy;
+    // Cấu trúc danh sách các cặp Câu hỏi & Câu trả lời để phục vụ Báo cáo chi tiết STAR
+    var qaPairs = new List<(InterviewMessage Question, InterviewMessage Answer, int Index)>();
+    InterviewMessage? lastInterviewerMsg = null;
+    int qCounter = 0;
+    foreach (var msg in interviewMsgs)
+    {
+        if (msg.Role == "interviewer")
+        {
+            lastInterviewerMsg = msg;
+        }
+        else if (msg.Role == "candidate" && lastInterviewerMsg != null)
+        {
+            qCounter++;
+            qaPairs.Add((lastInterviewerMsg, msg, qCounter));
+        }
+    }
 }
 
 <div class="container-fluid px-lg-4 py-2">
@@ -157,7 +226,9 @@
                             {
                                 interviewerCount++;
                                 string rawContent = m.Content ?? "";
-                                string skillBadgeHtml = "";
+                                string chatSkillName = "";
+                                string chatSkillBadgeClass = "bg-info text-white";
+                                string chatSkillTypeLabel = "Kỹ năng mục tiêu";
                                 if (rawContent.StartsWith("[TARGET_SKILL:"))
                                 {
                                     int closeIdx = rawContent.IndexOf(']');
@@ -166,11 +237,10 @@
                                         string tag = rawContent.Substring(1, closeIdx - 1);
                                         rawContent = rawContent.Substring(closeIdx + 1).TrimStart('\r', '\n', ' ');
                                         var parts = tag.Split('|');
-                                        string skillName = parts[0].Replace("TARGET_SKILL:", "").Trim();
+                                        chatSkillName = parts[0].Replace("TARGET_SKILL:", "").Trim();
                                         string skillType = parts.Length > 1 ? parts[1].Replace("TYPE:", "").Trim() : "target";
-                                        string badgeClass = skillType == "unverified" ? "bg-warning text-dark" : (skillType == "missing" ? "bg-danger text-white" : "bg-info text-white");
-                                        string typeLabel = skillType == "unverified" ? "Kiểm chứng kỹ năng" : (skillType == "missing" ? "Lỗ hổng kỹ năng" : (skillType == "drilldown" ? "Hỏi dồn đào sâu" : "Kỹ năng mục tiêu"));
-                                        skillBadgeHtml = $"<span class=\"badge {badgeClass} px-3 py-1 rounded-pill\"><i class=\"fas fa-crosshairs me-1\"></i> {typeLabel}: <strong>{skillName}</strong></span>";
+                                        chatSkillBadgeClass = skillType == "unverified" ? "bg-warning text-dark" : (skillType == "missing" ? "bg-danger text-white" : "bg-info text-white");
+                                        chatSkillTypeLabel = skillType == "unverified" ? "Kiểm chứng kỹ năng" : (skillType == "missing" ? "Lỗ hổng kỹ năng" : (skillType == "drilldown" ? "Hỏi dồn đào sâu" : "Kỹ năng mục tiêu"));
                                     }
                                 }
 
@@ -186,9 +256,11 @@
                                             <span class="badge bg-primary px-3 py-1 rounded-pill fw-bold">
                                                 <i class="fas fa-question-circle me-1"></i> Câu hỏi số @interviewerCount
                                             </span>
-                                            @if (!string.IsNullOrEmpty(skillBadgeHtml))
+                                            @if (!string.IsNullOrEmpty(chatSkillName))
                                             {
-                                                @Html.Raw(skillBadgeHtml)
+                                                <span class="badge @chatSkillBadgeClass px-3 py-1 rounded-pill">
+                                                    <i class="fas fa-crosshairs me-1"></i> @chatSkillTypeLabel: <strong>@chatSkillName</strong>
+                                                </span>
                                             }
                                         </div>
                                         <div class="text-dark font-medium small" style="line-height: 1.65;">
@@ -272,7 +344,7 @@
                                         <div class="star-panel-container">
                                             <!-- 1. Header điểm số lớn -->
                                             <div class="star-score-card">
-                                                <div class="d-inline-flex align-items-center justify-content-center rounded-circle text-white mb-2 shadow-sm" 
+                                                <div class="d-inline-flex align-items-center justify-content-center rounded-circle text-white mb-2 shadow-sm"
                                                      style="width: 78px; height: 78px; background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%); font-size: 1.85rem; font-weight: 800;">
                                                     <span class="animated-score-counter" data-target-score="@m.Score">@m.Score</span>
                                                 </div>
@@ -505,7 +577,7 @@
                             }
 
                             <!-- Điểm số lớn (Căn giữa tuyệt đối bằng Flexbox) -->
-                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2 shadow-lg" 
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-2 shadow-lg"
                                  style="width: 110px; height: 110px; background: linear-gradient(135deg, #1e3a8a 0%, #0d9488 100%); box-shadow: 0 8px 16px rgba(13,110,253,0.25);">
                                 <span class="display-5 fw-extrabold text-white animated-score-counter m-0 p-0" style="line-height: 1;" id="overallScoreNumber" data-target-score="@Model.OverallScore">@Model.OverallScore</span>
                             </div>
@@ -533,44 +605,159 @@
                             </span>
                         </div>
 
-                        <!-- Điểm trung bình 4 trụ cột STAR -->
+                        <!-- Thanh công cụ Báo cáo STAR: Xuất PDF & Xem toàn màn hình -->
+                        <div class="d-flex gap-2 mb-3 flex-shrink-0">
+                            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 py-1.5 fw-bold shadow-2xs d-inline-flex align-items-center gap-1.5 flex-fill justify-content-center" onclick="exportStarReportPdf()" title="Mở hộp thoại in và lưu file PDF">
+                                <i class="fas fa-file-pdf text-danger"></i>
+                                <span>Xuất Báo Cáo PDF / In</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1.5 fw-bold shadow-2xs d-inline-flex align-items-center gap-1.5 flex-fill justify-content-center" onclick="openStarReportModal()" title="Xem toàn bộ báo cáo chi tiết">
+                                <i class="fas fa-expand-alt text-primary"></i>
+                                <span>Xem toàn màn hình</span>
+                            </button>
+                        </div>
+
+                        <!-- Điểm trung bình 4 trụ cột STAR & Biểu đồ Radar -->
                         <div class="bg-white rounded-4 p-3 mb-3 border shadow-sm flex-shrink-0">
-                            <div class="row g-2">
-                                <div class="col-6">
-                                    <div class="d-flex justify-content-between small mb-1">
-                                        <span class="text-muted" style="font-size: 0.72rem;">Situation (Bối cảnh):</span>
-                                        <strong class="text-dark">@avgS.ToString("F1")/20</strong>
-                                    </div>
-                                    <div class="progress" style="height: 5px;">
-                                        <div class="progress-bar bg-info" style="width: @((avgS / 20.0) * 100)%"></div>
+                            <!-- Toggle chuyển đổi xem Dạng Thanh hoặc Dạng Biểu Đồ Radar -->
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-bold text-dark small" style="font-size: 0.8rem;">
+                                    <i class="fas fa-chart-pie text-primary me-1"></i> 4 Trụ Cột Năng Lực STAR
+                                </span>
+                                <ul class="nav nav-pills nav-pills-sm" id="starViewPills" role="tablist" style="font-size: 0.72rem;">
+                                    <li class="nav-item" role="presentation">
+                                        <button class="nav-link active px-2 py-0.5 rounded-pill" id="pills-bars-tab" data-bs-toggle="pill" data-bs-target="#pills-bars" type="button" role="tab">Thanh</button>
+                                    </li>
+                                    <li class="nav-item" role="presentation">
+                                        <button class="nav-link px-2 py-0.5 rounded-pill" id="pills-radar-tab" data-bs-toggle="pill" data-bs-target="#pills-radar" type="button" role="tab">Radar</button>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="tab-content" id="starViewTabs">
+                                <!-- Chế độ xem Thanh ngang -->
+                                <div class="tab-pane fade show active" id="pills-bars" role="tabpanel">
+                                    <div class="row g-2">
+                                        <div class="col-6">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted" style="font-size: 0.72rem;">Situation (Bối cảnh):</span>
+                                                <strong class="@(hasS ? "text-dark" : "text-muted")">@(hasS ? $"{avgS!.Value:F1}/20" : "Chưa chấm")</strong>
+                                            </div>
+                                            <div class="progress" style="height: 5px;">
+                                                <div class="progress-bar bg-info" style="width: @(hasS ? normS : 0)%"></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted" style="font-size: 0.72rem;">Task (Nhiệm vụ):</span>
+                                                <strong class="@(hasT ? "text-dark" : "text-muted")">@(hasT ? $"{avgT!.Value:F1}/20" : "Chưa chấm")</strong>
+                                            </div>
+                                            <div class="progress" style="height: 5px;">
+                                                <div class="progress-bar bg-primary" style="width: @(hasT ? normT : 0)%"></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted" style="font-size: 0.72rem;">Action (Hành động):</span>
+                                                <strong class="@(hasA ? "text-dark" : "text-muted")">@(hasA ? $"{avgA!.Value:F1}/40" : "Chưa chấm")</strong>
+                                            </div>
+                                            <div class="progress" style="height: 5px;">
+                                                <div class="progress-bar bg-success" style="width: @(hasA ? normA : 0)%"></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-6">
+                                            <div class="d-flex justify-content-between small mb-1">
+                                                <span class="text-muted" style="font-size: 0.72rem;">Result (Kết quả):</span>
+                                                <strong class="@(hasR ? "text-dark" : "text-muted")">@(hasR ? $"{avgR!.Value:F1}/20" : "Chưa chấm")</strong>
+                                            </div>
+                                            <div class="progress" style="height: 5px;">
+                                                <div class="progress-bar bg-warning" style="width: @(hasR ? normR : 0)%"></div>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="col-6">
-                                    <div class="d-flex justify-content-between small mb-1">
-                                        <span class="text-muted" style="font-size: 0.72rem;">Task (Nhiệm vụ):</span>
-                                        <strong class="text-dark">@avgT.ToString("F1")/20</strong>
+
+                                <!-- Chế độ xem Biểu đồ Radar SVG thuần (Vector sắc nét) -->
+                                <div class="tab-pane fade text-center" id="pills-radar" role="tabpanel">
+                                    <div class="position-relative d-inline-block w-100" style="max-width: 250px;">
+                                        <svg viewBox="0 0 300 300" width="100%" height="210" class="star-radar-svg">
+                                            <defs>
+                                                <linearGradient id="radarFillGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                    <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.45" />
+                                                    <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.3" />
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- Mạng nhện đa giác 4 cánh: 25%, 50%, 75%, 100% -->
+                                            <polygon points="150,@(150-radarMaxR*0.25) @(150+radarMaxR*0.25),150 150,@(150+radarMaxR*0.25) @(150-radarMaxR*0.25),150" stroke="#e2e8f0" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="150,@(150-radarMaxR*0.5) @(150+radarMaxR*0.5),150 150,@(150+radarMaxR*0.5) @(150-radarMaxR*0.5),150" stroke="#e2e8f0" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="150,@(150-radarMaxR*0.75) @(150+radarMaxR*0.75),150 150,@(150+radarMaxR*0.75) @(150-radarMaxR*0.75),150" stroke="#e2e8f0" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="150,@(150-radarMaxR) @(150+radarMaxR),150 150,@(150+radarMaxR) @(150-radarMaxR),150" stroke="#cbd5e1" stroke-width="1.5" fill="rgba(248, 250, 252, 0.4)" />
+
+                                            <!-- Trục chữ thập -->
+                                            <line x1="150" y1="@(150-radarMaxR)" x2="150" y2="@(150+radarMaxR)" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="3,3" />
+                                            <line x1="@(150-radarMaxR)" y1="150" x2="@(150+radarMaxR)" y2="150" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="3,3" />
+
+                                            @if (hasFullStarData)
+                                            {
+                                                <!-- Đa giác dữ liệu STAR khi đủ cả 4 trụ cột -->
+                                                <polygon points="@ptSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@ptSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @ptTx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@ptTy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @ptAx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@ptAy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @ptRx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@ptRy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)"
+                                                         fill="url(#radarFillGrad)" stroke="#4f46e5" stroke-width="2.5" />
+                                            }
+
+                                            <!-- 4 Điểm chốt tròn (Chỉ vẽ điểm đặc cho trục có dữ liệu, trục thiếu vẽ vòng tròn rỗng nét đứt) -->
+                                            @if (hasS)
+                                            {
+                                                <circle cx="@ptSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@ptSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="4.5" fill="#0ea5e9" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="150" cy="@(150-radarMaxR)" r="3.5" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasT)
+                                            {
+                                                <circle cx="@ptTx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@ptTy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="4.5" fill="#6366f1" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="@(150+radarMaxR)" cy="150" r="3.5" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasA)
+                                            {
+                                                <circle cx="@ptAx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@ptAy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="4.5" fill="#10b981" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="150" cy="@(150+radarMaxR)" r="3.5" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasR)
+                                            {
+                                                <circle cx="@ptRx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@ptRy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="4.5" fill="#f59e0b" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="@(150-radarMaxR)" cy="150" r="3.5" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            <!-- Nhãn các trục: Trục thiếu hiển thị rõ [Chưa chấm] -->
+                                            <text x="150" y="24" text-anchor="middle" font-size="10.5" font-weight="700" fill="@(hasS ? "#0284c7" : "#94a3b8")">S: @(hasS ? $"{avgS!.Value:F1}/20" : "Chưa chấm")</text>
+                                            <text x="290" y="154" text-anchor="end" font-size="10.5" font-weight="700" fill="@(hasT ? "#4f46e5" : "#94a3b8")">T: @(hasT ? $"{avgT!.Value:F1}/20" : "Chưa chấm")</text>
+                                            <text x="150" y="284" text-anchor="middle" font-size="10.5" font-weight="700" fill="@(hasA ? "#059669" : "#94a3b8")">A: @(hasA ? $"{avgA!.Value:F1}/40" : "Chưa chấm")</text>
+                                            <text x="10" y="154" text-anchor="start" font-size="10.5" font-weight="700" fill="@(hasR ? "#d97706" : "#94a3b8")">R: @(hasR ? $"{avgR!.Value:F1}/20" : "Chưa chấm")</text>
+                                        </svg>
                                     </div>
-                                    <div class="progress" style="height: 5px;">
-                                        <div class="progress-bar bg-primary" style="width: @((avgT / 20.0) * 100)%"></div>
-                                    </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="d-flex justify-content-between small mb-1">
-                                        <span class="text-muted" style="font-size: 0.72rem;">Action (Hành động):</span>
-                                        <strong class="text-dark">@avgA.ToString("F1")/40</strong>
-                                    </div>
-                                    <div class="progress" style="height: 5px;">
-                                        <div class="progress-bar bg-success" style="width: @((avgA / 40.0) * 100)%"></div>
-                                    </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="d-flex justify-content-between small mb-1">
-                                        <span class="text-muted" style="font-size: 0.72rem;">Result (Kết quả):</span>
-                                        <strong class="text-dark">@avgR.ToString("F1")/20</strong>
-                                    </div>
-                                    <div class="progress" style="height: 5px;">
-                                        <div class="progress-bar bg-warning" style="width: @((avgR / 20.0) * 100)%"></div>
-                                    </div>
+                                    @if (!hasFullStarData)
+                                    {
+                                        <div class="small text-warning-emphasis bg-warning bg-opacity-10 border border-warning border-opacity-25 rounded-pill px-2 py-0.5 mt-1" style="font-size: 0.68rem;">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>Chưa đủ 4 trục để dựng mạng nhện (Thiếu: @string.Join(", ", missingStarPillars))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="small text-muted" style="font-size: 0.68rem;">* Biểu đồ quy đổi điểm các trụ cột lên thang chuẩn hóa 100% để đối soát cân bằng.</div>
+                                    }
                                 </div>
                             </div>
                         </div>
@@ -586,22 +773,20 @@
                                     <span>Sao chép toàn bộ đánh giá</span>
                                 </button>
                             </div>
-                            <div id="aiEvaluationContent" class="markdown-preview small text-dark" style="line-height: 1.6;">
-                                @Html.Raw(Model.AiEvaluation?.Replace("\n", "<br/>"))
-                            </div>
+                            <div id="aiEvaluationContent" class="markdown-preview small text-dark" style="line-height: 1.6; white-space: pre-wrap;">@(Model.AiEvaluation ?? "Chưa có nhận xét tổng thể từ AI Mentor.")</div>
                             <textarea id="rawAiEvaluation" style="display:none;">@Model.AiEvaluation</textarea>
                             <textarea id="overallReportRaw" style="display:none;">🎯 BÁO CÁO TỔNG KẾT PHỎNG VẤN (SMARTCV AI INTERVIEW)
 --------------------------------------------------
 🏆 ĐIỂM CHUNG CUỘC: @Model.OverallScore/100đ (@(Model.OverallScore >= 80 ? "XUẤT SẮC - SẴN SÀNG PHỎNG VẤN" : Model.OverallScore >= 60 ? "ĐẠT YÊU CẦU - CẦN TRAU DỒI THÊM" : "CẦN CẢI THIỆN KỸ NĂNG"))
 
 📊 ĐIỂM TRUNG BÌNH 4 TRỤ CỘT STAR:
-- Situation (Bối cảnh): @avgS.ToString("F1")/20đ
-- Task (Nhiệm vụ): @avgT.ToString("F1")/20đ
-- Action (Hành động kỹ thuật): @avgA.ToString("F1")/40đ
-- Result (Kết quả đo lường): @avgR.ToString("F1")/20đ
+- Situation (Bối cảnh): @(hasS ? $"{avgS!.Value:F1}/20đ" : "Chưa chấm")
+- Task (Nhiệm vụ): @(hasT ? $"{avgT!.Value:F1}/20đ" : "Chưa chấm")
+- Action (Hành động kỹ thuật): @(hasA ? $"{avgA!.Value:F1}/40đ" : "Chưa chấm")
+- Result (Kết quả đo lường): @(hasR ? $"{avgR!.Value:F1}/20đ" : "Chưa chấm")
 
 💡 NHẬN XÉT TỔNG THỂ TỪ TECH LEAD:
-@Model.AiEvaluation
+@(Model.AiEvaluation ?? "Chưa có nhận xét tổng thể.")
 --------------------------------------------------
 (Được đánh giá tự động bởi SmartCV Local AI - Qwen 2.5 3B)</textarea>
                         </div>
@@ -629,6 +814,483 @@
         }
     </div>
 </div>
+
+<!-- ========================================================
+     MODAL & CONTAINER BÁO CÁO PHỎNG VẤN STAR CHUẨN IN / PDF
+     ======================================================== -->
+<div class="modal fade" id="starReportFullModal" tabindex="-1" aria-labelledby="starReportFullModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-light border-bottom d-flex justify-content-between align-items-center py-3 px-4 no-print">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-primary text-white rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                        <i class="fas fa-file-invoice"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="starReportFullModalLabel">Báo Cáo Đánh Giá Năng Lực STAR</h5>
+                        <small class="text-muted">Định dạng A4 chuẩn vector - Xuất PDF trực tiếp qua hộp thoại in</small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-danger rounded-pill px-3 py-1.5 fw-bold shadow-sm d-inline-flex align-items-center gap-1.5" onclick="exportStarReportPdf()">
+                        <i class="fas fa-print"></i>
+                        <span>In / Lưu PDF</span>
+                    </button>
+                    <button type="button" class="btn btn-secondary rounded-pill px-3 py-1.5" data-bs-dismiss="modal">Đóng</button>
+                </div>
+            </div>
+            <div class="modal-body p-3 p-md-5 bg-white">
+                <!-- KHỐI BÁO CÁO IN ẤN CHUẨN VECTOR (SỬ DỤNG CHO CẢ XEM TRƯỚC VÀ XUẤT PDF) -->
+                <div id="printableStarReport" class="printable-star-report">
+                    <!-- 1. Header Báo Cáo -->
+                    <div class="report-header pb-3 mb-4 border-bottom border-2">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+                            <div>
+                                <span class="badge bg-primary px-3 py-1 rounded-pill mb-2 fw-bold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">
+                                    SmartCV AI Assessment Report
+                                </span>
+                                <h3 class="star-report-title fw-extrabold mb-1" style="letter-spacing: -0.02em;">BÁO CÁO ĐÁNH GIÁ NĂNG LỰC PHỎNG VẤN STAR</h3>
+                                <p class="text-muted small mb-0">Hệ thống phân tích định lượng 4 trụ cột STAR kết hợp Trợ lý Tiếng Anh Kỹ thuật Senior</p>
+                            </div>
+                            <div class="text-md-end text-muted small">
+                                <div>Mã phiên: <strong class="text-dark">#@Model.SessionID</strong></div>
+                                <div>Ngày hoàn tất: <strong class="text-dark">@(Model.CompletedAt?.ToString("dd/MM/yyyy HH:mm") ?? DateTime.Now.ToString("dd/MM/yyyy HH:mm"))</strong></div>
+                                <div>Công nghệ AI: <span class="badge bg-light text-secondary border">Qwen 2.5 3B / STAR Evaluator</span></div>
+                            </div>
+                        </div>
+
+                        <!-- Thông tin Ứng viên & Vị trí ứng tuyển -->
+                        <div class="row g-2 mt-3 p-3 rounded-3 bg-light border report-info-card">
+                            <div class="col-md-6">
+                                <span class="text-muted small d-block mb-1">Ứng viên:</span>
+                                <div class="fw-bold fs-5 text-dark">@(Model.Resume?.FullName ?? Model.User?.FullName ?? "Ứng viên")</div>
+                                <div class="small text-muted mt-1"><i class="fas fa-file-alt me-1 text-primary"></i>Hồ sơ CV: <strong>@(Model.Resume?.Title ?? "Chưa rõ")</strong></div>
+                            </div>
+                            <div class="col-md-6 mt-2 mt-md-0">
+                                <span class="text-muted small d-block mb-1">Vị trí mục tiêu:</span>
+                                @if (Model.Job != null)
+                                {
+                                    <div class="fw-bold fs-5 text-primary">@Model.Job.Title</div>
+                                    <div class="small text-muted mt-1"><i class="fas fa-building me-1"></i>Công ty: <strong>@(Model.Job.Company?.Name ?? "Đối tác tuyển dụng")</strong></div>
+                                }
+                                else
+                                {
+                                    <div class="fw-bold fs-5 text-dark">Phỏng vấn tự do theo CV</div>
+                                    <div class="small text-muted fst-italic mt-1">Luyện tập câu hỏi tình huống theo kinh nghiệm hồ sơ</div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Tổng quan Điểm Số & Biểu đồ Radar STAR 4 Cánh (Phần I: 2 Khung Duy Nhất) -->
+                    <div class="report-section-box mb-4 pb-2 border-top border-bottom">
+                        <h5 class="star-report-section-title fw-bold pt-2 mb-3">
+                            <i class="fas fa-poll text-primary me-2"></i>I. Tổng quan Năng lực & Biểu đồ Radar STAR
+                        </h5>
+                        <div class="row g-4 align-items-stretch report-overview-row">
+                            <!-- Cột Trái: Điểm chung cuộc & Bảng điểm 4 trụ cột -->
+                            <div class="col-lg-6 mb-3 mb-lg-0">
+                                <div class="p-3 p-md-4 rounded-4 border bg-white shadow-2xs h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex align-items-center gap-3 mb-3 pb-2 border-bottom">
+                                        <div class="rounded-circle text-white shadow-sm flex-shrink-0 text-center"
+                                             style="width: 80px; height: 80px; min-width: 80px; min-height: 80px; line-height: 80px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #1e3a8a 0%, #0d9488 100%);">
+                                            <span class="fs-2 fw-extrabold m-0" style="display: block; width: 100%; text-align: center; line-height: 1;">@(Model.OverallScore ?? 0)</span>
+                                        </div>
+                                        <div>
+                                            <div class="text-muted small">Điểm chung cuộc</div>
+                                            <span class="badge @(Model.OverallScore >= 80 ? "bg-success" : Model.OverallScore >= 60 ? "bg-primary" : "bg-warning text-dark") px-3 py-1 rounded-pill fw-bold">
+                                                @(Model.OverallScore >= 80 ? "XUẤT SẮC - SẴN SÀNG PHỎNG VẤN" : Model.OverallScore >= 60 ? "ĐẠT YÊU CẦU - CẦN TRAU DỒI THÊM" : "CẦN CẢI THIỆN KỸ NĂNG")
+                                            </span>
+                                            <div class="text-muted small mt-1">Đánh giá trên thang điểm chuẩn 100</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Bảng điểm chi tiết 4 trụ cột STAR (kèm điểm gốc & điểm chuẩn hóa, nới rộng độ rộng cột) -->
+                                    <div class="table-responsive flex-grow-1">
+                                        <table class="table table-bordered align-middle mb-0 star-report-table">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th style="width: 38%;">Trụ cột STAR</th>
+                                                    <th class="text-center" style="width: 22%;">Điểm gốc</th>
+                                                    <th class="text-center" style="width: 20%;">Radar</th>
+                                                    <th class="text-center" style="width: 20%;">Tỷ lệ</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr>
+                                                    <td><strong class="text-info"><i class="fas fa-map-marker-alt me-1"></i>Situation</strong> (Bối cảnh)</td>
+                                                    <td class="text-center fw-bold">@(hasS ? $"{avgS!.Value:F1} / 20" : "Chưa chấm")</td>
+                                                    <td class="text-center">@(hasS ? $"{normS:F0} / 100" : "-")</td>
+                                                    <td class="text-center">
+                                                        @if (hasS)
+                                                        {
+                                                            <span class="badge bg-info-subtle text-info">@normS.ToString("F0")%</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-light text-muted border">Chưa có</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><strong class="text-primary"><i class="fas fa-tasks me-1"></i>Task</strong> (Nhiệm vụ)</td>
+                                                    <td class="text-center fw-bold">@(hasT ? $"{avgT!.Value:F1} / 20" : "Chưa chấm")</td>
+                                                    <td class="text-center">@(hasT ? $"{normT:F0} / 100" : "-")</td>
+                                                    <td class="text-center">
+                                                        @if (hasT)
+                                                        {
+                                                            <span class="badge bg-primary-subtle text-primary">@normT.ToString("F0")%</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-light text-muted border">Chưa có</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><strong class="text-success"><i class="fas fa-bolt me-1"></i>Action</strong> (Hành động)</td>
+                                                    <td class="text-center fw-bold">@(hasA ? $"{avgA!.Value:F1} / 40" : "Chưa chấm")</td>
+                                                    <td class="text-center">@(hasA ? $"{normA:F0} / 100" : "-")</td>
+                                                    <td class="text-center">
+                                                        @if (hasA)
+                                                        {
+                                                            <span class="badge bg-success-subtle text-success">@normA.ToString("F0")%</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-light text-muted border">Chưa có</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><strong class="text-warning"><i class="fas fa-chart-line me-1"></i>Result</strong> (Kết quả)</td>
+                                                    <td class="text-center fw-bold">@(hasR ? $"{avgR!.Value:F1} / 20" : "Chưa chấm")</td>
+                                                    <td class="text-center">@(hasR ? $"{normR:F0} / 100" : "-")</td>
+                                                    <td class="text-center">
+                                                        @if (hasR)
+                                                        {
+                                                            <span class="badge bg-warning-subtle text-warning">@normR.ToString("F0")%</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-light text-muted border">Chưa có</span>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    <div class="small text-muted mt-2 fst-italic" style="font-size: 0.7rem;">
+                                        * Lưu ý: Trụ cột Action có trọng số thang điểm gấp đôi (40đ) do tính then chốt trong kỹ thuật. Biểu đồ Radar quy đổi cả 4 trụ cột về thang 100% để người xem dễ dàng đối soát mức độ cân bằng kỹ năng.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Cột Phải: Biểu đồ Radar SVG thuần (Không gian thở thoáng đãng, không đè chữ) -->
+                            <!-- Cột Phải: Biểu đồ Radar SVG thuần (Căn chỉnh đối xứng, nhãn tách biệt không đè lên hình) -->
+                            <div class="col-lg-6 text-center">
+                                <div class="p-3 p-md-4 rounded-4 border bg-white shadow-2xs h-100 d-flex flex-column align-items-center justify-content-between">
+                                    <h6 class="star-report-section-title fw-bold small mb-2"><i class="fas fa-spider text-primary me-1"></i>Biểu Đồ Mạng Nhện Radar 4 Cánh STAR</h6>
+                                    <div class="position-relative d-inline-block w-100" style="max-width: 340px; height: 265px; margin: 0 auto;">
+                                        <svg viewBox="0 0 380 270" width="100%" height="100%" class="star-radar-svg">
+                                            <defs>
+                                                <linearGradient id="printRadarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                    <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.5" />
+                                                    <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.35" />
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- Mạng nhện 25, 50, 75, 100% (Tâm cx=190, cy=135, R=75) -->
+                                            <polygon points="190,@(135-repRadarR*0.25) @(190+repRadarR*0.25),135 190,@(135+repRadarR*0.25) @(190-repRadarR*0.25),135" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="190,@(135-repRadarR*0.5) @(190+repRadarR*0.5),135 190,@(135+repRadarR*0.5) @(190-repRadarR*0.5),135" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="190,@(135-repRadarR*0.75) @(190+repRadarR*0.75),135 190,@(135+repRadarR*0.75) @(190-repRadarR*0.75),135" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="190,@(135-repRadarR) @(190+repRadarR),135 190,@(135+repRadarR) @(190-repRadarR),135" stroke="#94a3b8" stroke-width="1.5" fill="rgba(241, 245, 249, 0.45)" />
+
+                                            <!-- Trục tọa độ -->
+                                            <line x1="190" y1="@(135-repRadarR)" x2="190" y2="@(135+repRadarR)" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3" />
+                                            <line x1="@(190-repRadarR)" y1="135" x2="@(190+repRadarR)" y2="135" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3" />
+
+                                            @if (hasFullStarData)
+                                            {
+                                                <!-- Đa giác dữ liệu STAR khi đủ cả 4 trụ cột -->
+                                                <polygon points="@repSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@repSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @repTx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@repTy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @repAx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@repAy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) @repRx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),@repRy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)"
+                                                         fill="url(#printRadarGrad)" stroke="#4f46e5" stroke-width="2.5" />
+                                            }
+
+                                            <!-- 4 Điểm chốt tròn (Chỉ vẽ điểm đặc cho trục có dữ liệu, trục thiếu vẽ vòng tròn rỗng nét đứt) -->
+                                            @if (hasS)
+                                            {
+                                                <circle cx="@repSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@repSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="5" fill="#0ea5e9" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="190" cy="@(135-repRadarR)" r="4" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasT)
+                                            {
+                                                <circle cx="@repTx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@repTy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="5" fill="#6366f1" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="@(190+repRadarR)" cy="135" r="4" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasA)
+                                            {
+                                                <circle cx="@repAx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@repAy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="5" fill="#10b981" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="190" cy="@(135+repRadarR)" r="4" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            @if (hasR)
+                                            {
+                                                <circle cx="@repRx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@repRy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="5" fill="#f59e0b" stroke="#ffffff" stroke-width="2" />
+                                            }
+                                            else
+                                            {
+                                                <circle cx="@(190-repRadarR)" cy="135" r="4" fill="none" stroke="#94a3b8" stroke-dasharray="2,2" />
+                                            }
+
+                                            <!-- Nhãn chữ 4 đầu trục: Bố trí tách bạch, không chạm vào đa giác -->
+                                            <!-- Trục Situation (Trên) -->
+                                            <text x="190" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="@(hasS ? "#0284c7" : "#94a3b8")">Situation (Bối cảnh)</text>
+                                            <text x="190" y="40" text-anchor="middle" font-size="10" font-weight="600" fill="@(hasS ? "#0284c7" : "#94a3b8")">@(hasS ? $"{normS:F0}% ({avgS!.Value:F1}/20)" : "[Chưa chấm]")</text>
+
+                                            <!-- Trục Task (Phải) -->
+                                            <text x="280" y="131" text-anchor="start" font-size="11" font-weight="700" fill="@(hasT ? "#4f46e5" : "#94a3b8")">Task</text>
+                                            <text x="280" y="147" text-anchor="start" font-size="10" font-weight="600" fill="@(hasT ? "#4f46e5" : "#94a3b8")">@(hasT ? $"{normT:F0}% ({avgT!.Value:F1}/20)" : "[Chưa chấm]")</text>
+
+                                            <!-- Trục Action (Dưới) -->
+                                            <text x="190" y="238" text-anchor="middle" font-size="11" font-weight="700" fill="@(hasA ? "#059669" : "#94a3b8")">Action (Hành động)</text>
+                                            <text x="190" y="254" text-anchor="middle" font-size="10" font-weight="600" fill="@(hasA ? "#059669" : "#94a3b8")">@(hasA ? $"{normA:F0}% ({avgA!.Value:F1}/40)" : "[Chưa chấm]")</text>
+
+                                            <!-- Trục Result (Trái) -->
+                                            <text x="100" y="131" text-anchor="end" font-size="11" font-weight="700" fill="@(hasR ? "#d97706" : "#94a3b8")">Result</text>
+                                            <text x="100" y="147" text-anchor="end" font-size="10" font-weight="600" fill="@(hasR ? "#d97706" : "#94a3b8")">@(hasR ? $"{normR:F0}% ({avgR!.Value:F1}/20)" : "[Chưa chấm]")</text>
+                                        </svg>
+                                    </div>
+                                    @if (!hasFullStarData)
+                                    {
+                                        <div class="alert alert-warning py-1.5 px-3 text-center small mt-2 mb-0 rounded-pill w-100" style="font-size: 0.72rem;">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>Chưa đủ 4 trục để dựng mạng nhện (Trục thiếu dữ liệu: @string.Join(", ", missingStarPillars))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-muted small mt-2" style="font-size: 0.72rem;">Vector SVG sắc nét 100% khi in khổ A4 và xuất PDF</div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Nhận xét Tổng Thể từ Tech Lead / AI Mentor (Phần II: Viền trên & dưới, mỗi mục có viền phân cách) -->
+                    <div class="report-section-box mb-4 py-2 border-top border-bottom report-evaluation-box">
+                        <h5 class="fw-bold text-dark mb-3 star-report-section-title">
+                            <i class="fas fa-clipboard-check text-primary me-2" style="margin-right: 10px;"></i>II. Nhận xét & Đánh giá Tổng thể từ Tech Lead
+                        </h5>
+                        @{
+                            var rawEvalText = Model.AiEvaluation ?? "Chưa có nội dung đánh giá tổng thể cho phiên này.";
+                            var evalBlocks = new List<string>();
+                            var evalLines = rawEvalText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+                            var evalSb = new System.Text.StringBuilder();
+
+                            foreach (var line in evalLines)
+                            {
+                                var trimmedLine = line.Trim();
+                                if (System.Text.RegularExpressions.Regex.IsMatch(trimmedLine, @"^[1-9]\.\s+\*\*"))
+                                {
+                                    if (evalSb.Length > 0)
+                                    {
+                                        evalBlocks.Add(evalSb.ToString().Trim());
+                                        evalSb.Clear();
+                                    }
+                                }
+                                evalSb.AppendLine(line);
+                            }
+                            if (evalSb.Length > 0)
+                            {
+                                evalBlocks.Add(evalSb.ToString().Trim());
+                            }
+                            if (!evalBlocks.Any())
+                            {
+                                evalBlocks.Add(rawEvalText);
+                            }
+                        }
+                        @if (evalBlocks.Count > 1)
+                        {
+                            <!-- Dòng dẫn nhập đầu tiên -->
+                            <div class="text-muted small mb-3 fst-italic lh-base">
+                                @evalBlocks[0]
+                            </div>
+                            <!-- Các mục nhận xét chi tiết (mỗi mục có viền trên & dưới để đảm bảo luôn có cả viền trên và dưới khi sang trang) -->
+                            for (int i = 1; i < evalBlocks.Count; i++)
+                            {
+                                <div class="report-eval-item py-2.5 border-top border-bottom">
+                                    <div class="text-dark small lh-lg" style="white-space: pre-wrap;">@evalBlocks[i]</div>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="text-dark small lh-lg" style="white-space: pre-wrap;">@rawEvalText</div>
+                        }
+                    </div>
+
+                    <!-- 4. Chi tiết từng lượt hỏi đáp phỏng vấn STAR (Phần III: Viền trên & dưới, không ép nhảy trang) -->
+                    <div class="report-section-box mb-4 py-2 border-top border-bottom">
+                        <h5 class="fw-bold text-dark mb-3 star-report-section-title">
+                            <i class="fas fa-list-ol text-primary me-2"></i>III. Chi tiết từng Câu hỏi & Phân tích Đánh giá STAR
+                        </h5>
+
+                        @if (qaPairs.Any())
+                        {
+                            foreach (var pair in qaPairs)
+                            {
+                                var q = pair.Question;
+                                var a = pair.Answer;
+                                var parsedEng = ParseEnglishData(a.EnglishFeedback);
+
+                                string qRawContent = q.Content ?? "";
+                                string reportSkillName = "";
+                                if (qRawContent.StartsWith("[TARGET_SKILL:"))
+                                {
+                                    int closeIdx = qRawContent.IndexOf(']');
+                                    if (closeIdx > 0)
+                                    {
+                                        string tag = qRawContent.Substring(1, closeIdx - 1);
+                                        qRawContent = qRawContent.Substring(closeIdx + 1).TrimStart('\r', '\n', ' ');
+                                        var parts = tag.Split('|');
+                                        reportSkillName = parts[0].Replace("TARGET_SKILL:", "").Trim();
+                                    }
+                                }
+
+                                var qParagraphs = ParseCleanQuestionParagraphs(qRawContent);
+
+                                <div class="report-qa-item py-3 border-bottom">
+                                    <!-- Tiêu đề câu hỏi -->
+                                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-primary px-2.5 py-1 rounded-pill fw-bold">Câu hỏi #@pair.Index</span>
+                                            @if (!string.IsNullOrEmpty(reportSkillName))
+                                            {
+                                                <span class="badge bg-secondary px-2 py-0.5 rounded-pill me-1">Kỹ năng: @reportSkillName</span>
+                                            }
+                                        </div>
+                                        <div class="text-end">
+                                            <span class="badge bg-success-subtle text-success border border-success fw-bold px-2 py-1">
+                                                Điểm câu: @(a.Score ?? 0) / 100đ
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Nội dung câu hỏi của Tech Lead -->
+                                    <div class="qa-question-box mb-2 p-2 rounded bg-light border-start border-primary border-3 small">
+                                        <strong class="text-dark d-block mb-2"><i class="fas fa-robot text-primary me-2" style="margin-right: 8px;"></i>Câu hỏi Tech Lead:</strong>
+                                        @foreach (var p in qParagraphs)
+                                        {
+                                            <p class="mb-2 text-dark lh-base">@p</p>
+                                        }
+                                    </div>
+
+                                    <!-- Câu trả lời của ứng viên -->
+                                    <div class="qa-answer-box mb-2 p-2 rounded bg-white border border-secondary-subtle small">
+                                        <strong class="text-dark d-block mb-2"><i class="fas fa-user-circle text-secondary me-2" style="margin-right: 8px;"></i>Câu trả lời của bạn:</strong>
+                                        <p class="mb-0 text-dark lh-base" style="white-space: pre-wrap;">@a.Content</p>
+                                    </div>
+
+                                    <!-- Điểm số 4 trụ cột STAR của câu này -->
+                                    <div class="qa-star-scores row g-2 mb-2">
+                                        <div class="col-3">
+                                            <div class="p-1.5 rounded bg-light text-center border">
+                                                <small class="text-muted d-block" style="font-size: 0.7rem;">S (Bối cảnh)</small>
+                                                <strong class="@(a.StarSituationScore.HasValue ? "text-info" : "text-muted")">@(a.StarSituationScore.HasValue ? $"{a.StarSituationScore.Value}/20" : "-")</strong>
+                                            </div>
+                                        </div>
+                                        <div class="col-3">
+                                            <div class="p-1.5 rounded bg-light text-center border">
+                                                <small class="text-muted d-block" style="font-size: 0.7rem;">T (Nhiệm vụ)</small>
+                                                <strong class="@(a.StarTaskScore.HasValue ? "text-primary" : "text-muted")">@(a.StarTaskScore.HasValue ? $"{a.StarTaskScore.Value}/20" : "-")</strong>
+                                            </div>
+                                        </div>
+                                        <div class="col-3">
+                                            <div class="p-1.5 rounded bg-light text-center border">
+                                                <small class="text-muted d-block" style="font-size: 0.7rem;">A (Hành động)</small>
+                                                <strong class="@(a.StarActionScore.HasValue ? "text-success" : "text-muted")">@(a.StarActionScore.HasValue ? $"{a.StarActionScore.Value}/40" : "-")</strong>
+                                            </div>
+                                        </div>
+                                        <div class="col-3">
+                                            <div class="p-1.5 rounded bg-light text-center border">
+                                                <small class="text-muted d-block" style="font-size: 0.7rem;">R (Kết quả)</small>
+                                                <strong class="@(a.StarResultScore.HasValue ? "text-warning" : "text-muted")">@(a.StarResultScore.HasValue ? $"{a.StarResultScore.Value}/20" : "-")</strong>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Nhận xét chi tiết từ Tech Lead -->
+                                    @if (!string.IsNullOrWhiteSpace(a.Feedback))
+                                    {
+                                        <div class="qa-feedback-box p-2 rounded bg-light small mb-2">
+                                            <strong class="text-dark d-block mb-2"><i class="fas fa-comment-dots text-primary me-2" style="margin-right: 8px;"></i>Nhận xét từ Tech Lead:</strong>
+                                            <p class="mb-0 text-dark lh-base">@a.Feedback</p>
+                                        </div>
+                                    }
+
+                                    <!-- English Polishing (Độ tương phản cao: nền mint siêu nhạt, chữ đen đậm, badge trắng viền xanh) -->
+                                    @if (!string.IsNullOrWhiteSpace(parsedEng.improved))
+                                    {
+                                        <div class="report-english-box p-2.5 rounded mb-2 small" style="background-color: #f0fdf4 !important; border: 1px solid #86efac !important;">
+                                            <strong class="d-block mb-2" style="color: #166534 !important; font-size: 11px;">
+                                                <i class="fas fa-graduation-cap me-2" style="margin-right: 8px;"></i>English Polishing (Senior Level):
+                                            </strong>
+                                            <p class="mb-1 fw-medium fst-italic" style="color: #0f172a !important; font-size: 11px; line-height: 1.55;">
+                                                "@parsedEng.improved"
+                                            </p>
+                                            @if (parsedEng.phrases.Any())
+                                            {
+                                                <div class="mt-2 pt-1.5" style="border-top: 1px solid #bbf7d0 !important;">
+                                                    <span class="small fw-bold me-1" style="color: #15803d !important; font-size: 10px;">Power Phrases:</span>
+                                                    @foreach (var phr in parsedEng.phrases)
+                                                    {
+                                                        <span class="badge px-2 py-0.5 me-1 mb-1" style="background-color: #ffffff !important; color: #166534 !important; border: 1px solid #16a34a !important; font-size: 9.5px; font-weight: 600;">
+                                                            @phr.phrase @(!string.IsNullOrEmpty(phr.meaning) ? $"({phr.meaning})" : "")
+                                                        </span>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="alert alert-light border small text-muted">
+                                <i class="fas fa-info-circle me-1"></i> Chưa có câu trả lời nào được ghi nhận trong phiên này.
+                            </div>
+                        }
+                    </div>
+
+                    <!-- 5. Ghi chú bảo mật & Miễn trừ trách nhiệm (Phần IV: Viền trên & dưới) -->
+                    <div class="report-section-box pt-3 pb-3 mt-4 border-top border-bottom text-center text-muted small">
+                        <h6 class="fw-bold text-secondary mb-2 text-uppercase" style="font-size: 0.75rem; letter-spacing: 0.05em;">
+                            <i class="fas fa-shield-alt text-primary me-1"></i>IV. Ghi chú bảo mật & Miễn trừ trách nhiệm
+                        </h6>
+                        <div class="mb-1" style="font-size: 0.72rem; line-height: 1.6;">
+                            Điểm số và đánh giá STAR do Hệ thống SmartCV AI hỗ trợ phân tích định lượng 4 trụ cột. Báo cáo này phục vụ mục đích rèn luyện kỹ năng và đối soát chuyên môn, không thay thế hoàn toàn quyết định tuyển dụng độc lập của doanh nghiệp.
+                        </div>
+                        <div class="text-secondary" style="font-size: 0.68rem;">
+                            SmartCV AI Assessment Report &bull; Khởi tạo tự động từ SmartCV AI Interview Platform &copy; @DateTime.Now.Year
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 
 <style>
     /* 1. ẨN HOÀN TOÀN FOOTER Ở TRANG NÀY VÀ KHÓA SCROLL NGOÀI TRANG */
@@ -784,7 +1446,7 @@
         line-height: 1.6 !important;
         font-size: 0.95rem !important;
     }
-    
+
     /* Thanh cuộn mượt cho chat body */
     .scroll-chat {
         scrollbar-width: thin;
@@ -1102,8 +1764,178 @@
         border-radius: 4px;
     }
 
-    [data-bs-theme="dark"] .scroll-chat::-webkit-scrollbar-thumb:hover {
-        background: #475569 !important;
+    /* ========================================================
+       CSS BÁO CÁO STAR: BẢNG ĐIỂM, SPACING & DARK MODE MODAL
+       ======================================================== */
+    .star-radar-svg {
+        filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.05));
+        transition: transform 0.2s ease;
+    }
+    .star-radar-svg text {
+        user-select: none;
+    }
+
+    /* Bảng điểm STAR: Nới rộng cột, độ đệm thoáng đãng, không bao giờ bị dính sát nhau */
+    .star-report-table {
+        width: 100% !important;
+        border-collapse: separate !important;
+        border-spacing: 0 !important;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .star-report-table th,
+    .star-report-table td {
+        padding: 0.75rem 0.95rem !important;
+        font-size: 0.88rem !important;
+        line-height: 1.5 !important;
+        vertical-align: middle !important;
+    }
+    .star-report-table thead th {
+        background-color: #f8fafc !important;
+        color: #334155 !important;
+        font-weight: 700 !important;
+        border-bottom: 2px solid #cbd5e1 !important;
+    }
+    .star-report-table tbody tr:hover td {
+        background-color: rgba(13, 110, 253, 0.03) !important;
+    }
+
+    /* Mặc định trên trình duyệt, khối in ấn trong modal có thể cuộn xem */
+    .printable-star-report {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        color: #0f172a;
+        background: #ffffff;
+    }
+
+    /* ==========================================================================
+       HỖ TRỢ DARK MODE TOÀN DIỆN CHO MODAL BÁO CÁO STAR (#starReportFullModal)
+       ========================================================================== */
+    [data-bs-theme="dark"] #starReportFullModal .modal-content {
+        background-color: #0b1329 !important;
+        border: 1px solid #1e293b !important;
+        color: #f8fafc !important;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7) !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .modal-header {
+        background-color: #0f172a !important;
+        border-bottom: 1px solid #1e293b !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .modal-title {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .modal-header small {
+        color: #94a3b8 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .modal-body {
+        background-color: #0b1329 !important;
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .printable-star-report {
+        background-color: transparent !important;
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-report-title {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-report-section-title {
+        color: #38bdf8 !important;
+    }
+
+    /* Card thông tin ứng viên & vị trí trong modal */
+    [data-bs-theme="dark"] #starReportFullModal .report-info-card {
+        background-color: #111e38 !important;
+        border-color: #1e293b !important;
+        color: #cbd5e1 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .report-info-card .text-dark {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .report-info-card .text-muted {
+        color: #94a3b8 !important;
+    }
+
+    /* Các card lớn bên trong modal báo cáo */
+    [data-bs-theme="dark"] #starReportFullModal .bg-white {
+        background-color: #111e38 !important;
+        border-color: #1e293b !important;
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .bg-light {
+        background-color: #0f172a !important;
+        border-color: #1e293b !important;
+        color: #cbd5e1 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .text-dark {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .border {
+        border-color: #1e293b !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .border-bottom {
+        border-color: #1e293b !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .border-top {
+        border-top-color: #1e293b !important;
+    }
+
+    /* Bảng điểm STAR trong Dark Mode: Nền tối sang trọng, viền rõ, chữ nổi bật */
+    [data-bs-theme="dark"] #starReportFullModal .star-report-table {
+        border-color: #1e293b !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-report-table thead th {
+        background-color: #162444 !important;
+        color: #cbd5e1 !important;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-report-table tbody td {
+        background-color: #0f172a !important;
+        color: #f8fafc !important;
+        border-color: #1e293b !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-report-table tbody tr:hover td {
+        background-color: #16223d !important;
+    }
+
+    /* Biểu đồ Radar SVG trong Dark Mode */
+    [data-bs-theme="dark"] #starReportFullModal .star-radar-svg polygon[stroke="#cbd5e1"] {
+        stroke: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-radar-svg polygon[stroke="#94a3b8"] {
+        stroke: #475569 !important;
+        fill: rgba(30, 41, 59, 0.45) !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .star-radar-svg line {
+        stroke: #334155 !important;
+    }
+
+    /* Khối câu hỏi và nhận xét trong modal */
+    [data-bs-theme="dark"] #starReportFullModal .border-secondary-subtle {
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #starReportFullModal .report-footer {
+        border-top-color: #1e293b !important;
+        color: #94a3b8 !important;
     }
 </style>
 
@@ -1501,6 +2333,448 @@
             if (overallView && specificView) {
                 specificView.classList.add('d-none');
                 overallView.classList.remove('d-none');
+            }
+        }
+
+        // Xuất báo cáo STAR dưới dạng PDF qua kỹ thuật Hidden Iframe Printing (Không dính Dark Mode, không vỡ layout khổ A4)
+        function exportStarReportPdf() {
+            var reportElement = document.getElementById('printableStarReport');
+            if (!reportElement) {
+                alert('Không tìm thấy nội dung báo cáo để xuất PDF.');
+                return;
+            }
+
+            var oldTitle = document.title;
+            // Chuẩn hóa tên ứng viên: loại bỏ dấu tiếng Việt và ký tự đặc biệt để tên file PDF sạch sẽ, không bị lỗi mã hex
+            var rawCandidateName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Resume?.FullName ?? "Ung_Vien"));
+            var safeCandidateName = (rawCandidateName || "Ung_Vien")
+                .toString()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[đĐ]/g, function(m) { return m === 'đ' ? 'd' : 'D'; })
+                .replace(/[^a-zA-Z0-9]/g, '_')
+                .replace(/_+/g, '_')
+                .replace(/^_|_$/g, '') || "Ung_Vien";
+            var docTitle = "Bao-cao-phong-van-STAR-" + safeCandidateName + "-Session-@Model.SessionID";
+            document.title = docTitle;
+
+            // Xóa iframe in cũ nếu có để tránh rò rỉ DOM
+            var oldIframe = document.getElementById('starReportPrintIframe');
+            if (oldIframe && oldIframe.parentNode) {
+                oldIframe.parentNode.removeChild(oldIframe);
+            }
+
+            // Tạo một iframe ẩn độc lập hoàn toàn với CSS trang chính (Cách ly 100% Dark Mode & Modal Bootstrap)
+            var iframe = document.createElement('iframe');
+            iframe.id = 'starReportPrintIframe';
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            iframe.style.visibility = 'hidden';
+            document.body.appendChild(iframe);
+
+            var iframeDoc = iframe.contentWindow.document;
+            var reportHtml = reportElement.innerHTML;
+
+            iframeDoc.open();
+            iframeDoc.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <title>${docTitle}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+        /* ĐỊNH DẠNG VIỀN TRẮNG KHỔ A4 CỐ ĐỊNH Ở CẢ 4 CẠNH (CHUẨN ISO A4 15MM CỐ ĐỊNH, KHÔNG BỎ HOẶC THAY ĐỔI) */
+        @@page {
+            size: A4 portrait;
+            margin: 15mm 15mm 15mm 15mm; /* Viền trắng 4 cạnh cố định 15mm trên mọi trang theo định dạng chuẩn A4 */
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        html, body {
+            margin: 0 !important;
+            padding: 0 !important; /* Viền trắng 4 cạnh do quy tắc page margins kiểm soát cố định, không dùng padding body */
+            box-sizing: border-box !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 11px;
+            line-height: 1.45;
+        }
+
+        .no-print, button, .btn {
+            display: none !important;
+        }
+
+        .printable-star-report {
+            width: 100%;
+            max-width: 100%;
+            margin: 0 auto;
+            background: #ffffff !important;
+            color: #0f172a !important;
+        }
+
+        /* Chống tiêu đề mồ côi (Orphan Header) */
+        h1, h2, h3, h4, h5, h6, .star-report-section-title {
+            page-break-after: avoid !important;
+            break-after: avoid !important;
+        }
+
+        /* CÁC PHẦN I, II, III, IV LA MÃ: CÓ VIỀN TRÊN VÀ VIỀN DƯỚI, CHẢY TỰ NHIÊN KHÔNG CẦN XUỐNG TRANG MỚI */
+        .report-section-box {
+            border-top: 1.5px solid #94a3b8 !important;
+            border-bottom: 1.5px solid #94a3b8 !important;
+            border-left: none !important;
+            border-right: none !important;
+            padding-top: 8px !important;
+            padding-bottom: 10px !important;
+            margin-bottom: 12px !important;
+            page-break-before: auto !important;
+            break-before: auto !important;
+            page-break-inside: auto !important;
+            break-inside: auto !important;
+            box-decoration-break: clone !important;
+            -webkit-box-decoration-break: clone !important;
+        }
+
+        /* Chống dính 1 phần nhỏ của đoạn văn ở cuối/đầu trang (orphans / widows) */
+        p, div, .lh-lg, .lh-base {
+            orphans: 4 !important;
+            widows: 4 !important;
+        }
+
+        /* Huy hiệu & Thẻ */
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            font-size: 9.5px;
+            font-weight: 700;
+            line-height: 1;
+            text-align: center;
+            white-space: nowrap;
+            vertical-align: baseline;
+            border-radius: 50rem;
+        }
+        .bg-primary { background-color: #0d6efd !important; color: #ffffff !important; }
+        .bg-secondary { background-color: #64748b !important; color: #ffffff !important; }
+        .bg-success { background-color: #198754 !important; color: #ffffff !important; }
+        .bg-warning { background-color: #ffc107 !important; color: #000000 !important; }
+        .bg-light { background-color: #f8fafc !important; color: #334155 !important; }
+        .bg-white { background-color: #ffffff !important; color: #0f172a !important; }
+        .bg-info-subtle { background-color: #e0f2fe !important; color: #0284c7 !important; }
+        .bg-primary-subtle { background-color: #e0e7ff !important; color: #4338ca !important; }
+        .bg-success-subtle { background-color: #dcfce7 !important; color: #15803d !important; }
+        .bg-warning-subtle { background-color: #fef9c3 !important; color: #a16207 !important; }
+
+        .star-report-title {
+            font-size: 17px;
+            font-weight: 800;
+            color: #0f172a !important;
+            margin: 3px 0;
+            letter-spacing: -0.02em;
+        }
+
+        .star-report-section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #0284c7 !important;
+            margin-bottom: 8px;
+        }
+
+        .border-bottom { border-bottom: 1px solid #e2e8f0 !important; }
+        .border-top { border-top: 1px solid #e2e8f0 !important; }
+        .border-start { border-left: 3px solid #0d6efd !important; }
+
+        /* Card Thông tin Ứng viên & Vị trí mục tiêu */
+        .report-info-card {
+            display: flex !important;
+            flex-direction: row !important;
+            justify-content: space-between !important;
+            background: #f8fafc !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px;
+            padding: 8px 12px !important;
+            margin-top: 8px;
+            margin-bottom: 12px;
+            gap: 12px;
+        }
+        .report-info-card > div {
+            flex: 0 0 calc(50% - 6px) !important;
+            max-width: calc(50% - 6px) !important;
+            width: calc(50% - 6px) !important;
+        }
+
+        /* CHỈ CÓ 2 KHUNG DUY NHẤT Ở PHẦN I (BẢNG ĐIỂM VÀ RADAR) */
+        .report-overview-row {
+            display: flex !important;
+            flex-direction: row !important;
+            gap: 12px !important;
+            align-items: stretch !important;
+            margin-top: 4px !important;
+            margin-bottom: 4px !important;
+        }
+        .report-overview-row > div {
+            flex: 0 0 calc(50% - 6px) !important;
+            max-width: calc(50% - 6px) !important;
+            width: calc(50% - 6px) !important;
+        }
+        .report-overview-row .border {
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+            padding: 10px 12px !important;
+            background: #ffffff !important;
+            box-decoration-break: clone !important;
+            -webkit-box-decoration-break: clone !important;
+        }
+
+        /* BẢNG ĐIỂM STAR */
+        .star-report-table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            margin-top: 4px;
+            margin-bottom: 4px;
+        }
+        .star-report-table th,
+        .star-report-table td {
+            border: 1px solid #cbd5e1 !important;
+            padding: 5.5px 7px !important;
+            font-size: 10.5px !important;
+            vertical-align: middle !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+        }
+        .star-report-table thead th {
+            background-color: #f1f5f9 !important;
+            color: #1e293b !important;
+            font-weight: 700 !important;
+        }
+        .star-report-table th:first-child,
+        .star-report-table td:first-child {
+            text-align: left !important;
+            padding-left: 8px !important;
+        }
+        .star-report-table th:not(:first-child),
+        .star-report-table td:not(:first-child) {
+            text-align: center !important;
+        }
+
+        /* BIỂU ĐỒ RADAR SVG */
+        .star-radar-svg {
+            max-width: 310px !important;
+            height: 235px !important;
+            margin: 0 auto !important;
+            display: block !important;
+        }
+
+        /* KHỐI NHẬN XÉT TECH LEAD: Nếu bị ngắt qua trang thì có viền dưới khép lại, trang sau có viền trên */
+        .report-evaluation-box {
+            border: none !important;
+            background: transparent !important;
+            padding: 0 !important;
+            page-break-inside: auto !important;
+            break-inside: auto !important;
+            box-decoration-break: clone !important;
+            -webkit-box-decoration-break: clone !important;
+        }
+
+        /* TỪNG CÂU HỎI STAR: Chảy tự nhiên, có viền phân cách dưới */
+        .report-qa-item {
+            border: none !important;
+            border-bottom: 1.5px dashed #cbd5e1 !important;
+            padding: 10px 0 !important;
+            margin-bottom: 10px !important;
+            background: transparent !important;
+            page-break-inside: auto !important;
+            break-inside: auto !important;
+            box-decoration-break: clone !important;
+            -webkit-box-decoration-break: clone !important;
+        }
+        .report-qa-item:last-child {
+            border-bottom: none !important;
+        }
+
+        /* KHỐI NỘI DUNG CÂU HỎI & TRẢ LỜI: Cho phép chảy tự nhiên để không bị nhảy trang trống toang hoác */
+        .qa-question-box,
+        .qa-answer-box {
+            page-break-inside: auto !important;
+            break-inside: auto !important;
+        }
+
+        /* CHỈ KHÓA CÁC KHỐI NHỎ GỌN TRÁNH BỊ CHẶT ĐÔI */
+        .qa-star-scores,
+        .report-english-box,
+        .qa-feedback-box {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+            box-decoration-break: clone !important;
+            -webkit-box-decoration-break: clone !important;
+        }
+
+        /* CÁC MỤC NHẬN XÉT CỦA PHẦN II (ĐẢM BẢO CẢ CUỐI TRANG 1 VÀ ĐẦU TRANG 2 LUÔN CÓ ĐẦY ĐỦ VIỀN TRÊN & DƯỚI) */
+        .report-eval-item {
+            border-top: 1.5px solid #94a3b8 !important;
+            border-bottom: 1.5px solid #94a3b8 !important;
+            margin-top: -1.5px !important;
+            padding-top: 8px !important;
+            padding-bottom: 10px !important;
+        }
+
+        /* ICON VÀ KHOẢNG CÁCH TIÊU ĐỀ & CÂU HỎI (THOÁNG ĐÃNG, KHÔNG BỊ DÍNH SÁT) */
+        i, i.fa, i.fas, i.far, i.fab {
+            margin-right: 8px !important;
+            display: inline-block !important;
+        }
+        .me-1 { margin-right: 6px !important; }
+        .me-2 { margin-right: 10px !important; }
+        .me-3 { margin-right: 14px !important; }
+
+        .star-report-section-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0284c7 !important;
+            margin-top: 10px !important;
+            margin-bottom: 14px !important;
+        }
+        .star-report-section-title i {
+            margin-right: 10px !important;
+            font-size: 14px !important;
+        }
+
+        .qa-question-box strong,
+        .qa-answer-box strong,
+        .qa-feedback-box strong,
+        .report-english-box strong {
+            margin-bottom: 8px !important;
+            display: block !important;
+        }
+
+        /* KHỐI ENGLISH POLISHING: TƯƠNG PHẢN CAO, TUYỆT ĐỐI KHÔNG CHỮ XANH NỀN XANH */
+        .report-english-box {
+            background-color: #f0fdf4 !important;
+            border: 1px solid #86efac !important;
+            border-radius: 6px !important;
+            padding: 8px 10px !important;
+            margin-top: 6px !important;
+            margin-bottom: 6px !important;
+        }
+        .report-english-box strong {
+            color: #166534 !important;
+            font-weight: 700 !important;
+            font-size: 11px !important;
+        }
+        .report-english-box p {
+            color: #0f172a !important; /* Chữ sẫm màu tương phản cao */
+            font-size: 11px !important;
+            line-height: 1.55 !important;
+            font-style: italic !important;
+            margin-bottom: 6px !important;
+        }
+        .report-english-box .badge {
+            background-color: #ffffff !important;
+            color: #166534 !important;
+            border: 1px solid #16a34a !important;
+            font-weight: 600 !important;
+            font-size: 9.5px !important;
+        }
+
+        /* CÁC CLASS TIỆN ÍCH */
+        .d-flex { display: flex !important; }
+        .justify-content-between { justify-content: space-between !important; }
+        .justify-content-center { justify-content: center !important; }
+        .align-items-center { align-items: center !important; }
+        .align-items-start { align-items: flex-start !important; }
+        .flex-column { flex-direction: column !important; }
+        .flex-grow-1 { flex-grow: 1 !important; }
+        .flex-shrink-0 { flex-shrink: 0 !important; }
+        .gap-1 { gap: 4px !important; }
+        .gap-2 { gap: 8px !important; }
+        .gap-3 { gap: 12px !important; }
+        .text-center { text-align: center !important; }
+        .text-end { text-align: right !important; }
+        .fw-bold { font-weight: 700 !important; }
+        .fw-extrabold { font-weight: 800 !important; }
+        .text-primary { color: #0d6efd !important; }
+        .text-info { color: #0284c7 !important; }
+        .text-success { color: #15803d !important; }
+        .text-warning { color: #b45309 !important; }
+        .text-secondary { color: #475569 !important; }
+        .text-muted { color: #64748b !important; }
+        .text-dark { color: #0f172a !important; }
+        .small { font-size: 10.5px; }
+        .fs-5 { font-size: 13.5px !important; }
+        .fs-2 { font-size: 20px !important; }
+        .m-0 { margin: 0 !important; }
+        .mb-1 { margin-bottom: 4px !important; }
+        .mb-2 { margin-bottom: 8px !important; }
+        .mb-3 { margin-bottom: 12px !important; }
+        .mb-4 { margin-bottom: 16px !important; }
+        .mt-1 { margin-top: 4px !important; }
+        .mt-2 { margin-top: 8px !important; }
+        .mt-3 { margin-top: 12px !important; }
+        .p-1\\.5 { padding: 6px !important; }
+        .p-2 { padding: 8px !important; }
+        .p-2\\.5 { padding: 10px !important; }
+        .p-3 { padding: 12px !important; }
+        .pb-2 { padding-bottom: 8px !important; }
+        .pb-3 { padding-bottom: 12px !important; }
+        .pt-1 { padding-top: 4px !important; }
+        .pt-1\\.5 { padding-top: 6px !important; }
+        .pt-3 { padding-top: 12px !important; }
+        .rounded { border-radius: 6px !important; }
+        .rounded-3 { border-radius: 8px !important; }
+        .rounded-4 { border-radius: 10px !important; }
+        .rounded-pill { border-radius: 50rem !important; }
+        .rounded-circle { border-radius: 50% !important; }
+        .row { display: flex; flex-wrap: wrap; margin: -4px; }
+        .row > [class*="col-"] { padding: 4px; }
+        .col-3 { flex: 0 0 25%; max-width: 25%; }
+        .col-md-6 { flex: 0 0 50%; max-width: 50%; }
+        .lh-base { line-height: 1.5; }
+        .lh-lg { line-height: 1.7; }
+        .w-100 { width: 100% !important; }
+        .h-100 { height: 100% !important; }
+        .position-relative { position: relative !important; }
+        .shadow-2xs, .shadow-sm, .shadow-lg { box-shadow: none !important; }
+    </style>
+</head>
+<body>
+    <div class="printable-star-report">
+        ${reportHtml}
+    </div>
+</body>
+</html>`);
+            iframeDoc.close();
+
+            // Chờ iframe hoàn tất tải tài nguyên font/icon rồi gọi print
+            setTimeout(function () {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+
+                document.title = oldTitle;
+
+                // Dọn dẹp iframe sau khi in xong
+                setTimeout(function () {
+                    if (iframe && iframe.parentNode) {
+                        iframe.parentNode.removeChild(iframe);
+                    }
+                }, 30000);
+            }, 350);
+        }
+
+        // Mở Modal xem toàn màn hình báo cáo STAR
+        function openStarReportModal() {
+            var modalElem = document.getElementById('starReportFullModal');
+            if (modalElem) {
+                var modal = bootstrap.Modal.getOrCreateInstance(modalElem);
+                modal.show();
             }
         }
 
