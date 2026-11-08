@@ -228,6 +228,275 @@
         justify-content: center; margin: 0 auto 1.5rem;
         font-size: 2.5rem; color: #94a3b8;
     }
+
+    /* ========================================================
+       CSS: TÍNH NĂNG SO SÁNH ĐỐI SOÁT 2-3 ỨNG VIÊN (SIDE-BY-SIDE)
+       ======================================================== */
+    .sm-compare-checkbox-wrap {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 0.75rem;
+    }
+    .sm-compare-checkbox {
+        width: 1.25rem;
+        height: 1.25rem;
+        cursor: pointer;
+        border-radius: 0.35rem;
+        accent-color: var(--sm-primary);
+        transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .sm-compare-checkbox:hover {
+        transform: scale(1.15);
+    }
+    .sm-compare-bar {
+        position: fixed;
+        bottom: 2rem;
+        left: 50%;
+        transform: translateX(-50%) translateY(140%);
+        background: var(--sm-card);
+        border: 2px solid var(--sm-primary);
+        box-shadow: 0 20px 45px -10px rgba(99, 102, 241, 0.4);
+        border-radius: 3rem;
+        padding: 0.75rem 1.75rem;
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        z-index: 1050;
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .sm-compare-bar.show {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .sm-compare-bar-badge {
+        background: rgba(99, 102, 241, 0.15);
+        color: var(--sm-primary);
+        font-weight: 700;
+        padding: 0.35rem 0.85rem;
+        border-radius: 2rem;
+        font-size: 0.9rem;
+    }
+    .sm-btn-compare-action {
+        background: linear-gradient(135deg, var(--sm-primary), var(--sm-primary-dark));
+        color: white;
+        border: none;
+        border-radius: 2rem;
+        padding: 0.55rem 1.5rem;
+        font-weight: 700;
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: all 0.25s;
+    }
+    .sm-btn-compare-action:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px -4px rgba(99, 102, 241, 0.5);
+        color: white;
+    }
+    .sm-btn-compare-action:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    /* Modal So Sánh Đối Soát - Thiết Kế Hiện Đại & Tương Phản Cao */
+    .sm-compare-modal .modal-content {
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid rgba(99, 102, 241, 0.2);
+        border-radius: 1.25rem;
+        box-shadow: 0 25px 70px -15px rgba(15, 23, 42, 0.35);
+        overflow: hidden;
+    }
+    .sm-compare-modal .modal-header {
+        background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+        color: #ffffff;
+        padding: 1.25rem 2rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .sm-compare-modal .modal-header .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%);
+        opacity: 0.85;
+    }
+    .sm-compare-modal .modal-header .btn-close:hover {
+        opacity: 1;
+    }
+    .sm-compare-modal .modal-body {
+        padding: 0;
+        background: #f8fafc;
+    }
+    .sm-compare-modal .modal-footer {
+        background: #ffffff;
+        border-top: 1px solid #e2e8f0;
+        padding: 1rem 2rem;
+    }
+    .sm-compare-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        background: #ffffff;
+    }
+    .sm-compare-table th, .sm-compare-table td {
+        padding: 1.1rem 1.4rem;
+        vertical-align: middle;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .sm-compare-table tr:hover td {
+        background-color: rgba(99, 102, 241, 0.02);
+    }
+    .sm-compare-table tr:last-child th,
+    .sm-compare-table tr:last-child td {
+        border-bottom: none;
+    }
+    .sm-compare-th-criteria {
+        width: 23%;
+        min-width: 190px;
+        background: #f8fafc;
+        font-weight: 700;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #334155;
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        border-right: 2px solid #e2e8f0;
+    }
+    .sm-compare-candidate-col {
+        min-width: 290px;
+        background: #ffffff;
+        transition: background-color 0.2s, box-shadow 0.2s;
+        border-right: 1px solid #e2e8f0;
+    }
+    .sm-compare-candidate-col:last-child {
+        border-right: none;
+    }
+    .sm-compare-candidate-col.winner-col {
+        background: #f0fdf4 !important;
+        box-shadow: inset 0 0 0 2px #10b981;
+    }
+    .sm-winner-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 0.76rem;
+        padding: 0.35rem 0.85rem;
+        border-radius: 2rem;
+        margin-bottom: 0.75rem;
+        letter-spacing: 0.02em;
+        box-shadow: 0 4px 10px rgba(245, 158, 11, 0.35);
+    }
+
+    /* Định nghĩa chuẩn xác cho các thẻ Kỹ năng (Skill Tags) - Dạng Chip hiện đại */
+    .sm-skill-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 8px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        margin: 3px;
+        white-space: nowrap;
+        line-height: 1.35;
+        transition: transform 0.15s ease;
+    }
+    .sm-skill-tag:hover {
+        transform: translateY(-1px);
+    }
+    .sm-skill-proven {
+        background: #ecfdf5 !important;
+        color: #065f46 !important;
+        border: 1px solid #a7f3d0 !important;
+    }
+    .sm-skill-proven i {
+        color: #059669;
+    }
+    .sm-skill-miss {
+        background: #fef2f2 !important;
+        color: #991b1b !important;
+        border: 1px solid #fecaca !important;
+    }
+    .sm-skill-miss i {
+        color: #dc2626;
+    }
+    .sm-skill-unverified {
+        background: #fffbeb !important;
+        color: #92400e !important;
+        border: 1px solid #fde68a !important;
+    }
+    .sm-skill-unverified i {
+        color: #d97706;
+    }
+
+    /* Tương thích Dark Mode sắc nét, không u ám */
+    [data-bs-theme="dark"] .sm-compare-modal .modal-content {
+        background: #0f172a;
+        color: #f8fafc;
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] .sm-compare-modal .modal-header {
+        background: linear-gradient(135deg, #090d16 0%, #1e1b4b 100%);
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] .sm-compare-modal .modal-body {
+        background: #0f172a;
+    }
+    [data-bs-theme="dark"] .sm-compare-modal .modal-footer {
+        background: #1e293b;
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] .sm-compare-table {
+        background: #0f172a;
+    }
+    [data-bs-theme="dark"] .sm-compare-th-criteria {
+        background: #1e293b;
+        color: #cbd5e1;
+        border-right-color: #334155;
+    }
+    [data-bs-theme="dark"] .sm-compare-candidate-col {
+        background: #0f172a;
+        border-right-color: #334155;
+    }
+    [data-bs-theme="dark"] .sm-compare-candidate-col.winner-col {
+        background: rgba(16, 185, 129, 0.08) !important;
+        box-shadow: inset 0 0 0 2px #10b981;
+    }
+    [data-bs-theme="dark"] .sm-compare-table th,
+    [data-bs-theme="dark"] .sm-compare-table td {
+        border-bottom-color: #1e293b;
+    }
+    [data-bs-theme="dark"] .sm-skill-proven {
+        background: rgba(16, 185, 129, 0.16) !important;
+        color: #34d399 !important;
+        border-color: rgba(16, 185, 129, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .sm-skill-proven i {
+        color: #34d399;
+    }
+    [data-bs-theme="dark"] .sm-skill-miss {
+        background: rgba(239, 68, 68, 0.16) !important;
+        color: #f87171 !important;
+        border-color: rgba(239, 68, 68, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .sm-skill-miss i {
+        color: #f87171;
+    }
+    [data-bs-theme="dark"] .sm-skill-unverified {
+        background: rgba(245, 158, 11, 0.16) !important;
+        color: #fbbf24 !important;
+        border-color: rgba(245, 158, 11, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .sm-skill-unverified i {
+        color: #fbbf24;
+    }
 </style>
 
 <div class="container-fluid px-xl-5 pb-5">
@@ -244,7 +513,7 @@
 
     <!-- Control Panel -->
     <div class="sm-control-panel mx-auto position-relative" style="max-width:900px">
-        
+
         @if (ViewBag.IsPro == false)
         {
             <!-- Lớp phủ bắt buộc nâng cấp Pro -->
@@ -317,13 +586,70 @@
     </div>
 </div>
 
+<!-- Form AntiForgeryToken ẩn phục vụ AJAX POST an toàn -->
+<form id="antiForgeryForm" style="display:none;">
+    @Html.AntiForgeryToken()
+</form>
+
+<!-- Floating Action Bar chọn so sánh ứng viên -->
+<div class="sm-compare-bar" id="compareActionBar">
+    <div class="d-flex align-items-center gap-2">
+        <i class="fas fa-columns text-primary fs-5"></i>
+        <span class="sm-compare-bar-badge" id="compareCountBadge">Đã chọn 0/3</span>
+    </div>
+    <span class="text-muted small d-none d-md-inline" id="compareHintText">Chọn từ 2 đến 3 ứng viên để so sánh</span>
+    <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-link text-decoration-none text-muted" type="button" onclick="clearCompareSelection()">
+            <i class="fas fa-times me-1"></i>Bỏ chọn
+        </button>
+        <button class="sm-btn-compare-action" id="btnOpenCompareModal" type="button" onclick="openCompareModal()" disabled>
+            <i class="fas fa-balance-scale"></i> So sánh ngay
+        </button>
+    </div>
+</div>
+
+<!-- Modal So Sánh Đối Soát Ứng Viên -->
+<div class="modal fade sm-compare-modal" id="candidateComparisonModal" tabindex="-1" aria-labelledby="candidateComparisonModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="modal-title fw-bold" id="candidateComparisonModalLabel">
+                        <i class="fas fa-balance-scale text-primary me-2"></i>Bảng So Sánh Đối Soát Ứng Viên
+                    </h5>
+                    <span class="text-muted small" id="compareModalJobSubtitle">Vị trí tuyển dụng</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div class="table-responsive" style="max-height: 70vh;">
+                    <table class="sm-compare-table" id="compareTableContent">
+                        <!-- Nội dung bảng so sánh sẽ được render động qua JS -->
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="text-muted small">
+                    <i class="fas fa-info-circle me-1 text-primary"></i>
+                    Điểm số và xếp hạng AI là tín hiệu đối soát hỗ trợ ra quyết định, không thay thế hoàn toàn phỏng vấn chuyên môn.
+                </div>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
     const jobSelect = document.getElementById('jobSelect');
     const btnAnalyze = document.getElementById('btnAnalyze');
 
+    // Quản lý danh sách ID ứng viên được chọn để so sánh (tối đa 3)
+    let selectedCompareIds = new Set();
+
     jobSelect.addEventListener('change', function() {
         btnAnalyze.disabled = !this.value;
+        clearCompareSelection();
         if (this.value) loadExistingResults(this.value);
     });
 
@@ -331,6 +657,7 @@
         const jobId = jobSelect.value;
         if (!jobId) return;
         btnAnalyze.disabled = true;
+        clearCompareSelection();
         showLoading(true);
 
         // Xóa kết quả cũ trên màn hình trước khi phân tích
@@ -460,21 +787,37 @@
                 recText = 'Không phù hợp';
                 scoreColor = '#ef4444';
             }
-            const avatarUrl = c.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.fullName)}&background=random`;
+
+            const safeFullName = escapeHtml(c.fullName || `Ứng viên #${c.resumeId}`);
+            const safeJobTitle = escapeHtml(c.jobTitle || 'Chưa rõ');
+            const safeFullNameAttr = escapeHtmlAttr(c.fullName || `Ứng viên #${c.resumeId}`);
+            const safeJobTitleAttr = escapeHtmlAttr(c.jobTitle || 'Chưa rõ');
+            const safeAvatarUrl = sanitizeUrl(c.avatarUrl) || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.fullName || 'Ứng viên')}&background=random`;
             const circumference = 2 * Math.PI * 24;
             const offset = circumference - (c.matchScore / 100) * circumference;
 
             // Nút xem PDF gốc nếu là hồ sơ benchmark
-            const pdfBtn = c.hasPdf 
+            const pdfBtn = c.hasPdf
                 ? `<a href="/SmartMatch/ViewCandidatePdf?id=${c.resumeId}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill ms-2" title="Mở file PDF gốc trong tab mới"><i class="fas fa-file-pdf me-1"></i>Xem PDF</a>`
                 : '';
 
+            // Checkbox chọn so sánh với aria-label an toàn tuyệt đối
+            const isChecked = selectedCompareIds.has(c.resumeId) ? 'checked' : '';
+            const compareCheckbox = `
+                <div class="sm-compare-checkbox-wrap" title="Chọn ứng viên để so sánh">
+                    <input type="checkbox" class="sm-compare-checkbox" id="chk-${c.resumeId}"
+                           aria-label="Chọn ${safeFullNameAttr} để so sánh"
+                           data-resume-id="${c.resumeId}"
+                           onchange="handleCompareCheck(${c.resumeId}, this)" ${isChecked}>
+                </div>`;
+
             html += `<div class="sm-candidate-row" id="row-${c.resumeId}">
+                ${compareCheckbox}
                 <div class="sm-rank-badge ${rankClass}">${medal}</div>
-                <img src="${avatarUrl}" class="sm-avatar-sm" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(c.fullName)}&background=random'">
+                <img src="${safeAvatarUrl}" class="sm-avatar-sm" alt="${safeFullNameAttr}" onerror="this.src='https://ui-avatars.com/api/?name=UV&background=random'">
                 <div class="sm-candidate-info">
-                    <div class="sm-candidate-name">${c.fullName}</div>
-                    <div class="sm-candidate-role"><i class="fas fa-briefcase me-1"></i>${c.jobTitle}</div>
+                    <div class="sm-candidate-name">${safeFullName}</div>
+                    <div class="sm-candidate-role"><i class="fas fa-briefcase me-1"></i>${safeJobTitle}</div>
                 </div>
                 <div class="sm-score-ring">
                     <svg width="65" height="65" viewBox="0 0 60 60">
@@ -488,7 +831,13 @@
                 <button class="btn btn-sm btn-outline-primary rounded-pill ms-2" onclick="toggleDetail(${c.resumeId})">
                     <i class="fas fa-chevron-down"></i> Chi tiết
                 </button>
-                <button class="btn btn-sm ${c.isSaved ? 'btn-success' : 'btn-outline-success'} rounded-pill ms-2" onclick="toggleSaveCandidate(${c.resumeId}, this, '${(c.fullName || '').replace(/'/g, "\\'")}', '${(c.jobTitle || '').replace(/'/g, "\\'")}', ${c.matchScore})" title="${c.isSaved ? 'Bỏ lưu ứng viên' : 'Lưu ứng viên'}">
+                <button class="btn btn-sm ${c.isSaved ? 'btn-success' : 'btn-outline-success'} rounded-pill ms-2 sm-btn-save-action"
+                        data-resume-id="${c.resumeId}"
+                        data-fullname="${safeFullNameAttr}"
+                        data-jobtitle="${safeJobTitleAttr}"
+                        data-score="${c.matchScore || 0}"
+                        onclick="handleSaveCandidateBtnClick(this)"
+                        title="${c.isSaved ? 'Bỏ lưu ứng viên' : 'Lưu ứng viên'}">
                     <i class="${c.isSaved ? 'fas fa-bookmark' : 'far fa-bookmark'}"></i> ${c.isSaved ? 'Đã lưu' : 'Lưu'}
                 </button>
             </div>
@@ -497,47 +846,47 @@
                     <div class="col-md-6">
                         <h6 class="fw-bold text-success mb-2"><i class="fas fa-shield-alt me-1"></i>Kỹ năng đã kiểm chứng qua dự án (Proven Skills)</h6>
                         <div>
-                            ${c.provenSkills && c.provenSkills.length > 0 
-                                ? c.provenSkills.map(s => `<span class="sm-skill-tag sm-skill-proven"><i class="fas fa-check-circle me-1"></i>${s}</span>`).join('') 
+                            ${c.provenSkills && c.provenSkills.length > 0
+                                ? c.provenSkills.map(s => `<span class="sm-skill-tag sm-skill-proven"><i class="fas fa-check-circle me-1"></i>${escapeHtml(s)}</span>`).join('')
                                 : '<span class="text-muted small fst-italic">Chưa phát hiện kỹ năng có bằng chứng dự án cụ thể</span>'}
                         </div>
                     </div>
                     <div class="col-md-6">
                         <h6 class="fw-bold text-danger mb-2"><i class="fas fa-times-circle me-1"></i>Kỹ năng còn thiếu theo yêu cầu JD</h6>
                         <div>
-                            ${c.missingSkills && c.missingSkills.length > 0 
-                                ? c.missingSkills.map(s => `<span class="sm-skill-tag sm-skill-miss">${s}</span>`).join('') 
+                            ${c.missingSkills && c.missingSkills.length > 0
+                                ? c.missingSkills.map(s => `<span class="sm-skill-tag sm-skill-miss">${escapeHtml(s)}</span>`).join('')
                                 : '<span class="text-muted small fst-italic">Đáp ứng đầy đủ các kỹ năng cốt lõi</span>'}
                         </div>
                     </div>
                     <div class="col-md-6">
                         <h6 class="fw-bold text-warning mb-2"><i class="fas fa-exclamation-triangle me-1"></i>Kỹ năng chỉ liệt kê chay (Chưa xác minh dự án)</h6>
                         <div>
-                            ${c.unverifiedSkills && c.unverifiedSkills.length > 0 
-                                ? c.unverifiedSkills.map(s => `<span class="sm-skill-tag sm-skill-unverified">${s}</span>`).join('') 
+                            ${c.unverifiedSkills && c.unverifiedSkills.length > 0
+                                ? c.unverifiedSkills.map(s => `<span class="sm-skill-tag sm-skill-unverified">${escapeHtml(s)}</span>`).join('')
                                 : '<span class="text-muted small fst-italic">Không có kỹ năng nghi vấn nhồi nhét</span>'}
                         </div>
                     </div>
                     <div class="col-md-6">
                         <h6 class="fw-bold text-info mb-2"><i class="fas fa-user-clock me-1"></i>Kinh nghiệm & Cấp bậc thực chiến</h6>
                         <div class="small text-muted">
-                            Kinh nghiệm phát hiện: <strong class="text-dark">${c.experienceYearsDetected || 0} năm</strong> | 
-                            Độ phù hợp: <span class="badge bg-primary text-white">${c.seniorityFit || 'Phù hợp'}</span>
+                            Kinh nghiệm phát hiện: <strong class="text-dark">${c.experienceYearsDetected || 0} năm</strong> |
+                            Độ phù hợp: <span class="badge bg-primary text-white">${escapeHtml(c.seniorityFit || 'Phù hợp')}</span>
                             ${c.knockoutPassed !== undefined ? (c.knockoutPassed ? ' | <span class="text-success fw-bold"><i class="fas fa-check"></i> Đạt Knockout</span>' : ' | <span class="text-danger fw-bold"><i class="fas fa-times"></i> Knockout (-35%)</span>') : ''}
                         </div>
                     </div>
                     <div class="col-md-6">
                         <h6 class="fw-bold text-primary mb-2"><i class="fas fa-star me-1"></i>Điểm mạnh nổi bật</h6>
-                        <ul class="mb-0 small">${(c.strengths || []).map(s => `<li>${s}</li>`).join('')}</ul>
+                        <ul class="mb-0 small">${(c.strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
                     </div>
                     <div class="col-md-6">
                         <h6 class="fw-bold text-secondary mb-2"><i class="fas fa-lightbulb me-1"></i>Gợi ý cải thiện hồ sơ</h6>
-                        <ul class="mb-0 small">${(c.suggestions || []).map(s => `<li>${s}</li>`).join('')}</ul>
+                        <ul class="mb-0 small">${(c.suggestions || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul>
                     </div>
                     <div class="col-12">
                         <div class="p-3 rounded-3 border mt-2" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
                             <h6 class="fw-bold mb-1" style="color: var(--sm-text);"><i class="fas fa-comment-dots me-1 text-info"></i>Nhận xét tổng quan AI ATS Scorer</h6>
-                            <p class="mb-0 text-muted small">${c.summary || ''}</p>
+                            <p class="mb-0 text-muted small">${escapeHtml(c.summary || '')}</p>
                         </div>
                     </div>
                 </div>
@@ -545,6 +894,7 @@
         });
 
         document.getElementById('resultsSection').innerHTML = html;
+        updateCompareBarUI();
     }
 
     function toggleDetail(resumeId) {
@@ -561,6 +911,14 @@
             <h5 class="fw-bold" style="color: var(--sm-text);">${msg || 'Chưa có kết quả'}</h5>
             <p class="text-muted">Chọn một vị trí tuyển dụng và nhấn "Phân tích AI" để bắt đầu</p>
         </div>`;
+    }
+
+    function handleSaveCandidateBtnClick(btn) {
+        const resumeId = btn.dataset.resumeId;
+        const fullName = btn.dataset.fullname || '';
+        const jobTitle = btn.dataset.jobtitle || '';
+        const matchScore = btn.dataset.score || 0;
+        toggleSaveCandidate(resumeId, btn, fullName, jobTitle, matchScore);
     }
 
     function toggleSaveCandidate(resumeId, btn, fullName, jobTitle, matchScore) {
@@ -606,6 +964,370 @@
             }
         })
         .catch(err => console.error(err));
+    }
+
+    /* ========================================================
+       JAVASCRIPT: QUẢN LÝ SO SÁNH 2-3 ỨNG VIÊN (SIDE-BY-SIDE)
+       ======================================================== */
+
+    function handleCompareCheck(resumeId, checkboxElem) {
+        if (checkboxElem.checked) {
+            if (selectedCompareIds.size >= 3) {
+                alert("Bạn chỉ có thể chọn tối đa 3 ứng viên để so sánh đối soát song song.");
+                checkboxElem.checked = false;
+                return;
+            }
+            selectedCompareIds.add(resumeId);
+        } else {
+            selectedCompareIds.delete(resumeId);
+        }
+        updateCompareBarUI();
+    }
+
+    function updateCompareBarUI() {
+        const bar = document.getElementById('compareActionBar');
+        const badge = document.getElementById('compareCountBadge');
+        const btnCompare = document.getElementById('btnOpenCompareModal');
+        const hintText = document.getElementById('compareHintText');
+
+        if (!bar || !badge || !btnCompare) return;
+
+        const count = selectedCompareIds.size;
+        badge.textContent = `Đã chọn ${count}/3`;
+
+        if (count >= 1) {
+            bar.classList.add('show');
+        } else {
+            bar.classList.remove('show');
+        }
+
+        if (count === 1) {
+            btnCompare.disabled = true;
+            if (hintText) hintText.textContent = "Chọn thêm ít nhất 1 ứng viên nữa để so sánh";
+        } else if (count >= 2 && count <= 3) {
+            btnCompare.disabled = false;
+            if (hintText) hintText.textContent = "Sẵn sàng so sánh đối soát song song";
+        } else {
+            btnCompare.disabled = true;
+            if (hintText) hintText.textContent = "Chọn từ 2 đến 3 ứng viên để so sánh";
+        }
+    }
+
+    function clearCompareSelection() {
+        selectedCompareIds.clear();
+        document.querySelectorAll('.sm-compare-checkbox').forEach(cb => cb.checked = false);
+        updateCompareBarUI();
+    }
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        const map = {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        };
+        return String(text).replace(/[&<>"']/g, m => map[m]);
+    }
+
+    function escapeHtmlAttr(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function sanitizeUrl(url) {
+        if (!url) return '';
+        const trimmed = String(url).trim();
+        if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/') || trimmed.startsWith('data:image/')) {
+            return encodeURI(trimmed);
+        }
+        return '';
+    }
+
+    function openCompareModal() {
+        const jobId = jobSelect.value;
+        if (!jobId || selectedCompareIds.size < 2 || selectedCompareIds.size > 3) {
+            alert("Vui lòng chọn từ 2 đến 3 ứng viên để tiến hành so sánh.");
+            return;
+        }
+
+        const tokenInput = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]');
+        const token = tokenInput ? tokenInput.value : '';
+
+        // Hiển thị trạng thái đang nạp bảng so sánh
+        const table = document.getElementById('compareTableContent');
+        table.innerHTML = `<tr><td colspan="4" class="text-center py-5">
+            <div class="spinner-border text-primary me-2" role="status"></div>
+            <span class="text-muted fw-bold">Đang nạp dữ liệu đối soát...</span>
+        </td></tr>`;
+
+        const modalElement = document.getElementById('candidateComparisonModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modal.show();
+
+        fetch('/SmartMatch/GetComparisonCandidates', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': token,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({
+                jobId: parseInt(jobId),
+                resumeIds: Array.from(selectedCompareIds)
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success && data.candidates && data.candidates.length >= 2) {
+                renderComparisonTable(data.candidates, data.jobTitle, data.companyName);
+            } else {
+                table.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-danger">
+                    <i class="fas fa-exclamation-triangle me-1"></i> ${escapeHtml(data.message || 'Không thể tải dữ liệu so sánh.')}
+                </td></tr>`;
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            table.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-danger">
+                <i class="fas fa-times-circle me-1"></i> Đã xảy ra lỗi khi gửi yêu cầu đến máy chủ.
+            </td></tr>`;
+        });
+    }
+
+    function renderComparisonTable(candidates, jobTitle, companyName) {
+        const table = document.getElementById('compareTableContent');
+        const subtitle = document.getElementById('compareModalJobSubtitle');
+        if (subtitle) {
+            subtitle.textContent = `${jobTitle || ''} — ${companyName || ''}`;
+        }
+
+        // Tìm điểm số cao nhất để gắn huy hiệu người dẫn đầu
+        const scores = candidates.map(c => Number(c.matchScore) || 0);
+        const maxScore = Math.max(...scores);
+
+        let trHeader = `<tr>
+            <th class="sm-compare-th-criteria text-muted">
+                <i class="fas fa-user-check me-1 text-primary"></i>Ứng viên
+            </th>`;
+
+        candidates.forEach(c => {
+            const score = Number(c.matchScore) || 0;
+            const isWinner = (score === maxScore && candidates.length > 1);
+            const winnerBadge = isWinner ? `<div class="sm-winner-badge"><i class="fas fa-crown"></i> Người dẫn đầu</div>` : '';
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const safeName = escapeHtml(c.fullName || `Ứng viên #${c.resumeId}`);
+            const safeNameAttr = escapeHtmlAttr(c.fullName || `Ứng viên #${c.resumeId}`);
+            const safeRole = escapeHtml(c.jobTitle || 'Chưa rõ');
+            const safeAvatar = sanitizeUrl(c.avatarUrl) || `https://ui-avatars.com/api/?name=${encodeURIComponent(c.fullName || 'Ứng viên')}&background=random`;
+
+            trHeader += `
+            <td class="sm-compare-candidate-col ${winnerColClass}">
+                ${winnerBadge}
+                <div class="d-flex align-items-center gap-3">
+                    <img src="${safeAvatar}" class="rounded-circle border" width="52" height="52" alt="${safeNameAttr}" onerror="this.src='https://ui-avatars.com/api/?name=UV&background=random'">
+                    <div>
+                        <div class="fw-bold fs-5 text-truncate" style="max-width: 220px; color: var(--sm-text);">${safeName}</div>
+                        <div class="small text-muted mb-1"><i class="fas fa-briefcase me-1"></i>${safeRole}</div>
+                        <span class="badge bg-secondary-subtle text-secondary small">Xếp hạng #${c.rank || 0}</span>
+                    </div>
+                </div>
+            </td>`;
+        });
+        trHeader += `</tr>`;
+
+        // 1. Điểm số tổng hợp & Ngữ nghĩa
+        let trScore = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-tachometer-alt me-1 text-primary"></i>Điểm ATS & Khuyến nghị
+            </th>`;
+        candidates.forEach(c => {
+            const score = Number(c.matchScore) || 0;
+            const isWinner = (score === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+
+            let recBadge = '';
+            if (score >= 80) recBadge = '<span class="badge bg-success">Rất phù hợp</span>';
+            else if (score >= 50) recBadge = '<span class="badge bg-warning text-dark">Phù hợp 1 phần</span>';
+            else if (score >= 30) recBadge = '<span class="badge bg-orange text-white" style="background:#f97316;">Ít phù hợp</span>';
+            else recBadge = '<span class="badge bg-danger">Không phù hợp</span>';
+
+            // Đúng yêu cầu: Nếu không có điểm ngữ nghĩa riêng, hiển thị "Không có dữ liệu"
+            let semanticText = '<span class="text-muted fst-italic">Không có dữ liệu</span>';
+            if (c.semanticScore !== null && c.semanticScore !== undefined && c.semanticScore !== '') {
+                semanticText = `<strong class="text-primary">${c.semanticScore}%</strong>`;
+            }
+
+            trScore += `
+            <td class="sm-compare-candidate-col ${winnerColClass}">
+                <div class="d-flex align-items-baseline gap-2 mb-2">
+                    <span class="fs-2 fw-bold text-primary">${score}</span>
+                    <span class="text-muted small">/ 100 điểm</span>
+                    ${recBadge}
+                </div>
+                <div class="small text-muted">
+                    <i class="fas fa-brain me-1"></i>Độ khớp ngữ nghĩa: ${semanticText}
+                </div>
+            </td>`;
+        });
+        trScore += `</tr>`;
+
+        // 2. Điều kiện Knockout
+        let trKnockout = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-filter me-1 text-danger"></i>Tiêu chuẩn Knockout
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const passed = c.knockoutPassed !== false;
+            const knockoutHtml = passed
+                ? '<span class="badge bg-success-subtle text-success border border-success px-2 py-1"><i class="fas fa-check-circle me-1"></i>Đạt kỹ năng cốt lõi (Must-have)</span>'
+                : '<span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1"><i class="fas fa-times-circle me-1"></i>Thiếu kỹ năng cốt lõi (-35%)</span>';
+
+            trKnockout += `<td class="sm-compare-candidate-col ${winnerColClass}">${knockoutHtml}</td>`;
+        });
+        trKnockout += `</tr>`;
+
+        // 3. Kỹ năng đã kiểm chứng (Proven Skills)
+        let trProven = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-shield-alt me-1 text-success"></i>Kỹ năng thực chiến (Proven)
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const rawSkills = Array.isArray(c.provenSkills) ? c.provenSkills : [];
+            const skills = rawSkills.filter(s => s && String(s).trim().length > 0);
+            let skillHtml = '';
+            if (skills.length > 0) {
+                skillHtml = skills.map(s => `<span class="sm-skill-tag sm-skill-proven"><i class="fas fa-check-circle me-1"></i>${escapeHtml(s)}</span>`).join('');
+            } else {
+                skillHtml = '<span class="text-muted small fst-italic">Chưa phát hiện kỹ năng có bằng chứng dự án</span>';
+            }
+            trProven += `<td class="sm-compare-candidate-col ${winnerColClass}">${skillHtml}</td>`;
+        });
+        trProven += `</tr>`;
+
+        // 4. Kỹ năng còn thiếu (Missing Skills)
+        let trMissing = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-times-circle me-1 text-danger"></i>Kỹ năng còn thiếu
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const rawSkills = Array.isArray(c.missingSkills) ? c.missingSkills : [];
+            const skills = rawSkills.filter(s => s && String(s).trim().length > 0);
+            let skillHtml = '';
+            if (skills.length > 0) {
+                skillHtml = skills.map(s => `<span class="sm-skill-tag sm-skill-miss"><i class="fas fa-times-circle me-1"></i>${escapeHtml(s)}</span>`).join('');
+            } else {
+                skillHtml = '<span class="text-success small fw-bold"><i class="fas fa-check me-1"></i>Đáp ứng đầy đủ yêu cầu cốt lõi</span>';
+            }
+            trMissing += `<td class="sm-compare-candidate-col ${winnerColClass}">${skillHtml}</td>`;
+        });
+        trMissing += `</tr>`;
+
+        // 5. Kỹ năng chưa xác minh (Unverified Skills)
+        let trUnverified = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-exclamation-triangle me-1 text-warning"></i>Khai báo chay (Unverified)
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const rawSkills = Array.isArray(c.unverifiedSkills) ? c.unverifiedSkills : [];
+            const skills = rawSkills.filter(s => s && String(s).trim().length > 0);
+            let skillHtml = '';
+            if (skills.length > 0) {
+                skillHtml = skills.map(s => `<span class="sm-skill-tag sm-skill-unverified"><i class="fas fa-exclamation-triangle me-1"></i>${escapeHtml(s)}</span>`).join('');
+            } else {
+                skillHtml = '<span class="text-muted small fst-italic">Không có kỹ năng nghi vấn</span>';
+            }
+            trUnverified += `<td class="sm-compare-candidate-col ${winnerColClass}">${skillHtml}</td>`;
+        });
+        trUnverified += `</tr>`;
+
+        // 6. Kinh nghiệm & Cấp bậc
+        let trExp = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-user-clock me-1 text-info"></i>Kinh nghiệm & Cấp bậc
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            trExp += `
+            <td class="sm-compare-candidate-col ${winnerColClass}">
+                <div class="mb-1">Kinh nghiệm nhận diện: <strong class="text-primary">${c.experienceYearsDetected || 0} năm</strong></div>
+                <div class="mb-1">Cấp bậc: <span class="badge bg-primary text-white">${escapeHtml(c.seniorityFit || 'Phù hợp')}</span></div>
+                <div class="small text-muted">${escapeHtml(c.experienceEval || 'Phù hợp yêu cầu')}</div>
+            </td>`;
+        });
+        trExp += `</tr>`;
+
+        // 7. Điểm mạnh nổi bật (Strengths)
+        let trStrengths = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-star me-1 text-warning"></i>Điểm mạnh nổi bật
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const rawList = Array.isArray(c.strengths) ? c.strengths : [];
+            const list = rawList.filter(s => s && String(s).trim().length > 0);
+            let listHtml = '';
+            if (list.length > 0) {
+                listHtml = `<ul class="mb-0 ps-3 small text-muted">${list.map(s => `<li class="mb-1">${escapeHtml(s)}</li>`).join('')}</ul>`;
+            } else {
+                listHtml = '<span class="text-muted small fst-italic">Chưa có ghi nhận</span>';
+            }
+            trStrengths += `<td class="sm-compare-candidate-col ${winnerColClass}">${listHtml}</td>`;
+        });
+        trStrengths += `</tr>`;
+
+        // 8. Gợi ý cải thiện (Suggestions)
+        let trSuggestions = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-lightbulb me-1 text-secondary"></i>Gợi ý cải thiện
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            const rawList = Array.isArray(c.suggestions) ? c.suggestions : [];
+            const list = rawList.filter(s => s && String(s).trim().length > 0);
+            let listHtml = '';
+            if (list.length > 0) {
+                listHtml = `<ul class="mb-0 ps-3 small text-muted">${list.map(s => `<li class="mb-1">${escapeHtml(s)}</li>`).join('')}</ul>`;
+            } else {
+                listHtml = '<span class="text-muted small fst-italic">Hồ sơ đã hoàn thiện tốt</span>';
+            }
+            trSuggestions += `<td class="sm-compare-candidate-col ${winnerColClass}">${listHtml}</td>`;
+        });
+        trSuggestions += `</tr>`;
+
+        // 9. Tóm tắt AI ATS
+        let trSummary = `<tr>
+            <th class="sm-compare-th-criteria">
+                <i class="fas fa-comment-dots me-1 text-info"></i>Tóm tắt AI Mentor
+            </th>`;
+        candidates.forEach(c => {
+            const isWinner = (Number(c.matchScore) === maxScore && candidates.length > 1);
+            const winnerColClass = isWinner ? 'winner-col' : '';
+            trSummary += `
+            <td class="sm-compare-candidate-col ${winnerColClass}">
+                <p class="small text-muted mb-0 lh-base">${escapeHtml(c.summary || 'Chưa có tóm tắt chi tiết.')}</p>
+            </td>`;
+        });
+        trSummary += `</tr>`;
+
+        table.innerHTML = trHeader + trScore + trKnockout + trProven + trMissing + trUnverified + trExp + trStrengths + trSuggestions + trSummary;
     }
 </script>
 }
