@@ -245,6 +245,8 @@
                                 }
 
                                 var questionParagraphs = ParseCleanQuestionParagraphs(rawContent);
+                                var ttsCleanParagraphs = questionParagraphs.Where(p => !p.StartsWith("💡")).ToList();
+                                string ttsCleanText = string.Join(" ", ttsCleanParagraphs);
 
                                 <!-- Câu hỏi AI -->
                                 <div class="d-flex align-items-start gap-2 max-w-85 animate-fade-in">
@@ -252,16 +254,28 @@
                                         <i class="fas fa-robot"></i>
                                     </div>
                                     <div class="p-3 rounded-4 bg-white shadow-sm border border-light" style="border-top-left-radius: 0 !important;">
-                                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                                            <span class="badge bg-primary px-3 py-1 rounded-pill fw-bold">
-                                                <i class="fas fa-question-circle me-1"></i> Câu hỏi số @interviewerCount
-                                            </span>
-                                            @if (!string.IsNullOrEmpty(chatSkillName))
-                                            {
-                                                <span class="badge @chatSkillBadgeClass px-3 py-1 rounded-pill">
-                                                    <i class="fas fa-crosshairs me-1"></i> @chatSkillTypeLabel: <strong>@chatSkillName</strong>
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <span class="badge bg-primary px-3 py-1 rounded-pill fw-bold">
+                                                    <i class="fas fa-question-circle me-1"></i> Câu hỏi số @interviewerCount
                                                 </span>
-                                            }
+                                                @if (!string.IsNullOrEmpty(chatSkillName))
+                                                {
+                                                    <span class="badge @chatSkillBadgeClass px-3 py-1 rounded-pill">
+                                                        <i class="fas fa-crosshairs me-1"></i> @chatSkillTypeLabel: <strong>@chatSkillName</strong>
+                                                    </span>
+                                                }
+                                            </div>
+                                            <!-- Nút TTS đọc câu hỏi đã làm sạch cho ứng viên -->
+                                            <button type="button" class="btn btn-sm btn-light border text-primary rounded-pill px-2.5 py-1 voice-tts-btn d-inline-flex align-items-center gap-1 shadow-2xs ms-auto"
+                                                    title="Đọc câu hỏi này bằng giọng nói (Text-to-Speech)"
+                                                    aria-label="Đọc câu hỏi số @interviewerCount bằng giọng nói"
+                                                    aria-pressed="false"
+                                                    data-tts-lang="vi-VN"
+                                                    data-tts-text="@ttsCleanText">
+                                                <i class="fas fa-volume-up voice-tts-icon"></i>
+                                                <span class="voice-tts-label small fw-semibold">Nghe</span>
+                                            </button>
                                         </div>
                                         <div class="text-dark font-medium small" style="line-height: 1.65;">
                                             @for (int pIdx = 0; pIdx < questionParagraphs.Count; pIdx++)
@@ -506,8 +520,33 @@
                     {
                         <form asp-controller="Interview" asp-action="SubmitChatAnswer" asp-route-sessionId="@Model.SessionID" method="post" id="chatForm" class="w-100 m-0">
                             @Html.AntiForgeryToken()
+                            <!-- Thanh trạng thái Voice (STT) & điều khiển ngôn ngữ giọng nói -->
+                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between px-1 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <!-- Badge trạng thái trực quan khi đang thu âm -->
+                                    <span id="voiceLiveIndicator" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 d-none align-items-center gap-1.5 shadow-2xs">
+                                        <span class="voice-pulse-dot"></span>
+                                        <span id="voiceLiveText" class="fw-semibold" style="font-size: 0.72rem;">Đang nghe giọng nói...</span>
+                                    </span>
+                                    <!-- Dòng thông báo trợ năng a11y cho screen reader -->
+                                    <span id="voiceStatusSr" class="visually-hidden" aria-live="polite">Chế độ nhập giọng nói đang tắt.</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="text-muted small d-none d-sm-inline" style="font-size: 0.75rem;">
+                                        <i class="fas fa-language me-1"></i>Ngôn ngữ giọng nói:
+                                    </span>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Ngôn ngữ giọng nói">
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold active" id="btnVoiceLangVi" title="Tiếng Việt (vi-VN)">VI</button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" id="btnVoiceLangEn" title="English (en-US)">EN</button>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="input-group w-100 rounded-4 overflow-hidden border shadow-sm bg-white p-2 align-items-end">
                                 <textarea name="answer" id="answerInput" class="form-control border-0 px-3 py-2 text-dark custom-chat-input" placeholder="Gõ câu trả lời tự luận của bạn tại đây theo phương pháp STAR (Bối cảnh, Nhiệm vụ, Hành động kỹ thuật, Kết quả đo lường)... Nhấn Enter để gửi" required></textarea>
+                                <!-- Nút bật/tắt micro thu âm STT -->
+                                <button type="button" class="btn btn-light text-secondary rounded-circle d-flex align-items-center justify-content-center m-1 shadow-2xs flex-shrink-0 voice-mic-btn" id="voiceMicBtn" style="width: 44px; height: 44px;" title="Bật/Tắt nhập bằng giọng nói (Microphone)" aria-label="Bật hoặc tắt nhập câu trả lời bằng giọng nói" aria-pressed="false">
+                                    <i class="fas fa-microphone" id="voiceMicIcon"></i>
+                                </button>
                                 <button type="submit" class="btn btn-primary rounded-circle d-flex align-items-center justify-content-center m-1 shadow-sm flex-shrink-0" id="sendBtn" style="width: 46px; height: 46px;" title="Gửi câu trả lời (Enter)">
                                     <i class="fas fa-paper-plane"></i>
                                 </button>
@@ -1937,142 +1976,461 @@
         border-top-color: #1e293b !important;
         color: #94a3b8 !important;
     }
+
+    /* ============================================================ */
+    /* VOICE INTERVIEW STYLES (SPEECH-TO-TEXT & TEXT-TO-SPEECH)    */
+    /* ============================================================ */
+    .voice-pulse-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        background-color: #dc3545;
+        border-radius: 50%;
+        animation: voicePulse 1.2s infinite ease-in-out;
+    }
+
+    @@keyframes voicePulse {
+        0% { transform: scale(0.8); opacity: 0.5; box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+        50% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 0 5px rgba(220, 53, 69, 0); }
+        100% { transform: scale(0.8); opacity: 0.5; box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+    }
+
+    .voice-mic-btn {
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        border: 1px solid #e2e8f0;
+    }
+
+    .voice-mic-btn:hover {
+        background-color: #f1f5f9;
+        color: #0d6efd;
+        border-color: #cbd5e1;
+        transform: scale(1.04);
+    }
+
+    .voice-mic-btn.recording {
+        background-color: #fee2e2 !important;
+        color: #dc2626 !important;
+        border-color: #ef4444 !important;
+        animation: voiceMicRecordPulse 1.4s infinite ease-in-out;
+    }
+
+    @@keyframes voiceMicRecordPulse {
+        0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+        70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    .voice-tts-btn {
+        transition: all 0.2s ease-in-out;
+    }
+
+    .voice-tts-btn:hover {
+        background-color: #eff6ff;
+        border-color: #93c5fd;
+        color: #2563eb;
+    }
+
+    .voice-tts-btn.speaking {
+        background-color: #2563eb !important;
+        border-color: #1d4ed8 !important;
+        color: #ffffff !important;
+        animation: voiceTtsPulse 1.2s infinite alternate;
+    }
+
+    @@keyframes voiceTtsPulse {
+        0% { transform: scale(1); }
+        100% { transform: scale(1.05); }
+    }
+
+    /* Hỗ trợ Dark Mode cho các phần tử Voice */
+    [data-bs-theme="dark"] .voice-mic-btn {
+        background-color: #1e293b;
+        color: #94a3b8;
+        border-color: #334155;
+    }
+
+    [data-bs-theme="dark"] .voice-mic-btn:hover {
+        background-color: #334155;
+        color: #60a5fa;
+    }
+
+    [data-bs-theme="dark"] .voice-mic-btn.recording {
+        background-color: rgba(239, 68, 68, 0.25) !important;
+        color: #f87171 !important;
+        border-color: #ef4444 !important;
+    }
+
+    [data-bs-theme="dark"] .voice-tts-btn {
+        background-color: #1e293b;
+        color: #60a5fa;
+        border-color: #334155;
+    }
+
+    [data-bs-theme="dark"] .voice-tts-btn:hover {
+        background-color: #334155;
+    }
+
+    [data-bs-theme="dark"] #voiceControlBar {
+        color: #cbd5e1 !important;
+    }
 </style>
 
 @section Scripts {
     <script>
         // Cờ khóa chống gửi đúp (Double Submission)
+        // Cờ khóa chống gửi đúp (Double Submission)
         var isSubmitting = false;
 
-        // Hàm sao chép câu tiếng Anh vào clipboard
-        function copyToClipboard(text) {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(function() {
-                    alert("Đã sao chép câu tiếng Anh vào bộ nhớ tạm!");
-                }).catch(function() {
-                    prompt("Sao chép thủ công:", text);
+        // ============================================================
+        // MODULE QUẢN LÝ GIỌNG NÓI PHỎNG VẤN (VOICE INTERVIEW ENGINE)
+        // Hỗ trợ: Speech-to-Text (Microphone) & Text-to-Speech (Loa đọc)
+        // ============================================================
+        var VoiceManager = (function () {
+            var recognition = null;
+            var isRecording = false;
+            var baseText = '';
+            var finalTranscript = '';
+            var currentLang = 'vi-VN';
+            var currentSpeakingBtn = null;
+            var cachedVoices = [];
+
+            // Kiểm tra hỗ trợ Web Speech API
+            var hasRecognition = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+            var hasSynthesis = !!('speechSynthesis' in window && window.SpeechSynthesisUtterance);
+
+            // Nạp danh sách giọng đọc của hệ thống (bất đồng bộ trên Chrome)
+            function initVoices() {
+                if (!hasSynthesis) return;
+                cachedVoices = window.speechSynthesis.getVoices() || [];
+                if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                    window.speechSynthesis.onvoiceschanged = function () {
+                        cachedVoices = window.speechSynthesis.getVoices() || [];
+                    };
+                }
+            }
+
+            // Tìm giọng đọc tối ưu theo ngôn ngữ (ưu tiên vi-VN, sau đó en-US)
+            function getBestVoice(targetLang) {
+                if (!cachedVoices || cachedVoices.length === 0) {
+                    cachedVoices = window.speechSynthesis.getVoices() || [];
+                }
+                var prefix = targetLang.substring(0, 2).toLowerCase();
+                // 1. Tìm giọng khớp chính xác targetLang (vd: vi-VN)
+                var exact = cachedVoices.find(function (v) {
+                    return v.lang && v.lang.replace('_', '-').toLowerCase() === targetLang.toLowerCase();
                 });
-            } else {
-                prompt("Sao chép thủ công:", text);
-            }
-        }
+                if (exact) return exact;
 
-        // Hiệu ứng nhảy số điểm mượt mà (Animated Count-Up) trong 500ms
-        function animateCountUp(element, target, duration) {
-            if (!element) return;
-            var num = parseInt(target, 10);
-            if (isNaN(num)) return;
-            if (num <= 0) {
-                element.textContent = '0';
-                return;
-            }
-            duration = duration || 500;
-            var start = 0;
-            var startTime = null;
-            function step(timestamp) {
-                if (!startTime) startTime = timestamp;
-                var progress = Math.min((timestamp - startTime) / duration, 1);
-                // Hiệu ứng giảm tốc easeOutQuad mượt mà
-                var ease = 1 - (1 - progress) * (1 - progress);
-                var current = Math.floor(ease * num);
-                element.textContent = current;
-                if (progress < 1) {
-                    window.requestAnimationFrame(step);
-                } else {
-                    element.textContent = num;
-                }
-            }
-            window.requestAnimationFrame(step);
-        }
-
-        // Kích hoạt nhảy số cho tất cả counter trong một container
-        function triggerAnimatedCounters(container) {
-            if (!container) return;
-            var counters = container.querySelectorAll('.animated-score-counter');
-            counters.forEach(function (el) {
-                var target = el.getAttribute('data-target-score');
-                if (target !== null && target !== '') {
-                    animateCountUp(el, target, 500);
-                }
-            });
-        }
-
-        // Sao chép toàn bộ phân tích STAR & English vào clipboard phục vụ học tập
-        function copyFullStarAnalysis(msgId, btn) {
-            var rawArea = document.getElementById('starAnalysisRaw-' + msgId);
-            if (!rawArea) return;
-            var text = rawArea.value;
-
-            function onCopySuccess() {
-                if (btn) {
-                    var originalHtml = btn.innerHTML;
-                    btn.classList.remove('btn-outline-secondary');
-                    btn.classList.add('btn-success', 'text-white');
-                    btn.innerHTML = '<i class="fas fa-check me-1"></i><span>Đã sao chép phân tích!</span>';
-                    setTimeout(function () {
-                        btn.classList.remove('btn-success', 'text-white');
-                        btn.classList.add('btn-outline-secondary');
-                        btn.innerHTML = originalHtml;
-                    }, 2000);
-                } else {
-                    alert('Đã sao chép toàn bộ phân tích STAR vào bộ nhớ tạm!');
-                }
-            }
-
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(onCopySuccess).catch(function () {
-                    prompt("Sao chép thủ công phân tích STAR:", text);
+                // 2. Tìm giọng có prefix (vd: vi) hoặc có tên chứa Vietnamese / Tiếng Việt
+                var prefixMatch = cachedVoices.find(function (v) {
+                    var langMatch = v.lang && v.lang.toLowerCase().startsWith(prefix);
+                    var nameMatch = prefix === 'vi' && v.name && (v.name.toLowerCase().includes('vietnamese') || v.name.toLowerCase().includes('tiếng việt') || v.name.toLowerCase().includes('hoaimy') || v.name.toLowerCase().includes('namminh'));
+                    return langMatch || nameMatch;
                 });
-            } else {
-                prompt("Sao chép thủ công phân tích STAR:", text);
+                if (prefixMatch) return prefixMatch;
+
+                // TUYỆT ĐỐI KHÔNG fallback sang giọng khác ngôn ngữ (như Microsoft David tiếng Anh)
+                // Trả về null để trình duyệt tự kích hoạt engine đúng ngôn ngữ dựa theo utterance.lang
+                return null;
             }
-        }
 
-        // Sao chép toàn bộ báo cáo đánh giá chung cuộc vào clipboard
-        function copyOverallReport(btn) {
-            var rawArea = document.getElementById('overallReportRaw');
-            if (!rawArea) return;
-            var text = rawArea.value;
-
-            function onCopySuccess() {
-                if (btn) {
-                    var originalHtml = btn.innerHTML;
-                    btn.classList.remove('btn-outline-primary');
-                    btn.classList.add('btn-success', 'text-white');
-                    btn.innerHTML = '<i class="fas fa-check me-1"></i><span>Đã sao chép đánh giá!</span>';
-                    setTimeout(function () {
-                        btn.classList.remove('btn-success', 'text-white');
-                        btn.classList.add('btn-outline-primary');
-                        btn.innerHTML = originalHtml;
-                    }, 2000);
-                } else {
-                    alert('Đã sao chép toàn bộ đánh giá tổng thể vào bộ nhớ tạm!');
+            // Cập nhật giao diện khi đổi ngôn ngữ
+            function setLanguage(lang) {
+                currentLang = lang;
+                var btnVi = document.getElementById('btnVoiceLangVi');
+                var btnEn = document.getElementById('btnVoiceLangEn');
+                if (btnVi && btnEn) {
+                    if (lang === 'vi-VN') {
+                        btnVi.classList.add('active');
+                        btnEn.classList.remove('active');
+                    } else {
+                        btnEn.classList.add('active');
+                        btnVi.classList.remove('active');
+                    }
+                }
+                if (recognition) {
+                    recognition.lang = currentLang;
                 }
             }
 
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(onCopySuccess).catch(function () {
-                    prompt("Sao chép thủ công báo cáo đánh giá:", text);
-                });
-            } else {
-                prompt("Sao chép thủ công báo cáo đánh giá:", text);
-            }
-        }
+            // Cập nhật trạng thái hiển thị của Microphone
+            function updateMicUI(active, statusText) {
+                var micBtn = document.getElementById('voiceMicBtn');
+                var micIcon = document.getElementById('voiceMicIcon');
+                var liveBadge = document.getElementById('voiceLiveIndicator');
+                var liveText = document.getElementById('voiceLiveText');
+                var statusSr = document.getElementById('voiceStatusSr');
 
-        // Chuyển đổi Markdown đơn giản sang HTML hiển thị đẹp
-        function parseMarkdownToHtml(md) {
-            if (!md) return '';
-            var html = md
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                .replace(/^### (.*$)/gim, '<h5 class="fw-bold text-primary mt-2 mb-1 border-bottom pb-1"><i class="fas fa-check-circle text-success me-1"></i> $1</h5>')
-                .replace(/^#### (.*$)/gim, '<h6 class="fw-bold text-dark mt-2 mb-1">$1</h6>')
-                .replace(/\*\*(.*?)\*\*/gim, '<strong class="text-dark">$1</strong>')
-                .replace(/^\s*-\s+(.*$)/gim, '<li class="text-secondary">$1</li>')
-                .replace(/^\s*\d+\.\s+(.*$)/gim, '<li class="text-secondary">$1</li>')
-                .replace(/\n\n+/gim, '<br/>')
-                .replace(/\n/gim, '<br/>');
-            return html;
-        }
+                if (micBtn) {
+                    micBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    if (active) {
+                        micBtn.classList.add('recording');
+                        if (micIcon) micIcon.className = 'fas fa-microphone-slash text-danger';
+                        micBtn.title = 'Nhấn để dừng thu âm micro';
+                    } else {
+                        micBtn.classList.remove('recording');
+                        if (micIcon) micIcon.className = 'fas fa-microphone text-secondary';
+                        micBtn.title = 'Bật/Tắt nhập bằng giọng nói (Microphone)';
+                    }
+                }
+
+                if (liveBadge) {
+                    if (active) {
+                        liveBadge.classList.remove('d-none');
+                        liveBadge.classList.add('d-inline-flex');
+                        if (liveText && statusText) liveText.textContent = statusText;
+                    } else {
+                        liveBadge.classList.add('d-none');
+                        liveBadge.classList.remove('d-inline-flex');
+                    }
+                }
+
+                if (statusSr) {
+                    statusSr.textContent = active ? (statusText || 'Đang lắng nghe giọng nói của bạn...') : 'Chế độ nhập giọng nói đang tắt.';
+                }
+            }
+
+            // Bắt đầu hoặc dừng thu âm Microphone (STT)
+            function toggleRecording() {
+                if (!hasRecognition) {
+                    alert('Trình duyệt của bạn hiện không hỗ trợ Web Speech API nhận diện giọng nói. Bạn có thể sử dụng Google Chrome hoặc Microsoft Edge trên máy tính để có trải nghiệm tốt nhất.');
+                    return;
+                }
+
+                if (isRecording) {
+                    stopRecording();
+                    return;
+                }
+
+                var textarea = document.getElementById('answerInput');
+                if (!textarea) return;
+
+                // Tạm dừng TTS nếu đang phát đọc để tránh micro thu lại tiếng của máy
+                stopSpeaking();
+
+                var SpeechRecClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+                try {
+                    recognition = new SpeechRecClass();
+                    recognition.continuous = true;
+                    recognition.interimResults = true;
+                    recognition.lang = currentLang;
+
+                    // Lưu lại đoạn văn bản đã gõ trước đó để không bị mất/ghi đè
+                    baseText = textarea.value.trimEnd();
+                    finalTranscript = '';
+
+                    recognition.onstart = function () {
+                        isRecording = true;
+                        updateMicUI(true, currentLang === 'vi-VN' ? 'Đang nghe tiếng Việt...' : 'Listening in English...');
+                    };
+
+                    recognition.onresult = function (event) {
+                        var interimTranscript = '';
+                        for (var i = event.resultIndex; i < event.results.length; ++i) {
+                            var piece = event.results[i][0].transcript;
+                            if (event.results[i].isFinal) {
+                                finalTranscript += piece + ' ';
+                            } else {
+                                interimTranscript += piece;
+                            }
+                        }
+
+                        // Tích lũy văn bản an toàn: baseText + finalTranscript + interimTranscript
+                        var currentFull = (baseText ? baseText + ' ' : '') + finalTranscript + interimTranscript;
+                        textarea.value = currentFull;
+                        textarea.scrollTop = textarea.scrollHeight;
+                    };
+
+                    recognition.onerror = function (event) {
+                        console.warn('SpeechRecognition error:', event.error);
+                        var errMsg = '';
+                        if (event.error === 'not-allowed') {
+                            errMsg = 'Trình duyệt chưa được cấp quyền micro. Vui lòng cho phép quyền micro trên thanh địa chỉ để sử dụng tính năng này.';
+                        } else if (event.error === 'service-not-allowed') {
+                            errMsg = 'Dịch vụ nhận dạng giọng nói bị trình duyệt hoặc mạng chặn. Vui lòng sử dụng bàn phím để trả lời.';
+                        } else if (event.error === 'audio-capture') {
+                            errMsg = 'Không tìm thấy thiết bị thu âm microphone trên thiết bị của bạn.';
+                        } else if (event.error === 'network') {
+                            errMsg = 'Lỗi kết nối mạng đến máy chủ nhận dạng giọng nói.';
+                        } else if (event.error === 'language-not-supported') {
+                            errMsg = 'Ngôn ngữ nhận dạng này chưa được trình duyệt hỗ trợ.';
+                        } else if (event.error === 'aborted') {
+                            // Người dùng hoặc hệ thống chủ động hủy phiên - không báo lỗi
+                            return;
+                        } else if (event.error === 'no-speech') {
+                            // Không phát hiện giọng nói trong khoảng thời gian - không cần báo động
+                            return;
+                        } else {
+                            errMsg = 'Lỗi thu âm giọng nói (' + event.error + '). Vui lòng thử lại hoặc gõ bàn phím.';
+                        }
+
+                        if (errMsg) {
+                            alert(errMsg);
+                        }
+                        stopRecording();
+                    };
+
+                    recognition.onend = function () {
+                        // Kết thúc phiên thu âm
+                        isRecording = false;
+                        updateMicUI(false);
+                    };
+
+                    recognition.start();
+                } catch (ex) {
+                    console.error('Không thể khởi tạo SpeechRecognition:', ex);
+                    isRecording = false;
+                    updateMicUI(false);
+                }
+            }
+
+            // Dừng thu âm an toàn
+            function stopRecording() {
+                if (recognition) {
+                    try {
+                        recognition.stop();
+                    } catch (e) {}
+                    recognition = null;
+                }
+                isRecording = false;
+                updateMicUI(false);
+            }
+
+            // Dừng phát âm thanh (TTS)
+            function stopSpeaking() {
+                if (hasSynthesis) {
+                    try {
+                        window.speechSynthesis.cancel();
+                    } catch (e) {}
+                }
+                if (currentSpeakingBtn) {
+                    currentSpeakingBtn.classList.remove('speaking');
+                    currentSpeakingBtn.setAttribute('aria-pressed', 'false');
+                    var icon = currentSpeakingBtn.querySelector('.voice-tts-icon');
+                    var label = currentSpeakingBtn.querySelector('.voice-tts-label');
+                    if (icon) icon.className = 'fas fa-volume-up voice-tts-icon';
+                    if (label) label.textContent = 'Nghe';
+                    currentSpeakingBtn = null;
+                }
+            }
+
+            // Phát đọc câu hỏi bằng Text-to-Speech (Độc lập ngôn ngữ câu hỏi, không bị ảnh hưởng bởi nút VI/EN của mic)
+            function speakQuestion(text, btnElement) {
+                if (!hasSynthesis) {
+                    alert('Trình duyệt của bạn hiện không hỗ trợ Text-to-Speech (Phát giọng nói).');
+                    return;
+                }
+
+                // Nếu đang phát chính nút này -> Dừng lại (Toggle)
+                if (currentSpeakingBtn === btnElement && window.speechSynthesis.speaking) {
+                    stopSpeaking();
+                    return;
+                }
+
+                // Nếu đang phát nút khác -> Dừng lại trước khi phát câu mới
+                stopSpeaking();
+
+                if (!text || text.trim() === '') return;
+
+                // Ngôn ngữ phát đọc lấy theo ngôn ngữ của câu hỏi (mặc định vi-VN), không bị ép theo STT mic
+                var ttsLang = btnElement.getAttribute('data-tts-lang') || 'vi-VN';
+
+                var utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = ttsLang;
+                utterance.rate = 1.0; // Tốc độ chuẩn tự nhiên
+                utterance.pitch = 1.0;
+
+                var voice = getBestVoice(ttsLang);
+                if (voice) {
+                    utterance.voice = voice;
+                }
+
+                // Cập nhật trạng thái nút bấm đang phát
+                currentSpeakingBtn = btnElement;
+                btnElement.classList.add('speaking');
+                btnElement.setAttribute('aria-pressed', 'true');
+                var icon = btnElement.querySelector('.voice-tts-icon');
+                var label = btnElement.querySelector('.voice-tts-label');
+                if (icon) icon.className = 'fas fa-volume-high voice-tts-icon';
+                if (label) label.textContent = 'Dừng';
+
+                utterance.onend = function () {
+                    stopSpeaking();
+                };
+
+                utterance.onerror = function (e) {
+                    console.warn('SpeechSynthesis error:', e);
+                    stopSpeaking();
+                };
+
+                window.speechSynthesis.speak(utterance);
+            }
+
+            // Khởi tạo các sự kiện giao diện
+            function init() {
+                initVoices();
+
+                // Gắn sự kiện cho nút Micro
+                var micBtn = document.getElementById('voiceMicBtn');
+                if (micBtn) {
+                    if (!hasRecognition) {
+                        // Vô hiệu hóa nút dứt khoát chuyển sang chế độ gõ bàn phím
+                        micBtn.disabled = true;
+                        micBtn.classList.add('disabled', 'opacity-50');
+                        micBtn.title = 'Trình duyệt không hỗ trợ Web Speech API - Vui lòng gõ bàn phím';
+                        var micIcon = document.getElementById('voiceMicIcon');
+                        if (micIcon) micIcon.className = 'fas fa-microphone-slash text-muted';
+                    } else {
+                        micBtn.addEventListener('click', function (e) {
+                            e.preventDefault();
+                            toggleRecording();
+                        });
+                    }
+                }
+
+                // Gắn sự kiện cho các nút chuyển đổi ngôn ngữ
+                var btnVi = document.getElementById('btnVoiceLangVi');
+                var btnEn = document.getElementById('btnVoiceLangEn');
+                if (btnVi) {
+                    btnVi.addEventListener('click', function () {
+                        setLanguage('vi-VN');
+                    });
+                }
+                if (btnEn) {
+                    btnEn.addEventListener('click', function () {
+                        setLanguage('en-US');
+                    });
+                }
+
+                // Gắn sự kiện cho các nút Loa TTS trong các câu hỏi
+                var ttsButtons = document.querySelectorAll('.voice-tts-btn');
+                ttsButtons.forEach(function (btn) {
+                    btn.addEventListener('click', function (e) {
+                        e.preventDefault();
+                        var cleanText = btn.getAttribute('data-tts-text') || '';
+                        speakQuestion(cleanText, btn);
+                    });
+                });
+
+                // Tự động dừng thu âm và đọc khi đóng tab / chuyển trang
+                window.addEventListener('beforeunload', function () {
+                    stopRecording();
+                    stopSpeaking();
+                });
+            }
+
+            return {
+                init: init,
+                toggleRecording: toggleRecording,
+                stopRecording: stopRecording,
+                speakQuestion: speakQuestion,
+                stopSpeaking: stopSpeaking,
+                setLanguage: setLanguage
+            };
+        })();
+
+        // Gắn module lên window để các handler vòng đời trang và doSubmitChatMessage gọi được
+        window.VoiceManager = VoiceManager;
 
         // Hàm cuộn chatbox xuống sát đáy
         function scrollToBottom() {
@@ -2085,6 +2443,12 @@
         // Gửi câu trả lời: Hiển thị câu trả lời & loading AI ngay lập tức
         function doSubmitChatMessage() {
             if (isSubmitting) return;
+
+            // Tự động dừng thu âm micro và ngừng phát đọc câu hỏi nếu đang hoạt động
+            if (window.VoiceManager) {
+                window.VoiceManager.stopRecording();
+                window.VoiceManager.stopSpeaking();
+            }
 
             var answerInput = document.getElementById('answerInput');
             if (!answerInput) return;
@@ -2783,6 +3147,11 @@
             // Tự động cuộn xuống dưới cùng khi load trang
             setTimeout(scrollToBottom, 120);
 
+            // Khởi tạo Voice Engine (Speech-to-Text & Text-to-Speech)
+            if (window.VoiceManager) {
+                window.VoiceManager.init();
+            }
+
             // Hiển thị nội dung nhận xét tổng quan bằng Markdown
             var rawEvaluation = document.getElementById("rawAiEvaluation");
             var evaluationContent = document.getElementById("aiEvaluationContent");
@@ -2839,8 +3208,12 @@
                 }
             });
 
-            // Giải phóng GPU VRAM khi người dùng đóng tab hoặc chuyển trang rời khỏi phòng phỏng vấn
+            // Giải phóng GPU VRAM và dừng âm thanh khi người dùng rời phòng phỏng vấn
             window.addEventListener('pagehide', function (e) {
+                if (window.VoiceManager) {
+                    window.VoiceManager.stopRecording();
+                    window.VoiceManager.stopSpeaking();
+                }
                 if (!isSubmitting && navigator.sendBeacon) {
                     navigator.sendBeacon('/Interview/ReleaseInterviewAi');
                 }
