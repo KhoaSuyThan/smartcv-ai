@@ -36,6 +36,7 @@ builder.Services.AddScoped<JobApiService>();
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<IAIService, GeminiService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
+builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
 builder.Services.AddScoped<IEmailService, EmailService>(); 
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching

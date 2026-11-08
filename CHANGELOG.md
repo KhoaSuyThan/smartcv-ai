@@ -7,6 +7,19 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-08] - Tính Năng So Sánh Đối Soát 2-3 Ứng Viên SmartMatch & Rà Soát Tiến Độ Hệ Thống
 
+- **Hoàn Thiện Toàn Diện Tính Năng AI CV Import (Upload PDF $\rightarrow$ Review Modal $\rightarrow$ Đổ Tự Động Vào Vue CV Builder):**
+  - **Sửa lỗi thiếu `import re` trong Python:** Bổ sung `import re` vào đầu tệp `AiMatchService/main.py` loại bỏ triệt để lỗi NameError Pyrefly.
+  - **Khắc phục các lỗ hổng logic & Bảo mật ([P1] & [P2]):**
+    - *[P1] Kiểm tra quyền Pro ở Backend:* Kiểm tra nghiêm ngặt `template.IsPremium && !user.IsPro` trong `ConfirmImportCv` (`Controllers/ResumeController.cs`), đồng thời vô hiệu hóa (`disabled`) các mẫu Pro trong dropdown chọn template tại Modal Review nếu người dùng chưa nâng cấp Pro.
+    - *[P1] Bảo vệ dữ liệu cá nhân (PII):* Tích hợp cấu hình `CvParsing:AllowCloudFallback = false` trong `appsettings.json`, ngăn chặn tự ý chuyển tiếp raw text CV chứa email/phone lên Cloud Gemini khi Local Ollama không khả dụng.
+    - *[P2] Chặn Template ID không hợp lệ:* Từ chối tạo bản ghi và trả lỗi dứt khoát nếu template không tồn tại trong CSDL, triệt tiêu việc gán template fallback 39 ảo.
+    - *[P2] Bắt lỗi parse JSON từ AI:* Tách hàm `TryPopulateDtoFromJson`, nếu Ollama trả JSON sai cú pháp thì không gán nhầm thành công mà báo lỗi chính xác `success = false` kèm `WarningMessage`.
+    - *[P2] Tinh chỉnh thông báo PDF scan:* Cung cấp thông báo hướng dẫn cụ thể khi file PDF có dưới 20 từ (ảnh scan chưa OCR).
+  - **Tối ưu hóa UI gọn gàng & Đồng bộ Dark Mode (`Views/Resume/VueTemplates.cshtml`):** Loại bỏ khối banner rườm rà; tích hợp nút "Tải lên CV PDF" trực tiếp vào góc phải Header card (thay thế icon tròn); bổ sung bộ CSS Dark Mode chuẩn (`#1e293b`, `#0f172a`, `#334155`) cho Modal Review và Modal Loading giúp văn bản hiển thị rõ nét, không còn hiện tượng chói mắt hoặc chìm chữ ở chế độ tối.
+  - **Modal Review & Chỉnh sửa nhanh dữ liệu bóc tách:** Mở modal Bootstrap responsive hiển thị chi tiết các trường trích xuất (Họ tên, Vị trí, Email, SĐT, Địa chỉ, Tóm tắt mục tiêu, danh sách Chip kỹ năng có nút thêm/xóa nhanh, Học vấn và Kinh nghiệm làm việc) cho phép ứng viên chủ động kiểm tra và tinh chỉnh trước khi lưu.
+  - **API Tiếp nhận & Tạo bản ghi CSDL (`Controllers/ResumeController.cs`):** Viết 2 action `ParseCvPdf` (tiếp nhận file, kiểm tra MIME/size, gọi AI bóc tách) và `ConfirmImportCv` (lưu CSDL tạo bản ghi `Resume` với `JsonContent` chuẩn Vue và redirect người dùng trực tiếp vào `/Resume/Builder/{id}`).
+  - **Biên dịch & Đóng gói:** `dotnet build` đạt 0 Error, `npm run build` Vite đóng gói thành công.
+
 - **Tối Ưu Khung Viền & Bố Cục Trang In Báo Cáo PDF STAR (`Views/Interview/PracticeChat.cshtml`):**
   - **Chuẩn hóa tên file PDF xuất sạch sẽ (khử dấu tiếng Việt & mã hex Unicode):** Sử dụng `normalize('NFD')` chuyển tên ứng viên có dấu thành không dấu chuẩn (ví dụ: `VAN_DUC_DAT` thay cho các chuỗi mã hex Unicode `__x102_`), bảo đảm tên file PDF và tiêu đề in hiển thị gọn gàng, chuyên nghiệp.
   - **Cố định viền trắng 4 cạnh chuẩn A4 (15mm) & Đậm nét viền (#94a3b8):** Thiết lập `@@page { margin: 15mm; }` cố định viền trắng 4 cạnh chuẩn ISO A4 trên tất cả các trang, không phụ thuộc tùy chọn hộp thoại in; đặt `html, body { padding: 0; }` triệt tiêu lỗi mất viền đỉnh trang 2; nâng cấp màu đường viền `.report-section-box` và `.report-eval-item` lên `#94a3b8` (1.5px solid) bảo đảm sắc nét, không bị mờ nhạt hay mất viền.

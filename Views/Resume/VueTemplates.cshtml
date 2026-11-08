@@ -1,6 +1,7 @@
 @model IEnumerable<DoAnCS.Models.VueTemplate>
 @{
     ViewData["Title"] = "Mẫu CV Vue";
+    bool isUserPro = (ViewBag.IsPro as bool?) ?? false;
 }
 
 <style>
@@ -277,6 +278,60 @@
     [data-bs-theme="dark"] .header-desc {
         color: #c7d2fe !important;
     }
+
+    /* Tối ưu Dark Mode cho CV Import Modal */
+    [data-bs-theme="dark"] #cvImportReviewModal .modal-content,
+    [data-bs-theme="dark"] #cvImportLoadingModal .modal-content {
+        background-color: #1e293b !important;
+        border: 1px solid #334155 !important;
+        color: #f1f5f9 !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .modal-header,
+    [data-bs-theme="dark"] #cvImportReviewModal .modal-footer {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .modal-title,
+    [data-bs-theme="dark"] #cvImportReviewModal h6,
+    [data-bs-theme="dark"] #cvImportReviewModal label,
+    [data-bs-theme="dark"] #cvImportLoadingModal .import-loading-title {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .bg-light {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .bg-white {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .form-control,
+    [data-bs-theme="dark"] #cvImportReviewModal .form-select {
+        background-color: #1e293b !important;
+        border-color: #475569 !important;
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .form-control:focus,
+    [data-bs-theme="dark"] #cvImportReviewModal .form-select:focus {
+        border-color: #6366f1 !important;
+        box-shadow: 0 0 0 0.25rem rgba(99, 102, 241, 0.25) !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .text-dark {
+        color: #f8fafc !important;
+    }
+
+    [data-bs-theme="dark"] #cvImportReviewModal .alert-info {
+        background-color: rgba(56, 189, 248, 0.1) !important;
+        border-color: rgba(56, 189, 248, 0.25) !important;
+        color: #7dd3fc !important;
+    }
 </style>
 
 <div class="container-fluid pt-3 pb-5" style="max-width: 1750px;">
@@ -292,16 +347,20 @@
         </nav>
 
         <div class="row align-items-center">
-            <div class="col-lg-10 col-md-9">
+            <div class="col-lg-9 col-md-8">
                 <h1 class="header-title mb-1 fs-3">Mẫu CV Vue chuyên nghiệp, tương tác cao</h1>
                 <p class="header-desc mb-0 small" style="max-width: 1000px;">
                     Tạo CV tương tác cao, tùy chỉnh trực quan và xem trước thời gian thực.
                 </p>
             </div>
-            <div class="col-lg-2 col-md-3 text-end d-none d-md-block">
-                <div class="p-2 bg-white rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm" style="width: 55px; height: 55px; border: 1px solid rgba(79, 70, 229, 0.1);">
-                    <i class="fas fa-magic text-primary fs-4"></i>
-                </div>
+            <!-- Nút Tải lên CV PDF thay thế gọn gàng tại Header -->
+            <div class="col-lg-3 col-md-4 text-md-end text-start mt-2 mt-md-0">
+                <input type="file" id="cvPdfInput" accept="application/pdf,.pdf" class="d-none" />
+                <button type="button" class="btn btn-primary rounded-pill px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" id="btnTriggerPdfUpload" onclick="document.getElementById('cvPdfInput').click();" title="Tải file PDF sẵn có để AI tự động trích xuất thông tin vào CV Builder">
+                    <i class="fas fa-file-pdf"></i>
+                    <span>Tải lên CV PDF</span>
+                    <span class="badge bg-white text-primary rounded-pill px-1.5 py-0.5 fw-bold" style="font-size: 10px;">AI</span>
+                </button>
             </div>
         </div>
 
@@ -319,6 +378,165 @@
             <button class="filter-btn" data-filter="Thực tập"><i class="fas fa-user-graduate"></i> Thực tập</button>
             <button class="filter-btn" data-filter="Chuyên nghiệp"><i class="fas fa-briefcase"></i> Chuyên nghiệp</button>
             <button class="filter-btn" data-filter="Khác"><i class="fas fa-ellipsis-h"></i> Khác</button>
+        </div>
+    </div>
+
+    <!-- Token bảo mật AntiForgeryToken cho AJAX -->
+    <form id="antiForgeryForm" style="display:none;">
+        @Html.AntiForgeryToken()
+    </form>
+
+    <!-- Modal Loading khi AI đang bóc tách file PDF -->
+    <div class="modal fade" id="cvImportLoadingModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+            <div class="modal-content rounded-4 border-0 shadow-lg p-4 text-center import-loading-content">
+                <div class="spinner-border text-primary mx-auto mb-3" style="width: 3.2rem; height: 3.2rem;" role="status"></div>
+                <h5 class="fw-bold mb-1 import-loading-title" id="aiImportStatusText">Đang phân tích CV PDF...</h5>
+                <p class="text-muted small mb-3">AI đang tự động bóc tách quá trình học vấn, kinh nghiệm và kỹ năng.</p>
+                <div class="progress rounded-pill" style="height: 7px; background-color: rgba(99, 102, 241, 0.15);">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="aiImportProgressBar" style="width: 45%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL REVIEW & CHỈNH SỬA DỮ LIỆU BÓC TÁCH (REVIEW MODAL) -->
+    <div class="modal fade" id="cvImportReviewModal" tabindex="-1" aria-labelledby="cvImportReviewModalLabel" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content rounded-4 border-0 shadow-lg">
+                <div class="modal-header bg-light px-4 py-3 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="p-2 bg-primary text-white rounded-3">
+                            <i class="fas fa-magic"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark mb-0 fs-5" id="cvImportReviewModalLabel">Xem lại & Hoàn thiện thông tin bóc tách từ PDF</h5>
+                            <small class="text-muted" id="reviewModalProviderBadge">Nguồn phân tích: Local AI (Qwen 2.5 3B)</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body px-4 py-3">
+                    <div class="alert alert-info py-2 px-3 small rounded-3 mb-3 d-flex align-items-center gap-2">
+                        <i class="fas fa-info-circle text-info fs-5"></i>
+                        <span>AI đã tự động bóc tách các mục bên dưới. Vui lòng kiểm tra, chỉnh sửa hoặc bổ sung trước khi chuyển sang Trình tạo CV.</span>
+                    </div>
+
+                    <div class="row g-3">
+                        <!-- Cột Trái: Thông tin chung -->
+                        <div class="col-lg-5">
+                            <div class="p-3 bg-light rounded-3 border h-100">
+                                <h6 class="fw-bold text-primary mb-3"><i class="fas fa-user-circle me-1"></i> Thông tin cá nhân & Mục tiêu</h6>
+
+                                <div class="mb-2.5">
+                                    <label class="form-label small fw-semibold mb-1">Họ và tên <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control form-control-sm" id="reviewFullName" placeholder="Nguyễn Văn A" />
+                                </div>
+
+                                <div class="mb-2.5">
+                                    <label class="form-label small fw-semibold mb-1">Vị trí / Chức danh ứng tuyển</label>
+                                    <input type="text" class="form-control form-control-sm" id="reviewJobTitle" placeholder="Full-Stack Web Developer" />
+                                </div>
+
+                                <div class="row g-2 mb-2.5">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Email</label>
+                                        <input type="email" class="form-control form-control-sm" id="reviewEmail" placeholder="email@example.com" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Số điện thoại</label>
+                                        <input type="text" class="form-control form-control-sm" id="reviewPhone" placeholder="0987654321" />
+                                    </div>
+                                </div>
+
+                                <div class="row g-2 mb-2.5">
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Địa chỉ</label>
+                                        <input type="text" class="form-control form-control-sm" id="reviewAddress" placeholder="Hà Nội, Việt Nam" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small fw-semibold mb-1">Ngày sinh</label>
+                                        <input type="text" class="form-control form-control-sm" id="reviewBirthDate" placeholder="01/01/2000" />
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold mb-1">Mục tiêu nghề nghiệp / Giới thiệu</label>
+                                    <textarea class="form-control form-control-sm" id="reviewSummary" rows="3" placeholder="Tóm tắt ngắn gọn năng lực cốt lõi..."></textarea>
+                                </div>
+
+                                <div class="p-2.5 bg-white rounded-3 border">
+                                    <label class="form-label small fw-bold text-dark mb-1"><i class="fas fa-palette text-primary me-1"></i> Chọn Mẫu CV Vue khởi tạo</label>
+                                    <select class="form-select form-select-sm" id="reviewTemplateSelect">
+                                        @foreach (var t in Model)
+                                        {
+                                            bool isTemplatePro = t.IsPremium;
+                                            bool canUse = !isTemplatePro || isUserPro;
+                                            if (!canUse)
+                                            {
+                                                <option value="@t.Id" disabled>@t.TemplateName (🔒 Yêu cầu Pro)</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@t.Id">@t.TemplateName @(isTemplatePro ? "(⭐ Pro)" : "")</option>
+                                            }
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Cột Phải: Kỹ năng, Kinh nghiệm, Học vấn -->
+                        <div class="col-lg-7">
+                            <!-- Kỹ năng chuyên môn -->
+                            <div class="p-3 bg-light rounded-3 border mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-primary mb-0"><i class="fas fa-tools me-1"></i> Kỹ năng chuyên môn</h6>
+                                    <span class="badge bg-secondary rounded-pill" id="reviewSkillsCount">0</span>
+                                </div>
+                                <div class="d-flex flex-wrap gap-1.5 mb-2" id="reviewSkillsChipsContainer" style="min-height: 38px;">
+                                    <!-- Dynamic skill chips -->
+                                </div>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control" id="reviewNewSkillInput" placeholder="Nhập thêm kỹ năng và bấm Thêm (hoặc Enter)..." />
+                                    <button class="btn btn-outline-primary" type="button" id="btnAddSkillBtn"><i class="fas fa-plus"></i> Thêm</button>
+                                </div>
+                            </div>
+
+                            <!-- Kinh nghiệm làm việc -->
+                            <div class="p-3 bg-light rounded-3 border mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-primary mb-0"><i class="fas fa-briefcase me-1"></i> Kinh nghiệm làm việc</h6>
+                                    <span class="badge bg-secondary rounded-pill" id="reviewExpCount">0</span>
+                                </div>
+                                <div id="reviewExperiencesContainer" class="d-flex flex-column gap-2" style="max-height: 200px; overflow-y: auto;">
+                                    <!-- Dynamic experiences -->
+                                </div>
+                            </div>
+
+                            <!-- Quá trình học vấn -->
+                            <div class="p-3 bg-light rounded-3 border">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-primary mb-0"><i class="fas fa-graduation-cap me-1"></i> Quá trình Học vấn</h6>
+                                    <span class="badge bg-secondary rounded-pill" id="reviewEduCount">0</span>
+                                </div>
+                                <div id="reviewEducationsContainer" class="d-flex flex-column gap-2" style="max-height: 160px; overflow-y: auto;">
+                                    <!-- Dynamic educations -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light px-4 py-2.5 border-top d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-1.5" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm" id="btnConfirmImportCv">
+                        <span>Xác nhận & Điền vào Trình Tạo CV</span>
+                        <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -492,4 +710,294 @@
         }
         return true;
     };
+
+    // ==========================================
+    // LOGIC TỰ ĐỘNG ĐIỀN CV TỪ PDF (AI CV IMPORT)
+    // ==========================================
+    let currentParsedDto = null;
+    const cvPdfInput = document.getElementById('cvPdfInput');
+    const loadingModalElem = document.getElementById('cvImportLoadingModal');
+    const statusText = document.getElementById('aiImportStatusText');
+    const progressBar = document.getElementById('aiImportProgressBar');
+    const reviewModalElem = document.getElementById('cvImportReviewModal');
+
+    function getAntiForgeryToken() {
+        const tokenInput = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]');
+        return tokenInput ? tokenInput.value : '';
+    }
+
+    function showImportError(msg) {
+        if (loadingModalElem) {
+            const loadingModal = bootstrap.Modal.getInstance(loadingModalElem);
+            if (loadingModal) loadingModal.hide();
+        }
+        alert(msg);
+    }
+
+    if (cvPdfInput) {
+        cvPdfInput.addEventListener('change', async function () {
+            if (!this.files || this.files.length === 0) return;
+            const file = this.files[0];
+
+            // Validate định dạng và dung lượng
+            if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+                showImportError('Vui lòng chọn file tài liệu định dạng PDF (.pdf).');
+                this.value = '';
+                return;
+            }
+
+            if (file.size > 5 * 1024 * 1024) {
+                showImportError('Kích thước file PDF không được vượt quá 5MB.');
+                this.value = '';
+                return;
+            }
+
+            const loadingModal = bootstrap.Modal.getOrCreateInstance(loadingModalElem);
+            if (statusText) statusText.textContent = `Đang tải lên "${file.name}" và bóc tách văn bản...`;
+            if (progressBar) progressBar.style.width = '35%';
+            loadingModal.show();
+
+            const formData = new FormData();
+            formData.append('cvPdf', file);
+            formData.append('__RequestVerificationToken', getAntiForgeryToken());
+
+            try {
+                // Tăng thanh tiến trình khi AI bắt đầu phân tích
+                setTimeout(() => {
+                    if (progressBar) progressBar.style.width = '75%';
+                    if (statusText) statusText.textContent = 'AI đang bóc tách học vấn, kinh nghiệm và kỹ năng...';
+                }, 1200);
+
+                const response = await fetch('/Resume/ParseCvPdf', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+                loadingModal.hide();
+
+                if (!result.success) {
+                    showImportError(result.message || 'Không thể phân tích file PDF này.');
+                    return;
+                }
+
+                currentParsedDto = result.data;
+                populateReviewModal(currentParsedDto);
+
+                // Mở Modal Review
+                const reviewModal = bootstrap.Modal.getOrCreateInstance(reviewModalElem);
+                reviewModal.show();
+            } catch (err) {
+                console.error('Lỗi upload PDF:', err);
+                loadingModal.hide();
+                showImportError('Có lỗi kết nối mạng trong quá trình tải và phân tích file PDF.');
+            } finally {
+                cvPdfInput.value = '';
+            }
+        });
+    }
+
+    function populateReviewModal(dto) {
+        if (!dto) return;
+        const gen = dto.general || {};
+
+        document.getElementById('reviewFullName').value = gen.fullName || '';
+        document.getElementById('reviewJobTitle').value = gen.jobTitle || '';
+        document.getElementById('reviewEmail').value = gen.email || '';
+        document.getElementById('reviewPhone').value = gen.phone || '';
+        document.getElementById('reviewAddress').value = gen.address || '';
+        document.getElementById('reviewBirthDate').value = gen.birthDate || '';
+        document.getElementById('reviewSummary').value = gen.summary || '';
+
+        const badge = document.getElementById('reviewModalProviderBadge');
+        if (badge) badge.textContent = `Nguồn phân tích: ${dto.aiProvider || 'Local AI (Qwen 2.5 3B)'}`;
+
+        // Render Kỹ năng Chips
+        renderSkillsChips(dto.skills || []);
+
+        // Render Kinh nghiệm
+        renderExperiences(dto.experiences || []);
+
+        // Render Học vấn
+        renderEducations(dto.educations || []);
+    }
+
+    function renderSkillsChips(skills) {
+        const container = document.getElementById('reviewSkillsChipsContainer');
+        const countBadge = document.getElementById('reviewSkillsCount');
+        if (!container) return;
+        container.innerHTML = '';
+        if (countBadge) countBadge.textContent = skills.length;
+
+        if (skills.length === 0) {
+            container.innerHTML = '<span class="text-muted small fst-italic">Chưa phát hiện kỹ năng nào. Bạn có thể tự thêm bên dưới.</span>';
+            return;
+        }
+
+        skills.forEach((skill, idx) => {
+            const skillName = typeof skill === 'string' ? skill : (skill.name || '');
+            if (!skillName.trim()) return;
+
+            const chip = document.createElement('span');
+            chip.className = 'badge bg-white text-dark border px-2 py-1.5 rounded-pill d-inline-flex align-items-center gap-1.5 shadow-2xs';
+            chip.innerHTML = `
+                <i class="fas fa-check text-success" style="font-size: 9px;"></i>
+                <span class="skill-name-text">${escapeHtml(skillName)}</span>
+                <button type="button" class="btn-close ms-1" style="font-size: 8px; width: 6px; height: 6px;" aria-label="Xóa"></button>
+            `;
+
+            chip.querySelector('.btn-close').addEventListener('click', function () {
+                skills.splice(idx, 1);
+                renderSkillsChips(skills);
+            });
+
+            container.appendChild(chip);
+        });
+    }
+
+    // Nút thêm kỹ năng mới
+    const addSkillBtn = document.getElementById('btnAddSkillBtn');
+    const newSkillInput = document.getElementById('reviewNewSkillInput');
+    if (addSkillBtn && newSkillInput) {
+        const handleAddSkill = () => {
+            const val = newSkillInput.value.trim();
+            if (!val) return;
+            if (!currentParsedDto.skills) currentParsedDto.skills = [];
+            currentParsedDto.skills.push({ name: val, level: 'Thành thạo' });
+            renderSkillsChips(currentParsedDto.skills);
+            newSkillInput.value = '';
+            newSkillInput.focus();
+        };
+
+        addSkillBtn.addEventListener('click', handleAddSkill);
+        newSkillInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddSkill();
+            }
+        });
+    }
+
+    function renderExperiences(experiences) {
+        const container = document.getElementById('reviewExperiencesContainer');
+        const countBadge = document.getElementById('reviewExpCount');
+        if (!container) return;
+        container.innerHTML = '';
+        if (countBadge) countBadge.textContent = experiences.length;
+
+        if (experiences.length === 0) {
+            container.innerHTML = '<div class="text-muted small fst-italic p-2">Không tìm thấy mục kinh nghiệm làm việc trong file.</div>';
+            return;
+        }
+
+        experiences.forEach((exp) => {
+            const item = document.createElement('div');
+            item.className = 'p-2 bg-white rounded border position-relative';
+            item.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start mb-1">
+                    <strong class="text-dark small">${escapeHtml(exp.company || 'Công ty')}</strong>
+                    <span class="badge bg-light text-muted border" style="font-size: 9.5px;">${escapeHtml(exp.time || '')}</span>
+                </div>
+                <div class="text-primary small fw-semibold mb-1">${escapeHtml(exp.role || '')}</div>
+                <div class="text-muted small lh-sm" style="font-size: 11px;">${escapeHtml(exp.desc || '')}</div>
+            `;
+            container.appendChild(item);
+        });
+    }
+
+    function renderEducations(educations) {
+        const container = document.getElementById('reviewEducationsContainer');
+        const countBadge = document.getElementById('reviewEduCount');
+        if (!container) return;
+        container.innerHTML = '';
+        if (countBadge) countBadge.textContent = educations.length;
+
+        if (educations.length === 0) {
+            container.innerHTML = '<div class="text-muted small fst-italic p-2">Không tìm thấy mục học vấn trong file.</div>';
+            return;
+        }
+
+        educations.forEach((edu) => {
+            const item = document.createElement('div');
+            item.className = 'p-2 bg-white rounded border';
+            item.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start">
+                    <strong class="text-dark small">${escapeHtml(edu.school || 'Trường học')}</strong>
+                    <span class="badge bg-light text-muted border" style="font-size: 9.5px;">${escapeHtml(edu.year || '')}</span>
+                </div>
+                <div class="text-secondary small">${escapeHtml(edu.major || '')} ${edu.gradType ? '(' + escapeHtml(edu.gradType) + ')' : ''}</div>
+            `;
+            container.appendChild(item);
+        });
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    // Nút Xác nhận & Điền vào Trình Tạo CV
+    const confirmBtn = document.getElementById('btnConfirmImportCv');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', async function () {
+            if (!currentParsedDto) return;
+
+            // Đồng bộ dữ liệu người dùng đã chỉnh sửa trong form
+            currentParsedDto.general = {
+                fullName: document.getElementById('reviewFullName').value.trim(),
+                jobTitle: document.getElementById('reviewJobTitle').value.trim(),
+                email: document.getElementById('reviewEmail').value.trim(),
+                phone: document.getElementById('reviewPhone').value.trim(),
+                address: document.getElementById('reviewAddress').value.trim(),
+                birthDate: document.getElementById('reviewBirthDate').value.trim(),
+                summary: document.getElementById('reviewSummary').value.trim(),
+                website: ''
+            };
+
+            if (!currentParsedDto.general.fullName) {
+                alert('Vui lòng nhập Họ và tên trước khi tiếp tục.');
+                document.getElementById('reviewFullName').focus();
+                return;
+            }
+
+            const templateSelect = document.getElementById('reviewTemplateSelect');
+            const selectedTemplateId = templateSelect ? parseInt(templateSelect.value, 10) : 39;
+
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Đang tạo bản ghi CV và mở Trình tạo...';
+
+            try {
+                const response = await fetch('/Resume/ConfirmImportCv', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': getAntiForgeryToken()
+                    },
+                    body: JSON.stringify({
+                        dto: currentParsedDto,
+                        templateId: selectedTemplateId
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success && result.redirectUrl) {
+                    window.location.href = result.redirectUrl;
+                } else {
+                    alert(result.message || 'Không thể tạo bản ghi CV. Vui lòng thử lại.');
+                    confirmBtn.disabled = false;
+                    confirmBtn.innerHTML = '<span>Xác nhận & Điền vào Trình Tạo CV</span> <i class="fas fa-arrow-right"></i>';
+                }
+            } catch (err) {
+                console.error('Lỗi confirm import:', err);
+                alert('Có lỗi kết nối mạng khi lưu CV.');
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = '<span>Xác nhận & Điền vào Trình Tạo CV</span> <i class="fas fa-arrow-right"></i>';
+            }
+        });
+    }
 </script>

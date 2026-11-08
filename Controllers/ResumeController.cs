@@ -12,6 +12,9 @@ using System.Net.Http.Json;
 using X.PagedList;
 using X.PagedList.Extensions;
 
+using DoAnCS.Services;
+using DoAnCS.Models.Dtos;
+
 namespace DoAnCS.Controllers
 {
     [Authorize(Roles = "User,Admin")] // Chỉ cho phép Ứng viên (User) và Admin truy cập. Đã khóa với Nhà tuyển dụng (Recruiter).
@@ -20,12 +23,18 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
+        private readonly ICvParsingService _cvParsingService;
 
-        public ResumeController(AppDbContext context, IConfiguration config, IWebHostEnvironment env)
+        public ResumeController(
+            AppDbContext context,
+            IConfiguration config,
+            IWebHostEnvironment env,
+            ICvParsingService cvParsingService)
         {
             _context = context;
             _config = config;
             _env = env;
+            _cvParsingService = cvParsingService;
         }
 
         // 1. Hiển thị danh sách mẫu CV
@@ -772,6 +781,156 @@ namespace DoAnCS.Controllers
             await _context.SaveChangesAsync();
 
             return RedirectToAction("Builder", new { id = resume.ResumeID });
+        }
+
+        // ==========================================
+        // TÍNH NĂNG AI CV IMPORT (TỰ ĐỘNG ĐIỀN CV TỪ PDF)
+        // ==========================================
+
+        /// <summary>
+        /// API Bước 1: Tiếp nhận file PDF, gọi microservice trích xuất text nguyên bản và AI Structured Parser
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ParseCvPdf(IFormFile cvPdf)
+        {
+            if (cvPdf == null || cvPdf.Length == 0)
+            {
+                return Json(new { success = false, message = "Vui lòng chọn file PDF CV để tải lên." });
+            }
+
+            if (!cvPdf.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && cvPdf.ContentType != "application/pdf")
+            {
+                return Json(new { success = false, message = "Chỉ chấp nhận file tài liệu định dạng PDF." });
+            }
+
+            if (cvPdf.Length > 5 * 1024 * 1024)
+            {
+                return Json(new { success = false, message = "Kích thước file PDF không được vượt quá 5MB." });
+            }
+
+            try
+            {
+                using var stream = cvPdf.OpenReadStream();
+                var (extractOk, rawText, wordCount, isScan, error) = await _cvParsingService.ExtractRawTextFromPdfAsync(stream, cvPdf.FileName);
+
+                if (!extractOk)
+                {
+                    return Json(new { success = false, message = error ?? "Không thể trích xuất văn bản từ file PDF." });
+                }
+
+                if (isScan || wordCount < 20)
+                {
+                    return Json(new { success = false, message = "File PDF có vẻ là ảnh scan hoặc không chứa văn bản số có thể nhận diện được." });
+                }
+
+                var parsedDto = await _cvParsingService.ParseRawTextToStructuredCvAsync(rawText);
+
+                // [P2] Kiểm tra nếu AI không nhận diện được bất kỳ trường dữ liệu cốt lõi nào
+                bool hasCoreData = !string.IsNullOrWhiteSpace(parsedDto.General?.FullName)
+                    || (parsedDto.Skills != null && parsedDto.Skills.Count > 0)
+                    || (parsedDto.Experiences != null && parsedDto.Experiences.Count > 0)
+                    || (parsedDto.Educations != null && parsedDto.Educations.Count > 0);
+
+                if (!hasCoreData)
+                {
+                    return Json(new {
+                        success = false,
+                        message = !string.IsNullOrWhiteSpace(parsedDto.WarningMessage)
+                            ? parsedDto.WarningMessage
+                            : "AI không thể nhận diện được cấu trúc thông tin từ file CV này. Vui lòng kiểm tra lại định dạng file hoặc nhập trực tiếp."
+                    });
+                }
+
+                return Json(new {
+                    success = true,
+                    data = parsedDto,
+                    rawTextWordCount = wordCount,
+                    message = "Đã phân tích CV thành công!"
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[ResumeController] Lỗi ParseCvPdf: " + ex.Message);
+                return Json(new { success = false, message = "Có lỗi xảy ra trong quá trình phân tích CV: " + ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// API Bước 2: Người dùng xem lại, sửa đổi xong và bấm Xác nhận -> Lưu CSDL và chuyển tới Builder
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmImportCv([FromBody] ConfirmImportCvRequest request)
+        {
+            int userId = GetCurrentUserId();
+            if (userId == 0)
+            {
+                return Json(new { success = false, message = "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại." });
+            }
+
+            if (request == null || request.Dto == null)
+            {
+                return Json(new { success = false, message = "Dữ liệu CV không hợp lệ." });
+            }
+
+            try
+            {
+                // 1. Tìm thông tin mẫu CV Vue
+                var template = await _context.VueTemplates.FindAsync(request.TemplateId);
+                if (template == null)
+                {
+                    // [P2] Chặn đứng template không tồn tại, không tự ý gán fallback 39 ảo
+                    return Json(new { success = false, message = "Mẫu CV đã chọn không tồn tại trong hệ thống." });
+                }
+
+                // [P1] Kiểm tra quyền Pro ở Backend
+                var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == userId);
+                bool isPro = user?.IsPro ?? false;
+                if (template.IsPremium && !isPro)
+                {
+                    return Json(new { success = false, message = "Mẫu CV này chỉ dành riêng cho thành viên Pro. Vui lòng chọn mẫu miễn phí hoặc nâng cấp tài khoản." });
+                }
+
+                string componentName = template.ComponentName ?? "NguyenYenNhi";
+
+                // 2. Chuyển đổi DTO sang đúng JsonContent chuẩn 100% của Vue CV Builder
+                string jsonContent = _cvParsingService.MapToVueBuilderJson(request.Dto, componentName);
+
+                // 3. Tạo bản ghi Resume mới với tiền tố "CV Vue: " để tích hợp đồng bộ
+                string candidateName = !string.IsNullOrWhiteSpace(request.Dto.General.FullName) ? request.Dto.General.FullName.Trim() : "Nhập từ PDF";
+                var resume = new Resume
+                {
+                    UserID = userId,
+                    TemplateID = template.Id, // Khóa ngoại chính xác từ bảng VueTemplates
+                    Title = "CV Vue: " + candidateName,
+                    FullName = request.Dto.General.FullName,
+                    JobTitle = request.Dto.General.JobTitle,
+                    Email = request.Dto.General.Email,
+                    Phone = request.Dto.General.Phone,
+                    IsDraft = true,
+                    JsonContent = jsonContent,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(resume);
+                await _context.SaveChangesAsync();
+
+                return Json(new
+                {
+                    success = true,
+                    resumeId = resume.ResumeID,
+                    redirectUrl = Url.Action("Builder", "Resume", new { id = resume.ResumeID })
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[ResumeController] Lỗi ConfirmImportCv: " + ex.Message);
+                return Json(new { success = false, message = "Không thể tạo bản ghi CV: " + ex.Message });
+            }
         }
 
         // ==========================================
