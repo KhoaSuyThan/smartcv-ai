@@ -8,6 +8,7 @@ import numpy as np
 import json
 import os
 import time
+import re
 from pii_extractor import extract_text_adaptive, anonymize_text
 from ats_scorer import score_ats_candidate
 from candidate_job_matcher import (
@@ -155,6 +156,48 @@ async def extract_and_anonymize_pdf(
             "language": "unknown",
             "word_count": 0,
             "vector": None
+        }
+
+# --- Endpoint: Nhận file PDF, bóc tách text nguyên bản (KHÔNG che PII) phục vụ Import vào CV Builder ---
+@app.post("/api/cv/extract-raw-text")
+async def extract_raw_text(
+    file: UploadFile = File(...)
+):
+    """
+    Bóc tách text nguyên bản từ file PDF (hỗ trợ layout 1 cột và 2 cột thích ứng),
+    giữ nguyên thông tin liên hệ (Email, Phone, Links) của người dùng để nạp vào CV Builder.
+    Kiểm tra chất lượng text để phát hiện PDF scan hoặc file rỗng.
+    """
+    try:
+        pdf_bytes = await file.read()
+        raw_text = extract_text_adaptive(pdf_bytes)
+
+        # Chuẩn hóa khoảng trắng dư thừa
+        normalized_text = re.sub(r'[ \t]+', ' ', raw_text)
+        normalized_text = re.sub(r'\n{3,}', '\n\n', normalized_text).strip()
+
+        words = normalized_text.split()
+        word_count = len(words)
+
+        # Phát hiện PDF scan hoặc không có lớp text (dưới 20 từ)
+        is_scanned_or_empty = word_count < 20
+
+        return {
+            "success": True,
+            "filename": file.filename,
+            "raw_text": normalized_text,
+            "word_count": word_count,
+            "is_scanned_or_empty": is_scanned_or_empty,
+            "message": "Cảnh báo: Tệp PDF có quá ít văn bản nhận diện được (< 20 từ), có thể là ảnh scan chưa qua OCR. Vui lòng tải lên tệp PDF xuất trực tiếp từ Word, Canva hoặc LinkedIn." if is_scanned_or_empty else "Thành công"
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "raw_text": "",
+            "word_count": 0,
+            "is_scanned_or_empty": True,
+            "message": f"Lỗi đọc file PDF: {str(e)}"
         }
 
 # =========================================================================
