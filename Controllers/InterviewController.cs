@@ -1413,6 +1413,20 @@ Yêu cầu bắt buộc:
                     });
                 }
 
+                // Chuyển tiếp các header đo đạc & cache từ FastAPI về trình duyệt
+                if (response.Headers.TryGetValues("X-Cache", out var cacheValues))
+                {
+                    Response.Headers["X-Cache"] = string.Join(",", cacheValues);
+                }
+                if (response.Headers.TryGetValues("X-Response-Time-Ms", out var procValues))
+                {
+                    Response.Headers["X-Process-Time-Ms"] = string.Join(",", procValues);
+                }
+                if (response.Headers.TryGetValues("X-First-Chunk-Ms", out var firstChunkValues))
+                {
+                    Response.Headers["X-First-Chunk-Ms"] = string.Join(",", firstChunkValues);
+                }
+
                 // Đọc stream âm thanh MP3 và truyền thẳng về client
                 var audioBytes = await response.Content.ReadAsByteArrayAsync();
                 if (audioBytes == null || audioBytes.Length == 0)

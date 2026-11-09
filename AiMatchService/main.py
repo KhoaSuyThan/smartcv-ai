@@ -11,6 +11,8 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import time
 import re
 import io
+import hashlib
+from pathlib import Path
 import soundfile as sf
 import edge_tts
 from faster_whisper import WhisperModel
@@ -482,6 +484,28 @@ TTS_ALLOWED_VOICES = {
 TTS_ALLOWED_RATES = {"-20%", "-10%", "+0%", "+10%", "+20%"}
 TTS_MAX_TEXT_LENGTH = 1500
 
+# Cấu hình bộ nhớ đệm (Cache) cho TTS
+TTS_CACHE_DIR = Path(__file__).resolve().parent / "cache" / "tts"
+TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+TTS_CACHE_MAX_FILES = 500  # Giới hạn tối đa 500 file audio trên ổ cứng để tránh đầy đĩa
+
+def cleanup_tts_cache_if_needed():
+    """Tự động dọn dẹp các tệp audio cũ nếu vượt quá giới hạn lưu trữ."""
+    try:
+        files = list(TTS_CACHE_DIR.glob("*.mp3"))
+        if len(files) > TTS_CACHE_MAX_FILES:
+            # Sắp xếp theo thời gian sửa đổi (cũ nhất lên đầu)
+            files.sort(key=lambda f: f.stat().st_mtime)
+            # Xóa bớt các tệp cũ nhất để duy trì 90% dung lượng
+            remove_count = max(1, len(files) - int(TTS_CACHE_MAX_FILES * 0.9))
+            for f in files[:remove_count]:
+                try:
+                    f.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    except Exception as ex:
+        print(f"⚠️ [TTS Cache Cleanup Warning] Không thể dọn dẹp cache: {ex}")
+
 class TtsSynthesizeRequest(BaseModel):
     text: str
     voice: Optional[str] = "vi-VN-HoaiMyNeural"
@@ -492,6 +516,8 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
     """
     Tiếp nhận văn bản câu hỏi phỏng vấn, kiểm tra allowlist và tổng hợp giọng đọc
     Neural AI chất lượng cao (MP3) thông qua edge-tts.
+    Tích hợp bộ nhớ đệm (Cache) theo SHA256(voice|rate|text) để phản hồi tức thì (<20ms).
+    Đo đạc chính xác thời điểm chunk đầu tiên và tổng thời gian tạo audio.
     """
     clean_text = (req.text or "").strip()
     if not clean_text:
@@ -517,12 +543,51 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
             detail="Tốc độ đọc (rate) không nằm trong danh sách cho phép (-20%, -10%, +0%, +10%, +20%)."
         )
 
+    # 1. Chuẩn hóa chuỗi văn bản (gộp khoảng trắng liên tiếp) để tăng tỷ lệ cache hit
+    norm_text = re.sub(r'\s+', ' ', clean_text).strip()
+
+    # 2. Tạo khóa băm SHA256 dựa trên: voice + rate + norm_text
+    cache_raw_key = f"{voice}|{rate}|{norm_text}"
+    cache_hash = hashlib.sha256(cache_raw_key.encode("utf-8")).hexdigest()
+    cache_file = TTS_CACHE_DIR / f"{cache_hash}.mp3"
+
     t0 = time.time()
+
+    # 3. Kiểm tra Cache HIT -> Phản hồi tức thì
+    if cache_file.exists() and cache_file.stat().st_size > 0:
+        try:
+            audio_bytes = cache_file.read_bytes()
+            # Cập nhật mtime để thuật toán dọn dẹp nhận biết file vừa được sử dụng
+            try:
+                cache_file.touch(exist_ok=True)
+            except Exception:
+                pass
+
+            elapsed = round((time.time() - t0) * 1000, 2)
+            print(f"⚡ [TTS Cache HIT] [{voice}] {len(audio_bytes)} bytes trong {elapsed}ms (key: {cache_hash[:8]})")
+
+            return Response(
+                content=audio_bytes,
+                media_type="audio/mpeg",
+                headers={
+                    "X-Cache": "HIT",
+                    "X-Response-Time-Ms": str(elapsed),
+                    "X-Audio-Bytes": str(len(audio_bytes))
+                }
+            )
+        except Exception as read_ex:
+            print(f"⚠️ [TTS Cache Read Warning] Đọc file cache thất bại, chuyển sang tạo mới: {read_ex}")
+
+    # 4. Cache MISS -> Gọi edge-tts, đo thời gian nhận chunk đầu tiên và lưu cache
     try:
         communicate = edge_tts.Communicate(clean_text, voice, rate=rate)
         audio_buffer = io.BytesIO()
+        t_first_chunk = None
+
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
+                if t_first_chunk is None:
+                    t_first_chunk = round((time.time() - t0) * 1000, 2)
                 audio_buffer.write(chunk["data"])
 
         audio_bytes = audio_buffer.getvalue()
@@ -533,9 +598,28 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
             )
 
         elapsed = round((time.time() - t0) * 1000, 2)
-        print(f"✅ TTS tổng hợp thành công [{voice}] {len(audio_bytes)} bytes trong {elapsed}ms")
+        chunk_info = f"chunk_1={t_first_chunk}ms, " if t_first_chunk is not None else ""
+        print(f"✨ [TTS Cache MISS] [{voice}] {chunk_info}tổng={elapsed}ms, {len(audio_bytes)} bytes (key: {cache_hash[:8]})")
 
-        return Response(content=audio_bytes, media_type="audio/mpeg")
+        # Lưu cache dạng atomic (ghi vào .tmp rồi rename để không tạo file hỏng)
+        try:
+            temp_cache_file = cache_file.with_suffix(".tmp")
+            temp_cache_file.write_bytes(audio_bytes)
+            temp_cache_file.replace(cache_file)
+            cleanup_tts_cache_if_needed()
+        except Exception as write_ex:
+            print(f"⚠️ [TTS Cache Write Warning] Không thể ghi file cache: {write_ex}")
+
+        return Response(
+            content=audio_bytes,
+            media_type="audio/mpeg",
+            headers={
+                "X-Cache": "MISS",
+                "X-First-Chunk-Ms": str(t_first_chunk or 0),
+                "X-Response-Time-Ms": str(elapsed),
+                "X-Audio-Bytes": str(len(audio_bytes))
+            }
+        )
 
     except HTTPException:
         raise

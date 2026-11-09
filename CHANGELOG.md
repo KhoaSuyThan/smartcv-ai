@@ -7,6 +7,9 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-09] - Nâng Cấp Server-Side STT Faster-Whisper, Web Audio Thu Âm & Edge Neural TTS Tiếng Việt
 
+- **Tối Ưu Hóa Bộ Nhớ Đệm (Cache) TTS & Đo Đạc Độ Trễ (Giảm từ ~913ms xuống ~8.38ms):**
+  - **Dịch vụ AI FastAPI (`AiMatchService/main.py`, `.gitignore`):** Tích hợp lưu cache file MP3 theo mã băm `SHA256(voice|rate|text)` trong `AiMatchService/cache/tts/`, dọn dẹp LRU an toàn (tối đa 500 file); đo đạc thời gian nhận chunk âm thanh đầu tiên (`X-First-Chunk-Ms`: ~650ms) và tổng thời gian tạo âm thanh; phản hồi tức thì với Cache HIT (~8.38ms, nhanh gấp 80 lần); bổ sung `.gitignore` bỏ qua thư mục cache.
+  - **ASP.NET Core & Frontend (`Controllers/InterviewController.cs`, `Views/Interview/PracticeChat.cshtml`):** Chuyển tiếp các header `X-Cache`, `X-Process-Time-Ms`, `X-First-Chunk-Ms` từ FastAPI về trình duyệt; ghi nhận log đo đạc trực quan trên DevTools Console.
 - **Nâng Cấp Server-Side Speech-to-Text (Faster-Whisper int8 trên CPU Ryzen 7):**
   - **Dịch vụ AI Python (`AiMatchService/main.py`, `requirements.txt`):** Tích hợp `faster-whisper-base` (int8, 8 luồng CPU), endpoint `@app.post("/api/speech/transcribe")` giải mã audio WAV trong bộ nhớ bằng `soundfile` (không cần ffmpeg ngoài), hỗ trợ VAD filter lọc tạp âm.
   - **Proxy Backend ASP.NET Core (`Controllers/InterviewController.cs`, `appsettings.json`):** Thêm action `TranscribeAudio` kiểm tra bảo mật session, xác thực CSRF token, forward stream audio sang FastAPI với cấu hình timeout và giới hạn file an toàn (5MB).

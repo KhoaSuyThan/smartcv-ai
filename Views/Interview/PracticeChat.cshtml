@@ -2670,6 +2670,16 @@
                             throw new Error('Máy chủ phản hồi mã lỗi HTTP ' + res.status);
                         });
                     }
+
+                    // Đọc thông tin đo đạc hiệu năng và trạng thái Cache từ Server
+                    var cacheHeader = res.headers.get('X-Cache') || 'N/A';
+                    var timeHeader = res.headers.get('X-Process-Time-Ms') || '';
+                    var chunk1Header = res.headers.get('X-First-Chunk-Ms') || '';
+                    if (timeHeader) {
+                        var chunkInfo = chunk1Header && chunk1Header !== '0' ? ' (chunk 1: ' + chunk1Header + 'ms)' : '';
+                        console.log('⚡ [TTS ' + cacheHeader + '] Xử lý: ' + timeHeader + 'ms' + chunkInfo);
+                    }
+
                     return res.blob();
                 })
                 .then(function (blob) {
