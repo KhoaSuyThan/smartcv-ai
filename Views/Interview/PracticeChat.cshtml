@@ -2103,7 +2103,7 @@
             var recordingSeconds = 0;
             var MAX_RECORDING_SECONDS = 60; // Giới hạn tối đa 60 giây mỗi lượt nói
 
-            // Web Audio API context & nodes
+            // Web Audio API context & nodes (Thu âm WAV 16kHz cho Faster-Whisper)
             var audioContext = null;
             var mediaStream = null;
             var sourceNode = null;
@@ -2111,8 +2111,14 @@
             var recordedBuffers = [];
             var recordedLength = 0;
 
-            // Web Speech API fallback instance
-            var webSpeechRecognition = null;
+            // STT Hybrid: Web Speech API Live Preview + Faster-Whisper Chốt Cuối
+            var baseTextBeforeRecording = ''; // Đoạn chữ đã có sẵn trước khi bấm mic
+            var livePreviewText = '';         // Bản nháp tạm thời từ Web Speech API
+            var webSpeechAccumulatedFinal = ''; // Tích lũy các câu final qua các chu kỳ restart
+            var sessionFinalText = '';          // Final transcript của chu kỳ hiện tại
+            var webSpeechHasFatalError = false; // Đánh dấu lỗi không thể phục hồi để ngừng restart lặp
+            var webSpeechRecognition = null;  // Instance Web Speech
+            var isWebSpeechActive = false;
             var hasWebSpeech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
             var hasSynthesis = !!('speechSynthesis' in window && window.SpeechSynthesisUtterance);
 
@@ -2211,6 +2217,33 @@
                 return new Blob([view], { type: 'audio/wav' });
             }
 
+            // Cập nhật bản nháp trực tiếp vào ô textarea
+            function renderAnswerPreview(previewText) {
+                var textarea = document.getElementById('answerInput');
+                if (!textarea) return;
+                var cleanPreview = (previewText || '').trim();
+                if (cleanPreview) {
+                    textarea.value = (baseTextBeforeRecording ? baseTextBeforeRecording + ' ' : '') + cleanPreview;
+                } else {
+                    textarea.value = baseTextBeforeRecording;
+                }
+                textarea.scrollTop = textarea.scrollHeight;
+            }
+
+            // Dừng instance Web Speech Recognition an toàn
+            function stopWebSpeechPreview() {
+                if (webSpeechRecognition) {
+                    try {
+                        webSpeechRecognition.onresult = null;
+                        webSpeechRecognition.onerror = null;
+                        webSpeechRecognition.onend = null;
+                        webSpeechRecognition.stop();
+                    } catch (e) {}
+                    webSpeechRecognition = null;
+                }
+                isWebSpeechActive = false;
+            }
+
             // Cập nhật giao diện khi người dùng chuyển đổi ngôn ngữ thu âm
             function setLanguage(lang) {
                 currentLang = lang;
@@ -2248,14 +2281,20 @@
                         micBtn.disabled = false;
                         micBtn.classList.add('recording');
                         micBtn.setAttribute('aria-pressed', 'true');
-                        micBtn.title = 'Nhấn để dừng thu âm và chuyển thành văn bản';
+                        micBtn.title = 'Nhấn để dừng thu âm và chốt bản nhận dạng';
                         if (micIcon) micIcon.className = 'fas fa-stop text-danger';
                     } else if (state === 'processing') {
                         micBtn.disabled = true;
                         micBtn.classList.remove('recording');
                         micBtn.setAttribute('aria-pressed', 'false');
-                        micBtn.title = 'AI đang xử lý giọng nói...';
+                        micBtn.title = 'AI đang hoàn thiện bản nhận dạng...';
                         if (micIcon) micIcon.className = 'fas fa-spinner fa-spin text-primary';
+                    } else if (state === 'warning') {
+                        micBtn.disabled = false;
+                        micBtn.classList.remove('recording');
+                        micBtn.setAttribute('aria-pressed', 'false');
+                        micBtn.title = text || 'Cảnh báo nhận dạng giọng nói';
+                        if (micIcon) micIcon.className = 'fas fa-exclamation-triangle text-warning';
                     } else {
                         micBtn.disabled = false;
                         micBtn.classList.remove('recording');
@@ -2271,15 +2310,18 @@
 
                     if (state === 'recording') {
                         liveBadge.classList.add('d-inline-flex', 'bg-danger-subtle', 'text-danger', 'border-danger-subtle');
-                        if (liveText) liveText.textContent = text || 'Đang thu âm... ' + formatSeconds(recordingSeconds) + ' / 01:00';
+                        if (liveText) liveText.textContent = text || ('Đang nghe... ' + formatSeconds(recordingSeconds) + ' (Bản nháp trực tiếp)');
                     } else if (state === 'processing') {
                         liveBadge.classList.add('d-inline-flex', 'bg-primary-subtle', 'text-primary', 'border-primary-subtle');
-                        if (liveText) liveText.textContent = text || 'AI đang chuyển giọng nói thành văn bản...';
+                        if (liveText) liveText.textContent = text || 'AI đang hoàn thiện bản nhận dạng (Faster-Whisper)...';
                     } else if (state === 'success') {
                         liveBadge.classList.add('d-inline-flex', 'bg-success-subtle', 'text-success', 'border-success-subtle');
-                        if (liveText) liveText.textContent = text || 'Đã chuyển thành văn bản!';
-                    } else if (state === 'error') {
+                        if (liveText) liveText.textContent = text || 'Đã chốt bản nhận dạng!';
+                    } else if (state === 'warning') {
                         liveBadge.classList.add('d-inline-flex', 'bg-warning-subtle', 'text-warning', 'border-warning-subtle');
+                        if (liveText) liveText.textContent = text || 'Cảnh báo nhận dạng giọng nói';
+                    } else if (state === 'error') {
+                        liveBadge.classList.add('d-inline-flex', 'bg-danger-subtle', 'text-danger', 'border-danger-subtle');
                         if (liveText) liveText.textContent = text || 'Lỗi nhận dạng giọng nói';
                     } else {
                         liveBadge.classList.add('d-none');
@@ -2291,7 +2333,7 @@
                 }
             }
 
-            // Bắt đầu thu âm bằng Web Audio API
+            // Bắt đầu thu âm bằng Web Audio API kết hợp Web Speech Live Preview (STT Hybrid)
             function startRecording() {
                 if (isRecording || isProcessing) return;
 
@@ -2302,6 +2344,13 @@
                     alert('Trình duyệt của bạn không hỗ trợ thu âm qua MediaDevices. Vui lòng sử dụng Chrome, Edge hoặc Firefox bản mới nhất.');
                     return;
                 }
+
+                var textarea = document.getElementById('answerInput');
+                baseTextBeforeRecording = textarea ? textarea.value.trimEnd() : '';
+                livePreviewText = '';
+                webSpeechAccumulatedFinal = '';
+                sessionFinalText = '';
+                webSpeechHasFatalError = false;
 
                 recordedBuffers = [];
                 recordedLength = 0;
@@ -2327,7 +2376,7 @@
                     scriptNode.onaudioprocess = function (e) {
                         if (!isRecording) return;
                         var inputData = e.inputBuffer.getChannelData(0);
-                        // Sao chép buffer âm thanh
+                        // Sao chép buffer âm thanh PCM Float32
                         recordedBuffers.push(new Float32Array(inputData));
                         recordedLength += inputData.length;
                     };
@@ -2336,13 +2385,75 @@
                     scriptNode.connect(audioContext.destination);
 
                     isRecording = true;
-                    updateMicUI('recording');
+                    updateMicUI('recording', 'Đang nghe... 00:00 (Bản nháp trực tiếp)');
+
+                    // Khởi chạy Web Speech API song song để hiển thị bản nháp tức thì (Client-side Preview)
+                    if (hasWebSpeech) {
+                        try {
+                            var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+                            webSpeechRecognition = new SpeechRec();
+                            webSpeechRecognition.continuous = true;
+                            webSpeechRecognition.interimResults = true;
+                            webSpeechRecognition.lang = currentLang;
+
+                            webSpeechRecognition.onresult = function (event) {
+                                if (!isRecording) return;
+                                sessionFinalText = '';
+                                var sessionInterimText = '';
+                                for (var i = 0; i < event.results.length; ++i) {
+                                    var item = event.results[i];
+                                    if (item.isFinal) {
+                                        sessionFinalText += item[0].transcript + ' ';
+                                    } else {
+                                        sessionInterimText += item[0].transcript;
+                                    }
+                                }
+                                // Tích lũy: Câu final từ các chu kỳ trước + final chu kỳ này + interim đang nói
+                                var currentPreview = ((webSpeechAccumulatedFinal ? webSpeechAccumulatedFinal + ' ' : '') + sessionFinalText + sessionInterimText).trim();
+                                if (currentPreview) {
+                                    livePreviewText = currentPreview;
+                                    renderAnswerPreview(livePreviewText);
+                                }
+                            };
+
+                            webSpeechRecognition.onerror = function (event) {
+                                console.warn('Web Speech Preview warning:', event.error);
+                                // Nếu gặp lỗi nghiêm trọng (không cấp quyền micro hoặc dịch vụ bị từ chối) -> ngừng restart lặp
+                                if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
+                                    webSpeechHasFatalError = true;
+                                }
+                            };
+
+                            webSpeechRecognition.onend = function () {
+                                // Tích lũy phần final của chu kỳ vừa xong vào biến lưu trữ trước khi restart
+                                if (sessionFinalText) {
+                                    webSpeechAccumulatedFinal = ((webSpeechAccumulatedFinal ? webSpeechAccumulatedFinal + ' ' : '') + sessionFinalText).trim();
+                                    sessionFinalText = '';
+                                }
+                                // Nếu người dùng ngắt câu khiến Web Speech ngắt nhưng mic vẫn bật và không gặp fatal error -> tự restart
+                                if (isRecording && webSpeechRecognition && !webSpeechHasFatalError) {
+                                    try {
+                                        webSpeechRecognition.start();
+                                    } catch (e) {
+                                        webSpeechHasFatalError = true;
+                                    }
+                                }
+                            };
+
+                            webSpeechRecognition.start();
+                            isWebSpeechActive = true;
+                        } catch (e) {
+                            console.warn('Không thể khởi chạy Web Speech Live Preview:', e);
+                            webSpeechRecognition = null;
+                            isWebSpeechActive = false;
+                        }
+                    }
 
                     // Đồng hồ đếm giây giới hạn tối đa 60 giây
                     if (recordingTimer) clearInterval(recordingTimer);
                     recordingTimer = setInterval(function () {
                         recordingSeconds++;
-                        updateMicUI('recording', 'Đang thu âm... ' + formatSeconds(recordingSeconds) + ' / 01:00');
+                        updateMicUI('recording', 'Đang nghe... ' + formatSeconds(recordingSeconds) + ' / 01:00 (Bản nháp)');
 
                         if (recordingSeconds >= MAX_RECORDING_SECONDS) {
                             // Tự động dừng và gửi nhận dạng khi chạm mốc 60 giây
@@ -2366,7 +2477,7 @@
                 });
             }
 
-            // Dừng thu âm và gửi file WAV lên Server-side STT Faster-Whisper
+            // Dừng thu âm, dừng live preview và gửi file WAV lên Server-side STT Faster-Whisper để chốt kết quả
             function stopRecordingAndTranscribe() {
                 if (!isRecording) return;
                 isRecording = false;
@@ -2375,6 +2486,9 @@
                     clearInterval(recordingTimer);
                     recordingTimer = null;
                 }
+
+                // Dừng ngay Web Speech Recognition live preview
+                stopWebSpeechPreview();
 
                 // Dọn dẹp Web Audio nodes
                 if (scriptNode) {
@@ -2399,9 +2513,43 @@
                     audioContext = null;
                 }
 
-                // Kiểm tra độ dài âm thanh thu được
+                // HƯỚNG A (Ưu tiên Web Speech API trực tiếp):
+                // Nếu Web Speech API trên trình duyệt đã ghi nhận được văn bản với độ chính xác tốt,
+                // chốt ngay lập tức vào ô nhập liệu để người dùng có thể gửi ngay, không trễ và không bị Whisper base sửa ngược.
+                var cleanPreview = (livePreviewText || '').trim();
+                var sendBtn = document.getElementById('sendBtn');
+                var textarea = document.getElementById('answerInput');
+
+                if (cleanPreview.length > 0) {
+                    var finalVal = baseTextBeforeRecording ? (baseTextBeforeRecording + ' ' + cleanPreview) : cleanPreview;
+                    if (textarea) {
+                        textarea.value = finalVal;
+                        textarea.readOnly = false;
+                        textarea.scrollTop = textarea.scrollHeight;
+                        textarea.focus();
+                    }
+                    if (sendBtn) sendBtn.disabled = false;
+
+                    // Dọn dẹp bộ đệm âm thanh Web Audio
+                    recordedBuffers = [];
+                    recordedLength = 0;
+                    baseTextBeforeRecording = '';
+                    livePreviewText = '';
+                    webSpeechAccumulatedFinal = '';
+                    isProcessing = false;
+
+                    updateMicUI('success', 'Đã ghi nhận giọng nói!');
+                    setTimeout(function () { updateMicUI('idle'); }, 2000);
+                    return;
+                }
+
+                // KIỂM TRA FALLBACK (Dành cho trình duyệt không hỗ trợ Web Speech như Firefox hoặc mic không bắt được Web Speech)
+                // Kiểm tra độ dài âm thanh thu được từ Web Audio
                 if (recordedLength === 0 || recordingSeconds < 1) {
                     updateMicUI('error', 'Đoạn ghi âm quá ngắn (< 1s).');
+                    renderAnswerPreview(''); // Khôi phục text ban đầu
+                    if (sendBtn) sendBtn.disabled = false;
+                    if (textarea) textarea.readOnly = false;
                     setTimeout(function () { updateMicUI('idle'); }, 2000);
                     return;
                 }
@@ -2416,15 +2564,19 @@
                 recordedBuffers = [];
                 recordedLength = 0;
 
-                // Downsample tuyến tính về 16000Hz
+                // Downsample tuyến tính về 16000Hz (Chuẩn Faster-Whisper)
                 var downsampled = downsampleBuffer(merged, inSampleRate, 16000);
 
                 // Đóng gói WAV 16-bit PCM Mono
                 var wavBlob = encodeWavPcm16(downsampled, 16000);
 
+                // Khóa tạm thời nút gửi và ô nhập liệu trong thời gian gọi Fallback Whisper
+                if (sendBtn) sendBtn.disabled = true;
+                if (textarea) textarea.readOnly = true;
+
                 // Chuyển sang trạng thái đang xử lý (Processing)
                 isProcessing = true;
-                updateMicUI('processing', 'AI đang chuyển giọng nói thành văn bản...');
+                updateMicUI('processing', 'AI đang xử lý âm thanh dự phòng (Faster-Whisper)...');
 
                 // Gửi AJAX POST lên Controller ASP.NET Core
                 var formData = new FormData();
@@ -2453,34 +2605,62 @@
                 })
                 .then(function (result) {
                     isProcessing = false;
-                    if (result && result.success) {
-                        var transcript = (result.transcript || '').trim();
-                        if (transcript) {
-                            var textarea = document.getElementById('answerInput');
-                            if (textarea) {
-                                var prevVal = textarea.value.trimEnd();
-                                textarea.value = (prevVal ? prevVal + ' ' : '') + transcript;
-                                textarea.scrollTop = textarea.scrollHeight;
-                                textarea.focus();
-                            }
-                            var latSec = result.latencySeconds ? result.latencySeconds.toFixed(1) + 's' : 'nhanh chóng';
-                            updateMicUI('success', 'Nhận diện thành công (' + latSec + ')');
-                            setTimeout(function () { updateMicUI('idle'); }, 2500);
-                        } else {
-                            updateMicUI('error', 'Không nhận diện được giọng nói rõ ràng. Vui lòng nói to hơn.');
-                            setTimeout(function () { updateMicUI('idle'); }, 3000);
+                    // Mở khóa lại nút gửi và ô nhập liệu
+                    if (sendBtn) sendBtn.disabled = false;
+                    if (textarea) textarea.readOnly = false;
+
+                    var whisperTranscript = (result && result.success ? (result.transcript || '').trim() : '');
+
+                    if (whisperTranscript) {
+                        // KỊCH BẢN 1: Chốt transcript chuẩn xác từ Faster-Whisper, thay thế hoàn toàn bản nháp Web Speech
+                        var finalVal = baseTextBeforeRecording ? (baseTextBeforeRecording + ' ' + whisperTranscript) : whisperTranscript;
+                        if (textarea) {
+                            textarea.value = finalVal;
+                            textarea.scrollTop = textarea.scrollHeight;
+                            textarea.focus();
                         }
+                        var latSec = result.latencySeconds ? result.latencySeconds.toFixed(1) + 's' : 'nhanh';
+                        updateMicUI('success', 'Đã chốt bản nhận dạng AI (' + latSec + ')');
+                        setTimeout(function () { updateMicUI('idle'); }, 2500);
+                    } else if (livePreviewText) {
+                        // KỊCH BẢN 2 (Fallback cứu cánh): Whisper không bắt được âm (nói quá nhỏ) nhưng Web Speech đã có chữ
+                        var fallbackVal = baseTextBeforeRecording ? (baseTextBeforeRecording + ' ' + livePreviewText) : livePreviewText;
+                        if (textarea) {
+                            textarea.value = fallbackVal;
+                            textarea.scrollTop = textarea.scrollHeight;
+                            textarea.focus();
+                        }
+                        updateMicUI('success', 'Đã giữ bản nháp trực tiếp');
+                        setTimeout(function () { updateMicUI('idle'); }, 2500);
                     } else {
-                        var errMsg = (result && result.message) ? result.message : 'Dịch vụ STT AI không phản hồi.';
-                        console.warn('Lỗi STT:', errMsg);
-                        updateMicUI('error', errMsg);
-                        setTimeout(function () { updateMicUI('idle'); }, 3500);
+                        // KỊCH BẢN 3: Không có âm thanh rõ ràng
+                        if (textarea) {
+                            textarea.value = baseTextBeforeRecording;
+                        }
+                        updateMicUI('error', 'Không nhận diện được giọng nói rõ ràng. Vui lòng nói to hơn.');
+                        setTimeout(function () { updateMicUI('idle'); }, 3000);
                     }
+
+                    baseTextBeforeRecording = '';
+                    livePreviewText = '';
                 })
                 .catch(function (error) {
                     console.error('Lỗi kết nối TranscribeAudio:', error);
                     isProcessing = false;
-                    updateMicUI('error', 'Lỗi kết nối máy chủ AI. Vui lòng gõ bàn phím.');
+                    if (sendBtn) sendBtn.disabled = false;
+                    if (textarea) textarea.readOnly = false;
+
+                    // Nếu lỗi mạng server AI nhưng đã có bản nháp từ Web Speech -> Giữ lại bản nháp cho người dùng
+                    if (livePreviewText && textarea) {
+                        textarea.value = (baseTextBeforeRecording ? baseTextBeforeRecording + ' ' : '') + livePreviewText;
+                        updateMicUI('warning', 'Máy chủ bận - Đã giữ bản nháp trực tiếp.');
+                    } else {
+                        if (textarea) textarea.value = baseTextBeforeRecording;
+                        updateMicUI('error', 'Lỗi kết nối máy chủ AI. Vui lòng gõ bàn phím.');
+                    }
+
+                    baseTextBeforeRecording = '';
+                    livePreviewText = '';
                     setTimeout(function () { updateMicUI('idle'); }, 3500);
                 });
             }
@@ -2492,6 +2672,7 @@
                         clearInterval(recordingTimer);
                         recordingTimer = null;
                     }
+                    stopWebSpeechPreview();
                     if (scriptNode) {
                         scriptNode.disconnect();
                         scriptNode.onaudioprocess = null;
@@ -2513,6 +2694,17 @@
                     }
                     isRecording = false;
                     isProcessing = false;
+
+                    var sendBtn = document.getElementById('sendBtn');
+                    var textarea = document.getElementById('answerInput');
+                    if (sendBtn) sendBtn.disabled = false;
+                    if (textarea) textarea.readOnly = false;
+
+                    baseTextBeforeRecording = '';
+                    livePreviewText = '';
+                    webSpeechAccumulatedFinal = '';
+                    sessionFinalText = '';
+                    webSpeechHasFatalError = false;
                     updateMicUI('idle');
                 }
             }
@@ -2670,6 +2862,16 @@
                             throw new Error('Máy chủ phản hồi mã lỗi HTTP ' + res.status);
                         });
                     }
+
+                    // Đọc thông tin đo đạc hiệu năng và trạng thái Cache từ Server
+                    var cacheHeader = res.headers.get('X-Cache') || 'N/A';
+                    var timeHeader = res.headers.get('X-Process-Time-Ms') || '';
+                    var chunk1Header = res.headers.get('X-First-Chunk-Ms') || '';
+                    if (timeHeader) {
+                        var chunkInfo = chunk1Header && chunk1Header !== '0' ? ' (chunk 1: ' + chunk1Header + 'ms)' : '';
+                        console.log('⚡ [TTS ' + cacheHeader + '] Xử lý: ' + timeHeader + 'ms' + chunkInfo);
+                    }
+
                     return res.blob();
                 })
                 .then(function (blob) {
@@ -2756,7 +2958,9 @@
                 stopRecording: stopRecording,
                 speakQuestion: speakQuestion,
                 stopSpeaking: stopSpeaking,
-                setLanguage: setLanguage
+                setLanguage: setLanguage,
+                isProcessing: function () { return isProcessing; },
+                isRecording: function () { return isRecording; }
             };
         })();
 
@@ -2774,6 +2978,12 @@
         // Gửi câu trả lời: Hiển thị câu trả lời & loading AI ngay lập tức
         function doSubmitChatMessage() {
             if (isSubmitting) return;
+
+            // Chặn tuyệt đối gửi tin nhắn khi STT đang hoàn thiện nhận dạng (Faster-Whisper) để tránh gửi nhầm bản nháp Web Speech
+            if (window.VoiceManager && window.VoiceManager.isProcessing()) {
+                console.warn('STT đang trong quá trình hoàn thiện nhận dạng, chặn gửi câu trả lời.');
+                return;
+            }
 
             // Tự động dừng thu âm micro và ngừng phát đọc câu hỏi nếu đang hoạt động
             if (window.VoiceManager) {
@@ -3505,6 +3715,10 @@
                 input.addEventListener('keydown', function (e) {
                     if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
+                        // Chặn tuyệt đối submit qua phím Enter khi STT đang xử lý hoặc ô nhập đang ở trạng thái khóa
+                        if ((window.VoiceManager && window.VoiceManager.isProcessing()) || input.readOnly) {
+                            return;
+                        }
                         doSubmitChatMessage();
                     }
                 });

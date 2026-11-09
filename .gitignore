@@ -23,6 +23,7 @@ CVBuilderApp/node_modules/
 
 # Python / AI Environment
 AiMatchService/venv/
+AiMatchService/cache/
 venv/
 __pycache__/
 *.pyc
