@@ -5,3 +5,7 @@ sentence-transformers
 torch
 pymupdf
 python-multipart
+faster-whisper
+soundfile
+numpy
+edge-tts>=7.0.0

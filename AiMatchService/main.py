@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Response, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from sentence_transformers import SentenceTransformer, util
@@ -7,8 +7,13 @@ import torch
 import numpy as np
 import json
 import os
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import time
 import re
+import io
+import soundfile as sf
+import edge_tts
+from faster_whisper import WhisperModel
 from pii_extractor import extract_text_adaptive, anonymize_text
 from ats_scorer import score_ats_candidate
 from candidate_job_matcher import (
@@ -383,6 +388,164 @@ async def api_match_candidate_jobs(req: CandidateJobMatchRequest):
     giữa 1 hồ sơ CV ứng viên với danh sách tin tuyển dụng trên trang /Home/Jobs.
     """
     return match_candidate_with_jobs(model, req)
+
+# =========================================================================
+# ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)
+# =========================================================================
+whisper_model = None
+
+def get_whisper_model():
+    """Khởi tạo lười (Lazy load) mô hình faster-whisper tối ưu hóa CPU 8-threads int8."""
+    global whisper_model
+    if whisper_model is None:
+        print("Đang khởi tạo faster-whisper base (int8 CPU)...")
+        whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=8)
+        print("✅ faster-whisper base đã sẵn sàng phục vụ STT!")
+    return whisper_model
+
+@app.post("/api/speech/transcribe")
+async def api_transcribe_audio(
+    file: UploadFile = File(...),
+    language: Optional[str] = "vi"
+):
+    """
+    Tiếp nhận tệp âm thanh (WAV PCM 16kHz) từ Web Client hoặc ASP.NET Backend,
+    sử dụng mô hình faster-whisper (CTranslate2 int8) đa luồng để trích xuất văn bản tiếng Việt.
+    """
+    try:
+        contents = await file.read()
+        if not contents or len(contents) == 0:
+            return {
+                "success": False,
+                "error": "Tệp âm thanh rỗng.",
+                "transcript": ""
+            }
+
+        # Đọc dữ liệu sóng âm từ buffer qua soundfile
+        try:
+            data, samplerate = sf.read(io.BytesIO(contents))
+        except Exception as sf_err:
+            return {
+                "success": False,
+                "error": f"Không thể giải mã tệp âm thanh WAV: {str(sf_err)}",
+                "transcript": ""
+            }
+
+        # Nếu có nhiều kênh (stereo), chuyển sang mono 1 kênh
+        if len(data.shape) > 1:
+            data = data.mean(axis=1)
+
+        duration = len(data) / samplerate if samplerate > 0 else 0
+        t0 = time.time()
+        w_model = get_whisper_model()
+
+        # Xác định ngôn ngữ: 'vi' hoặc 'en', nếu None thì tự nhận diện
+        lang_param = language if language in ["vi", "en"] else None
+
+        # Transcribe mảng numpy float32 với VAD lọc tiếng ồn nền
+        segments, info = w_model.transcribe(
+            data.astype(np.float32),
+            language=lang_param,
+            beam_size=5,
+            vad_filter=True,
+            vad_parameters=dict(min_silence_duration_ms=500)
+        )
+
+        transcript_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
+        transcript = " ".join(transcript_parts)
+        elapsed = round(time.time() - t0, 2)
+
+        return {
+            "success": True,
+            "transcript": transcript,
+            "duration_seconds": round(duration, 2),
+            "latency_seconds": elapsed,
+            "detected_language": info.language if info else language,
+            "language_probability": round(info.language_probability, 2) if info else 1.0
+        }
+    except Exception as ex:
+        return {
+            "success": False,
+            "error": f"Lỗi nhận dạng giọng nói: {str(ex)}",
+            "transcript": ""
+        }
+
+# =========================================================================
+# ENDPOINT MỚI: TEXT-TO-SPEECH (TỔNG HỢP GIỌNG ĐỌC NEURAL TTS QUA EDGE-TTS)
+# =========================================================================
+TTS_ALLOWED_VOICES = {
+    "vi-VN-HoaiMyNeural",
+    "vi-VN-NamMinhNeural",
+    "en-US-JennyNeural",
+    "en-US-GuyNeural"
+}
+TTS_ALLOWED_RATES = {"-20%", "-10%", "+0%", "+10%", "+20%"}
+TTS_MAX_TEXT_LENGTH = 1500
+
+class TtsSynthesizeRequest(BaseModel):
+    text: str
+    voice: Optional[str] = "vi-VN-HoaiMyNeural"
+    rate: Optional[str] = "+0%"
+
+@app.post("/api/speech/synthesize")
+async def api_synthesize_speech(req: TtsSynthesizeRequest):
+    """
+    Tiếp nhận văn bản câu hỏi phỏng vấn, kiểm tra allowlist và tổng hợp giọng đọc
+    Neural AI chất lượng cao (MP3) thông qua edge-tts.
+    """
+    clean_text = (req.text or "").strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Văn bản cần đọc không được để trống.")
+
+    if len(clean_text) > TTS_MAX_TEXT_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Văn bản vượt quá giới hạn cho phép ({TTS_MAX_TEXT_LENGTH} ký tự)."
+        )
+
+    voice = req.voice or "vi-VN-HoaiMyNeural"
+    if voice not in TTS_ALLOWED_VOICES:
+        raise HTTPException(
+            status_code=400,
+            detail="Giọng đọc (voice) không nằm trong danh sách được phép hỗ trợ."
+        )
+
+    rate = req.rate or "+0%"
+    if rate not in TTS_ALLOWED_RATES:
+        raise HTTPException(
+            status_code=400,
+            detail="Tốc độ đọc (rate) không nằm trong danh sách cho phép (-20%, -10%, +0%, +10%, +20%)."
+        )
+
+    t0 = time.time()
+    try:
+        communicate = edge_tts.Communicate(clean_text, voice, rate=rate)
+        audio_buffer = io.BytesIO()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                audio_buffer.write(chunk["data"])
+
+        audio_bytes = audio_buffer.getvalue()
+        if not audio_bytes or len(audio_bytes) == 0:
+            raise HTTPException(
+                status_code=502,
+                detail="Dịch vụ TTS không tạo được luồng âm thanh."
+            )
+
+        elapsed = round((time.time() - t0) * 1000, 2)
+        print(f"✅ TTS tổng hợp thành công [{voice}] {len(audio_bytes)} bytes trong {elapsed}ms")
+
+        return Response(content=audio_bytes, media_type="audio/mpeg")
+
+    except HTTPException:
+        raise
+    except Exception as ex:
+        # Bảo vệ quyền riêng tư: Ghi log mã lỗi và thời gian, tuyệt đối không log nội dung văn bản
+        print(f"❌ Lỗi tổng hợp giọng nói edge-tts: {type(ex).__name__}: {str(ex)}")
+        raise HTTPException(
+            status_code=502,
+            detail="Không thể tạo giọng đọc trực tuyến. Vui lòng đọc câu hỏi trên màn hình."
+        )
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

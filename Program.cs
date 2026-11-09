@@ -34,6 +34,11 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<JobApiService>();
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient("VoiceTtsClient", client =>
+{
+    var ttsTimeout = builder.Configuration.GetValue<int>("VoiceTts:TimeoutSeconds", 20);
+    client.Timeout = TimeSpan.FromSeconds(ttsTimeout);
+});
 builder.Services.AddScoped<IAIService, GeminiService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
