@@ -87,6 +87,9 @@
                     <a asp-action="Practice" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm">
                         <i class="fas fa-redo me-1"></i> Luyện phiên mới
                     </a>
+                    <button type="button" class="btn btn-info text-white rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#quizReportModal">
+                        <i class="fas fa-file-invoice me-1"></i> Xem Báo cáo Tổng kết
+                    </button>
                     <a href="#questionsContainer" class="btn btn-outline-light rounded-pill px-4 fw-bold">
                         <i class="fas fa-list-check me-1"></i> Xem lại chi tiết từng câu
                     </a>
@@ -571,6 +574,394 @@
     </div>
 </div>
 
+<!-- ============================================================ -->
+<!-- MODAL BÁO CÁO TỔNG KẾT BÀI THI TRẮC NGHIỆM (SMARTCV-QUIZ-REPORT) -->
+<!-- ============================================================ -->
+@if (isCompleted)
+{
+    int quizFinalScore = Model.OverallScore ?? (Model.ResultSummary?.ScorePercentage ?? 0);
+    string rankText = "Cần ôn tập";
+    string rankBadgeClass = "bg-warning-subtle text-warning border-warning";
+    string rankIcon = "fa-book-reader";
+
+    if (quizFinalScore >= 90)
+    {
+        rankText = "Rất tốt";
+        rankBadgeClass = "bg-success-subtle text-success border-success";
+        rankIcon = "fa-trophy";
+    }
+    else if (quizFinalScore >= 75)
+    {
+        rankText = "Tốt";
+        rankBadgeClass = "bg-primary-subtle text-primary border-primary";
+        rankIcon = "fa-check-circle";
+    }
+    else if (quizFinalScore >= 60)
+    {
+        rankText = "Đạt";
+        rankBadgeClass = "bg-info-subtle text-info border-info";
+        rankIcon = "fa-thumbs-up";
+    }
+
+    var quizTopics = Model.ResultSummary?.TopicStats ?? new List<DoAnCS.Models.QuizTopicStatDto>();
+    int numTopics = quizTopics.Count;
+
+    <div class="modal fade" id="quizReportModal" tabindex="-1" aria-labelledby="quizReportModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content rounded-4 border-0 shadow-2xl overflow-hidden bg-white">
+                <!-- Modal Header -->
+                <div class="modal-header border-bottom px-4 py-3 bg-light d-flex justify-content-between align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-file-signature text-primary fs-4"></i>
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark mb-0" id="quizReportModalLabel">
+                                Báo Cáo Đánh Giá Trắc Nghiệm Chuyên Môn
+                            </h5>
+                            <span class="small text-secondary">
+                                Phiên thi #@Model.SessionID &bull; @(Model.CompletedAt?.ToString("dd/MM/yyyy HH:mm") ?? DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
+                            </span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold" onclick="printQuizReport()">
+                            <i class="fas fa-print me-1"></i> In / Lưu thành PDF
+                        </button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                </div>
+
+                <!-- Modal Body (Báo cáo hiển thị trên màn hình) -->
+                <div class="modal-body p-4" id="quizReportModalBody">
+                    <!-- KHỐI 1: TỔNG QUAN KẾT QUẢ & PHÂN LOẠI (Có cờ break-avoid chống ngắt trang) -->
+                    <div class="row g-4 align-items-center mb-4 pb-3 border-bottom break-avoid">
+                        <!-- Cột Trái: Vòng tròn điểm số & Phân tầng Rank -->
+                        <div class="col-md-5 text-center border-end-md">
+                            <div class="position-relative d-inline-flex flex-column align-items-center justify-content-center p-3 rounded-circle shadow-sm border"
+                                 style="width: 150px; height: 150px; background: linear-gradient(135deg, rgba(13, 110, 253, 0.06) 0%, rgba(20, 184, 166, 0.08) 100%);">
+                                <span class="display-5 fw-extrabold text-primary mb-0" style="line-height: 1;">@quizFinalScore</span>
+                                <span class="text-secondary small fw-bold">/ 100 Điểm</span>
+                            </div>
+                            <div class="mt-3">
+                                <span class="badge @rankBadgeClass border px-3 py-1.5 rounded-pill fs-6 fw-bold">
+                                    <i class="fas @rankIcon me-1"></i> Đánh giá: @rankText
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Cột Phải: Thông tin phiên & Ghi chú Đạo đức AI -->
+                        <div class="col-md-7">
+                            <h6 class="fw-bold text-dark mb-2">
+                                <i class="fas fa-id-card text-secondary me-2"></i> Thông Tin Hồ Sơ & Vị Trí
+                            </h6>
+                            <ul class="list-unstyled small text-secondary mb-3 d-flex flex-column gap-1.5">
+                                <li><strong>Hồ sơ ứng viên:</strong> <span class="text-dark fw-bold">@Model.ResumeTitle</span></li>
+                                @if (!string.IsNullOrEmpty(Model.JobTitle))
+                                {
+                                    <li><strong>Vị trí hướng tới:</strong> <span class="text-dark">@Model.JobTitle</span></li>
+                                }
+                                <li><strong>Tổng số câu hỏi:</strong> @Model.Questions.Count câu hỏi trắc nghiệm</li>
+                                <li><strong>Trạng thái nộp bài:</strong>
+                                    @if (Model.ResultSummary?.IsOverdue == true)
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning border border-warning px-2 py-0.5 rounded-pill">
+                                            <i class="fas fa-hourglass-half me-1"></i> Tự động nộp khi hết giờ
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success px-2 py-0.5 rounded-pill">
+                                            <i class="fas fa-check me-1"></i> Nộp bài đúng hạn
+                                        </span>
+                                    }
+                                </li>
+                            </ul>
+                            <div class="alert alert-light border rounded-3 p-2.5 mb-0 small text-muted" style="font-size: 0.78rem;">
+                                <i class="fas fa-info-circle text-primary me-1"></i>
+                                <em>Lưu ý: Kết quả phản ánh câu trả lời trong bộ câu hỏi của phiên thi hiện tại, không thay thế cho đánh giá năng lực nghề nghiệp toàn diện.</em>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KHỐI 2: 4 THẺ CHỈ SỐ KPI ĐO LƯỜNG (Bổ sung Tốc độ trung bình) -->
+                    @{
+                        int totalQuizQ = Model.Questions.Count;
+                        int durationQuizSec = Model.ResultSummary?.DurationSeconds ?? 0;
+                        double avgQuizSpeedSec = totalQuizQ > 0 ? (double)durationQuizSec / totalQuizQ : 0;
+                    }
+                    <div class="row g-3 mb-4 break-avoid">
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-4 bg-light text-center border">
+                                <i class="fas fa-bullseye text-primary fs-4 mb-1"></i>
+                                <div class="fs-4 fw-bold text-dark">@(Model.ResultSummary?.ScorePercentage ?? 0)%</div>
+                                <span class="small text-secondary">Tỷ lệ chính xác (@(Model.ResultSummary?.CorrectCount ?? 0)/@totalQuizQ đúng)</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-4 bg-light text-center border">
+                                <i class="fas fa-times-circle text-danger fs-4 mb-1"></i>
+                                <div class="fs-4 fw-bold text-dark">@(Model.ResultSummary?.WrongCount ?? 0)</div>
+                                <span class="small text-secondary">Chưa đúng &bull; @(Model.ResultSummary?.SkippedCount ?? 0) bỏ trống</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-4 bg-light text-center border">
+                                <i class="fas fa-stopwatch text-info fs-4 mb-1"></i>
+                                <div class="fs-4 fw-bold text-dark">@(Model.ResultSummary?.DurationFormatted ?? "00:00")</div>
+                                <span class="small text-secondary">Thời gian làm bài</span>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-4 bg-light text-center border">
+                                <i class="fas fa-bolt text-warning fs-4 mb-1"></i>
+                                <div class="fs-4 fw-bold text-dark">@(avgQuizSpeedSec.ToString("0.#"))s</div>
+                                <span class="small text-secondary">Tốc độ trung bình / câu</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KHỐI 3: PHÂN TÍCH CHUYÊN ĐỀ (RADAR ĐA GIÁC HOẶC BẢNG TIẾN ĐỘ) -->
+                    <div class="card border rounded-4 p-4 mb-4 bg-light-subtle break-avoid">
+                        <h6 class="fw-bold text-dark mb-3">
+                            <i class="fas fa-layer-group text-primary me-2"></i> Phân Tích Năng Lực Theo Chuyên Đề
+                        </h6>
+
+                        @if (numTopics >= 3)
+                        {
+                            <!-- Biểu đồ Radar SVG Đa Giác (Khi có từ 3 chuyên đề trở lên) -->
+                            double qCx = 210.0, qCy = 145.0, qMaxR = 90.0;
+                            var ptsLvl4 = new System.Text.StringBuilder();
+                            var ptsLvl3 = new System.Text.StringBuilder();
+                            var ptsLvl2 = new System.Text.StringBuilder();
+                            var ptsLvl1 = new System.Text.StringBuilder();
+                            var ptsScore = new System.Text.StringBuilder();
+
+                            for (int i = 0; i < numTopics; i++)
+                            {
+                                double ang = -Math.PI / 2.0 + (i * 2.0 * Math.PI / numTopics);
+                                double pL4x = qCx + qMaxR * Math.Cos(ang);
+                                double pL4y = qCy + qMaxR * Math.Sin(ang);
+                                double pL3x = qCx + (qMaxR * 0.75) * Math.Cos(ang);
+                                double pL3y = qCy + (qMaxR * 0.75) * Math.Sin(ang);
+                                double pL2x = qCx + (qMaxR * 0.50) * Math.Cos(ang);
+                                double pL2y = qCy + (qMaxR * 0.50) * Math.Sin(ang);
+                                double pL1x = qCx + (qMaxR * 0.25) * Math.Cos(ang);
+                                double pL1y = qCy + (qMaxR * 0.25) * Math.Sin(ang);
+
+                                // Chuẩn hóa toán học: giữ đúng 0% tại tâm, không ép 5% làm sai lệch hình học
+                                double sPct = Math.Max(0.0, Math.Min(100.0, quizTopics[i].Percentage));
+                                double sR = qMaxR * sPct / 100.0;
+                                double pSx = qCx + sR * Math.Cos(ang);
+                                double pSy = qCy + sR * Math.Sin(ang);
+
+                                ptsLvl4.Append($"{pL4x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)},{pL4y.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} ");
+                                ptsLvl3.Append($"{pL3x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)},{pL3y.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} ");
+                                ptsLvl2.Append($"{pL2x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)},{pL2y.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} ");
+                                ptsLvl1.Append($"{pL1x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)},{pL1y.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} ");
+                                ptsScore.Append($"{pSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)},{pSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} ");
+                            }
+
+                            <div class="row align-items-center g-4">
+                                <div class="col-lg-6 text-center">
+                                    <div class="position-relative d-inline-block w-100" style="max-width: 420px; height: 290px;">
+                                        <svg viewBox="0 0 420 290" width="100%" height="100%" class="quiz-radar-svg">
+                                            <defs>
+                                                <radialGradient id="quizRadarGrad" cx="50%" cy="50%" r="50%">
+                                                    <stop offset="0%" stop-color="#0d6efd" stop-opacity="0.35" />
+                                                    <stop offset="100%" stop-color="#0d6efd" stop-opacity="0.08" />
+                                                </radialGradient>
+                                            </defs>
+                                            <!-- Lưới Đa giác 25%, 50%, 75%, 100% -->
+                                            <polygon points="@ptsLvl1.ToString().Trim()" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="@ptsLvl2.ToString().Trim()" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="@ptsLvl3.ToString().Trim()" stroke="#cbd5e1" stroke-dasharray="2,2" fill="none" />
+                                            <polygon points="@ptsLvl4.ToString().Trim()" stroke="#94a3b8" stroke-width="1.5" fill="rgba(241, 245, 249, 0.45)" />
+
+                                            <!-- Các trục nan hoa -->
+                                            @for (int i = 0; i < numTopics; i++)
+                                             {
+                                                double ang = -Math.PI / 2.0 + (i * 2.0 * Math.PI / numTopics);
+                                                double ax = qCx + qMaxR * Math.Cos(ang);
+                                                double ay = qCy + qMaxR * Math.Sin(ang);
+                                                <line x1="@qCx" y1="@qCy" x2="@ax.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" y2="@ay.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" stroke="#cbd5e1" stroke-width="1" />
+                                             }
+
+                                            <!-- Đa giác Kết quả của thí sinh -->
+                                            <polygon points="@ptsScore.ToString().Trim()" stroke="#0d6efd" stroke-width="2.2" fill="url(#quizRadarGrad)" />
+
+                                            <!-- Các điểm chốt đỉnh & Nhãn chuyên đề -->
+                                            @for (int i = 0; i < numTopics; i++)
+                                             {
+                                                double ang = -Math.PI / 2.0 + (i * 2.0 * Math.PI / numTopics);
+                                                double sPct = Math.Max(0.0, Math.Min(100.0, quizTopics[i].Percentage));
+                                                double sR = qMaxR * sPct / 100.0;
+                                                double pSx = qCx + sR * Math.Cos(ang);
+                                                double pSy = qCy + sR * Math.Sin(ang);
+
+                                                double rLabel = qMaxR + 25.0;
+                                                double lx = qCx + rLabel * Math.Cos(ang);
+                                                double ly = qCy + rLabel * Math.Sin(ang);
+
+                                                string anchor = "middle";
+                                                double cosVal = Math.Cos(ang);
+                                                if (cosVal > 0.25) anchor = "start";
+                                                else if (cosVal < -0.25) anchor = "end";
+
+                                                string rawTopic = quizTopics[i].Topic ?? "Chuyên đề";
+                                                string displayTopic = rawTopic.Length > 20 ? rawTopic.Substring(0, 18) + "..." : rawTopic;
+
+                                                <!-- Chấm tròn đỉnh: phân biệt điểm 0 tại tâm với điểm đạt được -->
+                                                if (sPct > 0)
+                                                {
+                                                    <circle cx="@pSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@pSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="4" fill="#0d6efd" stroke="#ffffff" stroke-width="1.5" />
+                                                }
+                                                else
+                                                {
+                                                    <circle cx="@pSx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" cy="@pSy.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)" r="2.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1" />
+                                                }
+
+                                                <!-- Nhãn tên chuyên đề & điểm số (dùng Html.Raw tránh xung đột Razor <text> tag) -->
+                                                @Html.Raw($"<text x=\"{lx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}\" y=\"{(ly - 4).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}\" text-anchor=\"{anchor}\" font-size=\"10.5\" font-weight=\"700\" fill=\"#334155\">{System.Net.WebUtility.HtmlEncode(displayTopic)}</text>")
+                                                @Html.Raw($"<text x=\"{lx.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}\" y=\"{(ly + 8).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}\" text-anchor=\"{anchor}\" font-size=\"9.5\" fill=\"#64748b\">{quizTopics[i].Correct}/{quizTopics[i].Total} ({quizTopics[i].Percentage}%)</text>")
+                                             }
+                                        </svg>
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-6">
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-hover align-middle mb-0 small">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Chuyên đề</th>
+                                                    <th class="text-center">Số câu đúng</th>
+                                                    <th class="text-center">Tỷ lệ</th>
+                                                    <th class="text-center">Đánh giá</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var t in quizTopics)
+                                                {
+                                                    <tr>
+                                                        <td class="fw-bold text-dark">@t.Topic</td>
+                                                        <td class="text-center">@t.Correct / @t.Total</td>
+                                                        <td class="text-center fw-bold text-primary">@t.Percentage%</td>
+                                                        <td class="text-center">
+                                                            @if (t.Percentage >= 75)
+                                                            {
+                                                                <span class="badge bg-success-subtle text-success">Vững</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge bg-danger-subtle text-danger">Cần học</span>
+                                                            }
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        else if (numTopics > 0)
+                        {
+                            <!-- Fallback Biểu đồ Thanh khi có ít hơn 3 chuyên đề -->
+                            <div class="d-flex flex-column gap-3">
+                                @foreach (var t in quizTopics)
+                                {
+                                    string barColor = t.Percentage >= 75 ? "bg-success" : (t.Percentage >= 50 ? "bg-warning" : "bg-danger");
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="small fw-bold text-dark">@t.Topic</span>
+                                            <span class="badge @(t.Percentage >= 75 ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") rounded-pill">
+                                                @t.Correct/@t.Total câu (@t.Percentage%)
+                                            </span>
+                                        </div>
+                                        <div class="progress" style="height: 10px; border-radius: 5px; background-color: #e2e8f0;">
+                                            <div class="progress-bar @barColor rounded-pill" role="progressbar" style="width: @t.Percentage%;" aria-valuenow="@t.Percentage" aria-valuemin="0" aria-valuemax="100"></div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-secondary small mb-0">Không có dữ liệu phân loại chuyên đề cho đề thi này.</p>
+                        }
+                    </div>
+
+                    <!-- KHỐI 4: LỘ TRÌNH ÔN TẬP CÁ NHÂN HÓA (Đã sửa chống tràn viền & gắn break-avoid) -->
+                    <div class="p-3 rounded-4 border bg-white shadow-sm mb-4 break-avoid" style="overflow: hidden; max-width: 100%;">
+                        <h6 class="fw-bold text-dark mb-3">
+                            <i class="fas fa-graduation-cap text-warning me-2"></i> Lộ Trình Ôn Tập Cá Nhân Hóa Từ Tech Lead
+                        </h6>
+
+                        @if (Model.ResultSummary?.Strengths != null && Model.ResultSummary.Strengths.Any())
+                        {
+                            <div class="mb-3">
+                                <span class="badge bg-success-subtle text-success border border-success px-2.5 py-1 rounded-pill small mb-2">
+                                    <i class="fas fa-shield-alt me-1"></i> Kỹ năng đã nắm vững:
+                                </span>
+                                <div class="d-flex flex-wrap gap-2 mt-1" style="max-width: 100%;">
+                                    @foreach (var s in Model.ResultSummary.Strengths)
+                                    {
+                                        <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill small text-wrap text-start" style="line-height: 1.35;">@s</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        @if (Model.ResultSummary?.Weaknesses != null && Model.ResultSummary.Weaknesses.Any())
+                        {
+                            <div class="mb-3">
+                                <span class="badge bg-danger-subtle text-danger border border-danger px-2.5 py-1 rounded-pill small mb-2">
+                                    <i class="fas fa-exclamation-circle me-1"></i> Chủ đề cần củng cố lại:
+                                </span>
+                                <div class="d-flex flex-wrap gap-2 mt-1" style="max-width: 100%;">
+                                    @foreach (var w in Model.ResultSummary.Weaknesses)
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill small text-wrap text-start" style="line-height: 1.35;">@w</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="mt-3 pt-2.5 border-top">
+                            <strong class="small text-secondary d-block mb-2">💡 Khuyến nghị hành động từ Tech Lead:</strong>
+                            @if (Model.ResultSummary?.Recommendations != null && Model.ResultSummary.Recommendations.Any())
+                            {
+                                <ul class="list-unstyled mb-0 small text-secondary d-flex flex-column gap-2">
+                                    @foreach (var rec in Model.ResultSummary.Recommendations)
+                                    {
+                                        <li class="d-flex align-items-start gap-2">
+                                            <i class="fas fa-check text-primary mt-1"></i>
+                                            <span>@rec</span>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                <p class="text-secondary small fst-italic mb-0">Chưa có đề xuất cụ thể cho phiên này.</p>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">
+                        Đóng
+                    </button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" onclick="printQuizReport()">
+                        <i class="fas fa-print me-1"></i> In / Lưu thành PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <style>
     /* Radio Option Box Styling */
     .quiz-option-input {
@@ -767,6 +1158,37 @@
         border: 1px solid #334155 !important;
         color: #f8fafc !important;
     }
+    [data-bs-theme="dark"] #quizReportModal .bg-white {
+        background-color: #1e293b !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .bg-light,
+    [data-bs-theme="dark"] #quizReportModal .bg-light-subtle {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .border-end-md {
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .table {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .table-light {
+        background-color: #0f172a !important;
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .quiz-radar-svg text {
+        fill: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .quiz-radar-svg polygon[stroke="#94a3b8"] {
+        stroke: #64748b !important;
+        fill: rgba(30, 41, 59, 0.45) !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .quiz-radar-svg polygon[stroke="#cbd5e1"] {
+        stroke: #334155 !important;
+    }
+    [data-bs-theme="dark"] #quizReportModal .quiz-radar-svg line[stroke="#cbd5e1"] {
+        stroke: #334155 !important;
+    }
 </style>
 
 @section Scripts {
@@ -949,7 +1371,8 @@
                         var btn = $('.btn-trigger-submit');
                         btn.prop('disabled', true);
                         btn.html('<span class="spinner-border spinner-border-sm me-2"></span> Hết giờ! Đang tự động nộp bài...');
-                        $('.quiz-option-input').prop('disabled', true);
+                        // Khóa tương tác form ngăn người dùng click sửa đáp án; KHÔNG disable input để giữ trọn vẹn payload khi submit
+                        $('#quizForm').css('pointer-events', 'none');
 
                         // Mở Modal Thông Báo Hết Giờ để người dùng nắm rõ lý do nộp bài
                         var timeUpModalEl = document.getElementById('timeUpModal');
@@ -1058,6 +1481,148 @@
                     sessionStorage.removeItem(storageKey);
                 } catch (e) { }
             });
+
+            // Tự động mở Modal Báo cáo Tổng kết nếu vừa hoàn thành nộp bài (Nhận cờ TempData một lần)
+            @if (TempData["OpenQuizReportAfterSubmit"] is bool openReport && openReport)
+            {
+                <text>
+                setTimeout(function () {
+                    var reportModalEl = document.getElementById('quizReportModal');
+                    if (reportModalEl && window.bootstrap && window.bootstrap.Modal) {
+                        var reportModal = new bootstrap.Modal(reportModalEl);
+                        reportModal.show();
+                    }
+                }, 400);
+                </text>
+            }
+        }
+
+        // ============================================================
+        // HÀM IN / LƯU BÁO CÁO KẾT QUẢ TRẮC NGHIỆM RA PDF A4 (ISOLATED IFRAME)
+        // ============================================================
+        function printQuizReport() {
+            var reportBody = document.getElementById('quizReportModalBody');
+            if (!reportBody) {
+                alert('Không tìm thấy nội dung báo cáo trắc nghiệm.');
+                return;
+            }
+
+            // Ưu tiên tên hiển thị FullName, sau đó đến tên hồ sơ, tránh đưa email đăng nhập vào tên file PDF
+            @{
+                string candidateDisplayName = User.FindFirst("FullName")?.Value ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(candidateDisplayName) && !string.IsNullOrWhiteSpace(Model.ResumeTitle))
+                {
+                    candidateDisplayName = Model.ResumeTitle;
+                }
+                if (string.IsNullOrWhiteSpace(candidateDisplayName))
+                {
+                    candidateDisplayName = "Ung-Vien";
+                }
+            }
+            var rawName = '@candidateDisplayName';
+            var safeName = rawName.normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+                .replace(/[^a-zA-Z0-9]/g, '_');
+            var docTitle = 'Bao-cao-trac-nghiem-' + safeName + '-Session-@Model.SessionID';
+
+            // Tạo iframe ẩn độc lập để cô lập CSS in ấn chuẩn A4
+            var printIframe = document.createElement('iframe');
+            printIframe.name = 'quizPrintIframe';
+            printIframe.style.position = 'fixed';
+            printIframe.style.right = '0';
+            printIframe.style.bottom = '0';
+            printIframe.style.width = '0';
+            printIframe.style.height = '0';
+            printIframe.style.border = '0';
+            document.body.appendChild(printIframe);
+
+            var clonedBody = reportBody.cloneNode(true);
+
+            var printDoc = printIframe.contentWindow.document;
+            printDoc.open();
+            printDoc.write('<!DOCTYPE html><html><head><meta charset="utf-8">');
+            printDoc.write('<title>' + docTitle + '</title>');
+            // CDN dự phòng khi online
+            printDoc.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">');
+            printDoc.write('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">');
+            printDoc.write('<style>');
+            // Toàn bộ CSS cốt lõi nhúng nội tuyến để in đẹp độc lập cả khi offline hoặc mạng chậm
+            printDoc.write('@@page { size: A4 portrait; margin: 12mm 15mm; }');
+            printDoc.write('*, *::before, *::after { box-sizing: border-box; }');
+            printDoc.write('html, body { background-color: #ffffff !important; color: #0f172a !important; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important; font-size: 9.5pt; line-height: 1.4; padding: 0 !important; margin: 0 !important; }');
+            printDoc.write('.row { display: flex; flex-wrap: wrap; margin-right: -6px; margin-left: -6px; }');
+            printDoc.write('.col-12 { flex: 0 0 100%; max-width: 100%; padding: 0 6px; }');
+            printDoc.write('.col-6 { flex: 0 0 50%; max-width: 50%; padding: 0 6px; }');
+            // Cấu trúc in ấn A4 chuẩn mực (Không bọc media query để luôn giữ chuẩn 2 cột như modal)
+            printDoc.write('.col-md-5 { flex: 0 0 38% !important; max-width: 38% !important; padding: 0 6px !important; }');
+            printDoc.write('.col-md-7 { flex: 0 0 62% !important; max-width: 62% !important; padding: 0 6px !important; }');
+            printDoc.write('.col-md-3 { flex: 0 0 25% !important; max-width: 25% !important; padding: 0 5px !important; }');
+            printDoc.write('.col-lg-6 { flex: 0 0 50% !important; max-width: 50% !important; padding: 0 6px !important; }');
+            printDoc.write('.d-flex { display: flex !important; } .flex-wrap { flex-wrap: wrap !important; } .align-items-center { align-items: center !important; } .justify-content-center { justify-content: center !important; } .justify-content-between { justify-content: space-between !important; }');
+            printDoc.write('.gap-1 { gap: 4px !important; } .gap-2 { gap: 8px !important; } .gap-3 { gap: 12px !important; }');
+            printDoc.write('.text-center { text-align: center !important; } .text-start { text-align: left !important; } .text-end { text-align: right !important; }');
+            printDoc.write('.fw-bold { font-weight: 700 !important; } .fs-4 { font-size: 1.25rem !important; } .small { font-size: 8pt !important; }');
+            printDoc.write('.text-primary { color: #0284c7 !important; } .text-success { color: #16a34a !important; } .text-danger { color: #dc2626 !important; } .text-warning { color: #d97706 !important; } .text-info { color: #0891b2 !important; } .text-secondary { color: #64748b !important; } .text-dark { color: #1e293b !important; }');
+            printDoc.write('.p-3 { padding: 10px !important; } .p-4 { padding: 14px !important; } .mb-1 { margin-bottom: 3px !important; } .mb-2 { margin-bottom: 6px !important; } .mb-3 { margin-bottom: 10px !important; } .mb-4 { margin-bottom: 14px !important; } .me-2 { margin-right: 6px !important; }');
+            printDoc.write('.card, .border { border: 1px solid #cbd5e1 !important; border-radius: 8px !important; }');
+            printDoc.write('.rounded-4 { border-radius: 10px !important; } .rounded-pill { border-radius: 50rem !important; }');
+            printDoc.write('.bg-light, .bg-light-subtle { background-color: #f8fafc !important; } .bg-success-subtle { background-color: #f0fdf4 !important; } .bg-danger-subtle { background-color: #fef2f2 !important; } .bg-warning-subtle { background-color: #fffbeb !important; } .bg-info-subtle { background-color: #ecfeff !important; }');
+            printDoc.write('.table { width: 100%; margin-bottom: 0; vertical-align: top; border-collapse: collapse; }');
+            printDoc.write('.table > :not(caption) > * > * { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }');
+            printDoc.write('.table-light { background-color: #f1f5f9; color: #1e293b; }');
+            printDoc.write('.badge { display: inline-block; padding: 2px 7px; font-size: 7.5pt; font-weight: 600; border-radius: 4px; border: 1px solid #cbd5e1; }');
+            printDoc.write('.progress { display: flex; height: 6px; overflow: hidden; font-size: .75rem; background-color: #e2e8f0; border-radius: .25rem; }');
+            printDoc.write('.progress-bar { display: flex; flex-direction: column; justify-content: center; overflow: hidden; color: #fff; text-align: center; white-space: nowrap; background-color: #0284c7; }');
+            printDoc.write('.print-header { border-bottom: 2px solid #0284c7; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }');
+            printDoc.write('.print-title { font-size: 13pt; font-weight: 800; color: #0284c7; margin: 0; }');
+            printDoc.write('svg { max-width: 100% !important; height: auto !important; }');
+            printDoc.write('.quiz-radar-svg { max-height: 220px !important; width: auto !important; }');
+            printDoc.write('.break-avoid { break-inside: avoid !important; page-break-inside: avoid !important; }');
+            printDoc.write('h1, h2, h3, h4, h5, h6 { break-after: avoid !important; page-break-after: avoid !important; }');
+            printDoc.write('@@media print { body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }');
+            printDoc.write('</style></head><body>');
+
+            // Header trang in
+            printDoc.write('<div class="print-header">');
+            printDoc.write('  <div>');
+            printDoc.write('    <div class="print-title"><i class="fas fa-file-signature text-primary me-2"></i>BÁO CÁO ĐÁNH GIÁ TRẮC NGHIỆM CHUYÊN MÔN</div>');
+            printDoc.write('    <div style="font-size: 8.5pt; color: #64748b; margin-top: 3px;">SmartCV AI Career Platform &bull; Hệ thống Đánh giá Năng lực Kỹ thuật Ứng viên</div>');
+            printDoc.write('  </div>');
+            printDoc.write('  <div style="text-align: right; font-size: 8.5pt; color: #475569;">');
+            printDoc.write('    <div><strong>Mã phiên:</strong> #@Model.SessionID</div>');
+            printDoc.write('    <div><strong>Ngày in:</strong> ' + new Date().toLocaleDateString('vi-VN') + '</div>');
+            printDoc.write('  </div>');
+            printDoc.write('</div>');
+
+            printDoc.write('<div id="printContainer">' + clonedBody.innerHTML + '</div>');
+            printDoc.write('</body></html>');
+            printDoc.close();
+
+            // Cơ chế chờ nạp tài nguyên an toàn: kích hoạt onload hoặc fallback timer
+            var hasTriggered = false;
+            var triggerPrint = function () {
+                if (hasTriggered) return;
+                hasTriggered = true;
+                try {
+                    printIframe.contentWindow.focus();
+                    printIframe.contentWindow.print();
+                } catch (e) {
+                    console.error('Lỗi in iframe:', e);
+                } finally {
+                    setTimeout(function () {
+                        if (printIframe.parentNode) {
+                            printIframe.parentNode.removeChild(printIframe);
+                        }
+                    }, 60000);
+                }
+            };
+
+            printIframe.onload = function () {
+                setTimeout(triggerPrint, 200);
+            };
+            // Fallback nếu onload không fire do document.write
+            setTimeout(triggerPrint, 1000);
         }
 
         // Đảm bảo script chỉ chạy khi DOM đã sẵn sàng và các script defer đã được tải xong

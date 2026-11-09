@@ -5,7 +5,17 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-09] - Nâng Cấp Server-Side STT Faster-Whisper, Web Audio Thu Âm & Edge Neural TTS Tiếng Việt
+## [2026-11-09] - Báo Cáo Tổng Kết Trắc Nghiệm PDF A4 & Nâng Cấp Voice AI (STT / Edge TTS)
+
+- **Báo Cáo Tổng Kết Phiên Thi Trắc Nghiệm & In/Lưu PDF A4 (`Controllers/InterviewController.cs`, `Views/Interview/PracticeQuiz.cshtml`):**
+  - **Đồng Bộ Cấu Trúc In A4 Chuẩn 2 Cột Song Song:** Xóa bỏ media query màn hình trong print stylesheet; gán tỷ lệ cố định cho khổ A4 (.col-md-5 38%, .col-md-7 62%, .col-md-3 25%, .col-lg-6 50%) giúp 4 thẻ KPI nằm trên 1 hàng ngang và Radar nằm song song với Bảng điểm y hệt bản xem trước trong Modal.
+  - **Chống Ngắt Trang Dở Dang (`.break-avoid`):** Gắn class `break-avoid` (`break-inside: avoid !important`) vào toàn bộ 4 khối báo cáo và bổ sung `break-after: avoid` cho thẻ tiêu đề, loại bỏ triệt để hiện tượng tiêu đề mồ côi ở đáy trang.
+  - **Khắc Phục Tràn Viền Badge Lộ Trình:** Thêm `overflow: hidden; max-width: 100%` vào container, chuẩn hóa `gap-2` flex-wrap và bổ sung class `text-wrap text-start` cho từng badge con, triệt tiêu hiện tượng badge dài tràn ra ngoài mép phải.
+  - **Bảo Toàn Đáp Án Khi Hết Giờ:** Khóa giao diện form qua `pointer-events: none`, loại bỏ lệnh disable input radio gây thất thoát payload khi submit tự động.
+  - **Nhận Diện Chuẩn Xác Quá Hạn & Tự Mở Báo Cáo:** Nhận diện cả hai chuỗi *"hết giờ"* và *"quá thời gian"*; cấp cờ `TempData["OpenQuizReportAfterSubmit"]` khi GET tự đóng phiên quá hạn để tự mở modal một lần.
+  - **Chuẩn Hóa Hình Học Radar SVG:** Giữ nguyên điểm 0% tại tâm đa giác (không ép 5% ảo); phân biệt marker điểm 0 tại tâm với các đỉnh có điểm số.
+  - **Tên File PDF Bảo Mật:** Ưu tiên tên hiển thị hồ sơ `FullName` và `ResumeTitle`, loại bỏ hoàn toàn email đăng nhập khỏi tên file PDF.
+  - **Bổ Sung KPI Tốc Độ Trung Bình:** Trình bày đủ 4 KPI: Tỷ lệ chính xác, Câu chưa đúng/bỏ trống, Thời gian làm bài và Tốc độ trung bình (giây/câu).
 
 - **Tối Ưu Hóa Trực Tiếp STT — Ưu Tiên Web Speech API & Dùng Faster-Whisper Làm Fallback (`Views/Interview/PracticeChat.cshtml`):**
   - **Chốt Tức Thì Không Độ Trễ:** Khi bấm Dừng thu âm, nếu Web Speech API đã ghi nhận được bản nhận dạng (độ chính xác ~70% từ Google/Edge Cloud Engine), hệ thống chốt ngay lập tức vào `#answerInput` với độ trễ 0ms; mở khóa ngay nút Gửi và phím Enter.
