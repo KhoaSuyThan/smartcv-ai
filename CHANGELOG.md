@@ -7,6 +7,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-09] - Nâng Cấp Server-Side STT Faster-Whisper, Web Audio Thu Âm & Edge Neural TTS Tiếng Việt
 
+- **Tối Ưu Hóa Trực Tiếp STT — Ưu Tiên Web Speech API & Dùng Faster-Whisper Làm Fallback (`Views/Interview/PracticeChat.cshtml`):**
+  - **Chốt Tức Thì Không Độ Trễ:** Khi bấm Dừng thu âm, nếu Web Speech API đã ghi nhận được bản nhận dạng (độ chính xác ~70% từ Google/Edge Cloud Engine), hệ thống chốt ngay lập tức vào `#answerInput` với độ trễ 0ms; mở khóa ngay nút Gửi và phím Enter.
+  - **Triệt Tiêu Sai Lệch Whisper Base:** Loại bỏ hoàn toàn hiện tượng Whisper `base` ở backend ghi đè làm sai lệch nội dung tiếng Việt đã nhận diện đúng trước đó.
+  - **Fallback Thông Minh:** Chỉ chuyển tiếp file WAV sang Faster-Whisper khi trình duyệt không hỗ trợ Web Speech (như Firefox) hoặc micro không bắt được dữ liệu từ Web Speech API.
+- **Triển Khai Nhận Dạng Giọng Nói Lai (STT Hybrid: Web Speech Live Preview + Faster-Whisper Chốt Cuối) (`Views/Interview/PracticeChat.cshtml`):**
+  - **Live Preview Trực Tiếp:** Kích hoạt Web Speech API (`continuous=true`, `interimResults=true`) song song khi bật micro, hiển thị bản nháp tạm thời vào ô `#answerInput` để người dùng quan sát tiến độ phát âm theo thời gian thực. Tích lũy chuỗi final text (`webSpeechAccumulatedFinal`) qua các chu kỳ restart của trình duyệt để không bị mất đoạn câu trước đó.
+  - **Khóa Submit Phòng Thủ & Chốt Bằng Faster-Whisper:** Chặn triệt để cả nút Gửi và phím Enter khi STT đang xử lý (`isProcessing`) hoặc textarea đang khóa, loại bỏ nguy cơ gửi nhầm bản nháp; đóng gói WAV 16kHz gửi lên máy chủ AI và tự động thay thế bản nháp bằng transcript chuẩn ngữ pháp tiếng Việt từ Faster-Whisper.
+  - **Phòng Thủ Lỗi Đa Tầng:** Bổ sung trạng thái `warning` trực quan trên thanh UI; ngừng restart Web Speech khi gặp lỗi quyền truy cập/dịch vụ unrecoverable; giữ lại bản nháp làm phương án dự phòng nếu Faster-Whisper lọc mất âm lượng nhỏ hoặc máy chủ AI phản hồi chậm; giữ nguyên nội dung văn bản đã gõ trước đó.
 - **Tối Ưu Hóa Bộ Nhớ Đệm (Cache) TTS & Đo Đạc Độ Trễ (Giảm từ ~913ms xuống ~8.38ms):**
   - **Dịch vụ AI FastAPI (`AiMatchService/main.py`, `.gitignore`):** Tích hợp lưu cache file MP3 theo mã băm `SHA256(voice|rate|text)` trong `AiMatchService/cache/tts/`, dọn dẹp LRU an toàn (tối đa 500 file); đo đạc thời gian nhận chunk âm thanh đầu tiên (`X-First-Chunk-Ms`: ~650ms) và tổng thời gian tạo âm thanh; phản hồi tức thì với Cache HIT (~8.38ms, nhanh gấp 80 lần); bổ sung `.gitignore` bỏ qua thư mục cache.
   - **ASP.NET Core & Frontend (`Controllers/InterviewController.cs`, `Views/Interview/PracticeChat.cshtml`):** Chuyển tiếp các header `X-Cache`, `X-Process-Time-Ms`, `X-First-Chunk-Ms` từ FastAPI về trình duyệt; ghi nhận log đo đạc trực quan trên DevTools Console.
