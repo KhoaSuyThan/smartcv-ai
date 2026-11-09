@@ -1512,6 +1512,7 @@ Yêu cầu bắt buộc:
                 session.OverallScore = 0;
                 session.AiEvaluation = "Bài thi đã tự động kết thúc do quá thời gian quy định (Ứng viên không nộp bài trước hạn chót).";
                 await _context.SaveChangesAsync();
+                TempData["OpenQuizReportAfterSubmit"] = true; // Kích hoạt mở modal báo cáo khi GET tự đóng phiên
             }
 
             // Trích xuất metadata chẩn đoán kỹ năng nếu có
@@ -1635,7 +1636,8 @@ Yêu cầu bắt buộc:
             // GIAI ĐOẠN 4: Thống kê chi tiết & Phân tích chuyên môn theo nhóm lỗi sau khi nộp bài
             if (session.Status == 1)
             {
-                bool isAutoSubmittedOverdue = !string.IsNullOrEmpty(session.AiEvaluation) && session.AiEvaluation.Contains("hết giờ");
+                bool isAutoSubmittedOverdue = !string.IsNullOrEmpty(session.AiEvaluation) &&
+                    (session.AiEvaluation.Contains("hết giờ") || session.AiEvaluation.Contains("quá thời gian"));
                 int durationSec = 0;
                 if (session.CompletedAt.HasValue && session.CompletedAt > session.CreatedAt)
                 {
@@ -1803,6 +1805,9 @@ Yêu cầu bắt buộc:
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+
+                // Cờ một lần (Flash flag): Kích hoạt tự động mở Modal Báo cáo Tổng kết khi redirect về trang kết quả
+                TempData["OpenQuizReportAfterSubmit"] = true;
 
                 return RedirectToAction(nameof(PracticeQuiz), new { sessionId = sessionId });
             }
