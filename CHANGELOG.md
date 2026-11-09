@@ -5,6 +5,19 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-09] - Nâng Cấp Server-Side STT Faster-Whisper, Web Audio Thu Âm & Edge Neural TTS Tiếng Việt
+
+- **Nâng Cấp Server-Side Speech-to-Text (Faster-Whisper int8 trên CPU Ryzen 7):**
+  - **Dịch vụ AI Python (`AiMatchService/main.py`, `requirements.txt`):** Tích hợp `faster-whisper-base` (int8, 8 luồng CPU), endpoint `@app.post("/api/speech/transcribe")` giải mã audio WAV trong bộ nhớ bằng `soundfile` (không cần ffmpeg ngoài), hỗ trợ VAD filter lọc tạp âm.
+  - **Proxy Backend ASP.NET Core (`Controllers/InterviewController.cs`, `appsettings.json`):** Thêm action `TranscribeAudio` kiểm tra bảo mật session, xác thực CSRF token, forward stream audio sang FastAPI với cấu hình timeout và giới hạn file an toàn (5MB).
+- **Thu Âm Trực Tiếp Web Audio API & Quản Lý Trạng Thái (`Views/Interview/PracticeChat.cshtml`):**
+  - **Mã hóa WAV PCM 16kHz Mono thuần JavaScript:** Tích hợp bộ chuyển đổi mẫu âm thanh Little Endian 16-bit chuẩn 16.000 Hz ngay tại trình duyệt, loại bỏ phụ thuộc ffmpeg máy chủ.
+  - **Giao diện 3 trạng thái mượt mà:** Quản lý trực quan các trạng thái *Chờ* (nút xám), *Đang thu âm* (nút đỏ pulse, đếm thời gian thực tối đa 60s), *Đang nhận dạng* (spinner xoay, badge xử lý). Tự động chèn nối văn bản vào `#answerInput` mà không tự gửi để ứng viên kiểm tra.
+- **Nâng Cấp Toàn Diện Text-to-Speech (Microsoft Edge Neural TTS Giọng Tiếng Việt Tự Nhiên):**
+  - **Dịch vụ FastAPI Python (`AiMatchService/main.py`, `requirements.txt`):** Tích hợp `edge-tts>=7.0.0`, endpoint `POST /api/speech/synthesize` kiểm tra allowlist voice (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`, `en-US-JennyNeural`, `en-US-GuyNeural`), rate và giới hạn 1.500 ký tự; stream âm thanh MP3 trực tiếp về client; bảo vệ quyền riêng tư tuyệt đối không ghi log nội dung text.
+  - **Proxy Backend ASP.NET Core (`Controllers/InterviewController.cs`, `Program.cs`, `appsettings.json`):** Đăng ký named HttpClient `VoiceTtsClient` qua `IHttpClientFactory` với timeout 20s; thêm action `SynthesizeSpeech` kiểm tra bảo mật phiên phỏng vấn, CSRF token và stream mảng byte MP3 về trình duyệt (`audio/mpeg`).
+  - **Frontend Phỏng Vấn (`Views/Interview/PracticeChat.cshtml`):** Chuyển đổi phát âm thanh qua HTML5 Audio kết hợp `AbortController` hủy tải tức thời khi bấm dừng hoặc chuyển câu hỏi; thu hồi Object URL tránh rò rỉ RAM; lọc bỏ triệt để đoạn gợi ý STAR (`💡`) chỉ đọc nội dung câu hỏi cốt lõi của Tech Lead; fallback Web Speech API thông minh chỉ khi thiết bị có sẵn giọng tiếng Việt chuẩn, tuyệt đối không ép giọng tiếng Anh đọc tiếng Việt.
+
 ## [2026-11-08] - Tính Năng So Sánh Đối Soát 2-3 Ứng Viên SmartMatch & Rà Soát Tiến Độ Hệ Thống
 
 - **Triển Khai & Hoàn Thiện Tính Năng Phỏng Vấn Bằng Giọng Nói (Voice Interview - STT & TTS) (`Views/Interview/PracticeChat.cshtml`):**

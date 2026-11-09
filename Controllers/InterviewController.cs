@@ -1205,6 +1205,254 @@ Yêu cầu bắt buộc:
             }
         }
 
+        /// <summary>
+        /// Endpoint nhận dạng giọng nói phía máy chủ (Server-side STT qua faster-whisper CTranslate2 đa luồng).
+        /// Tiếp nhận file WAV PCM 16kHz từ trình duyệt, kiểm tra quyền sở hữu phiên phỏng vấn và chuyển tiếp sang FastAPI.
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> TranscribeAudio(int sessionId, IFormFile audioFile, string? lang = "vi")
+        {
+            int userId = CurrentUserId;
+
+            // 1. Kiểm tra quyền sở hữu phiên phỏng vấn (Authorization Check)
+            var session = await _context.InterviewSessions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
+
+            if (session == null)
+            {
+                return Json(new { success = false, error = "Không tìm thấy phiên phỏng vấn hoặc bạn không có quyền truy cập." });
+            }
+
+            if (session.Status == 1)
+            {
+                return Json(new { success = false, error = "Phiên phỏng vấn này đã kết thúc." });
+            }
+
+            // 2. Kiểm tra tính hợp lệ của tệp âm thanh (Input Validation)
+            if (audioFile == null || audioFile.Length == 0)
+            {
+                return Json(new { success = false, error = "Không nhận được dữ liệu âm thanh từ micro." });
+            }
+
+            var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            long maxSizeBytes = config.GetValue<long>("VoiceStt:MaxAudioSizeBytes", 5242880); // 5MB
+            if (audioFile.Length > maxSizeBytes)
+            {
+                return Json(new { success = false, error = $"Tệp âm thanh vượt quá giới hạn cho phép ({maxSizeBytes / (1024 * 1024)}MB)." });
+            }
+
+            string serviceUrl = config.GetValue<string>("VoiceStt:ServiceUrl") ?? "http://127.0.0.1:8000/api/speech/transcribe";
+            int timeoutSec = config.GetValue<int>("VoiceStt:TimeoutSeconds", 25);
+
+            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service
+            try
+            {
+                using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
+                using var content = new MultipartFormDataContent();
+
+                await using var stream = audioFile.OpenReadStream();
+                var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav");
+                content.Add(fileContent, "file", audioFile.FileName ?? "recording.wav");
+
+                string targetLang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
+                content.Add(new StringContent(targetLang), "language");
+
+                var response = await httpClient.PostAsync(serviceUrl, content);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Json(new { success = false, error = "Dịch vụ AI nhận dạng giọng nói đang bận hoặc phản hồi lỗi. Vui lòng thử lại hoặc gõ bàn phím." });
+                }
+
+                string resJson = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(resJson);
+                var root = doc.RootElement;
+
+                bool isSuccess = root.TryGetProperty("success", out var succProp) && succProp.GetBoolean();
+                if (!isSuccess)
+                {
+                    string errDetail = root.TryGetProperty("error", out var errProp) ? (errProp.GetString() ?? "Lỗi xử lý âm thanh.") : "Lỗi xử lý âm thanh.";
+                    return Json(new { success = false, error = errDetail });
+                }
+
+                string transcript = root.TryGetProperty("transcript", out var trProp) ? (trProp.GetString() ?? "") : "";
+                double duration = root.TryGetProperty("duration_seconds", out var durProp) ? durProp.GetDouble() : 0.0;
+                double latency = root.TryGetProperty("latency_seconds", out var latProp) ? latProp.GetDouble() : 0.0;
+
+                return Json(new
+                {
+                    success = true,
+                    transcript = transcript.Trim(),
+                    durationSeconds = duration,
+                    latencySeconds = latency,
+                    language = targetLang
+                });
+            }
+            catch (TaskCanceledException)
+            {
+                return Json(new { success = false, error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
+            }
+            catch (HttpRequestException)
+            {
+                return Json(new { success = false, error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, error = $"Lỗi xử lý âm thanh: {ex.Message}" });
+            }
+        }
+
+        /// <summary>
+        /// Request DTO cho việc tổng hợp giọng nói qua Edge Neural TTS.
+        /// </summary>
+        public class TtsSynthesizeRequestDto
+        {
+            public string? Text { get; set; }
+            public string? Voice { get; set; }
+            public string? Rate { get; set; }
+        }
+
+        private static readonly HashSet<string> AllowedTtsVoices = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "vi-VN-HoaiMyNeural",
+            "vi-VN-NamMinhNeural",
+            "en-US-JennyNeural",
+            "en-US-GuyNeural"
+        };
+
+        private static readonly HashSet<string> AllowedTtsRates = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "-20%", "-10%", "+0%", "+10%", "+20%"
+        };
+
+        /// <summary>
+        /// Endpoint tổng hợp giọng nói Neural TTS phía máy chủ (Microsoft Edge Neural TTS qua FastAPI).
+        /// Tiếp nhận yêu cầu đọc câu hỏi, xác thực session/CSRF và stream file MP3 về trình duyệt.
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SynthesizeSpeech(int sessionId, [FromBody] TtsSynthesizeRequestDto request)
+        {
+            int userId = CurrentUserId;
+
+            // 1. Xác thực quyền sở hữu phiên phỏng vấn
+            var session = await _context.InterviewSessions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
+
+            if (session == null)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Không tìm thấy phiên phỏng vấn hoặc bạn không có quyền truy cập." });
+            }
+
+            if (session.Status == 1)
+            {
+                return StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = "Phiên phỏng vấn này đã kết thúc." });
+            }
+
+            // 2. Kiểm tra tính hợp lệ của dữ liệu đầu vào (Input Validation & Sanitization)
+            if (request == null || string.IsNullOrWhiteSpace(request.Text))
+            {
+                return StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = "Văn bản cần đọc không được để trống." });
+            }
+
+            string cleanText = request.Text.Trim();
+            var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            int maxTextLength = config.GetValue<int>("VoiceTts:MaxTextLength", 1500);
+            if (cleanText.Length > maxTextLength)
+            {
+                return StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = $"Văn bản vượt quá giới hạn {maxTextLength} ký tự." });
+            }
+
+            string defaultVoice = config.GetValue<string>("VoiceTts:DefaultVoice") ?? "vi-VN-HoaiMyNeural";
+            string requestedVoice = string.IsNullOrWhiteSpace(request.Voice) ? defaultVoice : request.Voice.Trim();
+            if (!AllowedTtsVoices.Contains(requestedVoice))
+            {
+                return StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = "Giọng đọc (voice) không nằm trong danh sách cho phép." });
+            }
+
+            string requestedRate = string.IsNullOrWhiteSpace(request.Rate) ? "+0%" : request.Rate.Trim();
+            if (!AllowedTtsRates.Contains(requestedRate))
+            {
+                return StatusCode(StatusCodes.Status400BadRequest, new { success = false, message = "Tốc độ đọc (rate) không hợp lệ." });
+            }
+
+            string serviceUrl = config.GetValue<string>("VoiceTts:ServiceUrl") ?? "http://127.0.0.1:8000/api/speech/synthesize";
+
+            // 3. Chuyển tiếp yêu cầu sang FastAPI qua named HttpClient Factory
+            try
+            {
+                var clientFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                var httpClient = clientFactory.CreateClient("VoiceTtsClient");
+
+                var payload = new
+                {
+                    text = cleanText,
+                    voice = requestedVoice,
+                    rate = requestedRate
+                };
+
+                using var jsonContent = new StringContent(
+                    JsonSerializer.Serialize(payload),
+                    System.Text.Encoding.UTF8,
+                    "application/json"
+                );
+
+                var response = await httpClient.PostAsync(serviceUrl, jsonContent);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new
+                    {
+                        success = false,
+                        message = "Dịch vụ AI tạo giọng đọc trực tuyến tạm thời không khả dụng. Vui lòng đọc câu hỏi trên màn hình."
+                    });
+                }
+
+                // Đọc stream âm thanh MP3 và truyền thẳng về client
+                var audioBytes = await response.Content.ReadAsByteArrayAsync();
+                if (audioBytes == null || audioBytes.Length == 0)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new
+                    {
+                        success = false,
+                        message = "Không nhận được luồng dữ liệu âm thanh từ máy chủ AI."
+                    });
+                }
+
+                return File(audioBytes, "audio/mpeg");
+            }
+            catch (TaskCanceledException)
+            {
+                return StatusCode(StatusCodes.Status504GatewayTimeout, new
+                {
+                    success = false,
+                    message = "Quá thời gian chờ tạo giọng đọc (Timeout). Vui lòng thử lại hoặc đọc câu hỏi trên màn hình."
+                });
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    success = false,
+                    message = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra lại dịch vụ AI."
+                });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new
+                {
+                    success = false,
+                    message = "Đã xảy ra lỗi nội bộ khi xử lý giọng đọc."
+                });
+            }
+        }
+
+
         // Màn hình làm bài thi trắc nghiệm luyện tập (Bảo mật đáp án: không gửi đáp án đúng xuống client khi chưa nộp bài)
         [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> PracticeQuiz(int sessionId)
