@@ -659,7 +659,10 @@ namespace DoAnCS.Controllers
                 });
             }
 
-            return Json(new { success = true, message = "Lên lịch phỏng vấn và gửi thông báo thành công!" });
+            const string successMessage = "Lên lịch phỏng vấn và gửi thông báo thành công!";
+            // Giữ thông báo cho lần tải lại danh sách của đúng tin tuyển dụng.
+            TempData[$"InterviewScheduleSuccess:{application.JobID}"] = successMessage;
+            return Json(new { success = true, message = successMessage });
         }
 
         // API gửi Offer nhận việc trực tiếp cho ứng viên

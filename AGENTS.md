@@ -37,8 +37,8 @@ Tài liệu này đóng vai trò là "hiến pháp" và nguyên tắc hoạt đ�
 - Tuyệt đối **KHÔNG** tự ý xóa, di chuyển hoặc đổi tên bất kỳ tệp tin/thư mục có sẵn nào nếu người dùng chưa cho phép rõ ràng.
 - Tuyệt đối không tự ý commit mã nguồn lên Git (để người dùng tự kiểm tra và commit).
 - **Quy chuẩn Git (Commit & Branch):**
-  - **Commit Message:** Viết bằng **Tiếng Việt có dấu**, ngắn gọn, súc tích (Ví dụ: `git commit -m "Cập nhật cấu hình cổng Kestrel"`).
-  - **Branch Name:** Đặt bằng **Tiếng Anh**, ngắn gọn (Ví dụ: `main`, `dev`, `feat/agent-rules`, `fix/login-issue`).
+  - **Branch Name:** Đặt bằng **Tiếng Anh ngắn gọn**, bắt đầu bằng mã Jira `SMARTCV-<Số>-<english-slug>` (Ví dụ: `SMARTCV-8-cover-letter-schema`, `SMARTCV-37-quiz-report-a4-pdf`). Nhánh chung: dùng tiếng Anh ngắn gọn (`main`, `dev`).
+  - **Commit Message:** Luôn bắt đầu bằng `SMARTCV-<Số>: ` + nội dung bằng **Tiếng Việt có dấu**, ngắn gọn, súc tích (Ví dụ: `git commit -m "SMARTCV-8: Thiết kế Schema CSDL & Entity CoverLetter"`).
   - Mọi gợi ý lệnh Git cho người dùng đều phải tuân thủ chuẩn này.
 - Giải phóng các cổng mạng (ports) sau khi kết thúc các tiến trình thử nghiệm.
 
