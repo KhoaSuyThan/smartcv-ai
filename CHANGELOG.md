@@ -5,6 +5,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-10]
+
+- Hiển thị thông báo đặt lịch phỏng vấn thành công ở góc dưới bên phải danh sách ứng viên.
+- Sửa hộp duyệt hồ sơ để gửi yêu cầu đặt lịch phỏng vấn và gửi offer khi jQuery tải trì hoãn.
+
 ## [2026-11-09] - Báo Cáo Tổng Kết Trắc Nghiệm PDF A4 & Nâng Cấp Voice AI (STT / Edge TTS)
 
 - **Báo Cáo Tổng Kết Phiên Thi Trắc Nghiệm & In/Lưu PDF A4 (`Controllers/InterviewController.cs`, `Views/Interview/PracticeQuiz.cshtml`):**
