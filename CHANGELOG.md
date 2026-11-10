@@ -16,6 +16,7 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
   - Khởi tạo trọn bộ 4 kỹ năng chuyên sâu của dự án SmartCV: `jira-git`, `quality-gate`, `ai-pipeline`, `db-sync`.
   - Biên dịch Backend `.NET` đạt `0 Error(s)`.
 
+## [2026-11-09] - Báo Cáo Tổng Kết Trắc Nghiệm PDF A4 & Nâng Cấp Voice AI (STT / Edge TTS)
 
 - **Báo Cáo Tổng Kết Phiên Thi Trắc Nghiệm & In/Lưu PDF A4 (`Controllers/InterviewController.cs`, `Views/Interview/PracticeQuiz.cshtml`):**
   - **Đồng Bộ Cấu Trúc In A4 Chuẩn 2 Cột Song Song:** Xóa bỏ media query màn hình trong print stylesheet; gán tỷ lệ cố định cho khổ A4 (.col-md-5 38%, .col-md-7 62%, .col-md-3 25%, .col-lg-6 50%) giúp 4 thẻ KPI nằm trên 1 hàng ngang và Radar nằm song song với Bảng điểm y hệt bản xem trước trong Modal.
