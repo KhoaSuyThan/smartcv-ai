@@ -1,6 +1,19 @@
 @model IEnumerable<DoAnCS.Models.Application>
 @{
     ViewData["Title"] = "Quản lý Ứng viên";
+    var interviewScheduleSuccess = TempData[$"InterviewScheduleSuccess:{ViewBag.JobId}"] as string;
+}
+
+@if (!string.IsNullOrEmpty(interviewScheduleSuccess))
+{
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" role="status" aria-live="polite" aria-atomic="true">
+        <div id="interviewScheduleSuccessToast" class="toast text-bg-success border-0 shadow" data-bs-delay="6000">
+            <div class="d-flex align-items-center">
+                <div class="toast-body fw-semibold">@interviewScheduleSuccess</div>
+                <button type="button" class="btn-close btn-close-white ms-auto me-2" data-bs-dismiss="toast" aria-label="Đóng thông báo"></button>
+            </div>
+        </div>
+    </div>
 }
 
 <div class="container py-5 mt-3">
@@ -1076,12 +1089,12 @@
     // Mở modal quyết định duyệt (Đặt lịch hoặc Gửi Offer)
     function openApproveActionModal(applicationId, candidateName) {
         $('#approveCandidateName').text(candidateName);
-        $('#interviewAppId').val(applicationId);
-        $('#offerAppId').val(applicationId);
-        
+
         // Reset form
         document.getElementById('scheduleInterviewForm').reset();
         document.getElementById('sendOfferForm').reset();
+        $('#interviewAppId').val(applicationId);
+        $('#offerAppId').val(applicationId);
         
         // Hiển thị lại tab 1 (Lịch hẹn) và kích hoạt cả 2 tab
         $('#interview-tab').show();
@@ -1101,12 +1114,12 @@
     // Mở trực tiếp tab Gửi Offer cho ứng viên đang phỏng vấn
     function openSendOfferDirectModal(applicationId, candidateName) {
         $('#approveCandidateName').text(candidateName);
-        $('#interviewAppId').val(applicationId);
-        $('#offerAppId').val(applicationId);
-        
+
         // Reset form
         document.getElementById('scheduleInterviewForm').reset();
         document.getElementById('sendOfferForm').reset();
+        $('#interviewAppId').val(applicationId);
+        $('#offerAppId').val(applicationId);
         
         // Ẩn tab Đặt lịch hẹn, chỉ hiện tab Offer
         $('#interview-tab').hide();
@@ -1179,8 +1192,13 @@
         modal.show();
     }
 
-    // Xử lý gửi form Đặt lịch phỏng vấn qua AJAX
-    $('#scheduleInterviewForm').on('submit', async function (e) {
+    document.addEventListener('DOMContentLoaded', () => {
+        const successToast = document.getElementById('interviewScheduleSuccessToast');
+        if (successToast) bootstrap.Toast.getOrCreateInstance(successToast).show();
+    });
+
+    // Gắn sự kiện ngay khi có biểu mẫu, kể cả khi jQuery chưa tải xong.
+    document.getElementById('scheduleInterviewForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         const btn = $(this).find('button[type="submit"]');
         const oldText = btn.text();
@@ -1198,7 +1216,6 @@
 
             const result = await response.json();
             if (result.success) {
-                alert(result.message);
                 window.location.reload();
             } else {
                 alert(result.message || 'Có lỗi xảy ra.');
@@ -1211,7 +1228,7 @@
     });
 
     // Xử lý gửi form Offer nhận việc qua AJAX
-    $('#sendOfferForm').on('submit', async function (e) {
+    document.getElementById('sendOfferForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         const btn = $(this).find('button[type="submit"]');
         const oldText = btn.text();
