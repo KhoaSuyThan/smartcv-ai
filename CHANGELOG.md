@@ -9,6 +9,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 - Hiển thị thông báo đặt lịch phỏng vấn thành công ở góc dưới bên phải danh sách ứng viên.
 - Sửa hộp duyệt hồ sơ để gửi yêu cầu đặt lịch phỏng vấn và gửi offer khi jQuery tải trì hoãn.
+- **Khởi Tạo Bộ Quy Tắc Agent & Kỹ Năng Tác Vụ Chuẩn Jira SMARTCV (`.agents/rules/`, `.agents/skills/`, `AGENTS.md`):**
+  - Đồng bộ mã tiền tố Board Jira Cloud `SmartCV - AI`: áp dụng chuẩn `SMARTCV-<Số>` (khớp các Story S1: `SMARTCV-8` -> `SMARTCV-11`, `SMARTCV-37` và S2: `SMARTCV-14` -> `SMARTCV-18`).
+  - Quy chuẩn phân nhánh Git: Đặt bằng **tiếng Anh ngắn gọn** `SMARTCV-<Số>-<english-slug>` (ví dụ: `SMARTCV-8-cover-letter-schema`, `SMARTCV-37-quiz-report-a4-pdf`).
+  - Quy chuẩn thông điệp Commit: Bắt buộc bằng **Tiếng Việt có dấu**, cấu trúc `SMARTCV-<Số>: <Hành động cụ thể bằng tiếng Việt có dấu>`.
+  - Khởi tạo trọn bộ 4 kỹ năng chuyên sâu của dự án SmartCV: `jira-git`, `quality-gate`, `ai-pipeline`, `db-sync`.
+  - Biên dịch Backend `.NET` đạt `0 Error(s)`.
 
 ## [2026-11-09] - Báo Cáo Tổng Kết Trắc Nghiệm PDF A4 & Nâng Cấp Voice AI (STT / Edge TTS)
 

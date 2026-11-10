@@ -45,9 +45,9 @@ Tài liệu này quy định toàn bộ các nguyên tắc làm việc, tiêu ch
 - **Quy trình khi đề xuất xóa tệp:** Liệt kê danh sách tệp cần xóa, nêu rõ lý do và hỏi ý kiến xác nhận của người dùng trước khi thực thi.
 - **Dọn dẹp an toàn:** Chỉ được phép tự động xóa các tệp tin tạm (scratch / temp test scripts) do chính AI tự tạo ra trong phiên làm việc hiện tại để phục vụ kiểm thử.
 - **Không tự ý commit Git:** Tuyệt đối không tự ý thực hiện commit mã nguồn lên Git; hãy để người dùng tự review và commit.
-- **Quy chuẩn Git (Commit & Branch):**
-  - **Commit Message:** Viết bằng **Tiếng Việt có dấu**, ngắn gọn, rõ nghĩa (Ví dụ: `git commit -m "Cập nhật cấu hình cổng Kestrel"`).
-  - **Branch Name:** Đặt bằng **Tiếng Anh**, ngắn gọn (Ví dụ: `main`, `dev`, `feat/agent-rules`, `fix/login-bug`).
+- **Quy chuẩn Git & Jira (Commit & Branch):**
+  - **Branch Name:** Đặt bằng **Tiếng Anh ngắn gọn**, bắt đầu bằng mã Jira `SMARTCV-<Số>-<english-slug>` (Ví dụ: `SMARTCV-8-cover-letter-schema`, `SMARTCV-37-quiz-report-a4-pdf`). Nếu là nhánh chung kỹ thuật: dùng tiếng Anh ngắn gọn (`main`, `dev`, `feat/voice-ai`).
+  - **Commit Message:** Luôn bắt đầu bằng `SMARTCV-<Số>: ` + nội dung bằng **Tiếng Việt có dấu** rõ nghĩa (Ví dụ: `git commit -m "SMARTCV-8: Thiết kế Schema CSDL & Entity CoverLetter"`).
   - Mọi gợi ý câu lệnh Git gửi đến người dùng đều phải tuân thủ chuẩn này.
 - **Giải phóng cổng mạng (Ports):** Nếu trong quá trình chạy thử nghiệm có khởi chạy bất kỳ tiến trình chiếm dụng port (Server AI, Dev Server...), bắt buộc phải tắt tiến trình đó để giải phóng cổng sau khi hoàn thành.
 
