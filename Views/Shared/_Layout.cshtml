@@ -8,7 +8,7 @@
             avgRating = Math.Round(_context.SiteFeedbacks.Average(f => f.Rating), 1);
             totalFeedbacks = _context.SiteFeedbacks.Count();
         }
-        
+
         if (avgRating < 4) {
             avgRating = 4.3;
         }
@@ -21,7 +21,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f172a" />
     <title>@ViewData["Title"] - CVBuilder Pro</title>
-    
+
     <!-- Open Graph / Meta Tags for Social Media Sharing -->
     @{
         var pageTitle = ViewData["Title"] != null ? $"{ViewData["Title"]} - CVBuilder Pro" : "Kiến tạo sự nghiệp tương lai - CVBuilder Pro";
@@ -127,6 +127,7 @@
         .nav-link:hover, .nav-link.active { color: #0d6efd !important; }
         .nav-link::after { content: ''; position: absolute; width: 0; height: 2px; bottom: 5px; left: 50%; background: #0d6efd; transition: 0.3s; transform: translateX(-50%); }
         .nav-link:hover::after, .nav-link.active::after { width: 70%; }
+        .navbar-nav .dropdown-toggle::after { display: none !important; }
         footer { background: #ffffff; border-top: 1px solid #eee; padding: 50px 0 20px 0; }
         .user-dropdown-btn { border: 1.5px solid #0d6efd; color: #0d6efd; font-weight: 600; transition: 0.3s; white-space: nowrap; }
         .user-dropdown-btn:hover { background-color: #0d6efd; color: white; }
@@ -152,8 +153,8 @@
         .footer-link:hover { color: #0d6efd; padding-left: 5px; }
 
         /* Styles cho Admin Sidebar cố định (Phiên bản sáng sủa có chia khối) */
-        .admin-sidebar-container { 
-            border-right: 2px solid #dee2e6; 
+        .admin-sidebar-container {
+            border-right: 2px solid #dee2e6;
             overflow-y: auto !important;
         }
         .admin-sidebar-container::-webkit-scrollbar {
@@ -252,11 +253,12 @@
         }
         .pro-warning-bubble {
             position: absolute;
-            top: 50%;
-            left: calc(100% + 15px);
+            top: calc(100% + 12px);
+            right: 0;
+            left: auto;
             background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
             color: white;
-            padding: 8px 10px;
+            padding: 8px 12px;
             border-radius: 12px;
             font-size: 0.8rem;
             font-weight: 600;
@@ -264,21 +266,21 @@
             z-index: 1050;
             display: flex;
             align-items: flex-start;
-            gap: 6px;
+            gap: 8px;
             width: max-content;
+            max-width: 280px;
             line-height: 1.4;
-            animation: bubbleFadeInLeft 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
-            transform-origin: left center;
+            animation: bubbleFadeInDown 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            transform-origin: top right;
         }
         .pro-warning-bubble::before {
             content: '';
             position: absolute;
-            top: 50%;
-            right: 100%;
-            transform: translateY(-50%);
-            border-width: 8px;
+            bottom: 100%;
+            right: 25px;
+            border-width: 7px;
             border-style: solid;
-            border-color: transparent #ef4444 transparent transparent;
+            border-color: transparent transparent #ef4444 transparent;
         }
         .pro-warning-bubble .btn-close {
             font-size: 0.6rem;
@@ -286,9 +288,9 @@
             transition: 0.2s;
         }
         .pro-warning-bubble .btn-close:hover { opacity: 1; transform: scale(1.1); }
-        @@keyframes bubbleFadeInLeft {
-            from { opacity: 0; transform: translateY(-50%) translateX(-15px) scale(0.95); }
-            to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); }
+        @@keyframes bubbleFadeInDown {
+            from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
         }
         /* === NOTIFICATION BELL STYLES === */
         .notif-dropdown-panel {
@@ -458,11 +460,11 @@
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                
+
                 <div class="collapse navbar-collapse" id="navbarNav">
                     <ul class="navbar-nav me-auto">
                         <li class="nav-item">
-                            <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")" 
+                            <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")"
                                asp-controller="Home" asp-action="Index">
                                 <i class="fas fa-home me-1"></i> Trang chủ
                             </a>
@@ -475,7 +477,7 @@
                             {
                                 @* Riêng tài khoản Admin ở môi trường Dev: Gom 2 mẫu CV vào 1 dropdown để tiết kiệm không gian Navbar *@
                                 <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Templates") ? "active" : "")" 
+                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Templates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active" : "")"
                                        id="templateDropdown" asp-controller="Resume" asp-action="VueTemplates">
                                         <i class="fas fa-id-card me-1"></i> Mẫu CV <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                     </a>
@@ -500,7 +502,7 @@
                                 @if (env.IsDevelopment())
                                 {
                                     <li class="nav-item">
-                                        <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && ViewContext.RouteData.Values["action"]?.ToString() == "Templates" ? "active" : "")" 
+                                        <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && ViewContext.RouteData.Values["action"]?.ToString() == "Templates" ? "active" : "")"
                                            asp-controller="Resume" asp-action="Templates">
                                             <i class="fas fa-flask me-1"></i> Mẫu CV Beta
                                         </a>
@@ -508,7 +510,7 @@
                                 }
 
                                 <li class="nav-item">
-                                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" ? "active" : "")" 
+                                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active" : "")"
                                        asp-controller="Resume" asp-action="VueTemplates">
                                         <i class="fas fa-id-card me-1"></i> Mẫu CV
                                     </a>
@@ -519,7 +521,7 @@
                         @if (User.Identity != null && User.Identity.IsAuthenticated && (User.IsInRole("User") || User.IsInRole("Admin")))
                         {
                             <li class="nav-item dropdown dropdown-hover">
-                                <a class="nav-link d-inline-flex align-items-center @((ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && (ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" || ViewContext.RouteData.Values["action"]?.ToString() == "Details")) || ViewContext.RouteData.Values["controller"]?.ToString() == "Interview" ? "active" : "")" 
+                                <a class="nav-link d-inline-flex align-items-center @((ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && (ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" || ViewContext.RouteData.Values["action"]?.ToString() == "Details")) || ViewContext.RouteData.Values["controller"]?.ToString() == "Interview" ? "active" : "")"
                                    id="applyDropdown" asp-controller="Home" asp-action="Jobs">
                                     <i class="fas fa-search me-1"></i> Ứng tuyển <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                 </a>
@@ -546,7 +548,7 @@
                         else
                         {
                             <li class="nav-item">
-                                <a class="nav-link @((ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && (ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" || ViewContext.RouteData.Values["action"]?.ToString() == "Details")) || (ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && ViewContext.RouteData.Values["action"]?.ToString() == "Index") ? "active" : "")" 
+                                <a class="nav-link @((ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && (ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" || ViewContext.RouteData.Values["action"]?.ToString() == "Details")) || (ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && ViewContext.RouteData.Values["action"]?.ToString() == "Index") ? "active" : "")"
                                    asp-controller="Home" asp-action="Jobs">
                                     <i class="fas fa-search me-1"></i> Ứng tuyển
                                 </a>
@@ -554,7 +556,7 @@
                         }
 
                         <li class="nav-item">
-                            <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Companies" ? "active" : "")" 
+                            <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Companies" ? "active" : "")"
                                asp-controller="Companies" asp-action="Index">
                                 <i class="fas fa-building me-1"></i> Công ty
                             </a>
@@ -567,7 +569,7 @@
                             {
                                 @* CHỈ GOM NHÓM CHO ADMIN ĐỂ TRÁNH TRÀN KHUNG *@
                                 <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link text-primary fw-bold d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && (ViewContext.RouteData.Values["action"]?.ToString() == "Manage" || ViewContext.RouteData.Values["action"]?.ToString() == "Create" || ViewContext.RouteData.Values["action"]?.ToString() == "Edit") || ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" || ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")" 
+                                    <a class="nav-link text-primary fw-bold d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && (ViewContext.RouteData.Values["action"]?.ToString() == "Manage" || ViewContext.RouteData.Values["action"]?.ToString() == "Create" || ViewContext.RouteData.Values["action"]?.ToString() == "Edit") || ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" || ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")"
                                        id="adminRecruiterDropdown" asp-controller="Jobs" asp-action="Manage" role="button" aria-expanded="false">
                                         <i class="fas fa-briefcase me-1"></i> Tuyển dụng & Nhân tài <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                     </a>
@@ -595,13 +597,13 @@
                             {
                                 @* DÀNH CHO NHÀ TUYỂN DỤNG (RECRUITER): GIỮ NGUYÊN 2 TAB RỜI RIÊNG BIỆT *@
                                 <li class="nav-item">
-                                    <a class="nav-link text-primary fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && (ViewContext.RouteData.Values["action"]?.ToString() == "Manage" || ViewContext.RouteData.Values["action"]?.ToString() == "Create" || ViewContext.RouteData.Values["action"]?.ToString() == "Edit") ? "active" : "")" 
+                                    <a class="nav-link text-primary fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Jobs" && (ViewContext.RouteData.Values["action"]?.ToString() == "Manage" || ViewContext.RouteData.Values["action"]?.ToString() == "Create" || ViewContext.RouteData.Values["action"]?.ToString() == "Edit") ? "active" : "")"
                                        asp-controller="Jobs" asp-action="Manage">
                                         <i class="fas fa-briefcase me-1"></i> Tuyển dụng
                                     </a>
                                 </li>
                                 <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link text-success fw-bold d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" || ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")" 
+                                    <a class="nav-link text-success fw-bold d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" || ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")"
                                        asp-controller="Talent" asp-action="Index"
                                        id="talentDropdown" role="button" aria-expanded="false">
                                         <i class="fas fa-users me-1"></i> Tìm ứng viên <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
@@ -624,11 +626,30 @@
 
                             @if (User.IsInRole("User") || User.IsInRole("Admin")) // Ứng viên và Admin đều thấy menu CV của tôi
                             {
-                                <li class="nav-item">
-                                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && ViewContext.RouteData.Values["action"]?.ToString() == "MyResumes" ? "active" : "")" 
-                                       asp-controller="Resume" asp-action="MyResumes">
-                                        <i class="fas fa-file-alt me-1"></i> CV của tôi
+                                var currentCtrl = ViewContext.RouteData.Values["controller"]?.ToString();
+                                var currentAct = ViewContext.RouteData.Values["action"]?.ToString();
+                                var isCvDropdownActive = currentCtrl == "CoverLetter" ||
+                                                          (currentCtrl == "Resume" && currentAct == "MyResumes");
+                                <li class="nav-item dropdown dropdown-hover">
+                                    <a class="nav-link d-inline-flex align-items-center @(isCvDropdownActive ? "active" : "")"
+                                       id="cvDropdown" asp-controller="Resume" asp-action="MyResumes">
+                                        <i class="fas fa-file-alt me-1"></i> CV của tôi <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                     </a>
+                                    <ul class="dropdown-menu dropdown-menu-hover shadow border-0 mt-0" aria-labelledby="cvDropdown">
+                                        <li>
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && ViewContext.RouteData.Values["action"]?.ToString() == "MyResumes" ? "active-item" : "")"
+                                               asp-controller="Resume" asp-action="MyResumes">
+                                                <i class="fas fa-file-alt me-2 text-primary"></i> Quản lý CV của tôi
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1 opacity-10"></li>
+                                        <li>
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "CoverLetter" ? "active-item" : "")"
+                                               asp-controller="CoverLetter" asp-action="Index">
+                                                <i class="fas fa-envelope-open-text me-2 text-success"></i> Cover Letter (AI) <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.65rem;">AI</span>
+                                            </a>
+                                        </li>
+                                    </ul>
                                 </li>
                             }
 
@@ -636,7 +657,7 @@
                             {
                                 @* Đặt tab Quản trị hệ thống ở vị trí cuối cùng của menu trái *@
                                 <li class="nav-item">
-                                    <a class="nav-link text-danger fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" ? "active" : "")" 
+                                    <a class="nav-link text-danger fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" ? "active" : "")"
                                        asp-controller="Admin" asp-action="Index">
                                         <i class="fas fa-user-shield me-1"></i> Quản trị hệ thống
                                     </a>
@@ -644,7 +665,7 @@
                             }
                         }
                     </ul>
-                    
+
                     <div class="d-flex align-items-center gap-2">
                         <!-- Nút bật/tắt Dark Mode -->
                         <button id="theme-toggle" class="btn btn-light rounded-circle shadow-sm me-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; border: 1px solid #dee2e6; transition: all 0.3s;" title="Chuyển đổi Chế độ Tối/Sáng">
@@ -700,10 +721,10 @@
                                 @{
                                     bool showProWarning = false;
                                     int daysRemaining = 0;
-                                    
+
                                     // Chỉ hiển thị thông báo ở Trang chủ (Path == "/" hoặc "/Home/Index")
                                     bool isHomePage = Context.Request.Path == "/" || Context.Request.Path.Value.Equals("/Home/Index", StringComparison.OrdinalIgnoreCase);
-                                    
+
                                     if (User.HasClaim("IsPro", "True") && isHomePage)
                                     {
                                         var userIdClaim = User.FindFirst("UserID")?.Value;
@@ -722,9 +743,9 @@
                                         }
                                     }
                                 }
-                                <button class="btn user-dropdown-btn dropdown-toggle rounded-pill px-4 shadow-sm" 
+                                <button class="btn user-dropdown-btn dropdown-toggle rounded-pill px-4 shadow-sm"
                                         type="button" id="userDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="fas fa-user-circle me-2"></i> 
+                                    <i class="fas fa-user-circle me-2"></i>
                                     @User.Identity.Name
                                     @if (User.HasClaim("IsPro", "True"))
                                     {
@@ -743,7 +764,7 @@
                                     }
                                     <li>
                                         <a class="dropdown-item py-2" href="/Account/Profile">
-                                            <i class="fas fa-id-card me-2 text-primary"></i> 
+                                            <i class="fas fa-id-card me-2 text-primary"></i>
                                             @if (User.IsInRole("Recruiter"))
                                             {
                                                 <span>Hồ sơ doanh nghiệp</span>
@@ -769,7 +790,7 @@
                                         </a>
                                     </li>
                                 </ul>
-                                
+
                                 @if (showProWarning)
                                 {
                                     <div id="pro-warning-bubble" class="pro-warning-bubble d-none" data-days="@daysRemaining">
@@ -815,7 +836,7 @@
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                             </div>
-                            
+
                             <!-- Nhóm Dữ liệu -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">QUẢN LÝ DỮ LIỆU</div>
@@ -868,7 +889,7 @@
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                 </div>
-                
+
                 <!-- Nhóm Dữ liệu -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <div class="menu-label mb-2 mt-1">QUẢN LÝ DỮ LIỆU</div>
@@ -914,7 +935,7 @@
                             @if (User.Identity.IsAuthenticated)
                             {
                                 <a href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#feedbackModal" onclick="loadFeedbackData()" class="footer-link d-inline-flex align-items-center text-nowrap">
-                                    Đánh giá trang web 
+                                    Đánh giá trang web
                                     @if (avgRating > 0)
                                     {
                                         <span class="ms-2 badge bg-warning text-dark" style="font-size: 0.75rem;">
@@ -930,7 +951,7 @@
                             else
                             {
                                 <a href="javascript:void(0)" onclick="requireLoginFeedback()" class="footer-link d-inline-flex align-items-center text-nowrap">
-                                    Đánh giá trang web 
+                                    Đánh giá trang web
                                     @if (avgRating > 0)
                                     {
                                         <span class="ms-2 badge bg-warning text-dark" style="font-size: 0.75rem;">
@@ -1004,7 +1025,7 @@
             // 2. Cấu hình nút Dark Mode Toggle
             const themeToggleBtn = document.getElementById('theme-toggle');
             const themeIcon = document.getElementById('theme-icon');
-            
+
             function updateThemeIcon(theme) {
                 if (theme === 'dark') {
                     themeIcon.classList.remove('fa-moon', 'text-secondary');
@@ -1028,7 +1049,7 @@
                 themeToggleBtn.addEventListener('click', function() {
                     const currentTheme = document.documentElement.getAttribute('data-bs-theme');
                     const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-                    
+
                     document.documentElement.setAttribute('data-bs-theme', newTheme);
                     localStorage.setItem('theme', newTheme);
                     updateThemeIcon(newTheme);
@@ -1674,7 +1695,7 @@
 
             // Hiển thị câu hỏi của người dùng
             appendMessage(question, 'user');
-            
+
             // Ẩn FAQ chips sau lần hỏi đầu
             document.getElementById('chatbox-faq').style.display = 'none';
 
@@ -1684,7 +1705,7 @@
                 setTimeout(() => {
                     removeTyping();
                     appendMessage(faqData[lowerQuestion], 'bot');
-                    
+
                     // Hiện lại FAQ chips sau 3s
                     setTimeout(showFaqChips, 1000);
                 }, 600); // Tạo hiệu ứng chờ nhẹ cho tự nhiên
@@ -1744,7 +1765,7 @@
             if (!userMsgAlreadyShown) {
                 appendMessage(msg, 'user');
             }
-            
+
             input.value = '';
             input.style.height = '38px';
             sendBtn.disabled = true;
@@ -1766,13 +1787,13 @@
                 } else {
                     appendMessage('⚠️ ' + (data.reply || 'Có lỗi xảy ra, thử lại nhé!'), 'bot-error');
                 }
-                
+
                 // Hiện lại FAQ chips sau 3s
                 setTimeout(showFaqChips, 3000);
             } catch (err) {
                 removeTyping();
                 appendMessage('⚠️ Không thể kết nối. Vui lòng kiểm tra mạng!', 'bot-error');
-                
+
                 // Hiện lại FAQ chips sau 3s
                 setTimeout(showFaqChips, 3000);
             } finally {
@@ -1907,7 +1928,7 @@
                 </div>
                 <div class="modal-body p-4 text-center">
                     <p class="text-muted mb-4">Xin vui lòng để lại đánh giá của bạn để giúp chúng tôi cải thiện hệ thống tốt hơn nhé!</p>
-                    
+
                     <!-- Star Rating UI -->
                     <div class="star-rating mb-4" id="starRatingContainer">
                         <div class="d-inline-flex position-relative rating-stars-wrapper" style="font-size: 2.5rem; color: #e4e5e9; cursor: pointer; letter-spacing: 2px;">
@@ -1951,7 +1972,7 @@
                     const x = e.clientX - rect.left;
                     const width = rect.width;
                     let percent = x / width;
-                    
+
                     let rating = Math.ceil(percent * 10) / 2;
                     if (rating > 5) rating = 5;
                     if (rating < 0.5) rating = 0.5;
@@ -1973,7 +1994,7 @@
                     currentRating = Math.ceil(percent * 10) / 2;
                     if (currentRating > 5) currentRating = 5;
                     if (currentRating < 0.5) currentRating = 0.5;
-                    
+
                     overlay.style.width = (currentRating / 5 * 100) + '%';
                     text.innerText = currentRating + ' sao';
                 });

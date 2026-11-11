@@ -155,6 +155,9 @@
                                     </a>
                                 }
                                 
+                                <a asp-controller="CoverLetter" asp-action="Index" asp-route-resumeId="@cv.ResumeID" class="btn btn-outline-info px-3" title="Tạo Cover Letter bằng AI cho CV này">
+                                    <i class="bi bi-envelope-plus"></i>
+                                </a>
                                 <button onclick="deleteCV(@cv.ResumeID)" class="btn btn-outline-danger px-3" title="Xóa CV">
                                     <i class="bi bi-trash"></i>
                                 </button>

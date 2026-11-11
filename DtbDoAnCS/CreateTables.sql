@@ -32,8 +32,8 @@ CREATE TABLE Companies (
 CREATE TABLE Templates (
     TemplateID INT PRIMARY KEY IDENTITY(1,1),
     Name NVARCHAR(50) NOT NULL,
-    HtmlContent NVARCHAR(MAX), 
-    CssContent NVARCHAR(MAX),  
+    HtmlContent NVARCHAR(MAX),
+    CssContent NVARCHAR(MAX),
     PreviewImageUrl NVARCHAR(500),
 	IsProOnly BIT NOT NULL DEFAULT 0,
     IsActive BIT DEFAULT 1,
@@ -78,7 +78,7 @@ CREATE TABLE [ContactMessages] (
     [Message]       NVARCHAR(MAX) NOT NULL,     -- Nội dung chi tiết
     [AttachmentUrl] NVARCHAR(MAX) NULL,         -- ĐƯỜNG DẪN FILE ĐÍNH KÈM (Mới thêm)
     [SentAt]        DATETIME2 DEFAULT GETDATE(),-- Thời gian gửi
-    
+
     CONSTRAINT [PK_ContactMessages] PRIMARY KEY ([Id])
 );
 
@@ -89,7 +89,7 @@ CREATE TABLE Users (
     Email NVARCHAR(255) UNIQUE NOT NULL,
     PasswordHash NVARCHAR(MAX) NOT NULL,
     Phone VARCHAR(20),
-    CompanyID INT NULL, 
+    CompanyID INT NULL,
 	AvatarUrl NVARCHAR(MAX) NULL,
     Role NVARCHAR(20) CHECK (Role IN ('Admin', 'User', 'Recruiter')) DEFAULT 'User',
     CreatedAt DATETIME DEFAULT GETDATE(),
@@ -123,7 +123,7 @@ CREATE TABLE Resumes (
     UserID INT NOT NULL,
     TemplateID INT NULL,
     Title NVARCHAR(200) NOT NULL,    -- Tiêu đề bản CV (ví dụ: CV .NET Intern)
-    
+
     -- Thông tin cá nhân (Theo mẫu Quynh My)
     FullName NVARCHAR(100),         -- Tên hiển thị to nhất
     JobTitle NVARCHAR(100),         -- Vị trí ứng tuyển
@@ -132,7 +132,7 @@ CREATE TABLE Resumes (
     Address NVARCHAR(500),          -- Địa chỉ cư trú
     BirthDate DATETIME,             -- Ngày tháng năm sinh
     AvatarUrl NVARCHAR(MAX),        -- Link ảnh chân dung
-    
+
     Summary NVARCHAR(MAX),          -- Mục tiêu nghề nghiệp (Summary)
     ThemeColor VARCHAR(10) DEFAULT '#0d6efd',
 
@@ -188,8 +188,8 @@ CREATE TABLE Jobs (
     RecruiterID INT NOT NULL,
     Title NVARCHAR(200) NOT NULL,
     Description NVARCHAR(MAX),
-    Requirements NVARCHAR(MAX), 
-    Salary NVARCHAR(100),	
+    Requirements NVARCHAR(MAX),
+    Salary NVARCHAR(100),
     Deadline DATETIME,
     CreatedAt DATETIME DEFAULT GETDATE(),
     CompanyID INT NOT NULL,
@@ -469,9 +469,9 @@ CREATE TABLE CoverLetters (
     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_CoverLetters_Users FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
-    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE SET NULL,
-    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE SET NULL
+    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE NO ACTION,
+    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE NO ACTION
 );
 
 CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
-
+
