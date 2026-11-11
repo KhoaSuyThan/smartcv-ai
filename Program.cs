@@ -925,10 +925,51 @@ using (var migrationScope = app.Services.CreateScope())
             END
         ");
         Console.WriteLine("[Database Auto-Migration] Xác thực cột IsOpenToWork trong bảng Users thành công.");
+
+        // Tự động kiểm tra và tạo bảng CoverLetters (Quản lý thư xin việc) nếu chưa tồn tại
+        dbContext.Database.ExecuteSqlRaw(@"
+            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'CoverLetters')
+            BEGIN
+                CREATE TABLE CoverLetters (
+                    Id INT PRIMARY KEY IDENTITY(1,1),
+                    UserId INT NOT NULL,
+                    ResumeId INT NULL,
+                    JobId INT NULL,
+                    Title NVARCHAR(200) NOT NULL,
+                    TargetJobTitle NVARCHAR(200) NULL,
+                    CompanyName NVARCHAR(200) NULL,
+                    JobDescription NVARCHAR(MAX) NULL,
+                    Tone NVARCHAR(50) NOT NULL DEFAULT 'Professional',
+                    Content NVARCHAR(MAX) NOT NULL,
+                    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+                    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+                    CONSTRAINT FK_CoverLetters_Users FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
+                    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE NO ACTION,
+                    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE NO ACTION
+                );
+                CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
+            END
+            ELSE
+            BEGIN
+                -- Bổ sung các cột nếu bảng CoverLetters đã được tạo từ trước nhưng thiếu cột
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'TargetJobTitle')
+                    ALTER TABLE CoverLetters ADD TargetJobTitle NVARCHAR(200) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'CompanyName')
+                    ALTER TABLE CoverLetters ADD CompanyName NVARCHAR(200) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'JobDescription')
+                    ALTER TABLE CoverLetters ADD JobDescription NVARCHAR(MAX) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'Tone')
+                    ALTER TABLE CoverLetters ADD Tone NVARCHAR(50) NOT NULL DEFAULT 'Professional';
+            END
+        ");
+        Console.WriteLine("[Database Auto-Migration] Xác thực bảng CoverLetters (Thư xin việc) thành công.");
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"[Database Auto-Migration Warning] Lỗi kiểm tra migration cột STAR: {ex.Message}");
+        Console.WriteLine($"[Database Auto-Migration Warning] Lỗi kiểm tra migration CSDL: {ex.Message}");
     }
 }
 

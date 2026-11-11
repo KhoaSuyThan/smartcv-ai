@@ -5,6 +5,48 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-11]
+
+- **Khắc phục kết nối Ollama Local & Triệt tiêu lỗi Timeout 400 Bad Request (`OllamaService.cs`, `CoverLetterController.cs`):** Chuyển endpoint BaseAddress sang `http://127.0.0.1:11434/` (giảm độ trễ từ 2.24s xuống 0.09s), nâng HttpClient Timeout lên 180s, tối ưu `num_ctx = 2048` và `num_predict = 550` tokens (chuẩn 1 trang A4, sinh chỉ mất 25-35s thay vì vượt ngưỡng 60s gây dính OperationCanceledException nhảy nhầm Cloud); tăng CTS timeout lên 120s; ghi nhận chi tiết chuỗi lỗi Ollama vào `BadRequest` phục vụ chẩn đoán.
+
+- **Tối ưu Active State Menu Navbar (`Views/Shared/_Layout.cshtml`):** Phân định chính xác trạng thái active giữa "Mẫu CV" và "CV của tôi". Khi người dùng đang ở trang thiết kế CV theo mẫu (`Resume/Builder/{id}`), thanh navbar gạch chân chuẩn xác tab "Mẫu CV", không gạch chân nhầm tab "CV của tôi".
+
+- **SMARTCV-10 (Bổ sung): Triển Khai Hybrid UX Cover Letter & Tối Ưu Điểm Chạm Người Dùng (`_Layout.cshtml`, `MyResumes.cshtml`, `App.vue`):**
+  - **Tích hợp Navbar Dropdown (`_Layout.cshtml`):** Gộp 2 mục độc lập "CV của tôi" và "Cover Letter" thành 1 dropdown menu duy nhất (`dropdown-hover`), duy trì active state sáng rõ khi controller là `Resume` hoặc `CoverLetter`, bảo đảm menu tinh gọn và liền mạch.
+  - **Lối tắt tạo thư trên thẻ CV (`MyResumes.cshtml`):** Bổ sung nút "Tạo Cover Letter" với Tag Helpers `asp-controller="CoverLetter" asp-action="Index" asp-route-resumeId="@cv.ResumeID"` trực tiếp trên từng card CV tại danh sách quản lý CV cá nhân.
+  - **Nâng cấp nút Floating trong Vue Builder (`CVBuilderApp/src/App.vue`):** Gỡ bỏ modal cũ `#coverLetterModal`, gắn sự kiện `@click="openCoverLetterWorkspace"`: tự động kiểm tra `resumeId > 0`, mở tab mới `/CoverLetter?resumeId={id}` chống popup blocker, đồng thời kích hoạt lưu ngầm bản nháp CV mới nhất qua API.
+  - **Tối ưu hiển thị dấu gạch chân Active trên Navbar (`_Layout.cshtml`):** Khắc phục triệt để lỗi dấu gạch active bị dày cộp và lệch vị trí do xung đột giữa Bootstrap `.dropdown-toggle::after` (caret border-top và margin-left) với hiệu ứng gạch chân `.nav-link::after`; chuyển thẻ dropdown sang `nav-link d-inline-flex align-items-center` và ẩn caret Bootstrap, đưa dấu gạch về đúng cao độ baseline và căn giữa chuẩn xác 100% với các tab khác.
+  - **Tự động đồng hóa dữ liệu CV & Tối ưu Dark Mode (`CoverLetterController.cs`, `Index.cshtml`):**
+    - Tự động nạp vị trí từ CV: Trích xuất chức danh chuyên môn từ hồ sơ CV đã chọn để tự động điền vào ô "Vị trí ứng tuyển" (cả lúc mở trang có `resumeId` lẫn lúc đổi CV trong dropdown qua API `GetResumeInfo`).
+    - Bổ sung Card đồng bộ CV trực quan (`#cvSyncCard`): Hiển thị xác nhận nạp hồ sơ, tên ứng viên, chức danh, chip kỹ năng và tóm tắt kinh nghiệm giúp ứng viên an tâm thấy rõ nội dung AI sẽ đối chiếu với JD.
+    - Sửa triệt để lỗi mờ chữ Dark Mode: Tái thiết lập màu chữ tương phản cao (`#f8fafc` và `#cbd5e1`) cho các nhãn `1. Nguồn Hồ sơ Ứng viên (CV)`, `2. Bản mô tả công việc (JD)`, `3. Phong cách văn phong (Tone)` và form-text, triệt tiêu hoàn toàn hiện tượng chữ chìm trên nền tối.
+  - Dọn dẹp mã nguồn cũ: Xóa bỏ modal `#coverLetterModal`, các biến ref (`targetCompany`, `coverLetterJD`, `coverLetterResult`) và các hàm cũ thừa thãi; đóng gói bundle Vite Vue 3 và biên dịch C# đạt `0 Error(s)`.
+
+- **SMARTCV-10: Giao Diện Soạn Thảo & Xem Trước Cover Letter Thông Minh (`Views/CoverLetter/Index.cshtml`, `Controllers/CoverLetterController.cs`, `Views/Shared/_Layout.cshtml`):**
+  - Xây dựng giao diện Split-Workspace 2 cột chuẩn UX hiện đại:
+    - **Cột Trái (Input Workspace):** Hỗ trợ 2 chế độ nạp CV (chọn CV có sẵn trong CSDL hoặc dán tóm tắt CV trực tiếp), tự động nạp vị trí và mô tả công việc (JD) kèm bộ đếm ký tự (tối đa 3.000 ký tự), 4 thẻ lựa chọn văn phong trực quan (*Chuyên nghiệp, Tự tin, Sáng tạo, Ngắn gọn*), nút sinh thư gradient AI kèm hiệu ứng loading spinner.
+    - **Cột Phải (Live Document Preview & Editor):** Mô phỏng trang giấy A4 thanh lịch, hỗ trợ biên tập trực tiếp nội dung (`contenteditable="true"`), toolbar thao tác nhanh (Sao chép vào clipboard, In ấn / Lưu PDF qua `@media print`, Lưu thư vào CSDL, bộ đếm từ và ký tự thời gian thực, badge định danh AI Engine).
+  - Tích hợp Modal Lịch sử quản lý thư đã lưu: nạp lại nội dung vào trình soạn thảo và xóa thư nhanh qua API `/CoverLetter/MyLetters`, `/CoverLetter/Detail`, `/CoverLetter/Delete`.
+  - Khắc phục 3 lỗi tích hợp DTO & API: Đồng bộ linh hoạt hai chiều trường `TargetJobTitle` / `JobTitle` trong `GenerateCoverLetterDto` & `SaveCoverLetterDto`; ánh xạ `GeneratedContent` / `Content` và `EngineUsed` / `ModelUsed` trong `CoverLetterResponseDto`; bổ sung endpoint alias `[HttpGet] Detail(int id)` trong `CoverLetterController.cs`.
+  - Khắc phục lỗi SQL Server Multiple Cascade Paths: Chuyển ràng buộc khóa ngoại `FK_CoverLetters_Resumes` và `FK_CoverLetters_Jobs` sang `ON DELETE NO ACTION` trong `Program.cs`, `CreateTables.sql` và `AppDbContext.cs`, giúp tự động khởi tạo bảng an toàn khi khởi động ứng dụng.
+  - Khắc phục lỗi giao diện tràn màn hình: Điều chỉnh popup cảnh báo gói Pro sắp hết hạn (`.pro-warning-bubble`) trong `_Layout.cshtml` sang vị trí ngay bên dưới nút tài khoản (`top: calc(100% + 12px); right: 0; left: auto;`), mũi tên trỏ lên trên, triệt tiêu hoàn toàn hiện tượng vỡ giao diện và thanh cuộn ngang.
+  - Bổ sung nav-item "Cover Letter (AI)" trên thanh điều hướng chính cho ứng viên và quản trị viên.
+  - Đảm bảo 100% không có lỗi khoảng trắng (`git diff --check` đạt chuẩn) và biên dịch .NET đạt `0 Error(s)`.
+
+- **SMARTCV-9: Sinh Cover Letter Theo CV, JD Và Giọng Văn & Khắc Phục Lỗ Hổng Bảo Mật P1 (`CoverLetterController.cs`, `CoverLetterDtos.cs`, `IOllamaService.cs`, `OllamaService.cs`):**
+  - Mở rộng `IOllamaService` và `OllamaService` phương thức `GenerateCoverLetterAsync` sử dụng mô hình Qwen 2.5 Local, thiết lập prompt chống ảo giác và hỗ trợ 4 tone giọng văn (*Professional, Confident, Creative, Concise*).
+  - Khắc phục [P1/P2] Giảm thiểu rủi ro PII theo mẫu quy tắc (Pattern-based mitigation): Sử dụng `ResumeDataExtractor.SanitizePiiText` khử các mẫu Email, Phone, CCCD, Ngày sinh, Địa chỉ có nhãn trên mọi nguồn CV (`RawResumeText` và DB) trước khi gửi tới Local LLM hoặc Cloud Gemini fallback.
+  - Khắc phục [P1] Phân quyền tin tuyển dụng & xác thực hồ sơ: Bắt buộc kiểm tra `Job.Status == 1` (chỉ cho phép tin công khai) và quyền sở hữu `ResumeId == CurrentUserId` ở cả 2 API `Generate` và `Save`, từ chối thao tác với tin chưa duyệt hoặc CV người khác.
+  - Tạo bộ DTOs `CoverLetterDtos.cs` và xây dựng `CoverLetterController.cs` cung cấp đầy đủ các API `Generate`, `Save`, `Get`, `MyLetters`, `Delete`.
+  - Dọn sạch 100% trailing whitespace (`git diff --check` đạt chuẩn) và biên dịch .NET đạt 0 Error(s).
+
+- **SMARTCV-8: Thiết Kế Schema CSDL & Entity CoverLetter (`Models/CoverLetter.cs`, `Data/AppDbContext.cs`, `DtbDoAnCS/CreateTables.sql`, `Program.cs`):**
+  - Tạo entity `CoverLetter` hỗ trợ lưu trữ thư xin việc theo user, CV, job, văn phong và nội dung.
+  - Cấu hình `DbSet<CoverLetter>` và quan hệ trong `AppDbContext` (Cascade delete theo User, SetNull theo Resume/Job, index UserId).
+  - Bổ sung script DDL tạo bảng `CoverLetters` và index `IX_CoverLetters_UserId` trong `CreateTables.sql`.
+  - Tích hợp auto-migration an toàn trong `Program.cs`: tự động tạo bảng mới và tự động bổ sung các cột thiếu (`TargetJobTitle`, `CompanyName`, `JobDescription`, `Tone`) nếu bảng cũ đã tồn tại.
+  - Biên dịch .NET đạt 0 Error(s).
+
 ## [2026-11-10]
 
 - Hiển thị thông báo đặt lịch phỏng vấn thành công ở góc dưới bên phải danh sách ứng viên.

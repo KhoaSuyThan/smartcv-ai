@@ -34,7 +34,9 @@ namespace DoAnCS.Services
         public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger)
         {
             _httpClient = httpClientFactory.CreateClient();
-            _httpClient.BaseAddress = new Uri("http://localhost:11434/");
+            _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
+            // Dùng 127.0.0.1 thay cho localhost trên Windows để bỏ qua phân giải IPv6 ::1 (giảm độ trễ từ 2.2s xuống 0.09s)
+            _httpClient.BaseAddress = new Uri("http://127.0.0.1:11434/");
             _logger = logger;
         }
 
@@ -42,12 +44,13 @@ namespace DoAnCS.Services
         {
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 var res = await _httpClient.GetAsync("api/tags", cts.Token);
                 return res.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning("[OllamaService] Kiểm tra IsAvailableAsync thất bại: {Message}", ex.Message);
                 return false;
             }
         }
@@ -62,7 +65,7 @@ namespace DoAnCS.Services
 
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 var res = await _httpClient.GetAsync("api/tags", cts.Token);
                 if (!res.IsSuccessStatusCode) return null;
 
@@ -173,6 +176,94 @@ namespace DoAnCS.Services
             string raw = await res.Content.ReadAsStringAsync();
             var parsed = JObject.Parse(raw);
             return (parsed["response"]?.ToString() ?? string.Empty).Trim();
+        }
+
+        /// <summary>
+        /// Sinh thư xin việc Cover Letter chuẩn mực theo CV, JD và phong cách giọng văn
+        /// Áp dụng cơ chế kiểm soát PII và chống ảo giác (Hallucination Guardrail)
+        /// </summary>
+        public async Task<string> GenerateCoverLetterAsync(
+            string resumeContext,
+            string jobDescription,
+            string tone,
+            string? targetJobTitle = null,
+            string? companyName = null,
+            string? candidateName = null,
+            string? recipientName = null)
+        {
+            string? model = await GetActiveModelAsync();
+            if (string.IsNullOrEmpty(model))
+            {
+                throw new InvalidOperationException("Ollama không khả dụng hoặc chưa nạp mô hình nào.");
+            }
+
+            // Chuẩn hóa định hướng phong cách văn phong
+            string toneInstruction = (tone?.ToLower().Trim()) switch
+            {
+                "confident" => "Giọng văn TỰ TIN, QUYẾT ĐOÁN: Nhấn mạnh thành tựu, năng lực giải quyết vấn đề và giá trị nổi bật bạn sẽ đóng góp cho công ty.",
+                "creative" => "Giọng văn NĂNG ĐỘNG, SÁNG TẠO: Thể hiện nhiệt huyết, đam mê đổi mới và sự hào hứng với văn hóa doanh nghiệp.",
+                "concise" => "Giọng văn SÚC TÍCH, NGẮN GỌN: Đi thẳng vào trọng tâm, cô đọng kinh nghiệm cốt lõi khớp nhất với yêu cầu công việc.",
+                _ => "Giọng văn CHUYÊN NGHIỆP, TRANG TRỌNG: Chuẩn mực, lịch thiệp, tôn trọng tổ chức, làm nổi bật kinh nghiệm và tinh thần trách nhiệm."
+            };
+
+            string candidateHeader = !string.IsNullOrWhiteSpace(candidateName) ? candidateName : "Ứng viên";
+            string recipientHeader = !string.IsNullOrWhiteSpace(recipientName) ? recipientName : "Ban Tuyển Dụng / Bộ phận Nhân sự";
+            string companyHeader = !string.IsNullOrWhiteSpace(companyName) ? companyName : "Quý Công ty";
+            string jobTitleHeader = !string.IsNullOrWhiteSpace(targetJobTitle) ? targetJobTitle : "vị trí đang ứng tuyển";
+
+            string systemInstruction = @"Bạn là chuyên gia tư vấn nghề nghiệp và biên soạn thư ứng tuyển (Cover Letter) hàng đầu.
+NHIỆM VỤ: Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng TIẾNG VIỆT, chuyên nghiệp, thuyết phục và truyền cảm hứng.
+
+QUY TẮC BẮT BUỘC (CRITICAL RULES):
+1. CHỐNG ẢO GIÁC (NO HALLUCINATIONS): Chỉ sử dụng dữ liệu kinh nghiệm, kỹ năng và dự án CÓ THẬT trong hồ sơ CV được cung cấp. TUYỆT ĐỐI KHÔNG tự bịa số liệu, công ty cũ hay thành tích mà ứng viên không có.
+2. CẤU TRÚC CHUẨN 3 PHẦN:
+   - Mở đầu: Lời chào gửi đến người tuyển dụng, giới thiệu bản thân và lý do muốn cống hiến cho vị trí tại công ty.
+   - Thân bài (1-2 đoạn): Đối chiếu 2-3 điểm mạnh/kỹ năng trong CV khớp với yêu cầu của JD, kèm dẫn chứng thực tế.
+   - Kết bài: Khẳng định mong muốn được trao đổi sâu hơn trong buổi phỏng vấn, lời cảm ơn chân thành.
+3. VĂN PHONG: Tuân thủ nghiêm ngặt chỉ dẫn phong cách được yêu cầu. Dùng từ ngữ tự nhiên, mạch lạc, tuyệt đối không dịch máy thô cứng.
+4. ĐỊNH DẠNG: Trả về trực tiếp nội dung bức thư (có thể có tiêu đề và các đoạn văn cách nhau rõ ràng), không bọc trong khối ```markdown hay giải thích ngoài lề.";
+
+            var promptBuilder = new StringBuilder();
+            promptBuilder.AppendLine($"HỌ TÊN ỨNG VIÊN: {candidateHeader}");
+            promptBuilder.AppendLine($"NGƯỜI NHẬN: {recipientHeader}");
+            promptBuilder.AppendLine($"CÔNG TY ỨNG TUYỂN: {companyHeader}");
+            promptBuilder.AppendLine($"VỊ TRÍ ỨNG TUYỂN: {jobTitleHeader}");
+            promptBuilder.AppendLine($"PHONG CÁCH YÊU CẦU: {toneInstruction}");
+            promptBuilder.AppendLine();
+            promptBuilder.AppendLine("=== MÔ TẢ CÔNG VIỆC (JD) ===");
+            promptBuilder.AppendLine(!string.IsNullOrWhiteSpace(jobDescription) ? jobDescription.Trim() : "Không có mô tả chi tiết, hãy tập trung vào các điểm mạnh nổi trội trong CV.");
+            promptBuilder.AppendLine();
+            promptBuilder.AppendLine("=== HỒ SƠ ỨNG VIÊN (CV) ===");
+            promptBuilder.AppendLine(!string.IsNullOrWhiteSpace(resumeContext) ? resumeContext.Trim() : "Không có hồ sơ sẵn, hãy viết khung thư xin việc chuẩn.");
+
+            var requestBody = new
+            {
+                model = model,
+                system = systemInstruction,
+                prompt = promptBuilder.ToString(),
+                stream = false,
+                keep_alive = "30m",
+                options = new
+                {
+                    temperature = 0.35,
+                    top_p = 0.9,
+                    num_ctx = 2048, // Tối ưu kích thước context vừa đủ để tăng tốc độ xử lý Attention
+                    num_predict = 550 // Khoảng 300-380 từ tiếng Việt, vừa chuẩn 1 trang giấy A4 và sinh chỉ mất ~25-35 giây
+                }
+            };
+
+            _logger.LogInformation("[OllamaService] Bắt đầu gửi yêu cầu sinh Cover Letter tới model: {Model}", model);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)); // Cho phép tối đa 2 phút, chống ngắt giữa chừng
+            var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
+
+            var res = await _httpClient.PostAsync("api/generate", content, cts.Token);
+            res.EnsureSuccessStatusCode();
+
+            string raw = await res.Content.ReadAsStringAsync();
+            var parsed = JObject.Parse(raw);
+            string responseText = (parsed["response"]?.ToString() ?? string.Empty).Trim();
+            _logger.LogInformation("[OllamaService] Đã sinh xong thư Cover Letter ({Length} ký tự)", responseText.Length);
+            return responseText;
         }
 
         /// <summary>
