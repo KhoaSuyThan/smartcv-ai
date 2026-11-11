@@ -19,6 +19,9 @@ namespace DoAnCS.Services
         /// <summary>Sinh văn bản tự do thông thường</summary>
         Task<string> GenerateTextAsync(string prompt, string? systemInstruction = null, double temperature = 0.7, int timeoutSeconds = 45);
 
+        /// <summary>Sinh thư xin việc Cover Letter chuẩn mực theo CV, JD và phong cách giọng văn</summary>
+        Task<string> GenerateCoverLetterAsync(string resumeContext, string jobDescription, string tone, string? targetJobTitle = null, string? companyName = null, string? candidateName = null, string? recipientName = null);
+
         /// <summary>Preload trước mô hình vào GPU VRAM ngay khi người dùng vào phòng phỏng vấn</summary>
         Task PreloadModelAsync(string keepAlive = "5m");
 
