@@ -173,12 +173,12 @@ namespace DoAnCS.Data
                 entity.HasOne(cl => cl.Resume)
                       .WithMany()
                       .HasForeignKey(cl => cl.ResumeId)
-                      .OnDelete(DeleteBehavior.SetNull);
+                      .OnDelete(DeleteBehavior.NoAction);
 
                 entity.HasOne(cl => cl.Job)
                       .WithMany()
                       .HasForeignKey(cl => cl.JobId)
-                      .OnDelete(DeleteBehavior.SetNull);
+                      .OnDelete(DeleteBehavior.NoAction);
 
                 entity.HasIndex(cl => cl.UserId);
             });

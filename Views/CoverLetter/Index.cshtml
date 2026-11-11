@@ -1,0 +1,1112 @@
+@{
+    ViewData["Title"] = "Soạn thảo Cover Letter bằng AI - SmartCV";
+    var resumes = ViewBag.Resumes as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var preloadedJob = ViewBag.PreloadedJob;
+    int? selectedResumeId = ViewBag.SelectedResumeId as int?;
+}
+
+<div class="cover-letter-workspace py-4">
+    <div class="container-fluid px-lg-4">
+        <!-- Header & Toolbar -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+            <div>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb mb-1">
+                        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none">Trang chủ</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">Cover Letter AI</li>
+                    </ol>
+                </nav>
+                <h1 class="h3 fw-bold mb-1 d-flex align-items-center gap-2">
+                    <i class="fas fa-magic text-primary"></i> Trợ lý Soạn thảo Cover Letter
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-6 fw-semibold">Local AI / Ollama</span>
+                </h1>
+                <p class="text-muted mb-0 small">Cá nhân hóa thư xin việc dựa trên hồ sơ CV và bản mô tả công việc (JD) với trí tuệ nhân tạo.</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 shadow-sm d-flex align-items-center gap-2" onclick="openSavedLettersModal()">
+                    <i class="fas fa-folder-open"></i> Thư đã lưu
+                    <span id="saved-count-badge" class="badge bg-primary text-white rounded-pill ms-1 d-none">0</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2 Cột Split-Workspace -->
+        <div class="row g-4">
+            <!-- Cột Trái: Input Workspace -->
+            <div class="col-12 col-xl-5">
+                <div class="card border-0 shadow-sm rounded-4 h-100 cl-card-input">
+                    <div class="card-body p-4">
+                        <h2 class="h5 fw-bold mb-3 d-flex align-items-center gap-2 text-primary">
+                            <i class="fas fa-sliders-h"></i> Thiết lập Nội dung Thư
+                        </h2>
+
+                        <!-- Chọn nguồn CV -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">1. Nguồn Hồ sơ Ứng viên (CV)</label>
+                            <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-2" id="cvSourceTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active py-2 small fw-semibold" id="tab-saved-cv" data-bs-toggle="pill" data-bs-target="#panel-saved-cv" type="button" role="tab">
+                                        <i class="fas fa-file-invoice me-1"></i> CV trên hệ thống
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link py-2 small fw-semibold" id="tab-custom-cv" data-bs-toggle="pill" data-bs-target="#panel-custom-cv" type="button" role="tab">
+                                        <i class="fas fa-keyboard me-1"></i> Nhập tóm tắt CV
+                                    </button>
+                                </li>
+                            </ul>
+
+                            <div class="tab-content" id="cvSourceContent">
+                                <div class="tab-pane fade show active" id="panel-saved-cv" role="tabpanel">
+                                    <select class="form-select rounded-3 py-2" id="selectResumeId">
+                                        @if (!resumes.Any())
+                                        {
+                                            <option value="">Chưa có CV nào trên hệ thống (vui lòng nhập tóm tắt)</option>
+                                        }
+                                        else
+                                        {
+                                            <option value="">-- Chọn một CV để AI đọc kinh nghiệm --</option>
+                                            @foreach (var r in resumes)
+                                            {
+                                                bool isSelected = selectedResumeId.HasValue && selectedResumeId.Value == (int)r.ResumeID;
+                                                <option value="@r.ResumeID" selected="@(isSelected ? "selected" : null)">
+                                                    @r.Title (Cập nhật: @r.UpdatedAt.ToString("dd/MM/yyyy"))
+                                                </option>
+                                            }
+                                        }
+                                    </select>
+                                    <div class="form-text small mb-2">Hệ thống sẽ tự động tổng hợp mục tiêu, kinh nghiệm và kỹ năng trong CV.</div>
+
+                                    <!-- Khung hiển thị thông tin đồng bộ từ CV -->
+                                    <div id="cvSyncCard" class="cv-sync-card p-3 rounded-3 border @(ViewBag.PreloadedResumeCandidateName != null ? "" : "d-none")">
+                                        <div class="d-flex align-items-center justify-content-between mb-1">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill d-inline-flex align-items-center gap-1 px-2.5 py-1 small">
+                                                <i class="fas fa-check-circle"></i> Đã nạp nội dung từ CV
+                                            </span>
+                                            <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-primary small fw-semibold" onclick="toggleCvDetails()">
+                                                <span id="btnToggleCvText">Xem chi tiết</span> <i class="fas fa-chevron-down ms-1" id="iconToggleCv" style="font-size: 0.7rem;"></i>
+                                            </button>
+                                        </div>
+                                        <div class="small fw-bold d-flex flex-wrap align-items-center gap-2 mt-1" id="cvSyncNameTitle">
+                                            <span class="text-body"><i class="fas fa-user-circle text-primary me-1"></i><span id="cvSyncCandidateName">@(ViewBag.PreloadedResumeCandidateName ?? "")</span></span>
+                                            <span class="text-muted">•</span>
+                                            <span id="cvSyncJobTitle" class="text-primary fw-bold">@(ViewBag.PreloadedResumeTitle ?? "")</span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-1 mt-2" id="cvSyncSkillBadges">
+                                            @if (ViewBag.PreloadedResumeSkills != null)
+                                            {
+                                                foreach (string skill in (List<string>)ViewBag.PreloadedResumeSkills)
+                                                {
+                                                    <span class="badge bg-light text-secondary border rounded-pill">@skill</span>
+                                                }
+                                            }
+                                        </div>
+                                        <div id="cvSyncFullDetails" class="mt-2 pt-2 border-top small d-none">
+                                            <div class="mb-1 text-body"><strong>Tóm tắt CV:</strong> <span id="cvSyncSummary" class="text-muted">@(ViewBag.PreloadedResumeSummary ?? "Đã nạp hồ sơ")</span></div>
+                                            <div class="fst-italic text-success" style="font-size: 0.8rem;">
+                                                <i class="fas fa-info-circle me-1"></i> AI sẽ tự động phân tích mục tiêu, kinh nghiệm và kỹ năng này để viết thư sát với JD.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tab-pane fade" id="panel-custom-cv" role="tabpanel">
+                                    <textarea class="form-control rounded-3" id="inputRawResumeText" rows="4" maxlength="3000" placeholder="Dán đoạn tóm tắt kinh nghiệm, kỹ năng, dự án nổi bật của bạn tại đây..."></textarea>
+                                    <div class="d-flex justify-content-between form-text small">
+                                        <span>Dữ liệu sẽ được tự động lọc thông tin nhạy cảm trước khi gửi AI.</span>
+                                        <span id="charCountResume">0 / 3000</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Thông tin Vị trí & Công ty -->
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label for="inputJobTitle" class="form-label fw-semibold small text-uppercase mb-0 cl-section-label">Vị trí ứng tuyển <span class="text-danger">*</span></label>
+                                    <button type="button" id="btnSyncJobTitleFromCv" class="btn btn-link btn-sm p-0 text-decoration-none text-primary small @(ViewBag.PreloadedResumeTitle != null ? "" : "d-none")" onclick="syncJobTitleFromCurrentCv()" title="Lấy chức danh từ CV điền vào đây">
+                                        <i class="fas fa-sync-alt me-1"></i> Từ CV
+                                    </button>
+                                </div>
+                                <input type="text" class="form-control rounded-3 py-2" id="inputJobTitle" placeholder="Ví dụ: Senior .NET Developer" value="@(preloadedJob != null ? preloadedJob.Title : (ViewBag.PreloadedResumeTitle ?? ""))" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="inputCompanyName" class="form-label fw-semibold small text-uppercase mb-1 cl-section-label">Tên công ty</label>
+                                <input type="text" class="form-control rounded-3 py-2" id="inputCompanyName" placeholder="Ví dụ: Techcombank, FPT Software..." value="@(preloadedJob != null ? preloadedJob.CompanyName : "")">
+                            </div>
+                        </div>
+
+                        <!-- Mô tả công việc (JD) -->
+                        <div class="mb-3">
+                            <label for="inputJobDescription" class="form-label fw-bold small text-uppercase mb-1 cl-section-label">
+                                2. Bản mô tả công việc (JD) <span class="text-danger">*</span>
+                            </label>
+                            <textarea class="form-control rounded-3" id="inputJobDescription" rows="5" maxlength="3000" placeholder="Dán yêu cầu công việc hoặc trách nhiệm chính từ tin tuyển dụng..." required>@(preloadedJob != null ? (preloadedJob.Description + "\n" + preloadedJob.Requirements) : "")</textarea>
+                            <div class="d-flex justify-content-between form-text small">
+                                <span>AI sẽ đối chiếu yêu cầu JD với năng lực trong CV của bạn.</span>
+                                <span id="charCountJd">0 / 3000</span>
+                            </div>
+                        </div>
+
+                        <!-- Chọn Tone Cards (4 phong cách) -->
+                        <div class="mb-4">
+                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">3. Phong cách văn phong (Tone)</label>
+                            <input type="hidden" id="selectedTone" value="Professional">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <div class="tone-card active p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Professional', this)">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="fas fa-briefcase text-primary"></i>
+                                            <span class="fw-bold small">Chuyên nghiệp</span>
+                                        </div>
+                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Chuẩn mực, trang trọng, phù hợp môi trường doanh nghiệp.</p>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Confident', this)">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="fas fa-trophy text-warning"></i>
+                                            <span class="fw-bold small">Tự tin</span>
+                                        </div>
+                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Nêu bật thành tựu số liệu và tinh thần quyết đoán.</p>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Creative', this)">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="fas fa-palette text-info"></i>
+                                            <span class="fw-bold small">Sáng tạo</span>
+                                        </div>
+                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Giàu cảm hứng, phù hợp Agency, Marketing, Startup.</p>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Concise', this)">
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <i class="fas fa-compress-alt text-success"></i>
+                                            <span class="fw-bold small">Ngắn gọn</span>
+                                        </div>
+                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Súc tích, đi thẳng vào năng lực giải quyết vấn đề.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Nút Sinh Cover Letter -->
+                        <div class="d-grid">
+                            <button type="button" class="btn btn-primary btn-lg rounded-pill fw-bold shadow py-3 btn-generate-cl" id="btnGenerate" onclick="generateCoverLetter()">
+                                <span class="btn-text d-flex align-items-center justify-content-center gap-2">
+                                    <i class="fas fa-wand-magic-sparkles"></i> Sinh Cover Letter bằng AI
+                                </span>
+                                <span class="btn-loading d-none align-items-center justify-content-center gap-2">
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span>AI đang suy luận & soạn thảo thư...</span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cột Phải: Live Document Preview & Editor (Trang giấy A4) -->
+            <div class="col-12 col-xl-7">
+                <div class="card border-0 shadow-sm rounded-4 h-100 cl-card-preview">
+                    <!-- Action Toolbar -->
+                    <div class="card-header bg-transparent border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 small fw-semibold" id="badgeEngine">
+                                <i class="fas fa-robot me-1"></i> Chưa sinh thư
+                            </span>
+                            <span class="text-muted small border-start ps-2" id="statWordCount">
+                                <i class="fas fa-feather-alt me-1"></i> 0 từ &bull; 0 ký tự
+                            </span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnCopy" onclick="copyCoverLetter()" title="Sao chép toàn bộ thư">
+                                <i class="fas fa-copy me-1"></i> Sao chép
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnPrint" onclick="printCoverLetter()" title="In hoặc lưu dạng PDF">
+                                <i class="fas fa-print me-1"></i> In / PDF
+                            </button>
+                            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" id="btnSave" onclick="saveCoverLetter()" title="Lưu thư vào hệ thống SmartCV">
+                                <i class="fas fa-save me-1"></i> Lưu thư
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Khung xem trước dạng lá thư A4 -->
+                    <div class="card-body p-3 p-md-4 cl-paper-container d-flex justify-content-center align-items-start">
+                        <!-- Empty State khi chưa sinh thư -->
+                        <div id="clEmptyState" class="text-center py-5 my-auto">
+                            <div class="empty-state-icon mb-3">
+                                <i class="fas fa-file-signature text-muted opacity-25" style="font-size: 5rem;"></i>
+                            </div>
+                            <h3 class="h5 fw-bold text-muted mb-2">Bản xem trước Cover Letter</h3>
+                            <p class="text-muted small mx-auto mb-3" style="max-width: 420px;">
+                                Chọn hồ sơ CV, nhập bản mô tả công việc (JD) ở cột bên trái và bấm <strong>Sinh Cover Letter</strong> để tạo lá thư hoàn chỉnh.
+                            </p>
+                            <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill small">
+                                <i class="fas fa-shield-alt text-success me-1"></i> Bảo mật PII & Khử thông tin nhạy cảm tự động
+                            </span>
+                        </div>
+
+                        <!-- Khung tài liệu A4 thật (Ẩn lúc đầu) -->
+                        <div id="clPaperSheet" class="cl-paper-sheet d-none">
+                            <div class="cl-paper-header mb-4 border-bottom pb-3 d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h2 class="h5 fw-bold text-dark mb-1" id="paperJobTitle">Thư Xin Việc Ứng Tuyển</h2>
+                                    <div class="text-muted small" id="paperCompanyName">Kính gửi Bộ phận Tuyển dụng</div>
+                                </div>
+                                <div class="text-end text-muted small">
+                                    <div id="paperCurrentDate">@DateTime.Now.ToString("dd/MM/yyyy")</div>
+                                    <span class="badge bg-light text-dark border rounded-pill mt-1" id="paperToneBadge">Chuyên nghiệp</span>
+                                </div>
+                            </div>
+
+                            <!-- Vùng cho phép sửa trực tiếp (Live Inline Editable) -->
+                            <div id="clEditableContent" class="cl-editable-content" contenteditable="true" spellcheck="false" oninput="handleEditorInput()">
+                                <!-- Nội dung sinh ra sẽ được nạp tại đây -->
+                            </div>
+
+                            <div class="cl-paper-footer mt-5 pt-4 border-top text-muted small d-flex justify-content-between align-items-center">
+                                <span>Tạo bởi SmartCV AI Platform</span>
+                                <span>Bảo mật & Chuẩn hóa ATS</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Danh sách Thư đã lưu (History) -->
+<div class="modal fade" id="savedLettersModal" tabindex="-1" aria-labelledby="savedLettersModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom px-4 py-3">
+                <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="savedLettersModalLabel">
+                    <i class="fas fa-folder-open text-primary"></i> Danh sách Thư xin việc đã lưu
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="savedLettersLoading" class="text-center py-4 d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Đang tải...</span>
+                    </div>
+                    <div class="text-muted small mt-2">Đang tải danh sách thư...</div>
+                </div>
+
+                <div id="savedLettersEmpty" class="text-center py-4 d-none">
+                    <i class="fas fa-inbox text-muted opacity-25 mb-2" style="font-size: 3rem;"></i>
+                    <p class="text-muted mb-0">Bạn chưa lưu thư xin việc nào.</p>
+                </div>
+
+                <div id="savedLettersList" class="d-flex flex-column gap-3">
+                    <!-- Danh sách card thư sẽ được render bằng JS -->
+                </div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Mini Toast Thông Báo Góc Màn Hình -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090;">
+    <div id="clToast" class="toast align-items-center border-0 rounded-3 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body d-flex align-items-center gap-2 py-2" id="clToastMessage">
+                <i class="fas fa-check-circle text-success fs-5"></i>
+                <span class="fw-semibold">Thông báo thành công</span>
+            </div>
+            <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Scoped Styles cho Workspace Cover Letter */
+    .cover-letter-workspace {
+        min-height: calc(100vh - 120px);
+        background-color: var(--bs-body-bg);
+    }
+
+    .cl-card-input, .cl-card-preview {
+        background: var(--bs-card-bg, #ffffff);
+        transition: box-shadow 0.2s ease;
+    }
+
+    .cl-section-label {
+        letter-spacing: 0.5px;
+    }
+
+    .cv-sync-card {
+        background-color: rgba(13, 110, 253, 0.04);
+        border-color: rgba(13, 110, 253, 0.15) !important;
+        transition: all 0.25s ease;
+    }
+
+    /* Tone Card Interaction */
+    .tone-card {
+        cursor: pointer;
+        transition: all 0.2s ease;
+        background-color: var(--bs-tertiary-bg, #f8f9fa);
+        border-color: var(--bs-border-color, #dee2e6) !important;
+    }
+    .tone-card:hover {
+        transform: translateY(-2px);
+        border-color: #0d6efd !important;
+    }
+    .tone-card.active {
+        background-color: rgba(13, 110, 253, 0.08);
+        border-color: #0d6efd !important;
+        box-shadow: 0 0 0 1px #0d6efd;
+    }
+
+    /* Khung giả lập giấy A4 */
+    .cl-paper-container {
+        background-color: var(--bs-tertiary-bg, #f1f5f9);
+        min-height: 600px;
+        border-radius: 0 0 16px 16px;
+        overflow-y: auto;
+    }
+
+    .cl-paper-sheet {
+        background-color: #ffffff;
+        color: #1e293b;
+        width: 100%;
+        max-width: 680px;
+        min-height: 780px;
+        padding: 48px;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
+        position: relative;
+        transition: all 0.2s ease;
+    }
+
+    /* Vùng biên tập trực tiếp */
+    .cl-editable-content {
+        outline: none;
+        min-height: 400px;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 0.98rem;
+        line-height: 1.75;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: #1e293b;
+    }
+    .cl-editable-content:focus {
+        background-color: rgba(13, 110, 253, 0.02);
+        border-radius: 4px;
+    }
+
+    /* Tối ưu Dark Mode toàn diện: sắc nét, tương phản cao, triệt tiêu mờ chữ */
+    [data-bs-theme="dark"] .cover-letter-workspace {
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .cl-card-input,
+    [data-bs-theme="dark"] .cl-card-preview {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .cl-section-label,
+    [data-bs-theme="dark"] .cl-card-input label {
+        color: #f8fafc !important; /* Trắng sáng rõ, không bị mờ */
+        font-weight: 700 !important;
+    }
+    [data-bs-theme="dark"] .cl-card-input .form-text,
+    [data-bs-theme="dark"] .cover-letter-workspace p.text-muted,
+    [data-bs-theme="dark"] .cover-letter-workspace .text-muted:not(.badge *) {
+        color: #cbd5e1 !important; /* Xám bạc sáng rõ */
+    }
+    [data-bs-theme="dark"] .cv-sync-card {
+        background-color: rgba(15, 23, 42, 0.75) !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .cv-sync-card .text-body {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .cv-sync-card .badge.bg-light {
+        background-color: #334155 !important;
+        color: #e2e8f0 !important;
+        border-color: #475569 !important;
+    }
+    [data-bs-theme="dark"] .nav-pills.bg-light {
+        background-color: #0f172a !important;
+        border: 1px solid #334155;
+    }
+    [data-bs-theme="dark"] .nav-pills .nav-link {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .nav-pills .nav-link.active {
+        background-color: #0d6efd !important;
+        color: #ffffff !important;
+    }
+    [data-bs-theme="dark"] .form-select,
+    [data-bs-theme="dark"] .form-control {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .form-select:focus,
+    [data-bs-theme="dark"] .form-control:focus {
+        background-color: #0f172a !important;
+        border-color: #38bdf8 !important;
+        color: #f8fafc !important;
+        box-shadow: 0 0 0 0.25rem rgba(56, 189, 248, 0.25);
+    }
+    [data-bs-theme="dark"] .tone-card {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .tone-card .text-muted {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .tone-card.active {
+        background-color: rgba(13, 110, 253, 0.2) !important;
+        border-color: #38bdf8 !important;
+    }
+    [data-bs-theme="dark"] .cl-paper-container {
+        background-color: #0f172a !important;
+    }
+    [data-bs-theme="dark"] .cl-paper-sheet {
+        background-color: #1e293b;
+        color: #f1f5f9;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    [data-bs-theme="dark"] .cl-paper-sheet #paperJobTitle,
+    [data-bs-theme="dark"] .cl-editable-content {
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] .cl-paper-header,
+    [data-bs-theme="dark"] .cl-paper-footer {
+        border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+
+    /* Nút sinh thư gradient */
+    .btn-generate-cl {
+        background: linear-gradient(135deg, #0d6efd 0%, #4338ca 100%);
+        border: none;
+        transition: all 0.3s ease;
+    }
+    .btn-generate-cl:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(13, 110, 253, 0.35);
+    }
+
+    /* In ấn lá thư A4 */
+    @@media print {
+        body * {
+            visibility: hidden;
+        }
+        .cl-paper-sheet, .cl-paper-sheet * {
+            visibility: visible;
+        }
+        .cl-paper-sheet {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            padding: 20mm;
+            box-shadow: none;
+            background: white !important;
+            color: black !important;
+        }
+    }
+</style>
+
+@section Scripts {
+<script>
+    // Trạng thái ứng dụng
+    let currentSavedLetterId = null;
+    let preloadedJobId = @(preloadedJob != null ? preloadedJob.JobID : "null");
+    let currentCvJobTitle = '@(ViewBag.PreloadedResumeTitle ?? "")';
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Đếm ký tự khi gõ
+        const jdTextarea = document.getElementById('inputJobDescription');
+        const resumeTextarea = document.getElementById('inputRawResumeText');
+
+        if (jdTextarea) {
+            updateCharCount('inputJobDescription', 'charCountJd', 3000);
+            jdTextarea.addEventListener('input', () => updateCharCount('inputJobDescription', 'charCountJd', 3000));
+        }
+
+        if (resumeTextarea) {
+            updateCharCount('inputRawResumeText', 'charCountResume', 3000);
+            resumeTextarea.addEventListener('input', () => updateCharCount('inputRawResumeText', 'charCountResume', 3000));
+        }
+
+        // Lắng nghe sự kiện đổi CV trên hệ thống để nạp nội dung tự động
+        const selectResume = document.getElementById('selectResumeId');
+        if (selectResume) {
+            selectResume.addEventListener('change', onResumeSelectChanged);
+        }
+
+        // Tự động đếm số thư đã lưu để cập nhật badge
+        checkSavedLettersCount();
+    });
+
+    // Đồng bộ chức danh từ CV vào ô Vị trí ứng tuyển
+    function syncJobTitleFromCurrentCv() {
+        if (currentCvJobTitle) {
+            document.getElementById('inputJobTitle').value = currentCvJobTitle;
+            showToast(`Đã lấy vị trí "${currentCvJobTitle}" từ CV`, 'success');
+        }
+    }
+
+    // Ẩn hiện chi tiết tóm tắt nội dung CV
+    function toggleCvDetails() {
+        const details = document.getElementById('cvSyncFullDetails');
+        const text = document.getElementById('btnToggleCvText');
+        const icon = document.getElementById('iconToggleCv');
+        if (!details) return;
+        if (details.classList.contains('d-none')) {
+            details.classList.remove('d-none');
+            if (text) text.innerText = 'Thu gọn';
+            if (icon) {
+                icon.classList.remove('fa-chevron-down');
+                icon.classList.add('fa-chevron-up');
+            }
+        } else {
+            details.classList.add('d-none');
+            if (text) text.innerText = 'Xem chi tiết';
+            if (icon) {
+                icon.classList.remove('fa-chevron-up');
+                icon.classList.add('fa-chevron-down');
+            }
+        }
+    }
+
+    // Xử lý khi chọn CV khác trong dropdown
+    async function onResumeSelectChanged() {
+        const select = document.getElementById('selectResumeId');
+        const card = document.getElementById('cvSyncCard');
+        const btnSync = document.getElementById('btnSyncJobTitleFromCv');
+        const inputJob = document.getElementById('inputJobTitle');
+        if (!select || !card) return;
+
+        const resumeId = select.value;
+        if (!resumeId) {
+            card.classList.add('d-none');
+            if (btnSync) btnSync.classList.add('d-none');
+            currentCvJobTitle = '';
+            return;
+        }
+
+        try {
+            const res = await fetch(`/CoverLetter/GetResumeInfo?id=${resumeId}`);
+            const data = await res.json();
+            if (data.success) {
+                currentCvJobTitle = data.jobTitle || '';
+
+                // Cập nhật tên ứng viên & chức danh
+                const elName = document.getElementById('cvSyncCandidateName');
+                const elTitle = document.getElementById('cvSyncJobTitle');
+                const elSummary = document.getElementById('cvSyncSummary');
+                if (elName) elName.innerText = data.candidateName || 'Ứng viên';
+                if (elTitle) elTitle.innerText = data.jobTitle || '';
+                if (elSummary) elSummary.innerText = data.summary || 'Đã nạp hồ sơ';
+
+                // Cập nhật danh sách kỹ năng
+                const skillBadges = document.getElementById('cvSyncSkillBadges');
+                if (skillBadges) {
+                    skillBadges.innerHTML = (data.skills || []).map(s => `<span class="badge bg-light text-secondary border rounded-pill">${s}</span>`).join(' ');
+                }
+
+                card.classList.remove('d-none');
+                if (btnSync) btnSync.classList.remove('d-none');
+
+                // Nếu ô Vị trí ứng tuyển đang trống, tự động điền luôn từ CV
+                if (!inputJob.value.trim() && currentCvJobTitle) {
+                    inputJob.value = currentCvJobTitle;
+                    showToast(`Đã tự động nạp vị trí "${currentCvJobTitle}" từ CV`, 'success');
+                } else {
+                    showToast(`Đã đồng bộ dữ liệu từ CV "${data.title}"`, 'info');
+                }
+            }
+        } catch (e) {
+            console.warn('Lỗi lấy thông tin CV:', e);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Đếm ký tự khi gõ
+        const jdTextarea = document.getElementById('inputJobDescription');
+        const resumeTextarea = document.getElementById('inputRawResumeText');
+
+        if (jdTextarea) {
+            updateCharCount('inputJobDescription', 'charCountJd', 3000);
+            jdTextarea.addEventListener('input', () => updateCharCount('inputJobDescription', 'charCountJd', 3000));
+        }
+
+        if (resumeTextarea) {
+            updateCharCount('inputRawResumeText', 'charCountResume', 3000);
+            resumeTextarea.addEventListener('input', () => updateCharCount('inputRawResumeText', 'charCountResume', 3000));
+        }
+
+        // Tự động đếm số thư đã lưu để cập nhật badge
+        checkSavedLettersCount();
+    });
+
+    // Cập nhật bộ đếm ký tự input
+    function updateCharCount(inputId, counterId, max) {
+        const input = document.getElementById(inputId);
+        const counter = document.getElementById(counterId);
+        if (input && counter) {
+            const length = input.value.length;
+            counter.innerText = `${length} / ${max}`;
+            if (length > max) {
+                counter.classList.add('text-danger');
+            } else {
+                counter.classList.remove('text-danger');
+            }
+        }
+    }
+
+    // Chọn phong cách văn phong (Tone)
+    function selectTone(tone, element) {
+        document.getElementById('selectedTone').value = tone;
+        document.querySelectorAll('.tone-card').forEach(card => card.classList.remove('active'));
+        if (element) {
+            element.classList.add('active');
+        }
+
+        // Cập nhật nhãn hiển thị trên sheet giấy
+        const toneLabels = {
+            'Professional': 'Chuyên nghiệp',
+            'Confident': 'Tự tin',
+            'Creative': 'Sáng tạo',
+            'Concise': 'Ngắn gọn'
+        };
+        const badge = document.getElementById('paperToneBadge');
+        if (badge) {
+            badge.innerText = toneLabels[tone] || tone;
+        }
+    }
+
+    // Gọi API sinh Cover Letter bằng AI
+    async function generateCoverLetter() {
+        const jobTitle = document.getElementById('inputJobTitle').value.trim();
+        const companyName = document.getElementById('inputCompanyName').value.trim();
+        const jobDescription = document.getElementById('inputJobDescription').value.trim();
+        const tone = document.getElementById('selectedTone').value;
+
+        if (!jobTitle) {
+            showToast('Vui lòng nhập Vị trí ứng tuyển.', 'warning');
+            document.getElementById('inputJobTitle').focus();
+            return;
+        }
+
+        if (!jobDescription) {
+            showToast('Vui lòng nhập Bản mô tả công việc (JD).', 'warning');
+            document.getElementById('inputJobDescription').focus();
+            return;
+        }
+
+        // Xác định nguồn CV
+        let resumeId = null;
+        let rawResumeText = null;
+
+        const isCustomTab = document.getElementById('tab-custom-cv').classList.contains('active');
+        if (isCustomTab) {
+            rawResumeText = document.getElementById('inputRawResumeText').value.trim();
+            if (!rawResumeText) {
+                showToast('Vui lòng nhập đoạn tóm tắt kinh nghiệm/kỹ năng trong CV.', 'warning');
+                document.getElementById('inputRawResumeText').focus();
+                return;
+            }
+        } else {
+            const selectResume = document.getElementById('selectResumeId');
+            if (selectResume && selectResume.value) {
+                resumeId = parseInt(selectResume.value, 10);
+            }
+        }
+
+        // Chuẩn bị payload DTO (hỗ trợ cả targetJobTitle và jobTitle)
+        const payload = {
+            resumeId: resumeId,
+            rawResumeText: rawResumeText,
+            targetJobTitle: jobTitle,
+            jobTitle: jobTitle,
+            companyName: companyName,
+            jobDescription: jobDescription,
+            tone: tone
+        };
+
+        // Bật trạng thái Loading
+        const btn = document.getElementById('btnGenerate');
+        const btnText = btn.querySelector('.btn-text');
+        const btnLoading = btn.querySelector('.btn-loading');
+        btn.disabled = true;
+        btnText.classList.replace('d-flex', 'd-none');
+        btnLoading.classList.replace('d-none', 'd-flex');
+
+        try {
+            const response = await fetch('/CoverLetter/Generate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+            const generatedContent = result.generatedContent || result.content;
+            const engineUsed = result.engineUsed || result.modelUsed;
+
+            if (result.success && generatedContent) {
+                // Hiển thị lá thư
+                displayCoverLetter(generatedContent, engineUsed, jobTitle, companyName);
+                currentSavedLetterId = null; // Đặt lại trạng thái chưa lưu vào CSDL
+                showToast('Đã tạo Cover Letter thành công bằng AI!', 'success');
+            } else {
+                showToast(result.message || 'Không thể tạo Cover Letter. Vui lòng thử lại.', 'danger');
+            }
+        } catch (error) {
+            console.error('Lỗi khi gọi API sinh Cover Letter:', error);
+            showToast('Có lỗi kết nối đến máy chủ AI. Vui lòng thử lại sau giây lát.', 'danger');
+        } finally {
+            // Tắt trạng thái Loading
+            btn.disabled = false;
+            btnText.classList.replace('d-none', 'd-flex');
+            btnLoading.classList.replace('d-flex', 'd-none');
+        }
+    }
+
+    // Nạp nội dung vào khung giấy A4
+    function displayCoverLetter(content, modelUsed, jobTitle, companyName) {
+        document.getElementById('clEmptyState').classList.add('d-none');
+        const paperSheet = document.getElementById('clPaperSheet');
+        paperSheet.classList.remove('d-none');
+
+        // Tiêu đề & Công ty trên giấy
+        document.getElementById('paperJobTitle').innerText = jobTitle ? `Ứng tuyển: ${jobTitle}` : 'Thư Xin Việc Ứng Tuyển';
+        document.getElementById('paperCompanyName').innerText = companyName ? `Kính gửi: Bộ phận Tuyển dụng ${companyName}` : 'Kính gửi: Bộ phận Tuyển dụng';
+
+        // Ghi nội dung vào vùng soạn thảo
+        const editor = document.getElementById('clEditableContent');
+        editor.innerText = content;
+
+        // Cập nhật Badge Engine AI
+        const badge = document.getElementById('badgeEngine');
+        if (badge) {
+            badge.className = 'badge rounded-pill px-3 py-2 small fw-semibold bg-success-subtle text-success border border-success-subtle';
+            badge.innerHTML = `<i class="fas fa-check-circle me-1"></i> AI Engine: ${modelUsed || 'Local Ollama'}`;
+        }
+
+        // Cập nhật bộ đếm từ
+        handleEditorInput();
+    }
+
+    // Xử lý khi người dùng chỉnh sửa trực tiếp trên lá thư
+    function handleEditorInput() {
+        const editor = document.getElementById('clEditableContent');
+        const text = editor ? editor.innerText.trim() : '';
+
+        const wordCount = text.length > 0 ? text.split(/\s+/).filter(Boolean).length : 0;
+        const charCount = text.length;
+
+        const statElem = document.getElementById('statWordCount');
+        if (statElem) {
+            statElem.innerHTML = `<i class="fas fa-feather-alt me-1"></i> ${wordCount} từ &bull; ${charCount} ký tự`;
+        }
+    }
+
+    // Sao chép nội dung thư vào Clipboard
+    async function copyCoverLetter() {
+        const editor = document.getElementById('clEditableContent');
+        if (!editor || !editor.innerText.trim()) {
+            showToast('Chưa có nội dung thư để sao chép.', 'warning');
+            return;
+        }
+
+        try {
+            await navigator.clipboard.writeText(editor.innerText.trim());
+            showToast('Đã sao chép nội dung Cover Letter vào Clipboard!', 'success');
+        } catch (err) {
+            showToast('Không thể truy cập bộ nhớ tạm. Hãy chọn văn bản và bấm Ctrl+C.', 'warning');
+        }
+    }
+
+    // In hoặc lưu file PDF
+    function printCoverLetter() {
+        const editor = document.getElementById('clEditableContent');
+        if (!editor || !editor.innerText.trim()) {
+            showToast('Chưa có nội dung thư để in.', 'warning');
+            return;
+        }
+        window.print();
+    }
+
+    // Lưu Cover Letter vào CSDL
+    async function saveCoverLetter() {
+        const editor = document.getElementById('clEditableContent');
+        const content = editor ? editor.innerText.trim() : '';
+        if (!content) {
+            showToast('Chưa có nội dung thư để lưu.', 'warning');
+            return;
+        }
+
+        const jobTitle = document.getElementById('inputJobTitle').value.trim();
+        const companyName = document.getElementById('inputCompanyName').value.trim();
+        const jobDescription = document.getElementById('inputJobDescription').value.trim();
+        const tone = document.getElementById('selectedTone').value;
+
+        let resumeId = null;
+        const selectResume = document.getElementById('selectResumeId');
+        if (selectResume && selectResume.value) {
+            resumeId = parseInt(selectResume.value, 10);
+        }
+
+        const savePayload = {
+            id: currentSavedLetterId,
+            title: `Thư xin việc ${jobTitle} - ${companyName || 'Công ty'}`.trim(),
+            content: content,
+            resumeId: resumeId,
+            jobId: preloadedJobId,
+            targetJobTitle: jobTitle,
+            jobTitle: jobTitle,
+            companyName: companyName,
+            jobDescription: jobDescription,
+            tone: tone
+        };
+
+        const btnSave = document.getElementById('btnSave');
+        const originalHtml = btnSave.innerHTML;
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang lưu...';
+
+        try {
+            const res = await fetch('/CoverLetter/Save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(savePayload)
+            });
+
+            const data = await res.json();
+            if (data.success) {
+                currentSavedLetterId = data.id;
+                showToast('Đã lưu Cover Letter vào hệ thống thành công!', 'success');
+                checkSavedLettersCount();
+            } else {
+                showToast(data.message || 'Không thể lưu thư.', 'danger');
+            }
+        } catch (err) {
+            console.error('Lỗi khi lưu thư:', err);
+            showToast('Lỗi kết nối khi lưu thư. Vui lòng thử lại.', 'danger');
+        } finally {
+            btnSave.disabled = false;
+            btnSave.innerHTML = originalHtml;
+        }
+    }
+
+    // Mở modal danh sách thư đã lưu
+    async function openSavedLettersModal() {
+        const modalElem = document.getElementById('savedLettersModal');
+        const modal = new bootstrap.Modal(modalElem);
+        modal.show();
+
+        const loadingElem = document.getElementById('savedLettersLoading');
+        const emptyElem = document.getElementById('savedLettersEmpty');
+        const listElem = document.getElementById('savedLettersList');
+
+        loadingElem.classList.remove('d-none');
+        emptyElem.classList.add('d-none');
+        listElem.innerHTML = '';
+
+        try {
+            const res = await fetch('/CoverLetter/MyLetters');
+            const result = await res.json();
+
+            loadingElem.classList.add('d-none');
+
+            if (result.success && result.data && result.data.length > 0) {
+                renderSavedLetters(result.data);
+            } else {
+                emptyElem.classList.remove('d-none');
+            }
+        } catch (err) {
+            loadingElem.classList.add('d-none');
+            console.error('Lỗi tải danh sách thư đã lưu:', err);
+            showToast('Không thể tải danh sách thư đã lưu.', 'danger');
+        }
+    }
+
+    // Render danh sách thư đã lưu vào modal
+    function renderSavedLetters(letters) {
+        const listElem = document.getElementById('savedLettersList');
+        listElem.innerHTML = '';
+
+        letters.forEach(item => {
+            const targetTitle = item.targetJobTitle || item.jobTitle || 'Chưa rõ vị trí';
+            const card = document.createElement('div');
+            card.className = 'card border rounded-3 p-3 shadow-sm hover-shadow';
+            card.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <h6 class="fw-bold mb-1 text-primary">${escapeHtml(item.title || 'Thư xin việc')}</h6>
+                        <div class="text-muted small mb-2">
+                            <span><i class="fas fa-briefcase me-1"></i> ${escapeHtml(targetTitle)}</span>
+                            ${item.companyName ? `<span class="ms-2">&bull; <i class="fas fa-building me-1"></i> ${escapeHtml(item.companyName)}</span>` : ''}
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-light text-dark border small">${escapeHtml(item.tone || 'Professional')}</span>
+                            <span class="text-muted" style="font-size: 0.75rem;">Cập nhật: ${formatDate(item.updatedAt)}</span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="loadSavedLetter(${item.id})">
+                            <i class="fas fa-edit me-1"></i> Mở
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2" onclick="deleteSavedLetter(${item.id}, this)">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            listElem.appendChild(card);
+        });
+    }
+
+    // Nạp một thư đã lưu vào trình soạn thảo
+    async function loadSavedLetter(id) {
+        try {
+            // Hỗ trợ cả /CoverLetter/Detail và /CoverLetter/Get
+            const res = await fetch(`/CoverLetter/Detail?id=${id}`);
+            const result = await res.json();
+
+            if (result.success && result.data) {
+                const letter = result.data;
+                currentSavedLetterId = letter.id;
+                const targetTitle = letter.targetJobTitle || letter.jobTitle || '';
+
+                // Điền thông tin vào form
+                document.getElementById('inputJobTitle').value = targetTitle;
+                document.getElementById('inputCompanyName').value = letter.companyName || '';
+                document.getElementById('inputJobDescription').value = letter.jobDescription || '';
+                updateCharCount('inputJobDescription', 'charCountJd', 3000);
+
+                if (letter.tone) {
+                    const toneCards = document.querySelectorAll('.tone-card');
+                    toneCards.forEach(card => {
+                        if (card.getAttribute('onclick')?.includes(letter.tone)) {
+                            selectTone(letter.tone, card);
+                        }
+                    });
+                }
+
+                // Hiển thị nội dung thư
+                displayCoverLetter(letter.content, 'SmartCV Database', targetTitle, letter.companyName);
+
+                // Đóng modal
+                const modalElem = document.getElementById('savedLettersModal');
+                const modal = bootstrap.Modal.getInstance(modalElem);
+                if (modal) modal.hide();
+
+                showToast('Đã nạp Thư xin việc vào trình soạn thảo!', 'success');
+            } else {
+                showToast(result.message || 'Không thể tải chi tiết thư.', 'danger');
+            }
+        } catch (err) {
+            console.error('Lỗi khi nạp thư:', err);
+            showToast('Lỗi khi tải dữ liệu thư đã lưu.', 'danger');
+        }
+    }
+
+    // Xóa một thư đã lưu
+    async function deleteSavedLetter(id, btnElement) {
+        if (!confirm('Bạn có chắc chắn muốn xóa Thư xin việc này?')) {
+            return;
+        }
+
+        try {
+            const formData = new FormData();
+            formData.append('id', id);
+
+            const res = await fetch('/CoverLetter/Delete', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await res.json();
+            if (result.success) {
+                const card = btnElement.closest('.card');
+                if (card) card.remove();
+
+                if (currentSavedLetterId === id) {
+                    currentSavedLetterId = null;
+                }
+
+                showToast('Đã xóa Thư xin việc thành công.', 'success');
+                checkSavedLettersCount();
+
+                const listElem = document.getElementById('savedLettersList');
+                if (!listElem.children.length) {
+                    document.getElementById('savedLettersEmpty').classList.remove('d-none');
+                }
+            } else {
+                showToast(result.message || 'Không thể xóa thư.', 'danger');
+            }
+        } catch (err) {
+            console.error('Lỗi khi xóa thư:', err);
+            showToast('Lỗi khi xóa thư xin việc.', 'danger');
+        }
+    }
+
+    // Đếm số lượng thư đã lưu để hiển thị badge
+    async function checkSavedLettersCount() {
+        try {
+            const res = await fetch('/CoverLetter/MyLetters');
+            const result = await res.json();
+            const badge = document.getElementById('saved-count-badge');
+            if (badge && result.success && result.data) {
+                const count = result.data.length;
+                if (count > 0) {
+                    badge.innerText = count;
+                    badge.classList.remove('d-none');
+                } else {
+                    badge.classList.add('d-none');
+                }
+            }
+        } catch (e) {
+            // im lặng nếu có lỗi mạng nền
+        }
+    }
+
+    // Toast helper
+    function showToast(message, type = 'info') {
+        const toastElem = document.getElementById('clToast');
+        const bodyElem = document.getElementById('clToastMessage');
+
+        let icon = '<i class="fas fa-info-circle text-primary fs-5"></i>';
+        if (type === 'success') icon = '<i class="fas fa-check-circle text-success fs-5"></i>';
+        if (type === 'warning') icon = '<i class="fas fa-exclamation-triangle text-warning fs-5"></i>';
+        if (type === 'danger') icon = '<i class="fas fa-times-circle text-danger fs-5"></i>';
+
+        bodyElem.innerHTML = `${icon} <span class="fw-semibold small">${escapeHtml(message)}</span>`;
+        const toast = new bootstrap.Toast(toastElem, { delay: 3500 });
+        toast.show();
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return text.toString().replace(/[&<>"']/g, m => map[m]);
+    }
+
+    function formatDate(dateStr) {
+        if (!dateStr) return '';
+        try {
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('vi-VN');
+        } catch (e) {
+            return dateStr;
+        }
+    }
+</script>
+}

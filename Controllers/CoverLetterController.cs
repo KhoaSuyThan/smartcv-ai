@@ -40,6 +40,73 @@ namespace DoAnCS.Controllers
         }
 
         /// <summary>
+        /// Giao diện soạn thảo và xem trước Cover Letter thông minh
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> Index(int? resumeId, int? jobId)
+        {
+            if (CurrentUserId <= 0)
+            {
+                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action("Index", "CoverLetter", new { resumeId, jobId }) });
+            }
+
+            // Lấy danh sách CV của ứng viên hiện tại
+            var resumes = await _context.Resumes
+                .Where(r => r.UserID == CurrentUserId)
+                .OrderByDescending(r => r.UpdatedAt)
+                .Select(r => new { r.ResumeID, r.Title, r.UpdatedAt })
+                .ToListAsync();
+
+            ViewBag.Resumes = resumes;
+            ViewBag.SelectedResumeId = resumeId;
+
+            // Nếu có resumeId hợp lệ, trích xuất thông tin để nạp sẵn lên UI
+            if (resumeId.HasValue && resumeId.Value > 0)
+            {
+                var selectedResume = await _context.Resumes
+                    .Include(r => r.ResumeSections)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.ResumeID == resumeId.Value && r.UserID == CurrentUserId);
+
+                if (selectedResume != null)
+                {
+                    var profile = _dataExtractor.ExtractProfile(selectedResume);
+                    string extractedJobTitle = !string.IsNullOrWhiteSpace(profile.Title)
+                        ? profile.Title
+                        : (!string.IsNullOrWhiteSpace(selectedResume.JobTitle) ? selectedResume.JobTitle : selectedResume.Title);
+
+                    ViewBag.PreloadedResumeTitle = extractedJobTitle;
+                    ViewBag.PreloadedResumeSkills = profile.Skills ?? new List<string>();
+                    ViewBag.PreloadedResumeCandidateName = !string.IsNullOrWhiteSpace(selectedResume.FullName) ? selectedResume.FullName : (User.Identity?.Name ?? "Ứng viên");
+                    ViewBag.PreloadedResumeSummary = profile.Summary;
+                }
+            }
+
+            // Nếu có truyền jobId, nạp sẵn thông tin công việc công khai
+            if (jobId.HasValue && jobId.Value > 0)
+            {
+                var job = await _context.Jobs
+                    .Where(j => j.JobID == jobId.Value && j.Status == 1)
+                    .Select(j => new
+                    {
+                        j.JobID,
+                        j.Title,
+                        CompanyName = j.Company != null ? j.Company.Name : "Doanh nghiệp",
+                        j.Description,
+                        j.Requirements
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (job != null)
+                {
+                    ViewBag.PreloadedJob = job;
+                }
+            }
+
+            return View();
+        }
+
+        /// <summary>
         /// API sinh Cover Letter theo CV, JD và phong cách văn phong
         /// </summary>
         [HttpPost]
@@ -150,14 +217,20 @@ namespace DoAnCS.Controllers
                 }
 
                 // 3. Tiến hành gọi AI Engine (Ưu tiên Ollama Local -> Fallback Cloud Gemini)
+                // 3. Tiến hành gọi AI Engine (Ưu tiên tuyệt đối Ollama Local -> Fallback Cloud Gemini)
                 string generatedContent = string.Empty;
-                string engineUsed = "Ollama-Qwen2.5";
+                string engineUsed = "Ollama Local";
+                string? ollamaError = null;
 
                 bool isOllamaAvailable = await _ollamaService.IsAvailableAsync();
                 if (isOllamaAvailable)
                 {
                     try
                     {
+                        var activeModel = await _ollamaService.GetActiveModelAsync();
+                        engineUsed = $"Ollama Local ({activeModel ?? "Qwen2.5"})";
+                        _logger.LogInformation("[CoverLetter] Đang sinh thư bằng mô hình Local: {Model}", engineUsed);
+
                         generatedContent = await _ollamaService.GenerateCoverLetterAsync(
                             resumeContext,
                             jobDescription,
@@ -169,9 +242,14 @@ namespace DoAnCS.Controllers
                     }
                     catch (Exception ex)
                     {
+                        ollamaError = ex.Message;
                         _logger.LogWarning("[CoverLetter] Ollama sinh lỗi ({Message}), kích hoạt Fallback sang Cloud Gemini...", ex.Message);
                         isOllamaAvailable = false;
                     }
+                }
+                else
+                {
+                    _logger.LogWarning("[CoverLetter] Dịch vụ Ollama Local (127.0.0.1:11434) chưa sẵn sàng, kích hoạt Cloud Fallback.");
                 }
 
                 // Fallback sang Gemini nếu Ollama offline hoặc lỗi
@@ -200,6 +278,23 @@ YÊU CẦU BẮT BUỘC:
                         isPro: false,
                         systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung thư tiếng Việt.",
                         temperature: 0.35);
+
+                    // Kiểm tra nếu Cloud API trả về thông báo lỗi thay vì nội dung
+                    if (string.IsNullOrWhiteSpace(generatedContent) ||
+                        generatedContent.StartsWith("Lỗi API:") ||
+                        generatedContent.StartsWith("Lỗi:") ||
+                        generatedContent.StartsWith("Lỗi kết nối"))
+                    {
+                        string reason = !string.IsNullOrEmpty(ollamaError)
+                            ? $"Ollama Local lỗi: {ollamaError}. Cloud AI: {generatedContent}"
+                            : $"Dịch vụ AI phản hồi lỗi: {generatedContent}. Vui lòng kiểm tra lại dịch vụ Ollama Local hoặc cấu hình API Cloud.";
+
+                        return BadRequest(new CoverLetterResponseDto
+                        {
+                            Success = false,
+                            Message = reason
+                        });
+                    }
                 }
 
                 // Loại bỏ bọc markdown ```markdown ... ``` nếu model vô tình sinh ra
@@ -351,6 +446,15 @@ YÊU CẦU BẮT BUỘC:
         }
 
         /// <summary>
+        /// Bí danh cho API lấy chi tiết Cover Letter theo ID (/CoverLetter/Detail)
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> Detail(int id)
+        {
+            return await Get(id);
+        }
+
+        /// <summary>
         /// API lấy danh sách Thư xin việc của ứng viên hiện tại
         /// </summary>
         [HttpGet]
@@ -405,6 +509,61 @@ YÊU CẦU BẮT BUỘC:
             await _context.SaveChangesAsync();
 
             return Ok(new { success = true, message = "Đã xóa Thư xin việc thành công." });
+        }
+
+        /// <summary>
+        /// API lấy thông tin tóm tắt của CV phục vụ đồng bộ dữ liệu lên giao diện Cover Letter
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetResumeInfo(int id)
+        {
+            if (CurrentUserId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+            }
+
+            var resume = await _context.Resumes
+                .Include(r => r.ResumeSections)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.ResumeID == id && r.UserID == CurrentUserId);
+
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy CV." });
+            }
+
+            var profile = _dataExtractor.ExtractProfile(resume);
+
+            // Ưu tiên chức danh từ profile, nếu rỗng thì lấy từ Resume.JobTitle hoặc Resume.Title
+            string jobTitle = !string.IsNullOrWhiteSpace(profile.Title)
+                ? profile.Title
+                : (!string.IsNullOrWhiteSpace(resume.JobTitle) ? resume.JobTitle : resume.Title);
+
+            // Lấy tên ứng viên
+            string candidateName = !string.IsNullOrWhiteSpace(resume.FullName)
+                ? resume.FullName
+                : (User.Identity?.Name ?? "Ứng viên");
+
+            // Tóm tắt ngữ cảnh AI sẽ đọc
+            var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(jobTitle)) sb.AppendLine($"• Chức danh/Chuyên môn: {jobTitle}");
+            if (!string.IsNullOrWhiteSpace(profile.Summary)) sb.AppendLine($"• Mục tiêu: {profile.Summary}");
+            if (profile.Skills != null && profile.Skills.Any()) sb.AppendLine($"• Kỹ năng: {string.Join(", ", profile.Skills)}");
+            if (!string.IsNullOrWhiteSpace(profile.ExperienceSummary)) sb.AppendLine($"• Kinh nghiệm:\n{profile.ExperienceSummary}");
+            if (!string.IsNullOrWhiteSpace(profile.EducationSummary)) sb.AppendLine($"• Học vấn: {profile.EducationSummary}");
+
+            return Ok(new
+            {
+                success = true,
+                resumeId = resume.ResumeID,
+                title = resume.Title,
+                candidateName = candidateName,
+                jobTitle = jobTitle,
+                summary = profile.Summary,
+                skills = profile.Skills ?? new List<string>(),
+                experienceSummary = profile.ExperienceSummary,
+                aiContextPreview = sb.ToString()
+            });
         }
 
         /// <summary>

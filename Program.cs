@@ -944,8 +944,8 @@ using (var migrationScope = app.Services.CreateScope())
                     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
                     UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
                     CONSTRAINT FK_CoverLetters_Users FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
-                    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE SET NULL,
-                    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE SET NULL
+                    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE NO ACTION,
+                    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE NO ACTION
                 );
                 CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
             END

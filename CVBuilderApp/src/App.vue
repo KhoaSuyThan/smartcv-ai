@@ -820,9 +820,9 @@
             <div class="pointer-events-auto">
                 <button 
                     type="button" 
+                    @click="openCoverLetterWorkspace"
                     class="flex items-center gap-1.5 bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-500 text-white px-2.5 py-1.5 rounded-xl font-black text-[9px] uppercase tracking-wider shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 hover:scale-105 active:scale-95 transition-all animate-in slide-in-from-right-10 duration-700"
-                    data-bs-toggle="modal" 
-                    data-bs-target="#coverLetterModal"
+                    title="Mở Trình tạo Thư xin việc AI với CV này"
                 >
                     <span class="flex items-center justify-center w-3.5 h-3.5 bg-white/20 rounded-full">
                         <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
@@ -995,128 +995,7 @@
     </div>
   </div>
 
-  <!-- MODAL TRÌNH TẠO THƯ XIN VIỆC AI -->
-  <div class="modal fade" id="coverLetterModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1200px;">
-      <div class="modal-content border-0 shadow-2xl rounded-3xl overflow-hidden">
-        <div class="modal-header bg-slate-900 text-white py-4 px-6 border-0">
-          <div class="flex items-center gap-3">
-             <div class="w-10 h-10 bg-blue-600 rounded-2xl flex items-center justify-center shadow-lg shadow-blue-500/30">
-                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-             </div>
-             <div>
-                <h5 class="modal-title font-black uppercase tracking-tight text-sm">Trình tạo Thư xin việc AI</h5>
-                <p class="text-[10px] text-slate-400 font-bold tracking-widest uppercase">Powered by Gemini AI</p>
-             </div>
-          </div>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="relative flex-1 flex flex-col min-h-0">
-          <!-- Absolute Overlay khi !isProUser -->
-          <div v-if="!isProUser" class="absolute inset-0 z-50 bg-slate-900/10 backdrop-blur-[1px] flex items-center justify-center p-6">
-              <!-- PRO Banner Ngang Dài -->
-              <div class="bg-[#fffbeb] border border-amber-200 rounded-3xl px-8 py-6 max-w-6xl w-full flex flex-col sm:flex-row items-center justify-between gap-6 shadow-[0_20px_50px_rgba(0,0,0,0.15)] transition-all">
-                  <div class="flex items-center gap-4 text-left">
-                      <span class="text-3xl text-slate-900 flex items-center shrink-0">
-                          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
-                              <path d="M2 19h20v2H2v-2zm2-3L2 8l5 4 5-7 5 7 5-4-2 8H4z"/>
-                          </svg>
-                      </span>
-                      <p class="text-sm md:text-base font-black text-amber-900 mb-0">Tính năng này chỉ dành cho thành viên PRO. Hãy nâng cấp tài khoản để sử dụng!</p>
-                  </div>
-                  <div class="flex items-center gap-5 shrink-0">
-                      <a href="/Account/Upgrade" class="px-6 py-3.5 bg-amber-500 hover:bg-amber-600 rounded-full font-black text-xs md:text-sm uppercase tracking-wider transition-all flex items-center gap-2 shadow-md" style="color: #0f172a !important; text-decoration: none !important;">
-                          <span>💎</span> Nâng cấp lên Pro ngay
-                      </a>
-                      <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors" data-bs-dismiss="modal">
-                          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
-                      </button>
-                  </div>
-              </div>
-          </div>
 
-          <!-- Nội dung body và footer thực tế bị làm mờ và chặn tương tác khi không phải PRO -->
-          <div :class="{'filter blur-[1px] pointer-events-none select-none opacity-50 transition-all duration-300': !isProUser}" class="flex-1 flex flex-col min-h-0">
-            <div class="modal-body p-6 bg-slate-50 flex-1">
-              <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
-                <!-- CỘT TRÁI: NHẬP THÔNG TIN (HẸP HƠN - 5 CỘT) -->
-                <div class="md:col-span-5 space-y-4 flex flex-col justify-between">
-                  <div class="space-y-2">
-                      <label class="text-[11px] font-black text-slate-500 uppercase tracking-widest ml-1">Công ty & Vị trí ứng tuyển <span class="text-red-500">*</span></label>
-                      <input 
-                          type="text" 
-                          v-model="targetCompany" 
-                          :disabled="!isProUser"
-                          class="w-full bg-white border border-slate-200 rounded-2xl px-5 py-3.5 text-sm font-medium focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all shadow-sm outline-none" 
-                          placeholder="Ví dụ: FPT Software - Vị trí .NET Developer..."
-                      >
-                  </div>
-
-                  <div class="space-y-2 flex-1 flex flex-col">
-                      <label class="text-[11px] font-black text-slate-500 uppercase tracking-widest ml-1">Mô tả công việc (Tùy chọn - Giúp AI viết sát hơn)</label>
-                      <textarea 
-                          v-model="coverLetterJD" 
-                          :disabled="!isProUser"
-                          class="w-full flex-1 bg-white border border-slate-200 rounded-2xl px-5 py-3.5 text-sm focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all shadow-sm outline-none resize-none custom-scrollbar min-h-[300px]" 
-                          rows="10"
-                          placeholder="Dán nội dung yêu cầu công việc (JD) vào đây..."
-                      ></textarea>
-                  </div>
-                </div>
-
-                <!-- CỘT PHẢI: KẾT QUẢ AI TẠO (RỘNG HƠN - 7 CỘT) -->
-                <div class="md:col-span-7 space-y-2 flex flex-col">
-                    <div class="flex items-center justify-between px-1">
-                        <label class="text-[11px] font-black text-slate-500 uppercase tracking-widest">Nội dung thư gợi ý</label>
-                        <div class="flex items-center gap-4">
-                            <button v-if="coverLetterResult" @click="downloadCoverLetter" class="text-[10px] font-black text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5 transition-colors uppercase tracking-widest">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                                Tải TXT
-                            </button>
-                            <button v-if="coverLetterResult" @click="copyCoverLetter" class="text-[10px] font-black text-blue-600 hover:text-blue-700 flex items-center gap-1.5 transition-colors uppercase tracking-widest">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
-                                Sao chép
-                            </button>
-                        </div>
-                    </div>
-                    <div class="relative group flex-1">
-                        <textarea 
-                            v-model="coverLetterResult" 
-                            :disabled="!isProUser"
-                            class="w-full h-full min-h-[400px] bg-white border border-slate-200 rounded-2xl px-5 py-4 text-sm leading-relaxed focus:ring-4 focus:ring-blue-100 focus:border-blue-500 transition-all shadow-sm outline-none custom-scrollbar resize-none" 
-                            placeholder="Nội dung thư xin việc chuyên nghiệp sẽ xuất hiện tại đây..."
-                            rows="16"
-                        ></textarea>
-                        
-                        <div v-if="isAIProcessing['cover_letter']" class="absolute inset-0 bg-white/60 backdrop-blur-[2px] rounded-2xl flex flex-col items-center justify-center gap-3">
-                            <div class="relative w-12 h-12">
-                                <div class="absolute inset-0 border-4 border-blue-100 rounded-full"></div>
-                                <div class="absolute inset-0 border-4 border-blue-600 rounded-full border-t-transparent animate-spin"></div>
-                            </div>
-                            <span class="text-[11px] font-black text-blue-600 uppercase tracking-[0.2em] animate-pulse">AI đang soạn thảo...</span>
-                        </div>
-                    </div>
-                </div>
-              </div>
-            </div>
-            <div class="modal-footer bg-white border-t border-slate-100 p-4 px-6 flex items-center justify-between">
-                <p class="text-[10px] text-slate-400 font-medium italic">* AI sẽ dựa vào thông tin CV của bạn để viết thư.</p>
-                <div class="flex items-center gap-3">
-                    <button type="button" class="px-6 py-2.5 rounded-xl font-bold text-[11px] uppercase tracking-widest text-slate-500 hover:bg-slate-50 transition-all" data-bs-dismiss="modal">Đóng</button>
-                    <button 
-                      @click="generateAICoverLetter" 
-                      :disabled="!isProUser || isAIProcessing['cover_letter']"
-                      class="bg-slate-900 text-white px-8 py-2.5 rounded-xl font-black text-[11px] uppercase tracking-[0.2em] shadow-xl shadow-slate-900/20 hover:bg-blue-600 hover:shadow-blue-600/30 transition-all active:scale-95 disabled:opacity-50"
-                    >
-                        {{ isAIProcessing['cover_letter'] ? 'Đang xử lý...' : '✨ Bắt đầu viết' }}
-                    </button>
-                </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- MODAL JOB MATCHER (So khớp CV & JD) -->
   <div v-if="showJobMatcherModal" class="fixed inset-0 z-[10000] flex items-center justify-center p-4">
@@ -2563,9 +2442,7 @@ const generateAISkills = async (sectionIndex) => {
   isAIProcessing.value['skills'] = false;
 };
 
-const targetCompany = ref('');
-const coverLetterJD = ref('');
-const coverLetterResult = ref('');
+
 
 // --- TRỢ LÝ SOẠN THẢO AI TÙY BIẾN ---
 const isAIAssistantExpanded = ref(true);
@@ -2796,94 +2673,32 @@ const runLocalAI = async (item, sectionId) => {
 };
 
 
-
-const generateAICoverLetter = async () => {
-    if (!targetCompany.value) {
-        alert("Vui lòng nhập Công ty và Vị trí bạn muốn ứng tuyển!");
+// --- ĐIỀU HƯỚNG SANG TRÌNH SOẠN THẢO COVER LETTER HYBRID ---
+const openCoverLetterWorkspace = () => {
+    // resumeId là biến số nguyên lấy từ window.CURRENT_RESUME_ID
+    if (!resumeId || resumeId <= 0) {
+        alert('Vui lòng lưu CV trước khi tạo Cover Letter để AI đọc được thông tin kinh nghiệm của bạn.');
         return;
     }
 
-    const fullName = resumeData.value.general.fullName || 'Ứng viên';
-    const jobTitle = resumeData.value.general.jobTitle || 'Nhân viên';
-    const summary = (resumeData.value.general.summary || '').replace(/<[^>]*>/g, '').trim();
-    
-    // Thu thập kinh nghiệm
-    const expSection = resumeData.value.sections.find(s => s.id === 'experience');
-    let experiences = "";
-    if (expSection && expSection.items) {
-        expSection.items.forEach(item => {
-            if (item.company || item.role) {
-                experiences += `${item.company || ''} (${item.role || ''}); `;
-            }
-        });
-    }
+    // Mở workspace Cover Letter ở tab mới ngay lập tức để tránh bị browser popup blocker chặn
+    window.open(`/CoverLetter?resumeId=${resumeId}`, '_blank');
 
-    // Thu thập Kỹ năng
-    let skills = "";
-    ['skills', 'it_skills', 'languages'].forEach(secId => {
-        const sec = resumeData.value.sections.find(s => s.id === secId);
-        if (sec && sec.items) {
-            sec.items.forEach(item => {
-                if (item.name) skills += `${item.name}, `;
-            });
+    // Đồng thời lưu ngầm bản nháp CV hiện tại qua API để đảm bảo Cover Letter đọc được nội dung mới nhất
+    try {
+        if (typeof saveTimeout !== 'undefined' && saveTimeout) {
+            clearTimeout(saveTimeout);
         }
-    });
-
-    // Thu thập Học vấn
-    const eduSection = resumeData.value.sections.find(s => s.id === 'education');
-    let educations = "";
-    if (eduSection && eduSection.items) {
-        eduSection.items.forEach(item => {
-            if (item.school || item.major) {
-                educations += `${item.school || ''} - ${item.major || ''}; `;
-            }
+        fetch(`/api/cvbuilder/save/${resumeId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonContent: JSON.stringify(resumeData.value) })
+        }).catch(err => {
+            console.warn('Sync CV ngầm khi mở CoverLetter:', err);
         });
+    } catch (e) {
+        console.warn('Lỗi kích hoạt sync ngầm:', e);
     }
-
-    const fullInfo = `Ứng viên: ${fullName}. Vị trí: ${jobTitle}. Mục tiêu: ${summary}. Kỹ năng: ${skills}. Kinh nghiệm: ${experiences}. Học vấn: ${educations}.`;
-    
-    // Khớp Context JD và Company
-    let targetInfo = targetCompany.value;
-    if (coverLetterJD.value.trim()) {
-        targetInfo += `\n\nMô tả công việc (JD):\n${coverLetterJD.value.trim()}`;
-    }
-
-    isAIProcessing.value['cover_letter'] = true;
-    const result = await callAIService('cover_letter', fullInfo, targetInfo);
-    if (result) {
-        coverLetterResult.value = result;
-    }
-    isAIProcessing.value['cover_letter'] = false;
-};
-
-const copyCoverLetter = () => {
-    if (!coverLetterResult.value) return;
-    
-    navigator.clipboard.writeText(coverLetterResult.value).then(() => {
-        alert("Đã sao chép Thư xin việc vào bộ nhớ tạm!");
-    }).catch(err => {
-        console.error('Không thể sao chép:', err);
-        alert("Lỗi khi sao chép. Vui lòng thử lại!");
-    });
-};
-
-const downloadCoverLetter = () => {
-    if (!coverLetterResult.value) return;
-    
-    const blob = new Blob([coverLetterResult.value], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    
-    // Tạo tên file an toàn
-    let companyName = targetCompany.value.split('-')[0].trim().replace(/\s+/g, '_');
-    if (!companyName) companyName = "CVBuilder";
-    
-    link.download = `Cover_Letter_${companyName}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
 };
 
 // --- TÍNH NĂNG JOB MATCHER ---

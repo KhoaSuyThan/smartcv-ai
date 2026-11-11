@@ -18,6 +18,13 @@ namespace DoAnCS.Models.Dtos
         [MaxLength(200)]
         public string? TargetJobTitle { get; set; }   // Tên vị trí (VD: Senior .NET Developer)
 
+        // Bí danh tương thích linh hoạt giữa client gửi jobTitle hoặc targetJobTitle
+        public string? JobTitle
+        {
+            get => TargetJobTitle;
+            set { if (string.IsNullOrWhiteSpace(TargetJobTitle)) TargetJobTitle = value; }
+        }
+
         [MaxLength(200)]
         public string? CompanyName { get; set; }      // Tên công ty (VD: FPT Software)
 
@@ -43,6 +50,13 @@ namespace DoAnCS.Models.Dtos
         [MaxLength(200)]
         public string? TargetJobTitle { get; set; }
 
+        // Bí danh tương thích linh hoạt giữa client gửi jobTitle hoặc targetJobTitle
+        public string? JobTitle
+        {
+            get => TargetJobTitle;
+            set { if (string.IsNullOrWhiteSpace(TargetJobTitle)) TargetJobTitle = value; }
+        }
+
         [MaxLength(200)]
         public string? CompanyName { get; set; }
 
@@ -64,7 +78,9 @@ namespace DoAnCS.Models.Dtos
         public bool Success { get; set; }
         public string Message { get; set; } = string.Empty;
         public string? GeneratedContent { get; set; }
+        public string? Content => GeneratedContent;   // Bí danh tương thích Frontend
         public string? EngineUsed { get; set; }       // "Ollama-Qwen2.5" hoặc "Gemini-Cloud"
+        public string? ModelUsed => EngineUsed;       // Bí danh tương thích Frontend
         public int? CoverLetterId { get; set; }
         public DateTime? CreatedAt { get; set; }
     }

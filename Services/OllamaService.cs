@@ -34,7 +34,9 @@ namespace DoAnCS.Services
         public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger)
         {
             _httpClient = httpClientFactory.CreateClient();
-            _httpClient.BaseAddress = new Uri("http://localhost:11434/");
+            _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
+            // Dùng 127.0.0.1 thay cho localhost trên Windows để bỏ qua phân giải IPv6 ::1 (giảm độ trễ từ 2.2s xuống 0.09s)
+            _httpClient.BaseAddress = new Uri("http://127.0.0.1:11434/");
             _logger = logger;
         }
 
@@ -42,12 +44,13 @@ namespace DoAnCS.Services
         {
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 var res = await _httpClient.GetAsync("api/tags", cts.Token);
                 return res.IsSuccessStatusCode;
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning("[OllamaService] Kiểm tra IsAvailableAsync thất bại: {Message}", ex.Message);
                 return false;
             }
         }
@@ -62,7 +65,7 @@ namespace DoAnCS.Services
 
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 var res = await _httpClient.GetAsync("api/tags", cts.Token);
                 if (!res.IsSuccessStatusCode) return null;
 
@@ -244,12 +247,13 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
                 {
                     temperature = 0.35,
                     top_p = 0.9,
-                    num_ctx = 4096,
-                    num_predict = 1200 // Đảm bảo sinh đủ độ dài 300-450 từ tiếng Việt không bị ngắt đuôi
+                    num_ctx = 2048, // Tối ưu kích thước context vừa đủ để tăng tốc độ xử lý Attention
+                    num_predict = 550 // Khoảng 300-380 từ tiếng Việt, vừa chuẩn 1 trang giấy A4 và sinh chỉ mất ~25-35 giây
                 }
             };
 
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            _logger.LogInformation("[OllamaService] Bắt đầu gửi yêu cầu sinh Cover Letter tới model: {Model}", model);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)); // Cho phép tối đa 2 phút, chống ngắt giữa chừng
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
 
             var res = await _httpClient.PostAsync("api/generate", content, cts.Token);
@@ -257,7 +261,9 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
 
             string raw = await res.Content.ReadAsStringAsync();
             var parsed = JObject.Parse(raw);
-            return (parsed["response"]?.ToString() ?? string.Empty).Trim();
+            string responseText = (parsed["response"]?.ToString() ?? string.Empty).Trim();
+            _logger.LogInformation("[OllamaService] Đã sinh xong thư Cover Letter ({Length} ký tự)", responseText.Length);
+            return responseText;
         }
 
         /// <summary>
