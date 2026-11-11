@@ -36,6 +36,7 @@ namespace DoAnCS.Data
         public DbSet<InterviewSchedule> InterviewSchedules { get; set; } // Bảng lịch phỏng vấn
         public DbSet<JobOffer> JobOffers { get; set; } // Bảng thư mời nhận việc
         public DbSet<SavedJob> SavedJobs { get; set; } // Bảng lưu việc làm yêu thích
+        public DbSet<CoverLetter> CoverLetters { get; set; } // Bảng quản lý thư xin việc Cover Letter
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -160,6 +161,27 @@ namespace DoAnCS.Data
             modelBuilder.Entity<SavedJob>()
                 .HasIndex(s => new { s.UserId, s.JobId })
                 .IsUnique();
+
+            // Cấu hình quan hệ và chỉ mục cho CoverLetter
+            modelBuilder.Entity<CoverLetter>(entity =>
+            {
+                entity.HasOne(cl => cl.User)
+                      .WithMany()
+                      .HasForeignKey(cl => cl.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(cl => cl.Resume)
+                      .WithMany()
+                      .HasForeignKey(cl => cl.ResumeId)
+                      .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasOne(cl => cl.Job)
+                      .WithMany()
+                      .HasForeignKey(cl => cl.JobId)
+                      .OnDelete(DeleteBehavior.SetNull);
+
+                entity.HasIndex(cl => cl.UserId);
+            });
         }
     }
 }

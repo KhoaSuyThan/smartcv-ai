@@ -452,4 +452,26 @@ CREATE TABLE SavedJobs (
     CONSTRAINT UQ_SavedJobs_User_Job UNIQUE (UserId, JobId)
 );
 
-CREATE INDEX IX_SavedJobs_UserId ON SavedJobs(UserId);
+CREATE INDEX IX_SavedJobs_UserId ON SavedJobs(UserId);
+
+-- 32. Bảng quản lý thư xin việc Cover Letter (CoverLetters)
+CREATE TABLE CoverLetters (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    UserId INT NOT NULL,
+    ResumeId INT NULL,
+    JobId INT NULL,
+    Title NVARCHAR(200) NOT NULL,
+    TargetJobTitle NVARCHAR(200) NULL,
+    CompanyName NVARCHAR(200) NULL,
+    JobDescription NVARCHAR(MAX) NULL,
+    Tone NVARCHAR(50) NOT NULL DEFAULT 'Professional',
+    Content NVARCHAR(MAX) NOT NULL,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_CoverLetters_Users FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT FK_CoverLetters_Resumes FOREIGN KEY (ResumeId) REFERENCES Resumes(ResumeID) ON DELETE SET NULL,
+    CONSTRAINT FK_CoverLetters_Jobs FOREIGN KEY (JobId) REFERENCES Jobs(JobID) ON DELETE SET NULL
+);
+
+CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
+
