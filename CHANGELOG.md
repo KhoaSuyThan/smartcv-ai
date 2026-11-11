@@ -7,6 +7,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-11]
 
+- **SMARTCV-9: Sinh Cover Letter Theo CV, JD Và Giọng Văn (`Services/IOllamaService.cs`, `Services/OllamaService.cs`, `Models/Dtos/CoverLetterDtos.cs`, `Controllers/CoverLetterController.cs`):**
+  - Mở rộng `IOllamaService` và `OllamaService` phương thức `GenerateCoverLetterAsync` sử dụng mô hình Qwen 2.5 Local, thiết lập prompt chống ảo giác và hỗ trợ 4 tone giọng văn (*Professional, Confident, Creative, Concise*).
+  - Tạo bộ DTOs `CoverLetterDtos.cs` chuẩn hóa dữ liệu yêu cầu sinh thư, lưu trữ CSDL và phản hồi client.
+  - Xây dựng `CoverLetterController.cs` cung cấp các API `Generate` (ưu tiên Local LLM, fallback an toàn sang Cloud Gemini), `Save`, `Get`, `MyLetters`, `Delete` kết nối trực tiếp CSDL.
+  - Biên dịch .NET đạt 0 Error(s).
+
 - **SMARTCV-8: Thiết Kế Schema CSDL & Entity CoverLetter (`Models/CoverLetter.cs`, `Data/AppDbContext.cs`, `DtbDoAnCS/CreateTables.sql`, `Program.cs`):**
   - Tạo entity `CoverLetter` hỗ trợ lưu trữ thư xin việc theo user, CV, job, văn phong và nội dung.
   - Cấu hình `DbSet<CoverLetter>` và quan hệ trong `AppDbContext` (Cascade delete theo User, SetNull theo Resume/Job, index UserId).
