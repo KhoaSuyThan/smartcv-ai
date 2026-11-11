@@ -5,6 +5,15 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-11]
+
+- **SMARTCV-8: Thiết Kế Schema CSDL & Entity CoverLetter (`Models/CoverLetter.cs`, `Data/AppDbContext.cs`, `DtbDoAnCS/CreateTables.sql`, `Program.cs`):**
+  - Tạo entity `CoverLetter` hỗ trợ lưu trữ thư xin việc theo user, CV, job, văn phong và nội dung.
+  - Cấu hình `DbSet<CoverLetter>` và quan hệ trong `AppDbContext` (Cascade delete theo User, SetNull theo Resume/Job, index UserId).
+  - Bổ sung script DDL tạo bảng `CoverLetters` và index `IX_CoverLetters_UserId` trong `CreateTables.sql`.
+  - Tích hợp auto-migration an toàn trong `Program.cs` tự động kiểm tra và khởi tạo bảng khi ứng dụng khởi chạy.
+  - Biên dịch .NET đạt 0 Error(s).
+
 ## [2026-11-10]
 
 - Hiển thị thông báo đặt lịch phỏng vấn thành công ở góc dưới bên phải danh sách ứng viên.
