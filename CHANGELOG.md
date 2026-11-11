@@ -7,17 +7,18 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-11]
 
-- **SMARTCV-9: Sinh Cover Letter Theo CV, JD Và Giọng Văn (`Services/IOllamaService.cs`, `Services/OllamaService.cs`, `Models/Dtos/CoverLetterDtos.cs`, `Controllers/CoverLetterController.cs`):**
+- **SMARTCV-9: Sinh Cover Letter Theo CV, JD Và Giọng Văn & Khắc Phục Lỗ Hổng Bảo Mật P1 (`CoverLetterController.cs`, `CoverLetterDtos.cs`, `IOllamaService.cs`, `OllamaService.cs`):**
   - Mở rộng `IOllamaService` và `OllamaService` phương thức `GenerateCoverLetterAsync` sử dụng mô hình Qwen 2.5 Local, thiết lập prompt chống ảo giác và hỗ trợ 4 tone giọng văn (*Professional, Confident, Creative, Concise*).
-  - Tạo bộ DTOs `CoverLetterDtos.cs` chuẩn hóa dữ liệu yêu cầu sinh thư, lưu trữ CSDL và phản hồi client.
-  - Xây dựng `CoverLetterController.cs` cung cấp các API `Generate` (ưu tiên Local LLM, fallback an toàn sang Cloud Gemini), `Save`, `Get`, `MyLetters`, `Delete` kết nối trực tiếp CSDL.
-  - Biên dịch .NET đạt 0 Error(s).
+  - Khắc phục [P1/P2] Giảm thiểu rủi ro PII theo mẫu quy tắc (Pattern-based mitigation): Sử dụng `ResumeDataExtractor.SanitizePiiText` khử các mẫu Email, Phone, CCCD, Ngày sinh, Địa chỉ có nhãn trên mọi nguồn CV (`RawResumeText` và DB) trước khi gửi tới Local LLM hoặc Cloud Gemini fallback.
+  - Khắc phục [P1] Phân quyền tin tuyển dụng & xác thực hồ sơ: Bắt buộc kiểm tra `Job.Status == 1` (chỉ cho phép tin công khai) và quyền sở hữu `ResumeId == CurrentUserId` ở cả 2 API `Generate` và `Save`, từ chối thao tác với tin chưa duyệt hoặc CV người khác.
+  - Tạo bộ DTOs `CoverLetterDtos.cs` và xây dựng `CoverLetterController.cs` cung cấp đầy đủ các API `Generate`, `Save`, `Get`, `MyLetters`, `Delete`.
+  - Dọn sạch 100% trailing whitespace (`git diff --check` đạt chuẩn) và biên dịch .NET đạt 0 Error(s).
 
 - **SMARTCV-8: Thiết Kế Schema CSDL & Entity CoverLetter (`Models/CoverLetter.cs`, `Data/AppDbContext.cs`, `DtbDoAnCS/CreateTables.sql`, `Program.cs`):**
   - Tạo entity `CoverLetter` hỗ trợ lưu trữ thư xin việc theo user, CV, job, văn phong và nội dung.
   - Cấu hình `DbSet<CoverLetter>` và quan hệ trong `AppDbContext` (Cascade delete theo User, SetNull theo Resume/Job, index UserId).
   - Bổ sung script DDL tạo bảng `CoverLetters` và index `IX_CoverLetters_UserId` trong `CreateTables.sql`.
-  - Tích hợp auto-migration an toàn trong `Program.cs` tự động kiểm tra và khởi tạo bảng khi ứng dụng khởi chạy.
+  - Tích hợp auto-migration an toàn trong `Program.cs`: tự động tạo bảng mới và tự động bổ sung các cột thiếu (`TargetJobTitle`, `CompanyName`, `JobDescription`, `Tone`) nếu bảng cũ đã tồn tại.
   - Biên dịch .NET đạt 0 Error(s).
 
 ## [2026-11-10]

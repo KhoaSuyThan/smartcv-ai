@@ -83,28 +83,35 @@ namespace DoAnCS.Controllers
                         .AsNoTracking()
                         .FirstOrDefaultAsync(r => r.ResumeID == req.ResumeId.Value && r.UserID == CurrentUserId);
 
-                    if (resume != null)
+                    if (resume == null)
                     {
-                        var profile = _dataExtractor.ExtractProfile(resume);
-                        var sb = new StringBuilder();
-                        if (!string.IsNullOrWhiteSpace(profile.Title)) sb.AppendLine($"Chuyên môn: {profile.Title}");
-                        if (!string.IsNullOrWhiteSpace(profile.Summary)) sb.AppendLine($"Tóm tắt: {profile.Summary}");
-                        if (profile.Skills != null && profile.Skills.Any()) sb.AppendLine($"Kỹ năng chính: {string.Join(", ", profile.Skills)}");
-                        if (!string.IsNullOrWhiteSpace(profile.ExperienceSummary)) sb.AppendLine($"Kinh nghiệm làm việc:\n{profile.ExperienceSummary}");
-                        if (!string.IsNullOrWhiteSpace(profile.ProjectEvidenceText)) sb.AppendLine($"Dự án và thành tựu:\n{profile.ProjectEvidenceText}");
-                        if (!string.IsNullOrWhiteSpace(profile.EducationSummary)) sb.AppendLine($"Học vấn: {profile.EducationSummary}");
-                        resumeContext = sb.ToString();
+                        return BadRequest(new CoverLetterResponseDto
+                        {
+                            Success = false,
+                            Message = "Hồ sơ CV không tồn tại hoặc bạn không có quyền truy cập."
+                        });
                     }
+
+                    var profile = _dataExtractor.ExtractProfile(resume);
+                    var sb = new StringBuilder();
+                    if (!string.IsNullOrWhiteSpace(profile.Title)) sb.AppendLine($"Chuyên môn: {profile.Title}");
+                    if (!string.IsNullOrWhiteSpace(profile.Summary)) sb.AppendLine($"Tóm tắt: {profile.Summary}");
+                    if (profile.Skills != null && profile.Skills.Any()) sb.AppendLine($"Kỹ năng chính: {string.Join(", ", profile.Skills)}");
+                    if (!string.IsNullOrWhiteSpace(profile.ExperienceSummary)) sb.AppendLine($"Kinh nghiệm làm việc:\n{profile.ExperienceSummary}");
+                    if (!string.IsNullOrWhiteSpace(profile.ProjectEvidenceText)) sb.AppendLine($"Dự án và thành tựu:\n{profile.ProjectEvidenceText}");
+                    if (!string.IsNullOrWhiteSpace(profile.EducationSummary)) sb.AppendLine($"Học vấn: {profile.EducationSummary}");
+                    resumeContext = sb.ToString();
+                }
+                else if (!string.IsNullOrWhiteSpace(req.RawResumeText))
+                {
+                    // [P1] Lọc khử PII (Email, Phone, CCCD, Địa chỉ...) cho CV tự nhập trước khi đưa vào ngữ cảnh
+                    resumeContext = ResumeDataExtractor.SanitizePiiText(req.RawResumeText);
                 }
 
-                // Nếu không có ResumeId hoặc CV trống, sử dụng RawResumeText (nếu có)
-                if (string.IsNullOrWhiteSpace(resumeContext) && !string.IsNullOrWhiteSpace(req.RawResumeText))
+                // Giới hạn độ dài an toàn cho ngữ cảnh CV (tối đa 3.000 ký tự)
+                if (resumeContext.Length > 3000)
                 {
-                    resumeContext = req.RawResumeText.Trim();
-                    if (resumeContext.Length > 4000)
-                    {
-                        resumeContext = resumeContext.Substring(0, 4000);
-                    }
+                    resumeContext = resumeContext.Substring(0, 3000);
                 }
 
                 // 2. Trích xuất thông tin công việc (JD)
@@ -114,25 +121,32 @@ namespace DoAnCS.Controllers
 
                 if (req.JobId.HasValue && req.JobId.Value > 0)
                 {
+                    // [P1] Kiểm tra trạng thái tin tuyển dụng: chỉ cho phép lấy thông tin các tin đang công khai (Status == 1)
                     var job = await _context.Jobs
                         .Include(j => j.Company)
                         .AsNoTracking()
-                        .FirstOrDefaultAsync(j => j.JobID == req.JobId.Value);
+                        .FirstOrDefaultAsync(j => j.JobID == req.JobId.Value && j.Status == 1);
 
-                    if (job != null)
+                    if (job == null)
                     {
-                        targetJobTitle ??= job.Title;
-                        companyName ??= job.Company?.Name;
-                        if (string.IsNullOrWhiteSpace(jobDescription))
+                        return BadRequest(new CoverLetterResponseDto
                         {
-                            jobDescription = $"{job.Title}\n{job.Description}\n{job.Requirements}";
-                        }
+                            Success = false,
+                            Message = "Tin tuyển dụng không tồn tại hoặc hiện không ở trạng thái công khai."
+                        });
+                    }
+
+                    targetJobTitle ??= job.Title;
+                    companyName ??= job.Company?.Name;
+                    if (string.IsNullOrWhiteSpace(jobDescription))
+                    {
+                        jobDescription = $"{job.Title}\n{job.Description}\n{job.Requirements}";
                     }
                 }
 
-                if (jobDescription.Length > 5000)
+                if (jobDescription.Length > 4000)
                 {
-                    jobDescription = jobDescription.Substring(0, 5000);
+                    jobDescription = jobDescription.Substring(0, 4000);
                 }
 
                 // 3. Tiến hành gọi AI Engine (Ưu tiên Ollama Local -> Fallback Cloud Gemini)
@@ -229,6 +243,28 @@ YÊU CẦU BẮT BUỘC:
 
             try
             {
+                // [P1] Kiểm tra tính hợp lệ và quyền sở hữu đối với ResumeId
+                if (req.ResumeId.HasValue && req.ResumeId.Value > 0)
+                {
+                    bool isOwnedResume = await _context.Resumes
+                        .AnyAsync(r => r.ResumeID == req.ResumeId.Value && r.UserID == CurrentUserId);
+                    if (!isOwnedResume)
+                    {
+                        return BadRequest(new { success = false, message = "Hồ sơ CV không tồn tại hoặc bạn không có quyền liên kết." });
+                    }
+                }
+
+                // [P1] Kiểm tra trạng thái tin tuyển dụng đối với JobId: chỉ cho phép liên kết tin công khai (Status == 1)
+                if (req.JobId.HasValue && req.JobId.Value > 0)
+                {
+                    bool isPublicJob = await _context.Jobs
+                        .AnyAsync(j => j.JobID == req.JobId.Value && j.Status == 1);
+                    if (!isPublicJob)
+                    {
+                        return BadRequest(new { success = false, message = "Tin tuyển dụng không tồn tại hoặc hiện không ở trạng thái công khai." });
+                    }
+                }
+
                 CoverLetter? entity = null;
 
                 if (req.Id.HasValue && req.Id.Value > 0)

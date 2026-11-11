@@ -949,6 +949,21 @@ using (var migrationScope = app.Services.CreateScope())
                 );
                 CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
             END
+            ELSE
+            BEGIN
+                -- Bổ sung các cột nếu bảng CoverLetters đã được tạo từ trước nhưng thiếu cột
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'TargetJobTitle')
+                    ALTER TABLE CoverLetters ADD TargetJobTitle NVARCHAR(200) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'CompanyName')
+                    ALTER TABLE CoverLetters ADD CompanyName NVARCHAR(200) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'JobDescription')
+                    ALTER TABLE CoverLetters ADD JobDescription NVARCHAR(MAX) NULL;
+
+                IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('CoverLetters') AND name = 'Tone')
+                    ALTER TABLE CoverLetters ADD Tone NVARCHAR(50) NOT NULL DEFAULT 'Professional';
+            END
         ");
         Console.WriteLine("[Database Auto-Migration] Xác thực bảng CoverLetters (Thư xin việc) thành công.");
     }

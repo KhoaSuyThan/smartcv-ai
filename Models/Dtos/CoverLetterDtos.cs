@@ -11,7 +11,7 @@ namespace DoAnCS.Models.Dtos
         public int? ResumeId { get; set; }           // ID hồ sơ CV trong hệ thống (nếu có)
         public string? RawResumeText { get; set; }    // Nội dung CV tùy biến (nếu không chọn CV lưu sẵn)
         public int? JobId { get; set; }               // ID việc làm trên SmartCV (nếu có)
-        
+
         [MaxLength(8000, ErrorMessage = "Mô tả công việc không được vượt quá 8.000 ký tự.")]
         public string? JobDescription { get; set; }   // Nội dung JD mục tiêu
 
