@@ -88,8 +88,20 @@
             flex-direction: column;
         }
         @@media print {
-            html {
+            html, body,
+            [data-bs-theme="dark"],
+            [data-bs-theme="dark"] html,
+            [data-bs-theme="dark"] body {
                 zoom: 100% !important;
+                background-color: #ffffff !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            #ai-chatbox,
+            .toast-container,
+            .modal-backdrop,
+            .no-print {
+                display: none !important;
             }
         }
         body {

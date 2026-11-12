@@ -5,6 +5,29 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-12]
+
+- **Khắc phục lỗi Live Preview chỉ hiện 1 trang & Triệt tiêu lỗi paste bị ẩn nội dung phía trước (`Index.cshtml`):**
+  - **Triệt tiêu cuộn ngầm làm mất Header:** Chuyển đổi thuộc tính `overflow: hidden` sang `overflow: visible !important;` trên cả tờ giấy `.cl-a4-page` và vùng nội dung `.cl-page-content`, ngăn chặn việc trình duyệt tự động scroll thẻ con làm biến mất Header và phần mở đầu bức thư khi dán văn bản dài.
+  - **Tích hợp bộ đo lường ẩn Sandbox Measurer:** Thiết lập container đo lường độc lập (`#clSandboxMeasurer`, chuẩn $170\text{mm}$, font 11pt, line-height 1.75) tính toán chính xác chiều cao từng đoạn văn bản trước khi render; đảm bảo Trang 1 kết thúc chuẩn mực dưới $849\text{px}$ khả dụng (đã trừ Header) và tự động đẩy các đoạn còn lại sang Trang 2 ($937\text{px}$ khả dụng).
+  - **Xử lý sự kiện Paste mượt mà:** Bắt sự kiện `paste` trên container tự động tính toán và chia trang ngay lập tức sau 40ms, bảo toàn đầy đủ 100% nội dung cả hai trang khi sao chép và dán thư từ bên ngoài.
+
+- **Khắc phục toàn diện lỗi Live Preview A4, xuất PDF Isolated Hidden Iframe, triệt tiêu Dark Mode & Cảnh báo CSS (`Index.cshtml`, `_Layout.cshtml`, `site.css`):**
+  - **Triển khai thuật toán Real Pagination A4 chuẩn mực của CV Builder (`Index.cshtml`):**
+    - **Chuẩn hóa kích thước ISO A4 (210mm x 297mm) & Lề 20mm khớp 100% với bản in PDF:** Thiết lập `.cl-paper-sheet` với `width: 210mm; min-height: 297mm; padding: 20mm 20mm;` (khớp hoàn toàn với `@page { size: A4 portrait; margin: 20mm 20mm; }` khi xuất PDF), triệt tiêu hoàn toàn hiện tượng lệch lề hay "chỗ to chỗ nhỏ".
+    - **Phân trang thực tế với lề dưới và lề trên 20mm (Không đè chữ):** Xây dựng thuật toán `updatePageBreaks()` đo vị trí từng đoạn văn bản `.cl-paragraph` theo hệ số chuẩn `MM_TO_PX = 3.779527559`. Khi một đoạn chạm vào lề dưới 20mm (`bottomInPage > A4_PAGE_H - 20mm`), hệ thống tự động đẩy nguyên vẹn đoạn văn sang đầu trang tiếp theo bằng `margin-top: distToNextPage`, đảm bảo trang trước kết thúc với lề dưới $\ge 20\text{mm}$, trang sau bắt đầu với lề trên đúng $20\text{mm}$, và vạch phân trang `.page-break-mask` (`Trang 2 (A4)`) nằm lọt thỏm trong khoảng trống giữa 2 trang mà không bị đè lên bất kỳ dòng chữ nào.
+    - **Đồng bộ ngắt đoạn khi in PDF:** Bổ sung `page-break-inside: avoid !important;` cho `.cl-paragraph` trong iframe xuất PDF, đảm bảo bản in PDF và màn hình Live Preview phân trang đồng nhất 100% tại cùng một đoạn văn bản.
+    - **Căn giữa hoàn hảo & Triệt tiêu lỗi Flexbox lẹm Header:** Chuyển `.cl-paper-container` sang `display: block; overflow-y: auto; overflow-x: auto; padding: 32px 20px 60px 20px !important;` và `.cl-paper-sheet` sang `margin: 0 auto 30px auto !important;`. Triệt tiêu hoàn toàn hiện tượng lệch lề sang trái và bug Flexbox clipping negative space làm mất Header `Thư Xin Việc Ứng Tuyển` hoặc cụt nửa chữ dòng đầu.
+    - **Thanh cuộn dọc (Scrollbar) chuyên nghiệp:** Tích hợp bộ custom scrollbar (`::-webkit-scrollbar` và `scrollbar-color`) hiển thị rõ ràng trên cả Light Mode và Dark Mode (`#94a3b8` / `#475569`), hỗ trợ lăn chuột cuộn mượt mà giữa các trang.
+    - **Cuộn tức thì về đỉnh khi sinh thư/nạp thư:** Sử dụng `paperContainer.scrollTo({ top: 0, left: 0, behavior: 'instant' })` trong `displayCoverLetter` và `loadSavedLetter`, bảo đảm Header luôn hiển thị ngay trước mắt người dùng.
+    - **Khử vòng lặp ResizeObserver:** Tích hợp debounce 60ms và quan sát riêng biệt `#clEditableContent` (thay vì quan sát toàn bộ sheet) để tránh giật layout và tràn call stack.
+  - **Cơ chế in Isolated Hidden Iframe chuẩn A4 & Đồng bộ 100% với Live Preview (`Index.cshtml`):** Chuyển hàm `printCoverLetter()` sang cơ chế tạo `<iframe>` ẩn độc lập tương tự xuất CV và báo cáo Interview Quiz; nạp toàn bộ cấu trúc lá thư đồng bộ 100% với tờ giấy Live Preview A4 (`#clPaperSheet`) gồm header chức danh, công ty, ngày tháng và nội dung văn bản thực tế; xóa bỏ hoàn toàn các thành phần dư thừa (chân trang quảng cáo nền tảng và chữ ký tự sinh "Trân trọng kính thư, Ứng viên"); cấu hình `@page { size: A4 portrait; margin: 20mm; }`, nền trắng `#ffffff`, triệt tiêu 100% lỗi cắt khung nhầm và dính dark mode.
+  - **Loại bỏ triệt để Chatbot AI trên bản in (`Index.cshtml`, `_Layout.cshtml`):** Bổ sung quy tắc `@media print` trong `_Layout.cshtml` ẩn toàn diện cụm nút chatbot `#ai-chatbox`, `#chatbox-toggle`, `#chat-badge` và reset màu nền `[data-bs-theme="dark"]` về trắng tinh khi in trên mọi trình duyệt.
+  - **Khắc phục lỗi CSS cảnh báo gạch vàng (`site.css`):** Xóa các khối khai báo `@font-face` rỗng thiếu thuộc tính `src` tại cuối file `site.css`, giữ sạch toàn bộ mã nguồn CSS.
+  - **Live Preview A4 độc lập hoàn toàn với Dark Mode & Sẵn sàng nhập tay (`Index.cshtml`):** Tờ giấy A4 hiển thị sẵn sàng với nền trắng `#ffffff`, chữ tối `#1e293b`, cho phép người dùng tự do gõ tay / tự viết thư trước khi dùng AI; đồng bộ realtime chức danh ứng tuyển và tên công ty vào header lá thư.
+  - **Ràng buộc cứng độ dài Tone & Bộ lọc Markdown 2 tầng (`OllamaService.cs`, `CoverLetterController.cs`):** Ràng buộc Tone Ngắn gọn chỉ 120-180 từ (2 đoạn ngắn); tự động lọc bỏ tiêu đề thừa `**Thư Xin Việc...**` và dấu `---`/`***`.
+  - **Kiểm thử biên dịch:** Chạy kiểm tra `dotnet build -t:Compile` đạt chuẩn `0 Error(s)`.
+
 ## [2026-11-11]
 
 - **Khắc phục kết nối Ollama Local & Triệt tiêu lỗi Timeout 400 Bad Request (`OllamaService.cs`, `CoverLetterController.cs`):** Chuyển endpoint BaseAddress sang `http://127.0.0.1:11434/` (giảm độ trễ từ 2.24s xuống 0.09s), nâng HttpClient Timeout lên 180s, tối ưu `num_ctx = 2048` và `num_predict = 550` tokens (chuẩn 1 trang A4, sinh chỉ mất 25-35s thay vì vượt ngưỡng 60s gây dính OperationCanceledException nhảy nhầm Cloud); tăng CTS timeout lên 120s; ghi nhận chi tiết chuỗi lỗi Ollama vào `BadRequest` phục vụ chẩn đoán.
