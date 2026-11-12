@@ -214,11 +214,14 @@
                     <!-- Action Toolbar -->
                     <div class="card-header bg-transparent border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 small fw-semibold" id="badgeEngine">
-                                <i class="fas fa-robot me-1"></i> Chưa sinh thư
+                            <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 small fw-semibold" id="badgeEngine">
+                                <i class="fas fa-pen-nib me-1"></i> Soạn thảo trực tiếp
                             </span>
                             <span class="text-muted small border-start ps-2" id="statWordCount">
                                 <i class="fas fa-feather-alt me-1"></i> 0 từ &bull; 0 ký tự
+                            </span>
+                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1.5 small fw-semibold ms-1" id="statPageCount">
+                                <i class="fas fa-file-alt me-1"></i> 1 trang A4
                             </span>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -234,43 +237,29 @@
                         </div>
                     </div>
 
-                    <!-- Khung xem trước dạng lá thư A4 -->
-                    <div class="card-body p-3 p-md-4 cl-paper-container d-flex justify-content-center align-items-start">
-                        <!-- Empty State khi chưa sinh thư -->
-                        <div id="clEmptyState" class="text-center py-5 my-auto">
-                            <div class="empty-state-icon mb-3">
-                                <i class="fas fa-file-signature text-muted opacity-25" style="font-size: 5rem;"></i>
-                            </div>
-                            <h3 class="h5 fw-bold text-muted mb-2">Bản xem trước Cover Letter</h3>
-                            <p class="text-muted small mx-auto mb-3" style="max-width: 420px;">
-                                Chọn hồ sơ CV, nhập bản mô tả công việc (JD) ở cột bên trái và bấm <strong>Sinh Cover Letter</strong> để tạo lá thư hoàn chỉnh.
-                            </p>
-                            <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill small">
-                                <i class="fas fa-shield-alt text-success me-1"></i> Bảo mật PII & Khử thông tin nhạy cảm tự động
-                            </span>
-                        </div>
-
-                        <!-- Khung tài liệu A4 thật (Ẩn lúc đầu) -->
-                        <div id="clPaperSheet" class="cl-paper-sheet d-none">
-                            <div class="cl-paper-header mb-4 border-bottom pb-3 d-flex justify-content-between align-items-start">
-                                <div>
-                                    <h2 class="h5 fw-bold text-dark mb-1" id="paperJobTitle">Thư Xin Việc Ứng Tuyển</h2>
-                                    <div class="text-muted small" id="paperCompanyName">Kính gửi Bộ phận Tuyển dụng</div>
+                    <!-- Khung lá thư A4 (Luôn sẵn sàng soạn thảo trực tiếp hoặc sinh bằng AI) -->
+                    <div class="card-body cl-paper-container">
+                        <!-- Danh sách các trang A4 tách biệt độc lập chuẩn Word / Google Docs -->
+                        <div id="clPagesContainer" class="d-flex flex-column align-items-center w-100" oninput="handleEditorInput()">
+                            <!-- Trang 1 mặc định -->
+                            <div id="clPaperSheet" class="cl-paper-sheet cl-a4-page force-light-card" data-page-index="1" style="background-color: #ffffff !important; color: #1e293b !important;">
+                                <div class="cl-paper-header mb-4 border-bottom pb-3 d-flex justify-content-between align-items-start" style="border-color: #e2e8f0 !important;">
+                                    <div>
+                                        <h2 class="h5 fw-bold mb-1" id="paperJobTitle" style="color: #0f172a !important;">Thư Xin Việc Ứng Tuyển</h2>
+                                        <div class="small" id="paperCompanyName" style="color: #475569 !important;">Kính gửi: Bộ phận Tuyển dụng</div>
+                                    </div>
+                                    <div class="text-end small" style="color: #64748b !important;">
+                                        <div id="paperCurrentDate" style="color: #64748b !important;">@DateTime.Now.ToString("dd/MM/yyyy")</div>
+                                    </div>
                                 </div>
-                                <div class="text-end text-muted small">
-                                    <div id="paperCurrentDate">@DateTime.Now.ToString("dd/MM/yyyy")</div>
-                                    <span class="badge bg-light text-dark border rounded-pill mt-1" id="paperToneBadge">Chuyên nghiệp</span>
+
+                                <!-- Vùng cho phép soạn thảo hoặc nhập tay trực tiếp -->
+                                <div id="clEditableContent" class="cl-editable-content cl-page-content" contenteditable="true" spellcheck="false" style="background-color: transparent !important; background: transparent !important; color: #1e293b !important;" data-placeholder="Nhập hoặc dán nội dung thư xin việc tại đây... Bạn có thể tự soạn thảo thủ công hoặc điền yêu cầu ở cột bên trái và bấm 'Sinh Cover Letter bằng AI' để tự động tạo."></div>
+                                
+                                <!-- Chân trang số trang -->
+                                <div class="cl-page-footer">
+                                    <span class="cl-page-number">Trang 1</span>
                                 </div>
-                            </div>
-
-                            <!-- Vùng cho phép sửa trực tiếp (Live Inline Editable) -->
-                            <div id="clEditableContent" class="cl-editable-content" contenteditable="true" spellcheck="false" oninput="handleEditorInput()">
-                                <!-- Nội dung sinh ra sẽ được nạp tại đây -->
-                            </div>
-
-                            <div class="cl-paper-footer mt-5 pt-4 border-top text-muted small d-flex justify-content-between align-items-center">
-                                <span>Tạo bởi SmartCV AI Platform</span>
-                                <span>Bảo mật & Chuẩn hóa ATS</span>
                             </div>
                         </div>
                     </div>
@@ -366,41 +355,177 @@
         box-shadow: 0 0 0 1px #0d6efd;
     }
 
-    /* Khung giả lập giấy A4 */
+    /* Khung giả lập bàn làm việc chứa trang A4 (Có thanh cuộn độc lập) */
     .cl-paper-container {
         background-color: var(--bs-tertiary-bg, #f1f5f9);
-        min-height: 600px;
+        height: calc(100vh - 210px);
+        min-height: 650px;
         border-radius: 0 0 16px 16px;
         overflow-y: auto;
+        overflow-x: auto;
+        padding: 32px 20px 60px 20px !important;
+        display: block; /* Tránh bug flexbox đẩy nội dung tràn vào vùng tọa độ âm làm mất header */
+        box-sizing: border-box;
+        scroll-padding-top: 32px;
+        scrollbar-width: thin;
+        scrollbar-color: #94a3b8 rgba(0, 0, 0, 0.05);
     }
 
-    .cl-paper-sheet {
-        background-color: #ffffff;
-        color: #1e293b;
-        width: 100%;
-        max-width: 680px;
-        min-height: 780px;
-        padding: 48px;
+    /* Thanh cuộn chuyên nghiệp cho cả Light và Dark Mode */
+    .cl-paper-container::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+    .cl-paper-container::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.04);
         border-radius: 8px;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
-        position: relative;
-        transition: all 0.2s ease;
+    }
+    .cl-paper-container::-webkit-scrollbar-thumb {
+        background: #94a3b8;
+        border-radius: 8px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+    .cl-paper-container::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+        background-clip: content-box;
     }
 
-    /* Vùng biên tập trực tiếp */
-    .cl-editable-content {
+    [data-bs-theme="dark"] .cl-paper-container {
+        background-color: #0b1120 !important;
+        scrollbar-color: #475569 rgba(255, 255, 255, 0.05);
+    }
+    [data-bs-theme="dark"] .cl-paper-container::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.04);
+    }
+    [data-bs-theme="dark"] .cl-paper-container::-webkit-scrollbar-thumb {
+        background: #475569;
+        background-clip: content-box;
+    }
+    [data-bs-theme="dark"] .cl-paper-container::-webkit-scrollbar-thumb:hover {
+        background: #64748b;
+        background-clip: content-box;
+    }
+
+    /* Tờ giấy A4 chuẩn tỷ lệ ISO 210mm x 297mm (Tách trang vật lý độc lập như Word / Google Docs) */
+    .cl-paper-sheet.cl-a4-page {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #1e293b !important;
+        width: 210mm;
+        max-width: 100%;
+        height: 297mm; /* Chiều cao cố định chuẩn khổ giấy A4 thực tế */
+        min-height: 297mm;
+        max-height: 297mm;
+        padding: 20mm 20mm 15mm 20mm;
+        border-radius: 4px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+        position: relative;
+        box-sizing: border-box;
+        margin: 0 auto !important;
+        display: flex;
+        flex-direction: column;
+        overflow: visible !important;
+        transition: box-shadow 0.2s ease;
+    }
+
+    /* Khoảng hở và khe phân cách giữa các trang A4 */
+    .cl-page-divider {
+        width: 210mm;
+        max-width: 100%;
+        height: 48px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        user-select: none;
+        pointer-events: none;
+    }
+    .cl-page-divider::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        border-top: 2px dashed #cbd5e1;
+        z-index: 1;
+    }
+    .cl-page-divider .badge {
+        position: relative;
+        z-index: 2;
+        background: #ffffff !important;
+        color: #475569 !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 6px 18px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+        border-radius: 20px;
+    }
+    [data-bs-theme="dark"] .cl-page-divider::before {
+        border-top-color: #334155;
+    }
+    [data-bs-theme="dark"] .cl-page-divider .badge {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #cbd5e1 !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Chân trang tinh tế hiển thị số trang */
+    .cl-page-footer {
+        height: 24px;
+        margin-top: auto;
+        padding-top: 8px;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        font-size: 9.5pt;
+        color: #94a3b8;
+        border-top: 1px solid #f1f5f9;
+        user-select: none;
+        pointer-events: none;
+    }
+
+    /* Các đoạn văn bản có khả năng tự động ngắt trang chuẩn mực (Chống rớt dòng mồ côi) */
+    .cl-paragraph {
+        margin: 0 0 16px 0;
+        line-height: 1.75;
+        font-size: 11pt;
+        text-align: justify;
+        text-justify: inter-word;
+        word-break: break-word;
+    }
+    .cl-paragraph:last-child {
+        margin-bottom: 0;
+    }
+
+    /* Vùng biên tập trực tiếp trong từng trang */
+    .cl-editable-content.cl-page-content {
+        flex: 1;
         outline: none;
-        min-height: 400px;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        font-size: 0.98rem;
+        font-size: 11pt;
         line-height: 1.75;
         white-space: pre-wrap;
         word-break: break-word;
         color: #1e293b;
+        overflow: visible !important;
     }
-    .cl-editable-content:focus {
-        background-color: rgba(13, 110, 253, 0.02);
+    .cl-editable-content.cl-page-content:focus {
+        background-color: rgba(13, 110, 253, 0.015);
         border-radius: 4px;
+    }
+    .cl-editable-content.cl-page-content:empty::before {
+        content: attr(data-placeholder);
+        color: #94a3b8;
+        font-style: italic;
+        pointer-events: none;
+        display: block;
+        line-height: 1.8;
     }
 
     /* Tối ưu Dark Mode toàn diện: sắc nét, tương phản cao, triệt tiêu mờ chữ */
@@ -471,20 +596,51 @@
         border-color: #38bdf8 !important;
     }
     [data-bs-theme="dark"] .cl-paper-container {
-        background-color: #0f172a !important;
+        background-color: #0b1120 !important;
     }
-    [data-bs-theme="dark"] .cl-paper-sheet {
-        background-color: #1e293b;
-        color: #f1f5f9;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    /* Tờ giấy A4 Live Preview: Luôn giữ nền trắng tinh & chữ tối màu chuẩn tài liệu in ấn thực tế, độc lập 100% với Dark Mode */
+    .cl-paper-sheet,
+    [data-bs-theme="dark"] .cl-paper-sheet,
+    .cl-paper-sheet.force-light-card,
+    [data-bs-theme="dark"] .cl-paper-sheet.force-light-card {
+        background-color: #ffffff !important;
+        background: #ffffff !important;
+        color: #1e293b !important;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
     }
+    .cl-paper-sheet #paperJobTitle,
     [data-bs-theme="dark"] .cl-paper-sheet #paperJobTitle,
-    [data-bs-theme="dark"] .cl-editable-content {
-        color: #f1f5f9;
+    [data-bs-theme="dark"] .cl-paper-sheet h2 {
+        color: #0f172a !important;
+        font-weight: 700 !important;
     }
-    [data-bs-theme="dark"] .cl-paper-header,
-    [data-bs-theme="dark"] .cl-paper-footer {
-        border-color: rgba(255, 255, 255, 0.1) !important;
+    .cl-paper-sheet #paperCompanyName,
+    [data-bs-theme="dark"] .cl-paper-sheet #paperCompanyName {
+        color: #475569 !important;
+    }
+    .cl-paper-sheet #paperCurrentDate,
+    [data-bs-theme="dark"] .cl-paper-sheet #paperCurrentDate {
+        color: #64748b !important;
+    }
+    .cl-paper-sheet .cl-paper-header,
+    [data-bs-theme="dark"] .cl-paper-sheet .cl-paper-header {
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+    .cl-paper-sheet .cl-editable-content,
+    .cl-paper-sheet [contenteditable="true"],
+    [data-bs-theme="dark"] .cl-paper-sheet .cl-editable-content,
+    [data-bs-theme="dark"] .cl-paper-sheet [contenteditable="true"],
+    [data-bs-theme="dark"] .cl-paper-sheet.force-light-card [contenteditable="true"] {
+        background-color: transparent !important;
+        background: transparent !important;
+        color: #1e293b !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+    .cl-paper-sheet .cl-editable-content:empty::before,
+    [data-bs-theme="dark"] .cl-paper-sheet .cl-editable-content:empty::before {
+        color: #94a3b8 !important;
+        font-style: italic !important;
     }
 
     /* Nút sinh thư gradient */
@@ -498,23 +654,107 @@
         box-shadow: 0 8px 20px rgba(13, 110, 253, 0.35);
     }
 
-    /* In ấn lá thư A4 */
+    /* Chuẩn hóa In ấn / Xuất file PDF Khổ A4 Chuyên nghiệp */
     @@media print {
-        body * {
-            visibility: hidden;
+        @@page {
+            size: A4 portrait;
+            margin: 15mm 20mm;
         }
-        .cl-paper-sheet, .cl-paper-sheet * {
-            visibility: visible;
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
-        .cl-paper-sheet {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            padding: 20mm;
-            box-shadow: none;
-            background: white !important;
-            color: black !important;
+        html, body,
+        [data-bs-theme="dark"],
+        [data-bs-theme="dark"] html,
+        [data-bs-theme="dark"] body {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            color: #1e293b !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            height: auto !important;
+            min-height: auto !important;
+            overflow: visible !important;
+        }
+        /* Ẩn triệt để toàn bộ giao diện điều hướng, cột trái, chatbot, divider và modal */
+        header, footer, nav, aside, .navbar, .breadcrumb,
+        #ai-chatbox, #chatbox-toggle, #chatbox-window, #chat-badge,
+        .cl-card-input, .card-header, .toast-container, .modal,
+        .btn, #clEmptyState, #savedLettersModal, .badge, .btn-generate-cl,
+        .cl-page-divider, .cl-page-footer,
+        .d-flex.flex-wrap.justify-content-between.align-items-center.mb-4.gap-3 {
+            display: none !important;
+        }
+        /* Làm phẳng hoàn toàn khung bọc ngoài để tờ giấy A4 chiếm trọn luồng in */
+        .cover-letter-workspace,
+        .container-fluid,
+        .row,
+        .col-12,
+        .col-xl-7,
+        .cl-card-preview,
+        .cl-paper-container {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            overflow: visible !important;
+        }
+        .cl-paper-sheet,
+        [data-bs-theme="dark"] .cl-paper-sheet {
+            display: block !important;
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            color: #1e293b !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: auto !important;
+            position: static !important;
+            page-break-after: avoid;
+        }
+        .cl-paper-header {
+            border-bottom: 2px solid #0284c7 !important;
+            margin-bottom: 24px !important;
+            padding-bottom: 14px !important;
+        }
+        .cl-paper-header #paperJobTitle,
+        [data-bs-theme="dark"] .cl-paper-header #paperJobTitle {
+            color: #0369a1 !important;
+            font-size: 16pt !important;
+            font-weight: 700 !important;
+            margin-bottom: 4px !important;
+        }
+        .cl-paper-header #paperCompanyName,
+        [data-bs-theme="dark"] .cl-paper-header #paperCompanyName {
+            color: #334155 !important;
+            font-size: 11pt !important;
+        }
+        .cl-paper-header #paperCurrentDate,
+        [data-bs-theme="dark"] .cl-paper-header #paperCurrentDate {
+            color: #64748b !important;
+            font-size: 10.5pt !important;
+        }
+        .cl-editable-content,
+        [data-bs-theme="dark"] .cl-editable-content,
+        [data-bs-theme="dark"] [contenteditable="true"] {
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+            color: #1e293b !important;
+            font-size: 11pt !important;
+            line-height: 1.7 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+            min-height: auto !important;
+            white-space: pre-wrap !important;
         }
     }
 </style>
@@ -530,6 +770,8 @@
         // Đếm ký tự khi gõ
         const jdTextarea = document.getElementById('inputJobDescription');
         const resumeTextarea = document.getElementById('inputRawResumeText');
+        const inputJob = document.getElementById('inputJobTitle');
+        const inputCompany = document.getElementById('inputCompanyName');
 
         if (jdTextarea) {
             updateCharCount('inputJobDescription', 'charCountJd', 3000);
@@ -541,20 +783,64 @@
             resumeTextarea.addEventListener('input', () => updateCharCount('inputRawResumeText', 'charCountResume', 3000));
         }
 
+        // Đồng bộ realtime Vị trí ứng tuyển & Tên công ty lên Header tờ giấy A4
+        if (inputJob) {
+            inputJob.addEventListener('input', syncPaperHeader);
+        }
+        if (inputCompany) {
+            inputCompany.addEventListener('input', syncPaperHeader);
+        }
+
         // Lắng nghe sự kiện đổi CV trên hệ thống để nạp nội dung tự động
         const selectResume = document.getElementById('selectResumeId');
         if (selectResume) {
             selectResume.addEventListener('change', onResumeSelectChanged);
         }
 
+        // Khởi tạo header tờ giấy A4 ban đầu
+        syncPaperHeader();
+        updateStatsAndPageNumbers(1);
+
+        // Bắt sự kiện paste để tự động phân trang đa trang ngay lập tức
+        const pagesContainer = document.getElementById('clPagesContainer');
+        if (pagesContainer) {
+            pagesContainer.addEventListener('paste', () => {
+                setTimeout(() => {
+                    const allText = getAllCoverLetterText();
+                    const jobTitle = document.getElementById('paperJobTitle')?.innerText || '';
+                    const compName = document.getElementById('paperCompanyName')?.innerText || '';
+                    renderMultiPageLetter(allText, jobTitle, compName);
+                }, 40);
+            });
+        }
+
         // Tự động đếm số thư đã lưu để cập nhật badge
         checkSavedLettersCount();
     });
+
+    // Đồng bộ chức danh và công ty lên Header trang A4
+    function syncPaperHeader() {
+        const inputJob = document.getElementById('inputJobTitle');
+        const inputCompany = document.getElementById('inputCompanyName');
+        const paperJobTitle = document.getElementById('paperJobTitle');
+        const paperCompanyName = document.getElementById('paperCompanyName');
+
+        if (paperJobTitle) {
+            const jobVal = inputJob ? inputJob.value.trim() : '';
+            paperJobTitle.innerText = jobVal ? `Ứng tuyển: ${jobVal}` : 'Thư Xin Việc Ứng Tuyển';
+        }
+
+        if (paperCompanyName) {
+            const compVal = inputCompany ? inputCompany.value.trim() : '';
+            paperCompanyName.innerText = compVal ? `Kính gửi: Bộ phận Tuyển dụng ${compVal}` : 'Kính gửi: Bộ phận Tuyển dụng';
+        }
+    }
 
     // Đồng bộ chức danh từ CV vào ô Vị trí ứng tuyển
     function syncJobTitleFromCurrentCv() {
         if (currentCvJobTitle) {
             document.getElementById('inputJobTitle').value = currentCvJobTitle;
+            syncPaperHeader();
             showToast(`Đã lấy vị trí "${currentCvJobTitle}" từ CV`, 'success');
         }
     }
@@ -675,18 +961,44 @@
         if (element) {
             element.classList.add('active');
         }
+    }
 
-        // Cập nhật nhãn hiển thị trên sheet giấy
-        const toneLabels = {
-            'Professional': 'Chuyên nghiệp',
-            'Confident': 'Tự tin',
-            'Creative': 'Sáng tạo',
-            'Concise': 'Ngắn gọn'
-        };
-        const badge = document.getElementById('paperToneBadge');
-        if (badge) {
-            badge.innerText = toneLabels[tone] || tone;
+    // Làm sạch tiêu đề thừa, đường kẻ ngang và các ký tự markdown rác
+    function cleanCoverLetterMarkdown(text) {
+        if (!text) return '';
+        let cleaned = text.trim();
+
+        // 1. Loại bỏ bọc codeblock markdown
+        cleaned = cleaned.replace(/^```(?:markdown)?\s*/i, '').replace(/```\s*$/, '').trim();
+
+        // 2. Tách dòng để lọc tiêu đề rác và đường kẻ
+        let lines = cleaned.split(/\r?\n/);
+
+        // Bỏ các dòng tiêu đề rác đầu thư (ví dụ: **Thư Xin Việc**, # Cover Letter...)
+        while (lines.length > 0) {
+            let first = lines[0].trim();
+            if (!first) {
+                lines.shift();
+                continue;
+            }
+            if (/^(\*\*|#|\*)*\s*(Thư Xin Việc|Cover Letter|Thu Xin Viec).*/i.test(first) || /^[-*_]{3,}$/.test(first)) {
+                lines.shift();
+                continue;
+            }
+            break;
         }
+
+        // Lọc các đường kẻ ngang rác ở giữa và bóc dấu ** thô
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i].trim();
+            if (/^[-*_]{3,}$/.test(line)) {
+                lines[i] = '';
+            } else if (line.startsWith('**') && line.endsWith('**') && line.length >= 4) {
+                lines[i] = line.slice(2, -2).trim();
+            }
+        }
+
+        return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
     // Gọi API sinh Cover Letter bằng AI
@@ -778,19 +1090,228 @@
         }
     }
 
-    // Nạp nội dung vào khung giấy A4
+    // Lấy toàn bộ nội dung văn bản từ tất cả các trang A4
+    function getAllCoverLetterText() {
+        const pages = document.querySelectorAll('#clPagesContainer .cl-page-content');
+        if (!pages || pages.length === 0) {
+            const single = document.getElementById('clEditableContent');
+            return single ? single.innerText.trim() : '';
+        }
+        const texts = [];
+        pages.forEach(p => {
+            const txt = p.innerText.trim();
+            if (txt) texts.push(txt);
+        });
+        return texts.join('\n\n').trim();
+    }
+
+    // Tạo phần tử trang A4 độc lập chuẩn tỷ lệ ISO 210mm x 297mm
+    function createPageElement(pageIndex, jobTitle, companyName, currentDate) {
+        const page = document.createElement('div');
+        page.className = 'cl-paper-sheet cl-a4-page force-light-card';
+        page.setAttribute('data-page-index', pageIndex);
+        if (pageIndex === 1) page.id = 'clPaperSheet';
+        page.style.backgroundColor = '#ffffff';
+        page.style.color = '#1e293b';
+
+        let headerHtml = '';
+        if (pageIndex === 1) {
+            headerHtml = `
+                <div class="cl-paper-header mb-4 border-bottom pb-3 d-flex justify-content-between align-items-start" style="border-color: #e2e8f0 !important;">
+                    <div>
+                        <h2 class="h5 fw-bold mb-1" id="paperJobTitle" style="color: #0f172a !important;">${escapeHtml(jobTitle || 'Thư Xin Việc Ứng Tuyển')}</h2>
+                        <div class="small" id="paperCompanyName" style="color: #475569 !important;">${escapeHtml(companyName || 'Kính gửi: Bộ phận Tuyển dụng')}</div>
+                    </div>
+                    <div class="text-end small" style="color: #64748b !important;">
+                        <div id="paperCurrentDate" style="color: #64748b !important;">${escapeHtml(currentDate)}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        page.innerHTML = `
+            ${headerHtml}
+            <div class="cl-editable-content cl-page-content" ${pageIndex === 1 ? 'id="clEditableContent"' : ''} contenteditable="true" spellcheck="false" data-placeholder="Nhập hoặc dán nội dung thư xin việc tại đây..." style="background-color: transparent !important; color: #1e293b !important;"></div>
+            <div class="cl-page-footer">
+                <span class="cl-page-number">Trang ${pageIndex}</span>
+            </div>
+        `;
+        return page;
+    }
+
+    // Tạo khe phân cách thẩm mỹ giữa các trang A4
+    function createPageDivider(pageIndex) {
+        const divider = document.createElement('div');
+        divider.className = 'cl-page-divider no-print';
+        divider.innerHTML = `
+            <span class="badge border">
+                <i class="fas fa-file-alt text-primary me-1"></i> Trang ${pageIndex} (A4)
+            </span>
+        `;
+        return divider;
+    }
+
+    // Bộ đo lường chiều cao Sandbox ẩn (Khớp 100% bề ngang 170mm và font chữ với trang A4)
+    function getSandboxMeasurer() {
+        let measurer = document.getElementById('clSandboxMeasurer');
+        if (!measurer) {
+            measurer = document.createElement('div');
+            measurer.id = 'clSandboxMeasurer';
+            measurer.style.position = 'fixed';
+            measurer.style.top = '-9999px';
+            measurer.style.left = '-9999px';
+            measurer.style.width = '170mm'; // 210mm - 40mm lề hai bên
+            measurer.style.visibility = 'hidden';
+            measurer.style.pointerEvents = 'none';
+            measurer.style.fontFamily = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+            measurer.style.fontSize = '11pt';
+            measurer.style.lineHeight = '1.75';
+            measurer.style.boxSizing = 'border-box';
+            document.body.appendChild(measurer);
+        }
+        return measurer;
+    }
+
+    // Đo chiều cao thực tế của 1 đoạn văn bản
+    function measureParagraphHeight(text) {
+        const measurer = getSandboxMeasurer();
+        measurer.innerHTML = `<p class="cl-paragraph" style="margin: 0 0 16px 0; line-height: 1.75; font-size: 11pt; text-align: justify; word-break: break-word;">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
+        const h = measurer.offsetHeight;
+        measurer.innerHTML = '';
+        return h || 36;
+    }
+
+    // Đo chiều cao thực tế của Header ở Trang 1
+    function measureHeaderHeight(jobTitle, companyName, currentDate) {
+        const measurer = getSandboxMeasurer();
+        measurer.innerHTML = `
+            <div class="cl-paper-header mb-4 border-bottom pb-3 d-flex justify-content-between align-items-start" style="border-bottom: 2px solid #e2e8f0; margin-bottom: 24px; padding-bottom: 14px;">
+                <div>
+                    <h2 class="h5 fw-bold mb-1" style="font-size: 1.25rem; font-weight: 700; margin-bottom: 4px;">${escapeHtml(jobTitle || 'Thư Xin Việc Ứng Tuyển')}</h2>
+                    <div class="small" style="font-size: 0.875rem; color: #475569;">${escapeHtml(companyName || 'Kính gửi: Bộ phận Tuyển dụng')}</div>
+                </div>
+                <div class="text-end small" style="text-align: right; font-size: 0.875rem; color: #64748b;">
+                    <div>${escapeHtml(currentDate)}</div>
+                </div>
+            </div>
+        `;
+        const h = measurer.offsetHeight;
+        measurer.innerHTML = '';
+        return h || 88;
+    }
+
+    // Thuật toán phân bổ các đoạn văn vào từng trang A4 (Multi-sheet Word Style chuẩn xác 100%)
+    function renderMultiPageLetter(rawContent, jobTitle, companyName) {
+        const container = document.getElementById('clPagesContainer');
+        if (!container) return;
+
+        // Lấy ngày hiện tại
+        const dateElem = document.getElementById('paperCurrentDate');
+        const currentDate = dateElem ? dateElem.innerText.trim() : new Date().toLocaleDateString('vi-VN');
+
+        const cleaned = cleanCoverLetterMarkdown(rawContent);
+        const paragraphs = cleaned.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+
+        // Chuẩn chiều cao tối đa khả dụng trong trang A4 (297mm - 40mm padding = 257mm ~ 971px; trừ footer 32px => 938px)
+        const MM_TO_PX = 3.779527559;
+        const MAX_CONTENT_H_PAGE2 = Math.round((297 - 40) * MM_TO_PX) - 34; // ~937px
+        const headerH = measureHeaderHeight(jobTitle, companyName, currentDate);
+        const MAX_CONTENT_H_PAGE1 = MAX_CONTENT_H_PAGE2 - headerH; // ~849px
+
+        // Phân bổ các đoạn văn vào từng trang
+        const pagesData = [];
+        let curPage = [];
+        let curH = 0;
+        let isFirst = true;
+
+        paragraphs.forEach(pText => {
+            const pH = measureParagraphHeight(pText);
+            const limit = isFirst ? MAX_CONTENT_H_PAGE1 : MAX_CONTENT_H_PAGE2;
+
+            if (curH + pH > limit && curPage.length > 0) {
+                pagesData.push(curPage);
+                curPage = [pText];
+                curH = pH;
+                isFirst = false;
+            } else {
+                curPage.push(pText);
+                curH += pH;
+            }
+        });
+
+        if (curPage.length > 0) {
+            pagesData.push(curPage);
+        }
+        if (pagesData.length === 0) {
+            pagesData.push([]);
+        }
+
+        const totalPages = pagesData.length;
+
+        // Xóa sạch các trang cũ để render lại danh sách trang A4 mới
+        container.innerHTML = '';
+
+        pagesData.forEach((pageItems, idx) => {
+            const pageIndex = idx + 1;
+
+            // Nếu từ trang 2 trở đi, chèn Divider phân cách ở giữa khe hở
+            if (pageIndex > 1) {
+                const divider = createPageDivider(pageIndex);
+                container.appendChild(divider);
+            }
+
+            // Tạo tờ giấy A4 độc lập
+            const pageElem = createPageElement(pageIndex, jobTitle, companyName, currentDate);
+            const contentDiv = pageElem.querySelector('.cl-page-content');
+
+            if (pageItems.length > 0) {
+                contentDiv.innerHTML = pageItems.map(p => {
+                    return `<p class="cl-paragraph">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`;
+                }).join('');
+            }
+
+            container.appendChild(pageElem);
+        });
+
+        // Cập nhật footer số trang và badge thống kê
+        updateStatsAndPageNumbers(totalPages);
+    }
+
+    // Cập nhật footer số trang và badge thống kê
+    function updateStatsAndPageNumbers(totalPages) {
+        const pages = document.querySelectorAll('#clPagesContainer .cl-paper-sheet');
+        pages.forEach((page, idx) => {
+            const numElem = page.querySelector('.cl-page-number');
+            if (numElem) {
+                numElem.innerText = totalPages > 1 ? `Trang ${idx + 1} / ${totalPages}` : 'Trang 1';
+            }
+        });
+
+        const statPage = document.getElementById('statPageCount');
+        if (statPage) {
+            statPage.innerHTML = `<i class="fas fa-file-alt me-1"></i> ${totalPages} trang A4`;
+        }
+
+        // Cập nhật bộ đếm từ
+        const allText = getAllCoverLetterText();
+        const wordCount = allText ? allText.split(/\s+/).filter(Boolean).length : 0;
+        const charCount = allText.length;
+        const statElem = document.getElementById('statWordCount');
+        if (statElem) {
+            statElem.innerHTML = `<i class="fas fa-feather-alt me-1"></i> ${wordCount} từ &bull; ${charCount} ký tự`;
+        }
+    }
+
+    // Nạp nội dung vào Live Preview dạng nhiều trang A4 rời
     function displayCoverLetter(content, modelUsed, jobTitle, companyName) {
-        document.getElementById('clEmptyState').classList.add('d-none');
-        const paperSheet = document.getElementById('clPaperSheet');
-        paperSheet.classList.remove('d-none');
+        if (jobTitle) document.getElementById('inputJobTitle').value = jobTitle;
+        if (companyName) document.getElementById('inputCompanyName').value = companyName;
 
-        // Tiêu đề & Công ty trên giấy
-        document.getElementById('paperJobTitle').innerText = jobTitle ? `Ứng tuyển: ${jobTitle}` : 'Thư Xin Việc Ứng Tuyển';
-        document.getElementById('paperCompanyName').innerText = companyName ? `Kính gửi: Bộ phận Tuyển dụng ${companyName}` : 'Kính gửi: Bộ phận Tuyển dụng';
+        const effectiveJobTitle = jobTitle ? `Ứng tuyển: ${jobTitle}` : 'Thư Xin Việc Ứng Tuyển';
+        const effectiveCompany = companyName ? `Kính gửi: Bộ phận Tuyển dụng ${companyName}` : 'Kính gửi: Bộ phận Tuyển dụng';
 
-        // Ghi nội dung vào vùng soạn thảo
-        const editor = document.getElementById('clEditableContent');
-        editor.innerText = content;
+        // Phân trang A4 độc lập chuẩn Word
+        renderMultiPageLetter(content, effectiveJobTitle, effectiveCompany);
 
         // Cập nhật Badge Engine AI
         const badge = document.getElementById('badgeEngine');
@@ -799,60 +1320,164 @@
             badge.innerHTML = `<i class="fas fa-check-circle me-1"></i> AI Engine: ${modelUsed || 'Local Ollama'}`;
         }
 
-        // Cập nhật bộ đếm từ
-        handleEditorInput();
+        // Cuộn khung xem trước về đầu trang tức thì
+        const paperContainer = document.querySelector('.cl-paper-container');
+        if (paperContainer) {
+            paperContainer.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
     }
 
-    // Xử lý khi người dùng chỉnh sửa trực tiếp trên lá thư
+    // Xử lý khi người dùng chỉnh sửa trực tiếp trên bất kỳ trang A4 nào
+    let editorReflowTimer = null;
     function handleEditorInput() {
-        const editor = document.getElementById('clEditableContent');
-        const text = editor ? editor.innerText.trim() : '';
-
-        const wordCount = text.length > 0 ? text.split(/\s+/).filter(Boolean).length : 0;
-        const charCount = text.length;
+        const allText = getAllCoverLetterText();
+        const wordCount = allText.length > 0 ? allText.split(/\s+/).filter(Boolean).length : 0;
+        const charCount = allText.length;
 
         const statElem = document.getElementById('statWordCount');
         if (statElem) {
             statElem.innerHTML = `<i class="fas fa-feather-alt me-1"></i> ${wordCount} từ &bull; ${charCount} ký tự`;
         }
+
+        // Tự động kiểm tra tràn trang để phân trang lại nếu cần
+        const pages = document.querySelectorAll('#clPagesContainer .cl-paper-sheet');
+        let hasOverflow = false;
+        pages.forEach(p => {
+            const content = p.querySelector('.cl-page-content');
+            if (content && content.offsetHeight > 950) hasOverflow = true;
+        });
+
+        if (hasOverflow) {
+            if (editorReflowTimer) clearTimeout(editorReflowTimer);
+            editorReflowTimer = setTimeout(() => {
+                const jobTitle = document.getElementById('paperJobTitle')?.innerText || '';
+                const compName = document.getElementById('paperCompanyName')?.innerText || '';
+                renderMultiPageLetter(allText, jobTitle, compName);
+            }, 600);
+        }
     }
 
-    // Sao chép nội dung thư vào Clipboard
+    // Sao chép toàn bộ nội dung thư từ tất cả các trang vào Clipboard
     async function copyCoverLetter() {
-        const editor = document.getElementById('clEditableContent');
-        if (!editor || !editor.innerText.trim()) {
+        const text = getAllCoverLetterText();
+        if (!text) {
             showToast('Chưa có nội dung thư để sao chép.', 'warning');
             return;
         }
 
         try {
-            await navigator.clipboard.writeText(editor.innerText.trim());
+            await navigator.clipboard.writeText(text);
             showToast('Đã sao chép nội dung Cover Letter vào Clipboard!', 'success');
         } catch (err) {
             showToast('Không thể truy cập bộ nhớ tạm. Hãy chọn văn bản và bấm Ctrl+C.', 'warning');
         }
     }
 
-    // In hoặc lưu file PDF
+    // In hoặc lưu file PDF (Đồng bộ 100% chuẩn xác với giao diện Live Preview A4, độc lập với Darkmode & Layout web)
     function printCoverLetter() {
-        const editor = document.getElementById('clEditableContent');
-        if (!editor || !editor.innerText.trim()) {
-            showToast('Chưa có nội dung thư để in.', 'warning');
+        const rawContent = getAllCoverLetterText();
+        if (!rawContent) {
+            showToast('Chưa có nội dung thư để in. Vui lòng soạn thảo hoặc sinh thư bằng AI trước.', 'warning');
             return;
         }
-        window.print();
+
+        const paperJobTitle = document.getElementById('paperJobTitle')?.innerText.trim() || 'Thư Xin Việc Ứng Tuyển';
+        const paperCompanyName = document.getElementById('paperCompanyName')?.innerText.trim() || 'Kính gửi: Bộ phận Tuyển dụng';
+        const paperCurrentDate = document.getElementById('paperCurrentDate')?.innerText.trim() || new Date().toLocaleDateString('vi-VN');
+
+        // Đặt tên file xuất PDF gợi ý cho trình duyệt
+        const sanitizedTitle = paperJobTitle.replace(/[\\/:*?"<>|]/g, '_');
+        const docTitle = `CoverLetter_${sanitizedTitle}`;
+
+        // Chuẩn hóa nội dung thư thành các đoạn văn bản sạch y hệt trình soạn thảo
+        const paragraphs = rawContent.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+        const formattedBodyHtml = paragraphs.map(p => {
+            const inner = escapeHtml(p).replace(/\n/g, '<br>');
+            return `<p class="cl-paragraph">${inner}</p>`;
+        }).join('');
+
+        // Khởi tạo thẻ iframe ẩn để cô lập tài liệu in hoàn toàn
+        const printIframe = document.createElement('iframe');
+        printIframe.setAttribute('id', 'clPrintIframe');
+        printIframe.style.position = 'fixed';
+        printIframe.style.top = '-9999px';
+        printIframe.style.left = '-9999px';
+        printIframe.style.width = '0';
+        printIframe.style.height = '0';
+        printIframe.style.border = '0';
+        document.body.appendChild(printIframe);
+
+        const printDoc = printIframe.contentWindow.document;
+        printDoc.open();
+        printDoc.write('<!DOCTYPE html>');
+        printDoc.write('<html lang="vi">');
+        printDoc.write('<head>');
+        printDoc.write('<meta charset="utf-8">');
+        printDoc.write('<meta name="viewport" content="width=device-width, initial-scale=1.0">');
+        printDoc.write('<title>' + escapeHtml(docTitle) + '</title>');
+        printDoc.write('<style>');
+        printDoc.write('@@page { size: A4 portrait; margin: 20mm 20mm; }');
+        printDoc.write('*, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }');
+        printDoc.write('html, body { background: #ffffff !important; background-color: #ffffff !important; color: #1e293b !important; font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif !important; font-size: 11pt !important; line-height: 1.75 !important; margin: 0 !important; padding: 0 !important; }');
+        printDoc.write('.cl-page-sheet { width: 100% !important; max-width: 100% !important; background: #ffffff !important; color: #1e293b !important; }');
+        printDoc.write('.cl-paper-header { border-bottom: 1px solid #e2e8f0 !important; padding-bottom: 14px !important; margin-bottom: 24px !important; display: flex !important; justify-content: space-between !important; align-items: flex-start !important; }');
+        printDoc.write('.cl-paper-header-left { flex: 1; }');
+        printDoc.write('.cl-job-title { font-size: 14pt !important; font-weight: 700 !important; color: #0f172a !important; margin: 0 0 4px 0 !important; }');
+        printDoc.write('.cl-company-name { font-size: 10pt !important; color: #475569 !important; margin: 0 !important; }');
+        printDoc.write('.cl-current-date { text-align: right !important; font-size: 10pt !important; color: #64748b !important; white-space: nowrap !important; }');
+        printDoc.write('.cl-editable-body { color: #1e293b !important; font-size: 11pt !important; line-height: 1.75 !important; word-break: break-word !important; }');
+        printDoc.write('.cl-paragraph { margin: 0 0 16px 0 !important; text-align: justify !important; text-justify: inter-word !important; page-break-inside: avoid !important; }');
+        printDoc.write('</style>');
+        printDoc.write('</head>');
+        printDoc.write('<body>');
+        printDoc.write('<div class="cl-page-sheet">');
+
+        // Header giống y hệt Live Preview
+        printDoc.write('  <div class="cl-paper-header">');
+        printDoc.write('    <div class="cl-paper-header-left">');
+        printDoc.write('      <h2 class="cl-job-title">' + escapeHtml(paperJobTitle) + '</h2>');
+        printDoc.write('      <div class="cl-company-name">' + escapeHtml(paperCompanyName) + '</div>');
+        printDoc.write('    </div>');
+        printDoc.write('    <div class="cl-current-date">' + escapeHtml(paperCurrentDate) + '</div>');
+        printDoc.write('  </div>');
+
+        // Thân thư: chỉ in nội dung thực tế người dùng soạn thảo
+        printDoc.write('  <div class="cl-editable-body">');
+        printDoc.write(formattedBodyHtml);
+        printDoc.write('  </div>');
+
+        printDoc.write('</div>');
+        printDoc.write('</body>');
+        printDoc.write('</html>');
+        printDoc.close();
+
+        // Kích hoạt in an toàn
+        setTimeout(() => {
+            try {
+                printIframe.contentWindow.focus();
+                printIframe.contentWindow.print();
+            } catch (err) {
+                console.error('Lỗi gọi in iframe:', err);
+                window.print();
+            } finally {
+                setTimeout(() => {
+                    if (printIframe.parentNode) {
+                        printIframe.parentNode.removeChild(printIframe);
+                    }
+                }, 60000);
+            }
+        }, 250);
     }
 
     // Lưu Cover Letter vào CSDL
     async function saveCoverLetter() {
-        const editor = document.getElementById('clEditableContent');
-        const content = editor ? editor.innerText.trim() : '';
+        const content = getAllCoverLetterText();
         if (!content) {
             showToast('Chưa có nội dung thư để lưu.', 'warning');
             return;
         }
 
-        const jobTitle = document.getElementById('inputJobTitle').value.trim();
+        const jobTitle = document.getElementById('inputJobTitle').value.trim() || 'Ứng tuyển chung';
         const companyName = document.getElementById('inputCompanyName').value.trim();
         const jobDescription = document.getElementById('inputJobDescription').value.trim();
         const tone = document.getElementById('selectedTone').value;

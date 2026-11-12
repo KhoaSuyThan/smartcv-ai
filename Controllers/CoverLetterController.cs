@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -256,11 +257,19 @@ namespace DoAnCS.Controllers
                 if (!isOllamaAvailable || string.IsNullOrWhiteSpace(generatedContent))
                 {
                     engineUsed = "Gemini-Cloud";
+                    string toneDesc = (req.Tone?.ToLower().Trim()) switch
+                    {
+                        "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài BẮT BUỘC chỉ từ 120 - 180 từ (khoảng 2 đoạn ngắn). Đi thẳng vào vấn đề, nêu 1-2 năng lực cốt lõi khớp với JD. Tuyệt đối không viết dài kín trang A4.",
+                        "confident" => "PHONG CÁCH TỰ TIN & QUYẾT ĐOÁN: Độ dài khoảng 220 - 260 từ. Nhấn mạnh thành tựu số liệu và cam kết tạo ra kết quả cụ thể.",
+                        "creative" => "PHONG CÁCH SÁNG TẠO & NHIỆT HUYẾT: Độ dài khoảng 220 - 270 từ. Thể hiện năng lượng đổi mới và am hiểu văn hóa doanh nghiệp.",
+                        _ => "PHONG CÁCH CHUYÊN NGHIỆP: Độ dài tiêu chuẩn khoảng 230 - 280 từ (3 đoạn văn cân đối). Chuẩn mực, trang trọng và lịch thiệp."
+                    };
+
                     string cloudPrompt = $@"Bạn là chuyên gia nhân sự. Hãy viết một bức Thư Xin Việc (Cover Letter) bằng TIẾNG VIỆT chuẩn mực, chuyên nghiệp.
 HỌ TÊN ỨNG VIÊN: {candidateName ?? "Ứng viên"}
 CÔNG TY: {companyName ?? "Quý Công ty"}
 VỊ TRÍ: {targetJobTitle ?? "Vị trí ứng tuyển"}
-PHONG CÁCH: {req.Tone}
+YÊU CẦU PHONG CÁCH: {toneDesc}
 
 === HỒ SƠ ỨNG VIÊN (CV) ===
 {resumeContext}
@@ -269,14 +278,17 @@ PHONG CÁCH: {req.Tone}
 {jobDescription}
 
 YÊU CẦU BẮT BUỘC:
-1. Chỉ dùng kinh nghiệm có thật trong CV, không bịa số liệu.
-2. Cấu trúc 3 phần (Mở bài, Thân bài đối sánh kỹ năng với JD, Kết bài trang trọng).
-3. Không trả về giải thích ngoài lề hoặc bọc trong markdown codeblock.";
+1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO: Dòng đầu tiên BẮT BUỘC là lời chào, ví dụ: 'Kính gửi Ban Tuyển dụng {companyName ?? "Quý Công ty"},'.
+2. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
+3. TUYỆT ĐỐI KHÔNG dùng ký tự phân cách như '---', '***', '___' và không bọc lời chào trong cặp dấu '**...**'.
+4. CHỈ DÙNG kinh nghiệm có thật trong CV, không bịa đặt số liệu.
+5. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách (đặc biệt 'Ngắn gọn' chỉ 120-180 từ).
+6. Trả về trực tiếp nội dung thư dạng văn bản sạch, không bọc trong markdown codeblock.";
 
                     generatedContent = await _aiService.GenerateContent(
                         prompt: cloudPrompt,
                         isPro: false,
-                        systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung thư tiếng Việt.",
+                        systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung bức thư tiếng Việt sạch sẽ, bắt đầu từ lời chào kính gửi.",
                         temperature: 0.35);
 
                     // Kiểm tra nếu Cloud API trả về thông báo lỗi thay vì nội dung
@@ -567,13 +579,14 @@ YÊU CẦU BẮT BUỘC:
         }
 
         /// <summary>
-        /// Làm sạch các thẻ codeblock markdown nếu LLM vô tình bao quanh văn bản
+        /// Làm sạch các thẻ codeblock, tiêu đề thừa (Thư Xin Việc, Cover Letter), đường kẻ ngang (---, ***) và ký tự markdown rác
         /// </summary>
         private static string CleanMarkdownWrapper(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return string.Empty;
             string cleaned = text.Trim();
 
+            // 1. Loại bỏ bọc codeblock ```markdown ... ```
             if (cleaned.StartsWith("```markdown", StringComparison.OrdinalIgnoreCase))
             {
                 cleaned = cleaned.Substring(11).Trim();
@@ -588,7 +601,53 @@ YÊU CẦU BẮT BUỘC:
                 cleaned = cleaned.Substring(0, cleaned.Length - 3).Trim();
             }
 
-            return cleaned;
+            // 2. Tách từng dòng để loại bỏ tiêu đề rác và đường kẻ ngang
+            var lines = cleaned.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None).ToList();
+
+            // Lọc các dòng tiêu đề rác ở đầu lá thư (ví dụ: **Thư Xin Việc (Cover Letter)**, # Cover Letter...)
+            while (lines.Count > 0)
+            {
+                string firstLine = lines[0].Trim();
+                if (string.IsNullOrWhiteSpace(firstLine))
+                {
+                    lines.RemoveAt(0);
+                    continue;
+                }
+
+                // Nếu là dòng tiêu đề thừa hoặc gạch ngang phân cách
+                if (Regex.IsMatch(firstLine, @"^(\*\*|#|\*)*\s*(Thư Xin Việc|Cover Letter|Thu Xin Viec).*", RegexOptions.IgnoreCase) ||
+                    Regex.IsMatch(firstLine, @"^[-*_]{3,}$"))
+                {
+                    lines.RemoveAt(0);
+                    continue;
+                }
+
+                break;
+            }
+
+            // Dọn dẹp các đường kẻ ngang rác ở thân bài
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string trimmed = lines[i].Trim();
+                if (Regex.IsMatch(trimmed, @"^[-*_]{3,}$"))
+                {
+                    lines[i] = string.Empty;
+                }
+                else
+                {
+                    // Chuyển dạng **Lời chào, ...** thành văn bản bình thường không bị bọc thô
+                    if (trimmed.StartsWith("**") && trimmed.EndsWith("**") && trimmed.Length >= 4)
+                    {
+                        lines[i] = trimmed.Substring(2, trimmed.Length - 4).Trim();
+                    }
+                }
+            }
+
+            string result = string.Join("\n", lines).Trim();
+            // Gom nhiều dòng trống liên tiếp thành tối đa 2 dòng trống
+            result = Regex.Replace(result, @"\n{3,}", "\n\n");
+
+            return result;
         }
     }
 }

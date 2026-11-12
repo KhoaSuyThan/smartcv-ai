@@ -335,12 +335,12 @@ footer {
   color: #f8fafc !important; /* Chế độ tối: trắng sáng (slate-50) */
 }
 
-/* Ép màu chữ và màu nền cho tất cả các thẻ input, textarea chuẩn ở chế độ tối trên trang Builder (loại trừ vùng in CV) */
-[data-bs-theme="dark"] input:not(#cv-printable-area *):not(.template-card *),
-[data-bs-theme="dark"] textarea:not(#cv-printable-area *):not(.template-card *),
-[data-bs-theme="dark"] select:not(#cv-printable-area *):not(.template-card *),
-[data-bs-theme="dark"] [contenteditable="true"]:not(#cv-printable-area *):not(.template-card *),
-[data-bs-theme="dark"] .rich-text-editor:not(#cv-printable-area *) {
+/* Ép màu chữ và màu nền cho tất cả các thẻ input, textarea chuẩn ở chế độ tối trên trang Builder (loại trừ vùng in CV và tờ giấy A4 Cover Letter) */
+[data-bs-theme="dark"] input:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
+[data-bs-theme="dark"] textarea:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
+[data-bs-theme="dark"] select:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
+[data-bs-theme="dark"] [contenteditable="true"]:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
+[data-bs-theme="dark"] .rich-text-editor:not(#cv-printable-area *):not(.cl-paper-sheet *):not(.force-light-card *) {
   color: #f8fafc !important; /* Chữ trắng sáng rõ nét */
   background-color: #1e293b !important; /* Nền tối vừa để tương phản tốt */
   border-color: #334155 !important;
@@ -1689,29 +1689,9 @@ footer {
 /* ==========================================================
    PAGE SPEED OPTIMIZATION (GIAI ĐOẠN 3: FONT & IMAGE RENDERING)
    ========================================================== */
-@font-face {
-  font-family: 'Font Awesome 6 Free';
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Font Awesome 6 Brands';
-  font-display: swap;
-}
-@font-face {
-  font-family: 'bootstrap-icons';
-  font-display: swap;
-}
-@font-face {
-  font-family: 'boxicons';
-  font-display: swap;
-}
+/* Các bộ font Font Awesome, Bootstrap Icons và Boxicons đã được nạp tối ưu qua CDN trong _Layout.cshtml */
 
 /* Tối ưu hóa rendering ảnh giúp hiển thị tức thì không gây trễ */
-
-
-
-
-
-
-
-
+img {
+  content-visibility: auto;
+}
