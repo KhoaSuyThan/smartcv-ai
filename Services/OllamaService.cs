@@ -197,13 +197,13 @@ namespace DoAnCS.Services
                 throw new InvalidOperationException("Ollama không khả dụng hoặc chưa nạp mô hình nào.");
             }
 
-            // Chuẩn hóa định hướng phong cách văn phong
+            // Chuẩn hóa định hướng phong cách văn phong & giới hạn độ dài nghiêm ngặt
             string toneInstruction = (tone?.ToLower().Trim()) switch
             {
-                "confident" => "Giọng văn TỰ TIN, QUYẾT ĐOÁN: Nhấn mạnh thành tựu, năng lực giải quyết vấn đề và giá trị nổi bật bạn sẽ đóng góp cho công ty.",
-                "creative" => "Giọng văn NĂNG ĐỘNG, SÁNG TẠO: Thể hiện nhiệt huyết, đam mê đổi mới và sự hào hứng với văn hóa doanh nghiệp.",
-                "concise" => "Giọng văn SÚC TÍCH, NGẮN GỌN: Đi thẳng vào trọng tâm, cô đọng kinh nghiệm cốt lõi khớp nhất với yêu cầu công việc.",
-                _ => "Giọng văn CHUYÊN NGHIỆP, TRANG TRỌNG: Chuẩn mực, lịch thiệp, tôn trọng tổ chức, làm nổi bật kinh nghiệm và tinh thần trách nhiệm."
+                "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài BẮT BUỘC chỉ từ 120 - 180 từ (khoảng 2 đoạn ngắn). Đi thẳng vào vấn đề, nêu 1-2 năng lực/dự án then chốt giải quyết đúng bài toán trong JD. Cấm viết dông dài, cấm viết kín trang A4.",
+                "confident" => "PHONG CÁCH TỰ TIN & QUYẾT ĐOÁN: Độ dài vừa vặn khoảng 220 - 260 từ. Nhấn mạnh thành tựu số liệu thực tế, năng lực giải quyết vấn đề và giá trị bạn sẽ đóng góp cho công ty.",
+                "creative" => "PHONG CÁCH NĂNG ĐỘNG & SÁNG TẠO: Độ dài vừa vặn khoảng 220 - 270 từ. Thể hiện nhiệt huyết, góc nhìn đổi mới và sự hào hứng với sản phẩm/văn hóa của doanh nghiệp.",
+                _ => "PHONG CÁCH CHUYÊN NGHIỆP & CHUẨN MỰC: Độ dài khoảng 230 - 280 từ (3 đoạn văn cân đối). Chuẩn mực, lịch thiệp, tôn trọng tổ chức, làm nổi bật kinh nghiệm và tinh thần trách nhiệm."
             };
 
             string candidateHeader = !string.IsNullOrWhiteSpace(candidateName) ? candidateName : "Ứng viên";
@@ -215,13 +215,11 @@ namespace DoAnCS.Services
 NHIỆM VỤ: Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng TIẾNG VIỆT, chuyên nghiệp, thuyết phục và truyền cảm hứng.
 
 QUY TẮC BẮT BUỘC (CRITICAL RULES):
-1. CHỐNG ẢO GIÁC (NO HALLUCINATIONS): Chỉ sử dụng dữ liệu kinh nghiệm, kỹ năng và dự án CÓ THẬT trong hồ sơ CV được cung cấp. TUYỆT ĐỐI KHÔNG tự bịa số liệu, công ty cũ hay thành tích mà ứng viên không có.
-2. CẤU TRÚC CHUẨN 3 PHẦN:
-   - Mở đầu: Lời chào gửi đến người tuyển dụng, giới thiệu bản thân và lý do muốn cống hiến cho vị trí tại công ty.
-   - Thân bài (1-2 đoạn): Đối chiếu 2-3 điểm mạnh/kỹ năng trong CV khớp với yêu cầu của JD, kèm dẫn chứng thực tế.
-   - Kết bài: Khẳng định mong muốn được trao đổi sâu hơn trong buổi phỏng vấn, lời cảm ơn chân thành.
-3. VĂN PHONG: Tuân thủ nghiêm ngặt chỉ dẫn phong cách được yêu cầu. Dùng từ ngữ tự nhiên, mạch lạc, tuyệt đối không dịch máy thô cứng.
-4. ĐỊNH DẠNG: Trả về trực tiếp nội dung bức thư (có thể có tiêu đề và các đoạn văn cách nhau rõ ràng), không bọc trong khối ```markdown hay giải thích ngoài lề.";
+1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO: Dòng đầu tiên BẮT BUỘC phải là lời chào trực tiếp, ví dụ: 'Kính gửi Ban Tuyển dụng " + companyHeader + @",' hoặc 'Kính gửi Bộ phận Tuyển dụng,'. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
+2. TUYỆT ĐỐI KHÔNG DÙNG KÝ TỰ PHÂN CÁCH HOẶC ĐỊNH DẠNG RÁC: CẤM sinh các ký tự gạch ngang như '---', '***', '___'. CẤM bọc lời chào hoặc các đoạn văn trong cặp dấu '**...**'. Toàn bộ nội dung phải là văn bản sạch chuẩn tài liệu.
+3. CHỐNG ẢO GIÁC (NO HALLUCINATIONS): Chỉ sử dụng dữ liệu kinh nghiệm, kỹ năng và dự án CÓ THẬT trong hồ sơ CV được cung cấp. TUYỆT ĐỐI KHÔNG tự bịa số liệu, công ty cũ hay thành tích mà ứng viên không có.
+4. TUÂN THỦ NGHIÊM NGẶT GIỚI HẠN ĐỘ DÀI THEO PHONG CÁCH: Đặc biệt với phong cách 'Ngắn gọn', chỉ viết 120 - 180 từ, đi thẳng vào năng lực trọng tâm, tuyệt đối không viết tràn lan thành cả trang A4.
+5. ĐỊNH DẠNG: Trả về trực tiếp nội dung bức thư dạng văn bản sạch, không bọc trong khối ```markdown hay giải thích ngoài lề.";
 
             var promptBuilder = new StringBuilder();
             promptBuilder.AppendLine($"HỌ TÊN ỨNG VIÊN: {candidateHeader}");
