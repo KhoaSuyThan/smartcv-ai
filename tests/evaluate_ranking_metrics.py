@@ -16,6 +16,9 @@ from typing import List, Dict, Any, Tuple
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
+# Tránh xung đột runtime OpenMP kép (libiomp5md.dll) trên môi trường Windows Anaconda
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "AiMatchService"))
 

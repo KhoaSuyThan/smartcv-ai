@@ -2,7 +2,7 @@
   "report_metadata": {
     "title": "SmartCV Information Retrieval & Ranking Metrics Report",
     "task_id": "SMARTCV-13",
-    "timestamp": "2026-11-14T16:02:15+0700",
+    "timestamp": "2026-11-14T16:14:01+0700",
     "engine_mode": "NEURAL_MODEL (paraphrase-multilingual-MiniLM-L12-v2)",
     "algorithms": {
       "baseline": "Synonym-Expanded Keyword Matching (Khớp từ khóa kết hợp mở rộng từ điển đồng nghĩa SKILL_SYNONYMS)",
@@ -99,7 +99,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 0.56
+        "latency_ms": 0.52
       },
       "semantic_hybrid": {
         "top_ranked": [
@@ -139,7 +139,7 @@
         "ndcg_at_5": 0.9832,
         "precision_at_3": 0.6667,
         "recall_at_3": 0.6667,
-        "latency_ms": 181.43
+        "latency_ms": 145.32
       }
     },
     {
@@ -186,7 +186,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 0.43
+        "latency_ms": 0.37
       },
       "semantic_hybrid": {
         "top_ranked": [
@@ -226,7 +226,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 163.37
+        "latency_ms": 146.48
       }
     },
     {
@@ -273,7 +273,7 @@
         "ndcg_at_5": 0.8213,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 0.36
+        "latency_ms": 0.33
       },
       "semantic_hybrid": {
         "top_ranked": [
@@ -313,7 +313,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 180.36
+        "latency_ms": 149.18
       }
     },
     {
@@ -360,7 +360,7 @@
         "ndcg_at_5": 0.9832,
         "precision_at_3": 0.6667,
         "recall_at_3": 0.6667,
-        "latency_ms": 0.36
+        "latency_ms": 0.31
       },
       "semantic_hybrid": {
         "top_ranked": [
@@ -400,7 +400,7 @@
         "ndcg_at_5": 0.9832,
         "precision_at_3": 0.6667,
         "recall_at_3": 0.6667,
-        "latency_ms": 150.91
+        "latency_ms": 132.94
       }
     },
     {
@@ -487,7 +487,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 1.0,
-        "latency_ms": 150.55
+        "latency_ms": 141.48
       }
     },
     {
@@ -534,7 +534,7 @@
         "ndcg_at_5": 0.8382,
         "precision_at_3": 1.0,
         "recall_at_3": 0.75,
-        "latency_ms": 0.31
+        "latency_ms": 0.32
       },
       "semantic_hybrid": {
         "top_ranked": [
@@ -574,7 +574,7 @@
         "ndcg_at_5": 1.0,
         "precision_at_3": 1.0,
         "recall_at_3": 0.75,
-        "latency_ms": 143.95
+        "latency_ms": 132.55
       }
     }
   ]
