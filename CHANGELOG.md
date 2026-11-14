@@ -5,7 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-12]
+## [2026-11-14]
+
+- **Triển khai Giai đoạn 1, 2, 3 SMARTCV-13 (Tập dữ liệu & Quy trình gán nhãn xếp hạng):**
+  - **Tài liệu Hướng dẫn Gán nhãn Ranking (`tests/ANNOTATION_GUIDELINES_RANKING.md`):** Ban hành tiêu chuẩn phân định nhãn relevance 0–2, quy trình chấm độc lập (Blind Evaluation), quy định tỷ lệ đồng thuận là tiêu chuẩn kiểm soát chất lượng nội bộ (không khẳng định khái quát) và lưu vết giải quyết bất đồng.
+  - **Xây dựng & Kiểm định Dataset Listwise (`tests/ranking_evaluation_dataset.json`):** Số hóa 6 truy vấn (Queries) bao phủ 6 lĩnh vực IT cốt lõi; mỗi truy vấn có 6 Candidate JDs (tổng cộng 36 cặp đánh giá) với đầy đủ phổ nhãn (16.7% nhãn 2, 36.1% nhãn 1, 47.2% nhãn 0); vượt qua 100% các tiêu chí kiểm tra toàn vẹn dữ liệu.
+  - **Minh bạch Kiểm chứng Gán nhãn Độc lập (`tests/annotation_audit_log_pilot.json`):** Xuất bản phiếu chấm ban đầu của 2 người đánh giá độc lập cho toàn bộ 36 cặp, ghi nhận chi tiết biên bản giải quyết 4 ca bất đồng, cho phép tái tính toán độc lập tỷ lệ đồng thuận ban đầu đạt chính xác 88.89% (32/36 cặp).
+
 
 - **Khắc phục lỗi Live Preview chỉ hiện 1 trang & Triệt tiêu lỗi paste bị ẩn nội dung phía trước (`Index.cshtml`):**
   - **Triệt tiêu cuộn ngầm làm mất Header:** Chuyển đổi thuộc tính `overflow: hidden` sang `overflow: visible !important;` trên cả tờ giấy `.cl-a4-page` và vùng nội dung `.cl-page-content`, ngăn chặn việc trình duyệt tự động scroll thẻ con làm biến mất Header và phần mở đầu bức thư khi dán văn bản dài.
