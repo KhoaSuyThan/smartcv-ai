@@ -1,0 +1,386 @@
+{
+  "dataset_metadata": {
+    "dataset_name": "SmartCV Curated Scenario-based Ranking Pilot Benchmark",
+    "version": "1.0-pilot",
+    "created_at": "2026-11-14",
+    "dataset_type": "Curated Scenario Benchmark (Tập tình huống thiết kế theo nhóm nghề)",
+    "scope_limitations": "Tập dữ liệu pilot quy mô nhỏ (6 queries x 6 candidates = 36 pairs) thiết kế có chủ đích để kiểm định luồng xếp hạng và các ca bẫy biên; chưa đại diện cho phân bố ngẫu nhiên toàn thị trường lao động.",
+    "annotation_provenance": {
+      "primary_annotator": "Research Team Member 1",
+      "review_annotator": "Research Team Member 2 (Independent Audit)",
+      "initial_agreement_rate": "88.89% (32/36 pairs identical - có thể tái tính toán độc lập từ raw_audit_file)",
+      "disagreement_resolution": "4 cặp lệch mức 1 vs 2 được thảo luận đối chiếu trực tiếp với Skill Taxonomy để chốt nhãn đồng thuận cuối.",
+      "raw_audit_file": "tests/annotation_audit_log_pilot.json",
+      "data_freeze_status": "LOCKED_FOR_EVALUATION"
+    },
+    "composite_key_convention": "record_id = query_id + ':' + job_id"
+  },
+  "queries": [
+  {
+    "query_id": "Q-01",
+    "domain": "Backend .NET",
+    "description": "Ứng viên chuyên sâu Backend .NET Core, C#, SQL Server",
+    "cv": {
+      "candidate_id": "CV-NET-01",
+      "title": "Backend .NET Developer",
+      "skills": ["C#", ".NET", "ASP.NET Core", "SQL Server", "Entity Framework", "RESTful API", "Docker", "Git"],
+      "experience": "2 năm kinh nghiệm phát triển hệ thống web API bằng ASP.NET Core, thiết kế CSDL quan hệ SQL Server, tối ưu truy vấn LINQ/SQL, đóng gói ứng dụng bằng Docker."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-NET-01",
+        "title": "Lập trình viên .NET Core (Backend)",
+        "requirements": "Yêu cầu từ 1-3 năm kinh nghiệm lập trình C#, ASP.NET Core, nắm vững Entity Framework và SQL Server. Có kinh nghiệm xây dựng RESTful API.",
+        "description": "Tham gia phát triển các module API backend cho hệ thống quản lý bán hàng và dịch vụ khách hàng.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp hoàn hảo về công nghệ chính (C#, ASP.NET Core, SQL Server), cấp bậc và số năm kinh nghiệm."
+      },
+      {
+        "job_id": "JD-NET-02",
+        "title": "Senior .NET Architect & Microservices",
+        "requirements": "Yêu cầu 5+ năm kinh nghiệm kiến trúc hệ thống phân tán, Microservices, Kubernetes, Redis, RabbitMQ, Clean Architecture trên nền .NET.",
+        "description": "Chịu trách nhiệm thiết kế kiến trúc lõi xử lý hàng triệu request và tối ưu hiệu năng toàn bộ hệ thống phân tán.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Cùng hệ sinh thái .NET nhưng yêu cầu cấp bậc Senior/Architect và kỹ năng nâng cao (Kubernetes, Microservices) vượt tầm 2 năm kinh nghiệm."
+      },
+      {
+        "job_id": "JD-NET-03",
+        "title": "Kỹ sư Backend Java (Spring Boot)",
+        "requirements": "Thành thạo Java 11+, Spring Boot, Hibernate, CSDL PostgreSQL, kiến trúc Microservices và REST API.",
+        "description": "Phát triển các dịch vụ backend tài chính xử lý giao dịch thời gian thực trên nền tảng Java.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Khác ngôn ngữ chính (Java vs C#) nhưng cùng bản chất tư duy lập trình hướng đối tượng Backend, OOP, RESTful và ORM."
+      },
+      {
+        "job_id": "JD-NET-04",
+        "title": "Lập trình viên Frontend (Vue.js / React)",
+        "requirements": "Thành thạo HTML5, CSS3, JavaScript, Vue.js (Vue 3) hoặc React, Responsive Design, State Management (Pinia/Redux).",
+        "description": "Xây dựng giao diện người dùng Single Page Application mượt mà và tương tác với các REST API backend.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng chuyên môn hoàn toàn (Frontend vs Backend), ứng viên không có kỹ năng giao diện Vue/React."
+      },
+      {
+        "job_id": "JD-NET-05",
+        "title": "Kỹ sư DevOps & Cloud Infrastructure",
+        "requirements": "Quản trị Linux, triển khai CI/CD (GitLab, Jenkins), vận hành cụm Kubernetes (K8s), Terraform và điện toán đám mây AWS.",
+        "description": "Xây dựng hạ tầng tự động hóa triển khai và giám sát độ sẵn sàng của hệ thống trên môi trường Cloud.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng hạ tầng vận hành. Dù CV có nhắc từ khóa Docker cơ bản nhưng thiếu toàn bộ năng lực DevOps cốt lõi."
+      },
+      {
+        "job_id": "JD-NET-06",
+        "title": "Nhân viên Kế toán Nội bộ",
+        "requirements": "Tốt nghiệp đại học chuyên ngành Kế toán, kiểm toán. Thành thạo phần mềm kế toán MISA, Excel báo cáo thuế.",
+        "description": "Thực hiện định khoản, đối chiếu sổ sách công nợ và lập báo cáo tài chính hàng quý.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngành nghề hoàn toàn, không liên quan đến công nghệ thông tin."
+      }
+    ]
+  },
+  {
+    "query_id": "Q-02",
+    "domain": "Frontend Web",
+    "description": "Ứng viên chuyên sâu giao diện web Vue 3, TypeScript, TailwindCSS",
+    "cv": {
+      "candidate_id": "CV-FE-02",
+      "title": "Frontend Developer (Vue.js)",
+      "skills": ["Vue.js", "Vue 3", "JavaScript", "TypeScript", "HTML", "CSS", "TailwindCSS", "Pinia", "REST API", "Git"],
+      "experience": "Chuyên phát triển Single Page Application bằng Vue 3 Composition API, tối ưu trải nghiệm người dùng, tích hợp API RESTful và thiết kế giao diện responsive."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-FE-01",
+        "title": "Lập trình viên Frontend Vue 3",
+        "requirements": "Có từ 1 năm kinh nghiệm làm việc với Vue.js (ưu tiên Vue 3, Pinia/Vuex), TypeScript, HTML/CSS, TailwindCSS hoặc Bootstrap.",
+        "description": "Xây dựng các module giao diện tương tác cao cho nền tảng quản trị người dùng và dashboard điều hành.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp chính xác 100% công nghệ cốt lõi (Vue 3, TypeScript, Pinia, Tailwind) và định hướng nghề nghiệp."
+      },
+      {
+        "job_id": "JD-FE-02",
+        "title": "Frontend React Developer",
+        "requirements": "Thành thạo JavaScript, TypeScript, ReactJS, Redux Toolkit, TailwindCSS, hiểu biết về Webpack/Vite và RESTful API.",
+        "description": "Phát triển giao diện ứng dụng web thương mại điện tử bằng ReactJS và tối ưu tốc độ tải trang.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Cùng mảng Frontend hiện đại (JavaScript/TypeScript/CSS/API), nhưng ứng viên chuyên Vue chứ chưa có dự án React."
+      },
+      {
+        "job_id": "JD-FE-03",
+        "title": "Senior .NET Backend Developer (Ưu tiên biết Vue)",
+        "requirements": "Yêu cầu 4+ năm kinh nghiệm C#, ASP.NET Core, SQL Server, Redis, Docker, Microservices. Biết thêm Vue.js là điểm cộng.",
+        "description": "Thiết kế kiến trúc hệ thống thanh toán xử lý giao dịch lớn trên nền tảng .NET Core.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Bẫy False Positive kinh điển. Vị trí là Senior Backend .NET, Vue chỉ là điểm cộng phụ. Ứng viên thiếu toàn bộ năng lực Backend cốt lõi."
+      },
+      {
+        "job_id": "JD-FE-04",
+        "title": "Fullstack Web Developer (.NET + Vue)",
+        "requirements": "Thành thạo lập trình frontend Vue.js và có khả năng làm việc với backend C# ASP.NET Core, cơ sở dữ liệu SQL Server.",
+        "description": "Tham gia phát triển cả phần giao diện người dùng và các API dịch vụ kết nối cơ sở dữ liệu.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Đáp ứng xuất sắc nửa mảng Frontend Vue, nhưng chưa có kinh nghiệm backend C# / SQL Server."
+      },
+      {
+        "job_id": "JD-FE-05",
+        "title": "Chuyên viên Kiểm thử Tự động (QA Automation)",
+        "requirements": "Thành thạo viết kịch bản test bằng Selenium WebDriver, Cypress, Postman API Testing và kiến thức CI/CD.",
+        "description": "Thiết kế test case và tự động hóa quy trình kiểm thử phần mềm định kỳ trước khi release.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Khác vai trò nghiệp vụ (Lập trình viên phát triển giao diện vs Kiểm thử chất lượng phần mềm)."
+      },
+      {
+        "job_id": "JD-FE-06",
+        "title": "Kỹ sư Dữ liệu (Data Engineer)",
+        "requirements": "Thành thạo Python, SQL nâng cao, Spark, Hadoop, thiết kế Data Pipeline và Data Warehouse trên môi trường Big Data.",
+        "description": "Thu thập, làm sạch và tổng hợp dữ liệu quy mô lớn phục vụ các mô hình phân tích kinh doanh.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng hoàn toàn, không liên quan đến lập trình giao diện người dùng."
+      }
+    ]
+  },
+  {
+    "query_id": "Q-03",
+    "domain": "DevOps & Cloud",
+    "description": "Ứng viên chuyên sâu hạ tầng container, CI/CD và điện toán đám mây AWS",
+    "cv": {
+      "candidate_id": "CV-DEVOPS-03",
+      "title": "DevOps & Cloud Engineer",
+      "skills": ["Docker", "Kubernetes", "K8s", "CI/CD", "Jenkins", "GitLab CI", "AWS", "Linux", "Terraform", "Git"],
+      "experience": "Triển khai cụm Kubernetes, thiết lập pipeline CI/CD tự động build và deploy dịch vụ lên AWS ECS/EKS, viết script hạ tầng Terraform và giám sát hệ thống Linux."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-DO-01",
+        "title": "Kỹ sư DevOps / Cloud Systems",
+        "requirements": "Từ 1-3 năm kinh nghiệm vận hành Docker, Kubernetes (K8s), tự động hóa CI/CD bằng GitLab CI/Jenkins, làm việc trên nền tảng AWS hoặc GCP.",
+        "description": "Vận hành hệ thống cloud, tối ưu chi phí hạ tầng và đảm bảo tính sẵn sàng 99.9% cho các dịch vụ.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp hoàn toàn các công nghệ cốt lõi (Docker, K8s, CI/CD, AWS, Terraform) và mục tiêu nghề nghiệp."
+      },
+      {
+        "job_id": "JD-DO-02",
+        "title": "Quản trị viên Hệ thống Linux (System Administrator)",
+        "requirements": "Quản trị máy chủ Linux/CentOS/Ubuntu, cấu hình mạng nội bộ, tường lửa Firewall, giám sát server và sao lưu dữ liệu dự phòng.",
+        "description": "Bảo trì phần cứng, hệ điều hành máy chủ và hỗ trợ kỹ thuật vận hành cho các phòng ban.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Có nền tảng Linux và mạng hệ thống vững chắc, nhưng thiên về quản trị truyền thống thay vì tự động hóa DevOps/Cloud hiện đại."
+      },
+      {
+        "job_id": "JD-DO-03",
+        "title": "Backend Python Developer (FastAPI / Cloud)",
+        "requirements": "Lập trình backend bằng Python, FastAPI hoặc Django, nắm vững cơ chế async và triển khai ứng dụng trên Docker/AWS.",
+        "description": "Xây dựng các API microservice phân tán phục vụ xử lý dữ liệu lớn.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Có hiểu biết chung về môi trường Docker/AWS, nhưng vai trò chính là viết mã backend logic thay vì quản trị hạ tầng."
+      },
+      {
+        "job_id": "JD-DO-04",
+        "title": "Frontend UI Developer (ReactJS / Tailwind)",
+        "requirements": "Thành thạo ReactJS, CSS3, TailwindCSS, thiết kế giao diện web bán hàng mượt mà tương thích trên thiết bị di động.",
+        "description": "Phát triển các trang web hiển thị sản phẩm và trải nghiệm giỏ hàng mua sắm.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng chuyên môn hoàn toàn (Giao diện web vs Hạ tầng Cloud)."
+      },
+      {
+        "job_id": "JD-DO-05",
+        "title": "Chuyên viên Nhân sự Tuyển dụng (IT Recruiter)",
+        "requirements": "Tốt nghiệp đại học chuyên ngành Quản trị nhân lực. Có kinh nghiệm tìm kiếm ứng viên công nghệ và phỏng vấn sơ loại.",
+        "description": "Đăng tin tuyển dụng, sàng lọc CV IT và sắp xếp lịch phỏng vấn cho các dự án.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngành nghề, không thuộc mảng kỹ thuật công nghệ thông tin."
+      },
+      {
+        "job_id": "JD-DO-06",
+        "title": "Chuyên viên Kiểm thử Tự động (QA Tester)",
+        "requirements": "Viết kịch bản kiểm thử Selenium, Postman, test chức năng và kiểm tra hồi quy hệ thống phần mềm.",
+        "description": "Thực hiện quy trình QA/QC định kỳ cho ứng dụng di động và website.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Khác vai trò chuyên môn kỹ thuật."
+      }
+    ]
+  },
+  {
+    "query_id": "Q-04",
+    "domain": "QA / Software Testing",
+    "description": "Ứng viên kiểm thử phần mềm tự động hóa và kiểm thử API",
+    "cv": {
+      "candidate_id": "CV-QA-04",
+      "title": "QA Automation Engineer",
+      "skills": ["Selenium", "Postman", "Cypress", "Python", "API Testing", "SQL", "Git", "Jest"],
+      "experience": "2 năm kinh nghiệm thiết kế test cases, tự động hóa kiểm thử giao diện bằng Selenium/Cypress, kiểm thử hiệu năng API bằng Postman, truy vấn CSDL SQL để xác thực dữ liệu kiểm thử."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-QA-01",
+        "title": "Kỹ sư Kiểm thử Tự động (Automation QA)",
+        "requirements": "Yêu cầu kinh nghiệm viết automation test script bằng Selenium WebDriver hoặc Cypress, kiểm thử API với Postman, có kiến thức về CI/CD.",
+        "description": "Xây dựng khung kiểm thử tự động (Automation Framework) để đảm bảo chất lượng phần mềm liên tục.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp chính xác 100% về công cụ (Selenium, Cypress, Postman), kỹ năng kiểm thử và kinh nghiệm thực tế."
+      },
+      {
+        "job_id": "JD-QA-02",
+        "title": "Chuyên viên Kiểm thử Thủ công (Manual QC)",
+        "requirements": "Hiểu rõ quy trình kiểm thử phần mềm, viết test case, log bug trên Jira, kiểm thử chức năng và UI trên web/mobile.",
+        "description": "Thực hiện kiểm thử chức năng nghiệp vụ phần mềm theo tài liệu đặc tả yêu cầu.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Cùng chuyên môn QA/QC phần mềm, ứng viên có thể đảm nhiệm tốt nhưng công việc này chưa phát huy thế mạnh Automation."
+      },
+      {
+        "job_id": "JD-QA-03",
+        "title": "Junior Python Developer (Backend API)",
+        "requirements": "Thành thạo lập trình Python cơ bản, viết API RESTful bằng Flask/FastAPI, truy vấn cơ sở dữ liệu SQL.",
+        "description": "Phát triển các module chức năng phụ cho hệ thống nội bộ.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Ứng viên có kỹ năng viết code Python và truy vấn SQL phục vụ test, có khả năng chuyển đổi sang lập trình cơ bản."
+      },
+      {
+        "job_id": "JD-QA-04",
+        "title": "Lập trình viên Backend .NET C#",
+        "requirements": "Thành thạo C#, ASP.NET Core, Entity Framework, thiết kế kiến trúc Clean Architecture và CSDL SQL Server.",
+        "description": "Xây dựng các dịch vụ thanh toán trực tuyến cốt lõi trên nền tảng .NET.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Ứng viên thiếu toàn bộ hệ sinh thái .NET C# bắt buộc của tin tuyển dụng."
+      },
+      {
+        "job_id": "JD-QA-05",
+        "title": "Lập trình viên Giao diện Frontend (Vue.js)",
+        "requirements": "Lập trình Vue 3, Pinia, TailwindCSS, xây dựng giao diện Single Page Application đáp ứng.",
+        "description": "Thiết kế các trang màn hình tương tác người dùng cho website thương mại.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng chuyên môn hoàn toàn (Frontend Developer vs Software Tester)."
+      },
+      {
+        "job_id": "JD-QA-06",
+        "title": "Nhân viên Telesale / Chăm sóc Khách hàng",
+        "requirements": "Giao tiếp lưu loát, giọng nói truyền cảm, tư vấn dịch vụ và giải đáp thắc mắc qua tổng đài.",
+        "description": "Liên hệ hỗ trợ khách hàng và ghi nhận phản hồi dịch vụ.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngành nghề hoàn toàn, không liên quan đến công nghệ."
+      }
+    ]
+  },
+  {
+    "query_id": "Q-05",
+    "domain": "AI & Data Science",
+    "description": "Ứng viên chuyên sâu Machine Learning, NLP, PyTorch và Python",
+    "cv": {
+      "candidate_id": "CV-AI-05",
+      "title": "AI / Machine Learning Engineer",
+      "skills": ["Python", "Machine Learning", "NLP", "PyTorch", "TensorFlow", "FastAPI", "Docker", "SQL", "Git"],
+      "experience": "Xây dựng mô hình xử lý ngôn ngữ tự nhiên (NLP) sử dụng transformer/BERT bằng PyTorch, tối ưu hóa suy luận và đóng gói thành API microservice bằng FastAPI và Docker."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-AI-01",
+        "title": "Kỹ sư Trí tuệ Nhân tạo (AI / NLP Engineer)",
+        "requirements": "Nắm vững lý thuyết Machine Learning, Deep Learning, thành thạo Python, PyTorch/TensorFlow và có kinh nghiệm xử lý NLP hoặc thị giác máy tính.",
+        "description": "Nghiên cứu và triển khai các giải pháp AI nhận dạng, trích xuất thông tin văn bản và gợi ý thông minh.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp hoàn hảo chuyên môn thuật toán (ML, NLP, PyTorch) và kinh nghiệm triển khai mô hình."
+      },
+      {
+        "job_id": "JD-AI-02",
+        "title": "Lập trình viên Backend Python (FastAPI / Django)",
+        "requirements": "Thành thạo ngôn ngữ Python, có kinh nghiệm xây dựng web API bằng FastAPI hoặc Django, nắm vững CSDL SQL.",
+        "description": "Phát triển các dịch vụ backend phục vụ thu thập và xử lý dữ liệu doanh nghiệp.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Ứng viên có kỹ năng lập trình Python và FastAPI rất tốt, hoàn toàn đáp ứng được công việc backend Python dù không khai thác sâu thuật toán AI."
+      },
+      {
+        "job_id": "JD-AI-03",
+        "title": "Chuyên viên Phân tích Dữ liệu (Data Analyst)",
+        "requirements": "Truy vấn CSDL SQL nâng cao, thành thạo PowerBI/Tableau, phân tích số liệu kinh doanh và báo cáo trực quan hóa.",
+        "description": "Lập báo cáo định kỳ về doanh thu và hành vi khách hàng phục vụ ban giám đốc.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Cùng làm việc với dữ liệu số và Python/SQL, nhưng định hướng công việc thiên về trực quan hóa kinh doanh thay vì xây dựng mô hình học sâu."
+      },
+      {
+        "job_id": "JD-AI-04",
+        "title": "Lập trình viên Web PHP (Laravel)",
+        "requirements": "Thành thạo PHP, Laravel Framework, MySQL, HTML/CSS cơ bản, xây dựng website bán hàng.",
+        "description": "Bảo trì và phát triển thêm các tính năng trên website PHP hiện hữu.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngăn xếp công nghệ hoàn toàn (PHP Laravel vs AI Python)."
+      },
+      {
+        "job_id": "JD-AI-05",
+        "title": "Lập trình viên Frontend (ReactJS)",
+        "requirements": "Xây dựng giao diện ứng dụng web bằng React, Redux, HTML5, CSS3 và tích hợp REST API.",
+        "description": "Phát triển giao diện bảng điều khiển tương tác trực quan cho người dùng.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng chuyên môn kỹ thuật (Frontend UI vs AI Modeling)."
+      },
+      {
+        "job_id": "JD-AI-06",
+        "title": "Chuyên viên Pháp chế Doanh nghiệp",
+        "requirements": "Tốt nghiệp đại học Luật, am hiểu Luật Doanh nghiệp, soạn thảo và rà soát hợp đồng kinh tế.",
+        "description": "Tư vấn pháp lý cho các hoạt động ký kết kinh doanh của công ty.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngành nghề hoàn toàn."
+      }
+    ]
+  },
+  {
+    "query_id": "Q-06",
+    "domain": "Fullstack Web",
+    "description": "Ứng viên đa năng Fullstack Web kết hợp .NET Core và Vue.js",
+    "cv": {
+      "candidate_id": "CV-FULLSTACK-06",
+      "title": "Fullstack Web Developer (.NET + Vue)",
+      "skills": ["C#", ".NET", "ASP.NET Core", "Vue.js", "JavaScript", "SQL Server", "Entity Framework", "RESTful API", "HTML", "CSS", "Git"],
+      "experience": "Xây dựng toàn diện ứng dụng web từ giao diện người dùng bằng Vue.js đến hệ thống API backend bằng ASP.NET Core và cơ sở dữ liệu SQL Server."
+    },
+    "candidates": [
+      {
+        "job_id": "JD-FS-01",
+        "title": "Lập trình viên Fullstack (.NET & Vue.js)",
+        "requirements": "Có kinh nghiệm phát triển cả frontend Vue.js/React và backend C# ASP.NET Core, thành thạo SQL Server và thiết kế REST API.",
+        "description": "Đảm nhiệm phát triển tính năng từ đầu đến cuối trên nền tảng web quản lý chuỗi cung ứng.",
+        "ground_truth_label": 2,
+        "ground_truth_reason": "Khớp hoàn hảo 100% cả hai đầu công nghệ Frontend Vue và Backend .NET cùng cơ sở dữ liệu SQL Server."
+      },
+      {
+        "job_id": "JD-FS-02",
+        "title": "Chuyên viên Backend .NET Core",
+        "requirements": "Yêu cầu chuyên sâu C#, ASP.NET Core, SQL Server, Entity Framework, tối ưu truy vấn CSDL và kiến trúc Clean Architecture.",
+        "description": "Phát triển các module xử lý nghiệp vụ backend cho hệ sinh thái phần mềm.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Ứng viên đáp ứng rất tốt mảng Backend C# .NET, chỉ là không sử dụng đến kỹ năng Frontend Vue đã có."
+      },
+      {
+        "job_id": "JD-FS-03",
+        "title": "Chuyên viên Lập trình Giao diện Frontend (Vue 3)",
+        "requirements": "Thành thạo Vue.js, Vue 3, HTML/CSS, Responsive Design, State Management và tích hợp API backend.",
+        "description": "Phát triển giao diện người dùng hiện đại và nâng cao trải nghiệm ứng dụng web.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Ứng viên đáp ứng tốt mảng Frontend Vue, nhưng không khai thác được năng lực lập trình backend C#."
+      },
+      {
+        "job_id": "JD-FS-04",
+        "title": "Lập trình viên Java Spring Boot",
+        "requirements": "Thành thạo Java, Spring Boot Framework, Hibernate, CSDL Oracle/PostgreSQL.",
+        "description": "Phát triển các cổng thanh toán và dịch vụ ngân hàng điện tử.",
+        "ground_truth_label": 1,
+        "ground_truth_reason": "Có tư duy nền tảng lập trình backend vững chắc, nhưng khác ngôn ngữ chính (Java vs C#)."
+      },
+      {
+        "job_id": "JD-FS-05",
+        "title": "Kỹ sư Hạ tầng Kubernetes & Cloud",
+        "requirements": "Chuyên sâu triển khai cụm K8s, Terraform, giám sát hệ thống Prometheus/Grafana và tự động hóa CI/CD.",
+        "description": "Vận hành hệ thống máy chủ cloud quy mô lớn và đảm bảo an ninh mạng hạ tầng.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch mảng kỹ thuật (Ứng viên phát triển phần mềm Fullstack vs Kỹ sư hạ tầng Cloud chuyên sâu)."
+      },
+      {
+        "job_id": "JD-FS-06",
+        "title": "Nhân viên Hành chính Văn phòng",
+        "requirements": "Quản lý công văn, văn thư lưu trữ, soạn thảo thông báo nội bộ và tổ chức sự kiện công ty.",
+        "description": "Thực hiện các công tác hậu cần và hành chính tại văn phòng.",
+        "ground_truth_label": 0,
+        "ground_truth_reason": "Lệch ngành nghề hoàn toàn."
+      }
+    ]
+  }
+  ]
+}

@@ -1,0 +1,302 @@
+{
+  "audit_metadata": {
+    "title": "SmartCV Pilot Ranking Annotation Audit & Disagreement Log",
+    "evaluation_version": "1.0-pilot",
+    "audit_date": "2026-11-14",
+    "total_pairs_annotated": 36,
+    "initial_agreed_pairs": 32,
+    "initial_disagreed_pairs": 4,
+    "raw_agreement_rate": "88.89%",
+    "audit_note": "Tệp kê khai độc lập phiếu chấm ban đầu của 2 người đánh giá nhằm phục vụ tái tính toán và kiểm chứng độc lập tỷ lệ đồng thuận."
+  },
+  "records": [
+    {
+      "record_id": "Q-01:JD-NET-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-01:JD-NET-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 2,
+      "initial_agreement": false,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Bất đồng: Người 2 chấm 2 vì thấy cùng hệ sinh thái .NET. Người 1 phản biện vị trí này là Senior/Architect đòi hỏi 5+ năm và Microservices/K8s vượt quá 2 năm của CV. Quyết định: Hạ về 1 (Phù hợp một phần do chênh lệch cấp bậc)."
+    },
+    {
+      "record_id": "Q-01:JD-NET-03",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-01:JD-NET-04",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-01:JD-NET-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-01:JD-NET-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-02:JD-FE-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-02:JD-FE-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-02:JD-FE-03",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-02:JD-FE-04",
+      "annotator_1_label": 1,
+      "annotator_2_label": 2,
+      "initial_agreement": false,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Bất đồng: Người 2 chấm 2 vì thấy có từ khóa Vue trong JD. Người 1 phản biện JD tuyển Fullstack .NET + Vue mà CV này chỉ chuyên Frontend thuần túy, hoàn toàn không có backend C#. Quyết định: Chốt nhãn 1 (Chỉ đáp ứng được 50% yêu cầu vị trí)."
+    },
+    {
+      "record_id": "Q-02:JD-FE-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-02:JD-FE-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-03",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-04",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-03:JD-DO-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-04:JD-QA-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-04:JD-QA-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-04:JD-QA-03",
+      "annotator_1_label": 0,
+      "annotator_2_label": 1,
+      "initial_agreement": false,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Bất đồng: Người 1 chấm 0 vì cho rằng vị trí là Developer chứ không phải QA. Người 2 giải thích CV QA này có kỹ năng viết code Python và SQL tương đối tốt, hoàn toàn có khả năng học chuyển đổi (transitional) sang Junior Python. Quyết định: Thống nhất nhãn 1 (Phù hợp một phần / Tiềm năng chuyển đổi)."
+    },
+    {
+      "record_id": "Q-04:JD-QA-04",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-04:JD-QA-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-04:JD-QA-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-05:JD-AI-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-05:JD-AI-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-05:JD-AI-03",
+      "annotator_1_label": 0,
+      "annotator_2_label": 1,
+      "initial_agreement": false,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Bất đồng: Người 1 chấm 0 vì công việc là Data Analyst phân tích kinh doanh, không có mô hình học sâu (Deep Learning). Người 2 chỉ ra cả 2 đều chung nền tảng Python/SQL và xử lý dữ liệu. Quyết định: Thống nhất nhãn 1 (Chung nền tảng dữ liệu dù khác định hướng chuyên sâu)."
+    },
+    {
+      "record_id": "Q-05:JD-AI-04",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-05:JD-AI-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-05:JD-AI-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-01",
+      "annotator_1_label": 2,
+      "annotator_2_label": 2,
+      "initial_agreement": true,
+      "final_consensus_label": 2,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-02",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-03",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-04",
+      "annotator_1_label": 1,
+      "annotator_2_label": 1,
+      "initial_agreement": true,
+      "final_consensus_label": 1,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-05",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    },
+    {
+      "record_id": "Q-06:JD-FS-06",
+      "annotator_1_label": 0,
+      "annotator_2_label": 0,
+      "initial_agreement": true,
+      "final_consensus_label": 0,
+      "adjudication_notes": "Đồng thuận ngay lần chấm đầu."
+    }
+  ]
+}
