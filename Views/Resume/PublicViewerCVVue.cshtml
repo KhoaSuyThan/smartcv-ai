@@ -115,6 +115,15 @@
     </div>
 }
 
+@if (!string.IsNullOrEmpty(Model?.Slug))
+{
+    <a href="/p/@Model.Slug" class="no-print position-fixed top-0 end-0 mt-3 me-3 px-3 py-2 rounded-pill shadow-lg d-flex align-items-center gap-2 text-decoration-none btn btn-light border"
+       style="z-index: 1050; font-weight: 600; font-size: 0.85rem;">
+        <i class="bi bi-person-workspace text-primary"></i>
+        <span>Xem Portfolio</span>
+    </a>
+}
+
 @if (Model != null && !string.IsNullOrEmpty(Model.FileUploadUrl))
 {
     @* Nếu đây là CV được người dùng upload dưới dạng PDF *@
