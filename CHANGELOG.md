@@ -7,6 +7,17 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-14]
 
+- **Triển khai SMARTCV-41: Tính năng Trang Portfolio Cá nhân Công khai (Public Portfolio):**
+  - **Kiến trúc & Điều hướng (`PortfolioController.cs`, `PortfolioViewModel.cs`):** Thiết lập Controller công khai hỗ trợ 2 cơ chế định tuyến: URL thân thiện qua CV slug (`/p/{slug}`) và định danh UserID (`/portfolio/{id}`); tự động trích xuất timeline sự nghiệp (Experience, Education, Projects) từ cấu trúc CV chuẩn và JSON Vue Builder; hỗ trợ đếm lượt xem khi người khác truy cập.
+  - **Giao diện Portfolio Hiện đại (`Views/Portfolio/Index.cshtml`, `NotFound.cshtml`):** Thiết kế giao diện responsive chuẩn quốc tế với hero cover, avatar kèm hiệu ứng phát xung #OpenToWork, chip kỹ năng chuyên môn, bộ lọc danh mục timeline, danh sách CV công khai trực tuyến kèm liên kết xem nhanh hoặc tải PDF; tích hợp nút "Sao chép link Portfolio" 1 chạm và modal liên hệ trực tiếp; tuân thủ nghiêm ngặt yêu cầu không nhúng mã QR vCard.
+  - **Tối ưu hóa điểm truy cập & Nút sao chép link đa vị trí (`Views/Account/Profile.cshtml`, `Views/Resume/MyResumes.cshtml`, `PublicViewerCVVue.cshtml`):** Bổ sung cụm nút "Xem Portfolio" và "Sao chép link Portfolio" nổi bật tại 4 vị trí trực quan trên Hồ sơ cá nhân (cột bên trái ngay dưới Trạng thái tìm việc, thanh công cụ tab Thông tin cá nhân cạnh nút Chỉnh sửa, mục Mạng xã hội/Portfolio, và tab Quản lý CV).
+  - **Bảo mật & Quyền riêng tư toàn diện (Security & Privacy Hardening):**
+    - *Bảo vệ dữ liệu cá nhân (PII Masking):* Tự động che số điện thoại (`098 ••• ••34`) và email (`a***n@gmail.com`) với khách vãng lai, yêu cầu đăng nhập đối soát danh tính Nhà tuyển dụng/Admin để mở khóa; ẩn triệt để địa chỉ cư trú cụ thể (`Address`), chỉ hiển thị Tỉnh/Thành phố (`ExpectedLocation`).
+    - *Chống dò quét tài khoản (Anti-IDOR / Anti-Enumeration):* Chặn hoàn toàn việc cào dữ liệu qua `/portfolio/{id}` khi ứng viên không bật CV công khai; tự động điều hướng sang URL slug bảo mật `/p/{slug}`.
+    - *Phòng chống XSS qua Social Links:* Kiểm tra nghiêm ngặt `UriSchemeHttp`/`UriSchemeHttps`, triệt tiêu rủi ro tiêm mã độc qua giao thức `javascript:` hoặc `data:`.
+    - *Chống DoS ghi CSDL & Thổi phồng lượt xem (Rate-limiting Debounce):* Tích hợp `IMemoryCache` giới hạn tối đa 1 lượt tăng view mỗi IP/30 phút cho từng CV; lọc bỏ hoàn toàn các crawler/bot tự động.
+  - **Kiểm định chất lượng:** Biên dịch hệ thống `dotnet build` đạt 0 lỗi, kiểm thử thực tế `HTTP 200 OK` với dữ liệu che chuẩn.
+
 - **Triển khai Giai đoạn 1, 2, 3 SMARTCV-13 (Tập dữ liệu & Quy trình gán nhãn xếp hạng):**
   - **Tài liệu Hướng dẫn Gán nhãn Ranking (`tests/ANNOTATION_GUIDELINES_RANKING.md`):** Ban hành tiêu chuẩn phân định nhãn relevance 0–2, quy trình chấm độc lập (Blind Evaluation), quy định tỷ lệ đồng thuận là tiêu chuẩn kiểm soát chất lượng nội bộ (không khẳng định khái quát) và lưu vết giải quyết bất đồng.
   - **Xây dựng & Kiểm định Dataset Listwise (`tests/ranking_evaluation_dataset.json`):** Số hóa 6 truy vấn (Queries) bao phủ 6 lĩnh vực IT cốt lõi; mỗi truy vấn có 6 Candidate JDs (tổng cộng 36 cặp đánh giá) với đầy đủ phổ nhãn (16.7% nhãn 2, 36.1% nhãn 1, 47.2% nhãn 0); vượt qua 100% các tiêu chí kiểm tra toàn vẹn dữ liệu.
