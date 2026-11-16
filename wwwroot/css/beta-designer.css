@@ -333,13 +333,33 @@ html, body {
   position: relative;
   width: var(--a4-width-px);
   height: var(--a4-height-px);
+  flex-shrink: 0;
+  transform-origin: top center;
+  transition: transform 0.1s ease-out;
+  overflow: visible; /* Cho phép selection handles và rotate button hiển thị vượt mép không bị cắt */
+}
+
+/* Mặt giấy A4 chứa nội dung (bị clip chuẩn khổ giấy) */
+.a4-page-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   background: #ffffff;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
   border-radius: 2px;
   overflow: hidden;
-  flex-shrink: 0;
-  transform-origin: top center;
-  transition: transform 0.1s ease-out;
+}
+
+/* Lớp tương tác phủ trên (chứa Bounding Box, Handles, Guides) không bị clip */
+.a4-page-interactive-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1000;
 }
 
 .a4-page-header-tag {
@@ -363,11 +383,158 @@ html, body {
 }
 
 .cv-bound-node:hover {
-  outline: 1px dashed var(--primary);
+  outline: 1px dashed rgba(37, 99, 235, 0.5);
 }
 
 .cv-bound-node.selected {
-  outline: 2px solid var(--primary);
+  outline: none; /* Khung viền sẽ do Selection Bounding Box quản lý để không nhân đôi viền */
+}
+
+.cv-bound-node.is-locked {
+  cursor: not-allowed !important;
+}
+
+.cv-bound-node[contenteditable="true"] {
+  user-select: text !important;
+  cursor: text !important;
+  outline: 1px dashed #2563eb !important;
+  background-color: rgba(37, 99, 235, 0.03);
+}
+
+/* ========================================================
+   GIAI ĐOẠN 3: BOUNDING BOX, 8 HANDLES, ROTATE & GUIDES
+   ======================================================== */
+.canvas-bounding-box {
+  position: absolute;
+  border: 1.5px solid #2563eb;
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 1001;
+  display: none;
+}
+
+.canvas-bounding-box.active {
+  display: block;
+}
+
+.canvas-bounding-box.locked-box {
+  border-color: #ef4444;
+}
+
+/* 8 Điểm neo (Handles) */
+.bb-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-color: #ffffff;
+  border: 1.5px solid #2563eb;
+  border-radius: 1px;
+  pointer-events: auto;
+  box-sizing: border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.1s, background-color 0.1s;
+  z-index: 1002;
+}
+
+.bb-handle:hover {
+  background-color: #2563eb;
+  transform: scale(1.3);
+}
+
+/* Tọa độ 8 handles quanh hộp bao */
+.handle-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.handle-n  { top: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.handle-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.handle-e  { top: calc(50% - 4px); right: -4px; cursor: ew-resize; }
+.handle-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.handle-s  { bottom: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.handle-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.handle-w  { top: calc(50% - 4px); left: -4px; cursor: ew-resize; }
+
+/* Điểm xoay Rotate Handle */
+.bb-rotate-connector {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  width: 1px;
+  height: 18px;
+  background-color: #2563eb;
+  pointer-events: none;
+}
+
+.bb-rotate-handle {
+  position: absolute;
+  top: -30px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  border: 1.5px solid #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  pointer-events: auto;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  color: #2563eb;
+  font-size: 9px;
+  transition: transform 0.1s;
+}
+
+.bb-rotate-handle:hover {
+  transform: scale(1.2);
+  background-color: #eff6ff;
+}
+
+.bb-rotate-handle:active {
+  cursor: grabbing;
+}
+
+/* Smart Guides (Căn dóng bắt dính thông minh) */
+.smart-guide-line {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1005;
+  display: none;
+}
+
+.smart-guide-line.active {
+  display: block;
+}
+
+.smart-guide-h {
+  left: 0;
+  width: 100%;
+  height: 1px;
+  border-top: 1px dashed #ec4899;
+}
+
+.smart-guide-v {
+  top: 0;
+  height: 100%;
+  width: 1px;
+  border-left: 1px dashed #ec4899;
+}
+
+/* Huy hiệu khóa (Lock Badge) */
+.bb-lock-badge {
+  position: absolute;
+  top: -24px;
+  right: 0;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.canvas-bounding-box.locked-box .bb-lock-badge {
+  display: flex;
 }
 
 /* Right Resource Panel (Placeholder Canva-first) */
