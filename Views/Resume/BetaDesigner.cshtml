@@ -88,49 +88,62 @@
                 <!-- Panel 1: TRANG CHỦ (Home) -->
                 <div id="ribbonPanel_home" class="ribbon-panel-content active">
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Hoàn tác (Undo)">
+                        <button type="button" class="ribbon-btn" id="btnUndo" data-action-name="Hoàn tác (Ctrl+Z)" title="Hoàn tác thao tác vừa thực hiện (Ctrl+Z)" disabled>
                             <i class="fa-solid fa-rotate-left"></i>
                             <span>Hoàn tác</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Làm lại (Redo)">
+                        <button type="button" class="ribbon-btn" id="btnRedo" data-action-name="Làm lại (Ctrl+Y)" title="Làm lại thao tác vừa hoàn tác (Ctrl+Y)" disabled>
                             <i class="fa-solid fa-rotate-right"></i>
                             <span>Làm lại</span>
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <select class="ribbon-select" title="Phông chữ">
-                            <option value="Inter">Inter (Khuyên dùng)</option>
-                            <option value="Roboto">Roboto</option>
-                            <option value="Playfair Display">Playfair Display</option>
-                            <option value="Montserrat">Montserrat</option>
+                        <select class="ribbon-select" id="selectFontFamily" title="Phông chữ">
+                            <option value="Inter, sans-serif">Inter</option>
+                            <option value="Roboto, sans-serif">Roboto</option>
+                            <option value="'Playfair Display', serif">Playfair Display</option>
+                            <option value="Montserrat, sans-serif">Montserrat</option>
                         </select>
-                        <select class="ribbon-select" style="width: 55px;" title="Cỡ chữ">
-                            <option>10</option>
-                            <option>11</option>
-                            <option selected>12</option>
-                            <option>14</option>
-                            <option>16</option>
-                            <option>20</option>
-                            <option>24</option>
+                        <select class="ribbon-select" id="selectFontSize" style="width: 58px;" title="Cỡ chữ (px)">
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                            <option value="12">12</option>
+                            <option value="13">13</option>
+                            <option value="14">14</option>
+                            <option value="16">16</option>
+                            <option value="18">18</option>
+                            <option value="20">20</option>
+                            <option value="24">24</option>
+                            <option value="28">28</option>
+                            <option value="32">32</option>
                         </select>
-                        <button type="button" class="ribbon-btn compact" data-action-name="In đậm"><i class="fa-solid fa-bold"></i></button>
-                        <button type="button" class="ribbon-btn compact" data-action-name="In nghiêng"><i class="fa-solid fa-italic"></i></button>
-                        <button type="button" class="ribbon-btn compact" data-action-name="Gạch chân"><i class="fa-solid fa-underline"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnBold" title="In đậm (Bold)"><i class="fa-solid fa-bold"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnItalic" title="In nghiêng (Italic)"><i class="fa-solid fa-italic"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnUnderline" title="Gạch chân (Underline)"><i class="fa-solid fa-underline"></i></button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn compact" data-action-name="Căn trái"><i class="fa-solid fa-align-left"></i></button>
-                        <button type="button" class="ribbon-btn compact" data-action-name="Căn giữa"><i class="fa-solid fa-align-center"></i></button>
-                        <button type="button" class="ribbon-btn compact" data-action-name="Căn phải"><i class="fa-solid fa-align-right"></i></button>
-                        <button type="button" class="ribbon-btn compact" data-action-name="Căn đều"><i class="fa-solid fa-align-justify"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnAlignLeft" title="Căn trái"><i class="fa-solid fa-align-left"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnAlignCenter" title="Căn giữa"><i class="fa-solid fa-align-center"></i></button>
+                        <button type="button" class="ribbon-btn compact" id="btnAlignRight" title="Căn phải"><i class="fa-solid fa-align-right"></i></button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Màu chữ">
+                        <label class="ribbon-btn compact" title="Đổi màu chữ" style="cursor: pointer;">
                             <i class="fa-solid fa-font" style="color: #2563eb;"></i>
-                            <span>Màu chữ</span>
-                        </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Màu nền khối">
+                            <input type="color" id="inputTextColor" value="#0f172a" style="opacity: 0; width: 0; height: 0; position: absolute;" />
+                        </label>
+                        <label class="ribbon-btn compact" title="Đổi màu nền" style="cursor: pointer;">
                             <i class="fa-solid fa-fill-drip" style="color: #f59e0b;"></i>
-                            <span>Màu nền</span>
+                            <input type="color" id="inputBgColor" value="#f8fafc" style="opacity: 0; width: 0; height: 0; position: absolute;" />
+                        </label>
+                    </div>
+                    <div class="ribbon-group">
+                        <button type="button" class="ribbon-btn" id="btnLockElement" title="Khóa/Mở khóa đối tượng đang chọn">
+                            <i class="fa-solid fa-lock-open" id="iconLock"></i>
+                            <span id="textLock">Khóa</span>
+                        </button>
+                        <button type="button" class="ribbon-btn" id="btnDeleteElement" title="Xóa đối tượng đang chọn (Phím Delete)" style="color: #ef4444;">
+                            <i class="fa-solid fa-trash-can"></i>
+                            <span>Xóa</span>
                         </button>
                     </div>
                 </div>
@@ -280,6 +293,10 @@
                     <i class="fa-solid fa-circle-check" style="color: #10b981;"></i>
                     Hỗ trợ gõ Unikey IME &amp; In Vector PDF sắc nét
                 </span>
+                <span style="color: #cbd5e1; margin: 0 8px;">|</span>
+                <span id="statusFpsCounter" class="page-counter-badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25);" title="Tần suất callback requestAnimationFrame của trình duyệt">
+                    ⚡ RAF: 60 Hz (16.7ms)
+                </span>
             </div>
 
             <div class="status-right">
@@ -298,6 +315,7 @@
             resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))"
         };
     </script>
+    <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
     <script src="~/js/beta-designer.js" asp-append-version="true"></script>
 </body>
 </html>
