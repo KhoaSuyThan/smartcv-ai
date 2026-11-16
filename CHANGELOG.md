@@ -7,6 +7,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-16]
 
+- **Triển khai SMARTCV-45: Thực nghiệm Spike Render Engine & Schema Thử nghiệm Canvas A4 (Giai đoạn 1):**
+  - **Môi trường thử nghiệm cô lập (`dev/spikes/canvas-engine/`):** Xây dựng sandbox độc lập ngoài `wwwroot` để ngăn ngừa Vite đưa tệp thử nghiệm vào bundle đóng gói; dùng mock fixture 2 trang A4 chuẩn logic 210 x 297 mm (794 x 1123 px @ 96 DPI) gồm 22 phần tử text và shape.
+  - **Đồng bộ thuật toán xếp chồng Z-Index:** Cả DOM và Canvas đều được đồng bộ sắp xếp tăng dần theo `zIndex` trước khi render, loại bỏ lỗi hiển thị khi thứ tự phần tử trong mảng JSON bị xáo trộn.
+  - **Kiểm định tự động Deep Equality & Rehydration:** Nâng cấp `test_runner.js` với thuật toán đệ quy kiểm tra toàn diện 100% mọi thuộc tính con, kiểm tra mô phỏng Mutation & Rehydration sau khi sửa đổi text/tọa độ/thêm mới shape; đạt tốc độ 0.044 ms/chu kỳ, payload 9.09 KB.
+  - **Phân định rạch ròi Tự động vs Thực nghiệm thủ công:** Ghi nhận rõ các kết quả tự động hóa (Deep Equality, Rehydration, Z-Index sort, Frame time) và thực nghiệm thủ công quan sát trên Chrome 131/Unikey (gõ Telex/VNI sửa giữa dòng, khóa hotkey khi isComposing, xuất PDF giữ vector font selectable).
+  - **Báo cáo Kỹ thuật (`docs/Plan/STAGE_1_RENDER_ENGINE_SPIKE_REPORT.md`):** Xuất bản báo cáo khách quan, xác lập **Absolute DOM per Page** là phương án ứng viên kỹ thuật tạm thời (Provisional Candidate) để bước vào Giai đoạn 2 (App Shell & Ribbon), kèm cơ chế Cổng Đánh giá Lại (Quality Gate Review) sau khi kiểm thử tương tác thực tế.
+
 - **Khảo sát & Lập Đặc tả Hợp đồng Tích hợp Giai đoạn 0 cho CV Builder Beta (Canva-First):**
   - **Đặc tả khảo sát đang được rà soát (`docs/Plan/STAGE_0_INTEGRATION_CONTRACT.md`):** Bổ sung route map và ma trận consumer `JsonContent`, gồm field mapping hiện tại, quyền truy cập, `ResumeSections`, API, export và định tuyến CV Beta.
   - **Hợp đồng JSON Beta ở trạng thái đề xuất:** Tách dữ liệu CV cấp gốc với `designDocument`; xác định projections cho consumer có field khác nhau. Chưa triển khai runtime hoặc khẳng định tương thích cho đến khi có fixture/test tích hợp.

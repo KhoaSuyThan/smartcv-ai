@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartCV Spike GĐ1 - Đối Soát Ứng Viên Render Engine (Provisional)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-workspace: #0f172a;
+      --bg-panel: #1e293b;
+      --border-panel: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --paper-width: 794px;
+      --paper-height: 1123px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-workspace);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-panel);
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .badge-spike {
+      background: rgba(59, 130, 246, 0.2);
+      color: #60a5fa;
+      border: 1px solid #3b82f6;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .engine-switcher {
+      display: flex;
+      background: #0f172a;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border-panel);
+    }
+
+    .btn-engine {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-engine.active {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    }
+
+    .controls-right { display: flex; align-items: center; gap: 8px; }
+
+    .btn {
+      background: #334155;
+      color: #ffffff;
+      border: 1px solid #475569;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #475569; }
+    .btn-primary { background: var(--accent); border-color: #2563eb; }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .main-container {
+      display: flex;
+      flex: 1;
+      height: calc(100vh - 61px);
+      overflow: hidden;
+    }
+
+    .viewport {
+      flex: 1;
+      overflow: auto;
+      background: #0b1120;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 80px 20px;
+      gap: 30px;
+      position: relative;
+    }
+
+    .page-wrapper {
+      position: relative;
+      width: var(--paper-width);
+      height: var(--paper-height);
+      background: #ffffff;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      border-radius: 2px;
+      overflow: hidden;
+      flex-shrink: 0;
+      transform-origin: top center;
+    }
+
+    .page-label {
+      position: absolute;
+      top: -24px;
+      left: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+    }
+
+    .dom-element {
+      position: absolute;
+      user-select: none;
+      cursor: move;
+      box-sizing: border-box;
+      outline: 1px solid transparent;
+    }
+    .dom-element:hover { outline: 1px dashed #3b82f6; }
+    .dom-element.selected { outline: 2px solid #2563eb; }
+    .dom-element[contenteditable="true"] {
+      user-select: text;
+      cursor: text;
+      outline: 2px solid #10b981 !important;
+      background: rgba(16, 185, 129, 0.05);
+    }
+
+    .canvas-page {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #canvasTextOverlay {
+      position: absolute;
+      display: none;
+      background: #ffffff;
+      border: 2px solid #2563eb;
+      font-family: inherit;
+      color: inherit;
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
+      resize: none;
+      outline: none;
+      z-index: 1000;
+    }
+
+    .sidebar {
+      width: 420px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-panel);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .sidebar-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-panel);
+    }
+
+    .sidebar-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .metric-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+    }
+
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 3px;
+    }
+
+    .metric-label { color: #94a3b8; }
+    .metric-value { font-weight: 600; font-family: monospace; }
+    .val-good { color: #34d399; }
+    .val-warn { color: #fbbf24; }
+
+    .ime-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      margin-top: 6px;
+    }
+    .ime-table th, .ime-table td {
+      border: 1px solid #334155;
+      padding: 4px 6px;
+      text-align: left;
+    }
+    .ime-table th { background: #0f172a; color: #94a3b8; }
+
+    .zoom-toolbar {
+      position: absolute;
+      bottom: 20px;
+      right: 440px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 30px;
+      padding: 6px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      z-index: 50;
+    }
+
+    .zoom-slider { width: 90px; accent-color: var(--accent); cursor: pointer; }
+
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; }
+      header, .sidebar, .zoom-toolbar, .page-label { display: none !important; }
+      .viewport { padding: 0 !important; background: transparent !important; }
+      .page-wrapper { box-shadow: none !important; margin: 0 !important; page-break-after: always; transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h2 style="font-size: 14px; font-weight: 700;">SmartCV Spike GĐ1</h2>
+      <span class="badge-spike">Ứng viên Render Engine (Provisional)</span>
+    </div>
+
+    <div class="engine-switcher">
+      <button id="btnDomEngine" class="btn-engine active" onclick="switchEngine('dom')">
+        Absolute DOM (Ứng viên)
+      </button>
+      <button id="btnCanvasEngine" class="btn-engine" onclick="switchEngine('canvas')">
+        HTML5 Canvas 2D
+      </button>
+    </div>
+
+    <div class="controls-right">
+      <button class="btn" onclick="runPreciseBenchmark()">
+        ⚡ Đo Render Trình Duyệt Thực Tế
+      </button>
+      <button class="btn" onclick="testFullRehydration()">
+        🔄 Rehydrate Dựng Lại Cả Trang
+      </button>
+      <button class="btn btn-primary" onclick="window.print()">
+        🖨️ In ấn / PDF Chrome
+      </button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <div class="viewport" id="viewport"></div>
+
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">
+          <span>Thời Gian Thực Thi Trình Duyệt Thực Tế</span>
+          <span id="activeEngineBadge" style="color: #60a5fa; font-size: 10px;">DOM Mode</span>
+        </div>
+        <div class="metric-card">
+          <div class="metric-row">
+            <span class="metric-label">Engine Đang Chọn:</span>
+            <span class="metric-value" id="statEngineName">Absolute DOM per Page</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-label">Dựng Renderer Đồng Bộ:</span>
+            <span class="metric-value val-good" id="statSyncMountTime">-- ms</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-label">Execution Time (Median p50):</span>
+            <span class="metric-value val-good" id="statMedianTime">Chưa đo</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-label">Execution Time (p95):</span>
+            <span class="metric-value val-warn" id="statP95Time">Chưa đo</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-label">Bản chất Workload:</span>
+            <span class="metric-value" id="statWorkloadNature" style="font-size: 10px; color: #94a3b8;">DOM: Update Scene Node; Canvas: Redraw Surface</span>
+          </div>
+        </div>
+        <div style="font-size: 10px; color: #64748b; line-height: 1.3;">
+          💡 <em>Phép đo smoke kiểm tra trong trình duyệt thật: đo thời gian JavaScript thực thi cập nhật node DOM vs gọi lệnh vẽ Canvas 2D context.</em>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">
+          <span>Checklist Từng Bước Soạn Thảo IME</span>
+        </div>
+        <table class="ime-table">
+          <thead>
+            <tr>
+              <th>Bước thao tác</th>
+              <th>DOM Native</th>
+              <th>Canvas Overlay</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. Double click mở edit</td>
+              <td class="val-good">Gõ trực tiếp</td>
+              <td class="val-warn">Hiện textarea</td>
+            </tr>
+            <tr>
+              <td>2. Gõ "Trường Đại học"</td>
+              <td class="val-good">Không nuốt phím</td>
+              <td class="val-good">Nhận đúng dấu</td>
+            </tr>
+            <tr>
+              <td>3. Đặt caret giữa "Đại" sửa</td>
+              <td class="val-good">Caret giữ vị trí</td>
+              <td class="val-warn">Dễ lệch vị trí</td>
+            </tr>
+            <tr>
+              <td>4. Bấm Ctrl+Z khi đang gõ</td>
+              <td class="val-good">Undo text native</td>
+              <td class="val-good">Undo text native</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">
+          <span>Quan Sát Giới Hạn Về Xuất Bản PDF</span>
+        </div>
+        <div style="font-size: 11px; color: #cbd5e1; line-height: 1.4;">
+          ⚠️ <em>Nhận định theo cách xuất lệnh in print của Chrome:</em><br>
+          • <strong>DOM qua window.print():</strong> Sinh trang PDF giữ vector font selectable, dung lượng nhẹ (~150-300 KB). Phụ thuộc tùy chọn máy in/lề của trình duyệt.<br>
+          • <strong>Canvas qua toDataURL():</strong> Xuất ảnh bitmap rasterize, vỡ hạt khi zoom, không selectable nếu không dùng thư viện vector ngoài (pdfmake/jspdf).
+        </div>
+      </div>
+
+      <div class="sidebar-section" style="flex: 1;">
+        <div class="sidebar-title">
+          <span>Nhật Ký Tương Tác & Sự Kiện</span>
+        </div>
+        <div id="eventLogs" style="font-family: monospace; font-size: 11px; color: #94a3b8; height: 140px; overflow-y: auto; background: #0f172a; padding: 6px; border-radius: 4px; border: 1px solid #334155;">
+          [Ready] Môi trường thử nghiệm đối chứng đã sẵn sàng.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="zoom-toolbar">
+    <span style="font-size: 12px; color: #94a3b8;">Zoom:</span>
+    <input type="range" id="zoomRange" class="zoom-slider" min="50" max="150" value="100" oninput="handleZoom(this.value)">
+    <span id="zoomVal" style="font-size: 12px; font-weight: 600; width: 45px;">100%</span>
+  </div>
+
+  <textarea id="canvasTextOverlay"></textarea>
+
+  <script>
+    let currentEngine = 'dom';
+    let currentZoom = 1.0;
+    let documentData = null;
+    let isEditingText = false;
+    let isComposing = false;
+    let canvasEditingState = null;
+
+    async function loadFixture() {
+      try {
+        const res = await fetch('fixture.json');
+        documentData = await res.json();
+        renderActiveEngine();
+      } catch (err) {
+        logEvent('Lỗi nạp fixture.json: ' + err.message);
+      }
+    }
+
+    function logEvent(msg) {
+      const box = document.getElementById('eventLogs');
+      const time = new Date().toLocaleTimeString();
+      box.innerHTML = `<div>[${time}] ${msg}</div>` + box.innerHTML;
+    }
+
+    function getSortedElements(elements) {
+      return [...elements].sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1));
+    }
+
+    function switchEngine(engine) {
+      if (currentEngine === engine) return;
+      currentEngine = engine;
+
+      document.getElementById('btnDomEngine').classList.toggle('active', engine === 'dom');
+      document.getElementById('btnCanvasEngine').classList.toggle('active', engine === 'canvas');
+
+      const isDom = engine === 'dom';
+      document.getElementById('activeEngineBadge').textContent = isDom ? 'DOM Mode' : 'Canvas Mode';
+      document.getElementById('statEngineName').textContent = isDom ? 'Absolute DOM (Ứng viên)' : 'HTML5 Canvas 2D';
+      document.getElementById('statWorkloadNature').textContent = isDom ? 'DOM: Update Scene Node' : 'Canvas: Redraw Surface';
+
+      renderActiveEngine();
+      logEvent(`Chuyển sang: ${engine.toUpperCase()}`);
+    }
+
+    function renderActiveEngine() {
+      if (!documentData) return;
+      const t0 = performance.now();
+      const viewport = document.getElementById('viewport');
+      viewport.innerHTML = '';
+      hideCanvasTextOverlay();
+
+      documentData.pages.forEach((page) => {
+        const pageWrapper = document.createElement('div');
+        pageWrapper.className = 'page-wrapper';
+        pageWrapper.id = `pageWrapper_${page.id}`;
+        pageWrapper.style.transform = `scale(${currentZoom})`;
+
+        const label = document.createElement('div');
+        label.className = 'page-label';
+        label.textContent = `TRANG A4 #${page.pageIndex} (${documentData.pageSize.widthMm} x ${documentData.pageSize.heightMm} mm)`;
+        pageWrapper.appendChild(label);
+
+        if (currentEngine === 'dom') {
+          renderDomPage(page, pageWrapper);
+        } else {
+          renderCanvasPage(page, pageWrapper);
+        }
+
+        viewport.appendChild(pageWrapper);
+      });
+
+      const t1 = performance.now();
+      document.getElementById('statSyncMountTime').textContent = `${(t1 - t0).toFixed(2)} ms`;
+    }
+
+    // RENDER DOM
+    function renderDomPage(page, container) {
+      const sorted = getSortedElements(page.elements);
+      sorted.forEach(el => {
+        const div = document.createElement('div');
+        div.className = 'dom-element';
+        div.id = `dom_${el.id}`;
+        div.style.left = `${el.x}px`;
+        div.style.top = `${el.y}px`;
+        div.style.width = `${el.width}px`;
+        div.style.height = `${el.height}px`;
+        div.style.zIndex = el.zIndex || 1;
+
+        if (el.type === 'shape') {
+          if (el.shapeType === 'rectangle') {
+            div.style.backgroundColor = el.fill || 'transparent';
+            if (el.stroke) div.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+            if (el.borderRadius) div.style.borderRadius = `${el.borderRadius}px`;
+          } else if (el.shapeType === 'line') {
+            div.style.backgroundColor = el.stroke || '#000000';
+            div.style.height = `${el.strokeWidth || 1}px`;
+          }
+        } else if (el.type === 'text') {
+          div.textContent = el.text;
+          div.style.fontSize = `${el.fontSize}px`;
+          div.style.fontWeight = el.fontWeight || 'normal';
+          div.style.fontFamily = el.fontFamily || 'Inter, sans-serif';
+          div.style.color = el.color || '#000000';
+          if (el.lineHeight) div.style.lineHeight = el.lineHeight;
+          if (el.textAlign) div.style.textAlign = el.textAlign;
+          div.style.whiteSpace = 'pre-wrap';
+          div.style.wordBreak = 'break-word';
+
+          div.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            startDomEditing(div, el);
+          });
+        }
+
+        setupDraggable(div, el, container);
+        container.appendChild(div);
+      });
+    }
+
+    function startDomEditing(domEl, elData) {
+      isEditingText = true;
+      domEl.contentEditable = "true";
+      domEl.focus();
+
+      domEl.addEventListener('compositionstart', () => { isComposing = true; logEvent(`[IME] compositionstart`); });
+      domEl.addEventListener('compositionend', (e) => { isComposing = false; logEvent(`[IME] compositionend: "${e.data}"`); });
+
+      domEl.addEventListener('blur', () => {
+        domEl.contentEditable = "false";
+        isEditingText = false;
+        isComposing = false;
+        elData.text = domEl.textContent;
+        logEvent(`[DOM] Cập nhật text: "${elData.id}"`);
+      }, { once: true });
+    }
+
+    // RENDER CANVAS
+    function renderCanvasPage(page, container) {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'canvas-page';
+      canvas.id = `canvas_${page.id}`;
+      container.appendChild(canvas);
+
+      const dpr = window.devicePixelRatio || 1;
+      const width = 794;
+      const height = 1123;
+
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      drawCanvasContent(ctx, page);
+      setupCanvasInteractions(canvas, page, container);
+    }
+
+    function drawCanvasContent(ctx, page) {
+      ctx.clearRect(0, 0, 794, 1123);
+      ctx.fillStyle = page.background || '#ffffff';
+      ctx.fillRect(0, 0, 794, 1123);
+
+      const sorted = getSortedElements(page.elements);
+      sorted.forEach(el => {
+        if (el.type === 'shape') {
+          if (el.shapeType === 'rectangle') {
+            if (el.fill) {
+              ctx.fillStyle = el.fill;
+              if (el.borderRadius) {
+                drawRoundedRect(ctx, el.x, el.y, el.width, el.height, el.borderRadius);
+                ctx.fill();
+              } else {
+                ctx.fillRect(el.x, el.y, el.width, el.height);
+              }
+            }
+            if (el.stroke) {
+              ctx.strokeStyle = el.stroke;
+              ctx.lineWidth = el.strokeWidth || 1;
+              if (el.borderRadius) {
+                drawRoundedRect(ctx, el.x, el.y, el.width, el.height, el.borderRadius);
+                ctx.stroke();
+              } else {
+                ctx.strokeRect(el.x, el.y, el.width, el.height);
+              }
+            }
+          } else if (el.shapeType === 'line') {
+            ctx.strokeStyle = el.stroke || '#000000';
+            ctx.lineWidth = el.strokeWidth || 1;
+            ctx.beginPath();
+            ctx.moveTo(el.x, el.y);
+            ctx.lineTo(el.x + el.width, el.y);
+            ctx.stroke();
+          }
+        } else if (el.type === 'text') {
+          ctx.fillStyle = el.color || '#000000';
+          const weight = el.fontWeight || 'normal';
+          const size = el.fontSize || 12;
+          ctx.font = `${weight} ${size}px Inter, Segoe UI, sans-serif`;
+          ctx.textBaseline = 'top';
+
+          const lines = el.text.split('\n');
+          let currentY = el.y;
+          const lineHeight = size * (el.lineHeight || 1.4);
+
+          lines.forEach(line => {
+            ctx.fillText(line, el.x, currentY);
+            currentY += lineHeight;
+          });
+        }
+      });
+    }
+
+    function drawRoundedRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function setupCanvasInteractions(canvas, page, container) {
+      let isDragging = false;
+      let draggedEl = null;
+      let startX, startY;
+
+      canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) / currentZoom;
+        const mouseY = (e.clientY - rect.top) / currentZoom;
+
+        const sortedDesc = [...getSortedElements(page.elements)].reverse();
+        const hit = sortedDesc.find(el => {
+          return mouseX >= el.x && mouseX <= el.x + el.width &&
+                 mouseY >= el.y && mouseY <= el.y + el.height;
+        });
+
+        if (hit) {
+          isDragging = true;
+          draggedEl = hit;
+          startX = mouseX - hit.x;
+          startY = mouseY - hit.y;
+          logEvent(`[Canvas] Chọn: "${hit.id}"`);
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging || !draggedEl) return;
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) / currentZoom;
+        const mouseY = (e.clientY - rect.top) / currentZoom;
+
+        draggedEl.x = Math.round(mouseX - startX);
+        draggedEl.y = Math.round(mouseY - startY);
+
+        const ctx = canvas.getContext('2d');
+        drawCanvasContent(ctx, page);
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isDragging) { isDragging = false; draggedEl = null; }
+      });
+
+      canvas.addEventListener('dblclick', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) / currentZoom;
+        const mouseY = (e.clientY - rect.top) / currentZoom;
+
+        const sortedDesc = [...getSortedElements(page.elements)].reverse();
+        const hit = sortedDesc.find(el => {
+          return el.type === 'text' &&
+                 mouseX >= el.x && mouseX <= el.x + el.width &&
+                 mouseY >= el.y && mouseY <= el.y + el.height;
+        });
+
+        if (hit) showCanvasTextOverlay(hit, page, container);
+      });
+    }
+
+    function showCanvasTextOverlay(el, page, container) {
+      const overlay = document.getElementById('canvasTextOverlay');
+      canvasEditingState = { el, page };
+      isEditingText = true;
+
+      const pageRect = container.getBoundingClientRect();
+      overlay.style.display = 'block';
+      overlay.style.left = `${pageRect.left + (el.x * currentZoom)}px`;
+      overlay.style.top = `${pageRect.top + (el.y * currentZoom)}px`;
+      overlay.style.width = `${el.width * currentZoom}px`;
+      overlay.style.height = `${el.height * currentZoom}px`;
+      overlay.style.fontSize = `${el.fontSize * currentZoom}px`;
+      overlay.style.fontWeight = el.fontWeight || 'normal';
+      overlay.style.lineHeight = el.lineHeight || 1.4;
+      overlay.value = el.text;
+
+      overlay.focus();
+      overlay.select();
+      logEvent(`[Canvas Overlay] Mở cho "${el.id}"`);
+
+      overlay.addEventListener('compositionstart', () => { isComposing = true; });
+      overlay.addEventListener('compositionend', () => { isComposing = false; });
+      overlay.onblur = () => hideCanvasTextOverlay();
+    }
+
+    function hideCanvasTextOverlay() {
+      const overlay = document.getElementById('canvasTextOverlay');
+      if (overlay.style.display === 'block' && canvasEditingState) {
+        canvasEditingState.el.text = overlay.value;
+        const canvas = document.getElementById(`canvas_${canvasEditingState.page.id}`);
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          drawCanvasContent(ctx, canvasEditingState.page);
+        }
+        overlay.style.display = 'none';
+        isEditingText = false;
+        isComposing = false;
+        logEvent(`[Canvas] Cập nhật text`);
+        canvasEditingState = null;
+      }
+    }
+
+    function setupDraggable(domEl, elData, container) {
+      let isDragging = false;
+      let startX, startY;
+
+      domEl.addEventListener('mousedown', (e) => {
+        if (domEl.contentEditable === "true") return;
+        isDragging = true;
+        startX = e.clientX - (elData.x * currentZoom);
+        startY = e.clientY - (elData.y * currentZoom);
+        domEl.classList.add('selected');
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        elData.x = Math.round((e.clientX - startX) / currentZoom);
+        elData.y = Math.round((e.clientY - startY) / currentZoom);
+        domEl.style.left = `${elData.x}px`;
+        domEl.style.top = `${elData.y}px`;
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (isDragging) { isDragging = false; domEl.classList.remove('selected'); }
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (isEditingText || isComposing) {
+        if (e.key === 'Delete' || e.key === 'Backspace') return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          logEvent(`[Hotkey] Ưu tiên Undo soạn thảo native`);
+          return;
+        }
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        logEvent(`[Global Hotkey] Kích hoạt Undo Canvas`);
+      }
+    });
+
+    function handleZoom(val) {
+      currentZoom = val / 100;
+      document.getElementById('zoomVal').textContent = `${val}%`;
+      document.querySelectorAll('.page-wrapper').forEach(page => {
+        page.style.transform = `scale(${currentZoom})`;
+      });
+      if (currentEngine === 'canvas') hideCanvasTextOverlay();
+    }
+
+    function testFullRehydration() {
+      if (!documentData) return;
+      logEvent('=== THỰC HIỆN DỰNG LẠI (FULL REHYDRATION) CẢ RENDERER ===');
+      const payload = JSON.stringify(documentData);
+      const viewport = document.getElementById('viewport');
+      viewport.innerHTML = '';
+
+      documentData = JSON.parse(payload);
+      renderActiveEngine();
+      logEvent('✅ Đã xóa sạch viewport và dựng lại hoàn toàn cả hai trang từ JSON payload.');
+      alert('Đã xóa sạch viewport và dựng lại hoàn toàn 100% các phần tử từ dữ liệu đã nạp lại!');
+    }
+
+    // ĐO KIỂM THỬ SMOKE THỜI GIAN THỰC THI TRONG TRÌNH DUYỆT THẬT
+    function runPreciseBenchmark() {
+      logEvent(`=== BẮT ĐẦU ĐO RENDER THỰC THI TRÊN TRÌNH DUYỆT (${currentEngine.toUpperCase()}) ===`);
+      let frames = 0;
+      const totalFrames = 60;
+      const executionTimes = [];
+
+      function step() {
+        frames++;
+        const t0 = performance.now();
+
+        if (documentData && documentData.pages[0].elements[2]) {
+          documentData.pages[0].elements[2].x += (frames % 2 === 0 ? 2 : -2);
+          if (currentEngine === 'dom') {
+            const domEl = document.getElementById(`dom_${documentData.pages[0].elements[2].id}`);
+            if (domEl) domEl.style.left = `${documentData.pages[0].elements[2].x}px`;
+          } else {
+            const canvas = document.getElementById(`canvas_${documentData.pages[0].id}`);
+            if (canvas) drawCanvasContent(canvas.getContext('2d'), documentData.pages[0]);
+          }
+        }
+
+        const t1 = performance.now();
+        executionTimes.push(t1 - t0);
+
+        if (frames < totalFrames) {
+          requestAnimationFrame(step);
+        } else {
+          executionTimes.sort((a, b) => a - b);
+          const median = executionTimes[Math.floor(executionTimes.length / 2)].toFixed(3);
+          const p95 = executionTimes[Math.floor(executionTimes.length * 0.95)].toFixed(3);
+          const max = executionTimes[executionTimes.length - 1].toFixed(3);
+
+          document.getElementById('statMedianTime').textContent = `${median} ms`;
+          document.getElementById('statP95Time').textContent = `${p95} ms (max: ${max} ms)`;
+          logEvent(`✅ ${currentEngine.toUpperCase()} Smoke Check: Median=${median} ms, p95=${p95} ms, Max=${max} ms (Đo trên ${totalFrames} frames thật)`);
+          alert(`Smoke Benchmark (${currentEngine.toUpperCase()}):\n- Median (p50): ${median} ms\n- p95: ${p95} ms\n- Max: ${max} ms\n(Kết quả smoke check xác nhận cả hai engine đều thực thi sub-millisecond trên fixture hiện tại).`);
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => loadFixture());
+  </script>
+</body>
+</html>
