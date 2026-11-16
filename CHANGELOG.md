@@ -7,6 +7,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-16]
 
+- **Khảo sát & Lập Đặc tả Hợp đồng Tích hợp Giai đoạn 0 cho CV Builder Beta (Canva-First):**
+  - **Đặc tả khảo sát đang được rà soát (`docs/Plan/STAGE_0_INTEGRATION_CONTRACT.md`):** Bổ sung route map và ma trận consumer `JsonContent`, gồm field mapping hiện tại, quyền truy cập, `ResumeSections`, API, export và định tuyến CV Beta.
+  - **Hợp đồng JSON Beta ở trạng thái đề xuất:** Tách dữ liệu CV cấp gốc với `designDocument`; xác định projections cho consumer có field khác nhau. Chưa triển khai runtime hoặc khẳng định tương thích cho đến khi có fixture/test tích hợp.
+  - **Đặc tả UX theo ảnh tham chiếu Canva:** Canvas A4 nhiều trang, ribbon trên, rail công cụ, panel nội dung bên phải theo yêu cầu SmartCV và thanh điều hướng dưới; các quyết định sản phẩm còn mở được ghi riêng.
+  - **Bộ tài liệu Jira 11 giai đoạn (`docs/Plan/JIRA_EPIC_CV_BETA_CANVA_TASKS.md`):** Chuẩn bị sẵn bộ 1 Epic và 11 Task/Story chi tiết kèm mô tả nghiệp vụ (Description), checklist công việc, tên nhánh Git và tiêu chuẩn nghiệm thu để dễ dàng tạo việc trên Jira.
+  - **Trạng thái Giai đoạn 0:** Bản nháp kỹ thuật, chưa nghiệm thu; đã ghi nhận yêu cầu discriminator JSON, phân quyền owner, lỗi silent autosave, bảo toàn `Resume.TemplateID` và các mapping còn phải kiểm chứng. Có thể làm render spike bằng mock data độc lập; chưa nối persistence/AI/Portfolio.
+
 - **Hoàn tất Dọn bỏ CV Builder React Beta & Chuẩn hóa Hệ sinh thái CV Vue:**
   - **Dọn dẹp Front-end & Bundle:** Xóa hoàn toàn mã nguồn `ReactCVBuilder/`, bundle `wwwroot/js/react-beta/`, và script mồ côi `wwwroot/js/resume-editor.js`.
   - **Dọn dẹp View & Code-behind:** Xóa sạch 6 view Razor cũ (`Views/Resume/Create.cshtml`, `Views/Resume/Templates.cshtml`, `Views/Admin/CreateTemplate.cshtml`, `Views/Admin/DeleteTemplate.cshtml`, `Views/Admin/EditCV.cshtml`, `Views/Admin/Templates.cshtml`) và 3 code-behind (`Views/Admin/CreateTemplate.cshtml.cs`, `Views/Admin/Templates.cshtml.cs`, `Views/Admin/EditCV.cshtml.cs`).
