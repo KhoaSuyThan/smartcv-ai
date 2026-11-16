@@ -452,6 +452,43 @@ namespace DoAnCS.Controllers
         }
 
         // ==========================================
+        // SMARTCV-46 (GIAI ĐOẠN 2): APP SHELL BETA DESIGNER (PROTOTYPE)
+        // ==========================================
+        [HttpGet]
+        public async Task<IActionResult> BetaDesigner(int id)
+        {
+            // 1. Kiểm tra Feature Flag bật/tắt tính năng thử nghiệm Beta Designer
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // 2. Xác thực bản ghi CV tồn tại
+            var cv = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (cv == null)
+            {
+                return NotFound($"Không tìm thấy hồ sơ CV với mã #{id}.");
+            }
+
+            // 3. Kiểm tra phân quyền: Chỉ chủ sở hữu (UserID) hoặc Quản trị viên (Admin) mới có quyền mở
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (cv.UserID != currentUserId && !isAdmin)
+            {
+                return Forbid();
+            }
+
+            // 4. Truyền dữ liệu cần thiết sang View (Chế độ Prototype An Toàn)
+            ViewBag.ResumeId = cv.ResumeID;
+            ViewBag.ResumeTitle = cv.Title ?? "CV Bản Thử Nghiệm";
+            ViewBag.IsAdmin = isAdmin;
+            ViewBag.IsOwner = (cv.UserID == currentUserId);
+
+            return View(cv);
+        }
+
+        // ==========================================
         // TEST VUE CV FUNCTIONALITY
         // ==========================================
 

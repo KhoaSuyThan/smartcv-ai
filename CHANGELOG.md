@@ -7,6 +7,16 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-16]
 
+- **Triển khai SMARTCV-46: Xây dựng App Shell Beta Designer & Ribbon Bar Kiểu Word (Giai đoạn 2):**
+  - **Kiến trúc App Shell Độc lập:** Tạo route `GET /Resume/BetaDesigner/{id}` và View `Views/Resume/BetaDesigner.cshtml` riêng biệt, không can thiệp Vue Builder chính thức (`CVBuilderApp/`).
+  - **Bảo mật & Feature Flag Phân tách Môi trường:** Đặt `"FeatureFlags:EnableBetaDesigner": false` trong `appsettings.json` gốc (bảo vệ tuyệt đối môi trường Production không bị lộ route), chỉ kích hoạt `true` trong `appsettings.Development.json`.
+  - **Kiểm định Thực nghiệm Phân quyền & Route (Đạt 5/5 ca - 100%):** Tự động xác minh bằng dữ liệu CSDL thực tế: (1) Feature Flag = false trả về 404 NotFound; (2) CV ID không tồn tại (#999999) trả về 404 NotFound; (3) User khác (UserID #8) mở CV #435 trả về 403 Forbid; (4) Chủ sở hữu CV (UserID #11) mở CV #435 trả về ViewResult 200 OK kèm `IsOwner = true`; (5) Quản trị viên (UserID #1, Role Admin) mở CV #435 trả về ViewResult 200 OK kèm `IsAdmin = true`.
+  - **Thanh Điều hướng Ribbon Kiểu Word:** Thiết kế thanh Ribbon gồm 4 tab chức năng (`Trang chủ`, `Chèn`, `Bố cục & Trang`, `Xem`), hỗ trợ chuyển đổi mượt mà và nhóm công cụ trực quan.
+  - **Viewport Cuộn Trang A4 Chuẩn:** Dựng khổ giấy A4 logic 794 x 1123 px (210 x 297 mm) hiển thị mock document 2 trang theo cơ chế Absolute DOM per Page sắp xếp `zIndex` tự động.
+  - **Bộ Điều khiển Thu phóng (Zoom Controls):** Hỗ trợ slider zoom mượt dải 50% - 200%, nút tỉ lệ 100% và vừa chiều ngang màn hình (`Fit Width`).
+  - **Tương tác Kéo thả Di chuyển Mượt mà (Drag & Drop):** Hỗ trợ kéo di chuyển trực tiếp các khối text/shape trên trang A4 theo tỉ lệ zoom màn hình, cập nhật tọa độ realtime và kích hoạt trạng thái `Demo Dirty` phản hồi trực quan.
+  - **Bảo toàn Dữ liệu & UI Save States:** Gắn nhãn trạng thái minh bạch `Bản thử nghiệm — Chưa lưu vào tài khoản`, kèm mock switcher kiểm thử UI (`prototype`, `dirty`, `error`) mà không ghi đè CSDL thật.
+
 - **Triển khai SMARTCV-45: Thực nghiệm Spike Render Engine & Schema Thử nghiệm Canvas A4 (Giai đoạn 1):**
   - **Môi trường thử nghiệm cô lập (`dev/spikes/canvas-engine/`):** Xây dựng sandbox độc lập ngoài `wwwroot` để ngăn ngừa Vite đưa tệp thử nghiệm vào bundle đóng gói; dùng mock fixture 2 trang A4 chuẩn logic 210 x 297 mm (794 x 1123 px @ 96 DPI) gồm 22 phần tử text và shape.
   - **Đồng bộ thuật toán xếp chồng Z-Index:** Cả DOM và Canvas đều được đồng bộ sắp xếp tăng dần theo `zIndex` trước khi render, loại bỏ lỗi hiển thị khi thứ tự phần tử trong mảng JSON bị xáo trộn.
