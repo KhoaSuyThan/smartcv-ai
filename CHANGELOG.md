@@ -5,7 +5,15 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
-## [2026-11-14]
+## [2026-11-16]
+
+- **Hoàn tất Dọn bỏ CV Builder React Beta & Chuẩn hóa Hệ sinh thái CV Vue:**
+  - **Dọn dẹp Front-end & Bundle:** Xóa hoàn toàn mã nguồn `ReactCVBuilder/`, bundle `wwwroot/js/react-beta/`, và script mồ côi `wwwroot/js/resume-editor.js`.
+  - **Dọn dẹp View & Code-behind:** Xóa sạch 6 view Razor cũ (`Views/Resume/Create.cshtml`, `Views/Resume/Templates.cshtml`, `Views/Admin/CreateTemplate.cshtml`, `Views/Admin/DeleteTemplate.cshtml`, `Views/Admin/EditCV.cshtml`, `Views/Admin/Templates.cshtml`) và 3 code-behind (`Views/Admin/CreateTemplate.cshtml.cs`, `Views/Admin/Templates.cshtml.cs`, `Views/Admin/EditCV.cshtml.cs`).
+  - **Gỡ bỏ Endpoint Backend Beta:** Loại bỏ triệt để các action `SaveResume`, `AutoSave`, `CreateTemplate`, `EditCV`, `ToggleTemplateStatus`, `DeleteTemplate`; bảo đảm không còn bất kỳ endpoint nào nhận payload Beta hoặc ghi đè bảng `Templates`.
+  - **Chuyển hướng tương thích an toàn:** Cấu hình `/Resume/Create/{id}` và `/Resume/Templates` redirect an toàn sang `/Resume/VueTemplates` kèm thông báo thân thiện; `/Admin/Templates` redirect sang `/Admin/VueTemplates`.
+  - **Bảo toàn CV cũ & Dữ liệu:** Cập nhật `Views/Resume/MyResumes.cshtml` và `Views/Account/Profile.cshtml` hiển thị thông báo "CV tạo bằng trình Beta cũ không còn chỉnh sửa được" kèm CTA tạo CV mới sang VueTemplates; bảo toàn 100% bản ghi CSDL và schema.
+  - **Kiểm định chất lượng kép:** Biên dịch cú pháp C# `dotnet build /t:Compile` đạt 0 Error(s); đóng gói `npm --prefix CVBuilderApp run build` đạt 0 Error(s).
 
 - **Triển khai SMARTCV-41: Tính năng Trang Portfolio Cá nhân Công khai (Public Portfolio):**
   - **Kiến trúc & Điều hướng (`PortfolioController.cs`, `PortfolioViewModel.cs`):** Thiết lập Controller công khai hỗ trợ 2 cơ chế định tuyến: URL thân thiện qua CV slug (`/p/{slug}`) và định danh UserID (`/portfolio/{id}`); tự động trích xuất timeline sự nghiệp (Experience, Education, Projects) từ cấu trúc CV chuẩn và JSON Vue Builder; hỗ trợ đếm lượt xem khi người khác truy cập.

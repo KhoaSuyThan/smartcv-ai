@@ -59,10 +59,7 @@ namespace DoAnCS.Controllers
             var viewModel = new HomeViewModel
             {
                 LatestJobs = mappedJobs.ToPagedList(1, 6), // Đổ vào đây nè Khoa!
-                PopularTemplates = _env.IsDevelopment() ? await _context.Templates
-                    .Where(t => t.IsActive == true)
-                    .Take(4)
-                    .ToListAsync() : new List<Template>(),
+                PopularTemplates = new List<Template>(),
                 VueTemplates = await _context.VueTemplates
                     .Where(t => t.IsActive == true)
                     .ToListAsync(),
