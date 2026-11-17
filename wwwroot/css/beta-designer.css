@@ -362,14 +362,376 @@ html, body {
   z-index: 1000;
 }
 
-.a4-page-header-tag {
+/* Thanh tiêu đề và công cụ thao tác trên từng trang A4 */
+.a4-page-header-bar {
   position: absolute;
-  top: -24px;
+  top: -36px;
   left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  pointer-events: auto;
+}
+
+.a4-page-title-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 11px;
   font-weight: 600;
+  color: #475569;
+}
+
+.a4-page-title-label .page-num-text {
+  color: #1e293b;
+}
+
+.a4-page-title-label .page-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.a4-page-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 2px 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.btn-page-action {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
   color: #64748b;
-  letter-spacing: 0.5px;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all 0.15s ease;
+}
+
+.btn-page-action:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.btn-page-action.btn-page-lock.locked {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.btn-page-action.btn-page-delete:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}
+
+.btn-page-action:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Mặt giấy khi trang bị khóa */
+.a4-page-card.page-locked .cv-bound-node {
+  cursor: not-allowed !important;
+}
+
+.page-lock-watermark {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 50;
+  user-select: none;
+}
+
+/* Nút chèn trang mới giữa các trang */
+.page-insert-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--a4-width-px);
+  position: relative;
+  margin: 8px 0;
+  transition: opacity 0.2s ease;
+}
+
+.page-insert-divider::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #e2e8f0;
+  z-index: 1;
+}
+
+.btn-insert-page {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+}
+
+.btn-insert-page:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #2563eb;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.15);
+}
+
+/* Cảnh báo Out-of-bounds */
+.canvas-bounding-box.out-of-bounds {
+  border-color: #f97316 !important;
+  border-style: dashed !important;
+}
+
+.a4-oob-indicator {
+  position: absolute;
+  border: 1.5px dashed #f97316;
+  background: rgba(249, 115, 22, 0.04);
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 999;
+}
+
+.a4-oob-badge {
+  position: absolute;
+  top: -18px;
+  right: 0;
+  background: #f97316;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+/* Nút Toggle Thumbnails Drawer ở Bottom Bar */
+.btn-toggle-thumbnails {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-toggle-thumbnails:hover,
+.btn-toggle-thumbnails.active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #2563eb;
+}
+
+/* Drawer danh sách trang thu nhỏ */
+.bottom-pages-drawer {
+  position: fixed;
+  bottom: 36px;
+  left: 0;
+  right: 320px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  height: 200px;
+  transition: right 0.25s ease, transform 0.2s ease;
+}
+
+body.right-panel-collapsed .bottom-pages-drawer {
+  right: 48px;
+}
+
+.thumbnails-drawer-header {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid #f1f5f9;
+  background: #fafafa;
+}
+
+.drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.drawer-count-badge {
+  font-size: 11px;
+  color: #64748b;
+  background: #e2e8f0;
+  padding: 1px 6px;
+  border-radius: 9999px;
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-drawer-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-drawer-add:hover {
+  background: #1d4ed8;
+}
+
+.btn-drawer-close {
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.btn-drawer-close:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.thumbnails-cards-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 20px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #f8fafc;
+}
+
+/* Thẻ trang thu nhỏ tỉ lệ 1:6 (A4 794x1123 -> ~100x141) */
+.thumb-page-card {
+  width: 100px;
+  height: 141px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 4px;
+  position: relative;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.thumb-page-card:hover {
+  border-color: #93c5fd;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.thumb-page-card.active {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25), 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+.thumb-page-badge {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.thumb-lock-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: #ef4444;
+  font-size: 10px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.thumb-preview-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.thumb-mini-el {
+  position: absolute;
+  background: #94a3b8;
+  border-radius: 1px;
+  opacity: 0.6;
 }
 
 /* Element trên DOM */
