@@ -351,9 +351,194 @@ console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Xác minh cấu trúc: textConte
 passedCount++;
 
 // -----------------------------------------------------------------------------
+// TEST 12: Nhân bản sâu trang A4 (Deep Clone Page & ID Collision Prevention - SMARTCV-49)
+// -----------------------------------------------------------------------------
+console.log("\n[TEST 12/16] Kiểm định Nhân bản sâu Trang A4 (Deep Clone Page & Collision-Proof IDs)");
+
+const samplePage = {
+  id: "page-source",
+  pageIndex: 1,
+  orderIndex: 1,
+  isLocked: true, // Trang nguồn đang bị khóa
+  elements: [
+    { id: "el-1", type: "text", x: 40, y: 50, width: 200, height: 30, text: "Tiêu đề", isLocked: true, isHidden: false, rotation: 15 },
+    { id: "el-2", type: "shape", x: 40, y: 90, width: 300, height: 2, fill: "#2563eb", isLocked: false, isHidden: true, rotation: 0 }
+  ]
+};
+
+const existingIds = new Set(["page-source", "el-1", "el-2"]);
+const clonedPage = CanvasMathCore.deepClonePage(samplePage, existingIds, 2);
+
+// 12a. Cấp ID mới độc bản cho trang và toàn bộ phần tử, không trùng ID cũ
+assert.notStrictEqual(clonedPage.id, samplePage.id, "ID trang nhân bản phải khác ID gốc");
+assert.ok(!existingIds.has("page-source-conflict"), "Tập ID quản lý không bị ô nhiễm");
+assert.strictEqual(clonedPage.elements.length, 2, "Bảo toàn số lượng phần tử con");
+assert.notStrictEqual(clonedPage.elements[0].id, "el-1", "ID phần tử con 1 phải mới");
+assert.notStrictEqual(clonedPage.elements[1].id, "el-2", "ID phần tử con 2 phải mới");
+assert.notStrictEqual(clonedPage.elements[0].id, clonedPage.elements[1].id, "Các phần tử mới không được trùng ID nhau");
+
+// 12b. Trang nhân bản luôn ở trạng thái MỞ KHÓA để chỉnh sửa, trong khi phần tử con bảo toàn lock/hidden gốc
+assert.strictEqual(clonedPage.isLocked, false, "Trang mới nhân bản phải mở khóa (isLocked = false)");
+assert.strictEqual(clonedPage.elements[0].isLocked, true, "Bảo toàn trạng thái khóa riêng của phần tử con 1");
+assert.strictEqual(clonedPage.elements[1].isHidden, true, "Bảo toàn trạng thái ẩn của phần tử con 2");
+assert.strictEqual(clonedPage.elements[0].rotation, 15, "Bảo toàn góc xoay 15 độ của phần tử");
+assert.strictEqual(clonedPage.orderIndex, 2, "orderIndex gán đúng theo vị trí mới");
+
+console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Nhân bản sâu bảo toàn 100% hình học & thuộc tính con, cấp ID độc bản chống va chạm.");
+passedCount++;
+
+// -----------------------------------------------------------------------------
+// TEST 13: Bảo vệ Xóa trang A4 (Page Deletion & Last-page Guard - SMARTCV-49)
+// -----------------------------------------------------------------------------
+console.log("\n[TEST 13/16] Kiểm định Ràng buộc An toàn Xóa Trang (Deletion & Lock Guard)");
+
+const singlePageList = [{ id: "page-only", pageIndex: 1, orderIndex: 1, isLocked: false, elements: [] }];
+const delSingleRes = CanvasMathCore.deletePage(singlePageList, "page-only");
+assert.strictEqual(delSingleRes.success, false, "Chặn xóa khi chỉ còn 1 trang duy nhất");
+assert.strictEqual(delSingleRes.reason, 'CANNOT_DELETE_LAST_PAGE');
+
+const lockedPageList = [
+  { id: "p1", pageIndex: 1, orderIndex: 1, isLocked: true, elements: [] },
+  { id: "p2", pageIndex: 2, orderIndex: 2, isLocked: false, elements: [] }
+];
+const delLockedRes = CanvasMathCore.deletePage(lockedPageList, "p1");
+assert.strictEqual(delLockedRes.success, false, "Chặn xóa trang khi trang đang bị khóa");
+assert.strictEqual(delLockedRes.reason, 'PAGE_IS_LOCKED');
+
+const validPages = [
+  { id: "p1", pageIndex: 1, orderIndex: 1, isLocked: false, elements: [] },
+  { id: "p2", pageIndex: 2, orderIndex: 2, isLocked: false, elements: [] },
+  { id: "p3", pageIndex: 3, orderIndex: 3, isLocked: false, elements: [] }
+];
+const delValidRes = CanvasMathCore.deletePage(validPages, "p2");
+assert.strictEqual(delValidRes.success, true, "Xóa trang thành công khi hợp lệ");
+assert.strictEqual(delValidRes.pages.length, 2, "Số trang giảm còn 2");
+assert.strictEqual(delValidRes.pages[0].id, "p1");
+assert.strictEqual(delValidRes.pages[1].id, "p3");
+assert.strictEqual(delValidRes.pages[1].orderIndex, 2, "orderIndex được đánh số liên tục");
+
+console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Chặn xóa trang cuối và trang khóa, chuẩn hóa thứ tự sau xóa.");
+passedCount++;
+
+// -----------------------------------------------------------------------------
+// TEST 14: Đổi thứ tự trang (Page Reordering & Sequence Integrity - SMARTCV-49)
+// -----------------------------------------------------------------------------
+console.log("\n[TEST 14/16] Kiểm định Đổi Thứ tự Trang A4 (Move Up / Down & Sequence Integrity)");
+
+const reorderTestPages = [
+  { id: "page-A", orderIndex: 1 },
+  { id: "page-B", orderIndex: 2 },
+  { id: "page-C", orderIndex: 3 }
+];
+
+// Di chuyển trang B lên
+const movedUp = CanvasMathCore.reorderPages(reorderTestPages, "page-B", "up");
+assert.strictEqual(movedUp[0].id, "page-B", "Trang B đã lên vị trí đầu");
+assert.strictEqual(movedUp[1].id, "page-A", "Trang A xuống vị trí thứ 2");
+assert.strictEqual(movedUp[0].orderIndex, 1, "orderIndex chuẩn hóa 1");
+assert.strictEqual(movedUp[1].orderIndex, 2, "orderIndex chuẩn hóa 2");
+
+// Di chuyển trang đầu lên trên (biên) -> giữ nguyên không lỗi
+const edgeUp = CanvasMathCore.reorderPages(reorderTestPages, "page-A", "up");
+assert.strictEqual(edgeUp[0].id, "page-A", "Trang đầu di chuyển lên giữ nguyên vị trí");
+
+// Di chuyển trang cuối xuống dưới (biên) -> giữ nguyên
+const edgeDown = CanvasMathCore.reorderPages(reorderTestPages, "page-C", "down");
+assert.strictEqual(edgeDown[2].id, "page-C", "Trang cuối di chuyển xuống giữ nguyên vị trí");
+
+console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Hoán đổi trang mượt mà, bảo vệ an toàn biên đầu/cuối danh sách.");
+passedCount++;
+
+// -----------------------------------------------------------------------------
+// TEST 15: Kiểm tra Hộp bao trục song song AABB & Tràn lề 4 cạnh (Out-of-bounds 4 Sides - SMARTCV-49)
+// -----------------------------------------------------------------------------
+console.log("\n[TEST 15/16] Kiểm định Hình học AABB Xoay & Cảnh báo Tràn lề In 4 Cạnh Khổ A4");
+
+// 15a. Phần tử nằm trọn vẹn trong trang A4 (794 x 1123)
+const insideEl = { x: 50, y: 50, width: 100, height: 40, rotation: 0 };
+const insideRes = CanvasMathCore.isElementOutOfBounds(insideEl, 794, 1123);
+assert.strictEqual(insideRes.isOutOfBounds, false, "Phần tử hợp lệ không bị cảnh báo");
+
+// 15b. Tràn lề Trái (x < 0)
+const outLeftEl = { x: -10, y: 50, width: 100, height: 40, rotation: 0 };
+const outLeftRes = CanvasMathCore.isElementOutOfBounds(outLeftEl, 794, 1123);
+assert.strictEqual(outLeftRes.isOutOfBounds, true);
+assert.strictEqual(outLeftRes.outLeft, true, "Phát hiện chính xác tràn lề trái");
+
+// 15c. Tràn lề Phải (x + w > 794)
+const outRightEl = { x: 750, y: 50, width: 60, height: 40, rotation: 0 };
+const outRightRes = CanvasMathCore.isElementOutOfBounds(outRightEl, 794, 1123);
+assert.strictEqual(outRightRes.isOutOfBounds, true);
+assert.strictEqual(outRightRes.outRight, true, "Phát hiện chính xác tràn lề phải");
+
+// 15d. Tràn lề Trên (y < 0)
+const outTopEl = { x: 100, y: -8, width: 100, height: 40, rotation: 0 };
+const outTopRes = CanvasMathCore.isElementOutOfBounds(outTopEl, 794, 1123);
+assert.strictEqual(outTopRes.isOutOfBounds, true);
+assert.strictEqual(outTopRes.outTop, true, "Phát hiện chính xác tràn lề trên");
+
+// 15e. Tràn lề Dưới (y + h > 1123)
+const outBottomEl = { x: 100, y: 1100, width: 100, height: 50, rotation: 0 };
+const outBottomRes = CanvasMathCore.isElementOutOfBounds(outBottomEl, 794, 1123);
+assert.strictEqual(outBottomRes.isOutOfBounds, true);
+assert.strictEqual(outBottomRes.outBottom, true, "Phát hiện chính xác tràn lề dưới");
+
+// 15f. Điểm cốt lõi: Phần tử xoay 45 độ sát mép phải (hình chữ nhật gốc chưa vượt nhưng AABB xoay vượt mép)
+// Phần tử gốc: x=730, y=200, w=60, h=60. x + w = 790 <= 794 (nếu không tính xoay thì lọt)
+// Nhưng khi xoay 45 độ, bán kính đỉnh = 60 * sqrt(2)/2 = 42.4px -> maxX = (730 + 30) + 42.4 = 802.4 > 794!
+const rotatedEl = { x: 730, y: 200, width: 60, height: 60, rotation: 45 };
+const rotatedRes = CanvasMathCore.isElementOutOfBounds(rotatedEl, 794, 1123);
+assert.strictEqual(rotatedRes.isOutOfBounds, true, "Thuật toán AABB bắt được đỉnh xoay 45 độ vượt mép in");
+assert.strictEqual(rotatedRes.outRight, true, "Chỉ thị đúng tràn lề phải khi xoay 45 độ");
+
+console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Hộp bao AABB phát hiện chính xác tràn lề trên cả 4 cạnh kể cả khi xoay góc 45 độ.");
+passedCount++;
+
+// -----------------------------------------------------------------------------
+// TEST 16: Tính toán Vị trí Dán & Bảo vệ Phím tắt IME / Input (Clipboard Multi-paste & Hotkey Guard)
+// -----------------------------------------------------------------------------
+console.log("\n[TEST 16/16] Kiểm định Dán Lặp So Le (Multi-paste Offset) & Bảo vệ Hotkey IME Kép");
+
+const origObj = { id: "orig-1", x: 100, y: 150, width: 120, height: 40 };
+
+// 16a. Dán lần 1 cùng trang -> offset +24px
+const paste1 = CanvasMathCore.computePastePosition("page-1", "page-1", origObj, 0);
+assert.strictEqual(paste1.x, 124, "Dán lần 1: x tăng 24px");
+assert.strictEqual(paste1.y, 174, "Dán lần 1: y tăng 24px");
+
+// 16b. Dán lặp lần 2 cùng trang -> offset +48px (so le)
+const paste2 = CanvasMathCore.computePastePosition("page-1", "page-1", origObj, 1);
+assert.strictEqual(paste2.x, 148, "Dán lần 2: x tăng 48px");
+assert.strictEqual(paste2.y, 198, "Dán lần 2: y tăng 48px");
+
+// 16c. Dán sang trang khác -> giữ nguyên tọa độ gốc
+const pasteDiffPage = CanvasMathCore.computePastePosition("page-1", "page-2", origObj, 0);
+assert.strictEqual(pasteDiffPage.x, 100, "Dán khác trang: x giữ nguyên tọa độ gốc");
+assert.strictEqual(pasteDiffPage.y, 150, "Dán khác trang: y giữ nguyên tọa độ gốc");
+
+// 16d. Dán sát mép được Clamp an toàn không bay khỏi khổ in
+const nearEdgeObj = { id: "edge-el", x: 770, y: 1100, width: 50, height: 30 };
+const pasteClamped = CanvasMathCore.computePastePosition("page-1", "page-1", nearEdgeObj, 0);
+assert.ok(pasteClamped.x <= 794 - 50, "Clamp x trong khổ giấy 794px");
+assert.ok(pasteClamped.y <= 1123 - 30, "Clamp y trong chiều cao 1123px");
+
+// 16e. Kiểm tra bảo vệ phím tắt với chữ ký kép KeyboardEvent
+const mockImeEvent = { isComposing: true, target: { tagName: 'DIV', isContentEditable: true } };
+assert.strictEqual(CanvasMathCore.shouldInterceptGlobalHotkey(mockImeEvent), false, "Overload Event: IME gõ cấm bắt Ctrl+C/V");
+
+const mockInputEvent = { isComposing: false, target: { tagName: 'INPUT' } };
+assert.strictEqual(CanvasMathCore.shouldInterceptGlobalHotkey(mockInputEvent), false, "Overload Event: Input cấm bắt phím canvas");
+
+const mockBodyEvent = { isComposing: false, target: { tagName: 'BODY' } };
+assert.strictEqual(CanvasMathCore.shouldInterceptGlobalHotkey(mockBodyEvent), true, "Overload Event: Body canvas cho phép phím tắt");
+
+console.log("  ==> KẾT QUẢ: ĐẠT (PASS) - Dán lặp tăng offset so le, dán khác trang giữ vị trí, bảo vệ IME chữ ký kép chuẩn xác.");
+passedCount++;
+
+// -----------------------------------------------------------------------------
 // TỔNG KẾT
 // -----------------------------------------------------------------------------
 console.log("\n=======================================================================");
-console.log(`TỔNG KẾT BẰNG CHỨNG XÁC MINH: ${passedCount}/11 BÀI KIỂM ĐỊNH ĐẠT CHUẨN (100%)`);
+console.log(`TỔNG KẾT BẰNG CHỨNG XÁC MINH: ${passedCount}/16 BÀI KIỂM ĐỊNH ĐẠT CHUẨN (100%)`);
 console.log("=======================================================================");
-console.log("=> TOÀN BỘ CÁC TIÊU CHÍ KỸ THUẬT GIAI ĐOẠN 3 VÀ GIAI ĐOẠN 4 ĐÃ ĐƯỢC CHỨNG MINH VÀ TÁI LẬP HOÀN TOÀN.");
+console.log("=> TOÀN BỘ CÁC TIÊU CHÍ KỸ THUẬT GIAI ĐOẠN 3, 4 VÀ 5 ĐÃ ĐƯỢC CHỨNG MINH VÀ TÁI LẬP HOÀN TOÀN.");

@@ -156,15 +156,34 @@
     },
 
     /**
-     * Kiểm tra phím tắt toàn cục có được kích hoạt hay không (Bảo vệ IME Unikey & Input)
-     * @param {boolean} isComposing - Bàn phím đang trong chu kỳ gõ tiếng Việt Telex/VNI
-     * @param {boolean} isContentEditable - Đang soạn thảo văn bản trực tiếp
-     * @param {string} tagName - Tên thẻ HTML của phần tử đang focus
-     * @returns {boolean} True nếu an toàn để bắt phím tắt toàn cục
+     * Kiểm tra phím tắt toàn cục có được kích hoạt hay không (Bảo vệ IME Unikey, Input và ContentEditable)
+     * Hỗ trợ 2 kiểu gọi:
+     * - Overload 1: shouldInterceptGlobalHotkey(e) với e là KeyboardEvent
+     * - Overload 2: shouldInterceptGlobalHotkey(isComposing, isContentEditable, tagName)
+     * @param {boolean|KeyboardEvent} isComposingOrEvent - Bàn phím đang gõ tiếng Việt hoặc đối tượng KeyboardEvent
+     * @param {boolean} [isContentEditable] - Đang soạn thảo văn bản trực tiếp
+     * @param {string} [tagName] - Tên thẻ HTML của phần tử đang focus
+     * @returns {boolean} True nếu an toàn để bắt phím tắt toàn cục của Canvas
      */
-    shouldInterceptGlobalHotkey: function (isComposing, isContentEditable, tagName) {
-      const isInputActive = isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName);
-      if (isComposing || isInputActive) {
+    shouldInterceptGlobalHotkey: function (isComposingOrEvent, isContentEditable, tagName) {
+      let isComp = false;
+      let isEdit = false;
+      let tag = '';
+
+      if (isComposingOrEvent && typeof isComposingOrEvent === 'object' && 'target' in isComposingOrEvent) {
+        const e = isComposingOrEvent;
+        isComp = !!e.isComposing;
+        const target = e.target;
+        isEdit = !!(target && (target.isContentEditable || target.getAttribute?.('contenteditable') === 'true'));
+        tag = target?.tagName || '';
+      } else {
+        isComp = !!isComposingOrEvent;
+        isEdit = !!isContentEditable;
+        tag = tagName || '';
+      }
+
+      const isInputActive = isEdit || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+      if (isComp || isInputActive) {
         return false;
       }
       return true;
@@ -387,6 +406,197 @@
       if (!iconClass || typeof iconClass !== 'string') return false;
       const clean = iconClass.trim();
       return this.SAFE_ICON_ALLOWLIST.includes(clean);
+    },
+
+    /**
+     * Sinh ID duy nhất chống va chạm, quét kiểm tra trùng trong Set existingIds
+     * @param {string} prefix - Tiền tố 'page' hoặc 'el'
+     * @param {Set<string>} [existingIds] - Tập hợp ID hiện có trong tài liệu
+     * @returns {string} ID mới duy nhất
+     */
+    generateUniqueId: function (prefix = 'el', existingIds = null) {
+      let id = '';
+      do {
+        if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+          id = `${prefix}-${crypto.randomUUID().substring(0, 8)}`;
+        } else {
+          id = `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 7)}`;
+        }
+      } while (existingIds && existingIds.has(id));
+      if (existingIds) existingIds.add(id);
+      return id;
+    },
+
+    /**
+     * Tính Hộp bao trục song song AABB (Axis-Aligned Bounding Box) cho phần tử đã xoay
+     * @param {number} x - Tọa độ X góc trên bên trái
+     * @param {number} y - Tọa độ Y góc trên bên trái
+     * @param {number} width - Chiều rộng
+     * @param {number} height - Chiều cao
+     * @param {number} rotationDeg - Góc xoay (độ)
+     * @returns {{minX: number, maxX: number, minY: number, maxY: number, width: number, height: number}}
+     */
+    computeRotatedBoundingBox: function (x, y, width, height, rotationDeg = 0) {
+      const rad = ((rotationDeg || 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const cx = x + width / 2;
+      const cy = y + height / 2;
+
+      const halfW = width / 2;
+      const halfH = height / 2;
+      const corners = [
+        { dx: -halfW, dy: -halfH },
+        { dx: halfW, dy: -halfH },
+        { dx: halfW, dy: halfH },
+        { dx: -halfW, dy: halfH }
+      ];
+
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+
+      corners.forEach(c => {
+        const rotX = cx + (c.dx * cos - c.dy * sin);
+        const rotY = cy + (c.dx * sin + c.dy * cos);
+        if (rotX < minX) minX = rotX;
+        if (rotX > maxX) maxX = rotX;
+        if (rotY < minY) minY = rotY;
+        if (rotY > maxY) maxY = rotY;
+      });
+
+      return {
+        minX: Math.round(minX * 10) / 10,
+        maxX: Math.round(maxX * 10) / 10,
+        minY: Math.round(minY * 10) / 10,
+        maxY: Math.round(maxY * 10) / 10,
+        width: Math.round((maxX - minX) * 10) / 10,
+        height: Math.round((maxY - minY) * 10) / 10
+      };
+    },
+
+    /**
+     * Kiểm tra phần tử có bị tràn lề in A4 hay không (tính cả AABB khi phần tử xoay)
+     * @param {Object} el - Phần tử đồ họa {x, y, width, height, rotation}
+     * @param {number} [pageWidth=794] - Chiều rộng khổ giấy A4
+     * @param {number} [pageHeight=1123] - Chiều cao khổ giấy A4
+     * @returns {{isOutOfBounds: boolean, outLeft: boolean, outRight: boolean, outTop: boolean, outBottom: boolean, aabb: Object}}
+     */
+    isElementOutOfBounds: function (el, pageWidth = 794, pageHeight = 1123) {
+      if (!el) return { isOutOfBounds: false, outLeft: false, outRight: false, outTop: false, outBottom: false, aabb: null };
+      const aabb = this.computeRotatedBoundingBox(el.x, el.y, el.width, el.height, el.rotation || 0);
+      const outLeft = aabb.minX < 0;
+      const outRight = aabb.maxX > pageWidth;
+      const outTop = aabb.minY < 0;
+      const outBottom = aabb.maxY > pageHeight;
+      return {
+        isOutOfBounds: outLeft || outRight || outTop || outBottom,
+        outLeft,
+        outRight,
+        outTop,
+        outBottom,
+        aabb
+      };
+    },
+
+    /**
+     * Nhân bản sâu trang A4, cấp ID mới không va chạm, giữ nguyên tọa độ, style, lock/hide con; trang bản sao mở khóa
+     * @param {Object} page - Dữ liệu trang nguồn
+     * @param {Set<string>} [existingIds] - Tập ID hiện có để tránh va chạm
+     * @param {number} [newOrderIndex] - Vị trí thứ tự mới
+     * @returns {Object} Trang mới nhân bản sâu
+     */
+    deepClonePage: function (page, existingIds = null, newOrderIndex = null) {
+      if (!page) return null;
+      const clone = JSON.parse(JSON.stringify(page));
+      clone.id = this.generateUniqueId('page', existingIds);
+      clone.orderIndex = newOrderIndex !== null ? newOrderIndex : (clone.orderIndex || 1) + 1;
+      // Trang bản sao luôn ở trạng thái MỞ KHÓA để chỉnh sửa
+      clone.isLocked = false;
+      // Nhân bản sâu từng phần tử con
+      if (Array.isArray(clone.elements)) {
+        clone.elements = clone.elements.map(el => {
+          const elClone = { ...el };
+          elClone.id = this.generateUniqueId('el', existingIds);
+          // Bảo toàn 100% tọa độ, style, isLocked, isHidden của phần tử con
+          return elClone;
+        });
+      } else {
+        clone.elements = [];
+      }
+      return clone;
+    },
+
+    /**
+     * Đổi thứ tự các trang trong danh sách (Move Up / Down)
+     * @param {Array<Object>} pages - Danh sách trang
+     * @param {string} pageId - ID trang cần đổi
+     * @param {'up'|'down'} direction - Hướng di chuyển
+     * @returns {Array<Object>} Danh sách trang mới đã sắp xếp
+     */
+    reorderPages: function (pages, pageId, direction) {
+      if (!Array.isArray(pages) || pages.length <= 1) return pages;
+      const idx = pages.findIndex(p => p.id === pageId);
+      if (idx === -1) return pages;
+
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= pages.length) return pages;
+
+      const result = [...pages];
+      const temp = result[idx];
+      result[idx] = result[targetIdx];
+      result[targetIdx] = temp;
+
+      return result.map((p, i) => ({ ...p, orderIndex: i + 1 }));
+    },
+
+    /**
+     * Xóa trang an toàn với điều kiện chặn xóa trang cuối và chặn xóa trang bị khóa
+     * @param {Array<Object>} pages - Danh sách trang
+     * @param {string} pageId - ID trang cần xóa
+     * @returns {{success: boolean, pages: Array<Object>, reason?: string}}
+     */
+    deletePage: function (pages, pageId) {
+      if (!Array.isArray(pages) || pages.length <= 1) {
+        return { success: false, pages, reason: 'CANNOT_DELETE_LAST_PAGE' };
+      }
+      const targetPage = pages.find(p => p.id === pageId);
+      if (targetPage && targetPage.isLocked) {
+        return { success: false, pages, reason: 'PAGE_IS_LOCKED' };
+      }
+      const remaining = pages.filter(p => p.id !== pageId);
+      if (remaining.length === pages.length) {
+        return { success: false, pages, reason: 'PAGE_NOT_FOUND' };
+      }
+      const updatedPages = remaining.map((p, i) => ({ ...p, orderIndex: i + 1 }));
+      return { success: true, pages: updatedPages };
+    },
+
+    /**
+     * Tính toán vị trí dán đối tượng đồ họa (Multi-paste offset & Clamp)
+     * @param {string} sourcePageId - ID trang nguồn
+     * @param {string} activePageId - ID trang đích đang active
+     * @param {Object} originalEl - Phần tử gốc
+     * @param {number} [pasteCount=0] - Số lần dán liên tiếp trên cùng trang
+     * @param {number} [pageWidth=794] - Khổ rộng A4
+     * @param {number} [pageHeight=1123] - Chiều cao A4
+     * @returns {{x: number, y: number}}
+     */
+    computePastePosition: function (sourcePageId, activePageId, originalEl, pasteCount = 0, pageWidth = 794, pageHeight = 1123) {
+      if (!originalEl) return { x: 0, y: 0 };
+      const isSamePage = sourcePageId === activePageId;
+      const offset = isSamePage ? (pasteCount + 1) * 24 : 0;
+      const rawX = originalEl.x + offset;
+      const rawY = originalEl.y + offset;
+
+      const clampedX = Math.max(0, Math.min(rawX, pageWidth - (originalEl.width || 50)));
+      const clampedY = Math.max(0, Math.min(rawY, pageHeight - (originalEl.height || 20)));
+
+      return {
+        x: clampedX,
+        y: clampedY
+      };
     }
   };
 

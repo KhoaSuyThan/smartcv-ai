@@ -203,15 +203,15 @@
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Trang Mới (Giai đoạn 3)">
+                        <button type="button" class="ribbon-btn" id="btnRibbonAddPage" data-action-name="Thêm Trang Mới">
                             <i class="fa-solid fa-file-circle-plus"></i>
                             <span>Thêm trang</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Nhân bản Trang (Giai đoạn 3)">
+                        <button type="button" class="ribbon-btn" id="btnRibbonDuplicatePage" data-action-name="Nhân bản Trang">
                             <i class="fa-regular fa-copy"></i>
                             <span>Nhân bản</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Xóa Trang Hiện Tại (Giai đoạn 3)">
+                        <button type="button" class="ribbon-btn" id="btnRibbonDeletePage" data-action-name="Xóa Trang Hiện Tại">
                             <i class="fa-solid fa-trash-can" style="color: #ef4444;"></i>
                             <span>Xóa trang</span>
                         </button>
@@ -400,11 +400,38 @@
             </aside>
         </main>
 
+        <!-- Khay xem trước các trang thu nhỏ (Thumbnails Drawer) -->
+        <div id="bottomPagesDrawer" class="bottom-pages-drawer" aria-label="Khay xem trước các trang A4" style="display: none;">
+            <div class="thumbnails-drawer-header">
+                <div class="drawer-title">
+                    <i class="fa-solid fa-table-cells-large"></i>
+                    <span>Danh sách Trang tài liệu</span>
+                    <span id="drawerPageCountBadge" class="drawer-count-badge">2 trang</span>
+                </div>
+                <div class="drawer-actions">
+                    <button type="button" id="btnDrawerAddPage" class="btn-drawer-add" title="Thêm trang mới">
+                        <i class="fa-solid fa-plus"></i> Thêm trang
+                    </button>
+                    <button type="button" id="btnCloseThumbnailsDrawer" class="btn-drawer-close" title="Đóng khay trang">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="thumbnailsCardsContainer" class="thumbnails-cards-container">
+                <!-- Các thẻ thumbnail thu nhỏ tỉ lệ 1:6 được render động bằng JS -->
+            </div>
+        </div>
+
         <!-- ========================================================
              4. BOTTOM STATUS BAR
              ======================================================== -->
         <footer class="bottom-status-bar">
             <div class="status-left">
+                <button type="button" id="btnToggleThumbnails" class="btn-toggle-thumbnails" title="Mở danh sách trang thu nhỏ">
+                    <i class="fa-solid fa-table-cells-large"></i>
+                    <span>Trang</span>
+                </button>
+                <span style="color: #cbd5e1;">|</span>
                 <span id="statusPageCounter" class="page-counter-badge">Trang 1 / 2</span>
                 <span style="color: #cbd5e1;">|</span>
                 <span>Khổ in: <strong>A4 (210 × 297 mm)</strong></span>
