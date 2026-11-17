@@ -5,6 +5,16 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-17]
+
+- **Triển khai SMARTCV-48: Bảng Công Cụ Bên Phải 5 Tabs & Thư Viện Khối CV Kéo Thả (Giai đoạn 4):**
+  - **Bảng Công Cụ Bên Phải 5 Tabs (`#rightResourcePanel`):** Xây dựng panel chuẩn 330px gồm 5 tabs chuyển động mượt: `Khối CV` (Blocks), `Văn bản` (Typography Presets), `Yếu tố` (Shapes & Safe Icons), `Lớp` (Layers Tree), `Thuộc tính` (Properties Inspector) kèm nút thu gọn/mở rộng (`#btnToggleRightPanel`) tự động điều chỉnh không gian làm việc.
+  - **Thư Viện Khối CV & Ràng Buộc Khối Nhóm Khổ A4 (`CanvasMathCore.computeGroupDropCoordinates`):** Thiết kế 5 mẫu khối chuẩn (Header, Summary, Experience, Education, Skills) dùng mock in-memory prototype; thuật toán Group Bounding Box Clamping giữ nguyên khoảng cách tương đối nội bộ khối, bảo đảm cả nhóm không bị xé lẻ hoặc tràn lề khi thả ở bất kỳ vị trí và tỉ lệ zoom nào (50% - 200%).
+  - **Cấp Phát ID Duy Nhất & Giữ Nguyên Bố Cục (`CanvasMathCore.generateBlockElements`):** Tự động sinh ID duy nhất cho từng phần tử trong khối và cấp phát zIndex tăng dần chuẩn xác.
+  - **Khắc Phục Lỗ Hổng DOM-based XSS trong Cây Lớp & Khôi Phục Hiển Thị Icon:** Tái cấu trúc hàm `renderLayersTree()` sử dụng hoàn toàn DOM API và gán nhãn qua `textContent`, triệt tiêu 100% nguy cơ inject mã độc từ nội dung text người dùng nhập vào HTML cây lớp. Khôi phục kiểu hiển thị theo đúng loại phần tử (`display: flex` cho icon để giữ nguyên căn giữa, `display: ''` cho khối khác khi bỏ ẩn).
+  - **Áp Dụng Allowlist Exact Match Khi Render Icon (Canvas & Layers Tree):** Nối trực tiếp `CanvasMathCore.validateIconClass` vào cả điểm render trên mặt giấy (`createBoundNode`) và biểu tượng trong cây lớp (`renderLayersTree`), ngăn chặn triệt để class sai tiền tố (như `'evil fa-phone'`) hoặc injection ngoài danh mục cho phép.
+  - **Chuẩn Hóa Suite Kiểm Thử Tự Động 11/11 PASS (`tests/canvas_interaction_tests.js`):** Đồng bộ nhãn đánh số [TEST 7/11] đến [TEST 11/11]; mô tả chính xác TEST 11 là kiểm định cấu trúc mô phỏng cơ chế gán `textContent` (Structural Simulation) trên môi trường Node.js CLI không nạp DOM thật; biên dịch C# đạt 0 Warning(s), 0 Error(s), `git diff --check` đạt 0 lỗi.
+
 ## [2026-11-16]
 
 - **Triển khai SMARTCV-47: Bộ Công Cụ Tương Tác Canvas Cốt Lõi (Giai đoạn 3):**
