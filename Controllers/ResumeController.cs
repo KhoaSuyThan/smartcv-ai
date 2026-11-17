@@ -479,13 +479,248 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
-            // 4. Truyền dữ liệu cần thiết sang View (Chế độ Prototype An Toàn)
+            // 4. Kiểm tra discriminator theo chuẩn Stage 0
+            var editorKind = CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title);
+            ViewBag.EditorKind = editorKind.ToString();
+            ViewBag.NeedsClone = (editorKind == CVEditorKind.Vue);
+            ViewBag.UnsupportedFormat = (editorKind == CVEditorKind.PdfImport || editorKind == CVEditorKind.Unknown);
+
+            // 5. Truyền dữ liệu cần thiết sang View
             ViewBag.ResumeId = cv.ResumeID;
             ViewBag.ResumeTitle = cv.Title ?? "CV Bản Thử Nghiệm";
             ViewBag.IsAdmin = isAdmin;
             ViewBag.IsOwner = (cv.UserID == currentUserId);
 
             return View(cv);
+        }
+
+        // ==========================================
+        // SMARTCV-50 (GIAI ĐOẠN 6): NHÂN BẢN SANG CANVAS BETA (CLONE TO BETA)
+        // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
+        // ==========================================
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CloneToBeta(int id)
+        {
+            var oldCv = await _context.Resumes
+                .Include(r => r.ResumeSections)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+
+            if (oldCv == null)
+            {
+                return NotFound("Không tìm thấy CV gốc cần nhân bản.");
+            }
+
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (oldCv.UserID != currentUserId && !isAdmin)
+            {
+                return Forbid();
+            }
+
+            // Tạo Envelope Beta khởi đầu dựa trên thông tin sẵn có của CV gốc
+            var newEnvelope = new Newtonsoft.Json.Linq.JObject
+            {
+                ["schemaVersion"] = 1,
+                ["editor"] = "canvas-beta",
+                ["general"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["fullName"] = oldCv.FullName ?? "Họ và tên",
+                    ["jobTitle"] = oldCv.JobTitle ?? "Vị trí ứng tuyển",
+                    ["email"] = oldCv.Email ?? "",
+                    ["phone"] = oldCv.Phone ?? "",
+                    ["address"] = oldCv.Address ?? "",
+                    ["summary"] = oldCv.Summary ?? ""
+                },
+                ["skills"] = new Newtonsoft.Json.Linq.JArray(),
+                ["work"] = new Newtonsoft.Json.Linq.JArray(),
+                ["sections"] = new Newtonsoft.Json.Linq.JArray(),
+                ["designDocument"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["pageSize"] = "A4",
+                    ["width"] = 794,
+                    ["height"] = 1123,
+                    ["unit"] = "px",
+                    ["pages"] = new Newtonsoft.Json.Linq.JArray
+                    {
+                        new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = "page-1",
+                            ["pageNumber"] = 1,
+                            ["background"] = new Newtonsoft.Json.Linq.JObject { ["color"] = "#ffffff" },
+                            ["isLocked"] = false,
+                            ["elements"] = new Newtonsoft.Json.Linq.JArray
+                            {
+                                new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["id"] = "el-fullname",
+                                    ["type"] = "text",
+                                    ["x"] = 48,
+                                    ["y"] = 40,
+                                    ["width"] = 500,
+                                    ["height"] = 45,
+                                    ["zIndex"] = 10,
+                                    ["style"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["fontFamily"] = "Inter, sans-serif",
+                                        ["fontSize"] = 26,
+                                        ["fontWeight"] = "bold",
+                                        ["color"] = "#0f172a"
+                                    },
+                                    ["binding"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["target"] = "general.fullName",
+                                        ["mode"] = "two-way"
+                                    }
+                                },
+                                new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["id"] = "el-jobtitle",
+                                    ["type"] = "text",
+                                    ["x"] = 48,
+                                    ["y"] = 90,
+                                    ["width"] = 500,
+                                    ["height"] = 30,
+                                    ["zIndex"] = 10,
+                                    ["style"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["fontFamily"] = "Inter, sans-serif",
+                                        ["fontSize"] = 15,
+                                        ["fontWeight"] = "600",
+                                        ["color"] = "#2563eb"
+                                    },
+                                    ["binding"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["target"] = "general.jobTitle",
+                                        ["mode"] = "two-way"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                ["metadata"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["templateKey"] = "canvas-modern-clean",
+                    ["clonedFromResumeId"] = oldCv.ResumeID,
+                    ["updatedAt"] = DateTime.UtcNow.ToString("o")
+                }
+            };
+
+            // Sao chép các sections từ oldCv sang newEnvelope
+            var sectionsArray = newEnvelope["sections"] as Newtonsoft.Json.Linq.JArray;
+            var sectionsToClone = new List<ResumeSection>();
+
+            if (oldCv.ResumeSections != null && oldCv.ResumeSections.Any())
+            {
+                foreach (var sec in oldCv.ResumeSections)
+                {
+                    try
+                    {
+                        var items = Newtonsoft.Json.Linq.JArray.Parse(sec.ContentJSON ?? "[]");
+                        sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = sec.SectionType.ToLowerInvariant(),
+                            ["type"] = sec.SectionType.ToLowerInvariant(),
+                            ["title"] = sec.SectionType,
+                            ["isVisible"] = true,
+                            ["items"] = items
+                        });
+                        sectionsToClone.Add(new ResumeSection
+                        {
+                            SectionType = sec.SectionType,
+                            ContentJSON = sec.ContentJSON,
+                            SortOrder = sec.SortOrder
+                        });
+                    }
+                    catch { }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
+            {
+                // Fallback: Nếu bảng ResumeSections chưa có dữ liệu, trích xuất từ JsonContent cũ
+                try
+                {
+                    var oldDoc = Newtonsoft.Json.Linq.JObject.Parse(oldCv.JsonContent);
+                    if (oldDoc["sections"] is Newtonsoft.Json.Linq.JArray oldSecArray)
+                    {
+                        int order = 0;
+                        foreach (var secToken in oldSecArray)
+                        {
+                            if (secToken is Newtonsoft.Json.Linq.JObject secObj)
+                            {
+                                string secType = secObj["type"]?.ToString() ?? secObj["id"]?.ToString() ?? "section";
+                                var items = secObj["items"] as Newtonsoft.Json.Linq.JArray ?? new Newtonsoft.Json.Linq.JArray();
+                                sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["id"] = secType.ToLowerInvariant(),
+                                    ["type"] = secType.ToLowerInvariant(),
+                                    ["title"] = secObj["title"]?.ToString() ?? secType,
+                                    ["isVisible"] = (bool?)secObj["isVisible"] ?? true,
+                                    ["items"] = items
+                                });
+                                sectionsToClone.Add(new ResumeSection
+                                {
+                                    SectionType = secType,
+                                    ContentJSON = items.ToString(Newtonsoft.Json.Formatting.None),
+                                    SortOrder = order++
+                                });
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            // Chiếu phép chiếu root skills, work, aliases theo Stage 0
+            newEnvelope = CVBetaDataProjector.ProjectBetaPayload(newEnvelope);
+
+            // Bọc toàn bộ quá trình clone trong 1 Transaction nguyên tử để đảm bảo toàn vẹn dữ liệu
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Tạo bản ghi mới độc lập: Giữ nguyên TemplateID lịch sử theo hợp đồng Stage 0 (line 202)
+                var newCv = new Resume
+                {
+                    UserID = currentUserId,
+                    TemplateID = oldCv.TemplateID, // Bảo toàn TemplateID lịch sử của bản gốc
+                    Title = "CV Canvas: " + (oldCv.Title ?? "Bản sao"),
+                    FullName = oldCv.FullName,
+                    JobTitle = oldCv.JobTitle,
+                    Email = oldCv.Email,
+                    Phone = oldCv.Phone,
+                    Address = oldCv.Address,
+                    Summary = oldCv.Summary,
+                    JsonContent = newEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    IsDraft = true,
+                    Version = 1,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(newCv);
+                await _context.SaveChangesAsync();
+
+                // Sao chép ResumeSections cho bản ghi mới
+                foreach (var sec in sectionsToClone)
+                {
+                    sec.ResumeID = newCv.ResumeID;
+                    _context.ResumeSections.Add(sec);
+                }
+                await _context.SaveChangesAsync();
+
+                // Cam kết giao dịch nguyên tử
+                await tx.CommitAsync();
+
+                TempData["SuccessMessage"] = $"Đã tạo bản sao Canvas Beta thành công từ CV #{oldCv.ResumeID}!";
+                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+            }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Beta: " + ex.Message;
+                return RedirectToAction("Index");
+            }
         }
 
         // ==========================================

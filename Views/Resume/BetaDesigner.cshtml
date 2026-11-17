@@ -1,15 +1,20 @@
 @model DoAnCS.Models.Resume
 @using System.Web
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Xsrf
 @{
     Layout = null;
     var resumeTitle = Model?.Title ?? "CV Bản Thử Nghiệm";
     var resumeId = Model?.ResumeID ?? 0;
+    var tokens = Xsrf.GetAndStoreTokens(Context);
+    bool needsClone = ViewBag.NeedsClone == true;
+    bool unsupportedFormat = ViewBag.UnsupportedFormat == true;
 }
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="csrf-token" content="@tokens.RequestToken" />
     <title>@resumeTitle - SmartCV Beta Designer</title>
 
     <!-- Google Fonts Inter & Font Awesome -->
@@ -39,19 +44,17 @@
             </div>
 
             <div class="doc-center-status">
-                <div id="statusSaveBadge" class="status-badge status-prototype" title="Chế độ trải nghiệm thử nghiệm độc lập - dữ liệu không ghi đè CSDL">
-                    <i class="fa-solid fa-shield-halved"></i>
-                    <span>Bản thử nghiệm — Chưa lưu vào tài khoản</span>
-                </div>
-                <!-- Demo Mock State Switcher (Kiểm thử trực quan giao diện) -->
-                <div class="save-state-mock-picker" style="display: inline-flex; gap: 4px; margin-left: 8px;">
-                    <button type="button" class="btn-top" style="padding: 2px 6px; font-size: 11px;" onclick="window.cycleMockSaveState('prototype')" title="Chuyển trạng thái demo: Prototype an toàn">Demo An Toàn</button>
-                    <button type="button" class="btn-top" style="padding: 2px 6px; font-size: 11px;" onclick="window.cycleMockSaveState('dirty')" title="Chuyển trạng thái demo: Có thay đổi chưa lưu">Demo Dirty</button>
-                    <button type="button" class="btn-top" style="padding: 2px 6px; font-size: 11px;" onclick="window.cycleMockSaveState('error')" title="Chuyển trạng thái demo: Lỗi kết nối">Demo Lỗi</button>
+                <div id="statusSaveBadge" class="status-badge status-saved" title="Trạng thái tự động lưu đám mây">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                    <span>Đang nạp dữ liệu...</span>
                 </div>
             </div>
 
             <div class="doc-right-actions">
+                <button type="button" id="btnManualSave" class="btn-top" title="Lưu thay đổi ngay lập tức (Ctrl+S)">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Lưu CV</span>
+                </button>
                 <button type="button" id="btnPrintDoc" class="btn-top" title="In hoặc lưu file dưới dạng PDF chuẩn khổ in A4">
                     <i class="fa-solid fa-print"></i>
                     <span>In / Xuất PDF</span>
@@ -183,9 +186,9 @@
                             <i class="fa-solid fa-minus"></i>
                             <span>Đường kẻ</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Chèn Khung Ảnh Đại Diện">
-                            <i class="fa-regular fa-image"></i>
-                            <span>Ảnh đại diện</span>
+                        <button type="button" class="ribbon-btn" id="btnRibbonUploadImage" data-action-name="Tải ảnh lên (PNG/JPEG/WEBP)">
+                            <i class="fa-solid fa-cloud-arrow-up text-primary"></i>
+                            <span>Tải ảnh</span>
                         </button>
                     </div>
                 </div>
@@ -457,14 +460,67 @@
         </footer>
     </div>
 
+    @if (needsClone)
+    {
+        <!-- MODAL BẢO VỆ CV VUE GỐC: YÊU CẦU CLONE SANG BETA -->
+        <div class="beta-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 500px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+                <div style="font-size: 32px; color: #f59e0b; margin-bottom: 16px;">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Bảo vệ hồ sơ gốc (Vue Builder)</h3>
+                <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
+                    Hồ sơ <strong>"@resumeTitle"</strong> được tạo bằng trình soạn thảo Vue Builder truyền thống. Để bảo đảm <strong>100% không bị mất cấu trúc hay dữ liệu gốc</strong>, bạn có thể tạo một bản sao độc lập để trải nghiệm trên Canvas Beta.
+                </p>
+                <div style="display: flex; gap: 12px; justify-content: flex-end;">
+                    <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
+                        Quay lại hồ sơ
+                    </a>
+                    <form method="post" action="/Resume/CloneToBeta/@resumeId" style="margin: 0;">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-top btn-top-primary" style="padding: 8px 16px; border-radius: 6px; font-size: 14px; background: #2563eb; color: #ffffff; border: none; font-weight: 600; cursor: pointer;">
+                            <i class="fa-solid fa-clone me-1"></i> Tạo bản sao Canvas Beta
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+    else if (unsupportedFormat)
+    {
+        <!-- MODAL BÁO ĐỊNH DẠNG KHÔNG HỢP LỆ -->
+        <div class="beta-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #ef4444; border-radius: 12px; max-width: 480px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+                <div style="font-size: 32px; color: #ef4444; margin-bottom: 16px;">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+                <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Định dạng không được hỗ trợ</h3>
+                <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
+                    Hồ sơ này có định dạng dữ liệu không tương thích với trình thiết kế Canvas Beta. Vui lòng tạo CV mới hoặc chọn hồ sơ phù hợp.
+                </p>
+                <div style="display: flex; justify-content: flex-end;">
+                    <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
+                        Quay lại danh sách CV
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
+    <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
+
     <!-- Truyền cấu hình Model sang JavaScript một cách an toàn -->
     <script>
         window.BETADESIGNER_CONFIG = {
             resumeId: @resumeId,
-            resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))"
+            resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))",
+            needsClone: @(needsClone ? "true" : "false"),
+            unsupportedFormat: @(unsupportedFormat ? "true" : "false")
         };
     </script>
     <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
+    <script src="~/js/beta-designer-adapter.js" asp-append-version="true"></script>
     <script src="~/js/beta-designer.js" asp-append-version="true"></script>
 </body>
 </html>
