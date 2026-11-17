@@ -231,6 +231,162 @@
           return redoStack.length;
         }
       };
+    },
+
+    /**
+     * Tính toán tọa độ thả (Drop) cho cả nhóm khối với Bounding Box Clamping
+     * Bảo đảm không clamp riêng lẻ từng phần tử làm xô lệch cấu trúc nội bộ khối
+     * @param {number} mouseX - Tọa độ chuột ClientX trên màn hình
+     * @param {number} mouseY - Tọa độ chuột ClientY trên màn hình
+     * @param {Object} pageRect - getBoundingClientRect() của trang A4
+     * @param {number} zoomScale - Tỉ lệ thu phóng
+     * @param {number} groupWidth - Chiều rộng toàn nhóm khối (px)
+     * @param {number} groupHeight - Chiều cao toàn nhóm khối (px)
+     * @param {number} pageWidth - Chiều rộng trang A4 logic (mặc định 794)
+     * @param {number} pageHeight - Chiều cao trang A4 logic (mặc định 1123)
+     * @param {number} margin - Lề an toàn tối thiểu (mặc định 20px)
+     * @returns {{originX: number, originY: number}}
+     */
+    computeGroupDropCoordinates: function (mouseX, mouseY, pageRect, zoomScale, groupWidth, groupHeight, pageWidth = 794, pageHeight = 1123, margin = 20) {
+      const zoom = zoomScale || 1.0;
+      const targetX = (mouseX - (pageRect ? pageRect.left : 0)) / zoom;
+      const targetY = (mouseY - (pageRect ? pageRect.top : 0)) / zoom;
+
+      let originX = Math.round(targetX);
+      let originY = Math.round(targetY);
+
+      // Clamping trục X bảo đảm toàn bộ nhóm nằm trong trang
+      const maxAvailableW = pageWidth - margin * 2;
+      if (groupWidth <= maxAvailableW) {
+        originX = Math.max(margin, Math.min(pageWidth - groupWidth - margin, originX));
+      } else {
+        originX = margin;
+      }
+
+      // Clamping trục Y bảo đảm toàn bộ nhóm nằm trong trang
+      const maxAvailableH = pageHeight - margin * 2;
+      if (groupHeight <= maxAvailableH) {
+        originY = Math.max(margin, Math.min(pageHeight - groupHeight - margin, originY));
+      } else {
+        originY = margin;
+      }
+
+      return { originX, originY, x: originX, y: originY };
+    },
+
+    /**
+     * Sinh các phần tử mới từ một Block Template tại gốc tọa độ thả (originX, originY)
+     * Cấp phát ID duy nhất và giữ nguyên bố cục tương đối
+     * @param {Array} templateElements - Mảng các phần tử mẫu của khối
+     * @param {number} originX - Tọa độ gốc X của khối trên trang
+     * @param {number} originY - Tọa độ gốc Y của khối trên trang
+     * @param {number} startZIndex - zIndex bắt đầu cấp phát
+     * @returns {Array} Mảng các phần tử mới đã tính toán tọa độ và ID
+     */
+    generateBlockElements: function (templateElements, originX, originY, startZIndex = 1) {
+      if (!Array.isArray(templateElements) || templateElements.length === 0) return [];
+
+      let minX = Infinity;
+      let minY = Infinity;
+      templateElements.forEach(el => {
+        if (el.x < minX) minX = el.x;
+        if (el.y < minY) minY = el.y;
+      });
+
+      const timestamp = Date.now().toString(36);
+
+      return templateElements.map((el, idx) => {
+        const uniqueId = `el-${timestamp}-${idx + 1}-${Math.random().toString(36).substring(2, 6)}`;
+        const relX = el.x - minX;
+        const relY = el.y - minY;
+
+        return {
+          ...el,
+          id: uniqueId,
+          x: originX + relX,
+          y: originY + relY,
+          zIndex: startZIndex + idx,
+          isLocked: false,
+          isHidden: false,
+          rotation: el.rotation || 0
+        };
+      });
+    },
+
+    /**
+     * Sắp xếp lại thứ tự lớp và chuẩn hóa zIndex tăng dần liên tục (1, 2, ..., N)
+     * @param {Array} elements - Mảng phần tử của trang
+     * @param {string} elementId - ID phần tử cần đổi thứ tự
+     * @param {string} direction - 'up' | 'down' | 'top' | 'bottom'
+     * @returns {Array} Mảng phần tử mới đã cập nhật zIndex
+     */
+    reorderLayers: function (elements, elementId, direction) {
+      if (!Array.isArray(elements) || elements.length <= 1) return elements;
+
+      // Sắp xếp bản sao mảng theo zIndex tăng dần
+      const sorted = [...elements].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+      const currIndex = sorted.findIndex(el => el.id === elementId);
+      if (currIndex === -1) return elements;
+
+      const [targetEl] = sorted.splice(currIndex, 1);
+
+      if (direction === 'up') {
+        const newIdx = Math.min(sorted.length, currIndex + 1);
+        sorted.splice(newIdx, 0, targetEl);
+      } else if (direction === 'down') {
+        const newIdx = Math.max(0, currIndex - 1);
+        sorted.splice(newIdx, 0, targetEl);
+      } else if (direction === 'top') {
+        sorted.push(targetEl);
+      } else if (direction === 'bottom') {
+        sorted.unshift(targetEl);
+      } else {
+        sorted.splice(currIndex, 0, targetEl);
+      }
+
+      // Chuẩn hóa lại zIndex liên tục từ 1 đến N
+      return sorted.map((el, idx) => ({
+        ...el,
+        zIndex: idx + 1
+      }));
+    },
+
+    /**
+     * Danh sách Icon cho phép (FontAwesome Allowlist an toàn - Khớp chính xác 100%)
+     */
+    SAFE_ICON_ALLOWLIST: [
+      'fa-phone', 'fa-envelope', 'fa-location-dot', 'fa-globe', 'fa-cake-candles',
+      'fa-brands fa-github', 'fa-brands fa-linkedin', 'fa-briefcase',
+      'fa-graduation-cap', 'fa-award', 'fa-code', 'fa-user', 'fa-star',
+      'fa-solid fa-phone', 'fa-solid fa-envelope', 'fa-solid fa-location-dot',
+      'fa-solid fa-globe', 'fa-solid fa-briefcase', 'fa-solid fa-graduation-cap',
+      'fa-solid fa-star', 'fa-solid fa-code', 'fa-solid fa-user', 'fa-solid fa-award',
+      'fa-solid fa-cake-candles', 'fa-regular fa-star', 'fa-regular fa-envelope', 'fa-regular fa-user'
+    ],
+
+    /**
+     * Kiểm tra class icon có nằm trong danh sách an toàn hay không (Exact Match Only)
+     * Trả về iconClass hợp lệ hoặc fallback an toàn ('fa-solid fa-star')
+     * @param {string} iconClass - Class FontAwesome
+     * @param {string} fallback - Fallback icon an toàn
+     * @returns {string} Icon class an toàn
+     */
+    validateIconClass: function (iconClass, fallback = 'fa-solid fa-star') {
+      if (!iconClass || typeof iconClass !== 'string') return fallback;
+      const clean = iconClass.trim();
+      // Bắt buộc khớp chính xác 100% chuỗi class với allowlist, cấm tiền tố tùy ý
+      return this.SAFE_ICON_ALLOWLIST.includes(clean) ? clean : fallback;
+    },
+
+    /**
+     * Kiểm tra boolean xem iconClass có nằm trong allowlist an toàn hay không (Exact Match Only)
+     * @param {string} iconClass
+     * @returns {boolean}
+     */
+    isSafeIcon: function (iconClass) {
+      if (!iconClass || typeof iconClass !== 'string') return false;
+      const clean = iconClass.trim();
+      return this.SAFE_ICON_ALLOWLIST.includes(clean);
     }
   };
 

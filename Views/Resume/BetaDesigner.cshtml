@@ -255,24 +255,146 @@
                 <!-- Nội dung các trang A4 sẽ được render động từ beta-designer.js -->
             </div>
 
-            <!-- Right Resource Panel (Canva-First Placeholder) -->
+            <!-- Right Resource Panel (Canva-First Resource & Property Inspector) -->
             <aside id="rightResourcePanel" class="right-resource-panel" aria-label="Thanh công cụ bổ trợ bên phải">
+                <!-- Header Panel kèm nút Thu gọn / Mở rộng -->
                 <div class="panel-header">
-                    <span><i class="fa-solid fa-layer-group me-1"></i> Thuộc tính & Tài nguyên</span>
-                    <i class="fa-solid fa-ellipsis-vertical" style="color: #94a3b8; cursor: pointer;"></i>
-                </div>
-                <div class="panel-body-placeholder">
-                    <div class="resource-icon-box">
-                        <i class="fa-solid fa-shapes"></i>
+                    <div class="panel-header-title">
+                        <i class="fa-solid fa-shapes text-primary me-1"></i>
+                        <span id="panelActiveTabTitle">Khối CV</span>
                     </div>
-                    <div class="placeholder-title">Resource Panel (GĐ 3-4)</div>
-                    <p class="placeholder-desc">
-                        Khu vực chuẩn bị sẵn cho thanh thư viện khối CV kéo thả, bộ chọn mẫu màu sắc palette và bảng điều chỉnh tọa độ chi tiết ở Giai đoạn kế tiếp.
-                    </p>
-                    <div class="engine-badge-box">
-                        <div class="badge-title">RENDER ENGINE ĐANG CHẠY:</div>
-                        <div class="badge-engine-name">Absolute DOM per Page</div>
-                        <div class="badge-sub">Ứng viên kỹ thuật tạm thời (Provisional Candidate)</div>
+                    <button type="button" id="btnToggleRightPanel" class="btn-panel-toggle" title="Thu gọn / Mở rộng bảng bên phải">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+
+                <!-- 5 Tab Bar trên cùng Panel -->
+                <div class="panel-tabs-bar" role="tablist">
+                    <button type="button" class="panel-tab-btn active" data-panel-tab="blocks" title="Thư viện khối CV kéo thả">
+                        <i class="fa-solid fa-cubes"></i>
+                        <span>Khối CV</span>
+                    </button>
+                    <button type="button" class="panel-tab-btn" data-panel-tab="text" title="Chèn văn bản định dạng sẵn">
+                        <i class="fa-solid fa-font"></i>
+                        <span>Văn bản</span>
+                    </button>
+                    <button type="button" class="panel-tab-btn" data-panel-tab="elements" title="Hình khối & Icon liên hệ">
+                        <i class="fa-solid fa-shapes"></i>
+                        <span>Yếu tố</span>
+                    </button>
+                    <button type="button" class="panel-tab-btn" data-panel-tab="layers" title="Quản lý lớp & Thứ tự z-index">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>Lớp</span>
+                    </button>
+                    <button type="button" class="panel-tab-btn" data-panel-tab="properties" title="Thông số tọa độ & Hiệu ứng">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>Thuộc tính</span>
+                    </button>
+                </div>
+
+                <!-- Nội dung các Tab Panes -->
+                <div class="panel-content-container">
+                    <!-- Tab 1: Khối CV -->
+                    <div id="panelPane_blocks" class="panel-tab-pane active">
+                        <div class="panel-search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="inputSearchBlocks" placeholder="Tìm kiếm khối CV mẫu..." />
+                        </div>
+                        <div class="blocks-catalog" id="blocksCatalogList">
+                            <!-- Danh sách các block card sẽ render từ JS -->
+                        </div>
+                    </div>
+
+                    <!-- Tab 2: Văn bản -->
+                    <div id="panelPane_text" class="panel-tab-pane">
+                        <div class="text-presets-list" id="textPresetsList">
+                            <!-- Các preset chữ: Heading 1, Heading 2, Body, Caption -->
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Yếu tố & Icon -->
+                    <div id="panelPane_elements" class="panel-tab-pane">
+                        <div class="elements-catalog" id="elementsCatalogList">
+                            <!-- Đường kẻ, Khung bo góc, Vòng tròn, Icon an toàn -->
+                        </div>
+                    </div>
+
+                    <!-- Tab 4: Quản lý lớp (Layers Tree) -->
+                    <div id="panelPane_layers" class="panel-tab-pane">
+                        <div class="layers-header-info">
+                            <span id="layersActivePageIndicator"><i class="fa-regular fa-file-lines me-1"></i> Trang hiện hành: Trang 1</span>
+                            <div class="layers-quick-actions">
+                                <button type="button" id="btnLayerBringForward" class="btn-layer-mini" title="Đưa lên một lớp (Bring Forward)"><i class="fa-solid fa-arrow-up"></i></button>
+                                <button type="button" id="btnLayerSendBackward" class="btn-layer-mini" title="Đưa xuống một lớp (Send Backward)"><i class="fa-solid fa-arrow-down"></i></button>
+                            </div>
+                        </div>
+                        <div class="layers-tree-list" id="layersTreeList">
+                            <!-- Cây phân cấp các phần tử trên trang activePageId -->
+                        </div>
+                    </div>
+
+                    <!-- Tab 5: Thuộc tính (Properties Inspector) -->
+                    <div id="panelPane_properties" class="panel-tab-pane">
+                        <div id="inspectorEmptyState" class="inspector-empty-state">
+                            <i class="fa-solid fa-arrow-pointer mb-2"></i>
+                            <div>Chưa chọn phần tử nào</div>
+                            <small class="text-muted">Nhấp vào một phần tử trên trang A4 để xem và chỉnh sửa thuộc tính tọa độ, kích thước, hiệu ứng.</small>
+                        </div>
+                        <div id="inspectorContent" class="inspector-content" style="display: none;">
+                            <div class="inspector-section">
+                                <div class="inspector-section-title">Vị trí & Kích thước</div>
+                                <div class="inspector-grid-2">
+                                    <div class="inspector-field">
+                                        <label for="propInputX">X (px)</label>
+                                        <input type="number" id="propInputX" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputY">Y (px)</label>
+                                        <input type="number" id="propInputY" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputW">Rộng (px)</label>
+                                        <input type="number" id="propInputW" min="10" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputH">Cao (px)</label>
+                                        <input type="number" id="propInputH" min="10" step="1" />
+                                    </div>
+                                </div>
+                                <div class="inspector-grid-2 mt-2">
+                                    <div class="inspector-field">
+                                        <label for="propInputRotation">Góc xoay (°)</label>
+                                        <input type="number" id="propInputRotation" min="0" max="360" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputZIndex">Thứ tự Lớp (z-Index)</label>
+                                        <input type="number" id="propInputZIndex" min="1" step="1" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="inspector-section mt-3">
+                                <div class="inspector-section-title">Độ trong suốt (Opacity)</div>
+                                <div class="opacity-slider-row">
+                                    <input type="range" id="propSliderOpacity" min="10" max="100" step="5" value="100" />
+                                    <span id="propTextOpacity">100%</span>
+                                </div>
+                            </div>
+
+                            <div id="inspectorShapeStyles" class="inspector-section mt-3" style="display: none;">
+                                <div class="inspector-section-title">Định dạng Hình khối</div>
+                                <div class="inspector-grid-2">
+                                    <div class="inspector-field">
+                                        <label for="propInputRadius">Bo góc (px)</label>
+                                        <input type="number" id="propInputRadius" min="0" max="100" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputStrokeWidth">Độ dày viền (px)</label>
+                                        <input type="number" id="propInputStrokeWidth" min="0" max="20" step="1" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </aside>
