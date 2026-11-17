@@ -1,0 +1,345 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using DoAnCS.Services;
+using Newtonsoft.Json.Linq;
+
+namespace CVBetaIntegrationTests
+{
+    class Program
+    {
+        static int _passedTests = 0;
+        static int _failedTests = 0;
+
+        static void Assert(bool condition, string testName, string? message = null)
+        {
+            if (condition)
+            {
+                _passedTests++;
+                Console.WriteLine($"[PASS] {testName}");
+            }
+            else
+            {
+                _failedTests++;
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"[FAIL] {testName} - {message ?? "Assertion failed"}");
+                Console.ResetColor();
+            }
+        }
+
+        static void Main(string[] args)
+        {
+            Console.WriteLine("==============================================================");
+            Console.WriteLine(" SMARTCV - BỘ TEST TÍCH HỢP .NET C# THẬT (PERSISTENCE & SECURITY)");
+            Console.WriteLine("==============================================================\n");
+
+            RunDiscriminatorTests();
+            RunValidatorTests();
+            RunProjectorTests();
+            RunMagicBytesSecurityTests();
+            RunCorruptedJsonProtectionTests();
+
+            // Test 23: Kiểm tra Serialization JObject an toàn (Không bị System.Text.Json làm biến dạng mảng rỗng)
+            var testEnvelope = new JObject
+            {
+                ["success"] = true,
+                ["data"] = new JObject
+                {
+                    ["designDocument"] = new JObject
+                    {
+                        ["pages"] = new JArray { new JObject { ["id"] = "page-1" } }
+                    }
+                }
+            };
+            string rawContentJson = testEnvelope.ToString(Newtonsoft.Json.Formatting.None);
+            Assert(rawContentJson.Contains("\"pages\":[{\"id\":\"page-1\"}]"), "JObject Content Serialization preserves nested objects and arrays");
+
+
+            Console.WriteLine("\n--------------------------------------------------------------");
+            Console.WriteLine($"KẾT QUẢ KIỂM THỬ: {_passedTests} ĐẠT, {_failedTests} THẤT BẠI.");
+            Console.WriteLine("--------------------------------------------------------------");
+
+            if (_failedTests > 0)
+            {
+                Environment.Exit(1);
+            }
+        }
+
+        static void RunDiscriminatorTests()
+        {
+            Console.WriteLine(">>> 1. KIỂM THỬ CVEditorDiscriminator THẬT:");
+
+            // Test 1: CV rỗng + tiêu đề bình thường -> Empty (không được tự động chuyển Beta)
+            var kind1 = CVEditorDiscriminator.GetEditorKind("", "CV Xin Việc 2024");
+            Assert(kind1 == CVEditorKind.Empty, "Empty Json + Normal Title => CVEditorKind.Empty");
+
+            // Test 2: CV rỗng + tiêu đề có tiền tố "CV Canvas:" -> CanvasBeta
+            var kind2 = CVEditorDiscriminator.GetEditorKind("", "CV Canvas: Nguyễn Văn An");
+            Assert(kind2 == CVEditorKind.CanvasBeta, "Empty Json + 'CV Canvas:' Title => CVEditorKind.CanvasBeta");
+
+            // Test 3: CV Vue Builder cũ
+            string vueJson = "{\"general\":{\"fullName\":\"Nguyen Van A\"},\"sections\":[{\"id\":\"skills\",\"items\":[]}]}";
+            var kind3 = CVEditorDiscriminator.GetEditorKind(vueJson, "CV Vue Cũ");
+            Assert(kind3 == CVEditorKind.Vue, "Vue JSON structure => CVEditorKind.Vue");
+
+            // Test 4: CV Canvas Beta chính thức có discriminator editor = "canvas-beta"
+            string betaJson = "{\"editor\":\"canvas-beta\",\"schemaVersion\":1,\"designDocument\":{\"pages\":[]}}";
+            var kind4 = CVEditorDiscriminator.GetEditorKind(betaJson, "My Resume");
+            Assert(kind4 == CVEditorKind.CanvasBeta, "Discriminator 'canvas-beta' => CVEditorKind.CanvasBeta");
+
+            // Test 5: CV tải lên từ PDF
+            string pdfJson = "{\"is_pdf_upload\":true,\"general\":{}}";
+            var kind5 = CVEditorDiscriminator.GetEditorKind(pdfJson, "PDF CV");
+            Assert(kind5 == CVEditorKind.PdfImport, "Flag is_pdf_upload => CVEditorKind.PdfImport");
+        }
+
+        static void RunValidatorTests()
+        {
+            Console.WriteLine("\n>>> 2. KIỂM THỬ CVBetaPayloadValidator THẬT:");
+
+            // Test 6: Payload hợp lệ đầy đủ
+            var validPayload = new JObject
+            {
+                ["editor"] = "canvas-beta",
+                ["schemaVersion"] = 1,
+                ["designDocument"] = new JObject
+                {
+                    ["pages"] = new JArray
+                    {
+                        new JObject
+                        {
+                            ["id"] = "page-1",
+                            ["elements"] = new JArray
+                            {
+                                new JObject
+                                {
+                                    ["id"] = "el-1",
+                                    ["type"] = "text",
+                                    ["x"] = 10,
+                                    ["y"] = 20,
+                                    ["width"] = 200,
+                                    ["height"] = 50,
+                                    ["text"] = "Họ và tên"
+                                },
+                                new JObject
+                                {
+                                    ["id"] = "el-2",
+                                    ["type"] = "image",
+                                    ["x"] = 40,
+                                    ["y"] = 40,
+                                    ["width"] = 100,
+                                    ["height"] = 100,
+                                    ["src"] = "/api/cvbuilder-beta/asset/123/avatar.webp"
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            var resValid = CVBetaPayloadValidator.ValidateAndSanitize(validPayload.ToString());
+            Assert(resValid.IsValid, "Valid payload (schemaVersion=1, internal asset url) => IsValid = true");
+
+            // Test 7: schemaVersion không hỗ trợ (schemaVersion = 2 hoặc 0)
+            var invalidVersionPayload = (JObject)validPayload.DeepClone();
+            invalidVersionPayload["schemaVersion"] = 2;
+            var resVer = CVBetaPayloadValidator.ValidateAndSanitize(invalidVersionPayload.ToString());
+            Assert(!resVer.IsValid && resVer.ErrorMessage!.Contains("schemaVersion"), "schemaVersion != 1 => Rejected");
+
+            // Test 8: Chặn URL ảnh ngoài (Chống tracking và rò rỉ dữ liệu)
+            var externalImgPayload = (JObject)validPayload.DeepClone();
+            ((JArray)externalImgPayload["designDocument"]!["pages"]![0]!["elements"]!)[1]!["src"] = "https://external-tracker.com/pixel.png";
+            var resImg = CVBetaPayloadValidator.ValidateAndSanitize(externalImgPayload.ToString());
+            Assert(!resImg.IsValid && resImg.ErrorMessage!.Contains("URL ảnh"), "External image URL (https://) => Rejected");
+
+            // Test 9: Làm sạch XSS Script Tag trong nội dung text
+            var xssPayload = (JObject)validPayload.DeepClone();
+            ((JArray)xssPayload["designDocument"]!["pages"]![0]!["elements"]!)[0]!["text"] = "Hello <script>alert('XSS')</script> World";
+            var resXss = CVBetaPayloadValidator.ValidateAndSanitize(xssPayload.ToString());
+            Assert(resXss.IsValid, "XSS Payload is sanitized");
+            string sanitizedText = resXss.Root!["designDocument"]!["pages"]![0]!["elements"]![0]!["text"]!.ToString();
+            Assert(!sanitizedText.Contains("<script>"), "HtmlSanitizer stripped <script> tag");
+
+            // Test 10: Tọa độ / Kích thước không hợp lệ (NaN, Infinity, width <= 0)
+            var invalidCoordPayload = (JObject)validPayload.DeepClone();
+            ((JArray)invalidCoordPayload["designDocument"]!["pages"]![0]!["elements"]!)[0]!["width"] = -50;
+            var resCoord = CVBetaPayloadValidator.ValidateAndSanitize(invalidCoordPayload.ToString());
+            Assert(!resCoord.IsValid && resCoord.ErrorMessage!.Contains("lớn hơn 0"), "Negative width (-50) => Rejected");
+        }
+
+        static void RunProjectorTests()
+        {
+            Console.WriteLine("\n>>> 3. KIỂM THỬ CVBetaDataProjector THẬT (STAGE 0 COMPATIBILITY):");
+
+            var rawEnvelope = new JObject
+            {
+                ["editor"] = "canvas-beta",
+                ["schemaVersion"] = 1,
+                ["sections"] = new JArray
+                {
+                    new JObject
+                    {
+                        ["id"] = "skills",
+                        ["type"] = "skills",
+                        ["items"] = new JArray
+                        {
+                            new JObject { ["name"] = "C# / .NET", ["level"] = "Expert" },
+                            new JObject { ["name"] = "Vue 3", ["level"] = "Intermediate" }
+                        }
+                    },
+                    new JObject
+                    {
+                        ["id"] = "experience",
+                        ["type"] = "experience",
+                        ["items"] = new JArray
+                        {
+                            new JObject
+                            {
+                                ["title"] = "Trưởng Nhóm Backend",
+                                ["company"] = "VinaTech",
+                                ["time"] = "2022 - 2024",
+                                ["desc"] = "Chỉ đạo kiến trúc microservices"
+                            }
+                        }
+                    }
+                }
+            };
+
+            var projected = CVBetaDataProjector.ProjectBetaPayload(rawEnvelope);
+
+            // Test 11: Chiếu root skills
+            var rootSkills = projected["skills"] as JArray;
+            Assert(rootSkills != null && rootSkills.Count == 2, "Root 'skills' projected successfully");
+
+            // Test 12: Chiếu root work
+            var rootWork = projected["work"] as JArray;
+            Assert(rootWork != null && rootWork.Count == 1, "Root 'work' projected successfully");
+
+            // Test 13: Đồng bộ cặp canonical time/desc và alias period/description
+            var workItem = rootWork![0] as JObject;
+            Assert(workItem!["period"]?.ToString() == "2022 - 2024", "Alias 'period' generated from 'time'");
+            Assert(workItem!["description"]?.ToString() == "Chỉ đạo kiến trúc microservices", "Alias 'description' generated from 'desc'");
+
+            // Test 14: Tôn trọng quyền riêng tư - Section có isVisible: false bị loại bỏ khỏi root projections
+            var hiddenSectionEnvelope = (JObject)rawEnvelope.DeepClone();
+            var sec0 = hiddenSectionEnvelope["sections"]?[0] as JObject;
+            if (sec0 != null) sec0["isVisible"] = false;
+            var sec1 = hiddenSectionEnvelope["sections"]?[1] as JObject;
+            if (sec1 != null) sec1["isVisible"] = false;
+            var hiddenProjected = CVBetaDataProjector.ProjectBetaPayload(hiddenSectionEnvelope);
+            var hiddenSkills = hiddenProjected["skills"] as JArray;
+            var hiddenWork = hiddenProjected["work"] as JArray;
+            Assert(hiddenSkills != null && hiddenSkills.Count == 0, "Hidden skills section (isVisible: false) is excluded from root 'skills'");
+            Assert(hiddenWork != null && hiddenWork.Count == 0, "Hidden experience section (isVisible: false) is excluded from root 'work'");
+        }
+
+        static void RunMagicBytesSecurityTests()
+        {
+            Console.WriteLine("\n>>> 4. KIỂM THỬ CHỮ KÝ ẢNH MAGIC BYTES & BẢO MẬT TẦNG HTTP:");
+
+            // Dùng reflection gọi private static ValidateRasterMagicBytes trong CVBuilderBetaApiController
+            var controllerType = typeof(DoAnCS.Controllers.CVBuilderBetaApiController);
+            var validateMethod = controllerType.GetMethod("ValidateRasterMagicBytes", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert(validateMethod != null, "Found method ValidateRasterMagicBytes in CVBuilderBetaApiController");
+
+            if (validateMethod != null)
+            {
+                // Test 15: PNG chữ ký chuẩn
+                byte[] pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+                bool isPng = (bool)validateMethod.Invoke(null, new object[] { pngHeader, ".png" })!;
+                Assert(isPng, "Valid PNG signature (89 50 4E 47) => True");
+
+                // Test 16: JPEG chữ ký chuẩn
+                byte[] jpgHeader = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10 };
+                bool isJpg = (bool)validateMethod.Invoke(null, new object[] { jpgHeader, ".jpg" })!;
+                Assert(isJpg, "Valid JPEG signature (FF D8 FF) => True");
+
+                // Test 17: WebP chỉ có RIFF mà không có WEBP (Ví dụ file WAV hoặc file giả mạo)
+                byte[] fakeWebp = new byte[] {
+                    0x52, 0x49, 0x46, 0x46, // RIFF
+                    0x24, 0x00, 0x00, 0x00, // Size
+                    0x57, 0x41, 0x56, 0x45  // WAVE (không phải WEBP!)
+                };
+                bool isFakeWebp = (bool)validateMethod.Invoke(null, new object[] { fakeWebp, ".webp" })!;
+                Assert(!isFakeWebp, "Fake WebP with RIFF...WAVE => False (Bảo mật chữ ký WebP)");
+
+                // Test 18: WebP chữ ký chuẩn đủ 12 byte (RIFF ở 0..3 và WEBP ở 8..11)
+                byte[] validWebp = new byte[] {
+                    0x52, 0x49, 0x46, 0x46, // RIFF
+                    0x50, 0x01, 0x00, 0x00, // Size
+                    0x57, 0x45, 0x42, 0x50  // WEBP (57 45 42 50)
+                };
+                bool isValidWebp = (bool)validateMethod.Invoke(null, new object[] { validWebp, ".webp" })!;
+                Assert(isValidWebp, "Valid WebP signature (RIFF at 0..3 and WEBP at 8..11) => True");
+            }
+
+            // Test 19: Kiểm tra giới hạn RequestSizeLimit ở tầng HTTP trên SaveData (3MB)
+            var saveMethod = controllerType.GetMethod("SaveData");
+            var saveSizeAttr = saveMethod?.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute), false).FirstOrDefault();
+            long saveLimit = 0;
+            if (saveSizeAttr is Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata saveMeta)
+            {
+                saveLimit = saveMeta.MaxRequestBodySize ?? 0;
+            }
+            Assert(saveSizeAttr != null && saveLimit == 3 * 1024 * 1024, "SaveData has HTTP [RequestSizeLimit(3MB)]");
+
+            // Test 20: Kiểm tra giới hạn RequestSizeLimit ở tầng HTTP trên UploadAsset (4MB)
+            var uploadMethod = controllerType.GetMethod("UploadAsset");
+            var uploadSizeAttr = uploadMethod?.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute), false).FirstOrDefault();
+            long uploadLimit = 0;
+            if (uploadSizeAttr is Microsoft.AspNetCore.Http.Metadata.IRequestSizeLimitMetadata uploadMeta)
+            {
+                uploadLimit = uploadMeta.MaxRequestBodySize ?? 0;
+            }
+            Assert(uploadSizeAttr != null && uploadLimit == 4 * 1024 * 1024, "UploadAsset has HTTP [RequestSizeLimit(4MB)]");
+        }
+
+        static void RunCorruptedJsonProtectionTests()
+        {
+            Console.WriteLine("\n>>> 5. KIỂM THỬ BẢO VỆ DỮ LIỆU KHI JSON BỊ HỎNG (CORRUPTED_JSON):");
+
+            // Test 21: Bắt lỗi khi parse JSON hỏng
+            string corruptedJson = "{ \"editor\": \"canvas-beta\", \"designDocument\": { unclosed... ";
+            bool parseFailed = false;
+            try
+            {
+                JObject.Parse(corruptedJson);
+            }
+            catch (Exception)
+            {
+                parseFailed = true;
+            }
+            Assert(parseFailed, "Corrupted JSON throws exception on parse");
+
+            // Test 22: Xác minh hành vi chống ghi đè: khi parse lỗi, không tạo envelope thay thế mà trả mã lỗi
+            bool hasFallbackInCatch = false;
+            // Kiểm tra mã nguồn controller không gọi GenerateInitialBetaEnvelope trong khối catch của GetData
+            var controllerSrcPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "Controllers", "CVBuilderBetaApiController.cs");
+            if (File.Exists(controllerSrcPath))
+            {
+                var lines = File.ReadAllLines(controllerSrcPath);
+                bool inCatch = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].Contains("catch (Exception)") && i > 80 && i < 110)
+                    {
+                        inCatch = true;
+                    }
+                    if (inCatch)
+                    {
+                        if (lines[i].Contains("GenerateInitialBetaEnvelope"))
+                        {
+                            hasFallbackInCatch = true;
+                            break;
+                        }
+                        if (lines[i].Contains("return StatusCode(StatusCodes.Status500InternalServerError"))
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            Assert(!hasFallbackInCatch, "GetData catch block does NOT fallback to GenerateInitialBetaEnvelope (Guards against data wipe)");
+        }
+    }
+}

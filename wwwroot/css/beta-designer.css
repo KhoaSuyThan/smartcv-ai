@@ -136,6 +136,18 @@ html, body {
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
+.status-badge.status-saved {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.status-badge.status-saving {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
 .status-badge.status-dirty {
   background: rgba(245, 158, 11, 0.15);
   color: #fbbf24;
@@ -146,6 +158,18 @@ html, body {
   background: rgba(239, 68, 68, 0.15);
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.status-badge.status-conflict {
+  background: rgba(220, 38, 38, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(220, 38, 38, 0.5);
+  animation: pulseConflict 1.5s infinite;
+}
+
+@keyframes pulseConflict {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
 }
 
 .doc-right-actions {

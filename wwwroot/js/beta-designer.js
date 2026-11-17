@@ -15,7 +15,16 @@
     title: window.BETADESIGNER_CONFIG?.resumeTitle || "CV Bản Thử Nghiệm",
     zoom: 1.0, // Dải thu phóng: 0.5 - 2.0 (50% - 200%)
     activeRibbonTab: 'home',
-    saveStatus: 'prototype', // prototype | dirty | saving | error
+    saveStatus: 'saved', // saved | saving | dirty | error | conflict
+    currentVersion: 1,
+    generalData: {},
+    sectionsData: [],
+    metadata: {},
+    autoSaveTimer: null,
+    isSaving: false,
+    savePending: false,
+    activeSaveContext: null, // { saveRequestId, clientVersion, bodyJson } phục vụ idempotent retry
+    saveRetryCount: 0,
     documentData: null,
 
     // Quản lý Lựa chọn & Trang hiện hành (Active Page)
@@ -121,6 +130,306 @@
     updatePageCounter();
     updateUndoRedoButtons();
     startFpsMonitor();
+    initImageUploadControls();
+
+    // Nạp dữ liệu thực tế từ API Persistence Beta (SMARTCV-50)
+    loadDocumentFromApi();
+  }
+
+  // ========================================================
+  // 2.1. CƠ CHẾ AUTO-SAVE, PERSISTENCE & CONCURRENCY (SMARTCV-50)
+  // ========================================================
+  function setSaveStatus(status, customText) {
+    appState.saveStatus = status;
+    const badge = document.getElementById('statusSaveBadge');
+    if (!badge) return;
+
+    badge.className = 'status-badge status-' + status;
+
+    let iconHtml = '<i class="fa-solid fa-cloud-check"></i>';
+    let text = customText || 'Đã lưu vào tài khoản';
+
+    if (status === 'saving') {
+      iconHtml = '<i class="fa-solid fa-arrows-rotate fa-spin"></i>';
+      text = customText || 'Đang tự động lưu...';
+    } else if (status === 'dirty') {
+      iconHtml = '<i class="fa-solid fa-circle-dot" style="color: #f59e0b;"></i>';
+      text = customText || 'Có thay đổi chưa lưu';
+      scheduleAutoSave(2000);
+    } else if (status === 'error') {
+      iconHtml = '<i class="fa-solid fa-triangle-exclamation"></i>';
+      text = customText || 'Lỗi kết nối';
+    } else if (status === 'conflict') {
+      iconHtml = '<i class="fa-solid fa-triangle-exclamation"></i>';
+      text = customText || 'Xung đột phiên bản - CV đã được sửa ở nơi khác';
+    } else if (status === 'saved') {
+      iconHtml = '<i class="fa-solid fa-cloud-check"></i>';
+      text = customText || 'Đã lưu vào tài khoản';
+    }
+
+    badge.innerHTML = `${iconHtml} <span>${text}</span>`;
+  }
+  window.cycleMockSaveState = setSaveStatus;
+
+  function scheduleAutoSave(delayMs = 2000) {
+    if (appState.autoSaveTimer) {
+      clearTimeout(appState.autoSaveTimer);
+      appState.autoSaveTimer = null;
+    }
+    // Nếu đang trong tiến trình lưu HTTP, đánh dấu cờ savePending để kích hoạt lại ngay sau khi request kết thúc
+    if (appState.isSaving) {
+      appState.savePending = true;
+      return;
+    }
+    appState.autoSaveTimer = setTimeout(() => {
+      saveDocumentToServer(false);
+    }, delayMs);
+  }
+
+  async function saveDocumentToServer(isManual = false) {
+    if (appState.autoSaveTimer) {
+      clearTimeout(appState.autoSaveTimer);
+      appState.autoSaveTimer = null;
+    }
+    // Nếu đang trong một lượt lưu khác, đánh dấu savePending và đợi lượt đó hoàn tất
+    if (appState.isSaving) {
+      appState.savePending = true;
+      return;
+    }
+    if (!appState.documentData) return;
+
+    const adapter = window.BetaDesignerAdapter;
+    if (!adapter) {
+      console.warn('[BetaDesigner] Chưa tải module BetaDesignerAdapter');
+      return;
+    }
+
+    appState.isSaving = true;
+    setSaveStatus('saving');
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    // Khởi tạo hoặc duy trì Idempotent Save Context:
+    // Khi retry (do lỗi mạng hoặc timeout), BẮT BUỘC giữ nguyên saveRequestId, clientVersion và payload
+    // để trúng cache Idempotency phía server, tránh lỗi 409 sai lệch
+    if (!appState.activeSaveContext) {
+      const saveRequestId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : ('req-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9));
+
+      const envelope = adapter.toPersistenceEnvelope(
+        appState.documentData,
+        appState.generalData,
+        appState.sectionsData,
+        appState.metadata
+      );
+
+      appState.activeSaveContext = {
+        saveRequestId: saveRequestId,
+        clientVersion: appState.currentVersion,
+        bodyJson: JSON.stringify({
+          clientVersion: appState.currentVersion,
+          saveRequestId: saveRequestId,
+          jsonContent: JSON.stringify(envelope)
+        })
+      };
+    }
+
+    const { saveRequestId, bodyJson } = appState.activeSaveContext;
+
+    try {
+      const response = await fetch(`/api/cvbuilder-beta/save/${appState.documentId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'RequestVerificationToken': csrfToken,
+          'X-Save-Request-Id': saveRequestId
+        },
+        body: bodyJson
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          appState.currentVersion = data.newVersion;
+          appState.saveRetryCount = 0;
+          appState.activeSaveContext = null; // Giải phóng context sau khi lưu thành công
+          const timeStr = new Date().toLocaleTimeString();
+          setSaveStatus('saved', `Đã lưu lúc ${timeStr}`);
+        } else {
+          setSaveStatus('error', data.message || 'Lỗi lưu dữ liệu');
+        }
+      } else if (response.status === 409) {
+        const errData = await response.json().catch(() => ({}));
+        appState.activeSaveContext = null; // Khi xung đột phiên bản, hủy context lưu cũ
+        setSaveStatus('conflict', errData.message || 'Xung đột phiên bản: CV đã được sửa ở nơi khác');
+      } else {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || `Lỗi HTTP ${response.status}`);
+      }
+    } catch (err) {
+      console.error('[BetaDesigner] Lỗi lưu CV:', err);
+      if (!isManual && appState.saveRetryCount < 3) {
+        appState.saveRetryCount++;
+        const retryDelay = appState.saveRetryCount * 2000;
+        setSaveStatus('error', `Lỗi kết nối - Đang thử lại (Lần ${appState.saveRetryCount}/3)`);
+        // Giữ nguyên appState.activeSaveContext để retry chính xác
+        setTimeout(() => saveDocumentToServer(false), retryDelay);
+      } else {
+        appState.activeSaveContext = null;
+        setSaveStatus('error', 'Lưu thất bại: ' + (err.message || 'Lỗi mạng'));
+      }
+    } finally {
+      appState.isSaving = false;
+      // Nếu trong lúc HTTP request đang chạy người dùng tiếp tục thao tác, lên lịch lưu tiếp ngay lập tức
+      if (appState.savePending) {
+        appState.savePending = false;
+        scheduleAutoSave(300);
+      }
+    }
+  }
+
+  // ========================================================
+  // 2.2. LUỒNG TẢI ẢNH ASSET AN TOÀN (SMARTCV-50)
+  // ========================================================
+  function initImageUploadControls() {
+    const fileInput = document.getElementById('assetImageUploadInput');
+    const uploadBtn = document.getElementById('btnRibbonUploadImage');
+    if (!fileInput) return;
+
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        fileInput.value = '';
+        fileInput.click();
+      });
+    }
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (file.size > 3 * 1024 * 1024) {
+        alert('Kích thước ảnh tối đa cho phép là 3MB.');
+        return;
+      }
+
+      const validExts = ['image/png', 'image/jpeg', 'image/webp'];
+      if (!validExts.includes(file.type)) {
+        alert('Chỉ chấp nhận các định dạng ảnh: PNG, JPEG, WEBP.');
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+      setSaveStatus('saving', 'Đang tải ảnh lên máy chủ...');
+
+      try {
+        const response = await fetch(`/api/cvbuilder-beta/upload-asset/${appState.documentId}`, {
+          method: 'POST',
+          headers: {
+            'RequestVerificationToken': csrfToken
+          },
+          body: formData
+        });
+
+        const data = await response.json();
+        if (response.ok && data.success) {
+          const activePage = appState.documentData?.pages?.find(p => p.id === appState.activePageId) || appState.documentData?.pages?.[0];
+          if (!activePage) {
+            alert('Không tìm thấy trang để chèn ảnh.');
+            return;
+          }
+
+          if (activePage.isLocked) {
+            alert('Trang hiện tại đang bị khóa. Vui lòng mở khóa trang trước khi chèn ảnh.');
+            return;
+          }
+
+          const beforeSnap = takeSnapshot ? takeSnapshot() : null;
+
+          const newImgEl = {
+            id: 'img-' + Date.now(),
+            type: 'image',
+            src: data.fileUrl,
+            x: 60,
+            y: 60,
+            width: 140,
+            height: 140,
+            rotation: 0,
+            zIndex: (activePage.elements?.length || 0) + 1,
+            isLocked: false,
+            style: {
+              borderRadius: '8px',
+              objectFit: 'cover'
+            }
+          };
+
+          if (!activePage.elements) activePage.elements = [];
+          activePage.elements.push(newImgEl);
+
+          if (beforeSnap && pushUndoSnapshot) pushUndoSnapshot(beforeSnap);
+          renderA4Pages();
+          if (typeof selectElement === 'function') {
+            selectElement(newImgEl.id, activePage.id);
+          }
+          setSaveStatus('dirty', 'Đã chèn ảnh mới');
+          scheduleAutoSave(1000);
+        } else {
+          alert('Tải ảnh thất bại: ' + (data.message || 'Lỗi máy chủ'));
+          setSaveStatus('error', 'Lỗi tải ảnh');
+        }
+      } catch (err) {
+        console.error('[BetaDesigner] Lỗi tải ảnh:', err);
+        alert('Lỗi kết nối khi tải ảnh.');
+        setSaveStatus('error', 'Lỗi kết nối');
+      }
+    });
+  }
+
+  async function loadDocumentFromApi() {
+    if (window.BETADESIGNER_CONFIG?.needsClone || window.BETADESIGNER_CONFIG?.unsupportedFormat) {
+      return;
+    }
+    const docId = appState.documentId;
+    if (!docId) return;
+
+    try {
+      const response = await fetch(`/api/cvbuilder-beta/data/${docId}`);
+      if (response.ok) {
+        const result = await response.json();
+        if (result.success && result.data) {
+          appState.currentVersion = result.version || 1;
+          const adapter = window.BetaDesignerAdapter;
+          if (adapter && result.data.designDocument) {
+            const adapted = adapter.toRuntimeState(result.data);
+            if (adapted && adapted.documentData) {
+              appState.documentData = adapted.documentData;
+              appState.generalData = adapted.general || {};
+              appState.sectionsData = adapted.sections || [];
+              appState.metadata = adapted.metadata || {};
+
+              // Cập nhật tiêu đề hiển thị nếu có
+              if (result.title) {
+                appState.title = result.title;
+                const titleInput = document.getElementById('docTitleInput');
+                if (titleInput) titleInput.value = result.title;
+              }
+
+              renderA4Pages();
+              setActivePage(appState.activePageId);
+              updatePageCounter();
+              setSaveStatus('saved', 'Đã đồng bộ');
+              return;
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[BetaDesigner] Không thể nạp dữ liệu từ API, sử dụng dữ liệu mặc định:', err);
+    }
   }
 
   // ========================================================
@@ -276,6 +585,14 @@
       titleInput.value = appState.title;
       titleInput.addEventListener('input', (e) => {
         appState.title = e.target.value;
+        setSaveStatus('dirty');
+      });
+    }
+
+    const btnManualSave = document.getElementById('btnManualSave');
+    if (btnManualSave) {
+      btnManualSave.addEventListener('click', () => {
+        saveDocumentToServer(true);
       });
     }
 
@@ -665,6 +982,13 @@
       }
 
       const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+
+      // Ctrl+S: Lưu CV thủ công ngay lập tức
+      if (isCtrlOrCmd && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        saveDocumentToServer(true);
+        return;
+      }
 
       // Ctrl+Z: Undo / Ctrl+Shift+Z: Redo
       if (isCtrlOrCmd && (e.key === 'z' || e.key === 'Z')) {
@@ -1153,6 +1477,18 @@
       node.style.display = el.isHidden ? 'none' : 'flex';
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
+    } else if (el.type === 'image') {
+      const img = document.createElement('img');
+      img.src = el.src || '';
+      img.alt = 'Ảnh CV';
+      img.loading = 'lazy';
+      img.draggable = false;
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.style.objectFit = el.objectFit || 'cover';
+      if (el.borderRadius) img.style.borderRadius = `${el.borderRadius}px`;
+      node.appendChild(img);
+      node.style.display = el.isHidden ? 'none' : 'block';
     }
 
     // Sự kiện Mousedown: Chọn phần tử & Bắt đầu Kéo di chuyển (Move)
