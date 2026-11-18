@@ -149,6 +149,12 @@
                             <span>Xóa</span>
                         </button>
                     </div>
+                    <div class="ribbon-group">
+                        <button type="button" class="ribbon-btn" id="btnRibbonChangeTemplateHome" data-action-name="Đổi Mẫu CV" title="Đổi mẫu giao diện CV (SMARTCV-51)">
+                            <i class="fa-solid fa-palette" style="color: #3b82f6;"></i>
+                            <span>Mẫu CV</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Panel 2: CHÈN (Insert) -->
@@ -217,6 +223,12 @@
                         <button type="button" class="ribbon-btn" id="btnRibbonDeletePage" data-action-name="Xóa Trang Hiện Tại">
                             <i class="fa-solid fa-trash-can" style="color: #ef4444;"></i>
                             <span>Xóa trang</span>
+                        </button>
+                    </div>
+                    <div class="ribbon-group">
+                        <button type="button" class="ribbon-btn" id="btnRibbonChangeTemplate" data-action-name="Đổi Mẫu CV" title="Đổi mẫu giao diện CV (SMARTCV-51)">
+                            <i class="fa-solid fa-palette" style="color: #3b82f6;"></i>
+                            <span>Mẫu CV</span>
                         </button>
                     </div>
                     <div class="ribbon-group">
@@ -507,6 +519,78 @@
         </div>
     }
 
+    <!-- Thanh cảnh báo mục chưa được bố trí (SMARTCV-51 Unplaced Items) -->
+    <div id="unplacedItemsBanner" class="unplaced-items-banner" style="display: none; position: fixed; bottom: 42px; left: 50%; transform: translateX(-50%); background: #1e293b; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 1050; align-items: center; gap: 14px; color: #f8fafc; font-size: 13px;">
+        <i class="fa-solid fa-triangle-exclamation" style="color: #f59e0b; font-size: 18px;"></i>
+        <span id="unplacedItemsText">CV có một số mục chưa được bố trí do vượt quá giới hạn trang. Dữ liệu vẫn được lưu an toàn.</span>
+        <button type="button" id="btnAddPageForUnplaced" class="btn-top btn-top-primary" style="padding: 5px 12px; font-size: 12px; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;">
+            <i class="fa-solid fa-plus me-1"></i> Thêm trang tiếp nối
+        </button>
+        <button type="button" id="btnCloseUnplacedBanner" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 16px; padding: 0 4px;" title="Đóng thông báo">
+            &times;
+        </button>
+    </div>
+
+    <!-- MODAL ĐỔI MẪU CV (SMARTCV-51 Safe Template Switcher) -->
+    <div id="changeTemplateModal" class="beta-modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); z-index: 9999; align-items: center; justify-content: center; padding: 20px;">
+        <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px; color: #f8fafc; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <i class="fa-solid fa-palette text-primary" style="font-size: 20px; color: #3b82f6;"></i>
+                    <h3 style="font-size: 18px; font-weight: 600; margin: 0;">Chọn Mẫu Thiết Kế Canvas (SMARTCV-51)</h3>
+                </div>
+                <button type="button" id="btnCloseTemplateModal" style="background: none; border: none; color: #94a3b8; font-size: 22px; cursor: pointer;">&times;</button>
+            </div>
+
+            <p style="font-size: 13px; color: #94a3b8; margin-bottom: 16px;">
+                Chọn một trong các mẫu giao diện chuẩn dưới đây. Hệ thống sẽ tự động phân trang và ánh xạ dữ liệu của bạn sang bố cục mới.
+            </p>
+
+            <!-- Grid danh sách mẫu -->
+            <div id="templateCardGrid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
+                <!-- Render động bởi JS -->
+            </div>
+
+            <!-- Tùy chọn chuyển đổi dữ liệu -->
+            <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 20px;">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #e2e8f0;">
+                    Chế độ áp dụng nội dung:
+                </div>
+                <label style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="radio" name="tplApplyMode" value="keep-content" checked style="margin-top: 3px;" />
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #60a5fa;">
+                            Đổi bố cục, giữ nguyên nội dung (Mặc định - Khuyên dùng)
+                        </div>
+                        <div style="font-size: 12px; color: #94a3b8;">
+                            Bảo toàn 100% dữ liệu Họ tên, Kinh nghiệm, Kỹ năng, Học vấn hiện tại của bạn.
+                        </div>
+                    </div>
+                </label>
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                    <input type="radio" name="tplApplyMode" value="sample-content" style="margin-top: 3px;" />
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #f59e0b;">
+                            Nạp nội dung mẫu minh họa
+                        </div>
+                        <div style="font-size: 12px; color: #94a3b8;">
+                            Thay thế nội dung bằng dữ liệu mẫu demo của template (Dữ liệu cũ vẫn có thể hoàn tác qua nút Undo).
+                        </div>
+                    </div>
+                </label>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" id="btnCancelTemplateModal" class="btn-top" style="padding: 8px 18px; border-radius: 6px; font-size: 14px; cursor: pointer;">
+                    Hủy bỏ
+                </button>
+                <button type="button" id="btnApplyTemplate" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; font-size: 14px; background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer;">
+                    <i class="fa-solid fa-check me-1"></i> Áp dụng mẫu
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
     <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
 
@@ -521,6 +605,8 @@
     </script>
     <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
     <script src="~/js/beta-designer-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/beta-templates-registry.js" asp-append-version="true"></script>
+    <script src="~/js/beta-vue-adapter.js" asp-append-version="true"></script>
     <script src="~/js/beta-designer.js" asp-append-version="true"></script>
 </body>
 </html>

@@ -518,6 +518,45 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
+            // Trích xuất dữ liệu gốc từ oldCv.JsonContent (Nguồn dữ liệu chính xác của CV Vue và Canvas)
+            Newtonsoft.Json.Linq.JObject parsedOld = null;
+            string overrideTemplate = null;
+            if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
+            {
+                try
+                {
+                    parsedOld = Newtonsoft.Json.Linq.JObject.Parse(oldCv.JsonContent);
+                    overrideTemplate = parsedOld["overrideTemplate"]?.ToString();
+                }
+                catch { }
+            }
+
+            // Kiểm tra Exact Match cho mẫu ModernBlueSidebar duy nhất của Spike Adapter
+            bool isModernBlue = string.Equals(overrideTemplate, "ModernBlueSidebar", StringComparison.Ordinal);
+            string initialTemplateKey = isModernBlue ? "professional-two-column" : "modern-minimalist";
+
+            // Bóc tách thông tin general: Ưu tiên parsedOld["general"] của Vue/Beta, sau đó fallback sang cột Resume
+            var oldGeneral = parsedOld?["general"] as Newtonsoft.Json.Linq.JObject;
+            string resolvedFullName = oldGeneral?["fullName"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = oldCv.FullName;
+            if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = "Họ và tên";
+
+            string resolvedJobTitle = oldGeneral?["jobTitle"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = oldCv.JobTitle;
+            if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = "Vị trí ứng tuyển";
+
+            string resolvedEmail = oldGeneral?["email"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedEmail)) resolvedEmail = oldCv.Email ?? "";
+
+            string resolvedPhone = oldGeneral?["phone"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedPhone)) resolvedPhone = oldCv.Phone ?? "";
+
+            string resolvedAddress = oldGeneral?["address"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedAddress)) resolvedAddress = oldCv.Address ?? "";
+
+            string resolvedSummary = oldGeneral?["summary"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedSummary)) resolvedSummary = oldCv.Summary ?? "";
+
             // Tạo Envelope Beta khởi đầu dựa trên thông tin sẵn có của CV gốc
             var newEnvelope = new Newtonsoft.Json.Linq.JObject
             {
@@ -525,12 +564,12 @@ namespace DoAnCS.Controllers
                 ["editor"] = "canvas-beta",
                 ["general"] = new Newtonsoft.Json.Linq.JObject
                 {
-                    ["fullName"] = oldCv.FullName ?? "Họ và tên",
-                    ["jobTitle"] = oldCv.JobTitle ?? "Vị trí ứng tuyển",
-                    ["email"] = oldCv.Email ?? "",
-                    ["phone"] = oldCv.Phone ?? "",
-                    ["address"] = oldCv.Address ?? "",
-                    ["summary"] = oldCv.Summary ?? ""
+                    ["fullName"] = resolvedFullName,
+                    ["jobTitle"] = resolvedJobTitle,
+                    ["email"] = resolvedEmail,
+                    ["phone"] = resolvedPhone,
+                    ["address"] = resolvedAddress,
+                    ["summary"] = resolvedSummary
                 },
                 ["skills"] = new Newtonsoft.Json.Linq.JArray(),
                 ["work"] = new Newtonsoft.Json.Linq.JArray(),
@@ -601,17 +640,49 @@ namespace DoAnCS.Controllers
                 },
                 ["metadata"] = new Newtonsoft.Json.Linq.JObject
                 {
-                    ["templateKey"] = "canvas-modern-clean",
+                    ["templateKey"] = initialTemplateKey,
+                    ["sourceVueTemplate"] = isModernBlue ? "ModernBlueSidebar" : null,
                     ["clonedFromResumeId"] = oldCv.ResumeID,
+                    ["needsInitialLayout"] = true,
                     ["updatedAt"] = DateTime.UtcNow.ToString("o")
                 }
             };
 
-            // Sao chép các sections từ oldCv sang newEnvelope
+            // Sao chép các sections: Ưu tiên bóc tách từ parsedOld["sections"] của Vue/Beta nếu có dữ liệu
             var sectionsArray = newEnvelope["sections"] as Newtonsoft.Json.Linq.JArray;
             var sectionsToClone = new List<ResumeSection>();
 
-            if (oldCv.ResumeSections != null && oldCv.ResumeSections.Any())
+            bool extractedFromJson = false;
+            if (parsedOld?["sections"] is Newtonsoft.Json.Linq.JArray oldSecArray && oldSecArray.Any())
+            {
+                int order = 0;
+                foreach (var secToken in oldSecArray)
+                {
+                    if (secToken is Newtonsoft.Json.Linq.JObject secObj)
+                    {
+                        string secType = secObj["type"]?.ToString() ?? secObj["id"]?.ToString() ?? "section";
+                        var items = secObj["items"] as Newtonsoft.Json.Linq.JArray ?? new Newtonsoft.Json.Linq.JArray();
+                        sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = secObj["id"]?.ToString()?.ToLowerInvariant() ?? secType.ToLowerInvariant(),
+                            ["type"] = secType.ToLowerInvariant(),
+                            ["title"] = secObj["title"]?.ToString() ?? secType,
+                            ["isVisible"] = (bool?)secObj["isVisible"] ?? true,
+                            ["items"] = items
+                        });
+                        sectionsToClone.Add(new ResumeSection
+                        {
+                            SectionType = secType,
+                            ContentJSON = items.ToString(Newtonsoft.Json.Formatting.None),
+                            SortOrder = order++
+                        });
+                        extractedFromJson = true;
+                    }
+                }
+            }
+
+            // Fallback sang bảng ResumeSections nếu JsonContent chưa có sections
+            if (!extractedFromJson && oldCv.ResumeSections != null && oldCv.ResumeSections.Any())
             {
                 foreach (var sec in oldCv.ResumeSections)
                 {
@@ -636,41 +707,6 @@ namespace DoAnCS.Controllers
                     catch { }
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
-            {
-                // Fallback: Nếu bảng ResumeSections chưa có dữ liệu, trích xuất từ JsonContent cũ
-                try
-                {
-                    var oldDoc = Newtonsoft.Json.Linq.JObject.Parse(oldCv.JsonContent);
-                    if (oldDoc["sections"] is Newtonsoft.Json.Linq.JArray oldSecArray)
-                    {
-                        int order = 0;
-                        foreach (var secToken in oldSecArray)
-                        {
-                            if (secToken is Newtonsoft.Json.Linq.JObject secObj)
-                            {
-                                string secType = secObj["type"]?.ToString() ?? secObj["id"]?.ToString() ?? "section";
-                                var items = secObj["items"] as Newtonsoft.Json.Linq.JArray ?? new Newtonsoft.Json.Linq.JArray();
-                                sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
-                                {
-                                    ["id"] = secType.ToLowerInvariant(),
-                                    ["type"] = secType.ToLowerInvariant(),
-                                    ["title"] = secObj["title"]?.ToString() ?? secType,
-                                    ["isVisible"] = (bool?)secObj["isVisible"] ?? true,
-                                    ["items"] = items
-                                });
-                                sectionsToClone.Add(new ResumeSection
-                                {
-                                    SectionType = secType,
-                                    ContentJSON = items.ToString(Newtonsoft.Json.Formatting.None),
-                                    SortOrder = order++
-                                });
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
 
             // Chiếu phép chiếu root skills, work, aliases theo Stage 0
             newEnvelope = CVBetaDataProjector.ProjectBetaPayload(newEnvelope);
@@ -685,12 +721,12 @@ namespace DoAnCS.Controllers
                     UserID = currentUserId,
                     TemplateID = oldCv.TemplateID, // Bảo toàn TemplateID lịch sử của bản gốc
                     Title = "CV Canvas: " + (oldCv.Title ?? "Bản sao"),
-                    FullName = oldCv.FullName,
-                    JobTitle = oldCv.JobTitle,
-                    Email = oldCv.Email,
-                    Phone = oldCv.Phone,
-                    Address = oldCv.Address,
-                    Summary = oldCv.Summary,
+                    FullName = resolvedFullName,
+                    JobTitle = resolvedJobTitle,
+                    Email = resolvedEmail,
+                    Phone = resolvedPhone,
+                    Address = resolvedAddress,
+                    Summary = resolvedSummary,
                     JsonContent = newEnvelope.ToString(Newtonsoft.Json.Formatting.None),
                     IsDraft = true,
                     Version = 1,

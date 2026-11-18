@@ -193,6 +193,43 @@ runTest('Helper: getNestedValue và setNestedValue đọc/ghi chính xác đư�
   assert.strictEqual(obj.general.email, 'test@domain.com');
 });
 
+// 5. Kiểm thử Stage 0 Education: major ↔ degree alias hai chiều (SMARTCV-51)
+runTest('Stage 0 Education: Hỗ trợ alias hai chiều major ↔ degree và không tạo degree rỗng thừa', () => {
+  const stage0Sections = [
+    {
+      id: 'education',
+      type: 'education',
+      items: [
+        {
+          school: 'Đại học Bách Khoa Hà Nội',
+          major: 'Computer Science',
+          time: '2017 - 2021'
+        }
+      ]
+    }
+  ];
+
+  // 1. Đọc qua target "major" canonical chuẩn Stage 0
+  const resolvedMajor = adapter.getNestedValue({ sections: stage0Sections }, 'sections.education.items.0.major');
+  assert.strictEqual(resolvedMajor, 'Computer Science', 'getNestedValue phải đọc được major');
+
+  // 2. Đọc qua target "degree" (alias) trên nguồn dữ liệu chỉ có "major"
+  const resolvedDegreeAlias = adapter.getNestedValue({ sections: stage0Sections }, 'sections.education.items.0.degree');
+  assert.strictEqual(resolvedDegreeAlias, 'Computer Science', 'getNestedValue với degree alias phải resolve được giá trị của major');
+
+  // 3. Cập nhật qua major: bảo toàn đối tượng gốc không bị tạo thêm key "degree" thừa
+  const stateCopy = JSON.parse(JSON.stringify({ sections: stage0Sections }));
+  adapter.setNestedValue(stateCopy, 'sections.education.items.0.major', 'Software Engineering');
+  assert.strictEqual(stateCopy.sections[0].items[0].major, 'Software Engineering');
+  assert.strictEqual(stateCopy.sections[0].items[0].degree, undefined, 'Tuyệt đối không tự ý tạo thêm degree: "" khi đối tượng gốc chỉ dùng major canonical');
+
+  // 4. Cập nhật qua degree (nếu layout cũ dùng degree): đồng bộ cả major và degree
+  const legacyState = JSON.parse(JSON.stringify({ sections: stage0Sections }));
+  adapter.setNestedValue(legacyState, 'sections.education.items.0.degree', 'Data Science');
+  assert.strictEqual(legacyState.sections[0].items[0].major, 'Data Science', 'Sửa qua degree phải đồng bộ sang major cho Stage 0 consumers');
+  assert.strictEqual(legacyState.sections[0].items[0].degree, 'Data Science', 'degree phải được lưu giá trị mới');
+});
+
 console.log(`\n=== KẾT QUẢ: ${passedTests}/${totalTests} TESTS PASS (100%) ===\n`);
 if (passedTests !== totalTests) {
   process.exit(1);

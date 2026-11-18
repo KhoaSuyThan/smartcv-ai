@@ -13,31 +13,178 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Lấy giá trị lồng nhau từ đường dẫn dạng "general.fullName"
-  function getNestedValue(obj, path) {
-    if (!obj || !path) return undefined;
-    const parts = path.split('.');
-    let curr = obj;
-    for (let i = 0; i < parts.length; i++) {
+  // Danh sách placeholder mặc định chuẩn (chỉ dùng hiển thị trên Canvas, không lưu ngược vào DB)
+  const DEFAULT_PLACEHOLDERS = {
+    'general.fullName': 'HỌ VÀ TÊN ỨNG VIÊN',
+    'general.jobTitle': 'Chức danh / Vị trí ứng tuyển',
+    'general.email': 'email@example.com',
+    'general.phone': '0912 345 678',
+    'general.address': 'Hà Nội, Việt Nam',
+    'general.summary': 'Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn và định hướng phát triển bản thân.'
+  };
+
+  // Làm sạch các thẻ HTML thô và thực thể HTML từ Vue Builder Rich-Text
+  function cleanHtmlString(str) {
+    if (!str || typeof str !== 'string') return str;
+    return str
+      .replace(/<br\s*[\/]?>/gi, '\n')
+      .replace(/<\/div>\s*<div>/gi, '\n')
+      .replace(/<div>/gi, '\n')
+      .replace(/<\/div>/gi, '')
+      .replace(/<\/p>\s*<p>/gi, '\n')
+      .replace(/<p>/gi, '')
+      .replace(/<\/p>/gi, '\n')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  // Chuẩn hóa đường dẫn binding sang danh sách token
+  function parsePathTokens(path) {
+    if (!path) return [];
+    // Hỗ trợ cả sections[id='experience'].items[0].role hoặc sections.experience.items.0.role
+    const normalized = path
+      .replace(/\[(?:id=['"]?)?([^'"\]]+)['"]?\]/g, '.$1')
+      .replace(/\.+/g, '.');
+    return normalized.split('.').filter(Boolean);
+  }
+
+  // Lấy giá trị lồng nhau từ đường dẫn dạng "general.fullName" hoặc "sections.experience.items.0.role"
+  function getNestedValue(rootObj, path) {
+    if (!rootObj || !path) return undefined;
+    const tokens = parsePathTokens(path);
+    let curr = rootObj;
+
+    for (let i = 0; i < tokens.length; i++) {
       if (curr === null || curr === undefined) return undefined;
-      curr = curr[parts[i]];
+      const token = tokens[i];
+
+      // Nếu đang ở mảng sections và token tiếp theo là chuỗi tên section (kinh nghiệm, kỹ năng...)
+      if (Array.isArray(curr) && tokens[i - 1] === 'sections' && isNaN(token)) {
+        const secKey = token.toLowerCase();
+        curr = curr.find(s => s && (
+          (s.id && s.id.toLowerCase() === secKey) ||
+          (s.type && s.type.toLowerCase() === secKey)
+        ));
+        continue;
+      }
+
+      // Nếu đang ở mảng items và token là chỉ số số (0, 1, 2...)
+      if (Array.isArray(curr) && !isNaN(token)) {
+        curr = curr[parseInt(token, 10)];
+        continue;
+      }
+
+      // Nếu là item đối tượng và đang truy vấn các trường kinh nghiệm / học vấn / kỹ năng có alias
+      if (typeof curr === 'object' && !Array.isArray(curr) && i === tokens.length - 1) {
+        if (token === 'role' || token === 'position' || token === 'title') {
+          return curr.role || curr.position || curr.title || '';
+        }
+        if (token === 'company' || token === 'organization' || token === 'subtitle') {
+          return curr.company || curr.organization || curr.subtitle || '';
+        }
+        if (token === 'time' || token === 'period' || token === 'date') {
+          return curr.time || curr.period || curr.date || '';
+        }
+        if (token === 'desc' || token === 'description') {
+          return curr.desc || curr.description || '';
+        }
+        if (token === 'name') {
+          return curr.name || curr.title || '';
+        }
+        if (token === 'major' || token === 'degree') {
+          return curr.major || curr.degree || '';
+        }
+        if (token === 'school' || token === 'institution' || token === 'university') {
+          return curr.school || curr.institution || curr.university || '';
+        }
+      }
+
+      curr = curr[token];
     }
     return curr;
   }
 
   // Gán giá trị lồng nhau vào đối tượng theo đường dẫn
-  function setNestedValue(obj, path, value) {
-    if (!obj || !path) return;
-    const parts = path.split('.');
-    let curr = obj;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const part = parts[i];
-      if (!curr[part] || typeof curr[part] !== 'object') {
-        curr[part] = {};
+  function setNestedValue(rootObj, path, value) {
+    if (!rootObj || !path) return;
+    const tokens = parsePathTokens(path);
+    let curr = rootObj;
+
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const token = tokens[i];
+      const nextToken = tokens[i + 1];
+
+      // Nếu đang ở mảng sections và muốn gán vào section cụ thể
+      if (Array.isArray(curr) && tokens[i - 1] === 'sections' && isNaN(token)) {
+        const secKey = token.toLowerCase();
+        let foundSec = curr.find(s => s && (
+          (s.id && s.id.toLowerCase() === secKey) ||
+          (s.type && s.type.toLowerCase() === secKey)
+        ));
+        if (!foundSec) {
+          foundSec = { id: secKey, type: secKey, title: token, isVisible: true, items: [] };
+          curr.push(foundSec);
+        }
+        curr = foundSec;
+        continue;
       }
-      curr = curr[part];
+
+      // Nếu chuẩn bị đi vào items dạng mảng
+      if (token === 'items' && !Array.isArray(curr[token])) {
+        curr[token] = [];
+      }
+
+      // Nếu truy cập phần tử trong mảng items theo index
+      if (Array.isArray(curr) && !isNaN(token)) {
+        const idx = parseInt(token, 10);
+        while (curr.length <= idx) {
+          curr.push({});
+        }
+        curr = curr[idx];
+        continue;
+      }
+
+      if (!curr[token] || typeof curr[token] !== 'object') {
+        curr[token] = !isNaN(nextToken) ? [] : {};
+      }
+      curr = curr[token];
     }
-    curr[parts[parts.length - 1]] = value;
+
+    const lastToken = tokens[tokens.length - 1];
+    if (curr && typeof curr === 'object') {
+      curr[lastToken] = value;
+
+      // Đồng bộ canonical và aliases tương ứng
+      if (lastToken === 'role' || lastToken === 'position' || lastToken === 'title') {
+        curr.role = value;
+        curr.position = value;
+        curr.title = value;
+      } else if (lastToken === 'time' || lastToken === 'period') {
+        curr.time = value;
+        curr.period = value;
+      } else if (lastToken === 'desc' || lastToken === 'description') {
+        curr.desc = value;
+        curr.description = value;
+      } else if (lastToken === 'name') {
+        curr.name = value;
+      } else if (lastToken === 'major' || lastToken === 'degree') {
+        curr.major = value;
+        // Bảo vệ Stage 0: Nếu trường degree sẵn có hoặc đang bind trực tiếp vào degree thì đồng bộ hai chiều,
+        // không tự ý tạo thêm key thừa nếu đối tượng gốc chỉ dùng major canonical
+        if (curr.degree !== undefined || lastToken === 'degree') {
+          curr.degree = value;
+        }
+      } else if (lastToken === 'school' || lastToken === 'institution' || lastToken === 'university') {
+        curr.school = value;
+      }
+    }
   }
 
   /**
@@ -120,9 +267,20 @@
 
           // Nạp dữ liệu ban đầu từ nguồn chuẩn canonical (general / sections)
           if (runtimeEl.binding.target) {
-            const boundVal = getNestedValue({ general, sections }, runtimeEl.binding.target);
-            if (boundVal !== undefined && typeof boundVal === 'string') {
-              runtimeEl.text = boundVal;
+            let boundVal = getNestedValue({ general, sections }, runtimeEl.binding.target);
+            if (boundVal !== undefined && typeof boundVal === 'string' && boundVal.trim() !== '') {
+              runtimeEl.text = cleanHtmlString(boundVal);
+              runtimeEl.isPlaceholder = false;
+            } else {
+              // Tiêu chí hiển thị: Tự động gán placeholder giữ chỗ khi trường rỗng để tránh tàng hình trên Canvas
+              const defaultPlaceholder = DEFAULT_PLACEHOLDERS[runtimeEl.binding.target];
+              if (defaultPlaceholder && (!runtimeEl.text || runtimeEl.text.trim() === '')) {
+                runtimeEl.text = defaultPlaceholder;
+                runtimeEl.isPlaceholder = true;
+              } else if (!runtimeEl.text) {
+                runtimeEl.text = '';
+                runtimeEl.isPlaceholder = false;
+              }
             }
           }
         }
@@ -161,9 +319,17 @@
     const pages = (runtimeDocument?.pages || []).map((p, idx) => {
       const elements = (p.elements || []).map(el => {
         // Đồng bộ ngược hai chiều: Nếu phần tử có binding và là text, ghi ngược về general/sections
+        let isPlaceholder = false;
         if (el.binding && el.binding.target && el.text !== undefined) {
-          const rootState = { general, sections };
-          setNestedValue(rootState, el.binding.target, el.text);
+          const targetPath = el.binding.target;
+          const defaultPlaceholder = DEFAULT_PLACEHOLDERS[targetPath];
+          isPlaceholder = el.isPlaceholder === true || (defaultPlaceholder && el.text === defaultPlaceholder);
+
+          // Tiêu chí bảo vệ: Nếu là placeholder thì TUYỆT ĐỐI không ghi ngược placeholder text vào general/sections
+          if (!isPlaceholder) {
+            const rootState = { general, sections };
+            setNestedValue(rootState, targetPath, el.text);
+          }
         }
 
         // Đóng gói style lồng nhau
@@ -282,6 +448,8 @@
   }
 
   return {
+    DEFAULT_PLACEHOLDERS: DEFAULT_PLACEHOLDERS,
+    parsePathTokens: parsePathTokens,
     getNestedValue: getNestedValue,
     setNestedValue: setNestedValue,
     toRuntimeState: toRuntimeState,

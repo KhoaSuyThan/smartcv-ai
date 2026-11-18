@@ -39,6 +39,7 @@ namespace CVBetaIntegrationTests
             RunProjectorTests();
             RunMagicBytesSecurityTests();
             RunCorruptedJsonProtectionTests();
+            RunStage7TemplateContractTests();
 
             // Test 23: Kiểm tra Serialization JObject an toàn (Không bị System.Text.Json làm biến dạng mảng rỗng)
             var testEnvelope = new JObject
@@ -340,6 +341,48 @@ namespace CVBetaIntegrationTests
                 }
             }
             Assert(!hasFallbackInCatch, "GetData catch block does NOT fallback to GenerateInitialBetaEnvelope (Guards against data wipe)");
+        }
+
+        static void RunStage7TemplateContractTests()
+        {
+            Console.WriteLine("\n>>> 6. KIỂM THỬ HỢP ĐỒNG GIAI ĐOẠN 7 (STAGE 7 TEMPLATES & SPIKE ADAPTER):");
+
+            // Test 24: Nhận diện ModernBlueSidebar từ overrideTemplate trong oldCv.JsonContent
+            string jsonWithModernBlue = "{\"overrideTemplate\":\"ModernBlueSidebar\",\"general\":{\"fullName\":\"Test\"}}";
+            var parsed1 = JObject.Parse(jsonWithModernBlue);
+            string? overrideTpl1 = parsed1["overrideTemplate"]?.ToString();
+            bool isModernBlue1 = string.Equals(overrideTpl1, "ModernBlueSidebar", StringComparison.Ordinal);
+            string tplKey1 = isModernBlue1 ? "professional-two-column" : "modern-minimalist";
+            Assert(isModernBlue1 && tplKey1 == "professional-two-column", "Exact match 'ModernBlueSidebar' resolves to templateKey 'professional-two-column'");
+
+            // Test 25: Mẫu Vue khác (không khớp Exact Match) fallback về 'modern-minimalist'
+            string jsonWithOtherTpl = "{\"overrideTemplate\":\"ModernClean\",\"general\":{\"fullName\":\"Test\"}}";
+            var parsed2 = JObject.Parse(jsonWithOtherTpl);
+            string? overrideTpl2 = parsed2["overrideTemplate"]?.ToString();
+            bool isModernBlue2 = string.Equals(overrideTpl2, "ModernBlueSidebar", StringComparison.Ordinal);
+            string tplKey2 = isModernBlue2 ? "professional-two-column" : "modern-minimalist";
+            Assert(!isModernBlue2 && tplKey2 == "modern-minimalist", "Non-matching template 'ModernClean' falls back to 'modern-minimalist' (No generalized 34 templates)");
+
+            // Test 26: Kiểm tra ResumeController.cs bảo toàn TemplateID lịch sử và không dùng TemplateID để nhận diện mẫu
+            var candidates = new[]
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "..", "Controllers", "ResumeController.cs"),
+                Path.Combine(Directory.GetCurrentDirectory(), "Controllers", "ResumeController.cs"),
+                Path.Combine(Directory.GetCurrentDirectory(), "..", "Controllers", "ResumeController.cs")
+            };
+            string? resumeControllerPath = candidates.FirstOrDefault(File.Exists);
+            if (resumeControllerPath != null)
+            {
+                var code = File.ReadAllText(resumeControllerPath);
+                bool hasTemplateIdPreserved = code.Contains("TemplateID = oldCv.TemplateID");
+                bool hasOverrideCheck = code.Contains("overrideTemplate, \"ModernBlueSidebar\", StringComparison.Ordinal");
+                Assert(hasTemplateIdPreserved, "CloneToBeta preserves historical TemplateID: newCv.TemplateID = oldCv.TemplateID");
+                Assert(hasOverrideCheck, "CloneToBeta checks overrideTemplate exact match instead of TemplateID");
+            }
+            else
+            {
+                Assert(false, "ResumeController.cs not found for contract verification");
+            }
         }
     }
 }
