@@ -5,6 +5,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-18]
+
+- SMARTCV-14 thêm Keyword Gap trong CV Builder, phân loại yêu cầu JD và trích dẫn bằng chứng từ bản CV đang chỉnh sửa, dùng được trên điện thoại và ở chế độ tối.
+- Sửa độ tương phản của nhãn lịch phỏng vấn, xét hồ sơ, thư mời và các nhãn trạng thái dùng chung ở cả giao diện sáng và tối.
+
 ## [2026-11-14]
 
 - **Triển khai Giai đoạn 1, 2, 3 SMARTCV-13 (Tập dữ liệu & Quy trình gán nhãn xếp hạng):**

@@ -839,23 +839,16 @@
             </div>
 
             <!-- Nút Job Matcher (So khớp CV với JD) -->
-            <div class="pointer-events-auto">
+            <div class="pointer-events-auto matcher-preview-launch">
                 <button 
                     type="button" 
-                    @click="showJobMatcherModal = true"
+                    @click="openMatcher"
                     class="flex items-center gap-1.5 bg-gradient-to-br from-rose-500 via-orange-500 to-amber-400 text-white px-2.5 py-1.5 rounded-xl font-black text-[9px] uppercase tracking-wider shadow-lg shadow-orange-500/30 hover:shadow-orange-500/50 hover:scale-105 active:scale-95 transition-all animate-in slide-in-from-right-10 duration-700"
                 >
                     <span class="flex items-center justify-center w-3.5 h-3.5 bg-white/20 rounded-full">
                         <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                     </span>
                     <span>Job Matcher</span>
-                    <!-- Tự động ẩn logo PRO khi đã nâng cấp tài khoản -->
-                    <span v-if="!isProUser" class="bg-amber-400 text-slate-900 text-[8px] font-black px-1.5 py-0.5 rounded-full ml-1 inline-flex items-center gap-0.5 shadow-sm scale-110 shrink-0">
-                        <svg class="w-2.5 h-2.5 text-slate-900 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M2 19h20v2H2v-2zm2-3L2 8l5 4 5-7 5 7 5-4-2 8H4z"/>
-                        </svg>
-                        PRO
-                    </span>
                 </button>
             </div>
         </div>
@@ -998,13 +991,14 @@
 
 
   <!-- MODAL JOB MATCHER (So khớp CV & JD) -->
-  <div v-if="showJobMatcherModal" class="fixed inset-0 z-[10000] flex items-center justify-center p-4">
+  <button type="button" class="matcher-mobile-launch" @click="openMatcher">Job Matcher</button>
+  <div v-if="matcherOpened" v-show="showJobMatcherModal" role="dialog" aria-modal="true" aria-label="Job Matcher"
+       @keydown.esc="showJobMatcherModal = false" class="fixed inset-0 z-[10000] flex items-center justify-center p-4">
     <!-- Backdrop -->
     <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-md" @click="showJobMatcherModal = false"></div>
     
     <!-- Modal Content -->
-    <!-- Modal Content -->
-    <div id="jobMatcherModalContent" class="relative bg-white w-[95vw] max-w-[1400px] h-auto max-h-[96vh] rounded-[1.5rem] shadow-[0_25px_70px_rgba(0,0,0,0.4)] overflow-hidden flex flex-col">
+    <div id="jobMatcherModalContent" class="relative bg-white w-full max-w-[1400px] max-h-full rounded-[1.5rem] shadow-[0_25px_70px_rgba(0,0,0,0.4)] overflow-hidden flex flex-col">
         <!-- Modal Header -->
         <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white">
             <div class="flex items-center gap-3">
@@ -1016,13 +1010,17 @@
                     <p class="text-[10px] text-slate-400 font-bold tracking-widest uppercase">So khớp CV với mô tả công việc</p>
                 </div>
             </div>
-            <button @click="showJobMatcherModal = false" class="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all">
+            <button ref="matcherClose" aria-label="Đóng Job Matcher" @click="showJobMatcherModal = false" class="w-10 h-10 rounded-full hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
             </button>
         </div>
         
-        <!-- Modal Body -->
-        <div class="relative flex-1 flex flex-col min-h-0">
+        <nav class="matcher-views" aria-label="Chế độ đối chiếu CV">
+            <button type="button" :aria-pressed="matcherView === 'gap'" @click="matcherView = 'gap'">Keyword Gap</button>
+            <button type="button" :aria-pressed="matcherView === 'ai'" @click="matcherView = 'ai'">Đánh giá AI · Pro</button>
+        </nav>
+        <KeywordGapPanel v-show="matcherView === 'gap'" v-model="jobDescription" :entries="cvEvidence" :hints="keywordHints" />
+        <div v-show="matcherView === 'ai'" class="relative flex-1 flex flex-col min-h-0">
             <!-- Absolute Overlay khi !isProUser -->
             <div v-if="!isProUser" class="absolute inset-0 z-50 bg-slate-900/10 backdrop-blur-[1px] flex items-center justify-center p-6">
                 <!-- PRO Banner Ngang Dài -->
@@ -1174,6 +1172,8 @@
 import { ref, reactive, onMounted, onUnmounted, watch, shallowRef, defineAsyncComponent, computed, nextTick } from 'vue'
 import draggable from 'vuedraggable'
 import RichTextEditor from './components/RichTextEditor.vue'
+import KeywordGapPanel from './components/KeywordGapPanel.vue'
+import { collectCvEvidence } from './keywordGap.js'
 import { toJpeg } from 'html-to-image'
 import { jsPDF } from 'jspdf'
 
@@ -2703,8 +2703,28 @@ const openCoverLetterWorkspace = () => {
 
 // --- TÍNH NĂNG JOB MATCHER ---
 const showJobMatcherModal = ref(false);
+const matcherOpened = ref(false);
+const matcherView = ref('gap');
+const matcherClose = ref(null);
+let matcherTrigger;
+async function openMatcher(event) {
+    matcherTrigger = event.currentTarget;
+    matcherOpened.value = true;
+    showJobMatcherModal.value = true;
+    await nextTick();
+    matcherClose.value?.focus({ preventScroll: true });
+}
+watch(showJobMatcherModal, visible => {
+    if (!visible) nextTick(() => matcherTrigger?.focus({ preventScroll: true }));
+});
 const jobDescription = ref('');
 const jobMatchResult = ref(null);
+const cvEvidence = computed(() => collectCvEvidence(resumeData.value));
+const matchInput = computed(() => JSON.stringify([jobDescription.value.trim(), cvEvidence.value]));
+const keywordHints = computed(() => [
+    ...(jobMatchResult.value?.matchedSkills || []), ...(jobMatchResult.value?.missingSkills || [])
+]);
+watch(() => matcherOpened.value && matchInput.value, () => { jobMatchResult.value = null; });
 const isMatchingJob = ref(false);
 
 const matchScoreColor = computed(() => {
@@ -2767,17 +2787,18 @@ const analyzeJobMatch = async () => {
 
     isMatchingJob.value = true;
     jobMatchResult.value = null;
+    const requestedInput = matchInput.value;
 
     try {
         const response = await callAIService('job_match', cvText, jobDescription.value);
-        if (response) {
+        if (response && requestedInput === matchInput.value) {
             try {
                 const jsonString = response.replace(/```json/g, '').replace(/```/g, '').trim();
                 const parsed = JSON.parse(jsonString);
                 jobMatchResult.value = {
                     matchScore: parseInt(parsed.matchScore) || 0,
-                    matchedSkills: parsed.matchedSkills || [],
-                    missingSkills: parsed.missingSkills || [],
+                    matchedSkills: Array.isArray(parsed.matchedSkills) ? parsed.matchedSkills : [],
+                    missingSkills: Array.isArray(parsed.missingSkills) ? parsed.missingSkills : [],
                     suggestions: parsed.suggestions || [],
                     summary: parsed.summary || ''
                 };
