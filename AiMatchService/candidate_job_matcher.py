@@ -1,6 +1,8 @@
 import re
 import time
 import hashlib
+import json
+from pathlib import Path
 import logging
 import numpy as np
 from collections import OrderedDict
@@ -70,27 +72,8 @@ SKILL_SYNONYMS = {
     "machine learning": ["machine learning", "ml", "deep learning", "ai", "trí tuệ nhân tạo"]
 }
 
-TECH_KEYWORDS = [
-    "C#", ".NET", "ASP.NET", "ASP.NET Core", "Entity Framework", "LINQ",
-    "Java", "Spring Boot", "Spring", "Hibernate",
-    "Python", "Django", "Flask", "FastAPI", "TensorFlow", "PyTorch",
-    "JavaScript", "TypeScript", "React", "Angular", "Vue", "Vue.js", "Node.js", "Express",
-    "Next.js", "Nuxt.js", "jQuery", "Bootstrap", "Tailwind",
-    "HTML", "CSS", "SASS", "SCSS",
-    "PHP", "Laravel", "WordPress",
-    "Ruby", "Rails", "Go", "Golang", "Rust", "Kotlin", "Swift",
-    "Flutter", "React Native", "Xamarin", "MAUI",
-    "SQL", "SQL Server", "MySQL", "PostgreSQL", "MongoDB", "Redis", "Firebase",
-    "Oracle", "SQLite", "NoSQL", "Elasticsearch",
-    "Docker", "Kubernetes", "K8s", "AWS", "Azure", "GCP", "Google Cloud",
-    "CI/CD", "Jenkins", "GitHub Actions", "GitLab CI", "Terraform",
-    "Git", "GitHub", "GitLab", "Bitbucket", "SVN",
-    "REST", "RESTful", "GraphQL", "gRPC", "WebSocket", "API",
-    "Microservices", "Clean Architecture",
-    "Agile", "Scrum", "Linux",
-    "AI", "Machine Learning", "Deep Learning", "NLP",
-    "Selenium", "Cypress", "Jest", "Postman", "Swagger"
-]
+# Danh mục dùng chung với chức năng đối chiếu từ khóa trong CV Builder.
+TECH_KEYWORDS = json.loads(Path(__file__).with_name("tech_keywords.json").read_text(encoding="utf-8"))
 
 MAX_CV_TEXT_LENGTH = 3000
 MAX_JD_TEXT_LENGTH = 2000

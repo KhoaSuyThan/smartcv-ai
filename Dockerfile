@@ -4,6 +4,7 @@ WORKDIR /app
 COPY CVBuilderApp/package*.json ./CVBuilderApp/
 RUN cd CVBuilderApp && npm ci
 COPY CVBuilderApp/ ./CVBuilderApp/
+COPY AiMatchService/tech_keywords.json ./AiMatchService/tech_keywords.json
 RUN cd CVBuilderApp && npm run build
 
 # --- Giai đoạn 2: Build Backend (.NET) ---
