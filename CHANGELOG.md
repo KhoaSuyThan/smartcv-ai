@@ -20,6 +20,8 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
   - **Đồng Bộ Hai Chiều & Chuẩn Hóa Binding Học Vấn Stage 0 (`major ↔ degree`):** Chuyển đổi toàn bộ binding ngành học trong 3 mẫu template và khối bổ sung từ `degree` sang `major` canonical theo chuẩn `ResumeDataExtractor.cs` (Stage 0); bổ sung alias hai chiều `major ↔ degree` trong `getNestedValue` và `setNestedValue` (`beta-designer-adapter.js`), giải quyết triệt để lỗi hiển thị rỗng với dữ liệu `major: "Computer Science"` và ngăn chặn việc tự ý tạo thêm key `degree: ""` làm ô nhiễm schema Stage 0 khi lưu.
   - **Khắc Phục Thất Thoát Dữ Liệu Khi Nhân Bản (CloneToBeta) & Sửa Chuẩn Khổ Giấy Runtime:** Ưu tiên bóc tách toàn bộ `general` và `sections` từ `oldCv.JsonContent` (nguồn lưu trữ thật sự của CV Vue và Canvas) thay vì chỉ đọc các cột SQL thô (`oldCv.FullName`) hoặc phụ thuộc bảng phụ `ResumeSections`; sửa lỗi gán `pageSize: 'A4'` dạng chuỗi thành object runtime chuẩn `{ widthMm: 210, heightMm: 297, widthPx: 794, heightPx: 1123 }`, triệt tiêu hoàn toàn lỗi hiển thị `undefined x undefined mm` trên header trang A4.
   - **Kiểm Thử Tích Hợp Toàn Diện Đạt 100%:** Nâng cấp `tests/cv_beta_template_tests.js` lên 12/12 PASS (bổ sung test tương thích Stage 0 cho `major ↔ degree`), bộ test adapter `cv_beta_adapter_tests.js` lên 5/5 PASS, bộ test C# `CVBetaIntegrationTests` (31/31 PASS), canvas interaction (16/16 PASS); biên dịch .NET C# đạt 0 Error(s), `git diff --check` sạch 100%.
+- SMARTCV-14 thêm Keyword Gap trong CV Builder, phân loại yêu cầu JD và trích dẫn bằng chứng từ bản CV đang chỉnh sửa, dùng được trên điện thoại và ở chế độ tối.
+- Sửa độ tương phản của nhãn lịch phỏng vấn, xét hồ sơ, thư mời và các nhãn trạng thái dùng chung ở cả giao diện sáng và tối.
 
 ## [2026-11-17]
 
