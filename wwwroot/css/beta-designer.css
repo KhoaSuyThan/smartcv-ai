@@ -1447,43 +1447,98 @@ body.right-panel-collapsed .bottom-pages-drawer {
 }
 
 /* ========================================================
-   5. PRINT STYLESHEET CHUẨN A4 VẬT LÝ
+   5. PRINT STYLESHEET CHUẨN A4 VẬT LÝ (SMARTCV-53 GIAI ĐOẠN 9)
    ======================================================== */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
   html, body {
     background: #ffffff !important;
     overflow: visible !important;
     height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
-  .top-doc-bar,
-  .ribbon-container,
-  .right-resource-panel,
-  .bottom-status-bar,
-  .a4-page-header-tag {
-    display: none !important;
+  /* Reset toàn diện container cha để không bị cắt trang ở 100vh */
+  .designer-app {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
   }
 
   .workspace-body {
     display: block !important;
     overflow: visible !important;
+    width: auto !important;
+    height: auto !important;
   }
 
+  /* Reset viewport: Bỏ gap: 36px, bỏ padding/margin, đổi flex sang block */
   .canvas-viewport {
+    display: block !important;
+    gap: 0 !important;
     padding: 0 !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
     background: transparent !important;
     overflow: visible !important;
+    width: 210mm !important;
+    height: auto !important;
+    transform: none !important;
   }
 
+  /* Ẩn triệt để 100% công cụ biên tập, thanh chèn trang và overlay tương tác */
+  .top-doc-bar,
+  .ribbon-container,
+  .right-resource-panel,
+  .bottom-status-bar,
+  #bottomPagesDrawer,
+  .a4-page-header-bar,
+  .a4-page-interactive-overlay,
+  #pageOutOfBoundsWarnings,
+  .modal-beta-overlay,
+  .page-insert-divider,
+  .btn-insert-page {
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    overflow: hidden !important;
+  }
+
+  /* Thiết lập khổ giấy in A4 chuẩn vật lý & ngắt trang */
   .a4-page-card {
     box-shadow: none !important;
     margin: 0 !important;
+    padding: 0 !important;
     width: 210mm !important;
-    min-height: 297mm !important;
     height: 297mm !important;
-    page-break-after: always !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
     transform: none !important;
     border: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    overflow: hidden !important;
+    position: relative !important;
+  }
+
+  /* Trang cuối cùng: Hủy ngắt trang để triệt tiêu hoàn toàn trang trắng dư thừa */
+  .a4-page-card.is-last-page {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 }

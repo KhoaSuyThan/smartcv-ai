@@ -1361,11 +1361,60 @@
       });
     }
 
+    // Helper chuẩn hóa tên file xuất gợi ý (khử dấu tiếng Việt chuẩn và lọc ký tự an toàn)
+    function sanitizeDocTitleForPrint(fullName, jobTitle) {
+      const cleanStr = (str) => {
+        if (!str || typeof str !== 'string') return '';
+        return str
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[đĐ]/g, m => (m === 'đ' ? 'd' : 'D'))
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+      };
+      const name = cleanStr(fullName) || 'Ung_Vien';
+      const role = cleanStr(jobTitle) || 'CV';
+      return `CV_${name}_${role}`;
+    }
+
+    // Đưa helper ra window để test runner có thể gọi trực tiếp production code
+    if (typeof window !== 'undefined') {
+      window.sanitizeDocTitleForPrint = sanitizeDocTitleForPrint;
+    }
+
+    // Lắng nghe sự kiện in toàn cục (hỗ trợ cả bấm nút In lẫn phím tắt Ctrl+P / Menu trình duyệt)
+    let originalDocumentTitleBeforePrint = null;
+
+    window.addEventListener('beforeprint', () => {
+      // 1. Gắn class is-printing lên body để hỗ trợ ẩn các phần tử biên tập
+      document.body.classList.add('is-printing');
+
+      // 2. Tự động bỏ chọn phần tử trước khi in để bản in sạch 100% không dính handles/bounding-box
+      if (typeof clearSelection === 'function') {
+        clearSelection();
+      }
+
+      // 3. Lưu lại title ban đầu và gợi ý tên file PDF sạch chuẩn ATS
+      originalDocumentTitleBeforePrint = document.title;
+      const printTitle = sanitizeDocTitleForPrint(appState.generalData?.fullName, appState.generalData?.jobTitle);
+      document.title = printTitle;
+    });
+
+    window.addEventListener('afterprint', () => {
+      // 4. Gỡ bỏ class is-printing khỏi body
+      document.body.classList.remove('is-printing');
+
+      // 5. Khôi phục lại document.title ngay sau khi hoàn tất hoặc đóng hộp thoại in
+      if (originalDocumentTitleBeforePrint !== null) {
+        document.title = originalDocumentTitleBeforePrint;
+        originalDocumentTitleBeforePrint = null;
+      }
+    });
+
     const printBtn = document.getElementById('btnPrintDoc');
     if (printBtn) {
       printBtn.addEventListener('click', () => {
-        // Bỏ chọn phần tử trước khi in để bản in sạch 100%
-        clearSelection();
         window.print();
       });
     }
@@ -1967,6 +2016,10 @@
       }
       if (page.isLocked) {
         pageWrapper.classList.add('page-locked');
+      }
+      // Đánh dấu trang cuối cùng để CSS @media print hủy ngắt trang chống thừa trang trắng
+      if (pageIdx === totalPages - 1) {
+        pageWrapper.classList.add('is-last-page');
       }
       pageWrapper.id = `a4Card_${page.id}`;
       pageWrapper.dataset.pageId = page.id;
