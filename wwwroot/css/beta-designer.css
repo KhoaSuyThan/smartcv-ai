@@ -311,6 +311,32 @@ html, body {
   color: var(--primary);
 }
 
+.ribbon-btn.active {
+  background: #eff6ff !important;
+  border-color: #3b82f6 !important;
+  color: #1d4ed8 !important;
+}
+
+.ribbon-btn.active i {
+  color: #2563eb !important;
+}
+
+/* Nhãn thông tin tĩnh không tương tác trên Ribbon */
+.ribbon-info-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  user-select: none;
+  height: 48px;
+}
+
 .ribbon-btn.compact {
   flex-direction: row;
   height: 32px;
@@ -373,6 +399,26 @@ html, body {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
   border-radius: 2px;
   overflow: hidden;
+}
+
+/* SMARTCV-55: Họa tiết Lưới căn chỉnh trên mặt giấy A4 */
+.a4-page-surface.show-grid {
+  background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+  background-size: 20px 20px;
+  background-position: 0 0;
+}
+
+/* SMARTCV-55: Chế độ xem 2 trang song song */
+.canvas-viewport.two-page-mode {
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 32px !important;
+  align-items: flex-start !important;
+}
+
+.canvas-viewport.two-page-mode .page-insert-divider {
+  display: none !important;
 }
 
 /* Lớp tương tác phủ trên (chứa Bounding Box, Handles, Guides) không bị clip */
@@ -1512,6 +1558,7 @@ body.right-panel-collapsed .bottom-pages-drawer {
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
+    visibility: hidden !important;
     overflow: hidden !important;
   }
 
@@ -1540,5 +1587,16 @@ body.right-panel-collapsed .bottom-pages-drawer {
   .a4-page-card.is-last-page {
     break-after: auto !important;
     page-break-after: auto !important;
+  }
+
+  /* Hủy lưới hiển thị và hủy chế độ xem 2 trang khi in */
+  .a4-page-surface.show-grid {
+    background-image: none !important;
+  }
+  .canvas-viewport.two-page-mode {
+    display: block !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin: 0 auto !important;
   }
 }

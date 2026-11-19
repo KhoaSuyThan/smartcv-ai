@@ -24,17 +24,20 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly ICvParsingService _cvParsingService;
+        private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
             AppDbContext context,
             IConfiguration config,
             IWebHostEnvironment env,
-            ICvParsingService cvParsingService)
+            ICvParsingService cvParsingService,
+            ILogger<ResumeController>? logger = null)
         {
             _context = context;
             _config = config;
             _env = env;
             _cvParsingService = cvParsingService;
+            _logger = logger;
         }
 
         // 1. Hiển thị danh sách mẫu CV (Chuyển hướng an toàn sang trang Mẫu CV Vue chính thức)
@@ -471,10 +474,10 @@ namespace DoAnCS.Controllers
                 return NotFound($"Không tìm thấy hồ sơ CV với mã #{id}.");
             }
 
-            // 3. Kiểm tra phân quyền: Chỉ chủ sở hữu (UserID) hoặc Quản trị viên (Admin) mới có quyền mở
+            // 3. Kiểm tra phân quyền: Trong giai đoạn Admin Pilot (SMARTCV-54), chỉ Quản trị viên (Admin) mới có quyền mở editor Beta
             int currentUserId = GetCurrentUserId();
             bool isAdmin = User.IsInRole("Admin");
-            if (cv.UserID != currentUserId && !isAdmin)
+            if (!isAdmin || (cv.UserID != currentUserId && !isAdmin))
             {
                 return Forbid();
             }
@@ -497,11 +500,20 @@ namespace DoAnCS.Controllers
         // ==========================================
         // SMARTCV-50 (GIAI ĐOẠN 6): NHÂN BẢN SANG CANVAS BETA (CLONE TO BETA)
         // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
+        // Trong giai đoạn Admin Pilot (SMARTCV-54): Chỉ cho phép Admin nhân bản thử nghiệm
         // ==========================================
         [HttpPost]
+        [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CloneToBeta(int id)
         {
+            // Kiểm tra Feature Flag đồng nhất
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
             var oldCv = await _context.Resumes
                 .Include(r => r.ResumeSections)
                 .FirstOrDefaultAsync(r => r.ResumeID == id);
@@ -513,7 +525,7 @@ namespace DoAnCS.Controllers
 
             int currentUserId = GetCurrentUserId();
             bool isAdmin = User.IsInRole("Admin");
-            if (oldCv.UserID != currentUserId && !isAdmin)
+            if (!isAdmin || (oldCv.UserID != currentUserId && !isAdmin))
             {
                 return Forbid();
             }
@@ -756,6 +768,103 @@ namespace DoAnCS.Controllers
                 await tx.RollbackAsync();
                 TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Beta: " + ex.Message;
                 return RedirectToAction("Index");
+            }
+        }
+
+        // ==========================================
+        // SMARTCV-54 (GIAI ĐOẠN 10): KHO MẪU CANVAS BETA CHO ADMIN PILOT
+        // ==========================================
+
+        /// <summary>
+        /// Hiển thị danh mục mẫu CV Canvas Beta dành riêng cho Quản trị viên đánh giá nội bộ (Admin Pilot)
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public IActionResult BetaTemplates()
+        {
+            // Kiểm tra Feature Flag đồng nhất
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // Lấy danh sách mẫu từ Allowlist tĩnh đáng tin cậy phía server
+            var templates = CanvasBetaTemplateCatalog.GetTemplates();
+            return View(templates);
+        }
+
+        /// <summary>
+        /// Tạo một hồ sơ CV Canvas Beta mới từ mẫu cho phép trong danh mục Admin Pilot
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateBeta([FromForm] string templateKey)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+
+            // 1. Kiểm tra Feature Flag
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // 2. Xác thực templateKey theo Allowlist tĩnh phía server
+            if (!CanvasBetaTemplateCatalog.IsValidTemplateKey(templateKey))
+            {
+                return BadRequest("Mẫu CV thử nghiệm không hợp lệ hoặc không thuộc danh mục cho phép.");
+            }
+
+            int currentUserId = GetCurrentUserId();
+            var currentUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == currentUserId);
+
+            string safeFullName = currentUser?.FullName ?? User.Identity?.Name ?? "Quản trị viên";
+            string safeEmail = currentUser?.Email ?? string.Empty;
+
+            try
+            {
+                // 3. Khởi tạo envelope Stage 0 chuẩn, không chứa PII hay dữ liệu demo giả
+                var initialEnvelope = CanvasBetaTemplateCatalog.CreateInitialEnvelope(templateKey, safeFullName, safeEmail);
+
+                // 4. Tạo bản ghi Resume mới độc lập (TemplateID = null theo chuẩn Canvas)
+                var newCv = new Resume
+                {
+                    UserID = currentUserId,
+                    TemplateID = null, // Chuẩn Stage 0: Canvas CV độc lập, không dùng TemplateID của Vue
+                    Title = $"CV Canvas: {CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}",
+                    FullName = safeFullName,
+                    JobTitle = "Chuyên viên",
+                    Email = safeEmail,
+                    Phone = currentUser?.Phone ?? string.Empty,
+                    Address = currentUser?.Address ?? string.Empty,
+                    Summary = string.Empty,
+                    JsonContent = initialEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    Version = 1,
+                    IsDraft = true,
+                    IsPublic = false,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(newCv);
+                await _context.SaveChangesAsync();
+
+                sw.Stop();
+                // 5. Ghi nhận Telemetry an toàn (không ghi PII)
+                _logger?.LogInformation("SMARTCV-54 Telemetry: Admin created Canvas Beta CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
+                    newCv.ResumeID, templateKey, sw.ElapsedMilliseconds);
+
+                TempData["SuccessMessage"] = $"Đã tạo CV Canvas Beta mới từ mẫu '{CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}' thành công!";
+                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                _logger?.LogError(ex, "SMARTCV-54 Telemetry: Lỗi tạo CV Canvas Beta từ mẫu {TemplateKey}", templateKey);
+                TempData["ErrorMessage"] = "Có lỗi xảy ra khi tạo CV Canvas: " + ex.Message;
+                return RedirectToAction("BetaTemplates");
             }
         }
 

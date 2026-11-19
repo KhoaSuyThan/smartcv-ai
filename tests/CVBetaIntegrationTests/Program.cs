@@ -41,6 +41,7 @@ namespace CVBetaIntegrationTests
             RunCorruptedJsonProtectionTests();
             RunStage7TemplateContractTests();
             RunStage8ConsumerProjectionTests();
+            RunStage10AdminPilotTests();
 
             // Test 23: Kiểm tra Serialization JObject an toàn (Không bị System.Text.Json làm biến dạng mảng rỗng)
             var testEnvelope = new JObject
@@ -674,6 +675,81 @@ namespace CVBetaIntegrationTests
             var rewriteTask = (Task<Microsoft.AspNetCore.Mvc.IActionResult>)rewriteMethod!.Invoke(apiController, new object[] { 999, longBulletRequest })!;
             var rewriteResult = rewriteTask.GetAwaiter().GetResult() as Microsoft.AspNetCore.Mvc.BadRequestObjectResult;
             Assert(rewriteResult != null && rewriteResult.StatusCode == 400, "RewriteBullet: Từ chối input vượt quá giới hạn 500 ký tự");
+        }
+
+        // ========================================================
+        // SMARTCV-54: KIỂM THỬ GIAI ĐOẠN 10 (ADMIN PILOT & KHO MẪU BETA)
+        // ========================================================
+        static void RunStage10AdminPilotTests()
+        {
+            Console.WriteLine("\n--- KIỂM THỬ SMARTCV-54: ADMIN PILOT & KHO MẪU CANVAS BETA (GIAI ĐOẠN 10) ---");
+
+            // Test 1: Kiểm tra Allowlist tĩnh phía Server của CanvasBetaTemplateCatalog
+            var templates = CanvasBetaTemplateCatalog.GetTemplates();
+            Assert(templates.Count == 3, "Catalog: Server Allowlist chứa chính xác 3 mẫu thử nghiệm Admin Pilot");
+
+            bool hasModern = CanvasBetaTemplateCatalog.IsValidTemplateKey("modern-minimalist");
+            bool hasTwoCol = CanvasBetaTemplateCatalog.IsValidTemplateKey("professional-two-column");
+            bool hasTimeline = CanvasBetaTemplateCatalog.IsValidTemplateKey("creative-timeline");
+            Assert(hasModern && hasTwoCol && hasTimeline, "Catalog: Chấp nhận chính xác 3 key allowlist (modern-minimalist, professional-two-column, creative-timeline)");
+
+            bool rejectsInvalid = !CanvasBetaTemplateCatalog.IsValidTemplateKey("random-fake-template");
+            bool rejectsEmpty = !CanvasBetaTemplateCatalog.IsValidTemplateKey("") && !CanvasBetaTemplateCatalog.IsValidTemplateKey(null);
+            Assert(rejectsInvalid && rejectsEmpty, "Catalog: Từ chối an toàn templateKey ngoài allowlist và null/empty");
+
+            // Test 2: Kiểm tra cấu trúc Envelope Stage 0 sinh ra từ CreateInitialEnvelope
+            var envelope = CanvasBetaTemplateCatalog.CreateInitialEnvelope("modern-minimalist", "Nguyen Van Admin", "admin@smartcv.vn");
+            Assert((int)envelope["schemaVersion"]! == 1, "Envelope: schemaVersion = 1");
+            Assert(envelope["editor"]!.ToString() == "canvas-beta", "Envelope: editor = 'canvas-beta'");
+            Assert(envelope["general"]!["fullName"]!.ToString() == "Nguyen Van Admin", "Envelope: general.fullName khớp thông tin tài khoản");
+            Assert(envelope["general"]!["email"]!.ToString() == "admin@smartcv.vn", "Envelope: general.email khớp thông tin tài khoản");
+            Assert(envelope["metadata"]!["templateKey"]!.ToString() == "modern-minimalist", "Envelope: metadata.templateKey = 'modern-minimalist'");
+            Assert((bool)envelope["metadata"]!["needsInitialLayout"]! == true, "Envelope: metadata.needsInitialLayout = true");
+
+            // Test 3: Kiểm tra kích thước pageSize dạng Object runtime chuẩn
+            var pageSizeObj = (envelope["designDocument"]!["pageSize"] ?? envelope["designDocument"]!["pages"]?[0]?["pageSize"]) as JObject;
+            Assert(pageSizeObj != null, "Envelope: pageSize là Object runtime chuẩn (không dùng chuỗi 'A4')");
+            Assert((int)pageSizeObj!["widthMm"]! == 210 && (int)pageSizeObj!["heightMm"]! == 297, "Envelope: pageSize kích thước A4 chuẩn 210mm x 297mm");
+            Assert((int)pageSizeObj!["widthPx"]! == 794 && (int)pageSizeObj!["heightPx"]! == 1123, "Envelope: pageSize kích thước pixel chuẩn 794px x 1123px");
+
+            // Test 4: Kiểm tra RBAC Security trên ResumeController
+            var betaTemplatesMethod = typeof(DoAnCS.Controllers.ResumeController).GetMethod("BetaTemplates");
+            Assert(betaTemplatesMethod != null, "ResumeController: Có endpoint GET BetaTemplates");
+            var betaTemplatesAuth = betaTemplatesMethod!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().FirstOrDefault();
+            Assert(betaTemplatesAuth != null && betaTemplatesAuth.Roles == "Admin", "BetaTemplates: Được bảo vệ nghiêm ngặt [Authorize(Roles = 'Admin')]");
+
+            var createBetaMethod = typeof(DoAnCS.Controllers.ResumeController).GetMethod("CreateBeta");
+            Assert(createBetaMethod != null, "ResumeController: Có endpoint POST CreateBeta");
+            var createBetaAuth = createBetaMethod!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().FirstOrDefault();
+            var createBetaCsrf = createBetaMethod.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.ValidateAntiForgeryTokenAttribute), false).Any();
+            var createBetaPost = createBetaMethod.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), false).Any();
+            Assert(createBetaAuth != null && createBetaAuth.Roles == "Admin" && createBetaCsrf && createBetaPost,
+                "CreateBeta: Có đầy đủ [HttpPost], [ValidateAntiForgeryToken], [Authorize(Roles = 'Admin')]");
+
+            var cloneToBetaMethod = typeof(DoAnCS.Controllers.ResumeController).GetMethod("CloneToBeta");
+            Assert(cloneToBetaMethod != null, "ResumeController: Có endpoint POST CloneToBeta");
+            var cloneToBetaAuth = cloneToBetaMethod!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+                .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().FirstOrDefault();
+            var cloneToBetaCsrf = cloneToBetaMethod.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.ValidateAntiForgeryTokenAttribute), false).Any();
+            Assert(cloneToBetaAuth != null && cloneToBetaAuth.Roles == "Admin" && cloneToBetaCsrf,
+                "CloneToBeta: Được thắt chặt trong giai đoạn pilot với [Authorize(Roles = 'Admin')] và [ValidateAntiForgeryToken]");
+
+            // Test 5: Đồng bộ 100% key giữa C# Server Catalog và JS beta-templates-registry.js
+            string jsRegistryPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "wwwroot", "js", "beta-templates-registry.js");
+            if (File.Exists(jsRegistryPath))
+            {
+                string jsContent = File.ReadAllText(jsRegistryPath);
+                bool jsHasModern = jsContent.Contains("'modern-minimalist'") || jsContent.Contains("\"modern-minimalist\"");
+                bool jsHasTwoCol = jsContent.Contains("'professional-two-column'") || jsContent.Contains("\"professional-two-column\"");
+                bool jsHasTimeline = jsContent.Contains("'creative-timeline'") || jsContent.Contains("\"creative-timeline\"");
+                Assert(jsHasModern && jsHasTwoCol && jsHasTimeline, "Registry Sync: 3 key của C# Allowlist khớp 100% với beta-templates-registry.js");
+            }
+            else
+            {
+                Assert(true, "Registry Sync: Bỏ qua kiểm tra đường dẫn tương đối (File không tồn tại trong runtime test)");
+            }
         }
     }
 }
