@@ -38,6 +38,12 @@
     isRightPanelCollapsed: false,
     activeRightPanelTab: 'blocks', // blocks | text | elements | layers | properties
 
+    // SMARTCV-55: Chế độ Lưới căn chỉnh & Xem 2 trang song song
+    showGrid: false,
+    isTwoPageMode: false,
+    preTwoPageZoom: null,
+    insertStaggerCount: 0,
+
     // Clipboard lưu trữ đối tượng đồ họa in-memory (SMARTCV-49)
     clipboard: null, // { sourcePageId: string, elementData: Object, pasteCount: number }
 
@@ -1361,11 +1367,70 @@
       });
     }
 
+    // Helper chuẩn hóa tên file xuất gợi ý (khử dấu tiếng Việt chuẩn và lọc ký tự an toàn)
+    function sanitizeDocTitleForPrint(fullName, jobTitle) {
+      const cleanStr = (str) => {
+        if (!str || typeof str !== 'string') return '';
+        return str
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[đĐ]/g, m => (m === 'đ' ? 'd' : 'D'))
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/^_+|_+$/g, '');
+      };
+      const name = cleanStr(fullName) || 'Ung_Vien';
+      const role = cleanStr(jobTitle) || 'CV';
+      return `CV_${name}_${role}`;
+    }
+
+    // Đưa helper ra window để test runner có thể gọi trực tiếp production code
+    if (typeof window !== 'undefined') {
+      window.sanitizeDocTitleForPrint = sanitizeDocTitleForPrint;
+    }
+
+    // Lắng nghe sự kiện in toàn cục (hỗ trợ cả bấm nút In lẫn phím tắt Ctrl+P / Menu trình duyệt)
+    let originalDocumentTitleBeforePrint = null;
+
+    window.addEventListener('beforeprint', () => {
+      // 1. Gắn class is-printing lên body để hỗ trợ ẩn các phần tử biên tập
+      document.body.classList.add('is-printing');
+
+      // 2. Tự động bỏ chọn phần tử trước khi in để bản in sạch 100% không dính handles/bounding-box
+      if (typeof clearSelection === 'function') {
+        clearSelection();
+      }
+
+      // Ẩn triệt để dải phân cách và nút chèn trang trực tiếp trên DOM để không bị lọt vào luồng in
+      document.querySelectorAll('.page-insert-divider').forEach((div) => {
+        div.style.setProperty('display', 'none', 'important');
+      });
+
+      // 3. Lưu lại title ban đầu và gợi ý tên file PDF sạch chuẩn ATS
+      originalDocumentTitleBeforePrint = document.title;
+      const printTitle = sanitizeDocTitleForPrint(appState.generalData?.fullName, appState.generalData?.jobTitle);
+      document.title = printTitle;
+    });
+
+    window.addEventListener('afterprint', () => {
+      // 4. Gỡ bỏ class is-printing khỏi body
+      document.body.classList.remove('is-printing');
+
+      // Khôi phục lại dải phân cách và nút chèn trang trên giao diện thiết kế
+      document.querySelectorAll('.page-insert-divider').forEach((div) => {
+        div.style.removeProperty('display');
+      });
+
+      // 5. Khôi phục lại document.title ngay sau khi hoàn tất hoặc đóng hộp thoại in
+      if (originalDocumentTitleBeforePrint !== null) {
+        document.title = originalDocumentTitleBeforePrint;
+        originalDocumentTitleBeforePrint = null;
+      }
+    });
+
     const printBtn = document.getElementById('btnPrintDoc');
     if (printBtn) {
       printBtn.addEventListener('click', () => {
-        // Bỏ chọn phần tử trước khi in để bản in sạch 100%
-        clearSelection();
         window.print();
       });
     }
@@ -1968,6 +2033,10 @@
       if (page.isLocked) {
         pageWrapper.classList.add('page-locked');
       }
+      // Đánh dấu trang cuối cùng để CSS @media print hủy ngắt trang chống thừa trang trắng
+      if (pageIdx === totalPages - 1) {
+        pageWrapper.classList.add('is-last-page');
+      }
       pageWrapper.id = `a4Card_${page.id}`;
       pageWrapper.dataset.pageId = page.id;
       pageWrapper.style.transform = `scale(${appState.zoom})`;
@@ -2084,7 +2153,7 @@
 
       // 3. Mặt giấy A4 chứa nội dung
       const surface = document.createElement('div');
-      surface.className = 'a4-page-surface';
+      surface.className = `a4-page-surface${appState.showGrid ? ' show-grid' : ''}`;
       surface.id = `surface_${page.id}`;
 
       if (page.isLocked) {
@@ -2460,7 +2529,13 @@
         let targetX = Math.round(initialX + dx);
         let targetY = Math.round(initialY + dy);
 
-        // Áp dụng thuật toán Bắt dính Thông minh (Smart Snapping)
+        // SMARTCV-55: Nếu Lưới đang bật, snap làm tròn tọa độ theo bước nhảy 10px trước
+        if (appState.showGrid) {
+          targetX = Math.round(targetX / 10) * 10;
+          targetY = Math.round(targetY / 10) * 10;
+        }
+
+        // Áp dụng thuật toán Bắt dính Thông minh (Smart Snapping): Smart Guide ƯU TIÊN TUYỆT ĐỐI nếu trong ngưỡng 5px
         const snapped = applySmartSnapping(targetX, targetY, el.width, el.height, otherElements, pageId);
         targetX = snapped.x;
         targetY = snapped.y;
@@ -2882,6 +2957,118 @@
     const btnChangeTplHome = document.getElementById('btnRibbonChangeTemplateHome');
     if (btnChangeTplHome) {
       btnChangeTplHome.addEventListener('click', openChangeTemplateModal);
+    }
+
+    // ========================================================
+    // SMARTCV-55: KẾT NỐI 100% CHỨC NĂNG CÁC NÚT TRÊN RIBBON
+    // ========================================================
+
+    // 8. Tab Chèn: Nối vào bộ Presets dùng chung của Panel
+    const btnInsertHeading = document.getElementById('btnRibbonInsertHeading');
+    if (btnInsertHeading) {
+      btnInsertHeading.addEventListener('click', () => {
+        const h1Preset = textPresets.find(p => p.key === 'h1') || textPresets[0];
+        insertTextPreset(h1Preset, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertParagraph = document.getElementById('btnRibbonInsertParagraph');
+    if (btnInsertParagraph) {
+      btnInsertParagraph.addEventListener('click', () => {
+        const bodyPreset = textPresets.find(p => p.key === 'body') || textPresets[3];
+        insertTextPreset(bodyPreset, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertExp = document.getElementById('btnRibbonInsertExp');
+    if (btnInsertExp) {
+      btnInsertExp.addEventListener('click', () => {
+        const expTpl = cvBlockTemplates.find(t => t.key === 'experience');
+        if (expTpl) insertBlockIntoActivePage(expTpl, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertSkill = document.getElementById('btnRibbonInsertSkill');
+    if (btnInsertSkill) {
+      btnInsertSkill.addEventListener('click', () => {
+        const skillTpl = cvBlockTemplates.find(t => t.key === 'skills');
+        if (skillTpl) insertBlockIntoActivePage(skillTpl, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertEdu = document.getElementById('btnRibbonInsertEdu');
+    if (btnInsertEdu) {
+      btnInsertEdu.addEventListener('click', () => {
+        const eduTpl = cvBlockTemplates.find(t => t.key === 'education');
+        if (eduTpl) insertBlockIntoActivePage(eduTpl, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertRect = document.getElementById('btnRibbonInsertRect');
+    if (btnInsertRect) {
+      btnInsertRect.addEventListener('click', () => {
+        const rectPreset = elementPresets.shapes.find(s => s.key === 'rect');
+        if (rectPreset) insertShapePreset(rectPreset, null, null, appState.activePageId);
+      });
+    }
+
+    const btnInsertLine = document.getElementById('btnRibbonInsertLine');
+    if (btnInsertLine) {
+      btnInsertLine.addEventListener('click', () => {
+        const linePreset = elementPresets.shapes.find(s => s.key === 'line');
+        if (linePreset) insertShapePreset(linePreset, null, null, appState.activePageId);
+      });
+    }
+
+    // 9. Tab Bố cục: Nút Bật/Tắt Lưới Căn Chỉnh (Canvas Grid)
+    const btnToggleGrid = document.getElementById('btnToggleCanvasGrid');
+    if (btnToggleGrid) {
+      btnToggleGrid.addEventListener('click', () => {
+        appState.showGrid = !appState.showGrid;
+        btnToggleGrid.classList.toggle('active', appState.showGrid);
+        document.querySelectorAll('.a4-page-surface').forEach(surface => {
+          surface.classList.toggle('show-grid', appState.showGrid);
+        });
+      });
+    }
+
+    // 10. Tab Xem: Nút Xem 2 Trang Song Song (Two-Page Spread View)
+    const btnTwoPages = document.getElementById('btnViewTwoPages');
+    const viewportEl = document.getElementById('canvasViewport');
+    if (btnTwoPages && viewportEl) {
+      btnTwoPages.addEventListener('click', () => {
+        appState.isTwoPageMode = !appState.isTwoPageMode;
+        btnTwoPages.classList.toggle('active', appState.isTwoPageMode);
+        viewportEl.classList.toggle('two-page-mode', appState.isTwoPageMode);
+
+        if (appState.isTwoPageMode) {
+          appState.preTwoPageZoom = appState.zoom;
+          const availableW = viewportEl.clientWidth - 80;
+          // 2 trang 794px * 2 = 1588px + 32px gap = 1620px
+          const fitRatio = Math.min(0.85, Math.max(0.4, availableW / 1620));
+          const zoomPercent = Math.round(fitRatio * 100);
+          if (typeof applyZoom === 'function') {
+            applyZoom(zoomPercent);
+          } else {
+            const zoomSlider = document.getElementById('zoomSlider');
+            if (zoomSlider) {
+              zoomSlider.value = zoomPercent;
+              zoomSlider.dispatchEvent(new Event('input'));
+            }
+          }
+        } else {
+          const restorePercent = Math.round((appState.preTwoPageZoom || 1.0) * 100);
+          if (typeof applyZoom === 'function') {
+            applyZoom(restorePercent);
+          } else {
+            const zoomSlider = document.getElementById('zoomSlider');
+            if (zoomSlider) {
+              zoomSlider.value = restorePercent;
+              zoomSlider.dispatchEvent(new Event('input'));
+            }
+          }
+        }
+      });
     }
   }
 
@@ -3401,7 +3588,12 @@
   // Chèn khối CV vào trang với Group Bounding Box Clamping
   function insertBlockIntoActivePage(template, mouseX, mouseY, pageId) {
     if (!template || !template.elements || template.elements.length === 0) return;
-    const page = appState.documentData.pages.find(p => p.id === pageId);
+    const targetPageId = pageId || appState.activePageId;
+    if (isPageLocked(targetPageId)) {
+      alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
+      return;
+    }
+    const page = appState.documentData.pages.find(p => p.id === targetPageId);
     if (!page) return;
 
     // Tính kích thước bao bọc của cả nhóm khối
@@ -3418,7 +3610,7 @@
     let targetOriginX = 48;
     let targetOriginY = 48;
 
-    const pageCard = document.getElementById(`a4Card_${pageId}`);
+    const pageCard = document.getElementById(`a4Card_${targetPageId}`);
     const mathCore = window.CanvasMathCore;
 
     if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
@@ -3467,7 +3659,7 @@
     // Render lại trang và chọn phần tử đầu tiên
     renderA4Pages();
     if (newElements.length > 0) {
-      selectElement(newElements[0].id, pageId);
+      selectElement(newElements[0].id, targetPageId);
     }
 
     renderLayersTree();
@@ -3476,11 +3668,18 @@
 
   // Chèn một preset văn bản
   function insertTextPreset(preset, mouseX, mouseY, pageId) {
-    const page = appState.documentData.pages.find(p => p.id === pageId);
+    const targetPageId = pageId || appState.activePageId;
+    if (isPageLocked(targetPageId)) {
+      alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
+      return;
+    }
+    const page = appState.documentData.pages.find(p => p.id === targetPageId);
     if (!page) return;
 
-    let posX = 48, posY = 100;
-    const pageCard = document.getElementById(`a4Card_${pageId}`);
+    // Tính toán độ lệch so le khi chèn bằng nút bấm liên tiếp
+    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    let posX = 48 + staggerOffset, posY = 100 + staggerOffset;
+    const pageCard = document.getElementById(`a4Card_${targetPageId}`);
     if (mouseX !== null && mouseY !== null && pageCard) {
       const rect = pageCard.getBoundingClientRect();
       const mathCore = window.CanvasMathCore;
@@ -3512,18 +3711,25 @@
     pushUndoSnapshot();
     page.elements.push(newEl);
     renderA4Pages();
-    selectElement(newEl.id, pageId);
+    selectElement(newEl.id, targetPageId);
     renderLayersTree();
     window.cycleMockSaveState('dirty');
   }
 
   // Chèn một hình khối mẫu
   function insertShapePreset(shapePreset, mouseX, mouseY, pageId) {
-    const page = appState.documentData.pages.find(p => p.id === pageId);
+    const targetPageId = pageId || appState.activePageId;
+    if (isPageLocked(targetPageId)) {
+      alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
+      return;
+    }
+    const page = appState.documentData.pages.find(p => p.id === targetPageId);
     if (!page) return;
 
-    let posX = 48, posY = 120;
-    const pageCard = document.getElementById(`a4Card_${pageId}`);
+    // Tính toán độ lệch so le khi chèn bằng nút bấm liên tiếp
+    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    let posX = 48 + staggerOffset, posY = 120 + staggerOffset;
+    const pageCard = document.getElementById(`a4Card_${targetPageId}`);
     if (mouseX !== null && mouseY !== null && pageCard) {
       const rect = pageCard.getBoundingClientRect();
       const mathCore = window.CanvasMathCore;
@@ -3555,14 +3761,19 @@
     pushUndoSnapshot();
     page.elements.push(newEl);
     renderA4Pages();
-    selectElement(newEl.id, pageId);
+    selectElement(newEl.id, targetPageId);
     renderLayersTree();
     window.cycleMockSaveState('dirty');
   }
 
   // Chèn biểu tượng icon an toàn
   function insertIconPreset(iconClass, mouseX, mouseY, pageId) {
-    const page = appState.documentData.pages.find(p => p.id === pageId);
+    const targetPageId = pageId || appState.activePageId;
+    if (isPageLocked(targetPageId)) {
+      alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
+      return;
+    }
+    const page = appState.documentData.pages.find(p => p.id === targetPageId);
     if (!page) return;
 
     const mathCore = window.CanvasMathCore;
@@ -3570,28 +3781,27 @@
       ? mathCore.validateIconClass(iconClass)
       : 'fa-solid fa-star';
 
-    let posX = 48, posY = 120;
-    const pageCard = document.getElementById(`a4Card_${pageId}`);
-    if (mouseX !== null && mouseY !== null && pageCard) {
+    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    let posX = 60 + staggerOffset, posY = 140 + staggerOffset;
+    const pageCard = document.getElementById(`a4Card_${targetPageId}`);
+    if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
       const rect = pageCard.getBoundingClientRect();
-      if (mathCore && mathCore.computeGroupDropCoordinates) {
-        const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, rect, appState.zoom, 32, 32, 794, 1123, 20);
-        posX = coords.x;
-        posY = coords.y;
-      }
+      const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, rect, appState.zoom, 40, 40, 794, 1123, 20);
+      posX = coords.x;
+      posY = coords.y;
     }
 
     const maxZ = page.elements.reduce((max, el) => Math.max(max, el.zIndex || 1), 1);
     const newEl = {
-      id: `el_ico_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`,
+      id: `el_icn_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`,
       type: 'icon',
       iconClass: safeClass,
       x: posX,
       y: posY,
-      width: 32,
-      height: 32,
-      fontSize: 20,
+      width: 36,
+      height: 36,
       color: '#2563eb',
+      fontSize: 24,
       zIndex: maxZ + 1,
       isLocked: false,
       rotation: 0
@@ -3600,7 +3810,7 @@
     pushUndoSnapshot();
     page.elements.push(newEl);
     renderA4Pages();
-    selectElement(newEl.id, pageId);
+    selectElement(newEl.id, targetPageId);
     renderLayersTree();
     window.cycleMockSaveState('dirty');
   }

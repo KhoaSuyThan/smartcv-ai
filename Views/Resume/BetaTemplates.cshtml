@@ -1,0 +1,105 @@
+@model IReadOnlyList<DoAnCS.Services.CanvasBetaTemplateMetadata>
+@{
+    ViewData["Title"] = "Kho Mẫu Canvas Beta (Admin Pilot)";
+}
+
+<div class="container py-4">
+    <!-- Banner Thông báo Admin Pilot (SMARTCV-54) -->
+    <div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff; border-radius: 1rem;">
+        <div class="card-body p-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div style="width: 52px; height: 52px; background: rgba(59, 130, 246, 0.2); border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: #60a5fa;">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h4 class="mb-0 fw-bold text-white">Kho Mẫu CV Canvas Beta</h4>
+                            <span class="badge bg-danger px-2 py-1" style="font-size: 0.7rem;">Admin Pilot</span>
+                        </div>
+                        <p class="mb-0 text-white-50 mt-1" style="font-size: 0.9rem;">
+                            Môi trường thử nghiệm bộ biên tập kéo thả Canvas Stage 0 dành riêng cho Quản trị viên. Kho mẫu Vue chính thức của người dùng được giữ nguyên trạng.
+                        </p>
+                    </div>
+                </div>
+                <div>
+                    <a asp-action="VueTemplates" class="btn btn-outline-light btn-sm px-3 py-2" style="border-radius: 0.5rem;">
+                        <i class="fa-solid fa-layer-group me-1"></i> Xem kho mẫu Vue chính thức
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thông báo TempData -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert" style="border-radius: 0.75rem;">
+            <i class="fa-solid fa-circle-check me-2"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm" role="alert" style="border-radius: 0.75rem;">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i> @TempData["ErrorMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <!-- Danh sách Card Mẫu Canvas Beta -->
+    <div class="row g-4">
+        @if (Model != null && Model.Any())
+        {
+            @foreach (var item in Model)
+            {
+                <div class="col-md-6 col-lg-4">
+                    <div class="card h-100 border-0 shadow-sm" style="border-radius: 1rem; overflow: hidden; transition: transform 0.25s ease, box-shadow 0.25s ease;">
+                        <!-- Header Card với Tag Thể Loại -->
+                        <div class="p-3 d-flex justify-content-between align-items-center" style="background: #f8fafc; border-bottom: 1px solid #f1f5f9;">
+                            <span class="badge bg-light text-secondary border px-2 py-1" style="font-size: 0.75rem;">@item.Category</span>
+                            <span class="badge" style="background: rgba(37, 99, 235, 0.1); color: #2563eb; font-size: 0.75rem;">@item.Badge</span>
+                        </div>
+
+                        <!-- Khung xem trước Thumbnail SVG -->
+                        <div class="p-4 d-flex justify-content-center align-items-center" style="background: #f1f5f9; min-height: 220px;">
+                            <div class="shadow-sm" style="border-radius: 4px; overflow: hidden; transform: scale(1.05); transition: transform 0.2s ease;">
+                                @Html.Raw(item.ThumbnailSvg)
+                            </div>
+                        </div>
+
+                        <!-- Thân Card -->
+                        <div class="card-body p-4 d-flex flex-column">
+                            <h5 class="card-title fw-bold text-dark mb-2" style="font-size: 1.15rem;">@item.Name</h5>
+                            <p class="card-text text-muted mb-3" style="font-size: 0.875rem; line-height: 1.5;">@item.Description</p>
+
+                            <!-- Danh sách tính năng cốt lõi -->
+                            <div class="mt-auto mb-4">
+                                <h6 class="fw-bold text-secondary text-uppercase mb-2" style="font-size: 0.7rem; letter-spacing: 0.5px;">Điểm nổi bật:</h6>
+                                <ul class="list-unstyled mb-0" style="font-size: 0.825rem;">
+                                    @foreach (var feat in item.Features)
+                                    {
+                                        <li class="mb-1 text-secondary d-flex align-items-start gap-2">
+                                            <i class="fa-solid fa-check text-success mt-1" style="font-size: 0.75rem;"></i>
+                                            <span>@feat</span>
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
+
+                            <!-- Nút Khởi tạo CV Canvas Beta mới -->
+                            <form asp-action="CreateBeta" method="post" class="mt-auto">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="templateKey" value="@item.Key" />
+                                <button type="submit" class="btn btn-primary w-100 py-2 d-flex align-items-center justify-content-center gap-2" style="border-radius: 0.5rem; font-weight: 600; background: #0284c7; border-color: #0284c7;">
+                                    <i class="fa-solid fa-pen-nib"></i>
+                                    <span>Trải nghiệm thiết kế Canvas</span>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>

@@ -25,6 +25,31 @@
 
     <!-- Beta Designer CSS (SMARTCV-46) -->
     <link rel="stylesheet" href="~/css/beta-designer.css" asp-append-version="true" />
+
+    <!-- Inline Critical Print Reset CSS (SMARTCV-53): Tránh hoàn toàn việc trình duyệt cache CSS in cũ -->
+    <style media="print">
+        .page-insert-divider,
+        .btn-insert-page,
+        .a4-page-header-bar,
+        .a4-page-interactive-overlay,
+        .top-doc-bar,
+        .ribbon-container,
+        .right-resource-panel,
+        .bottom-status-bar,
+        #bottomPagesDrawer,
+        #pageOutOfBoundsWarnings,
+        .modal-beta-overlay {
+            display: none !important;
+            height: 0 !important;
+            min-height: 0 !important;
+            max-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            visibility: hidden !important;
+            overflow: hidden !important;
+        }
+    </style>
 </head>
 <body>
     <div class="designer-app">
@@ -55,7 +80,7 @@
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Lưu CV</span>
                 </button>
-                <button type="button" id="btnPrintDoc" class="btn-top" title="In hoặc lưu file dưới dạng PDF chuẩn khổ in A4">
+                <button type="button" id="btnPrintDoc" class="btn-top" title="In hoặc lưu file PDF A4 (Gợi ý: Bật 'Đồ họa nền / Background graphics', tắt 'Tiêu đề và chân trang')">
                     <i class="fa-solid fa-print"></i>
                     <span>In / Xuất PDF</span>
                 </button>
@@ -167,38 +192,38 @@
                     </div>
                 </div>
 
-                <!-- Panel 2: CHÈN (Insert) -->
+                <!-- Panel 2: CHÈN (Insert) - SMARTCV-55: Kết nối trực tiếp vào bộ presets dùng chung -->
                 <div id="ribbonPanel_insert" class="ribbon-panel-content">
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Tiêu Đề">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertHeading" data-action-name="Thêm Tiêu Đề">
                             <i class="fa-solid fa-heading"></i>
                             <span>Tiêu đề</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Đoạn Văn Bản">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertParagraph" data-action-name="Thêm Đoạn Văn Bản">
                             <i class="fa-solid fa-paragraph"></i>
                             <span>Đoạn văn</span>
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Mục Kinh Nghiệm">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertExp" data-action-name="Thêm Mục Kinh Nghiệm">
                             <i class="fa-solid fa-briefcase"></i>
                             <span>Kinh nghiệm</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Khối Kỹ Năng">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertSkill" data-action-name="Thêm Khối Kỹ Năng">
                             <i class="fa-solid fa-award"></i>
                             <span>Kỹ năng</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Thêm Khối Học Vấn">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertEdu" data-action-name="Thêm Khối Học Vấn">
                             <i class="fa-solid fa-graduation-cap"></i>
                             <span>Học vấn</span>
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Chèn Hình Chữ Nhật">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertRect" data-action-name="Chèn Hình Chữ Nhật">
                             <i class="fa-regular fa-square"></i>
                             <span>Khung chữ nhật</span>
                         </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Chèn Đường Phân Cách">
+                        <button type="button" class="ribbon-btn" id="btnRibbonInsertLine" data-action-name="Chèn Đường Phân Cách">
                             <i class="fa-solid fa-minus"></i>
                             <span>Đường kẻ</span>
                         </button>
@@ -209,17 +234,14 @@
                     </div>
                 </div>
 
-                <!-- Panel 3: BỐ CỤC (Layout) -->
+                <!-- Panel 3: BỐ CỤC (Layout) - SMARTCV-55: Tinh gọn nút tĩnh và kích hoạt Lưới -->
                 <div id="ribbonPanel_layout" class="ribbon-panel-content">
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Kích thước A4 (210 x 297 mm)">
-                            <i class="fa-solid fa-ruler-combined"></i>
-                            <span>Khổ A4 Chuẩn</span>
-                        </button>
-                        <button type="button" class="ribbon-btn" data-action-name="Hướng giấy Dọc">
-                            <i class="fa-solid fa-file"></i>
-                            <span>Hướng Dọc</span>
-                        </button>
+                        <!-- Nhãn thông tin khổ giấy chuẩn A4 cố định (phần tử hiển thị không tương tác) -->
+                        <div class="ribbon-info-badge" title="Định dạng tài liệu A4 Dọc cố định (210 x 297 mm)">
+                            <i class="fa-solid fa-file-lines text-primary me-1"></i>
+                            <span>A4 Dọc (210×297mm)</span>
+                        </div>
                     </div>
                     <div class="ribbon-group">
                         <button type="button" class="ribbon-btn" id="btnRibbonAddPage" data-action-name="Thêm Trang Mới">
@@ -236,20 +258,14 @@
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" id="btnRibbonChangeTemplate" data-action-name="Đổi Mẫu CV" title="Đổi mẫu giao diện CV (SMARTCV-51)">
-                            <i class="fa-solid fa-palette" style="color: #3b82f6;"></i>
-                            <span>Mẫu CV</span>
-                        </button>
-                    </div>
-                    <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Lưới Snap-to-Grid (Giai đoạn 3)">
+                        <button type="button" class="ribbon-btn" id="btnToggleCanvasGrid" data-action-name="Bật/Tắt Lưới Căn Chỉnh">
                             <i class="fa-solid fa-border-all"></i>
                             <span>Bật Lưới</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Panel 4: XEM (View) -->
+                <!-- Panel 4: XEM (View) - SMARTCV-55: Kích hoạt chế độ Xem 2 trang -->
                 <div id="ribbonPanel_view" class="ribbon-panel-content">
                     <div class="ribbon-group">
                         <button type="button" class="ribbon-btn" id="btnFitWidth" data-action-name="Vừa chiều ngang màn hình">
@@ -262,7 +278,7 @@
                         </button>
                     </div>
                     <div class="ribbon-group">
-                        <button type="button" class="ribbon-btn" data-action-name="Chế độ xem 2 trang cạnh nhau">
+                        <button type="button" class="ribbon-btn" id="btnViewTwoPages" data-action-name="Chế độ xem 2 trang cạnh nhau">
                             <i class="fa-solid fa-book-open"></i>
                             <span>Xem 2 trang</span>
                         </button>
