@@ -208,7 +208,7 @@ footer {
 [data-bs-theme="dark"] h4:not(.force-light-card h4):not(.cv-preview-card h4):not(.cv-preview-wrapper h4):not(#resume-preview h4):not(.template-card h4):not(#cv-printable-area h4),
 [data-bs-theme="dark"] h5:not(.force-light-card h5):not(.cv-preview-card h5):not(.cv-preview-wrapper h5):not(#resume-preview h5):not(.template-card h5):not(#cv-printable-area h5),
 [data-bs-theme="dark"] h6:not(.force-light-card h6):not(.cv-preview-card h6):not(.cv-preview-wrapper h6):not(#resume-preview h6):not(.template-card h6):not(#cv-printable-area h6),
-[data-bs-theme="dark"] .text-dark:not(.force-light-card *):not(.cv-preview-card *):not(.cv-preview-wrapper *):not(#resume-preview *):not(.template-card *):not(#cv-printable-area *) {
+[data-bs-theme="dark"] .text-dark:not(.force-light-card *):not(.cv-preview-card *):not(.cv-preview-wrapper *):not(#resume-preview *):not(.template-card *):not(#cv-printable-area *):not(.bg-warning) {
   color: #e9ecef !important;
 }
 
@@ -1150,6 +1150,41 @@ footer {
 [data-bs-theme="dark"] .blog-modal-content strong,
 [data-bs-theme="dark"] .blog-modal-content em {
   color: #dee2e6 !important;
+}
+
+/* Nhãn trạng thái dùng ở cả trang ứng viên và nhà tuyển dụng. */
+.badge.bg-purple {
+  background-color: #6d28d9;
+  color: #fff;
+}
+
+.badge.bg-orange {
+  background-color: #fd7e14;
+}
+
+.badge.bg-orange,
+.badge.bg-info {
+  color: #212529 !important;
+}
+
+/* Bootstrap cung cấp màu chữ đậm tương ứng với từng nền nhạt ở cả hai chế độ. */
+.badge.bg-primary-subtle.text-primary { color: var(--bs-primary-text-emphasis) !important; }
+.badge.bg-secondary-subtle.text-secondary { color: var(--bs-secondary-text-emphasis) !important; }
+.badge.bg-success-subtle.text-success { color: var(--bs-success-text-emphasis) !important; }
+.badge.bg-danger-subtle.text-danger { color: var(--bs-danger-text-emphasis) !important; }
+.badge.bg-warning-subtle.text-warning { color: var(--bs-warning-text-emphasis) !important; }
+.badge.bg-info-subtle.text-info { color: var(--bs-info-text-emphasis) !important; }
+
+/* Giao diện tối đổi text-dark thành chữ sáng, nên nền nhãn xanh cũng phải tối. */
+[data-bs-theme="dark"] .table .badge.bg-info,
+[data-bs-theme="dark"] .badge.bg-info.text-dark {
+  background-color: #155e75 !important;
+  color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .badge.bg-purple-light {
+  background-color: #3b2463 !important;
+  color: #e9ddff !important;
 }
 
 [data-bs-theme="dark"] .badge.bg-warning.text-dark {

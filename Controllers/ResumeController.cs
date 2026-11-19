@@ -24,108 +24,34 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly ICvParsingService _cvParsingService;
+        private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
             AppDbContext context,
             IConfiguration config,
             IWebHostEnvironment env,
-            ICvParsingService cvParsingService)
+            ICvParsingService cvParsingService,
+            ILogger<ResumeController>? logger = null)
         {
             _context = context;
             _config = config;
             _env = env;
             _cvParsingService = cvParsingService;
+            _logger = logger;
         }
 
-        // 1. Hiển thị danh sách mẫu CV
-        public async Task<IActionResult> Templates()
+        // 1. Hiển thị danh sách mẫu CV (Chuyển hướng an toàn sang trang Mẫu CV Vue chính thức)
+        public IActionResult Templates()
         {
-            if (!_env.IsDevelopment()) return RedirectToAction("VueTemplates");
-
-            var templates = await _context.Templates
-                                .Where(t => t.IsActive == true)
-                                .ToListAsync();
-            return View(templates);
+            return RedirectToAction("VueTemplates");
         }
 
-        // 2. Hiển thị trình biên tập CV (Trang Create)
+        // 2. Chuyển hướng tương thích: Trình biên tập CV Beta cũ đã ngừng hoạt động
         [HttpGet]
-        public async Task<IActionResult> Create(int id) // id là TemplateID (ví dụ: 39)
+        public IActionResult Create(int? id)
         {
-            if (!_env.IsDevelopment()) return RedirectToAction("VueTemplates");
-
-            // 1. Sử dụng hàm hỗ trợ để lấy ID người dùng
-            int userId = GetCurrentUserId();
-
-            // Nếu không lấy được ID (chưa đăng nhập hoặc session hết hạn)
-            if (userId == 0) 
-            {
-                return RedirectToAction("Login", "Account");
-            }
-
-            // 1. Kiểm tra xem Mẫu CV (TemplateID) có tồn tại và quyền truy cập
-            var template = await _context.Templates.FirstOrDefaultAsync(t => t.TemplateID == id);
-            if (template == null)
-            {
-                return RedirectToAction("Templates");
-            }
-
-            // Kiểm tra quyền Pro
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == userId);
-            bool isPro = user?.IsPro ?? false;
-            ViewBag.IsPro = isPro;
-
-            if (template.IsProOnly && !isPro)
-            {
-                TempData["ErrorMessage"] = "Mẫu CV này chỉ dành cho thành viên Pro. Hãy nâng cấp tài khoản để sử dụng!";
-                return RedirectToAction("Templates");
-            }
-
-            // 2. TÌM BẢN NHÁP CŨ: Chỉ lấy những bản ghi truyền thống (Không phải CV Vue)
-            var resume = await _context.Resumes
-                .Include(r => r.Template)
-                .Include(r => r.ResumeSections)
-                .Where(r => r.UserID == userId && r.TemplateID == id && !r.Title.StartsWith("CV Vue: "))
-                .OrderByDescending(r => r.UpdatedAt)
-                .FirstOrDefaultAsync();
-
-            // 3. NẾU CHƯA CÓ THÌ MỚI TẠO MỚI
-            if (resume == null)
-            {
-                resume = new Resume
-                {
-                    UserID = userId,
-                    TemplateID = id,
-                    Title = "Bản nháp CV",
-                    IsDraft = true,
-                    CreatedAt = DateTime.Now,
-                    UpdatedAt = DateTime.Now
-                };
-                
-                _context.Resumes.Add(resume);
-                await _context.SaveChangesAsync();
-
-                // Nạp lại để đảm bảo đối tượng Template đi kèm không bị null
-                resume = await _context.Resumes
-                    .Include(r => r.Template)
-                    .Include(r => r.ResumeSections) // Bổ sung Include ResumeSections
-                    .FirstOrDefaultAsync(r => r.ResumeID == resume.ResumeID);
-            }
-
-            // Lấy danh sách template metadata truyền qua view
-            var templatesList = await _context.Templates.Where(t => t.IsActive).ToListAsync();
-            ViewBag.TemplatesMetadata = templatesList.Select(t => new {
-                id = t.TemplateID,
-                name = t.Name,
-                previewUrl = t.PreviewImageUrl,
-                isPro = t.IsProOnly
-            }).ToList();
-
-            // 4. Gán ID vào ViewBag để dùng cho các script AutoSave
-            ViewBag.ResumeId = resume.ResumeID; 
-
-            // Trả về View cùng với Model là bản Resume (đầy đủ nội dung cũ nếu có)
-            return View("Create", resume); 
+            TempData["InfoMessage"] = "Trình thiết kế CV Beta cũ đã ngừng hoạt động. Vui lòng chọn mẫu CV chính thức để tiếp tục.";
+            return RedirectToAction("VueTemplates");
         }
 
         // ==========================================
@@ -306,189 +232,7 @@ namespace DoAnCS.Controllers
             return RedirectToAction("Profile", "Account", new { t = "cv" });
         }
 
-        // 3. PHƯƠNG THỨC POST: Lưu toàn bộ thông tin CV
-        [HttpPost]
-        public async Task<IActionResult> SaveResume([FromBody] ResumeViewModel model)
-        {
-            if (model == null) return Json(new { success = false, message = "Dữ color liệu không hợp lệ." });
 
-            try {
-                // Lấy UserID từ Claims người dùng đang đăng nhập
-                var userIdClaim = User.FindFirst("UserID")?.Value;
-                int userId = string.IsNullOrEmpty(userIdClaim) ? 1 : int.Parse(userIdClaim);
-
-                // Kiểm tra phân quyền mẫu CV Pro/Free
-                var targetTemplate = await _context.Templates.FindAsync(model.TemplateID);
-                if (targetTemplate != null && targetTemplate.IsProOnly)
-                {
-                    var userObj = await _context.Users.FindAsync(userId);
-                    bool isPro = userObj?.IsPro ?? false;
-                    if (!isPro)
-                    {
-                        return Json(new { success = false, message = "Mẫu CV này chỉ dành cho thành viên Pro. Vui lòng nâng cấp tài khoản!" });
-                    }
-                }
-
-                // A. Lưu vào bảng Resumes (Thông tin cá nhân chính)
-                var resume = new Resume {
-                    UserID = userId,
-                    TemplateID = model.TemplateID,
-                    Title = model.Title ?? "CV Mới",
-                    FullName = model.FullName,
-                    JobTitle = model.JobTitle,
-                    Email = model.Email,
-                    Phone = model.Phone,
-                    Address = model.Address,
-                    BirthDate = DateTime.TryParse(model.BirthDate, out var dt) ? dt : (DateTime?)null,
-                    Summary = model.Summary,
-                    AvatarUrl = model.AvatarUrl,
-                    ThemeColor = model.ThemeColor,
-                    CreatedAt = DateTime.Now,
-                    UpdatedAt = DateTime.Now
-                };
-
-                _context.Resumes.Add(resume);
-                await _context.SaveChangesAsync(); // Lưu để lấy ResumeID
-
-                // B. Lưu các Section chi tiết vào ResumeSections (Dạng JSON)
-                await SaveSectionJson(resume.ResumeID, "FontFamily", model.FontFamily ?? "");
-                await SaveSectionJson(resume.ResumeID, "BgColor", model.BgColor ?? "");
-                await SaveSectionJson(resume.ResumeID, "TextAlign", model.TextAlign ?? "");
-                await SaveSectionJson(resume.ResumeID, "VisibleSections", model.VisibleSections ?? new Dictionary<string, bool>());
-                await SaveSectionJson(resume.ResumeID, "Experience", model.Experiences ?? new List<ExperienceItem>());
-                await SaveSectionJson(resume.ResumeID, "Education", model.Educations ?? new List<EducationItem>());
-                await SaveSectionJson(resume.ResumeID, "Skills", model.Skills ?? new List<SkillItem>());
-                await SaveSectionJson(resume.ResumeID, "Languages", model.Languages ?? new List<LanguageItem>());
-                await SaveSectionJson(resume.ResumeID, "OtherSkills", model.OtherSkills ?? new List<OtherSkillItem>());
-                await SaveSectionJson(resume.ResumeID, "Awards", model.Awards ?? new List<AwardItem>());
-                await SaveSectionJson(resume.ResumeID, "References", model.References ?? new List<ReferenceItem>());
-                await SaveSectionJson(resume.ResumeID, "Certifications", model.Certifications ?? new List<CertificationItem>());
-                await SaveSectionJson(resume.ResumeID, "Activities", model.Activities ?? new List<ActivityItem>());
-                await SaveSectionJson(resume.ResumeID, "Hobbies", model.Hobbies ?? new List<HobbyItem>());
-                await SaveSectionJson(resume.ResumeID, "Projects", model.Projects ?? new List<ProjectItem>());
-                await SaveSectionJson(resume.ResumeID, "Website", model.Website ?? "");
-
-                await _context.SaveChangesAsync();
-
-                return Json(new { success = true, resumeId = resume.ResumeID, message = "Lưu CV thành công!" });
-            }
-            catch (Exception ex) 
-            {
-                Console.WriteLine("Lỗi SaveResume: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
-            }
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> AutoSave([FromBody] ResumeViewModel model)
-        {
-            try
-            {
-                // 1. Lấy UserID từ hàm helper (đảm bảo lấy từ Session/Cookie sạch)
-                int userId = GetCurrentUserId();
-                if (userId == 0) 
-                {
-                    return Json(new { success = false, message = "Phiên đăng nhập đã hết hạn." });
-                }
-
-                // 2. Tìm CV: Phải khớp ResumeID VÀ phải thuộc về UserID đang đăng nhập
-                var resume = await _context.Resumes
-                    .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeID && r.UserID == userId);
-
-                // 3. Chốt chặn bảo mật: Nếu không tìm thấy (do sai ID hoặc sai chủ sở hữu)
-                if (resume == null) 
-                {
-                    return Json(new { success = false, message = "Bạn không có quyền chỉnh sửa bản ghi này!" });
-                }
-
-                // 4. Cập nhật các thông tin cơ bản
-                resume.FullName = model.FullName;
-                resume.JobTitle = model.JobTitle;
-                resume.Email = model.Email;
-                resume.Phone = model.Phone;
-                resume.Address = model.Address;
-                resume.BirthDate = DateTime.TryParse(model.BirthDate, out var dt) ? dt : (DateTime?)null;
-                resume.Summary = model.Summary;
-                resume.AvatarUrl = model.AvatarUrl; // Lưu Base64 ảnh đại diện
-                resume.ThemeColor = model.ThemeColor;
-                
-                // Chốt chặn bảo mật cho gói Pro/Free khi đổi mẫu
-                if (model.TemplateID > 0 && resume.TemplateID != model.TemplateID)
-                {
-                    var targetTemplate = await _context.Templates.FindAsync(model.TemplateID);
-                    if (targetTemplate != null)
-                    {
-                        var userObj = await _context.Users.FindAsync(userId);
-                        bool isPro = userObj?.IsPro ?? false;
-                        if (targetTemplate.IsProOnly && !isPro)
-                        {
-                            return Json(new { success = false, message = "Mẫu CV này chỉ dành cho thành viên Pro. Vui lòng nâng cấp tài khoản!" });
-                        }
-                        resume.TemplateID = model.TemplateID;
-                    }
-                }
-
-                resume.UpdatedAt = DateTime.Now;
-                resume.IsDraft = true; 
-
-                // 5. Lưu các phần nội dung động (JSON) qua hàm bổ trợ
-                // Lưu ý: Đảm bảo model.Experiences, model.Educations... không bị null để tránh lỗi Serialize
-                await SaveSectionJson(resume.ResumeID, "FontFamily", model.FontFamily ?? "");
-                await SaveSectionJson(resume.ResumeID, "BgColor", model.BgColor ?? "");
-                await SaveSectionJson(resume.ResumeID, "TextAlign", model.TextAlign ?? "");
-                await SaveSectionJson(resume.ResumeID, "VisibleSections", model.VisibleSections ?? new Dictionary<string, bool>());
-                await SaveSectionJson(resume.ResumeID, "Experience", model.Experiences ?? new List<ExperienceItem>());
-                await SaveSectionJson(resume.ResumeID, "Education", model.Educations ?? new List<EducationItem>());
-                await SaveSectionJson(resume.ResumeID, "Skills", model.Skills ?? new List<SkillItem>());
-                await SaveSectionJson(resume.ResumeID, "Languages", model.Languages ?? new List<LanguageItem>());
-                await SaveSectionJson(resume.ResumeID, "OtherSkills", model.OtherSkills ?? new List<OtherSkillItem>());
-                await SaveSectionJson(resume.ResumeID, "Awards", model.Awards ?? new List<AwardItem>());
-                await SaveSectionJson(resume.ResumeID, "References", model.References ?? new List<ReferenceItem>());
-                await SaveSectionJson(resume.ResumeID, "Certifications", model.Certifications ?? new List<CertificationItem>());
-                await SaveSectionJson(resume.ResumeID, "Activities", model.Activities ?? new List<ActivityItem>());
-                await SaveSectionJson(resume.ResumeID, "Hobbies", model.Hobbies ?? new List<HobbyItem>());
-                await SaveSectionJson(resume.ResumeID, "Projects", model.Projects ?? new List<ProjectItem>());
-                await SaveSectionJson(resume.ResumeID, "Website", model.Website ?? "");
-
-                // Xóa cache vector cũ của CV này do nội dung đã thay đổi
-                var oldCache = await _context.CVEmbeddings.Where(e => e.ResumeID == resume.ResumeID).ToListAsync();
-                if (oldCache.Any())
-                {
-                    _context.CVEmbeddings.RemoveRange(oldCache);
-                }
-
-                // 6. Thực thi lưu vào Database
-                await _context.SaveChangesAsync();
-
-                return Json(new { 
-                    success = true, 
-                    lastSaved = DateTime.Now.ToString("HH:mm:ss"),
-                    message = "Đã tự động lưu nháp." 
-                });
-            }
-            catch (Exception ex) 
-            {
-                Console.WriteLine("Lỗi AutoSave: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
-            }
-        }
-
-        // Hàm bổ trợ xử lý JSON cho gọn code
-        private async Task SaveSectionJson(int resumeId, string type, object data)
-        {
-            var section = await _context.ResumeSections
-                .FirstOrDefaultAsync(s => s.ResumeID == resumeId && s.SectionType == type);
-
-            string json = System.Text.Json.JsonSerializer.Serialize(data);
-
-            if (section == null) {
-                _context.ResumeSections.Add(new ResumeSection { 
-                    ResumeID = resumeId, SectionType = type, ContentJSON = json 
-                });
-            } else {
-                section.ContentJSON = json;
-            }
-        }
 
         [HttpPost]
         public async Task<IActionResult> LogExport(int resumeId)
@@ -708,6 +452,420 @@ namespace DoAnCS.Controllers
             // Trả ID của CV để Vue có thể móc vào API GET /api/cvbuilder/data/{id}
             ViewBag.ResumeId = id;
             return View();
+        }
+
+        // ==========================================
+        // SMARTCV-46 (GIAI ĐOẠN 2): APP SHELL BETA DESIGNER (PROTOTYPE)
+        // ==========================================
+        [HttpGet]
+        public async Task<IActionResult> BetaDesigner(int id)
+        {
+            // 1. Kiểm tra Feature Flag bật/tắt tính năng thử nghiệm Beta Designer
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // 2. Xác thực bản ghi CV tồn tại
+            var cv = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (cv == null)
+            {
+                return NotFound($"Không tìm thấy hồ sơ CV với mã #{id}.");
+            }
+
+            // 3. Kiểm tra phân quyền: Trong giai đoạn Admin Pilot (SMARTCV-54), chỉ Quản trị viên (Admin) mới có quyền mở editor Beta
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (!isAdmin || (cv.UserID != currentUserId && !isAdmin))
+            {
+                return Forbid();
+            }
+
+            // 4. Kiểm tra discriminator theo chuẩn Stage 0
+            var editorKind = CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title);
+            ViewBag.EditorKind = editorKind.ToString();
+            ViewBag.NeedsClone = (editorKind == CVEditorKind.Vue);
+            ViewBag.UnsupportedFormat = (editorKind == CVEditorKind.PdfImport || editorKind == CVEditorKind.Unknown);
+
+            // 5. Truyền dữ liệu cần thiết sang View
+            ViewBag.ResumeId = cv.ResumeID;
+            ViewBag.ResumeTitle = cv.Title ?? "CV Bản Thử Nghiệm";
+            ViewBag.IsAdmin = isAdmin;
+            ViewBag.IsOwner = (cv.UserID == currentUserId);
+
+            return View(cv);
+        }
+
+        // ==========================================
+        // SMARTCV-50 (GIAI ĐOẠN 6): NHÂN BẢN SANG CANVAS BETA (CLONE TO BETA)
+        // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
+        // Trong giai đoạn Admin Pilot (SMARTCV-54): Chỉ cho phép Admin nhân bản thử nghiệm
+        // ==========================================
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CloneToBeta(int id)
+        {
+            // Kiểm tra Feature Flag đồng nhất
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            var oldCv = await _context.Resumes
+                .Include(r => r.ResumeSections)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+
+            if (oldCv == null)
+            {
+                return NotFound("Không tìm thấy CV gốc cần nhân bản.");
+            }
+
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (!isAdmin || (oldCv.UserID != currentUserId && !isAdmin))
+            {
+                return Forbid();
+            }
+
+            // Trích xuất dữ liệu gốc từ oldCv.JsonContent (Nguồn dữ liệu chính xác của CV Vue và Canvas)
+            Newtonsoft.Json.Linq.JObject parsedOld = null;
+            string overrideTemplate = null;
+            if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
+            {
+                try
+                {
+                    parsedOld = Newtonsoft.Json.Linq.JObject.Parse(oldCv.JsonContent);
+                    overrideTemplate = parsedOld["overrideTemplate"]?.ToString();
+                }
+                catch { }
+            }
+
+            // Kiểm tra Exact Match cho mẫu ModernBlueSidebar duy nhất của Spike Adapter
+            bool isModernBlue = string.Equals(overrideTemplate, "ModernBlueSidebar", StringComparison.Ordinal);
+            string initialTemplateKey = isModernBlue ? "professional-two-column" : "modern-minimalist";
+
+            // Bóc tách thông tin general: Ưu tiên parsedOld["general"] của Vue/Beta, sau đó fallback sang cột Resume
+            var oldGeneral = parsedOld?["general"] as Newtonsoft.Json.Linq.JObject;
+            string resolvedFullName = oldGeneral?["fullName"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = oldCv.FullName;
+            if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = "Họ và tên";
+
+            string resolvedJobTitle = oldGeneral?["jobTitle"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = oldCv.JobTitle;
+            if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = "Vị trí ứng tuyển";
+
+            string resolvedEmail = oldGeneral?["email"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedEmail)) resolvedEmail = oldCv.Email ?? "";
+
+            string resolvedPhone = oldGeneral?["phone"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedPhone)) resolvedPhone = oldCv.Phone ?? "";
+
+            string resolvedAddress = oldGeneral?["address"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedAddress)) resolvedAddress = oldCv.Address ?? "";
+
+            string resolvedSummary = oldGeneral?["summary"]?.ToString();
+            if (string.IsNullOrWhiteSpace(resolvedSummary)) resolvedSummary = oldCv.Summary ?? "";
+
+            // Tạo Envelope Beta khởi đầu dựa trên thông tin sẵn có của CV gốc
+            var newEnvelope = new Newtonsoft.Json.Linq.JObject
+            {
+                ["schemaVersion"] = 1,
+                ["editor"] = "canvas-beta",
+                ["general"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["fullName"] = resolvedFullName,
+                    ["jobTitle"] = resolvedJobTitle,
+                    ["email"] = resolvedEmail,
+                    ["phone"] = resolvedPhone,
+                    ["address"] = resolvedAddress,
+                    ["summary"] = resolvedSummary
+                },
+                ["skills"] = new Newtonsoft.Json.Linq.JArray(),
+                ["work"] = new Newtonsoft.Json.Linq.JArray(),
+                ["sections"] = new Newtonsoft.Json.Linq.JArray(),
+                ["designDocument"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["pageSize"] = "A4",
+                    ["width"] = 794,
+                    ["height"] = 1123,
+                    ["unit"] = "px",
+                    ["pages"] = new Newtonsoft.Json.Linq.JArray
+                    {
+                        new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = "page-1",
+                            ["pageNumber"] = 1,
+                            ["background"] = new Newtonsoft.Json.Linq.JObject { ["color"] = "#ffffff" },
+                            ["isLocked"] = false,
+                            ["elements"] = new Newtonsoft.Json.Linq.JArray
+                            {
+                                new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["id"] = "el-fullname",
+                                    ["type"] = "text",
+                                    ["x"] = 48,
+                                    ["y"] = 40,
+                                    ["width"] = 500,
+                                    ["height"] = 45,
+                                    ["zIndex"] = 10,
+                                    ["style"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["fontFamily"] = "Inter, sans-serif",
+                                        ["fontSize"] = 26,
+                                        ["fontWeight"] = "bold",
+                                        ["color"] = "#0f172a"
+                                    },
+                                    ["binding"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["target"] = "general.fullName",
+                                        ["mode"] = "two-way"
+                                    }
+                                },
+                                new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["id"] = "el-jobtitle",
+                                    ["type"] = "text",
+                                    ["x"] = 48,
+                                    ["y"] = 90,
+                                    ["width"] = 500,
+                                    ["height"] = 30,
+                                    ["zIndex"] = 10,
+                                    ["style"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["fontFamily"] = "Inter, sans-serif",
+                                        ["fontSize"] = 15,
+                                        ["fontWeight"] = "600",
+                                        ["color"] = "#2563eb"
+                                    },
+                                    ["binding"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["target"] = "general.jobTitle",
+                                        ["mode"] = "two-way"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                ["metadata"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["templateKey"] = initialTemplateKey,
+                    ["sourceVueTemplate"] = isModernBlue ? "ModernBlueSidebar" : null,
+                    ["clonedFromResumeId"] = oldCv.ResumeID,
+                    ["needsInitialLayout"] = true,
+                    ["updatedAt"] = DateTime.UtcNow.ToString("o")
+                }
+            };
+
+            // Sao chép các sections: Ưu tiên bóc tách từ parsedOld["sections"] của Vue/Beta nếu có dữ liệu
+            var sectionsArray = newEnvelope["sections"] as Newtonsoft.Json.Linq.JArray;
+            var sectionsToClone = new List<ResumeSection>();
+
+            bool extractedFromJson = false;
+            if (parsedOld?["sections"] is Newtonsoft.Json.Linq.JArray oldSecArray && oldSecArray.Any())
+            {
+                int order = 0;
+                foreach (var secToken in oldSecArray)
+                {
+                    if (secToken is Newtonsoft.Json.Linq.JObject secObj)
+                    {
+                        string secType = secObj["type"]?.ToString() ?? secObj["id"]?.ToString() ?? "section";
+                        var items = secObj["items"] as Newtonsoft.Json.Linq.JArray ?? new Newtonsoft.Json.Linq.JArray();
+                        sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = secObj["id"]?.ToString()?.ToLowerInvariant() ?? secType.ToLowerInvariant(),
+                            ["type"] = secType.ToLowerInvariant(),
+                            ["title"] = secObj["title"]?.ToString() ?? secType,
+                            ["isVisible"] = (bool?)secObj["isVisible"] ?? true,
+                            ["items"] = items
+                        });
+                        sectionsToClone.Add(new ResumeSection
+                        {
+                            SectionType = secType,
+                            ContentJSON = items.ToString(Newtonsoft.Json.Formatting.None),
+                            SortOrder = order++
+                        });
+                        extractedFromJson = true;
+                    }
+                }
+            }
+
+            // Fallback sang bảng ResumeSections nếu JsonContent chưa có sections
+            if (!extractedFromJson && oldCv.ResumeSections != null && oldCv.ResumeSections.Any())
+            {
+                foreach (var sec in oldCv.ResumeSections)
+                {
+                    try
+                    {
+                        var items = Newtonsoft.Json.Linq.JArray.Parse(sec.ContentJSON ?? "[]");
+                        sectionsArray?.Add(new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["id"] = sec.SectionType.ToLowerInvariant(),
+                            ["type"] = sec.SectionType.ToLowerInvariant(),
+                            ["title"] = sec.SectionType,
+                            ["isVisible"] = true,
+                            ["items"] = items
+                        });
+                        sectionsToClone.Add(new ResumeSection
+                        {
+                            SectionType = sec.SectionType,
+                            ContentJSON = sec.ContentJSON,
+                            SortOrder = sec.SortOrder
+                        });
+                    }
+                    catch { }
+                }
+            }
+
+            // Chiếu phép chiếu root skills, work, aliases theo Stage 0
+            newEnvelope = CVBetaDataProjector.ProjectBetaPayload(newEnvelope);
+
+            // Bọc toàn bộ quá trình clone trong 1 Transaction nguyên tử để đảm bảo toàn vẹn dữ liệu
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // Tạo bản ghi mới độc lập: Giữ nguyên TemplateID lịch sử theo hợp đồng Stage 0 (line 202)
+                var newCv = new Resume
+                {
+                    UserID = currentUserId,
+                    TemplateID = oldCv.TemplateID, // Bảo toàn TemplateID lịch sử của bản gốc
+                    Title = "CV Canvas: " + (oldCv.Title ?? "Bản sao"),
+                    FullName = resolvedFullName,
+                    JobTitle = resolvedJobTitle,
+                    Email = resolvedEmail,
+                    Phone = resolvedPhone,
+                    Address = resolvedAddress,
+                    Summary = resolvedSummary,
+                    JsonContent = newEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    IsDraft = true,
+                    Version = 1,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(newCv);
+                await _context.SaveChangesAsync();
+
+                // Sao chép ResumeSections cho bản ghi mới
+                foreach (var sec in sectionsToClone)
+                {
+                    sec.ResumeID = newCv.ResumeID;
+                    _context.ResumeSections.Add(sec);
+                }
+                await _context.SaveChangesAsync();
+
+                // Cam kết giao dịch nguyên tử
+                await tx.CommitAsync();
+
+                TempData["SuccessMessage"] = $"Đã tạo bản sao Canvas Beta thành công từ CV #{oldCv.ResumeID}!";
+                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+            }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Beta: " + ex.Message;
+                return RedirectToAction("Index");
+            }
+        }
+
+        // ==========================================
+        // SMARTCV-54 (GIAI ĐOẠN 10): KHO MẪU CANVAS BETA CHO ADMIN PILOT
+        // ==========================================
+
+        /// <summary>
+        /// Hiển thị danh mục mẫu CV Canvas Beta dành riêng cho Quản trị viên đánh giá nội bộ (Admin Pilot)
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public IActionResult BetaTemplates()
+        {
+            // Kiểm tra Feature Flag đồng nhất
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // Lấy danh sách mẫu từ Allowlist tĩnh đáng tin cậy phía server
+            var templates = CanvasBetaTemplateCatalog.GetTemplates();
+            return View(templates);
+        }
+
+        /// <summary>
+        /// Tạo một hồ sơ CV Canvas Beta mới từ mẫu cho phép trong danh mục Admin Pilot
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateBeta([FromForm] string templateKey)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+
+            // 1. Kiểm tra Feature Flag
+            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            if (!isFeatureEnabled)
+            {
+                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+            }
+
+            // 2. Xác thực templateKey theo Allowlist tĩnh phía server
+            if (!CanvasBetaTemplateCatalog.IsValidTemplateKey(templateKey))
+            {
+                return BadRequest("Mẫu CV thử nghiệm không hợp lệ hoặc không thuộc danh mục cho phép.");
+            }
+
+            int currentUserId = GetCurrentUserId();
+            var currentUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == currentUserId);
+
+            string safeFullName = currentUser?.FullName ?? User.Identity?.Name ?? "Quản trị viên";
+            string safeEmail = currentUser?.Email ?? string.Empty;
+
+            try
+            {
+                // 3. Khởi tạo envelope Stage 0 chuẩn, không chứa PII hay dữ liệu demo giả
+                var initialEnvelope = CanvasBetaTemplateCatalog.CreateInitialEnvelope(templateKey, safeFullName, safeEmail);
+
+                // 4. Tạo bản ghi Resume mới độc lập (TemplateID = null theo chuẩn Canvas)
+                var newCv = new Resume
+                {
+                    UserID = currentUserId,
+                    TemplateID = null, // Chuẩn Stage 0: Canvas CV độc lập, không dùng TemplateID của Vue
+                    Title = $"CV Canvas: {CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}",
+                    FullName = safeFullName,
+                    JobTitle = "Chuyên viên",
+                    Email = safeEmail,
+                    Phone = currentUser?.Phone ?? string.Empty,
+                    Address = currentUser?.Address ?? string.Empty,
+                    Summary = string.Empty,
+                    JsonContent = initialEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    Version = 1,
+                    IsDraft = true,
+                    IsPublic = false,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(newCv);
+                await _context.SaveChangesAsync();
+
+                sw.Stop();
+                // 5. Ghi nhận Telemetry an toàn (không ghi PII)
+                _logger?.LogInformation("SMARTCV-54 Telemetry: Admin created Canvas Beta CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
+                    newCv.ResumeID, templateKey, sw.ElapsedMilliseconds);
+
+                TempData["SuccessMessage"] = $"Đã tạo CV Canvas Beta mới từ mẫu '{CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}' thành công!";
+                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                _logger?.LogError(ex, "SMARTCV-54 Telemetry: Lỗi tạo CV Canvas Beta từ mẫu {TemplateKey}", templateKey);
+                TempData["ErrorMessage"] = "Có lỗi xảy ra khi tạo CV Canvas: " + ex.Message;
+                return RedirectToAction("BetaTemplates");
+            }
         }
 
         // ==========================================

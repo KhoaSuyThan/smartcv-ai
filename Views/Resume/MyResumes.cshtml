@@ -7,6 +7,14 @@
             <p class="text-muted">Danh sách các bản CV đã tạo và bản nháp đang thực hiện</p>
         </div>
         <div class="d-flex gap-2">
+            @if (Model != null && Model.Any(r => r.IsPublic))
+            {
+                var pubCv = Model.FirstOrDefault(r => r.IsPublic);
+                string pUrl = pubCv != null && !string.IsNullOrEmpty(pubCv.Slug) ? $"/p/{pubCv.Slug}" : $"/portfolio/{pubCv?.UserID}";
+                <a href="@pUrl" target="_blank" class="btn btn-outline-success shadow-sm px-3 d-flex align-items-center gap-1">
+                    <i class="bi bi-person-workspace"></i> Xem Portfolio
+                </a>
+            }
             @if (Model != null && Model.Any())
             {
                 <button onclick="deleteAllCVs()" class="btn btn-danger shadow-sm px-4">
@@ -150,9 +158,14 @@
                                 }
                                 else
                                 {
-                                    <a href="@Url.Action("Create", "Resume", new { id = cv.TemplateID })" class="btn btn-outline-primary flex-grow-1">
-                                        <i class="bi bi-pencil-fill me-1"></i> Chỉnh sửa
-                                    </a>
+                                    <div class="d-flex flex-column gap-1 flex-grow-1">
+                                        <small class="text-muted fst-italic" style="font-size: 0.72rem; line-height: 1.2;">
+                                            <i class="bi bi-info-circle me-1"></i>CV tạo bằng trình Beta cũ không còn chỉnh sửa được
+                                        </small>
+                                        <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-outline-secondary btn-sm rounded-pill w-100">
+                                            <i class="bi bi-plus-circle me-1"></i>Tạo CV mới
+                                        </a>
+                                    </div>
                                 }
                                 
                                 <a asp-controller="CoverLetter" asp-action="Index" asp-route-resumeId="@cv.ResumeID" class="btn btn-outline-info px-3" title="Tạo Cover Letter bằng AI cho CV này">

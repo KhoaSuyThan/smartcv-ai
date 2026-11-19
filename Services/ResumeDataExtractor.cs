@@ -166,119 +166,175 @@ namespace DoAnCS.Services
                         }
                     }
 
-                    // 2. Sections
-                    if (root.TryGetProperty("sections", out var sections) && sections.ValueKind == JsonValueKind.Array)
+                    // 2. Sections (Hỗ trợ cả Object Dictionary Stage 0 và Array Legacy)
+                    void ProcessSectionItems(string sId, JsonElement items, bool isVisible)
                     {
-                        foreach (var section in sections.EnumerateArray())
+                        if (!isVisible) return;
+
+                        sId = sId.ToLowerInvariant();
+                        if (sId == "contact" || sId == "hobbies" || sId == "references" || sId == "activities" || sId == "additional")
                         {
-                            var sId = section.TryGetProperty("id", out var idProp) ? idProp.GetString()?.ToLower() : string.Empty;
-                            var isVisible = !section.TryGetProperty("isVisible", out var visProp) || visProp.GetBoolean();
+                            return;
+                        }
 
-                            if (!isVisible) continue;
+                        if (items.ValueKind != JsonValueKind.Array) return;
 
-                            // Bỏ qua các mục không chuyên môn hoặc có thể chứa PII/sở thích
-                            if (sId == "contact" || sId == "hobbies" || sId == "references" || sId == "activities" || sId == "additional")
+                        // 2.1 Kỹ năng
+                        if (sId == "skills" || sId == "it_skills" || sId == "languages")
+                        {
+                            foreach (var item in items.EnumerateArray())
                             {
-                                continue;
-                            }
-
-                            if (!section.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
-                            {
-                                continue;
-                            }
-
-                            // 2.1 Kỹ năng
-                            if (sId == "skills" || sId == "it_skills" || sId == "languages")
-                            {
-                                foreach (var item in items.EnumerateArray())
+                                if (item.ValueKind == JsonValueKind.String)
                                 {
-                                    if (item.TryGetProperty("name", out var nameProp))
-                                    {
-                                        var name = StripHtml(nameProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(name))
-                                        {
-                                            skillsSet.Add(name);
-                                        }
-                                    }
+                                    var strSkill = item.GetString()?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(strSkill)) skillsSet.Add(strSkill);
+                                }
+                                else if (item.TryGetProperty("name", out var nameProp))
+                                {
+                                    var name = StripHtml(nameProp.GetString())?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(name)) skillsSet.Add(name);
                                 }
                             }
-                            // 2.2 Kinh nghiệm & Dự án
-                            else if (sId == "experience" || sId == "project" || sId?.StartsWith("custom_project") == true)
+                        }
+                        // 2.2 Kinh nghiệm & Dự án
+                        else if (sId == "experience" || sId == "work" || sId == "project" || sId.StartsWith("custom_project"))
+                        {
+                            foreach (var item in items.EnumerateArray())
                             {
-                                foreach (var item in items.EnumerateArray())
+                                var itemParts = new List<string>();
+
+                                // Role / Position
+                                if (item.TryGetProperty("role", out var roleProp))
                                 {
-                                    var itemParts = new List<string>();
+                                    var role = StripHtml(roleProp.GetString())?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(role)) itemParts.Add($"Vai trò: {role}");
+                                }
+                                else if (item.TryGetProperty("position", out var posProp))
+                                {
+                                    var pos = StripHtml(posProp.GetString())?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(pos)) itemParts.Add($"Vị trí: {pos}");
+                                }
 
-                                    // Role / Position
-                                    if (item.TryGetProperty("role", out var roleProp))
-                                    {
-                                        var role = StripHtml(roleProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(role)) itemParts.Add($"Vai trò: {role}");
-                                    }
-                                    else if (item.TryGetProperty("position", out var posProp))
-                                    {
-                                        var pos = StripHtml(posProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(pos)) itemParts.Add($"Vị trí: {pos}");
-                                    }
+                                // Company / Project Name
+                                if (item.TryGetProperty("company", out var compProp))
+                                {
+                                    var comp = StripHtml(compProp.GetString())?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(comp)) itemParts.Add($"Tại: {comp}");
+                                }
+                                else if (item.TryGetProperty("name", out var nameProp))
+                                {
+                                    var name = StripHtml(nameProp.GetString())?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(name)) itemParts.Add($"Dự án: {name}");
+                                }
 
-                                    // Company / Project Name
-                                    if (item.TryGetProperty("company", out var compProp))
-                                    {
-                                        var comp = StripHtml(compProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(comp)) itemParts.Add($"Tại: {comp}");
-                                    }
-                                    else if (item.TryGetProperty("name", out var nameProp))
-                                    {
-                                        var name = StripHtml(nameProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(name)) itemParts.Add($"Dự án: {name}");
-                                    }
+                                // Time / Period
+                                var timeVal = item.TryGetProperty("time", out var timeProp) ? timeProp.GetString() :
+                                             (item.TryGetProperty("period", out var pProp) ? pProp.GetString() : null);
+                                if (!string.IsNullOrWhiteSpace(timeVal))
+                                {
+                                    var time = StripHtml(timeVal)?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(time)) itemParts.Add($"({time})");
+                                }
 
-                                    // Time
-                                    if (item.TryGetProperty("time", out var timeProp))
+                                // Description / Desc
+                                var descVal = item.TryGetProperty("description", out var descProp) ? descProp.GetString() :
+                                             (item.TryGetProperty("desc", out var dProp) ? dProp.GetString() : null);
+                                if (!string.IsNullOrWhiteSpace(descVal))
+                                {
+                                    var desc = SanitizePiiText(StripHtml(descVal));
+                                    if (!string.IsNullOrWhiteSpace(desc))
                                     {
-                                        var time = StripHtml(timeProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(time)) itemParts.Add($"({time})");
+                                        itemParts.Add(desc);
+                                        projectDescBuilder.AppendLine(desc);
+                                        ExtractKeywordsFromText(desc, skillsSet);
                                     }
+                                }
 
-                                    // Description
-                                    if (item.TryGetProperty("desc", out var descProp))
-                                    {
-                                        var desc = SanitizePiiText(descProp.GetString());
-                                        if (!string.IsNullOrWhiteSpace(desc))
-                                        {
-                                            itemParts.Add(desc);
-                                            projectDescBuilder.AppendLine(desc);
-                                            ExtractKeywordsFromText(desc, skillsSet);
-                                        }
-                                    }
-
-                                    if (itemParts.Count > 0)
-                                    {
-                                        expBuilder.AppendLine("- " + string.Join(" | ", itemParts));
-                                    }
+                                if (itemParts.Count > 0)
+                                {
+                                    expBuilder.AppendLine("- " + string.Join(" | ", itemParts));
                                 }
                             }
-                            // 2.3 Học vấn
-                            else if (sId == "education")
+                        }
+                        // 2.3 Học vấn
+                        else if (sId == "education")
+                        {
+                            foreach (var item in items.EnumerateArray())
                             {
-                                foreach (var item in items.EnumerateArray())
+                                var eduParts = new List<string>();
+                                var schoolVal = item.TryGetProperty("school", out var schoolProp) ? schoolProp.GetString() :
+                                               (item.TryGetProperty("university", out var uProp) ? uProp.GetString() :
+                                               (item.TryGetProperty("institution", out var instProp) ? instProp.GetString() : null));
+                                if (!string.IsNullOrWhiteSpace(schoolVal))
                                 {
-                                    var eduParts = new List<string>();
-                                    if (item.TryGetProperty("school", out var schoolProp))
-                                    {
-                                        var school = StripHtml(schoolProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(school)) eduParts.Add(school);
-                                    }
-                                    if (item.TryGetProperty("major", out var majorProp))
-                                    {
-                                        var major = StripHtml(majorProp.GetString())?.Trim();
-                                        if (!string.IsNullOrWhiteSpace(major)) eduParts.Add(major);
-                                    }
-                                    if (eduParts.Count > 0)
-                                    {
-                                        eduBuilder.AppendLine("- " + string.Join(" - ", eduParts));
-                                    }
+                                    var school = StripHtml(schoolVal)?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(school)) eduParts.Add(school);
                                 }
+
+                                var majorVal = item.TryGetProperty("major", out var majorProp) ? majorProp.GetString() :
+                                              (item.TryGetProperty("degree", out var degProp) ? degProp.GetString() : null);
+                                if (!string.IsNullOrWhiteSpace(majorVal))
+                                {
+                                    var major = StripHtml(majorVal)?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(major)) eduParts.Add(major);
+                                }
+
+                                if (eduParts.Count > 0)
+                                {
+                                    eduBuilder.AppendLine("- " + string.Join(" - ", eduParts));
+                                }
+                            }
+                        }
+                    }
+
+                    if (root.TryGetProperty("sections", out var sections))
+                    {
+                        // TRƯỜNG HỢP A: sections là Object Dictionary (Stage 0 Canonical)
+                        if (sections.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var prop in sections.EnumerateObject())
+                            {
+                                var secObj = prop.Value;
+                                bool isVis = !secObj.TryGetProperty("isVisible", out var visProp) || visProp.GetBoolean();
+                                string sId = secObj.TryGetProperty("type", out var typeProp) ? (typeProp.GetString() ?? prop.Name) : prop.Name;
+                                if (secObj.TryGetProperty("items", out var items))
+                                {
+                                    ProcessSectionItems(sId, items, isVis);
+                                }
+                            }
+                        }
+                        // TRƯỜNG HỢP B: sections là Array Legacy
+                        else if (sections.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var section in sections.EnumerateArray())
+                            {
+                                var sId = section.TryGetProperty("id", out var idProp) ? idProp.GetString()?.ToLower() : string.Empty;
+                                var isVisible = !section.TryGetProperty("isVisible", out var visProp) || visProp.GetBoolean();
+
+                                if (!isVisible || string.IsNullOrEmpty(sId)) continue;
+
+                                if (section.TryGetProperty("items", out var items))
+                                {
+                                    ProcessSectionItems(sId, items, isVisible);
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Trích xuất bổ sung từ projection root.skills (nếu có)
+                    if (root.TryGetProperty("skills", out var rootSkills) && rootSkills.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var sk in rootSkills.EnumerateArray())
+                        {
+                            if (sk.ValueKind == JsonValueKind.String)
+                            {
+                                var sName = sk.GetString()?.Trim();
+                                if (!string.IsNullOrWhiteSpace(sName)) skillsSet.Add(sName);
+                            }
+                            else if (sk.TryGetProperty("name", out var nProp))
+                            {
+                                var sName = StripHtml(nProp.GetString())?.Trim();
+                                if (!string.IsNullOrWhiteSpace(sName)) skillsSet.Add(sName);
                             }
                         }
                     }

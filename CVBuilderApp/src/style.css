@@ -12,6 +12,38 @@ body {
   width: 100%;
 }
 
+.matcher-views {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  padding: 0 24px;
+  background: var(--bs-body-bg, #fff);
+  border-bottom: 1px solid var(--bs-border-color, #cbd5e1);
+}
+.matcher-views button {
+  padding: 12px 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--bs-secondary-color, #475569);
+  font-weight: 650;
+}
+.matcher-views button[aria-pressed="true"] {
+  color: var(--bs-primary-text-emphasis, #1e40af);
+  border-bottom-color: #5484dc;
+}
+
+/* Trên màn hình hẹp, vùng soạn thảo phủ thanh công cụ của bản xem trước. */
+.matcher-mobile-launch { display: none; }
+@media (max-width: 760px) {
+  .matcher-preview-launch { display: none; }
+  .matcher-mobile-launch {
+    display: block; position: fixed; z-index: 45; left: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+    padding: 10px 16px; border: 0; border-radius: 20px; color: #fff; background: #234caa;
+    font-weight: 700; box-shadow: 0 3px 12px #122a4c40;
+  }
+}
+
 /* Dark Mode Overrides for Template Selector Popover */
 [data-bs-theme="dark"] .template-popover-container {
   background-color: #1e293b !important; /* slate-800 */

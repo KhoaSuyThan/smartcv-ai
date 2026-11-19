@@ -31,6 +31,7 @@ Console.WriteLine($"Using Connection String: {activeConnectionString}");
 // --- 1. ĐĂNG KÝ SERVICES ---
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
+builder.Services.AddAntiforgery(options => options.HeaderName = "RequestVerificationToken");
 builder.Services.AddSignalR();
 builder.Services.AddScoped<JobApiService>();
 builder.Services.AddHttpClient();

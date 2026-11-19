@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using Ganss.Xss;
+using Newtonsoft.Json.Linq;
+
+namespace DoAnCS.Services
+{
+    public class CVBetaValidationResult
+    {
+        public bool IsValid { get; set; }
+        public string? ErrorMessage { get; set; }
+        public JObject? Root { get; set; }
+    }
+
+    /// <summary>
+    /// Kiểm định Schema, giới hạn kích thước, kiểm tra tọa độ hữu hạn và làm sạch XSS
+    /// Tuân thủ quy tắc bảo mật Stage 0 (STAGE_0_INTEGRATION_CONTRACT.md)
+    /// </summary>
+    public static class CVBetaPayloadValidator
+    {
+        private const int MaxPayloadSizeBytes = 2 * 1024 * 1024; // 2MB
+        private const int MaxJsonDepth = 10;
+        private const int MaxPages = 15;
+        private const int MaxElementsPerPage = 300;
+
+        private static readonly HashSet<string> AllowedElementTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "text", "shape", "icon", "image"
+        };
+
+        private static readonly HashSet<string> AllowedShapeTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "rectangle", "line"
+        };
+
+        private static readonly HashSet<string> AllowedStyleKeys = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "fontFamily", "fontSize", "fontWeight", "fontStyle", "color", 
+            "fill", "stroke", "strokeWidth", "borderRadius", "opacity", 
+            "textAlign", "lineHeight", "textDecoration", "objectFit"
+        };
+
+        private static readonly Regex IconClassRegex = new(
+            @"^fa-(solid|regular|brands)\s+fa-[a-z0-9-]+$", 
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public static CVBetaValidationResult ValidateAndSanitize(string rawJson)
+        {
+            if (string.IsNullOrWhiteSpace(rawJson))
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Payload JSON rỗng." };
+            }
+
+            if (System.Text.Encoding.UTF8.GetByteCount(rawJson) > MaxPayloadSizeBytes)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Payload vượt quá giới hạn 2MB cho phép." };
+            }
+
+            JObject root;
+            try
+            {
+                root = JObject.Parse(rawJson);
+            }
+            catch (Exception ex)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Cú pháp JSON không hợp lệ: {ex.Message}" };
+            }
+
+            // 1. Kiểm tra độ sâu JSON
+            if (ComputeMaxDepth(root) > MaxJsonDepth)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Độ sâu cấu trúc JSON vượt quá giới hạn an toàn (tối đa 10 tầng)." };
+            }
+
+            // 2. Kiểm tra Discriminator & Version
+            string? editor = root["editor"]?.ToString();
+            if (editor != "canvas-beta")
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Trường 'editor' bắt buộc phải là 'canvas-beta'." };
+            }
+
+            int schemaVersion = root["schemaVersion"]?.Value<int>() ?? 0;
+            if (schemaVersion != 1)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Phiên bản schemaVersion không được hỗ trợ (chỉ hỗ trợ phiên bản 1)." };
+            }
+
+            // 3. Kiểm tra cấu trúc designDocument
+            if (root["designDocument"] is not JObject designDoc)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Thiếu cấu trúc 'designDocument'." };
+            }
+
+            if (designDoc["pages"] is not JArray pages || pages.Count == 0)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Tài liệu phải chứa ít nhất 1 trang trong 'designDocument.pages'." };
+            }
+
+            if (pages.Count > MaxPages)
+            {
+                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Số trang vượt quá giới hạn cho phép (tối đa {MaxPages} trang)." };
+            }
+
+            // 4. Kiểm tra từng trang và các phần tử con
+            foreach (var pageToken in pages)
+            {
+                if (pageToken is not JObject page)
+                {
+                    return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Mỗi phần tử trong 'pages' phải là một object." };
+                }
+
+                if (page["elements"] is not JArray elements) continue;
+
+                if (elements.Count > MaxElementsPerPage)
+                {
+                    return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Số lượng phần tử trên trang vượt quá giới hạn ({MaxElementsPerPage})." };
+                }
+
+                foreach (var elToken in elements)
+                {
+                    if (elToken is not JObject el)
+                    {
+                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Phần tử trang phải là một object." };
+                    }
+
+                    string type = el["type"]?.ToString() ?? "";
+                    if (!AllowedElementTypes.Contains(type))
+                    {
+                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Loại phần tử không hợp lệ: '{type}'." };
+                    }
+
+                    // Kiểm tra tính hữu hạn của tọa độ & kích thước
+                    if (!ValidateFiniteNumber(el["x"], out _) ||
+                        !ValidateFiniteNumber(el["y"], out _) ||
+                        !ValidateFiniteNumber(el["width"], out double w) ||
+                        !ValidateFiniteNumber(el["height"], out double h))
+                    {
+                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Tọa độ hoặc kích thước của phần tử #{el["id"]} không phải số thực hữu hạn." };
+                    }
+
+                    if (w <= 0 || h <= 0)
+                    {
+                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Kích thước phần tử #{el["id"]} phải lớn hơn 0 (width: {w}, height: {h})." };
+                    }
+
+                    if (el["rotation"] != null && !ValidateFiniteNumber(el["rotation"], out _))
+                    {
+                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Góc xoay của phần tử #{el["id"]} không hợp lệ." };
+                    }
+
+                    // Kiểm tra chi tiết theo loại
+                    if (type.Equals("shape", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string shapeType = el["shapeType"]?.ToString() ?? "rectangle";
+                        if (!AllowedShapeTypes.Contains(shapeType))
+                        {
+                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"shapeType không hợp lệ: '{shapeType}'." };
+                        }
+                    }
+                    else if (type.Equals("icon", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string iconClass = el["iconClass"]?.ToString() ?? "";
+                        if (!IconClassRegex.IsMatch(iconClass))
+                        {
+                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"iconClass '{iconClass}' không khớp định dạng FontAwesome an toàn." };
+                        }
+                    }
+                    else if (type.Equals("image", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string src = el["src"]?.ToString() ?? "";
+                        if (!IsSafeImageUrl(src))
+                        {
+                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"URL ảnh '{src}' không an toàn hoặc không được phép." };
+                        }
+                    }
+
+                    // Kiểm tra thuộc tính style lồng nhau
+                    if (el["style"] is JObject styleObj)
+                    {
+                        foreach (var prop in styleObj.Properties())
+                        {
+                            if (!AllowedStyleKeys.Contains(prop.Name))
+                            {
+                                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Thuộc tính style không được phép: '{prop.Name}'." };
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Làm sạch XSS đệ quy qua HtmlSanitizer
+            var sanitizer = new HtmlSanitizer();
+            SanitizeJToken(root, sanitizer);
+
+            return new CVBetaValidationResult
+            {
+                IsValid = true,
+                Root = root
+            };
+        }
+
+        private static bool ValidateFiniteNumber(JToken? token, out double val)
+        {
+            val = 0;
+            if (token == null) return false;
+            try
+            {
+                val = token.Value<double>();
+                return !double.IsNaN(val) && !double.IsInfinity(val);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsSafeImageUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            string trimmed = url.Trim();
+
+            // Chặn script injection qua URL schema
+            if (trimmed.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            // Chỉ chấp nhận endpoint asset an toàn nội bộ của hệ thống (Chống tracking và rò rỉ dữ liệu qua domain ngoài)
+            if (trimmed.StartsWith("/api/cvbuilder-beta/asset/", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("/uploads/canvas_assets/", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("/images/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static int ComputeMaxDepth(JToken token)
+        {
+            if (token is JObject obj)
+            {
+                int max = 0;
+                foreach (var prop in obj.Properties())
+                {
+                    max = Math.Max(max, ComputeMaxDepth(prop.Value));
+                }
+                return 1 + max;
+            }
+            if (token is JArray arr)
+            {
+                int max = 0;
+                foreach (var item in arr)
+                {
+                    max = Math.Max(max, ComputeMaxDepth(item));
+                }
+                return 1 + max;
+            }
+            return 1;
+        }
+
+        private static void SanitizeJToken(JToken token, HtmlSanitizer sanitizer)
+        {
+            if (token is JObject obj)
+            {
+                foreach (var property in obj.Properties())
+                {
+                    if (property.Value.Type == JTokenType.String)
+                    {
+                        var val = property.Value.ToString();
+                        property.Value = sanitizer.Sanitize(val);
+                    }
+                    else
+                    {
+                        SanitizeJToken(property.Value, sanitizer);
+                    }
+                }
+            }
+            else if (token is JArray arr)
+            {
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i].Type == JTokenType.String)
+                    {
+                        var val = arr[i].ToString();
+                        arr[i] = sanitizer.Sanitize(val);
+                    }
+                    else
+                    {
+                        SanitizeJToken(arr[i], sanitizer);
+                    }
+                }
+            }
+        }
+    }
+}

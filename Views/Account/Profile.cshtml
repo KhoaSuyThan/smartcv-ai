@@ -17,6 +17,11 @@
     if (tParam == "password") activeTab = "password";
     else if (tParam == "employer" && !isAdmin && !isRecruiter) activeTab = "employer";
     else if (tParam == "cv" && !isAdmin && !isRecruiter) activeTab = "cv";
+
+    var primaryPublicCv = Model.Resumes?.FirstOrDefault(r => r.IsPublic);
+    string userPortfolioUrl = primaryPublicCv != null && !string.IsNullOrEmpty(primaryPublicCv.Slug)
+        ? $"/p/{primaryPublicCv.Slug}"
+        : $"/portfolio/{Model.UserID}";
 }
 
 <style>
@@ -454,6 +459,32 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Nút truy cập nhanh Portfolio cá nhân -->
+                    <div class="card p-3 border-0 rounded-4 shadow-sm mb-4 bg-light text-start border border-primary-subtle">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary rounded-circle p-2 text-white">
+                                    <i class="bi bi-person-workspace"></i>
+                                </span>
+                                <div>
+                                    <div class="fw-bold text-dark fs-6">Trang Portfolio Online</div>
+                                    <small class="text-muted">Hồ sơ năng lực công khai</small>
+                                </div>
+                            </div>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
+                                Công khai
+                            </span>
+                        </div>
+                        <div class="d-grid gap-2 mt-2">
+                            <a href="@userPortfolioUrl" target="_blank" class="btn btn-sm btn-primary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm">
+                                <i class="bi bi-box-arrow-up-right me-1"></i> Xem Portfolio
+                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép liên kết Portfolio">
+                                <i class="bi bi-link-45deg fs-6"></i> Sao chép link Portfolio
+                            </button>
+                        </div>
+                    </div>
                 }
 
                 <hr class="my-4 opacity-50">
@@ -535,7 +566,16 @@
                                 <h4 class="info-card-title mb-1">@(isRecruiter ? "Thông tin doanh nghiệp" : "Cài đặt tài khoản")</h4>
                                 <p class="text-muted small mb-0">@(isRecruiter ? "Quản lý và cập nhật thông tin thương hiệu của doanh nghiệp." : "Quản lý và cập nhật thông tin định danh của bạn.")</p>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex gap-2 flex-wrap">
+                                @if (!isAdmin && !isRecruiter)
+                                {
+                                    <a href="@userPortfolioUrl" target="_blank" class="btn btn-outline-primary rounded-pill px-3 shadow-sm fw-bold d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-person-workspace"></i> Xem Portfolio
+                                    </a>
+                                    <button type="button" class="btn btn-outline-success rounded-pill px-3 shadow-sm fw-bold d-inline-flex align-items-center gap-1" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép liên kết Portfolio">
+                                        <i class="bi bi-link-45deg"></i> Sao chép link
+                                    </button>
+                                }
                                 <button type="button" id="btnEdit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold transition-base" onclick="enableEditing()">
                                     <i class="bi bi-pencil-square me-2"></i>Chỉnh sửa
                                 </button>
@@ -742,12 +782,24 @@
                                                     }
                                                     if (!hasValidLink)
                                                     {
-                                                        <span class="text-muted">Chưa cập nhật</span>
+                                                        <span class="text-muted">Chưa cập nhật mạng xã hội</span>
                                                     }
                                                 }
                                                 else
                                                 {
-                                                    <span class="text-muted">Chưa cập nhật</span>
+                                                    <span class="text-muted">Chưa cập nhật mạng xã hội</span>
+                                                }
+
+                                                @if (!isAdmin && !isRecruiter)
+                                                {
+                                                    <div class="d-inline-flex align-items-center gap-1 border border-primary-subtle rounded-pill p-1 ps-2 bg-light ms-1">
+                                                        <a href="@userPortfolioUrl" target="_blank" class="text-primary fw-bold text-decoration-none small d-inline-flex align-items-center gap-1">
+                                                            <i class="bi bi-person-workspace"></i> Portfolio SmartCV
+                                                        </a>
+                                                        <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép link Portfolio">
+                                                            <i class="bi bi-link-45deg"></i> Copy Link
+                                                        </button>
+                                                    </div>
                                                 }
                                             </div>
                                         </div>
@@ -1061,6 +1113,9 @@
                                     </button>
                                 </div>
                                 <div class="d-flex gap-2">
+                                    <a href="@userPortfolioUrl" target="_blank" class="btn btn-outline-success rounded-pill shadow-sm px-3 fw-bold">
+                                        <i class="bi bi-person-workspace me-1"></i> Trang Portfolio
+                                    </a>
                                     <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm px-4 fw-bold" onclick="document.getElementById('uploadPdfInput').click()">
                                         <i class="fas fa-upload me-1"></i> Tải PDF lên
                                     </button>
@@ -1131,12 +1186,13 @@
                                                         {
                                                             <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-file-pdf me-1"></i>Xem PDF</a>
                                                         }
+                                                        else if ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent))
+                                                        {
+                                                            <a href="/Resume/Builder/@cv.ResumeID" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-pencil me-1"></i>Sửa</a>
+                                                        }
                                                         else
                                                         {
-                                                            string editUrl = (cv.Title != null && cv.Title.StartsWith("CV Vue:")) 
-                                                                ? $"/Resume/Builder/{cv.ResumeID}" 
-                                                                : $"/Resume/Create/{cv.TemplateID}";
-                                                            <a href="@editUrl" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-pencil me-1"></i>Sửa</a>
+                                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-3" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới."><i class="bi bi-plus-circle me-1"></i>Tạo CV mới</a>
                                                         }
                                                         <button type="button" id="btnCopy_@cv.ResumeID" class="btn btn-sm btn-outline-success rounded-pill px-3 @(cv.IsPublic ? "" : "d-none")" onclick="copyPublicLink('@cv.Slug')"><i class="bi bi-link-45deg me-1"></i>Copy Link</button>
                                                         
@@ -1332,13 +1388,16 @@
                                                 <i class="bi bi-file-pdf small"></i>
                                             </a>
                                         }
+                                        else if ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent))
+                                        {
+                                            <a href="/Resume/Builder/@cv.ResumeID" class="btn btn-sm btn-light rounded-circle p-2" title="Chỉnh sửa">
+                                                <i class="bi bi-pencil small"></i>
+                                            </a>
+                                        }
                                         else
                                         {
-                                            string editUrl = (cv.Title != null && cv.Title.StartsWith("CV Vue:")) 
-                                                ? $"/Resume/Builder/{cv.ResumeID}" 
-                                                : $"/Resume/Create/{cv.TemplateID}";
-                                            <a href="@editUrl" class="btn btn-sm btn-light rounded-circle p-2" title="Chỉnh sửa">
-                                                <i class="bi bi-pencil small"></i>
+                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-light text-secondary rounded-circle p-2" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới.">
+                                                <i class="bi bi-plus-circle small"></i>
                                             </a>
                                         }
                                         <form action="/Resume/DeleteCVProfile" method="post" class="m-0" onsubmit="return confirm('Xóa CV này?');">
@@ -1901,8 +1960,22 @@
             }
             const fullUrl = window.location.origin + '/cv/p/' + slug;
             navigator.clipboard.writeText(fullUrl).then(() => {
-                alert('Đã sao chép đường dẫn: ' + fullUrl);
+                alert('Đã sao chép đường dẫn CV: ' + fullUrl);
             });
+        }
+
+        function copyPortfolioUrl(url) {
+            if (!url) return;
+            const fullUrl = url.startsWith('http') ? url : (window.location.origin + url);
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(fullUrl).then(() => {
+                    alert('Đã sao chép link Portfolio công khai: ' + fullUrl);
+                }).catch(() => {
+                    prompt('Link Portfolio công khai của bạn:', fullUrl);
+                });
+            } else {
+                prompt('Link Portfolio công khai của bạn:', fullUrl);
+            }
         }
 
         function togglePublicCVInModal(resumeId, checkbox) {

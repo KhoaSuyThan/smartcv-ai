@@ -48,9 +48,9 @@ namespace DoAnCS.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Index(int page = 1)
         {
-            // --- 1. THIẾT LẬP PHÂN TRANG CHO TEMPLATES ---
+            // --- 1. THIẾT LẬP PHÂN TRANG CHO TEMPLATES (Sử dụng VueTemplates chính thức) ---
             int pageSize = 4; // Số lượng mẫu CV hiện trên 1 trang
-            var totalTemplatesCount = await _context.Templates.CountAsync();
+            var totalTemplatesCount = await _context.VueTemplates.CountAsync();
 
             // --- 2. LẤY TẤT CẢ THỐNG KÊ TỪ DATABASE (BỎ JSON) ---
             // Sử dụng await đồng thời giúp code gọn và dữ liệu chuẩn 100%
@@ -59,12 +59,8 @@ namespace DoAnCS.Controllers
             var totalJobs = await _context.Jobs.CountAsync();
             var totalCompanies = await _context.Companies.CountAsync();
 
-            // --- 3. LẤY DANH SÁCH TEMPLATES THEO TRANG ---
-            var templates = await _context.Templates
-                .OrderByDescending(t => t.TemplateID)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
+            // Danh sách templates cũ không còn sử dụng trên Dashboard
+            var templates = new List<Template>();
 
             // --- 4. LẤY DANH SÁCH 10 VIỆC LÀM MỚI NHẤT ĐỂ HIỂN THỊ ---
             // Nhớ .Include(j => j.Company) để không bị lỗi Null khi gọi tên công ty ở View
@@ -336,127 +332,7 @@ namespace DoAnCS.Controllers
             public string company_name { get; set; }
         }
 
-        // [GET] Hiển thị form tạo mới
-        [HttpGet]
-        public IActionResult CreateTemplate()
-        {
-            // Tạo sẵn code mẫu cơ bản để Admin không phải gõ trắng trơn
-            var model = new Template
-            {
-                HtmlContent = "<div class=\"cv-container\">\n  <h1>{{FullName}}</h1>\n</div>",
-                CssContent = ".cv-container { font-family: sans-serif; }",
-                IsActive = true
-            };
-            return View(model);
-        }
 
-        // [POST] Lưu mẫu CV mới vào Database
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateTemplate(Template template, IFormFile? uploadImage, string[] selectedCategories)
-        {
-            if (selectedCategories != null && selectedCategories.Length > 0)
-            {
-                template.Category = string.Join(", ", selectedCategories);
-            }
-            if (ModelState.IsValid)
-            {
-                if (uploadImage != null && uploadImage.Length > 0)
-                {
-                    // 1. Định nghĩa thư mục lưu trữ
-                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                    string folder = Path.Combine(baseUploadsFolder, "images", "templates");
-                    if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-
-                    // 2. Đặt lại tên file: template_ + chuỗi duy nhất + đuôi file
-                    string fileName = "template_" + Guid.NewGuid().ToString().Substring(0, 8) + Path.GetExtension(uploadImage.FileName);
-                    string filePath = Path.Combine(folder, fileName);
-
-                    // 3. Lưu file vào thư mục vật lý
-                    using (var stream = new FileStream(filePath, FileMode.Create))
-                    {
-                        await uploadImage.CopyToAsync(stream);
-                    }
-
-                    // 4. Lưu đường dẫn vào Database (để hiển thị)
-                    template.PreviewImageUrl = "/images/templates/" + fileName;
-                }
-
-                _context.Add(template);
-                await _context.SaveChangesAsync();
-                TempData["Success"] = "Khởi tạo mẫu CV mới thành công!";
-                return RedirectToAction(nameof(Templates));
-            }
-            return View(template);
-        }
-        
-        // [GET] Load dữ liệu mẫu CV lên form
-        [HttpGet]
-        public async Task<IActionResult> EditCV(int id, string returnUrl = null)
-        {
-            var template = await _context.Templates.FindAsync(id);
-            if (template == null) return NotFound();
-            
-            ViewBag.ReturnUrl = returnUrl;
-            return View(template);
-        }
-
-        // [POST] Xử lý lưu dữ liệu sau khi sửa
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditCV(int id, Template template, IFormFile? uploadImage, string[] selectedCategories, string returnUrl = null)
-        {
-            if (id != template.TemplateID) return NotFound();
-
-            if (selectedCategories != null && selectedCategories.Length > 0)
-            {
-                template.Category = string.Join(", ", selectedCategories);
-            }
-            else 
-            {
-                template.Category = ""; // Reset if none selected
-            }
-
-            if (ModelState.IsValid)
-            {
-                try
-                {
-                    // Xử lý nếu Admin chọn upload file mới
-                    if (uploadImage != null && uploadImage.Length > 0)
-                    {
-                        var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                        string folder = Path.Combine(baseUploadsFolder, "images", "templates");
-                        if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-
-                        // Tạo tên file mới để tránh trùng
-                        string fileName = Guid.NewGuid().ToString().Substring(0, 8) + "_" + uploadImage.FileName;
-                        string filePath = Path.Combine(folder, fileName);
-
-                        using (var stream = new FileStream(filePath, FileMode.Create))
-                        {
-                            await uploadImage.CopyToAsync(stream);
-                        }
-
-                        // Cập nhật lại đường dẫn mới cho Model
-                        template.PreviewImageUrl = "/images/templates/" + fileName;
-                    }
-                    // Nếu không upload ảnh mới, thuộc tính PreviewImageUrl sẽ nhận giá trị từ ô Input văn bản
-
-                    _context.Update(template);
-                    await _context.SaveChangesAsync();
-                    
-                    TempData["Success"] = "Cập nhật mẫu thiết kế thành công!";
-                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
-                    return RedirectToAction(nameof(Templates));
-                }
-                catch (Exception ex)
-                {
-                    ModelState.AddModelError("", "Lỗi hệ thống: " + ex.Message);
-                }
-            }
-            ViewBag.ReturnUrl = returnUrl;
-            return View(template);
-        }
 
         // [GET] Danh sách việc làm
         public async Task<IActionResult> ManageJobs()
@@ -539,84 +415,13 @@ namespace DoAnCS.Controllers
             return View(vm);
         }
 
-        // 2. Trang quản lý Mẫu CV (Templates)
-        public async Task<IActionResult> Templates(int page = 1)
+        // 2. Trang quản lý Mẫu CV (Chuyển hướng an toàn sang quản lý VueTemplates chính thức)
+        public IActionResult Templates()
         {
-            // 1. Cấu hình phân trang (4 mẫu mỗi trang theo ý Khoa)
-            int pageSize = 4;
-            var query = _context.Templates.AsQueryable();
-
-            // 2. Tính toán tổng số trang
-            int totalTemplates = await query.CountAsync();
-            int totalPages = (int)Math.Ceiling((double)totalTemplates / pageSize);
-
-            // 3. Lấy dữ liệu của trang hiện tại
-            var templates = await query
-                .OrderByDescending(t => t.TemplateID) // Mới nhất hiện lên đầu
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            // 4. ĐÓNG GÓI VÀO VM (Đây là bước fix lỗi InvalidOperationException)
-            var vm = new AdminDashboardVM
-            {
-                Templates = templates,
-                CurrentPage = page,
-                TotalPages = totalPages,
-                
-                // Nạp thêm các chỉ số để Layout hoặc Sidebar không bị trống (nếu cần)
-                TotalUsers = await _context.Users.CountAsync(),
-                TotalCompanies = await _context.Companies.CountAsync(),
-                TotalJobs = await _context.Jobs.CountAsync(),
-                TotalResumes = await _context.Resumes.CountAsync()
-            };
-
-            // 5. Trả về đúng cái VM này
-            return View(vm);
+            return RedirectToAction(nameof(VueTemplates));
         }
 
-        [HttpPost]
-        public async Task<IActionResult> ToggleTemplateStatus(int id)
-        {
-            var template = await _context.Templates.FindAsync(id);
-            if (template == null) return NotFound();
 
-            // Đảo trạng thái (True -> False, False -> True)
-            template.IsActive = !template.IsActive;
-            
-            await _context.SaveChangesAsync();
-            return Ok();
-        }
-
-        // [GET] Xác nhận xóa mẫu CV
-        [HttpGet]
-        public async Task<IActionResult> DeleteTemplate(int id)
-        {
-            var template = await _context.Templates.FindAsync(id);
-            if (template == null) return NotFound();
-
-            return View(template);
-        }
-
-        [HttpPost, ActionName("DeleteTemplate")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteTemplateConfirmed(int id)
-        {
-            var template = await _context.Templates.FindAsync(id);
-            if (template != null)
-            {
-                // Xóa tất cả Resume đang sử dụng mẫu này trước để tránh lỗi khóa ngoại (Foreign Key)
-                var relatedResumes = _context.Resumes.Where(r => r.TemplateID == id);
-                _context.Resumes.RemoveRange(relatedResumes);
-                
-                // Sau đó xóa mẫu CV
-                _context.Templates.Remove(template);
-                await _context.SaveChangesAsync();
-                
-                TempData["Success"] = "Đã xóa vĩnh viễn mẫu CV và các dữ liệu liên quan!";
-            }
-            return RedirectToAction(nameof(Templates));
-        }
 
         // --- QUẢN LÝ VUE CV ---
 
