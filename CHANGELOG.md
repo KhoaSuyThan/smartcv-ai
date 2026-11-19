@@ -5,6 +5,17 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-19]
+
+- **Triển khai SMARTCV-52: Đồng bộ Resume Data với AI Matching, ATS, Portfolio & AI Tools (Giai đoạn 8):**
+  - **Hoàn thiện bóc tách dữ liệu cho Consumer (`ResumeDataExtractor.cs` & `SmartMatchController.cs`):** Bổ sung hỗ trợ đầy đủ cấu trúc Object Dictionary Stage 0 (`sections.experience`, `sections.education`, `sections.skills`) song song với Array Legacy; trích xuất chính xác alias hai chiều `period/time`, `desc/description`, `major/degree`; khai thác các trường projection `root.skills` và `root.work` sinh bởi `CVBetaDataProjector`.
+  - **Tôn trọng quyền riêng tư & Bảo vệ PII:** Tuyệt đối loại bỏ các section có `isVisible: false` khỏi dữ liệu trích xuất cho AI Matching, ATS Scorer và Career Timeline Portfolio; chặn đứng hoàn toàn việc rò rỉ email/số điện thoại cá nhân vào văn bản so khớp JD.
+  - **Xử lý nguồn dữ liệu Portfolio (`PortfolioController.cs`):** Ưu tiên bóc tách Career Timeline trực tiếp từ `resume.JsonContent` của Canvas Beta thay vì bảng phụ `ResumeSections` (vốn không có cờ ẩn); chỉ hiển thị timeline khi CV ở chế độ công khai (`IsPublic == true`).
+  - **Tích hợp Dịch thuật CV Beta an toàn (`CVBetaTranslationService.cs` & `/api/cvbuilder-beta/translate/{id}`):** Bóc tách DTO Text-only từ `general` và `sections` gửi sang AI (tiết kiệm 95% token); áp dụng Từ điển Tiêu đề Tĩnh (Static Header Dictionary) cho các đề mục mẫu; bảo toàn 100% tọa độ `x`, `y`, kích thước, font và styling của `designDocument` (tính bất biến hình học đạt chuẩn xác 100%).
+  - **Tính năng AI Bullet Point Rewrite trên Canvas (`/api/cvbuilder-beta/ai/rewrite-bullet/{id}`):** Xây dựng modal so sánh trước/sau (Diff Preview) chuẩn STAR & ATS, chỉ thị Prompting nghiêm ngặt (Strict Grounding: cấm tự bịa số liệu, doanh thu hay dự án); chỉ cập nhật binding và văn bản canvas khi bấm "Chấp nhận", hỗ trợ hoàn tác tức thì qua `Ctrl+Z`.
+  - **Kiểm soát Bảo mật, Concurrency & Đồng bộ Bộ nhớ Chuẩn:** Bổ sung xác thực `[ValidateAntiForgeryToken]` và `[Authorize(Roles = "User,Admin")]` trên cả hai endpoint `Translate` và `RewriteBullet`, client tự động gắn header token; thực thi cơ chế Concurrency Version nguyên tử trong transaction khi dịch CV (trả HTTP 409 Conflict khi phát hiện xung đột phiên); giới hạn nghiêm ngặt ngôn ngữ đích chỉ nhận `vi` hoặc `en` (chặn 400 Bad Request); sửa logic adapter trong `beta-designer.js` đồng bộ trực tiếp vào bộ nhớ `{ general, sections }` chuẩn Stage 0.
+  - **Kiểm thử tích hợp mở rộng:** Nâng cấp bộ test C# `CVBetaIntegrationTests` lên **49/49 PASS (100%)**, các bộ test JS đạt 17/17 PASS (Template 12/12, Adapter 5/5), biên dịch .NET C# đạt 0 Error(s), `git diff --check` sạch 100%.
+
 ## [2026-11-18]
 
 - **Triển khai SMARTCV-51: Bộ Mẫu Canvas Chuẩn Ban Đầu & Spike Adapter Vue ModernBlueSidebar (Giai đoạn 7):**

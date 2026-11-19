@@ -23,12 +23,14 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
         private readonly IWebHostEnvironment _env;
+        private readonly IAIService? _aiService;
 
-        public CVBuilderBetaApiController(AppDbContext context, IMemoryCache cache, IWebHostEnvironment env)
+        public CVBuilderBetaApiController(AppDbContext context, IMemoryCache cache, IWebHostEnvironment env, IAIService? aiService = null)
         {
             _context = context;
             _cache = cache;
             _env = env;
+            _aiService = aiService;
         }
 
         // ========================================================
@@ -694,6 +696,282 @@ namespace DoAnCS.Controllers
                 }
             };
         }
+        // ========================================================
+        // 4. POST: /api/cvbuilder-beta/translate/{id}
+        // ========================================================
+        [HttpPost("translate/{id}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Translate(int id, [FromBody] BetaTranslateRequest request)
+        {
+            var targetLang = request?.TargetLanguage?.Trim()?.ToLowerInvariant();
+            if (targetLang != "vi" && targetLang != "en")
+            {
+                return BadRequest(new { success = false, message = "Vui lòng chọn ngôn ngữ đích hợp lệ ('vi' hoặc 'en')." });
+            }
+
+            if (request == null || request.ClientVersion < 0)
+            {
+                return BadRequest(new { success = false, message = "ClientVersion không hợp lệ." });
+            }
+
+            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+            }
+
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (currentUserId <= 0 || (resume.UserID != currentUserId && !isAdmin))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền dịch hồ sơ này." });
+            }
+
+            if (CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title) != CVEditorKind.CanvasBeta)
+            {
+                return BadRequest(new { success = false, message = "Tính năng này chỉ hỗ trợ hồ sơ CV Canvas Beta." });
+            }
+
+            if (string.IsNullOrWhiteSpace(resume.JsonContent))
+            {
+                return BadRequest(new { success = false, message = "Hồ sơ không có nội dung để dịch." });
+            }
+
+            JObject envelope;
+            try
+            {
+                envelope = JObject.Parse(resume.JsonContent);
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, code = "CORRUPTED_JSON", message = "Dữ liệu CV bị lỗi định dạng." });
+            }
+
+            // 1. Bóc tách Text-only DTO (Tuyệt đối không gửi designDocument sang LLM)
+            var textMap = CVBetaTranslationService.ExtractTranslatableFields(envelope);
+            if (!textMap.Any())
+            {
+                return Ok(new { success = true, message = "Không có trường văn bản cần dịch.", data = envelope });
+            }
+
+            // 2. Gọi dịch thuật qua AI Service nếu được cấu hình
+            var translatedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (_aiService != null)
+            {
+                try
+                {
+                    string prompt = CVBetaTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
+                    string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
+                    string aiResponse = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.2, true);
+
+                    // Làm sạch JSON markdown blocks
+                    aiResponse = aiResponse.Trim();
+                    if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        aiResponse = aiResponse.Substring(7);
+                    }
+                    if (aiResponse.StartsWith("```"))
+                    {
+                        aiResponse = aiResponse.Substring(3);
+                    }
+                    if (aiResponse.EndsWith("```"))
+                    {
+                        aiResponse = aiResponse.Substring(0, aiResponse.Length - 3);
+                    }
+                    aiResponse = aiResponse.Trim();
+
+                    var parsedAi = JObject.Parse(aiResponse);
+                    foreach (var prop in parsedAi.Properties())
+                    {
+                        translatedMap[prop.Name] = prop.Value?.ToString() ?? "";
+                    }
+
+                    // Ghi nhật ký sử dụng AI
+                    try
+                    {
+                        var aiLog = new AILog
+                        {
+                            UserID = currentUserId,
+                            RequestType = "cv_beta_translate",
+                            InputText = $"Translate {textMap.Count} fields to {request.TargetLanguage}",
+                            OutputText = "Successfully translated CV Beta text fields.",
+                            UsedTokens = (prompt.Length / 4) + (aiResponse.Length / 4) + 100,
+                            ApiProvider = "Gemini",
+                            CreatedAt = DateTime.Now
+                        };
+                        _context.AILogs.Add(aiLog);
+                    }
+                    catch (Exception) { }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[CVBetaTranslate] Lỗi AI Service: {ex.Message}");
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI hiện không khả dụng. Vui lòng thử lại sau." });
+                }
+            }
+
+            // 3. Áp dụng bản dịch: Cập nhật general, sections và elements (BẢO TOÀN 100% TỌA ĐỘ HÌNH HỌC)
+            CVBetaTranslationService.ApplyTranslations(envelope, translatedMap, request.TargetLanguage);
+
+            // 4. Đồng bộ projection và các cột SQL
+            CVBetaDataProjector.ProjectBetaPayload(envelope);
+
+            if (envelope["general"]?["jobTitle"] != null)
+                resume.JobTitle = envelope["general"]!["jobTitle"]!.ToString();
+            if (envelope["general"]?["summary"] != null)
+                resume.Summary = envelope["general"]!["summary"]!.ToString();
+
+            envelope["metadata"] ??= new JObject();
+            envelope["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
+            envelope["metadata"]!["lastTranslatedLanguage"] = targetLang;
+
+            string translatedJson = envelope.ToString(Newtonsoft.Json.Formatting.None);
+            string? jobTitle = envelope["general"]?["jobTitle"]?.ToString() ?? resume.JobTitle;
+            string? summary = envelope["general"]?["summary"]?.ToString() ?? resume.Summary;
+
+            // Thực thi transaction cập nhật nguyên tử có Concurrency Check
+            int newVersion = request.ClientVersion + 1;
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                int rows = await _context.Database.ExecuteSqlRawAsync(
+                    @"UPDATE Resumes
+                      SET Version = Version + 1,
+                          JsonContent = {0},
+                          JobTitle = {1},
+                          Summary = {2},
+                          UpdatedAt = {3}
+                      WHERE ResumeID = {4} AND Version = {5}",
+                    translatedJson, jobTitle, summary, DateTime.UtcNow, id, request.ClientVersion);
+
+                if (rows == 0)
+                {
+                    await tx.RollbackAsync();
+                    var currentResume = await _context.Resumes.AsNoTracking().FirstOrDefaultAsync(r => r.ResumeID == id);
+                    if (currentResume == null)
+                    {
+                        return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+                    }
+
+                    return StatusCode(StatusCodes.Status409Conflict, new
+                    {
+                        success = false,
+                        code = "VERSION_CONFLICT",
+                        serverVersion = currentResume.Version,
+                        message = "Tài liệu đã được cập nhật ở phiên làm việc khác. Vui lòng tải lại trang để dịch trên bản mới nhất."
+                    });
+                }
+
+                await tx.CommitAsync();
+            }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Lỗi khi lưu bản dịch: " + ex.Message });
+            }
+
+            envelope["version"] = newVersion;
+            return Content(envelope.ToString(Newtonsoft.Json.Formatting.None), "application/json");
+        }
+
+        // ========================================================
+        // 5. POST: /api/cvbuilder-beta/ai/rewrite-bullet/{id}
+        // ========================================================
+        [HttpPost("ai/rewrite-bullet/{id}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RewriteBullet(int id, [FromBody] BetaRewriteBulletRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request?.BulletText))
+            {
+                return BadRequest(new { success = false, message = "Nội dung bullet point không được để trống." });
+            }
+
+            if (request.BulletText.Length > 500)
+            {
+                return BadRequest(new { success = false, message = "Nội dung bullet point vượt quá độ dài cho phép (tối đa 500 ký tự)." });
+            }
+
+            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+            }
+
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            if (currentUserId <= 0 || (resume.UserID != currentUserId && !isAdmin))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền chỉnh sửa hồ sơ này." });
+            }
+
+            if (_aiService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo." });
+            }
+
+            // Prompting chuẩn STAR, nghiêm cấm bịa đặt số liệu (strict grounding)
+            string prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc trong CV của ứng viên vị trí '{(string.IsNullOrWhiteSpace(request.JobTitle) ? "Chuyên viên" : request.JobTitle)}':
+""{request.BulletText}""
+
+Nhiệm vụ: Viết lại dòng mô tả trên theo tiêu chuẩn STAR (Situation, Task, Action, Result) ngắn gọn, bắt đầu bằng động từ hành động mạnh mẽ, tối ưu hóa từ khóa ATS.
+QUY TẮC BẮT BUỘC (STRICT GROUNDING):
+1. TUYỆT ĐỐI KHÔNG tự bịa đặt số liệu, tỉ lệ phần trăm, số tiền doanh thu hoặc tên công nghệ/dự án nếu bản gốc không đề cập.
+2. Giữ nguyên ngữ cảnh thực tế của ứng viên.
+3. Chỉ xuất ra ĐÚNG 01 dòng kết quả duy nhất, KHÔNG giải thích, KHÔNG bọc ngoặc kép, KHÔNG gạch đầu dòng.";
+
+            string systemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
+
+            try
+            {
+                string suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
+                suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
+
+                // Ghi log sử dụng AI
+                try
+                {
+                    var aiLog = new AILog
+                    {
+                        UserID = currentUserId,
+                        RequestType = "cv_beta_bullet_rewrite",
+                        InputText = request.BulletText,
+                        OutputText = suggested,
+                        UsedTokens = (prompt.Length / 4) + (suggested.Length / 4) + 80,
+                        ApiProvider = "Gemini",
+                        CreatedAt = DateTime.Now
+                    };
+                    _context.AILogs.Add(aiLog);
+                    await _context.SaveChangesAsync();
+                }
+                catch (Exception) { }
+
+                return Ok(new
+                {
+                    success = true,
+                    originalText = request.BulletText,
+                    suggestedText = suggested
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CVBetaRewrite] Lỗi AI Service: {ex.Message}");
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI đang bận. Vui lòng thử lại sau." });
+            }
+        }
+    }
+
+    public class BetaTranslateRequest
+    {
+        public string TargetLanguage { get; set; } = "en";
+        public int ClientVersion { get; set; }
+    }
+
+    public class BetaRewriteBulletRequest
+    {
+        public string BulletText { get; set; } = string.Empty;
+        public string? JobTitle { get; set; }
+        public string? Company { get; set; }
     }
 
     public class BetaSaveRequest
