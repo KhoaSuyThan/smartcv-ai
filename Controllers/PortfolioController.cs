@@ -359,9 +359,93 @@ namespace DoAnCS.Controllers
         private List<PortfolioTimelineItem> ExtractTimelineItems(Resume resume)
         {
             var timeline = new List<PortfolioTimelineItem>();
+            if (resume == null) return timeline;
 
-            // 1. Kiểm tra ResumeSections trước
-            if (resume.ResumeSections != null && resume.ResumeSections.Any())
+            // 1. Ưu tiên trích xuất từ JsonContent (Đặc biệt dành cho CV Canvas Beta và Vue Builder chuẩn Stage 0)
+            if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(resume.JsonContent);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("sections", out JsonElement sectionsJson))
+                    {
+                        // TRƯỜNG HỢP A: sections là Dictionary/Object chuẩn Stage 0 (Canvas Beta: sections.experience, sections.education, ...)
+                        if (sectionsJson.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (JsonProperty prop in sectionsJson.EnumerateObject())
+                            {
+                                string secKey = prop.Name.ToLowerInvariant();
+                                var secObj = prop.Value;
+
+                                // BẢO MẬT QUYỀN RIÊNG TƯ: Tuyệt đối bỏ qua các section bị ẩn (isVisible == false)
+                                if (secObj.TryGetProperty("isVisible", out var isVisProp) && isVisProp.ValueKind == JsonValueKind.False)
+                                {
+                                    continue;
+                                }
+
+                                string category = "";
+                                if (secKey.Contains("experience") || secKey.Contains("work")) category = "Experience";
+                                else if (secKey.Contains("education")) category = "Education";
+                                else if (secKey.Contains("project")) category = "Project";
+
+                                if (string.IsNullOrEmpty(category)) continue;
+
+                                if (secObj.TryGetProperty("items", out JsonElement itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (JsonElement it in itemsEl.EnumerateArray())
+                                    {
+                                        var item = MapJsonElementToTimeline(it, category);
+                                        if (item != null) timeline.Add(item);
+                                    }
+                                }
+                            }
+                        }
+                        // TRƯỜNG HỢP B: sections là Array (mảng phần tử legacy của Vue)
+                        else if (sectionsJson.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (JsonElement section in sectionsJson.EnumerateArray())
+                            {
+                                // BẢO MẬT QUYỀN RIÊNG TƯ: Bỏ qua section bị ẩn
+                                if (section.TryGetProperty("isVisible", out var isVisProp) && isVisProp.ValueKind == JsonValueKind.False)
+                                {
+                                    continue;
+                                }
+
+                                string secId = "";
+                                if (section.TryGetProperty("id", out JsonElement idEl))
+                                    secId = idEl.GetString()?.ToLowerInvariant() ?? "";
+                                else if (section.TryGetProperty("type", out JsonElement typeEl))
+                                    secId = typeEl.GetString()?.ToLowerInvariant() ?? "";
+
+                                string category = "";
+                                if (secId.Contains("experience") || secId.Contains("work")) category = "Experience";
+                                else if (secId.Contains("education")) category = "Education";
+                                else if (secId.Contains("project")) category = "Project";
+
+                                if (string.IsNullOrEmpty(category)) continue;
+
+                                if (section.TryGetProperty("items", out JsonElement itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+                                {
+                                    foreach (JsonElement it in itemsEl.EnumerateArray())
+                                    {
+                                        var item = MapJsonElementToTimeline(it, category);
+                                        if (item != null) timeline.Add(item);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Fallback sang các nguồn phụ bên dưới nếu JsonContent bị lỗi
+                }
+            }
+
+            // 2. Fallback sang ResumeSections nếu JsonContent chưa có timeline
+            if (!timeline.Any() && resume.ResumeSections != null && resume.ResumeSections.Any())
             {
                 var expSection = resume.ResumeSections.FirstOrDefault(s => s.SectionType.Equals("Experience", StringComparison.OrdinalIgnoreCase));
                 if (expSection != null && !string.IsNullOrWhiteSpace(expSection.ContentJSON))
@@ -379,43 +463,6 @@ namespace DoAnCS.Controllers
                 if (prjSection != null && !string.IsNullOrWhiteSpace(prjSection.ContentJSON))
                 {
                     ParseSectionItems(prjSection.ContentJSON, "Project", timeline);
-                }
-            }
-
-            // 2. Nếu chưa có timeline và có JsonContent (từ Vue Builder)
-            if (!timeline.Any() && !string.IsNullOrWhiteSpace(resume.JsonContent))
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(resume.JsonContent);
-                    if (doc.RootElement.TryGetProperty("sections", out JsonElement sectionsJson))
-                    {
-                        foreach (JsonElement section in sectionsJson.EnumerateArray())
-                        {
-                            if (!section.TryGetProperty("id", out JsonElement idEl)) continue;
-                            string secId = idEl.GetString()?.ToLowerInvariant() ?? "";
-
-                            string category = "";
-                            if (secId.Contains("experience")) category = "Experience";
-                            else if (secId.Contains("education")) category = "Education";
-                            else if (secId.Contains("project")) category = "Project";
-
-                            if (string.IsNullOrEmpty(category)) continue;
-
-                            if (section.TryGetProperty("items", out JsonElement itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (JsonElement it in itemsEl.EnumerateArray())
-                                {
-                                    var item = MapJsonElementToTimeline(it, category);
-                                    if (item != null) timeline.Add(item);
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (Exception)
-                {
-                    // Bỏ qua lỗi cú pháp JSON
                 }
             }
 
@@ -453,7 +500,7 @@ namespace DoAnCS.Controllers
             {
                 title = GetJsonString(el, "role", "position", "title");
                 subtitle = GetJsonString(el, "company", "organization", "name");
-                time = GetJsonString(el, "time", "duration", "year", "date");
+                time = GetJsonString(el, "period", "time", "duration", "year", "date");
                 desc = GetJsonString(el, "desc", "description");
 
                 if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(subtitle)) return null;
@@ -471,9 +518,9 @@ namespace DoAnCS.Controllers
             }
             else if (category == "Education")
             {
-                title = GetJsonString(el, "major", "title", "role");
-                subtitle = GetJsonString(el, "school", "university", "company");
-                time = GetJsonString(el, "year", "time", "date");
+                title = GetJsonString(el, "major", "degree", "title", "role");
+                subtitle = GetJsonString(el, "school", "university", "institution", "company");
+                time = GetJsonString(el, "year", "period", "time", "date");
                 string gradType = GetJsonString(el, "gradType", "gpa", "grade");
                 desc = GetJsonString(el, "desc", "description");
 

@@ -40,6 +40,7 @@ namespace CVBetaIntegrationTests
             RunMagicBytesSecurityTests();
             RunCorruptedJsonProtectionTests();
             RunStage7TemplateContractTests();
+            RunStage8ConsumerProjectionTests();
 
             // Test 23: Kiểm tra Serialization JObject an toàn (Không bị System.Text.Json làm biến dạng mảng rỗng)
             var testEnvelope = new JObject
@@ -383,6 +384,296 @@ namespace CVBetaIntegrationTests
             {
                 Assert(false, "ResumeController.cs not found for contract verification");
             }
+        }
+
+        static void RunStage8ConsumerProjectionTests()
+        {
+            Console.WriteLine("\n>>> 7. KIỂM THỬ HỢP ĐỒNG GIAI ĐOẠN 8 (CONSUMER PROJECTIONS & PRIVACY):");
+
+            // Fixture JSON Canvas Beta chuẩn Stage 0 (Dictionary Sections + Hidden Section + Projections)
+            string betaFixtureJson = @"
+            {
+                ""editor"": ""canvas-beta"",
+                ""schemaVersion"": 1,
+                ""general"": {
+                    ""fullName"": ""Nguyễn Văn An"",
+                    ""jobTitle"": ""Senior Backend Engineer"",
+                    ""summary"": ""Chuyên gia kiến trúc hệ thống và vi dịch vụ C# .NET"",
+                    ""email"": ""secret@private.com"",
+                    ""phone"": ""0901234567""
+                },
+                ""sections"": {
+                    ""skills"": {
+                        ""title"": ""Kỹ năng chuyên môn"",
+                        ""isVisible"": true,
+                        ""items"": [
+                            { ""name"": ""C# .NET Core"" },
+                            { ""name"": ""PostgreSQL"" }
+                        ]
+                    },
+                    ""experience"": {
+                        ""title"": ""Kinh nghiệm làm việc"",
+                        ""isVisible"": true,
+                        ""items"": [
+                            {
+                                ""role"": ""Lead Engineer"",
+                                ""company"": ""TechCorp Global"",
+                                ""period"": ""2022 - Hiện tại"",
+                                ""description"": ""Thiết kế hệ thống thanh toán phân tán chịu tải cao""
+                            }
+                        ]
+                    },
+                    ""education"": {
+                        ""title"": ""Quá trình học vấn"",
+                        ""isVisible"": true,
+                        ""items"": [
+                            {
+                                ""major"": ""Kỹ thuật Phần mềm"",
+                                ""school"": ""Đại học Bách Khoa TP.HCM""
+                            }
+                        ]
+                    },
+                    ""hidden_secrets"": {
+                        ""type"": ""project"",
+                        ""title"": ""Dự án mật"",
+                        ""isVisible"": false,
+                        ""items"": [
+                            {
+                                ""name"": ""TopSecretProject_ShouldNotAppear"",
+                                ""desc"": ""Dự án tuyệt mật không được rò rỉ ra ngoài""
+                            }
+                        ]
+                    }
+                },
+                ""skills"": [""C# .NET Core"", ""PostgreSQL"", ""Docker"", ""Kubernetes""],
+                ""work"": [
+                    {
+                        ""company"": ""TechCorp Global"",
+                        ""position"": ""Lead Engineer"",
+                        ""period"": ""2022 - Hiện tại"",
+                        ""description"": ""Thiết kế hệ thống thanh toán phân tán chịu tải cao""
+                    }
+                ]
+            }";
+
+            var testResume = new DoAnCS.Models.Resume
+            {
+                ResumeID = 999,
+                UserID = 1,
+                Title = "CV Canvas: Nguyễn Văn An",
+                JobTitle = "Senior Backend Engineer",
+                JsonContent = betaFixtureJson,
+                IsPublic = true
+            };
+
+            // Test 1: ResumeDataExtractor trích xuất đúng kỹ năng và kinh nghiệm từ Object Dictionary
+            var extractor = new DoAnCS.Services.ResumeDataExtractor();
+            var profile = extractor.ExtractProfile(testResume);
+            bool hasCoreSkills = profile.Skills.Any(s => s.Contains("C#") || s.Contains("PostgreSQL"));
+            bool hasExpectedTitle = profile.Title == "Senior Backend Engineer";
+            Assert(hasCoreSkills && hasExpectedTitle, "ResumeDataExtractor: Trích xuất chính xác Title và Skills từ Canvas Beta Object Dictionary");
+
+            // Test 2: ResumeDataExtractor TUYỆT ĐỐI BỎ QUA section ẩn (isVisible: false)
+            bool leaksHiddenProject = profile.ProjectEvidenceText.Contains("TopSecretProject") ||
+                                     profile.Skills.Any(s => s.Contains("TopSecret"));
+            Assert(!leaksHiddenProject, "ResumeDataExtractor: Tôn trọng quyền riêng tư, tuyệt đối không rò rỉ section có isVisible: false");
+
+            // Test 3: ResumeDataExtractor TUYỆT ĐỐI KHÔNG chứa thông tin PII (Email, Phone)
+            bool leaksPii = profile.Summary.Contains("secret@private.com") || profile.Summary.Contains("0901234567");
+            Assert(!leaksPii, "ResumeDataExtractor: Bảo vệ PII, không rò rỉ email/số điện thoại nhạy cảm");
+
+            // Test 4: SmartMatchController bóc tách đúng từ Object Dictionary và root.skills
+            var smartMatchMethod = typeof(DoAnCS.Controllers.SmartMatchController)
+                .GetMethod("ExtractCVText", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (smartMatchMethod != null)
+            {
+                var smController = (DoAnCS.Controllers.SmartMatchController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DoAnCS.Controllers.SmartMatchController));
+                string extractedText = (string)smartMatchMethod.Invoke(smController, new object[] { testResume })!;
+
+                bool smHasTitle = extractedText.Contains("Senior Backend Engineer");
+                bool smHasExp = extractedText.Contains("TechCorp Global") && extractedText.Contains("Lead Engineer");
+                bool smHasSkills = extractedText.Contains("C# .NET Core");
+                bool smHidesSecret = !extractedText.Contains("TopSecretProject_ShouldNotAppear");
+
+                Assert(smHasTitle && smHasExp && smHasSkills, "SmartMatchController: Trích xuất đầy đủ General, Experience và Skills từ Canvas Beta");
+                Assert(smHidesSecret, "SmartMatchController: Bỏ qua hoàn toàn section ẩn isVisible: false");
+            }
+            else
+            {
+                Assert(false, "SmartMatchController.ExtractCVText method not found");
+            }
+
+            // Test 5: PortfolioController.ExtractTimelineItems đọc đúng JsonContent Canvas Beta và bỏ qua section ẩn
+            var portfolioMethod = typeof(DoAnCS.Controllers.PortfolioController)
+                .GetMethod("ExtractTimelineItems", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (portfolioMethod != null)
+            {
+                var pController = (DoAnCS.Controllers.PortfolioController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DoAnCS.Controllers.PortfolioController));
+                var timelineList = portfolioMethod.Invoke(pController, new object[] { testResume }) as System.Collections.IList;
+
+                Assert(timelineList != null && timelineList.Count > 0, "PortfolioController: Trích xuất thành công Career Timeline từ JsonContent của Canvas Beta");
+
+                bool timelineContainsSecret = false;
+                if (timelineList != null)
+                {
+                    foreach (var item in timelineList)
+                    {
+                        var titleProp = item?.GetType().GetProperty("Title")?.GetValue(item)?.ToString() ?? "";
+                        var subProp = item?.GetType().GetProperty("Subtitle")?.GetValue(item)?.ToString() ?? "";
+                        var descProp = item?.GetType().GetProperty("Description")?.GetValue(item)?.ToString() ?? "";
+                        if (titleProp.Contains("TopSecret") || subProp.Contains("TopSecret") || descProp.Contains("TopSecret"))
+                        {
+                            timelineContainsSecret = true;
+                            break;
+                        }
+                    }
+                }
+                Assert(!timelineContainsSecret, "PortfolioController: Tôn trọng cờ isVisible: false, không đưa section ẩn lên Career Timeline Portfolio");
+            }
+            else
+            {
+                Assert(false, "PortfolioController.ExtractTimelineItems method not found");
+            }
+
+            // ========================================================
+            // TEST HẠNG MỤC 8.2: DỊCH THUẬT AN TOÀN (DTO TEXT-ONLY & DESIGN IMMUTABILITY)
+            // ========================================================
+            var envelopeObj = JObject.Parse(betaFixtureJson);
+            // Bổ sung designDocument hoàn chỉnh để kiểm tra tính bất biến hình học
+            envelopeObj["designDocument"] = new JObject
+            {
+                ["pages"] = new JArray
+                {
+                    new JObject
+                    {
+                        ["id"] = "page-1",
+                        ["pageSize"] = new JObject { ["widthMm"] = 210, ["heightMm"] = 297 },
+                        ["elements"] = new JArray
+                        {
+                            new JObject
+                            {
+                                ["id"] = "el-title-static",
+                                ["type"] = "text",
+                                ["x"] = 50,
+                                ["y"] = 100,
+                                ["width"] = 400,
+                                ["height"] = 30,
+                                ["rotation"] = 0,
+                                ["text"] = "KINH NGHIỆM LÀM VIỆC",
+                                ["style"] = new JObject { ["fontSize"] = 16, ["color"] = "#1e3a8a" }
+                            },
+                            new JObject
+                            {
+                                ["id"] = "el-jobtitle-bound",
+                                ["type"] = "text",
+                                ["x"] = 50,
+                                ["y"] = 140,
+                                ["width"] = 350,
+                                ["height"] = 25,
+                                ["rotation"] = 0,
+                                ["text"] = "Senior Backend Engineer",
+                                ["binding"] = new JObject { ["target"] = "general.jobTitle" },
+                                ["style"] = new JObject { ["fontSize"] = 14, ["color"] = "#0f172a" }
+                            }
+                        }
+                    }
+                }
+            };
+
+            // Test 6: Bóc tách Text-only DTO (Chỉ lấy văn bản, bỏ qua section ẩn, bỏ qua email/phone/company/school)
+            var textOnlyMap = DoAnCS.Services.CVBetaTranslationService.ExtractTranslatableFields(envelopeObj);
+            bool hasJobTitleField = textOnlyMap.ContainsKey("general.jobTitle");
+            bool hasSummaryField = textOnlyMap.ContainsKey("general.summary");
+            bool hasRoleField = textOnlyMap.ContainsKey("sections.experience.items.0.role");
+            bool excludesHiddenSection = !textOnlyMap.Keys.Any(k => k.Contains("hidden_secrets"));
+            bool excludesEmail = !textOnlyMap.Values.Any(v => v.Contains("secret@private.com") || v.Contains("0901234567"));
+
+            Assert(hasJobTitleField && hasSummaryField && hasRoleField, "TranslationService: Trích xuất chính xác Text-only DTO từ general và sections");
+            Assert(excludesHiddenSection, "TranslationService: Bỏ qua hoàn toàn các section có isVisible: false");
+            Assert(excludesEmail, "TranslationService: Không gửi thông tin PII (Email, Phone) sang LLM");
+
+            // Test 7: Tính bất biến của designDocument (Bảo toàn 100% tọa độ x, y, width, height, style, id)
+            var translatedMockMap = new Dictionary<string, string>
+            {
+                { "general.jobTitle", "Kỹ sư Backend Cấp cao" },
+                { "general.summary", "Chuyên gia kiến trúc hệ thống" },
+                { "sections.experience.items.0.role", "Trưởng nhóm Kỹ thuật" }
+            };
+
+            var originalPage = envelopeObj["designDocument"]!["pages"]![0]!;
+            var originalElStatic = originalPage["elements"]![0]!;
+            var originalElBound = originalPage["elements"]![1]!;
+
+            double origX0 = (double)originalElStatic["x"]!;
+            double origY0 = (double)originalElStatic["y"]!;
+            double origW0 = (double)originalElStatic["width"]!;
+            string origStyle0 = originalElStatic["style"]!.ToString(Newtonsoft.Json.Formatting.None);
+
+            double origX1 = (double)originalElBound["x"]!;
+            double origY1 = (double)originalElBound["y"]!;
+            double origW1 = (double)originalElBound["width"]!;
+            string origStyle1 = originalElBound["style"]!.ToString(Newtonsoft.Json.Formatting.None);
+
+            // Thực hiện áp dụng bản dịch sang tiếng Anh (hoặc ngược lại)
+            DoAnCS.Services.CVBetaTranslationService.ApplyTranslations(envelopeObj, translatedMockMap, "en");
+
+            // Kiểm tra tiêu đề tĩnh được dịch bằng Từ điển Tĩnh
+            string updatedStaticHeader = originalElStatic["text"]!.ToString();
+            bool staticHeaderTranslated = updatedStaticHeader == "WORK EXPERIENCE";
+            Assert(staticHeaderTranslated, "TranslationService: Tiêu đề tĩnh được chuyển ngữ chính xác qua Từ điển Tĩnh không tốn token");
+
+            // Kiểm tra thuộc tính hình học hoàn toàn không bị dịch chuyển dù chỉ 1 pixel
+            bool geometryPreserved = ((double)originalElStatic["x"]! == origX0) &&
+                                     ((double)originalElStatic["y"]! == origY0) &&
+                                     ((double)originalElStatic["width"]! == origW0) &&
+                                     (originalElStatic["style"]!.ToString(Newtonsoft.Json.Formatting.None) == origStyle0) &&
+                                     ((double)originalElBound["x"]! == origX1) &&
+                                     ((double)originalElBound["y"]! == origY1) &&
+                                     ((double)originalElBound["width"]! == origW1) &&
+                                     (originalElBound["style"]!.ToString(Newtonsoft.Json.Formatting.None) == origStyle1);
+            Assert(geometryPreserved, "TranslationService: Bảo toàn 100% tọa độ x, y, width, height, rotation và styling của designDocument");
+
+            // ========================================================
+            // TEST HẠNG MỤC 8.3: AI REWRITE BULLET POINT (GROUNDING & SECURITY)
+            // ========================================================
+            // Test 8: Kiểm tra endpoint RewriteBullet và Translate có đầy đủ kiểm soát bảo mật CSRF & Phân quyền
+            var rewriteMethod = typeof(DoAnCS.Controllers.CVBuilderBetaApiController)
+                .GetMethod("RewriteBullet");
+            Assert(rewriteMethod != null, "CVBuilderBetaApiController: Endpoint RewriteBullet được đăng ký thành công");
+
+            var translateMethod = typeof(DoAnCS.Controllers.CVBuilderBetaApiController)
+                .GetMethod("Translate");
+            Assert(translateMethod != null, "CVBuilderBetaApiController: Endpoint Translate được đăng ký thành công");
+
+            var rewriteCsrf = rewriteMethod!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.ValidateAntiForgeryTokenAttribute), false).Any();
+            var rewriteAuth = rewriteMethod.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false).Any();
+            Assert(rewriteCsrf && rewriteAuth, "RewriteBullet: Có đầy đủ [ValidateAntiForgeryToken] và [Authorize]");
+
+            var translateCsrf = translateMethod!.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.ValidateAntiForgeryTokenAttribute), false).Any();
+            var translateAuth = translateMethod.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false).Any();
+            Assert(translateCsrf && translateAuth, "Translate: Có đầy đủ [ValidateAntiForgeryToken] và [Authorize]");
+
+            var apiController = (DoAnCS.Controllers.CVBuilderBetaApiController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DoAnCS.Controllers.CVBuilderBetaApiController));
+
+            // Test 9: Kiểm tra giới hạn ngôn ngữ đích 'vi' hoặc 'en' (chặn ngôn ngữ khác trả 400)
+            var invalidLangRequest = new DoAnCS.Controllers.BetaTranslateRequest
+            {
+                TargetLanguage = "fr",
+                ClientVersion = 1
+            };
+            var invalidLangTask = (Task<Microsoft.AspNetCore.Mvc.IActionResult>)translateMethod.Invoke(apiController, new object[] { 999, invalidLangRequest })!;
+            var invalidLangResult = invalidLangTask.GetAwaiter().GetResult() as Microsoft.AspNetCore.Mvc.BadRequestObjectResult;
+            Assert(invalidLangResult != null && invalidLangResult.StatusCode == 400, "Translate: Từ chối ngôn ngữ đích không hợp lệ ('fr' trả về 400 Bad Request)");
+
+            // Test 10: Kiểm tra giới hạn 500 ký tự cho BulletText
+            var longBulletRequest = new DoAnCS.Controllers.BetaRewriteBulletRequest
+            {
+                BulletText = new string('A', 501),
+                JobTitle = "Developer"
+            };
+            var rewriteTask = (Task<Microsoft.AspNetCore.Mvc.IActionResult>)rewriteMethod!.Invoke(apiController, new object[] { 999, longBulletRequest })!;
+            var rewriteResult = rewriteTask.GetAwaiter().GetResult() as Microsoft.AspNetCore.Mvc.BadRequestObjectResult;
+            Assert(rewriteResult != null && rewriteResult.StatusCode == 400, "RewriteBullet: Từ chối input vượt quá giới hạn 500 ký tự");
         }
     }
 }

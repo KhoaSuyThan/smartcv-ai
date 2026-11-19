@@ -601,73 +601,147 @@ namespace DoAnCS.Controllers
                             return sb.ToString().Trim();
                         }
 
-                        // 2. Trích xuất sections từ JSON (dành cho CV tạo bằng Vue Builder)
+                        // 2. Trích xuất Tóm tắt mục tiêu từ general (Stage 0 Canonical)
+                        if (json.general != null && json.general.summary != null)
+                        {
+                            string summaryText = StripHTML(json.general.summary.ToString());
+                            if (!string.IsNullOrWhiteSpace(summaryText))
+                            {
+                                sb.AppendLine("\n[Tóm tắt mục tiêu nghề nghiệp]");
+                                sb.AppendLine(summaryText);
+                            }
+                        }
+
+                        // 3. Trích xuất sections từ JSON (Hỗ trợ cả Object Dictionary Stage 0 và Array Legacy)
+                        bool hasExtractedSections = false;
                         if (json.sections != null)
                         {
-                            foreach (var section in json.sections)
+                            var sectionsToken = (Newtonsoft.Json.Linq.JToken)json.sections;
+
+                            // HÀM TIỆN ÍCH NỘI BỘ XỬ LÝ 1 SECTION
+                            void ProcessSingleSection(string secType, string secTitle, Newtonsoft.Json.Linq.JToken? secItems, bool isVisible)
                             {
-                                string sectionType = section.type?.ToString().ToLower() ?? "";
-                                
-                                // Loại bỏ rác: Sở thích, Tham chiếu, Hoạt động phụ, Thông tin liên hệ
-                                if (sectionType == "hobbies" || sectionType == "references" || 
-                                    sectionType == "activities" || sectionType == "additional" || 
-                                    sectionType == "contact")
+                                // BẢO MẬT QUYỀN RIÊNG TƯ: Tuyệt đối không trích xuất section bị ẩn
+                                if (!isVisible) return;
+
+                                string typeLower = secType.ToLowerInvariant();
+                                if (typeLower == "hobbies" || typeLower == "references" ||
+                                    typeLower == "activities" || typeLower == "additional" ||
+                                    typeLower == "contact")
                                 {
-                                    continue;
+                                    return;
                                 }
 
-                                string sectionTitle = section.title?.ToString() ?? sectionType;
+                                if (secItems == null || !secItems.Any()) return;
 
-                                sb.AppendLine($"\n[{sectionTitle}]");
+                                sb.AppendLine($"\n[{(string.IsNullOrWhiteSpace(secTitle) ? secType : secTitle)}]");
+                                hasExtractedSections = true;
 
-                                if (section.items != null)
+                                foreach (var item in secItems)
                                 {
-                                    foreach (var item in section.items)
+                                    var parts = new List<string>();
+
+                                    // Thực thể chính (Công ty / Trường học / Dự án)
+                                    var comp = item["company"] ?? item["school"] ?? item["institution"] ?? item["university"] ?? item["name"];
+                                    if (comp != null) parts.Add(comp.ToString());
+
+                                    // Vị trí / Ngành học / Bằng cấp
+                                    var pos = item["position"] ?? item["role"] ?? item["title"];
+                                    if (pos != null) parts.Add(pos.ToString());
+
+                                    var maj = item["major"] ?? item["degree"];
+                                    if (maj != null && (pos == null || maj.ToString() != pos.ToString())) parts.Add(maj.ToString());
+
+                                    // Thời gian (period hoặc startDate-endDate hoặc time)
+                                    string dateStr = "";
+                                    var periodToken = item["period"] ?? item["time"] ?? item["duration"] ?? item["year"];
+                                    if (periodToken != null)
                                     {
-                                        var parts = new List<string>();
-                                        
-                                        // Gom nhóm thực thể chính (Công ty / Trường học / Tên dự án)
-                                        if (item.company != null) parts.Add(item.company.ToString());
-                                        else if (item.school != null) parts.Add(item.school.ToString());
-                                        else if (item.name != null) parts.Add(item.name.ToString());
-
-                                        // Gom nhóm Vai trò / Chuyên ngành / Bằng cấp
-                                        if (item.position != null) parts.Add(item.position.ToString());
-                                        if (item.role != null && item.role.ToString() != item.position?.ToString()) parts.Add(item.role.ToString());
-                                        if (item.major != null) parts.Add(item.major.ToString());
-                                        if (item.degree != null) parts.Add(item.degree.ToString());
-
-                                        // Gom nhóm thời gian
-                                        string dateStr = "";
-                                        if (item.period != null) dateStr = item.period.ToString();
-                                        else if (item.startDate != null || item.endDate != null) 
-                                            dateStr = $"{item.startDate}-{item.endDate}".Trim('-');
-                                        if (!string.IsNullOrWhiteSpace(dateStr)) parts.Add($"({dateStr})");
-
-                                        // Gom nhóm công nghệ
-                                        if (item.technologies != null) parts.Add($"Tech: {item.technologies}");
-
-                                        // Gom nhóm mô tả (đã strip HTML)
-                                        if (item.description != null) {
-                                            string desc = StripHTML(item.description.ToString());
-                                            if (!string.IsNullOrWhiteSpace(desc)) parts.Add(desc);
-                                        }
-
-                                        if (parts.Any()) sb.AppendLine("- " + string.Join(" | ", parts));
+                                        dateStr = periodToken.ToString();
                                     }
+                                    else if (item["startDate"] != null || item["endDate"] != null)
+                                    {
+                                        dateStr = $"{item["startDate"]}-{item["endDate"]}".Trim('-');
+                                    }
+                                    if (!string.IsNullOrWhiteSpace(dateStr)) parts.Add($"({dateStr})");
+
+                                    // Công nghệ (nếu có)
+                                    if (item["technologies"] != null) parts.Add($"Tech: {item["technologies"]}");
+
+                                    // Mô tả (description hoặc desc)
+                                    var descToken = item["description"] ?? item["desc"];
+                                    if (descToken != null)
+                                    {
+                                        string desc = StripHTML(descToken.ToString());
+                                        if (!string.IsNullOrWhiteSpace(desc)) parts.Add(desc);
+                                    }
+
+                                    if (parts.Any()) sb.AppendLine("- " + string.Join(" | ", parts));
+                                }
+                            }
+
+                            // TRƯỜNG HỢP A: sections là JObject (Stage 0 Canonical: { "experience": {...}, "education": {...} })
+                            if (sectionsToken is Newtonsoft.Json.Linq.JObject secObj)
+                            {
+                                foreach (var prop in secObj.Properties())
+                                {
+                                    var val = prop.Value;
+                                    bool isVis = val["isVisible"] == null || (bool?)val["isVisible"] != false;
+                                    string sType = val["type"]?.ToString() ?? prop.Name;
+                                    string sTitle = val["title"]?.ToString() ?? sType;
+                                    var items = val["items"];
+                                    ProcessSingleSection(sType, sTitle, items, isVis);
+                                }
+                            }
+                            // TRƯỜNG HỢP B: sections là JArray (Legacy Vue Builder Array)
+                            else if (sectionsToken is Newtonsoft.Json.Linq.JArray secArr)
+                            {
+                                foreach (var section in secArr)
+                                {
+                                    bool isVis = section["isVisible"] == null || (bool?)section["isVisible"] != false;
+                                    string sType = section["type"]?.ToString() ?? section["id"]?.ToString() ?? "";
+                                    string sTitle = section["title"]?.ToString() ?? sType;
+                                    var items = section["items"];
+                                    ProcessSingleSection(sType, sTitle, items, isVis);
                                 }
                             }
                         }
 
-                        // Trích xuất skills nén trên 1 dòng
+                        // 4. Fallback: Trích xuất từ projection root.work nếu sections chưa có dữ liệu
+                        if (!hasExtractedSections && json.work != null)
+                        {
+                            var workArr = (Newtonsoft.Json.Linq.JArray)json.work;
+                            if (workArr.Any())
+                            {
+                                sb.AppendLine("\n[Kinh nghiệm làm việc]");
+                                foreach (var w in workArr)
+                                {
+                                    var parts = new List<string>();
+                                    if (w["company"] != null) parts.Add(w["company"].ToString());
+                                    if (w["position"] != null) parts.Add(w["position"].ToString());
+                                    if (w["period"] != null) parts.Add($"({w["period"]})");
+                                    if (w["description"] != null) parts.Add(StripHTML(w["description"].ToString()));
+                                    if (parts.Any()) sb.AppendLine("- " + string.Join(" | ", parts));
+                                }
+                            }
+                        }
+
+                        // 5. Trích xuất skills nén trên 1 dòng (Hỗ trợ cả mảng chuỗi root.skills và mảng object)
                         if (json.skills != null)
                         {
                             var skillsList = new List<string>();
                             foreach (var skill in json.skills)
                             {
-                                string skillName = skill.name?.ToString() ?? skill.ToString();
-                                string level = skill.level?.ToString() ?? "";
-                                skillsList.Add($"{skillName}{(string.IsNullOrEmpty(level) ? "" : $"({level})")}");
+                                if (skill is Newtonsoft.Json.Linq.JValue val)
+                                {
+                                    skillsList.Add(val.ToString());
+                                }
+                                else
+                                {
+                                    string skillName = skill.name?.ToString() ?? skill.ToString();
+                                    string level = skill.level?.ToString() ?? "";
+                                    skillsList.Add($"{skillName}{(string.IsNullOrEmpty(level) ? "" : $"({level})")}");
+                                }
                             }
                             if (skillsList.Any()) sb.AppendLine($"\n[Kỹ năng] {string.Join(", ", skillsList)}");
                         }
