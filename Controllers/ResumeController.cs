@@ -760,7 +760,7 @@ namespace DoAnCS.Controllers
                 // Cam kết giao dịch nguyên tử
                 await tx.CommitAsync();
 
-                TempData["SuccessMessage"] = $"Đã tạo bản sao Canvas Beta thành công từ CV #{oldCv.ResumeID}!";
+                // Không gán TempData vào cookie khi redirect sang editor toàn màn hình để tránh lưu đọng sang trang Login
                 return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
             }
             catch (Exception ex)
@@ -856,7 +856,7 @@ namespace DoAnCS.Controllers
                 _logger?.LogInformation("SMARTCV-54 Telemetry: Admin created Canvas Beta CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
                     newCv.ResumeID, templateKey, sw.ElapsedMilliseconds);
 
-                TempData["SuccessMessage"] = $"Đã tạo CV Canvas Beta mới từ mẫu '{CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}' thành công!";
+                // Không gán TempData vào cookie khi redirect sang editor toàn màn hình để tránh lưu đọng sang trang Login
                 return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
             }
             catch (Exception ex)

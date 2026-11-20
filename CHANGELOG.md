@@ -5,6 +5,19 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-20]
+
+- **Triển khai SMARTCV-15: AI hỗ trợ viết lại bullet kinh nghiệm (STAR/XYZ, chống ảo giác):**
+  - **Tinh gọn UI thanh AI mục Kinh nghiệm (`App.vue`):** Rút gọn tùy chọn dropdown thành *"🎯 Tối ưu Bullet"* (bỏ nhãn STAR/XYZ dài dòng), khống chế kích thước select (`w-36 shrink-0 truncate`) và tinh chỉnh placeholder ngắn gọn (*"Nhấn ✨ AI để mở bảng..."*); giải quyết triệt để lỗi thẻ select phình to đè nghẽn ô input hiển thị cụt chữ.
+  - **Kiến trúc Local First qua Ollama (`AIController.cs` & `CVBuilderBetaApiController.cs`):** Inject `IOllamaService` vào `AIController` và `CVBuilderBetaApiController`, thiết lập cơ chế **Local First** ưu tiên 100% suy luận qua Ollama Local (`127.0.0.1:11434`, model Qwen 2.5 / Llama) không tốn chi phí token và độ trễ thấp; tự động fallback sang Gemini Cloud khi Ollama chưa khởi chạy. Tích hợp quy tắc Strict Grounding nghiêm ngặt (chỉ dùng thông tin sẵn có, bắt đầu bằng động từ hành động mạnh mẽ, cấm tự bịa số liệu/công nghệ/placeholder giả định, xuất đúng 1 dòng duy nhất); bóc tách HTML, kiểm tra giới hạn $\le 500$ ký tự có thông báo lỗi cấu trúc `MAX_LENGTH_EXCEEDED` và làm sạch `jobTitle` chống prompt injection.
+  - **Modal Diff Preview & Bóc tách Bullet trong Vue Builder (`BulletRewriteModal.vue` & `App.vue`):** Thiết kế modal so sánh Trước/Sau trực quan; parser bóc tách chính xác thẻ `<li>` hoặc gạch đầu dòng, hiển thị danh sách bullet để người dùng chủ động chọn (hoặc tự nhận diện vùng chọn bôi đen); cho phép chỉnh sửa trực tiếp câu đề xuất trước khi bấm *"Áp dụng vào CV"*.
+  - **Bảo toàn Cấu trúc Markup & Cơ chế Hoàn tác (`App.vue`):** Thay thế chính xác vị trí thẻ `<li>` tương ứng bằng DOMParser mà không làm xáo trộn các bullet còn lại; lưu snapshot `previousDescByItem` hỗ trợ nút *"↩ Hoàn tác bullet vừa sửa"* khôi phục nguyên trạng ban đầu byte-for-byte.
+  - **Biên dịch & Đóng gói:** `npm run build` (Vue 3 / Vite) biên dịch thành công 100%, `dotnet build` đạt 0 Error(s).
+
+- **Khắc phục lỗi rò rỉ thông báo TempData sang trang Đăng nhập (`ResumeController.cs` & `BetaDesigner.cshtml`):**
+  - **Triệt tiêu lưu đọng TempData:** Gỡ bỏ việc gán `TempData["SuccessMessage"]` khi chuyển hướng trực tiếp sang editor toàn màn hình `BetaDesigner` trong hai action `CreateBeta` và `CloneToBeta`; bổ sung cơ chế tiêu thụ (consume) `TempData` trong `BetaDesigner.cshtml` để xóa bỏ cookie `CookieTempDataProvider` còn tồn đọng từ các phiên trước, ngăn chặn 100% hiện tượng thông báo tạo CV nhảy sai vị trí lên form `Account/Login`.
+  - **Kiểm thử & Biên dịch:** Toàn bộ test suites đạt 100% (JS 37/37 PASS, C# 68/68 PASS), biên dịch `dotnet build` đạt 0 Error(s).
+
 ## [2026-11-19]
 
 - **Triển khai SMARTCV-55: Tinh gọn Ribbon Bar & Kích hoạt Toàn diện Chức năng Canvas Beta:**

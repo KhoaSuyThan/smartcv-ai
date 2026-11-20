@@ -425,22 +425,23 @@
                                             <RichTextEditor v-model="item.role" :class="inputBaseClass" placeholder="Vị trí làm việc" />
                                             <RichTextEditor v-model="item.time" :class="inputBaseClass" class="text-xs" placeholder="Thời gian (VD: 2020 - 2023)" />
                                         </div>
-                                        <!-- CỤM ĐIỀU KHIỂN AI CỐ ĐỊNH PHÍA TRÊN -->
+                                        <!-- CỤM ĐIỀU KHIỂN AI CỐ ĐỊNH PHÍA TRÊN (GỘP CHUẨN SMARTCV-15) -->
                                         <div class="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200 mt-1">
                                             <input 
                                                 type="text" 
                                                 :value="aiPromptByItem[item._refId] || ''" 
                                                 @input="e => aiPromptByItem[item._refId] = e.target.value"
                                                 class="flex-1 min-w-0 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-blue-400 placeholder-slate-400 text-slate-700 shadow-sm"
-                                                placeholder="Nhập yêu cầu AI (ví dụ: Viết chuyên nghiệp hơn)..."
+                                                :placeholder="aiFuncByItem[item._refId] === 'rewrite_bullet' ? 'Nhấn ✨ AI để mở bảng...' : 'Nhập yêu cầu AI...'"
                                                 @keyup.enter="runLocalAI(item, 'experience')"
                                             />
                                             <select 
                                                 :value="aiFuncByItem[item._refId] || 'custom'" 
                                                 @change="e => aiFuncByItem[item._refId] = e.target.value"
-                                                class="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-blue-400 text-slate-700 cursor-pointer shadow-sm min-w-[130px]"
+                                                class="bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-blue-400 text-slate-700 cursor-pointer shadow-sm w-36 shrink-0 truncate"
                                             >
                                                 <option value="custom">🌟 Prompt tự chọn</option>
+                                                <option value="rewrite_bullet">🎯 Tối ưu Bullet</option>
                                                 <option value="optimize">⚡ Tối ưu nội dung</option>
                                                 <option value="english">🌐 Đổi ngôn ngữ</option>
                                                 <option value="grammar">📝 Sửa chính tả</option>
@@ -455,8 +456,22 @@
                                                 </template>
                                                 <span v-else>✨ AI</span>
                                             </button>
+                                            <button
+                                                v-if="previousDescByItem[item._refId]"
+                                                type="button"
+                                                @click="revertRewrittenBullet(item)"
+                                                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-100 hover:bg-amber-200 rounded-full border border-amber-300 transition-colors cursor-pointer"
+                                                title="Khôi phục lại nội dung mô tả trước lần đổi AI gần nhất">
+                                                <span>↩ Hoàn tác</span>
+                                            </button>
                                         </div>
-                                        <RichTextEditor v-model="item.desc" :class="inputBaseClass" class="w-full leading-relaxed text-xs border border-transparent !px-2 focus-within:bg-blue-50 focus-within:rounded-md transition-colors" placeholder="Mô tả công việc (Dùng dấu • để liệt kê)" />
+                                        <RichTextEditor
+                                            :id="'desc_editor_' + item._refId"
+                                            v-model="item.desc"
+                                            :class="inputBaseClass"
+                                            class="w-full leading-relaxed text-xs border border-transparent !px-2 focus-within:bg-blue-50 focus-within:rounded-md transition-colors"
+                                            placeholder="Mô tả công việc (Dùng dấu • để liệt kê)"
+                                        />
                                     </template>
 
                                     <!-- form học vấn -->
@@ -1166,6 +1181,17 @@
     </div>
   </div>
 
+  <!-- SMARTCV-15: MODAL TỐI ƯU BULLET KINH NGHIỆM (STAR / XYZ) -->
+  <BulletRewriteModal
+    :is-open="rewriteModalState.isOpen"
+    :initial-original-text="rewriteModalState.originalText"
+    :bullet-list="rewriteModalState.bulletList"
+    :selected-index="rewriteModalState.selectedIndex"
+    :job-title="resumeData.general.jobTitle || 'Chuyên viên'"
+    @close="rewriteModalState.isOpen = false"
+    @apply="handleApplyBulletRewrite"
+  />
+
 </template>
 
 <script setup>
@@ -1173,6 +1199,7 @@ import { ref, reactive, onMounted, onUnmounted, watch, shallowRef, defineAsyncCo
 import draggable from 'vuedraggable'
 import RichTextEditor from './components/RichTextEditor.vue'
 import KeywordGapPanel from './components/KeywordGapPanel.vue'
+import BulletRewriteModal from './components/BulletRewriteModal.vue'
 import { collectCvEvidence } from './keywordGap.js'
 import { toJpeg } from 'html-to-image'
 import { jsPDF } from 'jspdf'
@@ -2606,6 +2633,13 @@ const runLocalAI = async (item, sectionId) => {
 
     const itemId = item._refId;
     const func = aiFuncByItem[itemId] || 'custom';
+
+    // SMARTCV-15: Chuyển hướng sang Modal Diff Preview từng bullet khi chọn 'rewrite_bullet'
+    if (func === 'rewrite_bullet') {
+        openBulletRewriteModal(item, sectionId);
+        return;
+    }
+
     const userPrompt = (aiPromptByItem[itemId] || '').trim();
     let currentDesc = (item.desc || '').replace(/<[^>]*>/g, '').trim();
 
@@ -2672,6 +2706,161 @@ const runLocalAI = async (item, sectionId) => {
     }
 };
 
+
+// --- SMARTCV-15: TÍNH NĂNG AI TỐI ƯU BULLET KINH NGHIỆM (STAR / XYZ) ---
+const rewriteModalState = reactive({
+    isOpen: false,
+    item: null,
+    sectionId: '',
+    bulletList: [],
+    selectedIndex: 0,
+    originalText: ''
+});
+
+// Snapshot lưu lại nội dung desc trước khi áp dụng để phục vụ hoàn tác
+const previousDescByItem = reactive({});
+
+// Trích xuất danh sách bullet từ HTML của ô mô tả
+const extractBulletsFromDesc = (descHtml) => {
+    if (!descHtml || !descHtml.trim()) return [];
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(descHtml, 'text/html');
+        const lis = doc.querySelectorAll('li');
+        if (lis.length > 0) {
+            return Array.from(lis).map((li, idx) => ({
+                index: idx,
+                type: 'li',
+                raw: li.innerHTML,
+                text: (li.textContent || '').trim()
+            })).filter(b => b.text.length > 0);
+        }
+
+        // Nếu không có thẻ <li>, tách theo dòng hoặc ký tự bullet (•, -, *)
+        let cleanHtml = descHtml
+            .replace(/<br\s*[\/]?>/gi, '\n')
+            .replace(/<\/p>/gi, '\n')
+            .replace(/<\/div>/gi, '\n');
+        const tempDoc = parser.parseFromString(cleanHtml, 'text/html');
+        const textContent = tempDoc.body.textContent || '';
+        const lines = textContent.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+
+        const bullets = [];
+        lines.forEach((line, idx) => {
+            const cleanLine = line.replace(/^([•\-\*]|\d+\.)\s*/, '').trim();
+            if (cleanLine) {
+                bullets.push({
+                    index: idx,
+                    type: 'plain',
+                    raw: line,
+                    text: cleanLine
+                });
+            }
+        });
+        return bullets;
+    } catch (e) {
+        console.warn('Lỗi trích xuất bullet:', e);
+        return [];
+    }
+};
+
+// Mở modal tối ưu bullet
+const openBulletRewriteModal = (item, sectionId) => {
+    if (!item) return;
+
+    // 1. Kiểm tra nếu người dùng đang bôi đen một đoạn text bên trong ĐÚNG ô mô tả của item này
+    let highlightedText = '';
+    try {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+            const editorEl = document.getElementById('desc_editor_' + item._refId);
+            if (editorEl && selection.anchorNode && editorEl.contains(selection.anchorNode)) {
+                highlightedText = selection.toString().trim();
+            }
+        }
+    } catch (e) {}
+
+    // 2. Bóc tách danh sách bullet từ item.desc
+    const bullets = extractBulletsFromDesc(item.desc);
+    let selectedIdx = -1;
+    let initialText = '';
+
+    if (highlightedText) {
+        // Chỉ chấp nhận khi vùng chọn thực sự nằm trong đúng ô mô tả của item này
+        const matched = bullets.findIndex(b => b.text.includes(highlightedText) || highlightedText.includes(b.text));
+        if (matched >= 0) {
+            selectedIdx = matched;
+        }
+        initialText = highlightedText;
+    } else if (bullets.length > 0) {
+        selectedIdx = 0;
+        initialText = bullets[0].text;
+    } else {
+        // Nếu ô mô tả chưa có cấu trúc bullet
+        initialText = (item.desc || '').replace(/<[^>]*>/g, '').trim();
+    }
+
+    rewriteModalState.item = item;
+    rewriteModalState.sectionId = sectionId;
+    rewriteModalState.bulletList = bullets;
+    rewriteModalState.selectedIndex = selectedIdx;
+    rewriteModalState.originalText = initialText;
+    rewriteModalState.highlightedSnippet = highlightedText;
+    rewriteModalState.isOpen = true;
+};
+
+// Áp dụng câu đề xuất vào đúng vị trí và bảo toàn cấu trúc HTML
+const handleApplyBulletRewrite = ({ newText, originalText, selectedIndex }) => {
+    const item = rewriteModalState.item;
+    if (!item || !newText) return;
+
+    const currentDesc = item.desc || '';
+    let replaced = false;
+
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(currentDesc, 'text/html');
+        const lis = doc.querySelectorAll('li');
+
+        // Trường hợp 1: Nếu có thẻ <li> và selectedIndex hợp lệ
+        if (lis.length > 0 && selectedIndex >= 0 && selectedIndex < lis.length) {
+            lis[selectedIndex].textContent = newText;
+            item.desc = doc.body.innerHTML;
+            replaced = true;
+        }
+        // Trường hợp 2: Nếu có đoạn bôi đen ban đầu và đoạn bôi đen đó xuất hiện trong currentDesc
+        else if (rewriteModalState.highlightedSnippet && currentDesc.includes(rewriteModalState.highlightedSnippet)) {
+            item.desc = currentDesc.replace(rewriteModalState.highlightedSnippet, newText);
+            replaced = true;
+        }
+        // Trường hợp 3: Nếu originalText xuất hiện nguyên vẹn trong currentDesc
+        else if (originalText && currentDesc.includes(originalText)) {
+            item.desc = currentDesc.replace(originalText, newText);
+            replaced = true;
+        }
+    } catch (e) {
+        console.error('Lỗi khi cập nhật bullet vào HTML:', e);
+    }
+
+    // NẾU KHÔNG XÁC ĐỊNH ĐƯỢC VỊ TRÍ ĐÍCH AN TOÀN: Báo lỗi và không nối bừa bãi
+    if (!replaced) {
+        alert("Không thể xác định chính xác vị trí bullet cần thay thế trong văn bản hiện tại. Vui lòng chọn lại dòng bullet hoặc bôi đen lại văn bản.");
+        return;
+    }
+
+    // 1. Lưu snapshot phục vụ hoàn tác
+    previousDescByItem[item._refId] = currentDesc;
+
+    // 2. Đóng modal
+    rewriteModalState.isOpen = false;
+};
+
+// Hoàn tác khôi phục lại bản gốc của item
+const revertRewrittenBullet = (item) => {
+    if (!item || !previousDescByItem[item._refId]) return;
+    item.desc = previousDescByItem[item._refId];
+    delete previousDescByItem[item._refId];
+};
 
 // --- ĐIỀU HƯỚNG SANG TRÌNH SOẠN THẢO COVER LETTER HYBRID ---
 const openCoverLetterWorkspace = () => {

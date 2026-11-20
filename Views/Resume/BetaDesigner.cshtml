@@ -8,6 +8,8 @@
     var tokens = Xsrf.GetAndStoreTokens(Context);
     bool needsClone = ViewBag.NeedsClone == true;
     bool unsupportedFormat = ViewBag.UnsupportedFormat == true;
+    // Tiêu thụ TempData (nếu có) để giải phóng cookie CookieTempDataProvider, tránh rò rỉ sang trang Login
+    var _ = TempData["SuccessMessage"];
 }
 <!DOCTYPE html>
 <html lang="vi">
