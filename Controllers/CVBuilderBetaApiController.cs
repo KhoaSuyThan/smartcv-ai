@@ -24,13 +24,20 @@ namespace DoAnCS.Controllers
         private readonly IMemoryCache _cache;
         private readonly IWebHostEnvironment _env;
         private readonly IAIService? _aiService;
+        private readonly IOllamaService? _ollamaService;
 
-        public CVBuilderBetaApiController(AppDbContext context, IMemoryCache cache, IWebHostEnvironment env, IAIService? aiService = null)
+        public CVBuilderBetaApiController(
+            AppDbContext context,
+            IMemoryCache cache,
+            IWebHostEnvironment env,
+            IAIService? aiService = null,
+            IOllamaService? ollamaService = null)
         {
             _context = context;
             _cache = cache;
             _env = env;
             _aiService = aiService;
+            _ollamaService = ollamaService;
         }
 
         // ========================================================
@@ -911,22 +918,62 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo." });
             }
 
-            // Prompting chuẩn STAR, nghiêm cấm bịa đặt số liệu (strict grounding)
-            string prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc trong CV của ứng viên vị trí '{(string.IsNullOrWhiteSpace(request.JobTitle) ? "Chuyên viên" : request.JobTitle)}':
+            // Làm sạch input jobTitle
+            string safeJobTitle = string.IsNullOrWhiteSpace(request.JobTitle) ? "Chuyên viên" : request.JobTitle.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (safeJobTitle.Length > 100) safeJobTitle = safeJobTitle.Substring(0, 100).Trim();
+
+            // Prompting chuẩn Strict Grounding: giữ nguyên sự thật, cấm bịa số liệu, xuất 1 dòng duy nhất
+            string prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc của ứng viên cho vị trí '{safeJobTitle}':
 ""{request.BulletText}""
 
-Nhiệm vụ: Viết lại dòng mô tả trên theo tiêu chuẩn STAR (Situation, Task, Action, Result) ngắn gọn, bắt đầu bằng động từ hành động mạnh mẽ, tối ưu hóa từ khóa ATS.
+Nhiệm vụ: Diễn đạt lại dòng mô tả trên sao cho chuyên nghiệp, sắc bén và tối ưu hóa từ khóa tuyển dụng:
+- Bắt đầu bằng một ĐỘNG TỪ HÀNH ĐỘNG mạnh mẽ (ví dụ: Xây dựng, Tối ưu, Tái cấu trúc, Dẫn dắt, Thiết kế, Triển khai...).
+- Tinh gọn câu chữ, làm nổi bật trách nhiệm và kết quả dựa trên các chi tiết CÓ SẴN.
+
 QUY TẮC BẮT BUỘC (STRICT GROUNDING):
-1. TUYỆT ĐỐI KHÔNG tự bịa đặt số liệu, tỉ lệ phần trăm, số tiền doanh thu hoặc tên công nghệ/dự án nếu bản gốc không đề cập.
-2. Giữ nguyên ngữ cảnh thực tế của ứng viên.
-3. Chỉ xuất ra ĐÚNG 01 dòng kết quả duy nhất, KHÔNG giải thích, KHÔNG bọc ngoặc kép, KHÔNG gạch đầu dòng.";
+1. GIỮ NGUYÊN SỰ THẬT: Chỉ sắp xếp và diễn đạt lại những thông tin người dùng đã cung cấp.
+2. TUYỆT ĐỐI KHÔNG tự bịa đặt số liệu (phần trăm %, doanh thu, số lượng người dùng), tên công nghệ, dự án hoặc thành tích mà câu gốc KHÔNG đề cập.
+3. Nếu câu gốc không có số liệu, KHÔNG tự chèn thêm các ký hiệu giả định (như [X%]) trừ khi câu văn yêu cầu so sánh rõ rệt.
+4. CHỈ XUẤT RA ĐÚNG 01 DÒNG DUY NHẤT, không có lời dẫn, không dấu ngoặc kép bọc ngoài, không gạch đầu dòng.";
 
             string systemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
 
             try
             {
-                string suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
-                suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
+                string suggested = string.Empty;
+                string apiProvider = "Gemini";
+
+                // 1. Ưu tiên thực thi Local AI qua Ollama (Local First)
+                if (_ollamaService != null)
+                {
+                    try
+                    {
+                        if (await _ollamaService.IsAvailableAsync())
+                        {
+                            string ollamaRaw = await _ollamaService.GenerateTextAsync(prompt, systemInstruction, temperature: 0.3, timeoutSeconds: 30);
+                            suggested = ollamaRaw.Trim().Trim('"', '\'', '`', '-').Trim();
+                            string activeModel = await _ollamaService.GetActiveModelAsync() ?? "local";
+                            apiProvider = $"Ollama Local ({activeModel})";
+                        }
+                    }
+                    catch (Exception exOllama)
+                    {
+                        Console.WriteLine($"[CVBetaRewrite] Ollama error, fallback to Cloud: {exOllama.Message}");
+                    }
+                }
+
+                // 2. Fallback sang Cloud AI Service nếu Ollama chưa sẵn sàng hoặc trả về rỗng
+                if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
+                {
+                    suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
+                    suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
+                    apiProvider = "Gemini";
+                }
+
+                if (string.IsNullOrWhiteSpace(suggested))
+                {
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Không thể sinh nội dung từ AI. Vui lòng thử lại sau." });
+                }
 
                 // Ghi log sử dụng AI
                 try
@@ -938,7 +985,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                         InputText = request.BulletText,
                         OutputText = suggested,
                         UsedTokens = (prompt.Length / 4) + (suggested.Length / 4) + 80,
-                        ApiProvider = "Gemini",
+                        ApiProvider = apiProvider,
                         CreatedAt = DateTime.Now
                     };
                     _context.AILogs.Add(aiLog);
