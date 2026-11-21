@@ -1454,6 +1454,7 @@
   function bindZoomControls() {
     const zoomSlider = document.getElementById('zoomSlider');
     const zoomText = document.getElementById('zoomTextVal');
+    const floatZoomVal = document.getElementById('floatZoomVal');
     const btnResetZoom = document.getElementById('btnResetZoom');
     const btnFitWidth = document.getElementById('btnFitWidth');
 
@@ -1461,6 +1462,7 @@
       const zoomNum = parseInt(val, 10);
       appState.zoom = zoomNum / 100;
       if (zoomText) zoomText.textContent = `${zoomNum}%`;
+      if (floatZoomVal) floatZoomVal.textContent = `${zoomNum}%`;
       if (zoomSlider) zoomSlider.value = zoomNum;
 
       const slotW = Math.round(794 * appState.zoom);
@@ -1520,6 +1522,23 @@
     if (btnZoomOut) {
       btnZoomOut.addEventListener('click', () => {
         const cur = parseInt(zoomSlider ? zoomSlider.value : '100', 10);
+        applyZoom(Math.max(50, cur - 10));
+      });
+    }
+
+    // SMARTCV-56: Nút Phóng to / Thu nhỏ nổi trên Canvas (Floating Zoom Pill - Chuẩn Tạo CV gốc)
+    const btnFloatZoomIn = document.getElementById('btnFloatZoomIn');
+    if (btnFloatZoomIn) {
+      btnFloatZoomIn.addEventListener('click', () => {
+        const cur = Math.round(appState.zoom * 100);
+        applyZoom(Math.min(200, cur + 10));
+      });
+    }
+
+    const btnFloatZoomOut = document.getElementById('btnFloatZoomOut');
+    if (btnFloatZoomOut) {
+      btnFloatZoomOut.addEventListener('click', () => {
+        const cur = Math.round(appState.zoom * 100);
         applyZoom(Math.max(50, cur - 10));
       });
     }
@@ -3211,6 +3230,8 @@
       if (property === 'fontStyle') node.style.fontStyle = value;
       if (property === 'textDecoration') node.style.textDecoration = value;
       if (property === 'textAlign') node.style.textAlign = value;
+      if (property === 'lineHeight') node.style.lineHeight = value;
+      if (property === 'letterSpacing') node.style.letterSpacing = `${value}px`;
       if (property === 'color') node.style.color = value;
       if (property === 'fill') node.style.backgroundColor = value;
       if (property === 'backgroundColor') node.style.backgroundColor = value;
@@ -3273,9 +3294,25 @@
     if (el.type === 'text') {
       if (selectFont && el.fontFamily) selectFont.value = el.fontFamily;
       if (selectFontSidebar && el.fontFamily) selectFontSidebar.value = el.fontFamily;
-      if (selectSize && el.fontSize) selectSize.value = el.fontSize.toString();
-      if (sliderSize && el.fontSize) sliderSize.value = el.fontSize;
-      if (textSizeVal && el.fontSize) textSizeVal.textContent = `${el.fontSize} px`;
+
+      const fs = el.fontSize || 12;
+      if (selectSize) selectSize.value = fs.toString();
+      const sliderSize = document.getElementById('sliderFontSize');
+      const inputSizeNum = document.getElementById('inputFontSizeNum');
+      if (sliderSize) sliderSize.value = fs;
+      if (inputSizeNum) inputSizeNum.value = fs;
+
+      const lh = el.lineHeight || 1.5;
+      const sliderLineH = document.getElementById('sliderLineHeight');
+      const inputLineHNum = document.getElementById('inputLineHeightNum');
+      if (sliderLineH) sliderLineH.value = lh;
+      if (inputLineHNum) inputLineHNum.value = lh;
+
+      const ls = el.letterSpacing !== undefined ? el.letterSpacing : 0;
+      const sliderLetterS = document.getElementById('sliderLetterSpacing');
+      const inputLetterSNum = document.getElementById('inputLetterSpacingNum');
+      if (sliderLetterS) sliderLetterS.value = ls;
+      if (inputLetterSNum) inputLetterSNum.value = ls;
 
       if (btnBold) {
         const isBold = el.fontWeight === 'bold' || el.fontWeight === '700';
@@ -3632,7 +3669,7 @@
       });
     }
 
-    // 3.2. Phông chữ sidebar
+    // 3.2. Phông chữ sidebar & toolbar đồng bộ
     const fontSidebar = document.getElementById('selectFontFamilySidebar');
     const fontToolbar = document.getElementById('selectFontFamily');
     if (fontSidebar) {
@@ -3641,130 +3678,279 @@
         if (fontToolbar) fontToolbar.value = e.target.value;
       });
     }
+    if (fontToolbar) {
+      fontToolbar.addEventListener('change', (e) => {
+        applyFormattingToSelected('fontFamily', e.target.value);
+        if (fontSidebar) fontSidebar.value = e.target.value;
+      });
+    }
 
-    // 3.3. Sliders: Cỡ chữ & Giãn dòng
+    // 3.3. Cỡ chữ đồng nhất (10 - 48): Thanh ngang chọn sẵn, Thanh trái vừa kéo vừa nhập tùy ý
     const sliderSize = document.getElementById('sliderFontSize');
-    const textSizeVal = document.getElementById('textFontSizeVal');
+    const inputSizeNum = document.getElementById('inputFontSizeNum');
     const selectSize = document.getElementById('selectFontSize');
+
+    function updateFontSizeAll(val) {
+      const clamped = Math.max(10, Math.min(48, Math.round(val)));
+      if (sliderSize) sliderSize.value = clamped;
+      if (inputSizeNum) inputSizeNum.value = clamped;
+      if (selectSize) selectSize.value = clamped.toString();
+      applyFormattingToSelected('fontSize', clamped);
+    }
+
     if (sliderSize) {
       sliderSize.addEventListener('input', (e) => {
-        const val = parseInt(e.target.value, 10);
-        if (textSizeVal) textSizeVal.textContent = `${val} px`;
-        if (selectSize) selectSize.value = val.toString();
-        applyFormattingToSelected('fontSize', val);
+        updateFontSizeAll(parseInt(e.target.value, 10));
       });
     }
 
+    if (inputSizeNum) {
+      inputSizeNum.addEventListener('input', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        if (!isNaN(parsed)) {
+          updateFontSizeAll(parsed);
+        }
+      });
+      inputSizeNum.addEventListener('blur', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        const clamped = isNaN(parsed) ? 12 : Math.max(10, Math.min(48, parsed));
+        inputSizeNum.value = clamped;
+      });
+    }
+
+    if (selectSize) {
+      selectSize.addEventListener('change', (e) => {
+        updateFontSizeAll(parseInt(e.target.value, 10));
+      });
+    }
+
+    // Giãn cách chữ (Letter Spacing - Tham khảo ảnh 1)
+    const sliderLetterS = document.getElementById('sliderLetterSpacing');
+    const inputLetterSNum = document.getElementById('inputLetterSpacingNum');
+
+    function updateLetterSpacingAll(val) {
+      const clamped = Math.max(-2, Math.min(10, parseFloat(val)));
+      if (sliderLetterS) sliderLetterS.value = clamped;
+      if (inputLetterSNum) inputLetterSNum.value = clamped;
+      applyFormattingToSelected('letterSpacing', clamped);
+    }
+
+    if (sliderLetterS) {
+      sliderLetterS.addEventListener('input', (e) => {
+        updateLetterSpacingAll(e.target.value);
+      });
+    }
+
+    if (inputLetterSNum) {
+      inputLetterSNum.addEventListener('input', (e) => {
+        const parsed = parseFloat(e.target.value);
+        if (!isNaN(parsed)) {
+          updateLetterSpacingAll(parsed);
+        }
+      });
+    }
+
+    // Khoảng cách dòng (Line Height - Tham khảo ảnh 1)
     const sliderLineH = document.getElementById('sliderLineHeight');
-    const textLineHVal = document.getElementById('textLineHeightVal');
+    const inputLineHNum = document.getElementById('inputLineHeightNum');
+
+    function updateLineHeightAll(val) {
+      const clamped = Math.max(1.0, Math.min(2.5, parseFloat(val)));
+      if (sliderLineH) sliderLineH.value = clamped;
+      if (inputLineHNum) inputLineHNum.value = clamped.toFixed(1);
+      applyFormattingToSelected('lineHeight', clamped);
+    }
+
     if (sliderLineH) {
       sliderLineH.addEventListener('input', (e) => {
-        const val = parseFloat(e.target.value);
-        if (textLineHVal) textLineHVal.textContent = val.toFixed(1);
-        applyFormattingToSelected('lineHeight', val);
+        updateLineHeightAll(e.target.value);
       });
     }
 
-    // 3.4. Màu chủ đề (Canva Style: Nút tròn 7 màu mở bảng màu lớn, các chấm màu)
+    if (inputLineHNum) {
+      inputLineHNum.addEventListener('input', (e) => {
+        const parsed = parseFloat(e.target.value);
+        if (!isNaN(parsed)) {
+          updateLineHeightAll(parsed);
+        }
+      });
+    }
+
+    // 3.4. Màu chủ đề (Canva Style Popover - Tham khảo ảnh 3)
     const btnOpenColorPop = document.getElementById('btnOpenThemeColorPopover');
+    const btnQuickEye = document.getElementById('btnQuickEyedropper');
     const colorPopover = document.getElementById('themeColorPopover');
     const btnCloseColorPop = document.getElementById('btnCloseColorPopover');
+    const tabSolid = document.getElementById('tabSolidColor');
+    const tabGrad = document.getElementById('tabGradientColor');
+    const paneSolid = document.getElementById('paneSolidColor');
+    const paneGrad = document.getElementById('paneGradientColor');
     const hueSlider = document.getElementById('popoverHueSlider');
     const gradientBox = document.getElementById('popoverGradientBox');
     const gradientPointer = document.getElementById('gradientPointer');
     const inputHex = document.getElementById('inputCustomThemeColorHex');
-    const btnApplyHex = document.getElementById('btnApplyCustomThemeColor');
+    const previewDot = document.getElementById('canvaCurrentColorSwatch');
+    const btnEyedropper = document.getElementById('btnEyedropperTool');
     const paletteDots = document.querySelectorAll('#sbColorPalette .color-swatch-dot');
+    const gradBoxes = document.querySelectorAll('.grad-swatch-box');
 
-    if (btnOpenColorPop && colorPopover) {
-      btnOpenColorPop.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isHidden = colorPopover.style.display === 'none';
-        colorPopover.style.display = isHidden ? 'block' : 'none';
-      });
+    function toggleColorPopover(e) {
+      if (e) e.stopPropagation();
+      if (!colorPopover) return;
+      const isHidden = colorPopover.style.display === 'none' || !colorPopover.style.display;
+      colorPopover.style.display = isHidden ? 'block' : 'none';
     }
 
-    if (btnCloseColorPop && colorPopover) {
+    if (btnOpenColorPop) btnOpenColorPop.addEventListener('click', toggleColorPopover);
+    if (btnCloseColorPop) {
       btnCloseColorPop.addEventListener('click', (e) => {
         e.stopPropagation();
-        colorPopover.style.display = 'none';
-      });
-    }
-
-    // Tương tác dải màu Hue Slider
-    if (hueSlider && gradientBox) {
-      hueSlider.addEventListener('input', (e) => {
-        const hue = e.target.value;
-        gradientBox.style.background = `linear-gradient(to bottom, transparent, #000000), linear-gradient(to right, #ffffff, hsl(${hue}, 100%, 50%))`;
-      });
-    }
-
-    // Chọn màu trên bảng màu lớn 2D (Saturation & Brightness)
-    if (gradientBox && inputHex) {
-      gradientBox.addEventListener('click', (e) => {
-        const rect = gradientBox.getBoundingClientRect();
-        const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-        const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-        if (gradientPointer) {
-          gradientPointer.style.left = `${x}px`;
-          gradientPointer.style.top = `${y}px`;
-        }
-        const sat = Math.round((x / rect.width) * 100);
-        const val = Math.round((1 - y / rect.height) * 100);
-        const hue = hueSlider ? parseInt(hueSlider.value, 10) : 217;
-        
-        // Chuyển đổi HSV sang RGB rồi sang HEX
-        const h = hue / 360, s = sat / 100, v = val / 100;
-        let r, g, b;
-        const i = Math.floor(h * 6);
-        const f = h * 6 - i;
-        const p = v * (1 - s);
-        const q = v * (1 - f * s);
-        const t = v * (1 - (1 - f) * s);
-        switch (i % 6) {
-          case 0: r = v; g = t; b = p; break;
-          case 1: r = q; g = v; b = p; break;
-          case 2: r = p; g = v; b = t; break;
-          case 3: r = p; g = q; b = v; break;
-          case 4: r = t; g = p; b = v; break;
-          case 5: r = v; g = p; b = q; break;
-        }
-        const toHex = (n) => Math.round(n * 255).toString(16).padStart(2, '0').toUpperCase();
-        inputHex.value = `${toHex(r)}${toHex(g)}${toHex(b)}`;
-      });
-    }
-
-    // Nút Áp dụng màu từ bảng màu lớn
-    if (btnApplyHex && inputHex) {
-      btnApplyHex.addEventListener('click', () => {
-        let hexVal = inputHex.value.trim();
-        if (!hexVal.startsWith('#')) hexVal = '#' + hexVal;
-        paletteDots.forEach(d => d.classList.remove('active'));
-        const el = getSelectedElement();
-        if (el) {
-          if (el.type === 'shape') {
-            applyFormattingToSelected('fill', hexVal);
-          } else {
-            applyFormattingToSelected('color', hexVal);
-          }
-        }
         if (colorPopover) colorPopover.style.display = 'none';
       });
     }
 
+    // Chuyển Tab Màu đồng nhất vs Gradient
+    if (tabSolid && tabGrad && paneSolid && paneGrad) {
+      tabSolid.addEventListener('click', () => {
+        tabSolid.classList.add('active');
+        tabGrad.classList.remove('active');
+        paneSolid.style.display = 'block';
+        paneGrad.style.display = 'none';
+      });
+      tabGrad.addEventListener('click', () => {
+        tabGrad.classList.add('active');
+        tabSolid.classList.remove('active');
+        paneSolid.style.display = 'none';
+        paneGrad.style.display = 'block';
+      });
+    }
+
+    function applyCanvaColor(hex) {
+      let cleanHex = hex.trim();
+      if (!cleanHex.startsWith('#')) cleanHex = '#' + cleanHex;
+      cleanHex = cleanHex.toUpperCase();
+
+      if (inputHex) inputHex.value = cleanHex.replace('#', '');
+      if (previewDot) previewDot.style.background = cleanHex;
+
+      paletteDots.forEach(d => {
+        d.classList.toggle('active', d.dataset.color.toUpperCase() === cleanHex);
+      });
+
+      const el = getSelectedElement();
+      if (el) {
+        if (el.type === 'shape') {
+          applyFormattingToSelected('fill', cleanHex);
+        } else {
+          applyFormattingToSelected('color', cleanHex);
+        }
+      }
+    }
+
+    let isDraggingGradient = false;
+    function pickFromGradient(e) {
+      if (!gradientBox) return;
+      const rect = gradientBox.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      if (gradientPointer) {
+        gradientPointer.style.left = `${x}px`;
+        gradientPointer.style.top = `${y}px`;
+      }
+      const sat = Math.round((x / rect.width) * 100);
+      const val = Math.round((1 - y / rect.height) * 100);
+      const hue = hueSlider ? parseInt(hueSlider.value, 10) : 217;
+
+      const h = hue / 360, s = sat / 100, v = val / 100;
+      let r, g, b;
+      const i = Math.floor(h * 6);
+      const f = h * 6 - i;
+      const p = v * (1 - s);
+      const q = v * (1 - f * s);
+      const t = v * (1 - (1 - f) * s);
+      switch (i % 6) {
+        case 0: r = v; g = t; b = p; break;
+        case 1: r = q; g = v; b = p; break;
+        case 2: r = p; g = v; b = t; break;
+        case 3: r = p; g = q; b = v; break;
+        case 4: r = t; g = p; b = v; break;
+        case 5: r = v; g = p; b = q; break;
+      }
+      const toHex = (n) => Math.round(n * 255).toString(16).padStart(2, '0').toUpperCase();
+      const hex = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      applyCanvaColor(hex);
+    }
+
+    if (gradientBox) {
+      gradientBox.addEventListener('mousedown', (e) => {
+        isDraggingGradient = true;
+        pickFromGradient(e);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (isDraggingGradient) pickFromGradient(e);
+      });
+      window.addEventListener('mouseup', () => {
+        isDraggingGradient = false;
+      });
+    }
+
+    if (hueSlider && gradientBox) {
+      hueSlider.addEventListener('input', (e) => {
+        const hue = e.target.value;
+        gradientBox.style.background = `linear-gradient(to bottom, transparent, #000000), linear-gradient(to right, #ffffff, hsl(${hue}, 100%, 50%))`;
+        if (gradientPointer) {
+          const rect = gradientBox.getBoundingClientRect();
+          const left = parseFloat(gradientPointer.style.left) || rect.width;
+          const top = parseFloat(gradientPointer.style.top) || 0;
+          pickFromGradient({ clientX: rect.left + left, clientY: rect.top + top });
+        }
+      });
+    }
+
+    if (inputHex) {
+      inputHex.addEventListener('input', (e) => {
+        const val = e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6);
+        e.target.value = val;
+        if (val.length === 6) {
+          applyCanvaColor('#' + val);
+        }
+      });
+    }
+
+    async function triggerEyedropper() {
+      if (window.EyeDropper) {
+        try {
+          const eyeDropper = new EyeDropper();
+          const res = await eyeDropper.open();
+          if (res && res.sRGBHex) {
+            applyCanvaColor(res.sRGBHex);
+          }
+        } catch (err) {}
+      } else {
+        const hiddenColor = document.getElementById('inputTextColor');
+        if (hiddenColor) hiddenColor.click();
+      }
+    }
+
+    if (btnEyedropper) btnEyedropper.addEventListener('click', triggerEyedropper);
+    if (btnQuickEye) btnQuickEye.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerEyedropper();
+    });
+
     paletteDots.forEach(dot => {
-      dot.addEventListener('click', (e) => {
-        paletteDots.forEach(d => d.classList.remove('active'));
-        dot.classList.add('active');
+      dot.addEventListener('click', () => {
         const color = dot.dataset.color;
-        if (inputHex) inputHex.value = color.replace('#', '').toUpperCase();
+        applyCanvaColor(color);
+      });
+    });
+
+    gradBoxes.forEach(box => {
+      box.addEventListener('click', () => {
+        const grad = box.dataset.gradient;
         const el = getSelectedElement();
         if (el) {
-          if (el.type === 'shape') {
-            applyFormattingToSelected('fill', color);
-          } else {
-            applyFormattingToSelected('color', color);
-          }
+          applyFormattingToSelected('fill', grad);
         }
       });
     });
@@ -3959,7 +4145,7 @@
 
     // Tự động đóng các Popover khi nhấp ra ngoài
     document.addEventListener('click', (e) => {
-      if (colorPopover && !colorPopover.contains(e.target) && (!btnOpenColorPop || !btnOpenColorPop.contains(e.target))) {
+      if (colorPopover && !colorPopover.contains(e.target) && (!btnOpenColorPop || !btnOpenColorPop.contains(e.target)) && (!btnQuickEye || !btnQuickEye.contains(e.target))) {
         colorPopover.style.display = 'none';
       }
       if (headingMenu && !headingMenu.contains(e.target) && (!btnHeadingDropdown || !btnHeadingDropdown.contains(e.target))) {

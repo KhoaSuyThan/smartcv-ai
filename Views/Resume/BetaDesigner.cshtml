@@ -15,10 +15,10 @@
 
 @section Styles {
     <meta name="csrf-token" content="@tokens.RequestToken" />
-    <!-- Google Fonts Inter & Font Awesome -->
+    <!-- Google Fonts Canva Top Fonts & Font Awesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
     <!-- Beta Designer CSS (SMARTCV-46) -->
@@ -46,8 +46,8 @@
             font-weight: 700 !important;
         }
 
-        /* Ẩn footer hệ thống và chatbot trên trang Beta Designer */
-        footer, #ai-chatbox, #chatbox-toggle, #chat-badge {
+        /* Ẩn footer hệ thống và chatbot trên trang Beta Designer (giữ lại bottom-status-bar của editor) */
+        body > footer, .content-wrapper > footer, #ai-chatbox, #chatbox-toggle, #chat-badge {
             display: none !important;
         }
 
@@ -83,6 +83,8 @@
             header,
             footer,
             #ai-chatbox,
+            .floating-controls-dock,
+            .canvas-floating-controls,
             .content-wrapper > footer {
                 display: none !important;
                 height: 0 !important;
@@ -183,79 +185,115 @@
                             </div>
                         </div>
 
-                        <!-- Phông chữ CV -->
+                        <!-- Phông chữ CV (Các font phổ biến Canva - Chỉ tên font chuẩn) -->
                         <div class="sb-group">
                             <label class="sb-label" for="selectFontFamilySidebar">Phông chữ</label>
                             <select id="selectFontFamilySidebar" class="sb-select">
-                                <option value="Inter, sans-serif">Inter (Hiện đại, ATS)</option>
-                                <option value="Roboto, sans-serif">Roboto (Chuẩn TopCV)</option>
-                                <option value="'Playfair Display', serif">Playfair Display (Thanh lịch)</option>
-                                <option value="Montserrat, sans-serif">Montserrat (Năng động)</option>
+                                <option value="Inter, sans-serif">Inter</option>
+                                <option value="Roboto, sans-serif">Roboto</option>
+                                <option value="'Open Sans', sans-serif">Open Sans</option>
+                                <option value="Montserrat, sans-serif">Montserrat</option>
+                                <option value="'Playfair Display', serif">Playfair Display</option>
+                                <option value="Merriweather, serif">Merriweather</option>
+                                <option value="Poppins, sans-serif">Poppins</option>
+                                <option value="Raleway, sans-serif">Raleway</option>
+                                <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+                                <option value="Lora, serif">Lora</option>
+                                <option value="Nunito, sans-serif">Nunito</option>
+                                <option value="Oswald, sans-serif">Oswald</option>
                             </select>
                         </div>
 
-                        <!-- Cỡ chữ & Giãn dòng Sliders -->
+                        <!-- Cỡ chữ cơ bản (Slider + Ô nhập số tùy ý 10 - 48 chuẩn Canva) -->
                         <div class="sb-group">
-                            <div class="sb-label-row">
-                                <label class="sb-label" for="sliderFontSize">Cỡ chữ cơ bản</label>
-                                <span id="textFontSizeVal" class="sb-val-badge">12 px</span>
-                            </div>
-                            <input type="range" id="sliderFontSize" min="10" max="20" step="1" value="12" class="sb-slider" />
-                            <div class="sb-slider-ticks">
-                                <span>Nhỏ</span>
-                                <span>Trung bình</span>
-                                <span>Lớn</span>
+                            <label class="sb-label" for="sliderFontSize">Cỡ chữ cơ bản</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderFontSize" min="10" max="48" step="1" value="12" class="canva-range-slider" />
+                                <input type="number" id="inputFontSizeNum" min="10" max="48" step="1" value="12" class="canva-number-box" title="Nhập cỡ chữ tùy ý (10 - 48)" />
                             </div>
                         </div>
 
+                        <!-- Giãn cách chữ (Letter Spacing - Tham khảo Canva theo ảnh 1) -->
                         <div class="sb-group">
-                            <div class="sb-label-row">
-                                <label class="sb-label" for="sliderLineHeight">Khoảng cách dòng</label>
-                                <span id="textLineHeightVal" class="sb-val-badge">1.5</span>
+                            <label class="sb-label" for="sliderLetterSpacing">Giãn cách chữ</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderLetterSpacing" min="-2" max="10" step="0.5" value="0" class="canva-range-slider" />
+                                <input type="number" id="inputLetterSpacingNum" min="-2" max="10" step="0.5" value="0" class="canva-number-box" title="Nhập giãn cách chữ tùy ý" />
                             </div>
-                            <input type="range" id="sliderLineHeight" min="1.0" max="2.0" step="0.1" value="1.5" class="sb-slider" />
-                            <div class="sb-slider-ticks">
-                                <span>1.0</span>
-                                <span>1.5</span>
-                                <span>2.0</span>
+                        </div>
+
+                        <!-- Khoảng cách dòng (Line Height - Tham khảo Canva theo ảnh 1) -->
+                        <div class="sb-group">
+                            <label class="sb-label" for="sliderLineHeight">Khoảng cách dòng</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderLineHeight" min="1.0" max="2.5" step="0.1" value="1.5" class="canva-range-slider" />
+                                <input type="number" id="inputLineHeightNum" min="1.0" max="2.5" step="0.1" value="1.5" class="canva-number-box" title="Nhập khoảng cách dòng tùy ý" />
                             </div>
                         </div>
 
                         <!-- Màu chủ đề (Phong cách Canva: Nút (+) mở bảng màu lớn, các chấm màu đã dùng) -->
                         <div class="sb-group">
                             <label class="sb-label">Màu chủ đề</label>
-                            <div class="sb-canva-colors-row">
-                                <!-- Nút tròn 7 màu có dấu (+) mở bảng màu lớn -->
-                                <button type="button" class="btn-canva-rainbow-add" id="btnOpenThemeColorPopover" title="Thêm màu mới (Mở bảng màu)">
-                                    <span class="canva-plus-sign">+</span>
-                                </button>
-                                <!-- Nút chấm màu đang dùng trong thiết kế -->
-                                <div class="sb-color-palette" id="sbColorPalette">
-                                    <button type="button" class="color-swatch-dot active" data-color="#2563eb" style="background: #2563eb;" title="Xanh dương SmartCV"></button>
-                                    <button type="button" class="color-swatch-dot" data-color="#059669" style="background: #059669;" title="Xanh lục TopCV"></button>
-                                    <button type="button" class="color-swatch-dot" data-color="#0f172a" style="background: #0f172a;" title="Đen Slate"></button>
-                                    <button type="button" class="color-swatch-dot" data-color="#8b5cf6" style="background: #8b5cf6;" title="Tím Hoàng gia"></button>
-                                    <button type="button" class="color-swatch-dot" data-color="#dc2626" style="background: #dc2626;" title="Đỏ Bordeaux"></button>
-                                    <button type="button" class="color-swatch-dot" data-color="#d97706" style="background: #d97706;" title="Cam Hổ phách"></button>
-                                </div>
-                            </div>
-                            <small class="text-muted d-block mt-1" style="font-size: 11px;">Màu trong thiết kế này (Click để đổi)</small>
-
-                            <!-- BẢNG MÀU LỚN POPOVER (CANVA / TOPCV STYLE - CHỈ HIỆN KHI CLICK VÀO) -->
-                            <div id="themeColorPopover" class="theme-color-popover" style="display: none;">
-                                <div class="popover-color-head">
-                                    <span>Bảng màu tùy chỉnh</span>
-                                    <button type="button" id="btnCloseColorPopover" class="btn-popover-x">&times;</button>
-                                </div>
-                                <div class="popover-color-content">
-                                    <div class="popover-gradient-box" id="popoverGradientBox">
-                                        <div class="gradient-pointer" id="gradientPointer"></div>
+                            <div class="sb-theme-color-wrap" id="sbThemeColorWrap">
+                                <div class="sb-canva-colors-row">
+                                    <!-- Nút tròn 7 màu có dấu (+) mở bảng màu lớn -->
+                                    <button type="button" class="btn-canva-rainbow-add" id="btnOpenThemeColorPopover" title="Thêm màu mới (Mở bảng màu Canva)">
+                                        <span class="canva-plus-sign">+</span>
+                                    </button>
+                                    <!-- Nút bút hút màu Eyedropper trực tiếp -->
+                                    <button type="button" class="btn-canva-picker-round" id="btnQuickEyedropper" title="Hút màu từ màn hình">
+                                        <i class="fa-solid fa-eye-dropper"></i>
+                                    </button>
+                                    <!-- Nút chấm màu đang dùng trong thiết kế -->
+                                    <div class="sb-color-palette" id="sbColorPalette">
+                                        <button type="button" class="color-swatch-dot active" data-color="#2563eb" style="background: #2563eb;" title="Xanh dương SmartCV"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#059669" style="background: #059669;" title="Xanh lục TopCV"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#0f172a" style="background: #0f172a;" title="Đen Slate"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#8b5cf6" style="background: #8b5cf6;" title="Tím Hoàng gia"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#dc2626" style="background: #dc2626;" title="Đỏ Bordeaux"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#d97706" style="background: #d97706;" title="Cam Hổ phách"></button>
                                     </div>
-                                    <input type="range" id="popoverHueSlider" min="0" max="360" value="217" class="hue-rainbow-slider mt-2" />
-                                    <div class="hex-input-group mt-2">
-                                        <span class="hex-hash">#</span>
-                                        <input type="text" id="inputCustomThemeColorHex" class="hex-text-input" value="2563EB" maxlength="6" />
-                                        <button type="button" id="btnApplyCustomThemeColor" class="btn-apply-hex">Áp dụng</button>
+                                </div>
+                                <small class="text-muted d-block mt-1" style="font-size: 11px;">Màu trong thiết kế này (Click để đổi)</small>
+
+                                <!-- BẢNG MÀU LỚN POPOVER (CANVA STYLE - THAM KHẢO ẢNH 3) -->
+                                <div id="themeColorPopover" class="theme-color-popover" style="display: none;">
+                                    <div class="canva-popover-tabs">
+                                        <button type="button" class="canva-pop-tab active" id="tabSolidColor">Màu đồng nhất</button>
+                                        <button type="button" class="canva-pop-tab" id="tabGradientColor">Màu gradient</button>
+                                        <button type="button" id="btnCloseColorPopover" class="btn-popover-x" title="Đóng">&times;</button>
+                                    </div>
+                                    
+                                    <!-- Pane 1: Màu đồng nhất -->
+                                    <div id="paneSolidColor" class="canva-popover-pane active">
+                                        <div class="popover-gradient-box" id="popoverGradientBox" title="Nhấp hoặc kéo để chọn sắc độ">
+                                            <div class="gradient-pointer" id="gradientPointer"></div>
+                                        </div>
+                                        <div class="hue-slider-track mt-2">
+                                            <input type="range" id="popoverHueSlider" min="0" max="360" value="217" class="hue-rainbow-slider" />
+                                        </div>
+                                        <div class="canva-hex-action-row mt-2">
+                                            <div class="canva-hex-pill">
+                                                <span class="canva-preview-dot" id="canvaCurrentColorSwatch" style="background: #2563eb;"></span>
+                                                <span class="canva-hash">#</span>
+                                                <input type="text" id="inputCustomThemeColorHex" class="canva-hex-field" value="2563EB" maxlength="6" spellcheck="false" />
+                                            </div>
+                                            <button type="button" id="btnEyedropperTool" class="btn-eyedropper-canva" title="Hút màu trên màn hình">
+                                                <i class="fa-solid fa-eye-dropper"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Pane 2: Màu gradient (Canva Presets) -->
+                                    <div id="paneGradientColor" class="canva-popover-pane" style="display: none;">
+                                        <div class="gradient-presets-grid mt-2">
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #2563eb, #06b6d4)" style="background: linear-gradient(135deg, #2563eb, #06b6d4);" title="Ocean Blue"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #4f46e5, #ec4899)" style="background: linear-gradient(135deg, #4f46e5, #ec4899);" title="Sunset Purple"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #f59e0b, #ef4444)" style="background: linear-gradient(135deg, #f59e0b, #ef4444);" title="Warm Flame"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #10b981, #3b82f6)" style="background: linear-gradient(135deg, #10b981, #3b82f6);" title="Emerald Sky"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #8b5cf6, #3b82f6)" style="background: linear-gradient(135deg, #8b5cf6, #3b82f6);" title="Royal Iris"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #0f172a, #475569)" style="background: linear-gradient(135deg, #0f172a, #475569);" title="Slate Dark"></button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -626,15 +664,23 @@
 
                     <div class="toolbar-v-divider"></div>
 
-                    <!-- Phông chữ & Cỡ chữ (Giống Tạo CV gốc) -->
+                    <!-- Phông chữ & Cỡ chữ (Giống Tạo CV gốc & Canva) -->
                     <div class="toolbar-select-group">
                         <select class="tb-select font-family-select" id="selectFontFamily" title="Kiểu chữ">
                             <option value="Inter, sans-serif">Inter</option>
                             <option value="Roboto, sans-serif">Roboto</option>
-                            <option value="'Playfair Display', serif">Playfair Display</option>
+                            <option value="'Open Sans', sans-serif">Open Sans</option>
                             <option value="Montserrat, sans-serif">Montserrat</option>
+                            <option value="'Playfair Display', serif">Playfair Display</option>
+                            <option value="Merriweather, serif">Merriweather</option>
+                            <option value="Poppins, sans-serif">Poppins</option>
+                            <option value="Raleway, sans-serif">Raleway</option>
+                            <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+                            <option value="Lora, serif">Lora</option>
+                            <option value="Nunito, sans-serif">Nunito</option>
+                            <option value="Oswald, sans-serif">Oswald</option>
                         </select>
-                        <select class="tb-select font-size-select" id="selectFontSize" title="Cỡ chữ">
+                        <select class="tb-select font-size-select" id="selectFontSize" title="Cỡ chữ (10 - 48)">
                             <option value="10">10</option>
                             <option value="11">11</option>
                             <option value="12" selected>12</option>
@@ -646,6 +692,9 @@
                             <option value="24">24</option>
                             <option value="28">28</option>
                             <option value="32">32</option>
+                            <option value="36">36</option>
+                            <option value="40">40</option>
+                            <option value="48">48</option>
                         </select>
                     </div>
 
@@ -750,6 +799,35 @@
                     </a>
                 </div>
             </header>
+
+            <!-- CỤM ĐIỀU KHIỂN THU PHÓNG & CÔNG CỤ NỔI TRÊN CANVAS (THIẾT KẾ CHUẨN TẠO CV GỐC) -->
+            <div class="floating-controls-dock no-print">
+                <div class="canvas-floating-controls" id="canvasFloatingControls" aria-label="Bộ điều khiển thu phóng nổi">
+                    <!-- Thanh phóng to thu nhỏ hình viên thuốc -->
+                    <div class="floating-zoom-pill">
+                        <button type="button" id="btnFloatZoomOut" class="btn-float-zoom" title="Thu nhỏ (Min 50%)">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <span id="floatZoomVal" class="float-zoom-val">100%</span>
+                        <button type="button" id="btnFloatZoomIn" class="btn-float-zoom" title="Phóng to (Max 200%)">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- Nút Cover Letter (Theo chuẩn Tạo CV gốc) -->
+                    <a href="/CoverLetter/Workspace/@resumeId" class="btn-float-action btn-float-cover-letter" title="Tạo Thư xin việc AI đồng bộ với CV này">
+                        <span class="float-action-icon"><i class="fa-solid fa-envelope-open-text"></i></span>
+                        <span>Cover Letter</span>
+                        <span class="float-pro-badge">PRO</span>
+                    </a>
+
+                    <!-- Nút Job Matcher (Theo chuẩn Tạo CV gốc) -->
+                    <a href="/Interview/PracticeQuiz" class="btn-float-action btn-float-job-matcher" title="So khớp CV với JD tuyển dụng">
+                        <span class="float-action-icon"><i class="fa-solid fa-crosshairs"></i></span>
+                        <span>Job Matcher</span>
+                    </a>
+                </div>
+            </div>
 
             <!-- VÙNG LÀM VIỆC CANVAS (A4 VIEWPORT) -->
             <main class="canvas-viewport" id="canvasViewport" role="region" aria-label="Khu vực hiển thị tài liệu CV A4">

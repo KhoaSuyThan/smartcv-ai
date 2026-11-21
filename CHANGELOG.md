@@ -7,6 +7,22 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-21]
 
+- **Nâng cấp Font chữ Canva, Bộ điều khiển Cỡ chữ / Giãn cách & Bảng màu Popover 2D (SMARTCV-56 Canva Styling Controls):**
+  - **Đa dạng hóa Font chữ Canva:** Bổ sung 12 kiểu font thịnh hành của Canva (Inter, Roboto, Open Sans, Montserrat, Playfair Display, Merriweather, Poppins, Raleway, Be Vietnam Pro, Lora, Nunito, Oswald), nạp Google Fonts đầy đủ, chỉ hiển thị tên kiểu chữ nguyên bản (không kèm chú thích thừa).
+  - **Đồng nhất Cỡ chữ 10 - 48 giữa 2 thanh:** Khóa khoảng cỡ chữ từ tối thiểu 10 đến tối đa 48 trên cả 2 thanh; thanh ngang chọn sẵn các mốc tiêu chuẩn (10..48), thanh bên trái tích hợp cả thanh kéo Slider lẫn ô nhập số tùy ý (`.canva-number-box`) bo tròn theo chuẩn ảnh mẫu.
+  - **Bộ điều khiển Giãn cách chữ & Khoảng cách dòng:** Thiết kế chuẩn Canva (Slider + Ô số bo góc) cho cả *Giãn cách chữ* (-2px đến 10px) và *Khoảng cách dòng* (1.0 đến 2.5); cập nhật tức thời lên phần tử văn bản trên trang A4.
+  - **Bảng màu chủ đề Canva Popover (Ảnh 3):** Khắc phục lỗi vị trí popover bằng `.sb-theme-color-wrap`, hỗ trợ 2 tabs *Màu đồng nhất* và *Màu gradient*, bảng chọn màu 2D Saturation/Brightness kèm nút tròn kéo, thanh trượt Hue cầu vồng, ô mã Hex và công cụ hút màu Eyedropper; bảo toàn 37/37 unit tests PASS và biên dịch .NET C# đạt 0 Error(s).
+
+- **Mở rộng Thanh biên trái thành chuẩn 1/4 (25%) & Tối ưu Xuống dòng Toolbar Căn phải (SMARTCV-56 Sidebar & Toolbar Responsive):**
+  - **Mở rộng Thanh biên trái thành chuẩn 1/4 màn hình:** Gỡ bỏ giới hạn `max-width: 360px` (trước đó chỉ chiếm ~1/6 trên màn hình lớn), nâng cấp lên `width: 25%; min-width: 380px; max-width: 500px;` giúp panel bên trái rộng rãi, chuẩn tỷ lệ 1/4 khung hình.
+  - **Cho phép Toolbar xuống dòng & Neo cứng Căn phải:** Cho phép các nhóm định dạng trong `.toolbar-left-group` tự động xuống dòng mượt mà khi không gian thu hẹp; khóa cứng `.toolbar-right-group` (In PDF, Lưu Export PDF, Đã đồng bộ) luôn luôn căn lề phải (`margin-left: auto; justify-content: flex-end; white-space: nowrap; flex-shrink: 0;`).
+  - **Dock neo giữ vị trí nổi (Floating Dock):** Bọc cụm điều khiển Floating Zoom Pill vào dock neo giữ `height: 0` bám sát ngay dưới Toolbar, đảm bảo không bao giờ bị đè hoặc lệch khi Toolbar nhảy 2 dòng; bảo toàn 37/37 unit tests PASS và biên dịch .NET C# đạt 0 Error(s).
+
+- **Khôi phục Thanh điều khiển Thu phóng (Floating Zoom Pill) theo chuẩn Tạo CV gốc (SMARTCV-56 Zoom Controls Restoration):**
+  - **Khôi phục Floating Zoom Pill nổi trên Canvas:** Tái tạo thanh điều khiển thu phóng hình viên thuốc `[- 100% +]` lơ lửng ở góc trên bên phải vùng làm việc Canvas kèm 2 nút phím tắt AI `Cover Letter` (gradient xanh tím) và `Job Matcher` (gradient cam) khớp 100% với thiết kế của Tạo CV gốc (`Resume/Builder/432`).
+  - **Sửa lỗi selector ẩn nhầm Bottom Status Bar:** Thay thế rule `footer { display: none !important; }` bằng `body > footer, .content-wrapper > footer` để chỉ ẩn footer của layout hệ thống, giữ nguyên thanh trạng thái phía dưới của editor.
+  - **Đồng bộ hóa 2 chiều:** Đồng bộ hoàn toàn sự kiện phóng to/thu nhỏ giữa Floating Zoom Pill và thanh trạng thái dưới; ẩn toàn bộ các nút nổi khi in PDF (`@media print`); bảo toàn 37/37 unit tests PASS và biên dịch .NET C# đạt 0 Error(s).
+
 - **Giữ màu chữ đồng nhất (#444) cho toàn bộ Navbar Menu Item (SMARTCV-56 Navbar Color Consistency):**
   - **Loại bỏ cưỡng bức màu xanh/đỏ:** Gỡ bỏ các rule ép màu `text-primary` và `text-danger` trên Navbar; giữ nguyên màu chữ xám đậm `#444` đồng nhất cho tất cả các menu item, chỉ áp dụng `font-weight: 700` in đậm cho 2 mục `Tuyển dụng & Nhân tài` và `Quản trị hệ thống` khớp hoàn hảo với Tạo CV gốc (`Resume/Builder/432`).
 
