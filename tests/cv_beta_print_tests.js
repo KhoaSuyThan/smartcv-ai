@@ -57,6 +57,7 @@ runTest('3. Reset Viewport: Chuyển sang block và triệt tiêu gap 36px', () 
 // TEST 4: Ẩn 100% overlay và công cụ theo DOM thực tế
 runTest('4. Ẩn toàn diện công cụ biên tập và overlay tương tác', () => {
   const printBlock = cssContent.slice(cssContent.indexOf('@media print'));
+  assert(printBlock.includes('.sys-navbar-top'), 'Thiếu ẩn .sys-navbar-top trong @media print');
   assert(printBlock.includes('.a4-page-interactive-overlay'), 'Thiếu ẩn .a4-page-interactive-overlay');
   assert(printBlock.includes('.a4-page-header-bar'), 'Thiếu ẩn .a4-page-header-bar');
   assert(printBlock.includes('#bottomPagesDrawer'), 'Thiếu ẩn #bottomPagesDrawer');

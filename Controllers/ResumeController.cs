@@ -743,8 +743,19 @@ namespace DoAnCS.Controllers
         }
         // 7. Hiển thị trang Builder (Vue SPA)
         [HttpGet]
-        public IActionResult Builder(int id)
+        public async Task<IActionResult> Builder(int id)
         {
+            // Kiểm tra phân loại CV: Nếu là CV Canvas Beta, tự động chuyển hướng sang BetaDesigner để tránh lỗi trắng màn hình
+            var cv = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (cv != null)
+            {
+                var editorKind = CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title);
+                if (editorKind == CVEditorKind.CanvasBeta)
+                {
+                    return RedirectToAction("BetaDesigner", new { id = cv.ResumeID });
+                }
+            }
+
             // Trả ID của CV để Vue có thể móc vào API GET /api/cvbuilder/data/{id}
             ViewBag.ResumeId = id;
             return View();

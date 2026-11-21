@@ -2,7 +2,8 @@
 @using System.Web
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Xsrf
 @{
-    Layout = null;
+    ViewData["Title"] = Model?.Title ?? "CV Bản Thử Nghiệm";
+    Layout = "_Layout";
     var resumeTitle = Model?.Title ?? "CV Bản Thử Nghiệm";
     var resumeId = Model?.ResumeID ?? 0;
     var tokens = Xsrf.GetAndStoreTokens(Context);
@@ -11,14 +12,9 @@
     // Tiêu thụ TempData (nếu có) để giải phóng cookie CookieTempDataProvider, tránh rò rỉ sang trang Login
     var _ = TempData["SuccessMessage"];
 }
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="csrf-token" content="@tokens.RequestToken" />
-    <title>@resumeTitle - SmartCV Beta Designer</title>
 
+@section Styles {
+    <meta name="csrf-token" content="@tokens.RequestToken" />
     <!-- Google Fonts Inter & Font Awesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,40 +24,110 @@
     <!-- Beta Designer CSS (SMARTCV-46) -->
     <link rel="stylesheet" href="~/css/beta-designer.css" asp-append-version="true" />
 
-    <!-- Inline Critical Print Reset CSS (SMARTCV-53): Tránh hoàn toàn việc trình duyệt cache CSS in cũ -->
-    <style media="print">
-        .page-insert-divider,
-        .btn-insert-page,
-        .a4-page-header-bar,
-        .a4-page-interactive-overlay,
-        .sidebar-left,
-        .top-editor-toolbar,
-        .top-doc-bar,
-        .ribbon-container,
-        .right-resource-panel,
-        .bottom-status-bar,
-        #bottomPagesDrawer,
-        #pageOutOfBoundsWarnings,
-        .modal-beta-overlay {
+    <style>
+        /* Bảo toàn 100% Navbar hệ thống theo đúng chuẩn _Layout (chống bị đè font hay padding) */
+        header .navbar {
+            padding-top: 1rem !important;
+            padding-bottom: 1rem !important;
+        }
+        header .navbar-brand {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+            font-weight: 800 !important;
+            font-size: 1.65rem !important;
+            color: #0d6efd !important;
+            letter-spacing: normal !important;
+        }
+        header .navbar-nav .nav-link {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+            font-size: 1.05rem !important;
+            color: #444 !important;
+        }
+        header .navbar-nav .nav-link.fw-bold {
+            font-weight: 700 !important;
+        }
+
+        /* Ẩn footer hệ thống và chatbot trên trang Beta Designer */
+        footer, #ai-chatbox, #chatbox-toggle, #chat-badge {
             display: none !important;
-            height: 0 !important;
-            min-height: 0 !important;
-            max-height: 0 !important;
+        }
+
+        /* Khóa cuộn trang ngoài và căn chỉnh chiều cao khớp Layout chuẩn */
+        html, body {
+            overflow: hidden !important;
+            height: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
-            border: none !important;
-            visibility: hidden !important;
+        }
+
+        .content-wrapper, main[role="main"] {
+            padding: 0 !important;
+            margin: 0 !important;
             overflow: hidden !important;
+            height: calc(100% - 0px) !important;
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+
+        .designer-app {
+            height: 100% !important;
+            width: 100% !important;
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: row !important;
+        }
+
+        @@media print {
+            body > header,
+            body > footer,
+            header,
+            footer,
+            #ai-chatbox,
+            .content-wrapper > footer {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .content-wrapper, main[role="main"] {
+                height: auto !important;
+                overflow: visible !important;
+                display: block !important;
+            }
+            .sys-navbar-top,
+            .page-insert-divider,
+            .btn-insert-page,
+            .a4-page-header-bar,
+            .a4-page-interactive-overlay,
+            .sidebar-left,
+            .top-editor-toolbar,
+            .top-doc-bar,
+            .ribbon-container,
+            .right-resource-panel,
+            .bottom-status-bar,
+            #bottomPagesDrawer,
+            #pageOutOfBoundsWarnings,
+            .modal-beta-overlay {
+                display: none !important;
+                height: 0 !important;
+                min-height: 0 !important;
+                max-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                visibility: hidden !important;
+                overflow: hidden !important;
+            }
         }
     </style>
-</head>
-<body>
-    <div class="designer-app">
-        <!-- ========================================================
-             1. THANH BÊN BÊN TRÁI (LEFT SIDEBAR - CHIẾM 1/4 MÀN HÌNH,
-                CHẠY DỌC TỪ TRÊN XUỐNG DƯỚI, KHÔNG BỊ THANH TRÊN ĐÈ VÀO)
-             ======================================================== -->
-        <aside class="sidebar-left" id="sidebarLeft" aria-label="Thanh công cụ hỗ trợ CV bên trái">
+}
+
+<div class="designer-app">
+    <!-- ========================================================
+         THANH BÊN BÊN TRÁI (LEFT SIDEBAR - CHIẾM 1/4 MÀN HÌNH,
+         CHẠY DỌC DƯỚI HEADER HỆ THỐNG XUỐNG ĐÁY MÀN HÌNH)
+         ======================================================== -->
+    <aside class="sidebar-left" id="sidebarLeft" aria-label="Thanh công cụ hỗ trợ CV bên trái">
             <!-- Cột Rail biểu tượng hẹp (Icon Rail ~64px) -->
             <div class="sidebar-rail">
                 <a href="/Account/Profile?t=cv" class="rail-brand-btn" title="Trở về danh sách CV cá nhân">
@@ -533,11 +599,11 @@
         </aside>
 
         <!-- ========================================================
-             2. KHU VỰC CHÍNH BÊN PHẢI (MAIN WORK AREA - 3/4 MÀN HÌNH)
-                GỒM THANH NGANG PHÍA TRÊN + CANVAS A4 + FOOTER
+             B. KHU VỰC CHÍNH BÊN PHẢI (MAIN WORK AREA - 3/4 MÀN HÌNH)
+             GỒM THANH CÔNG CỤ SOẠN THẢO CANVAS + CANVAS A4 + FOOTER
              ======================================================== -->
         <section class="main-work-area" id="mainWorkArea">
-            <!-- THANH NGANG PHÍA TRÊN (TOP TOOLBAR - THIẾT KẾ THEO TẠO CV GỐC) -->
+            <!-- THANH CÔNG CỤ SOẠN THẢO CANVAS PHÍA TRÊN (THEO TẠO CV GỐC) -->
             <header class="top-editor-toolbar" id="topEditorToolbar" aria-label="Thanh công cụ định dạng CV phía trên">
                 <div class="toolbar-left-group">
                     <!-- Tên tài liệu CV -->
@@ -744,7 +810,6 @@
                 </div>
             </footer>
         </section>
-    </div>
     </div>
 
     @if (needsClone)
@@ -980,5 +1045,29 @@
     <script src="~/js/beta-templates-registry.js" asp-append-version="true"></script>
     <script src="~/js/beta-vue-adapter.js" asp-append-version="true"></script>
     <script src="~/js/beta-designer.js" asp-append-version="true"></script>
-</body>
-</html>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var footer = document.querySelector('footer');
+            if (footer) footer.style.display = 'none';
+
+            function syncHeight() {
+                var navbar = document.querySelector('header');
+                var navH = navbar ? navbar.offsetHeight : 72;
+                document.documentElement.style.setProperty('--navbar-h', navH + 'px');
+
+                var wrappers = ['.content-wrapper', 'main', '.designer-app'];
+                wrappers.forEach(function(selector) {
+                    var el = document.querySelector(selector);
+                    if (el) {
+                        el.style.height = 'calc(100% - 0px)';
+                        el.style.overflow = 'hidden';
+                    }
+                });
+            }
+
+            syncHeight();
+            window.addEventListener('resize', syncHeight);
+            setTimeout(syncHeight, 300);
+            setTimeout(syncHeight, 1000);
+        });
+    </script>

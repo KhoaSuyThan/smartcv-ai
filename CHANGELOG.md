@@ -7,6 +7,23 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-21]
 
+- **Giữ màu chữ đồng nhất (#444) cho toàn bộ Navbar Menu Item (SMARTCV-56 Navbar Color Consistency):**
+  - **Loại bỏ cưỡng bức màu xanh/đỏ:** Gỡ bỏ các rule ép màu `text-primary` và `text-danger` trên Navbar; giữ nguyên màu chữ xám đậm `#444` đồng nhất cho tất cả các menu item, chỉ áp dụng `font-weight: 700` in đậm cho 2 mục `Tuyển dụng & Nhân tài` và `Quản trị hệ thống` khớp hoàn hảo với Tạo CV gốc (`Resume/Builder/432`).
+
+- **Khôi phục in đậm cho các mục Admin & Tuyển dụng trên Navbar CV Beta (SMARTCV-56 NavLink Font-Weight):**
+  - **Khắc phục lỗi ghi đè `font-weight: 600`:** Bỏ thuộc tính `font-weight: 600 !important` cục bộ khỏi `.nav-link`, bổ sung selector bảo toàn `.nav-link.fw-bold { font-weight: 700 !important; }`, `.text-primary` và `.text-danger`.
+  - **Đồng bộ giao diện:** Khôi phục đúng trạng thái in đậm màu xanh cho `Tuyển dụng & Nhân tài` và in đậm màu đỏ cho `Quản trị hệ thống` khớp 100% với `Interview/Practice` và `Resume/Builder/432`.
+
+- **Khắc phục lỗi Sai Font chữ, Độ đậm & Kích thước Logo Navbar CVBuilder (SMARTCV-56 Brand Style Fix):**
+  - **Triệt tiêu CSS Reset toàn cục:** Loại bỏ `* { margin: 0; padding: 0; }` và `html, body { font-family: 'Inter'; }` khỏi `beta-designer.css`, chuyển toàn bộ sang phạm vi scoped bên trong `.designer-app`, chấm dứt việc ghi đè style của Bootstrap lên Navbar hệ thống.
+  - **Bảo toàn chuẩn 100% Navbar Brand & Nav Link:** Khóa cứng `header .navbar-brand` với font hệ thống Segoe UI / Bootstrap (`font-weight: 800 !important; font-size: 1.65rem !important; color: #0d6efd !important;`), khôi phục chính xác chữ `CVBuilder` đậm, to và đồng nhất với Tạo CV gốc (`Resume/Builder/432`).
+  - **Bảo đảm 37/37 Unit Tests PASS & Biên dịch C# 0 Error(s).**
+
+- **Kế thừa trực tiếp Navbar Hệ thống từ Layout chuẩn cho CV Beta (SMARTCV-56 Master Layout Integration):**
+  - **Tích hợp `Layout = "_Layout"` cho `BetaDesigner.cshtml`:** Loại bỏ hoàn toàn khối HTML navbar tự chế, cho trang CV Beta kế thừa trực tiếp master layout hệ thống. Thanh điều hướng trên cùng (`CVBuilder | Trang chủ | Mẫu CV | Ứng tuyển | Công ty | Tuyển dụng & Nhân tài | CV của tôi | Quản trị hệ thống | Theme | Chuông | Profile`) hiển thị đồng bộ 100% với Tạo CV gốc và tất cả các tab khác trong ứng dụng.
+  - **Ẩn Footer & Chatbot, Khóa chiều cao giao diện:** Ẩn footer và chatbot của master layout bằng CSS/JS (`footer { display: none !important; }`), đảm bảo không gian làm việc Studio 2 cột (.sidebar-left 1/4 và .main-work-area 3/4) chiếm trọn vẹn màn hình bên dưới navbar.
+  - **Bảo toàn xuất bản in A4:** Master layout và view tự động ẩn navbar, footer, sidebar khi in; 37/37 unit tests PASS và biên dịch .NET C# đạt 0 Error(s).
+
 - **Triển khai SMARTCV-16: Quản lý phiên bản CV theo vị trí ứng tuyển & bảo vệ quyền xóa:**
   - **Mở rộng Schema CSDL chuẩn quy trình SMARTCV-1:** Bổ sung `ParentResumeID` (khóa ngoại tự tham chiếu trỏ về CV gốc), `TargetJobID` (liên kết tin tuyển dụng SmartCV) và `TargetCompanyName` vào bảng `Resumes`; tạo các chỉ mục `IX_Resumes_ParentResumeID` và `IX_Resumes_TargetJobID`; cập nhật script `DtbDoAnCS/SMARTCV_7_Resume_Versions.sql`, `CreateTables.sql` và logic auto-migration trong `Program.cs`.
   - **Giới hạn số phiên bản & bảo vệ toàn vẹn dữ liệu:** Thiết lập hạn mức tối đa 5 phiên bản / CV gốc cho tài khoản thường và 20 phiên bản cho tài khoản Pro; chặn xóa cứng đối với CV đã nộp hồ sơ (`Applications`) để bảo vệ dữ liệu tuyển dụng; tự động ngắt liên kết an toàn (`ParentResumeID = NULL`) khi xóa bản gốc giúp các bản sao con trở thành CV độc lập mà không bị mất dữ liệu.
@@ -226,9 +243,7 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
   - **Loại bỏ triệt để Chatbot AI trên bản in (`Index.cshtml`, `_Layout.cshtml`):** Bổ sung quy tắc `@media print` trong `_Layout.cshtml` ẩn toàn diện cụm nút chatbot `#ai-chatbox`, `#chatbox-toggle`, `#chat-badge` và reset màu nền `[data-bs-theme="dark"]` về trắng tinh khi in trên mọi trình duyệt.
   - **Khắc phục lỗi CSS cảnh báo gạch vàng (`site.css`):** Xóa các khối khai báo `@font-face` rỗng thiếu thuộc tính `src` tại cuối file `site.css`, giữ sạch toàn bộ mã nguồn CSS.
   - **Live Preview A4 độc lập hoàn toàn với Dark Mode & Sẵn sàng nhập tay (`Index.cshtml`):** Tờ giấy A4 hiển thị sẵn sàng với nền trắng `#ffffff`, chữ tối `#1e293b`, cho phép người dùng tự do gõ tay / tự viết thư trước khi dùng AI; đồng bộ realtime chức danh ứng tuyển và tên công ty vào header lá thư.
-  - **Ràng buộc cứng độ dài Tone & Bộ lọc Markdown 2 tầng (`OllamaService.cs`, `CoverLetterController.cs`):** Ràng buộc Tone Ngắn gọn chỉ 120-180 từ (2 đoạn ngắn); tự động lọc bỏ tiêu đề thừa `**Thư Xin Việc...**` và dấu `---
-
-## [2026-11-21]
+  - **Ràng buộc cứng độ dài Tone & Bộ lọc Markdown 2 tầng (`OllamaService.cs`, `CoverLetterController.cs`):** Ràng buộc Tone Ngắn gọn chỉ 120-180 từ (2 đoạn ngắn); tự động lọc bỏ tiêu đề thừa `**Thư Xin Việc...**` và dấu gạch phân cách ở phần kết bài.
 
 - **Triển khai SMARTCV-16: Quản lý phiên bản CV theo vị trí ứng tuyển & bảo vệ quyền xóa:**
   - **Mở rộng Schema CSDL chuẩn quy trình SMARTCV-1:** Bổ sung `ParentResumeID` (khóa ngoại tự tham chiếu trỏ về CV gốc), `TargetJobID` (liên kết tin tuyển dụng SmartCV) và `TargetCompanyName` vào bảng `Resumes`; tạo các chỉ mục `IX_Resumes_ParentResumeID` và `IX_Resumes_TargetJobID`; cập nhật script `DtbDoAnCS/SMARTCV_7_Resume_Versions.sql`, `CreateTables.sql` và logic auto-migration trong `Program.cs`.
