@@ -148,7 +148,13 @@ CREATE TABLE Resumes (
 
 	JsonContent NVARCHAR(MAX) NULL,
 
+    -- SMARTCV-7: Quản lý phiên bản CV theo vị trí ứng tuyển & nhà tuyển dụng
+    ParentResumeID INT NULL,
+    TargetJobID INT NULL,
+    TargetCompanyName NVARCHAR(255) NULL,
+
     FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    FOREIGN KEY (ParentResumeID) REFERENCES Resumes(ResumeID)
 );
 
 -- 8. BẢNG NỘI DUNG CHI TIẾT (Lưu danh sách "động" như Experience, Education dạng JSON)
@@ -198,6 +204,11 @@ CREATE TABLE Jobs (
     FOREIGN KEY (RecruiterID) REFERENCES Users(UserID),
 	FOREIGN KEY (CompanyID) REFERENCES Companies(CompanyID)
 );
+
+-- SMARTCV-7: Ràng buộc khóa ngoại và chỉ mục quản lý phiên bản CV
+ALTER TABLE Resumes ADD CONSTRAINT FK_Resumes_TargetJob FOREIGN KEY (TargetJobID) REFERENCES Jobs(JobID) ON DELETE SET NULL;
+CREATE INDEX IX_Resumes_ParentResumeID ON Resumes(ParentResumeID);
+CREATE INDEX IX_Resumes_TargetJobID ON Resumes(TargetJobID);
 
 -- 12. THÊM KỸ NĂNG YÊU CẦU CHO CÔNG VIỆC (DÀNH CHO AI MATCHING)
 CREATE TABLE JobSkills (

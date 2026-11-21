@@ -287,6 +287,8 @@ namespace DoAnCS.Controllers
             int pageSize = 8; // 8 CV trên một trang (2 hàng x 4 cột)
             var query = _context.Resumes
                 .Include(r => r.Template) 
+                .Include(r => r.ParentResume)
+                .Include(r => r.TargetJob)
                 .Where(r => r.UserID == userId);
 
             int totalResumes = await query.CountAsync();
@@ -305,6 +307,25 @@ namespace DoAnCS.Controllers
 
             // Lấy thêm danh sách VueTemplates để map thumbnail cho CV Vue
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();
+
+            // SMARTCV-7: Thống kê trạng thái ứng tuyển & số phiên bản con
+            var resumeIds = resumesList.Select(r => r.ResumeID).ToList();
+            var appliedResumeIds = await _context.Applications
+                .Where(a => resumeIds.Contains(a.ResumeID))
+                .Select(a => a.ResumeID)
+                .Distinct()
+                .ToListAsync();
+            ViewBag.AppliedResumeIds = appliedResumeIds;
+
+            var childCounts = await _context.Resumes
+                .Where(r => r.UserID == userId && r.ParentResumeID != null)
+                .GroupBy(r => r.ParentResumeID!.Value)
+                .Select(g => new { RootId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.RootId, g => g.Count);
+            ViewBag.ChildCounts = childCounts;
+
+            var user = await _context.Users.FindAsync(userId);
+            ViewBag.IsPro = user?.IsPro ?? false;
 
             return View(myResumes);
         }
@@ -376,7 +397,7 @@ namespace DoAnCS.Controllers
             }
         }
 
-        // 2. Chức năng xóa bản nháp CV
+        // 2. Chức năng xóa bản nháp CV (SMARTCV-7: Kiểm tra quyền xóa an toàn & ràng buộc ứng tuyển)
         [HttpPost]
         public async Task<IActionResult> Delete(int id)
         {
@@ -387,21 +408,58 @@ namespace DoAnCS.Controllers
                 return Json(new { success = false, message = "Bản CV không tồn tại, đã bị xóa, hoặc bạn không có quyền truy cập." });
             }
 
+            // SMARTCV-7: Kiểm tra ràng buộc hồ sơ đã nộp trong Applications
+            bool hasApplications = await _context.Applications.AnyAsync(a => a.ResumeID == id);
+            if (hasApplications)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = "Không thể xóa bản CV này vì đã được sử dụng để nộp hồ sơ ứng tuyển. Hệ thống lưu giữ để nhà tuyển dụng xem xét." 
+                });
+            }
+
             try
             {
-                // Khi xóa Resume, nhờ vào CASCADE trong SQL, các bảng con như ResumeSections, ResumeSkills cũng sẽ mất theo
+                // SMARTCV-7: Nếu xóa CV gốc, ngắt liên kết các phiên bản con thành CV độc lập an toàn
+                var childVersions = await _context.Resumes.Where(r => r.ParentResumeID == id).ToListAsync();
+                if (childVersions.Any())
+                {
+                    foreach (var child in childVersions)
+                    {
+                        child.ParentResumeID = null; // Biến các bản sao thành CV độc lập
+                    }
+                }
+
+                // Xóa file PDF đính kèm nếu có
+                if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                {
+                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
+                    if (System.IO.File.Exists(filePath))
+                    {
+                        System.IO.File.Delete(filePath);
+                    }
+                }
+
+                // Xóa vector cache liên quan
+                var oldCache = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
+                if (oldCache.Any())
+                {
+                    _context.CVEmbeddings.RemoveRange(oldCache);
+                }
+
                 _context.Resumes.Remove(resume);
                 await _context.SaveChangesAsync();
-                return Json(new { success = true });
+                return Json(new { success = true, message = "Đã xóa bản CV thành công." });
             }
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi Delete CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
+                return Json(new { success = false, message = "Lỗi hệ thống khi xóa CV: " + ex.Message });
             }
         }
 
-        // Chức năng xóa tất cả CV của người dùng hiện tại
+        // Chức năng xóa tất cả CV của người dùng hiện tại (SMARTCV-7: Bảo vệ CV đã ứng tuyển)
         [HttpPost]
         public async Task<IActionResult> DeleteAll()
         {
@@ -417,33 +475,271 @@ namespace DoAnCS.Controllers
                     .Where(r => r.UserID == userId)
                     .ToListAsync();
 
-                if (myResumes.Any())
+                if (!myResumes.Any())
                 {
-                    // Xóa file vật lý của các CV tải lên nếu có
-                    foreach (var resume in myResumes)
-                    {
-                        if (!string.IsNullOrEmpty(resume.FileUploadUrl))
-                        {
-                            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                            var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
-                            if (System.IO.File.Exists(filePath))
-                            {
-                                System.IO.File.Delete(filePath);
-                            }
-                        }
-                    }
-
-                    _context.Resumes.RemoveRange(myResumes);
-                    await _context.SaveChangesAsync();
+                    return Json(new { success = false, message = "Bạn không có bản CV nào để xóa." });
                 }
 
-                return Json(new { success = true, message = "Đã xóa tất cả CV thành công." });
+                // Lọc các CV đã nộp hồ sơ để bảo vệ toàn vẹn dữ liệu
+                var resumeIds = myResumes.Select(r => r.ResumeID).ToList();
+                var appliedIds = await _context.Applications
+                    .Where(a => resumeIds.Contains(a.ResumeID))
+                    .Select(a => a.ResumeID)
+                    .Distinct()
+                    .ToListAsync();
+
+                var deletableResumes = myResumes.Where(r => !appliedIds.Contains(r.ResumeID)).ToList();
+                if (!deletableResumes.Any())
+                {
+                    return Json(new { 
+                        success = false, 
+                        message = "Tất cả các bản CV của bạn đều đã được sử dụng để nộp hồ sơ ứng tuyển và không thể xóa." 
+                    });
+                }
+
+                // Ngắt liên kết ParentResumeID cho bất kỳ bản sao nào trỏ vào CV sắp bị xóa nếu bản sao đó không bị xóa
+                var deletableIds = deletableResumes.Select(r => r.ResumeID).ToHashSet();
+                foreach (var r in myResumes.Where(r => !deletableIds.Contains(r.ResumeID) && r.ParentResumeID.HasValue && deletableIds.Contains(r.ParentResumeID.Value)))
+                {
+                    r.ParentResumeID = null;
+                }
+
+                // Xóa file vật lý của các CV tải lên nếu có
+                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                foreach (var resume in deletableResumes)
+                {
+                    if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                    {
+                        var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
+                        if (System.IO.File.Exists(filePath))
+                        {
+                            System.IO.File.Delete(filePath);
+                        }
+                    }
+                }
+
+                _context.Resumes.RemoveRange(deletableResumes);
+                await _context.SaveChangesAsync();
+
+                string msg = appliedIds.Any()
+                    ? $"Đã xóa {deletableResumes.Count} bản CV. Có {appliedIds.Count} bản CV được giữ lại do đã nộp hồ sơ ứng tuyển."
+                    : "Đã xóa tất cả CV thành công.";
+
+                return Json(new { success = true, message = msg });
             }
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi DeleteAll CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
+                return Json(new { success = false, message = "Lỗi hệ thống khi xóa tất cả CV." });
             }
+        }
+
+        // ==========================================
+        // SMARTCV-7: QUẢN LÝ PHIÊN BẢN CV THEO VỊ TRÍ ỨNG TUYỂN
+        // ==========================================
+
+        /// <summary>
+        /// Tạo bản sao CV gắn với vị trí ứng tuyển / nhà tuyển dụng mục tiêu (SMARTCV-7)
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateJobVersion([FromBody] CreateJobVersionDto dto)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Json(new { success = false, message = "Vui lòng đăng nhập để tiếp tục." });
+            }
+
+            if (dto == null || dto.RootResumeId <= 0 || string.IsNullOrWhiteSpace(dto.VersionTitle))
+            {
+                return Json(new { success = false, message = "Vui lòng nhập đầy đủ thông tin tên phiên bản CV." });
+            }
+
+            // 1. Kiểm tra quyền sở hữu CV gốc
+            var rootCv = await _context.Resumes
+                .Include(r => r.ResumeSections)
+                .FirstOrDefaultAsync(r => r.ResumeID == dto.RootResumeId && r.UserID == userId);
+
+            if (rootCv == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy bản CV gốc hoặc bạn không có quyền sở hữu." });
+            }
+
+            // Quy chiếu về CV gốc cao nhất (tránh phân cấp lồng nhiều tầng)
+            int actualRootId = rootCv.ParentResumeID ?? rootCv.ResumeID;
+
+            // 2. Kiểm tra giới hạn số phiên bản (Free: 5, Pro: 20)
+            var user = await _context.Users.FindAsync(userId);
+            bool isPro = user?.IsPro ?? false;
+            int maxVersionsPerRoot = isPro ? 20 : 5;
+            int existingChildCount = await _context.Resumes.CountAsync(r => r.ParentResumeID == actualRootId && r.UserID == userId);
+
+            if (existingChildCount >= maxVersionsPerRoot)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = $"Bạn đã đạt giới hạn tối đa {maxVersionsPerRoot} phiên bản cho bản CV này. {(isPro ? "Hãy xóa bớt các phiên bản cũ không còn dùng." : "Hãy nâng cấp tài khoản Pro để tạo tới 20 phiên bản.")}" 
+                });
+            }
+
+            // 3. Kiểm tra tổng số lượng CV trong tài khoản
+            int totalCvCount = await _context.Resumes.CountAsync(r => r.UserID == userId);
+            int maxTotalResumes = isPro ? 50 : 10;
+            if (totalCvCount >= maxTotalResumes)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = $"Tài khoản của bạn đã đạt giới hạn {maxTotalResumes} hồ sơ CV. Vui lòng xóa bớt CV không dùng để tạo thêm." 
+                });
+            }
+
+            // 4. Lấy thông tin công ty và vị trí từ Job nếu có liên kết
+            string? targetCompanyName = dto.TargetCompanyName;
+            string? targetJobTitle = dto.TargetJobTitle;
+
+            if (dto.TargetJobId.HasValue && dto.TargetJobId.Value > 0)
+            {
+                var job = await _context.Jobs
+                    .Include(j => j.Company)
+                    .FirstOrDefaultAsync(j => j.JobID == dto.TargetJobId.Value);
+
+                if (job != null)
+                {
+                    if (string.IsNullOrWhiteSpace(targetCompanyName)) targetCompanyName = job.Company?.Name;
+                    if (string.IsNullOrWhiteSpace(targetJobTitle)) targetJobTitle = job.Title;
+                }
+            }
+
+            // 5. Khởi tạo bản sao mới (Cloned Tailored CV)
+            var newVersion = new Resume
+            {
+                UserID = userId,
+                TemplateID = rootCv.TemplateID,
+                Title = dto.VersionTitle.Trim(),
+                FullName = rootCv.FullName,
+                JobTitle = !string.IsNullOrWhiteSpace(targetJobTitle) ? targetJobTitle.Trim() : rootCv.JobTitle,
+                Email = rootCv.Email,
+                Phone = rootCv.Phone,
+                Address = rootCv.Address,
+                BirthDate = rootCv.BirthDate,
+                AvatarUrl = rootCv.AvatarUrl,
+                Summary = rootCv.Summary,
+                ThemeColor = rootCv.ThemeColor,
+                IsDraft = rootCv.IsDraft,
+                Version = existingChildCount + 2,
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                FileUploadUrl = rootCv.FileUploadUrl,
+                IsPublic = false,
+                Slug = null,
+                ViewCount = 0,
+                JsonContent = rootCv.JsonContent,
+                ParentResumeID = actualRootId,
+                TargetJobID = dto.TargetJobId > 0 ? dto.TargetJobId : null,
+                TargetCompanyName = !string.IsNullOrWhiteSpace(targetCompanyName) ? targetCompanyName.Trim() : null
+            };
+
+            // Sao chép các phần nội dung ResumeSections
+            if (rootCv.ResumeSections != null && rootCv.ResumeSections.Any())
+            {
+                foreach (var sec in rootCv.ResumeSections)
+                {
+                    newVersion.ResumeSections.Add(new ResumeSection
+                    {
+                        SectionType = sec.SectionType,
+                        ContentJSON = sec.ContentJSON,
+                        SortOrder = sec.SortOrder
+                    });
+                }
+            }
+
+            try
+            {
+                _context.Resumes.Add(newVersion);
+                await _context.SaveChangesAsync();
+
+                // Sao chép kỹ năng ResumeSkills nếu có
+                var rootSkills = await _context.ResumeSkills.Where(s => s.ResumeID == rootCv.ResumeID).ToListAsync();
+                if (rootSkills.Any())
+                {
+                    var newSkills = rootSkills.Select(s => new ResumeSkill
+                    {
+                        ResumeID = newVersion.ResumeID,
+                        SkillID = s.SkillID,
+                        Proficiency = s.Proficiency
+                    }).ToList();
+                    _context.ResumeSkills.AddRange(newSkills);
+                    await _context.SaveChangesAsync();
+                }
+
+                return Json(new { 
+                    success = true, 
+                    newResumeId = newVersion.ResumeID,
+                    message = $"Đã tạo bản sao '{newVersion.Title}' gắn với vị trí ứng tuyển thành công!" 
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Lỗi CreateJobVersion: " + ex.Message);
+                return Json(new { success = false, message = "Lỗi máy chủ khi tạo bản sao CV: " + ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// API lấy danh sách việc làm để chọn nhanh khi tạo bản sao CV (SMARTCV-7)
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetAvailableJobs()
+        {
+            try
+            {
+                var jobs = await _context.Jobs
+                    .Include(j => j.Company)
+                    .Where(j => j.Status == 0) // Công việc đang mở
+                    .OrderByDescending(j => j.CreatedAt)
+                    .Take(30)
+                    .Select(j => new
+                    {
+                        jobId = j.JobID,
+                        title = j.Title,
+                        companyName = j.Company != null ? j.Company.Name : "Doanh nghiệp",
+                        location = j.Location ?? "Toàn quốc",
+                        salary = j.Salary ?? "Thỏa thuận"
+                    })
+                    .ToListAsync();
+
+                return Json(new { success = true, data = jobs });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Lấy danh sách các phiên bản con của một CV gốc (SMARTCV-7)
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetCvVersions(int rootId)
+        {
+            int userId = GetCurrentUserId();
+            var versions = await _context.Resumes
+                .Where(r => r.UserID == userId && r.ParentResumeID == rootId)
+                .OrderByDescending(r => r.UpdatedAt)
+                .Select(r => new ResumeVersionSummaryDto
+                {
+                    ResumeId = r.ResumeID,
+                    Title = r.Title,
+                    JobTitle = r.JobTitle,
+                    TargetCompanyName = r.TargetCompanyName,
+                    TargetJobId = r.TargetJobID,
+                    UpdatedAt = r.UpdatedAt,
+                    HasApplications = _context.Applications.Any(a => a.ResumeID == r.ResumeID)
+                })
+                .ToListAsync();
+
+            return Json(new { success = true, versions });
         }
         // 7. Hiển thị trang Builder (Vue SPA)
         [HttpGet]
