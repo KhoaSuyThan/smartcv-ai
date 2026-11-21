@@ -66,6 +66,20 @@ namespace DoAnCS.Data
                 .HasForeignKey(r => r.TemplateID)
                 .IsRequired(false);
 
+            // SMARTCV-7: Cấu hình quan hệ tự tham chiếu cho Resume (CV gốc và các phiên bản con)
+            modelBuilder.Entity<Resume>()
+                .HasOne(r => r.ParentResume)
+                .WithMany(r => r.ChildVersions)
+                .HasForeignKey(r => r.ParentResumeID)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            // SMARTCV-7: Cấu hình quan hệ Resume -> TargetJob
+            modelBuilder.Entity<Resume>()
+                .HasOne(r => r.TargetJob)
+                .WithMany()
+                .HasForeignKey(r => r.TargetJobID)
+                .OnDelete(DeleteBehavior.SetNull);
+
             // Cấu hình quan hệ không cascade delete để tránh Multiple Cascade Paths lỗi SQL Server
             modelBuilder.Entity<InterviewSession>()
                 .HasOne(s => s.User)

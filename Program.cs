@@ -447,6 +447,54 @@ using (var scope = app.Services.CreateScope())
             Console.WriteLine("Lưu ý: Không thể tạo Database Indexes. Chi tiết: " + indexEx.Message);
         }
 
+        // SMARTCV-7: Migration tự động bổ sung cột quản lý phiên bản CV theo vị trí ứng tuyển
+        try
+        {
+            context.Database.ExecuteSqlRaw(@"
+                IF COL_LENGTH('Resumes', 'ParentResumeID') IS NULL
+                BEGIN
+                    ALTER TABLE Resumes ADD ParentResumeID INT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Resumes_ParentResume')
+                BEGIN
+                    ALTER TABLE Resumes ADD CONSTRAINT FK_Resumes_ParentResume 
+                        FOREIGN KEY (ParentResumeID) REFERENCES Resumes(ResumeID);
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Resumes_ParentResumeID' AND object_id = OBJECT_ID('Resumes'))
+                BEGIN
+                    CREATE INDEX IX_Resumes_ParentResumeID ON Resumes(ParentResumeID);
+                END
+
+                IF COL_LENGTH('Resumes', 'TargetJobID') IS NULL
+                BEGIN
+                    ALTER TABLE Resumes ADD TargetJobID INT NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = 'FK_Resumes_TargetJob')
+                BEGIN
+                    ALTER TABLE Resumes ADD CONSTRAINT FK_Resumes_TargetJob 
+                        FOREIGN KEY (TargetJobID) REFERENCES Jobs(JobID) ON DELETE SET NULL;
+                END
+
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Resumes_TargetJobID' AND object_id = OBJECT_ID('Resumes'))
+                BEGIN
+                    CREATE INDEX IX_Resumes_TargetJobID ON Resumes(TargetJobID);
+                END
+
+                IF COL_LENGTH('Resumes', 'TargetCompanyName') IS NULL
+                BEGIN
+                    ALTER TABLE Resumes ADD TargetCompanyName NVARCHAR(255) NULL;
+                END
+            ");
+            Console.WriteLine("[Database Auto-Migration] SMARTCV-7: Quản lý phiên bản CV (ParentResumeID, TargetJobID, TargetCompanyName) đã đồng bộ.");
+        }
+        catch (Exception cvVerEx)
+        {
+            Console.WriteLine("[Database Auto-Migration Warning] SMARTCV-7 Migration: " + cvVerEx.Message);
+        }
+
         // Migration thủ công: Tạo các bảng InterviewSchedules và JobOffers nếu chưa có phục vụ đặt lịch phỏng vấn và gửi offer
         try
         {

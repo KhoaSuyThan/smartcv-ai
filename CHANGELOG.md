@@ -7,6 +7,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-21]
 
+- **Triển khai SMARTCV-16: Quản lý phiên bản CV theo vị trí ứng tuyển & bảo vệ quyền xóa:**
+  - **Mở rộng Schema CSDL chuẩn quy trình SMARTCV-1:** Bổ sung `ParentResumeID` (khóa ngoại tự tham chiếu trỏ về CV gốc), `TargetJobID` (liên kết tin tuyển dụng SmartCV) và `TargetCompanyName` vào bảng `Resumes`; tạo các chỉ mục `IX_Resumes_ParentResumeID` và `IX_Resumes_TargetJobID`; cập nhật script `DtbDoAnCS/SMARTCV_7_Resume_Versions.sql`, `CreateTables.sql` và logic auto-migration trong `Program.cs`.
+  - **Giới hạn số phiên bản & bảo vệ toàn vẹn dữ liệu:** Thiết lập hạn mức tối đa 5 phiên bản / CV gốc cho tài khoản thường và 20 phiên bản cho tài khoản Pro; chặn xóa cứng đối với CV đã nộp hồ sơ (`Applications`) để bảo vệ dữ liệu tuyển dụng; tự động ngắt liên kết an toàn (`ParentResumeID = NULL`) khi xóa bản gốc giúp các bản sao con trở thành CV độc lập mà không bị mất dữ liệu.
+  - **Giao diện quản lý CV thông minh (`MyResumes.cshtml`):** Bổ sung Modal tạo bản sao gắn với Job/nhà tuyển dụng; phân biệt trực quan bằng huy hiệu `CV GỐC` và `BẢN SAO CHO JOB`; hiển thị thời gian cập nhật chi tiết `dd/MM/yyyy HH:mm`; trang bị nút "Mở lại bản gốc" điều hướng nhanh về CV Master. Khắc phục sự cố xung đột ký tự nháy kép trong `onclick` bằng cách chuyển sang `data-*` attributes chuẩn hóa và tích hợp 3 lớp kích hoạt (Bootstrap `data-bs-toggle`, `onclick` helper và jQuery listener).
+
 - **Giải quyết triệt để vấn đề In ấn A4 và Khoảng cách cố định khi Thu phóng (SMARTCV-56 Root-Cause Fix):**
   - **Tái cấu trúc Layout và giải quyết tận gốc in PDF:** Loại bỏ thanh ngang hệ thống thừa thãi `#sysNavbar` khỏi `BetaDesigner.cshtml` để trả lại đúng bố cục Studio chuẩn (thanh bên trái 100vh độc lập hoàn toàn, thanh công cụ phía trên nằm gọn bên phải); xóa bỏ toàn bộ các đoạn JS ẩn/hiện tạm bợ trong `beforeprint`/`afterprint`, chuẩn hóa 100% bằng CSS `@page` và `@media print` giúp trang in A4 sạch sẽ, bắt đầu chính xác từ Trang 1 mà không dính thanh ngang hay sinh trang thừa.
   - **Cố định khoảng cách giữa các trang chuẩn như mức 100% bằng Page Slotting Pattern:** Đưa cấu trúc `.a4-page-card-slot` bọc từng trang A4 với kích thước co giãn theo zoom trong DOM, loại bỏ công thức margin bù trừ; khoảng cách giữa các trang luôn cố định tuyệt đối ở mọi mức zoom (50% - 200%), triệt tiêu hoàn toàn hiện tượng các trang bị đè chồng lên nhau khi phóng to.
@@ -224,6 +229,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
   - **Ràng buộc cứng độ dài Tone & Bộ lọc Markdown 2 tầng (`OllamaService.cs`, `CoverLetterController.cs`):** Ràng buộc Tone Ngắn gọn chỉ 120-180 từ (2 đoạn ngắn); tự động lọc bỏ tiêu đề thừa `**Thư Xin Việc...**` và dấu `---
 
 ## [2026-11-21]
+
+- **Triển khai SMARTCV-16: Quản lý phiên bản CV theo vị trí ứng tuyển & bảo vệ quyền xóa:**
+  - **Mở rộng Schema CSDL chuẩn quy trình SMARTCV-1:** Bổ sung `ParentResumeID` (khóa ngoại tự tham chiếu trỏ về CV gốc), `TargetJobID` (liên kết tin tuyển dụng SmartCV) và `TargetCompanyName` vào bảng `Resumes`; tạo các chỉ mục `IX_Resumes_ParentResumeID` và `IX_Resumes_TargetJobID`; cập nhật script `DtbDoAnCS/SMARTCV_7_Resume_Versions.sql`, `CreateTables.sql` và logic auto-migration trong `Program.cs`.
+  - **Giới hạn số phiên bản & bảo vệ toàn vẹn dữ liệu:** Thiết lập hạn mức tối đa 5 phiên bản / CV gốc cho tài khoản thường và 20 phiên bản cho tài khoản Pro; chặn xóa cứng đối với CV đã nộp hồ sơ (`Applications`) để bảo vệ dữ liệu tuyển dụng; tự động ngắt liên kết an toàn (`ParentResumeID = NULL`) khi xóa bản gốc giúp các bản sao con trở thành CV độc lập mà không bị mất dữ liệu.
+  - **Giao diện quản lý CV thông minh (`MyResumes.cshtml`):** Bổ sung Modal tạo bản sao gắn với Job/nhà tuyển dụng; phân biệt trực quan bằng huy hiệu `CV GỐC` và `BẢN SAO CHO JOB`; hiển thị thời gian cập nhật chi tiết `dd/MM/yyyy HH:mm`; trang bị nút "Mở lại bản gốc" điều hướng nhanh về CV Master. Khắc phục sự cố xung đột ký tự nháy kép trong `onclick` bằng cách chuyển sang `data-*` attributes chuẩn hóa và tích hợp 3 lớp kích hoạt (Bootstrap `data-bs-toggle`, `onclick` helper và jQuery listener).
 
 - **Giải quyết triệt để vấn đề In ấn A4 và Khoảng cách cố định khi Thu phóng (SMARTCV-56 Root-Cause Fix):**
   - **Tái cấu trúc Layout và giải quyết tận gốc in PDF:** Loại bỏ thanh ngang hệ thống thừa thãi `#sysNavbar` khỏi `BetaDesigner.cshtml` để trả lại đúng bố cục Studio chuẩn (thanh bên trái 100vh độc lập hoàn toàn, thanh công cụ phía trên nằm gọn bên phải); xóa bỏ toàn bộ các đoạn JS ẩn/hiện tạm bợ trong `beforeprint`/`afterprint`, chuẩn hóa 100% bằng CSS `@page` và `@media print` giúp trang in A4 sạch sẽ, bắt đầu chính xác từ Trang 1 mà không dính thanh ngang hay sinh trang thừa.
