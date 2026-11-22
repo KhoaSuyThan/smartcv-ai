@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 
 namespace DoAnCS.Services
 {
-    public class CVBetaValidationResult
+    public class CanvasValidationResult
     {
         public bool IsValid { get; set; }
         public string? ErrorMessage { get; set; }
@@ -14,10 +14,10 @@ namespace DoAnCS.Services
     }
 
     /// <summary>
-    /// Kiểm định Schema, giới hạn kích thước, kiểm tra tọa độ hữu hạn và làm sạch XSS
-    /// Tuân thủ quy tắc bảo mật Stage 0 (STAGE_0_INTEGRATION_CONTRACT.md)
+    /// Kiểm định Schema, giới hạn kích thước, tọa độ hữu hạn và làm sạch XSS cho Canvas Studio.
+    /// Chấp nhận chuẩn "canvas" và tương thích ngược với dữ liệu "canvas-beta" cũ.
     /// </summary>
-    public static class CVBetaPayloadValidator
+    public static class CanvasPayloadValidator
     {
         private const int MaxPayloadSizeBytes = 2 * 1024 * 1024; // 2MB
         private const int MaxJsonDepth = 10;
@@ -31,30 +31,30 @@ namespace DoAnCS.Services
 
         private static readonly HashSet<string> AllowedShapeTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "rectangle", "line"
+            "rectangle", "line", "circle", "triangle", "diamond", "star"
         };
 
         private static readonly HashSet<string> AllowedStyleKeys = new(StringComparer.OrdinalIgnoreCase)
         {
-            "fontFamily", "fontSize", "fontWeight", "fontStyle", "color", 
-            "fill", "stroke", "strokeWidth", "borderRadius", "opacity", 
-            "textAlign", "lineHeight", "textDecoration", "objectFit"
+            "fontFamily", "fontSize", "fontWeight", "fontStyle", "color",
+            "fill", "stroke", "strokeWidth", "strokeStyle", "borderRadius", "opacity",
+            "textAlign", "lineHeight", "letterSpacing", "textDecoration", "objectFit"
         };
 
         private static readonly Regex IconClassRegex = new(
-            @"^fa-(solid|regular|brands)\s+fa-[a-z0-9-]+$", 
+            @"^fa-(solid|regular|brands)\s+fa-[a-z0-9-]+$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        public static CVBetaValidationResult ValidateAndSanitize(string rawJson)
+        public static CanvasValidationResult ValidateAndSanitize(string rawJson)
         {
             if (string.IsNullOrWhiteSpace(rawJson))
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Payload JSON rỗng." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Payload JSON rỗng." };
             }
 
             if (System.Text.Encoding.UTF8.GetByteCount(rawJson) > MaxPayloadSizeBytes)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Payload vượt quá giới hạn 2MB cho phép." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Payload vượt quá giới hạn 2MB cho phép." };
             }
 
             JObject root;
@@ -64,42 +64,42 @@ namespace DoAnCS.Services
             }
             catch (Exception ex)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Cú pháp JSON không hợp lệ: {ex.Message}" };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Cú pháp JSON không hợp lệ: {ex.Message}" };
             }
 
             // 1. Kiểm tra độ sâu JSON
             if (ComputeMaxDepth(root) > MaxJsonDepth)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Độ sâu cấu trúc JSON vượt quá giới hạn an toàn (tối đa 10 tầng)." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Độ sâu cấu trúc JSON vượt quá giới hạn an toàn (tối đa 10 tầng)." };
             }
 
-            // 2. Kiểm tra Discriminator & Version
+            // 2. Kiểm tra Discriminator & Version (chấp nhận cả "canvas" chuẩn mới và "canvas-beta" lịch sử)
             string? editor = root["editor"]?.ToString();
-            if (editor != "canvas-beta")
+            if (editor != "canvas" && editor != "canvas-beta")
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Trường 'editor' bắt buộc phải là 'canvas-beta'." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Trường 'editor' bắt buộc phải là 'canvas'." };
             }
 
             int schemaVersion = root["schemaVersion"]?.Value<int>() ?? 0;
             if (schemaVersion != 1)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Phiên bản schemaVersion không được hỗ trợ (chỉ hỗ trợ phiên bản 1)." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Phiên bản schemaVersion không được hỗ trợ (chỉ hỗ trợ phiên bản 1)." };
             }
 
             // 3. Kiểm tra cấu trúc designDocument
             if (root["designDocument"] is not JObject designDoc)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Thiếu cấu trúc 'designDocument'." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Thiếu cấu trúc 'designDocument'." };
             }
 
             if (designDoc["pages"] is not JArray pages || pages.Count == 0)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Tài liệu phải chứa ít nhất 1 trang trong 'designDocument.pages'." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Tài liệu phải chứa ít nhất 1 trang trong 'designDocument.pages'." };
             }
 
             if (pages.Count > MaxPages)
             {
-                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Số trang vượt quá giới hạn cho phép (tối đa {MaxPages} trang)." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Số trang vượt quá giới hạn cho phép (tối đa {MaxPages} trang)." };
             }
 
             // 4. Kiểm tra từng trang và các phần tử con
@@ -107,55 +107,53 @@ namespace DoAnCS.Services
             {
                 if (pageToken is not JObject page)
                 {
-                    return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Mỗi phần tử trong 'pages' phải là một object." };
+                    return new CanvasValidationResult { IsValid = false, ErrorMessage = "Mỗi phần tử trong 'pages' phải là một object." };
                 }
 
                 if (page["elements"] is not JArray elements) continue;
 
                 if (elements.Count > MaxElementsPerPage)
                 {
-                    return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Số lượng phần tử trên trang vượt quá giới hạn ({MaxElementsPerPage})." };
+                    return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Số lượng phần tử trên trang vượt quá giới hạn ({MaxElementsPerPage})." };
                 }
 
                 foreach (var elToken in elements)
                 {
                     if (elToken is not JObject el)
                     {
-                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = "Phần tử trang phải là một object." };
+                        return new CanvasValidationResult { IsValid = false, ErrorMessage = "Phần tử trang phải là một object." };
                     }
 
                     string type = el["type"]?.ToString() ?? "";
                     if (!AllowedElementTypes.Contains(type))
                     {
-                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Loại phần tử không hợp lệ: '{type}'." };
+                        return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Loại phần tử không hợp lệ: '{type}'." };
                     }
 
-                    // Kiểm tra tính hữu hạn của tọa độ & kích thước
                     if (!ValidateFiniteNumber(el["x"], out _) ||
                         !ValidateFiniteNumber(el["y"], out _) ||
                         !ValidateFiniteNumber(el["width"], out double w) ||
                         !ValidateFiniteNumber(el["height"], out double h))
                     {
-                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Tọa độ hoặc kích thước của phần tử #{el["id"]} không phải số thực hữu hạn." };
+                        return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Tọa độ hoặc kích thước của phần tử #{el["id"]} không phải số thực hữu hạn." };
                     }
 
                     if (w <= 0 || h <= 0)
                     {
-                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Kích thước phần tử #{el["id"]} phải lớn hơn 0 (width: {w}, height: {h})." };
+                        return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Kích thước phần tử #{el["id"]} phải lớn hơn 0 (width: {w}, height: {h})." };
                     }
 
                     if (el["rotation"] != null && !ValidateFiniteNumber(el["rotation"], out _))
                     {
-                        return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Góc xoay của phần tử #{el["id"]} không hợp lệ." };
+                        return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Góc xoay của phần tử #{el["id"]} không hợp lệ." };
                     }
 
-                    // Kiểm tra chi tiết theo loại
                     if (type.Equals("shape", StringComparison.OrdinalIgnoreCase))
                     {
                         string shapeType = el["shapeType"]?.ToString() ?? "rectangle";
                         if (!AllowedShapeTypes.Contains(shapeType))
                         {
-                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"shapeType không hợp lệ: '{shapeType}'." };
+                            return new CanvasValidationResult { IsValid = false, ErrorMessage = $"shapeType không hợp lệ: '{shapeType}'." };
                         }
                     }
                     else if (type.Equals("icon", StringComparison.OrdinalIgnoreCase))
@@ -163,7 +161,7 @@ namespace DoAnCS.Services
                         string iconClass = el["iconClass"]?.ToString() ?? "";
                         if (!IconClassRegex.IsMatch(iconClass))
                         {
-                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"iconClass '{iconClass}' không khớp định dạng FontAwesome an toàn." };
+                            return new CanvasValidationResult { IsValid = false, ErrorMessage = $"iconClass '{iconClass}' không khớp định dạng FontAwesome an toàn." };
                         }
                     }
                     else if (type.Equals("image", StringComparison.OrdinalIgnoreCase))
@@ -171,18 +169,17 @@ namespace DoAnCS.Services
                         string src = el["src"]?.ToString() ?? "";
                         if (!IsSafeImageUrl(src))
                         {
-                            return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"URL ảnh '{src}' không an toàn hoặc không được phép." };
+                            return new CanvasValidationResult { IsValid = false, ErrorMessage = $"URL ảnh '{src}' không an toàn hoặc không được phép." };
                         }
                     }
 
-                    // Kiểm tra thuộc tính style lồng nhau
                     if (el["style"] is JObject styleObj)
                     {
                         foreach (var prop in styleObj.Properties())
                         {
                             if (!AllowedStyleKeys.Contains(prop.Name))
                             {
-                                return new CVBetaValidationResult { IsValid = false, ErrorMessage = $"Thuộc tính style không được phép: '{prop.Name}'." };
+                                return new CanvasValidationResult { IsValid = false, ErrorMessage = $"Thuộc tính style không được phép: '{prop.Name}'." };
                             }
                         }
                     }
@@ -193,7 +190,7 @@ namespace DoAnCS.Services
             var sanitizer = new HtmlSanitizer();
             SanitizeJToken(root, sanitizer);
 
-            return new CVBetaValidationResult
+            return new CanvasValidationResult
             {
                 IsValid = true,
                 Root = root
@@ -218,9 +215,9 @@ namespace DoAnCS.Services
         private static bool IsSafeImageUrl(string url)
         {
             if (string.IsNullOrWhiteSpace(url)) return false;
+
             string trimmed = url.Trim();
 
-            // Chặn script injection qua URL schema
             if (trimmed.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase))
@@ -228,8 +225,9 @@ namespace DoAnCS.Services
                 return false;
             }
 
-            // Chỉ chấp nhận endpoint asset an toàn nội bộ của hệ thống (Chống tracking và rò rỉ dữ liệu qua domain ngoài)
-            if (trimmed.StartsWith("/api/cvbuilder-beta/asset/", StringComparison.OrdinalIgnoreCase) ||
+            // Chấp nhận cả route mới (/api/canvas-studio/asset/) và route lịch sử (/api/cvbuilder-beta/asset/)
+            if (trimmed.StartsWith("/api/canvas-studio/asset/", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("/api/cvbuilder-beta/asset/", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("/uploads/canvas_assets/", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("/images/", StringComparison.OrdinalIgnoreCase))
             {

@@ -1,5 +1,5 @@
 /**
- * SmartCV - Beta Designer Templates Registry (SMARTCV-51 Giai đoạn 7)
+ * SmartCV - Canvas Studio Blueprint & Templates Engine (SMARTCV-51 Giai đoạn 7)
  * Đăng ký 3 mẫu Canvas chuẩn ban đầu: Modern Minimalist, Professional Two-Column, Creative Timeline.
  * Hỗ trợ tạo layout hình học A4 (794 x 1123 px), nhúng SVG thumbnails vector độc lập,
  * và thuật toán phân trang tự động (Multi-page Pagination) khi số lượng mục vượt quá dung lượng trang.
@@ -9,7 +9,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.BetaTemplatesRegistry = factory();
+    root.CanvasTemplatesRegistry = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';

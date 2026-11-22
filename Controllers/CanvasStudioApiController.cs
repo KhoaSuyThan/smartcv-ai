@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Claims;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using DoAnCS.Data;
 using DoAnCS.Models;
@@ -16,9 +18,15 @@ using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
 {
+    /// <summary>
+    /// API Controller chính thức cho SmartCV Canvas Studio.
+    /// Đọc và ghi tách biệt giữa bảng Resumes (dữ liệu nội dung nhẹ cho AI/Search)
+    /// và các bảng chuyên dụng CanvasTemplates, ResumeCanvasDocuments, ResumeCanvasAssets.
+    /// </summary>
     [ApiController]
+    [Route("api/canvas-studio")]
     [Route("api/cvbuilder-beta")]
-    public class CVBuilderBetaApiController : ControllerBase
+    public class CanvasStudioApiController : ControllerBase
     {
         private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
@@ -26,7 +34,7 @@ namespace DoAnCS.Controllers
         private readonly IAIService? _aiService;
         private readonly IOllamaService? _ollamaService;
 
-        public CVBuilderBetaApiController(
+        public CanvasStudioApiController(
             AppDbContext context,
             IMemoryCache cache,
             IWebHostEnvironment env,
@@ -41,13 +49,24 @@ namespace DoAnCS.Controllers
         }
 
         // ========================================================
-        // 1. GET: /api/cvbuilder-beta/data/{id}
+        // 0. GET: /api/canvas-studio/templates
+        // ========================================================
+        [HttpGet("templates")]
+        public async Task<IActionResult> GetTemplates()
+        {
+            var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
+            return Ok(new { success = true, templates });
+        }
+
+        // ========================================================
+        // 1. GET: /api/canvas-studio/data/{id}
         // ========================================================
         [HttpGet("data/{id}")]
         public async Task<IActionResult> GetData(int id)
         {
             var resume = await _context.Resumes
-                .Include(r => r.Template)
+                .Include(r => r.CanvasDocument)
+                .Include(r => r.CanvasTemplate)
                 .FirstOrDefaultAsync(r => r.ResumeID == id);
 
             if (resume == null)
@@ -58,18 +77,17 @@ namespace DoAnCS.Controllers
             int currentUserId = GetCurrentUserId();
             bool isAdmin = User.IsInRole("Admin");
 
-            // Kiểm soát quyền riêng tư (IDOR/BOLA Protection)
             if (resume.UserID != currentUserId && !isAdmin)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền truy cập CV này." });
             }
 
-            // Kiểm tra discriminator theo chuẩn Stage 0
-            var editorKind = CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title);
+            bool isCanvasByCol = string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
+            var editorKind = isCanvasByCol
+                ? CVEditorKind.Canvas
+                : CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title);
 
-            // Bắt buộc phải là CanvasBeta (được tạo với Title "CV Canvas:" hoặc có discriminator canvas-beta)
-            // Tuyệt đối không cho phép hồ sơ Vue, PDF, Unknown hoặc Empty cũ tự động mở hay lưu thành Beta
-            if (editorKind != CVEditorKind.CanvasBeta)
+            if (editorKind != CVEditorKind.Canvas)
             {
                 if (editorKind == CVEditorKind.Vue || editorKind == CVEditorKind.Empty)
                 {
@@ -77,7 +95,7 @@ namespace DoAnCS.Controllers
                     {
                         success = false,
                         code = "NEEDS_CLONE",
-                        message = "Hồ sơ chưa được chuyển đổi sang Canvas Beta. Vui lòng tạo bản sao để chỉnh sửa bằng Canvas."
+                        message = "Hồ sơ chưa được chuyển đổi sang Canvas Studio. Vui lòng tạo bản sao để chỉnh sửa bằng Canvas."
                     });
                 }
 
@@ -85,30 +103,20 @@ namespace DoAnCS.Controllers
                 {
                     success = false,
                     code = "UNSUPPORTED_FORMAT",
-                    message = "Định dạng hồ sơ không tương thích với trình thiết kế Beta Designer."
+                    message = "Định dạng hồ sơ không tương thích với trình thiết kế Canvas Studio."
                 });
             }
 
-            // Nếu đã là CanvasBeta và có dữ liệu JSON: Parse và trả về
+            // Ghép dữ liệu nội dung từ Resumes.JsonContent với dữ liệu đồ họa từ bảng ResumeCanvasDocuments
+            JObject composedData;
             if (!string.IsNullOrWhiteSpace(resume.JsonContent) && resume.JsonContent.Trim() != "{}")
             {
                 try
                 {
-                    var parsed = JObject.Parse(resume.JsonContent);
-                    var envelope = new JObject
-                    {
-                        ["success"] = true,
-                        ["resumeId"] = resume.ResumeID,
-                        ["title"] = resume.Title,
-                        ["version"] = resume.Version,
-                        ["isDraft"] = resume.IsDraft,
-                        ["data"] = parsed
-                    };
-                    return Content(envelope.ToString(Newtonsoft.Json.Formatting.None), "application/json");
+                    composedData = JObject.Parse(resume.JsonContent);
                 }
                 catch (Exception)
                 {
-                    // Tuyệt đối KHÔNG tự ý khởi tạo tài liệu mới thay thế khi JSON hỏng để tránh ghi đè làm mất dữ liệu gốc
                     return StatusCode(StatusCodes.Status500InternalServerError, new
                     {
                         success = false,
@@ -117,29 +125,70 @@ namespace DoAnCS.Controllers
                     });
                 }
             }
+            else
+            {
+                composedData = GenerateInitialCanvasEnvelope(resume);
+            }
 
-            // Nếu là CV CanvasBeta mới tạo (dữ liệu rỗng nhưng có Title bắt đầu bằng "CV Canvas:")
-            var initialEnvelope = GenerateInitialBetaEnvelope(resume);
-            var initialResult = new JObject
+            if (resume.CanvasDocument != null && !string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
+            {
+                try
+                {
+                    composedData["schemaVersion"] = resume.CanvasDocument.SchemaVersion;
+                    composedData["designDocument"] = JObject.Parse(resume.CanvasDocument.PagesJson);
+
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.ThemeConfigJson))
+                    {
+                        composedData["theme"] = JObject.Parse(resume.CanvasDocument.ThemeConfigJson);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.UnplacedItemsJson))
+                    {
+                        composedData["unplacedItems"] = JArray.Parse(resume.CanvasDocument.UnplacedItemsJson);
+                    }
+                }
+                catch (Exception)
+                {
+                    return StatusCode(StatusCodes.Status500InternalServerError, new
+                    {
+                        success = false,
+                        code = "CORRUPTED_CANVAS_DOCUMENT",
+                        message = "Cấu trúc trang thiết kế bị lỗi định dạng JSON."
+                    });
+                }
+            }
+            else if (composedData["designDocument"] == null)
+            {
+                composedData["designDocument"] = CanvasTemplateService.CreateEmptyDesignDocumentJson();
+            }
+
+            composedData["editor"] = "canvas";
+            if (resume.CanvasTemplate != null)
+            {
+                composedData["metadata"] ??= new JObject();
+                composedData["metadata"]!["templateKey"] ??= resume.CanvasTemplate.TemplateKey;
+            }
+
+            var envelope = new JObject
             {
                 ["success"] = true,
                 ["resumeId"] = resume.ResumeID,
                 ["title"] = resume.Title,
                 ["version"] = resume.Version,
                 ["isDraft"] = resume.IsDraft,
-                ["data"] = initialEnvelope
+                ["data"] = composedData
             };
-            return Content(initialResult.ToString(Newtonsoft.Json.Formatting.None), "application/json");
+            return Content(envelope.ToString(Formatting.None), "application/json");
         }
 
         // ========================================================
-        // 2. POST: /api/cvbuilder-beta/save/{id}
+        // 2. POST: /api/canvas-studio/save/{id}
         // ========================================================
         [HttpPost("save/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        [RequestSizeLimit(3 * 1024 * 1024)] // Giới hạn kích thước request payload tối đa 3MB ở tầng HTTP
-        public async Task<IActionResult> SaveData(int id, [FromBody] BetaSaveRequest request)
+        [RequestSizeLimit(3 * 1024 * 1024)]
+        public async Task<IActionResult> SaveData(int id, [FromBody] CanvasSaveRequest request)
         {
             if (request == null || string.IsNullOrWhiteSpace(request.JsonContent))
             {
@@ -160,16 +209,18 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền chỉnh sửa CV này." });
             }
 
-            // Idempotent Retry Check: Nếu client gửi lại cùng saveRequestId mà server đã xử lý
             if (!string.IsNullOrEmpty(request.SaveRequestId) &&
-                _cache.TryGetValue($"BetaSave_{id}_{request.SaveRequestId}", out int committedVersion))
+                _cache.TryGetValue($"CanvasSave_{id}_{request.SaveRequestId}", out int committedVersion))
             {
                 return Ok(new { success = true, newVersion = committedVersion, idempotent = true });
             }
 
-            // Chặn tuyệt đối việc ghi đè lên CV Vue, PDF, Unknown hoặc Empty không phải tạo cho Beta
-            var dbEditorKind = CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title);
-            if (dbEditorKind != CVEditorKind.CanvasBeta)
+            bool isCanvasByCol = string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
+            var dbEditorKind = isCanvasByCol
+                ? CVEditorKind.Canvas
+                : CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title);
+
+            if (dbEditorKind != CVEditorKind.Canvas)
             {
                 return BadRequest(new
                 {
@@ -179,18 +230,44 @@ namespace DoAnCS.Controllers
                 });
             }
 
-            // 1. Kiểm định Schema & Làm sạch XSS
-            var valResult = CVBetaPayloadValidator.ValidateAndSanitize(request.JsonContent);
+            // 1. Kiểm định Schema & làm sạch XSS
+            var valResult = CanvasPayloadValidator.ValidateAndSanitize(request.JsonContent);
             if (!valResult.IsValid || valResult.Root == null)
             {
                 return BadRequest(new { success = false, message = valResult.ErrorMessage ?? "Payload không hợp lệ." });
             }
 
-            // 2. Sinh phép chiếu tương thích (Root skills, work, time/desc & period/description aliases)
-            var projectedRoot = CVBetaDataProjector.ProjectBetaPayload(valResult.Root);
-            string sanitizedJson = projectedRoot.ToString(Newtonsoft.Json.Formatting.None);
+            // 2. Sinh phép chiếu tương thích cho các Consumer AI/Search/Portfolio
+            var projectedRoot = CanvasDataProjector.ProjectCanvasPayload(valResult.Root);
 
-            // 3. Trích xuất thông tin cá nhân từ General để cập nhật cột Resume
+            // 3. Tách riêng dữ liệu đồ họa (lưu sang ResumeCanvasDocuments) khỏi dữ liệu nội dung nhẹ (lưu ở Resumes)
+            int schemaVersion = (int?)projectedRoot["schemaVersion"] ?? 1;
+            var designDocObj = (projectedRoot["designDocument"] as JObject) ?? CanvasTemplateService.CreateEmptyDesignDocumentJson();
+            int pageCount = Math.Max(1, (designDocObj["pages"] as JArray)?.Count ?? 1);
+            string pagesJson = designDocObj.ToString(Formatting.None);
+            string? themeConfigJson = projectedRoot["theme"]?.ToString(Formatting.None);
+            string? unplacedItemsJson = projectedRoot["unplacedItems"]?.ToString(Formatting.None);
+
+            var lightContentObj = (JObject)projectedRoot.DeepClone();
+            lightContentObj.Remove("designDocument");
+            lightContentObj.Remove("theme");
+            lightContentObj.Remove("unplacedItems");
+            string sanitizedLightJson = lightContentObj.ToString(Formatting.None);
+
+            // Tra cứu khóa ngoại CanvasTemplateId từ metadata.templateKey
+            int? resolvedTemplateId = resume.CanvasTemplateId;
+            string? tplKey = projectedRoot["metadata"]?["templateKey"]?.ToString();
+            if (!string.IsNullOrWhiteSpace(tplKey))
+            {
+                var matchedTpl = await _context.CanvasTemplates
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.TemplateKey == tplKey.Trim());
+                if (matchedTpl != null)
+                {
+                    resolvedTemplateId = matchedTpl.Id;
+                }
+            }
+
             string? fullName = resume.FullName;
             string? jobTitle = resume.JobTitle;
             string? email = resume.Email;
@@ -208,31 +285,31 @@ namespace DoAnCS.Controllers
                 summary = gen["summary"]?.ToString() ?? summary;
             }
 
-            // 4. Thực thi trong Transaction với Concurrency Check nguyên tử
+            // 4. Thực thi Transaction nguyên tử trên cả Resumes, ResumeCanvasDocuments & ResumeSections
             int newVersion = request.ClientVersion + 1;
             using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                // Cập nhật nguyên tử có điều kiện: Version hiện tại phải bằng request.ClientVersion
                 int rows = await _context.Database.ExecuteSqlRawAsync(
                     @"UPDATE Resumes 
                       SET Version = Version + 1, 
-                          JsonContent = {0}, 
-                          FullName = {1}, 
-                          JobTitle = {2}, 
-                          Email = {3}, 
-                          Phone = {4}, 
-                          Address = {5}, 
-                          Summary = {6}, 
-                          UpdatedAt = {7} 
-                      WHERE ResumeID = {8} AND Version = {9}",
-                    sanitizedJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
+                          EditorType = 'canvas',
+                          CanvasTemplateId = {0},
+                          JsonContent = {1}, 
+                          FullName = {2}, 
+                          JobTitle = {3}, 
+                          Email = {4}, 
+                          Phone = {5}, 
+                          Address = {6}, 
+                          Summary = {7}, 
+                          UpdatedAt = {8} 
+                      WHERE ResumeID = {9} AND Version = {10}",
+                    resolvedTemplateId, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
 
                 if (rows == 0)
                 {
                     await tx.RollbackAsync();
 
-                    // Kiểm tra xem CV còn tồn tại không
                     var currentResume = await _context.Resumes.AsNoTracking().FirstOrDefaultAsync(r => r.ResumeID == id);
                     if (currentResume == null)
                     {
@@ -247,72 +324,114 @@ namespace DoAnCS.Controllers
                     });
                 }
 
-                // 5. Reconcile ResumeSections triệt để (Upsert + Delete các mục bị loại bỏ)
-                var existingSections = await _context.ResumeSections.Where(s => s.ResumeID == id).ToListAsync();
-                var processedTypes = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // 5. Upsert bảng ResumeCanvasDocuments
+                var existingCanvasDoc = await _context.ResumeCanvasDocuments.FirstOrDefaultAsync(d => d.ResumeID == id);
+                if (existingCanvasDoc != null)
+                {
+                    existingCanvasDoc.SchemaVersion = schemaVersion;
+                    existingCanvasDoc.ThemeConfigJson = themeConfigJson;
+                    existingCanvasDoc.PagesJson = pagesJson;
+                    existingCanvasDoc.UnplacedItemsJson = unplacedItemsJson;
+                    existingCanvasDoc.PageCount = pageCount;
+                    existingCanvasDoc.UpdatedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    _context.ResumeCanvasDocuments.Add(new ResumeCanvasDocument
+                    {
+                        ResumeID = id,
+                        SchemaVersion = schemaVersion,
+                        ThemeConfigJson = themeConfigJson,
+                        PagesJson = pagesJson,
+                        UnplacedItemsJson = unplacedItemsJson,
+                        PageCount = pageCount,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                }
 
+                // 6. Reconcile ResumeSections
+                var existingSections = await _context.ResumeSections.Where(s => s.ResumeID == id).ToListAsync();
+                var processedTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                void UpsertSectionRecord(string secId, string secType, JToken? isVisToken, JArray? itemsArr, ref int sortOrder)
+                {
+                    string targetType = !string.IsNullOrEmpty(secType) ? secType : secId;
+                    if (string.IsNullOrEmpty(targetType)) return;
+
+                    bool isVis = isVisToken == null || (bool?)isVisToken != false;
+                    if (!isVis) return;
+
+                    string contentJson = itemsArr?.ToString(Formatting.None) ?? "[]";
+                    processedTypes.Add(targetType);
+
+                    var existing = existingSections.FirstOrDefault(s =>
+                        s.SectionType.Equals(targetType, StringComparison.OrdinalIgnoreCase));
+
+                    if (existing != null)
+                    {
+                        existing.ContentJSON = contentJson;
+                        existing.SortOrder = sortOrder++;
+                    }
+                    else
+                    {
+                        _context.ResumeSections.Add(new ResumeSection
+                        {
+                            ResumeID = id,
+                            SectionType = targetType,
+                            ContentJSON = contentJson,
+                            SortOrder = sortOrder++
+                        });
+                    }
+                }
+
+                int order = 1;
                 if (projectedRoot["sections"] is JArray sectionsArray)
                 {
-                    int order = 1;
                     foreach (var secToken in sectionsArray)
                     {
                         if (secToken is not JObject secObj) continue;
                         string secId = secObj["id"]?.ToString() ?? "";
-                        if (string.IsNullOrWhiteSpace(secId)) continue;
-
-                        string mappedType = char.ToUpper(secId[0]) + secId.Substring(1);
-                        if (mappedType.Equals("Project", StringComparison.OrdinalIgnoreCase)) mappedType = "Projects";
-                        processedTypes.Add(mappedType);
-
-                        string itemsJson = secObj["items"]?.ToString(Newtonsoft.Json.Formatting.None) ?? "[]";
-
-                        var existing = existingSections.FirstOrDefault(s => s.SectionType.Equals(mappedType, StringComparison.OrdinalIgnoreCase));
-                        if (existing == null)
-                        {
-                            _context.ResumeSections.Add(new ResumeSection
-                            {
-                                ResumeID = id,
-                                SectionType = mappedType,
-                                ContentJSON = itemsJson,
-                                SortOrder = order++
-                            });
-                        }
-                        else
-                        {
-                            existing.ContentJSON = itemsJson;
-                            existing.SortOrder = order++;
-                        }
+                        string secType = secObj["type"]?.ToString() ?? "";
+                        UpsertSectionRecord(secId, secType, secObj["isVisible"], secObj["items"] as JArray, ref order);
+                    }
+                }
+                else if (projectedRoot["sections"] is JObject sectionsDict)
+                {
+                    foreach (var prop in sectionsDict.Properties())
+                    {
+                        if (prop.Value is not JObject secObj) continue;
+                        string secId = prop.Name;
+                        string secType = secObj["type"]?.ToString() ?? secId;
+                        UpsertSectionRecord(secId, secType, secObj["isVisible"], secObj["items"] as JArray, ref order);
                     }
                 }
 
-                // Xóa các section cũ không còn trong payload JSON (Tránh để rác DB hoặc che Portfolio)
-                var sectionsToDelete = existingSections.Where(s => !processedTypes.Contains(s.SectionType)).ToList();
-                if (sectionsToDelete.Any())
+                var toRemove = existingSections.Where(s => !processedTypes.Contains(s.SectionType)).ToList();
+                if (toRemove.Any())
                 {
-                    _context.ResumeSections.RemoveRange(sectionsToDelete);
+                    _context.ResumeSections.RemoveRange(toRemove);
                 }
 
-                // 6. Xóa Cache Vector của CV để kích hoạt tái tạo embedding mới
-                var oldEmbeddings = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
-                if (oldEmbeddings.Any())
+                // 7. Xóa cache CVEmbedding cũ để tái tạo embedding mới khi matching
+                var cachedEmbeddings = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
+                if (cachedEmbeddings.Any())
                 {
-                    _context.CVEmbeddings.RemoveRange(oldEmbeddings);
+                    _context.CVEmbeddings.RemoveRange(cachedEmbeddings);
                 }
 
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
 
-                // Lưu requestId vào cache để hỗ trợ Idempotent Retry trong 2 phút
                 if (!string.IsNullOrEmpty(request.SaveRequestId))
                 {
-                    _cache.Set($"BetaSave_{id}_{request.SaveRequestId}", newVersion, TimeSpan.FromMinutes(2));
+                    _cache.Set($"CanvasSave_{id}_{request.SaveRequestId}", newVersion, TimeSpan.FromMinutes(5));
                 }
 
                 return Ok(new
                 {
                     success = true,
                     newVersion = newVersion,
-                    updatedAt = DateTime.UtcNow.ToString("o")
+                    savedAt = DateTime.UtcNow.ToString("o")
                 });
             }
             catch (Exception ex)
@@ -321,23 +440,28 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, new
                 {
                     success = false,
-                    message = $"Lỗi máy chủ khi lưu dữ liệu: {ex.Message}"
+                    message = $"Lỗi hệ thống khi lưu dữ liệu: {ex.Message}"
                 });
             }
         }
 
         // ========================================================
-        // 3. POST: /api/cvbuilder-beta/upload-asset/{resumeId}
+        // 3. POST: /api/canvas-studio/upload-asset/{resumeId}
         // ========================================================
         [HttpPost("upload-asset/{resumeId}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        [RequestSizeLimit(4 * 1024 * 1024)] // Giới hạn kích thước request tối đa 4MB ở tầng HTTP
+        [RequestSizeLimit(4 * 1024 * 1024)]
         public async Task<IActionResult> UploadAsset(int resumeId, IFormFile file)
         {
             if (file == null || file.Length == 0)
             {
-                return BadRequest(new { success = false, message = "Vui lòng chọn tệp ảnh tải lên." });
+                return BadRequest(new { success = false, message = "Vui lòng chọn tệp hình ảnh hợp lệ." });
+            }
+
+            if (file.Length > 3 * 1024 * 1024)
+            {
+                return BadRequest(new { success = false, message = "Dung lượng ảnh vượt quá giới hạn 3MB." });
             }
 
             var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId);
@@ -351,38 +475,26 @@ namespace DoAnCS.Controllers
 
             if (resume.UserID != currentUserId && !isAdmin)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền tải ảnh cho CV này." });
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền tải tài nguyên lên CV này." });
             }
 
-            // Giới hạn kích thước tối đa 3MB
-            if (file.Length > 3 * 1024 * 1024)
-            {
-                return BadRequest(new { success = false, message = "Kích thước ảnh tối đa cho phép là 3MB." });
-            }
-
-            // Chặn tuyệt đối file SVG và whitelist định dạng Raster an toàn
             string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (ext == ".svg")
+            string[] allowedExts = { ".png", ".jpg", ".jpeg", ".webp" };
+            if (!allowedExts.Contains(ext))
             {
-                return BadRequest(new { success = false, message = "Định dạng SVG không được hỗ trợ để đảm bảo an toàn an ninh." });
+                return BadRequest(new { success = false, message = "Chỉ chấp nhận định dạng ảnh tĩnh PNG, JPEG hoặc WebP (không hỗ trợ SVG)." });
             }
 
-            var allowedExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp" };
-            if (!allowedExtensions.Contains(ext))
-            {
-                return BadRequest(new { success = false, message = "Chỉ chấp nhận các định dạng ảnh: PNG, JPEG, WEBP." });
-            }
-
-            // Kiểm tra Magic Bytes chống file giả mạo (Đọc tối thiểu 12 byte để xác minh chữ ký WebP RIFF...WEBP)
             using var stream = file.OpenReadStream();
             byte[] header = new byte[12];
-            int read = await stream.ReadAsync(header, 0, 12);
+            int read = await stream.ReadAsync(header, 0, header.Length);
+            stream.Position = 0;
+
             if (read < 12 || !ValidateRasterMagicBytes(header, ext))
             {
                 return BadRequest(new { success = false, message = "Tệp không đúng định dạng ảnh hợp lệ hoặc chữ ký tệp bị giả mạo." });
             }
 
-            // Kiểm tra kích thước pixel (Width & Height) chống tấn công Decompression Bomb
             if (TryGetImageDimensions(stream, ext, out int imgWidth, out int imgHeight))
             {
                 if (imgWidth > 4096 || imgHeight > 4096)
@@ -392,7 +504,6 @@ namespace DoAnCS.Controllers
             }
             stream.Position = 0;
 
-            // Lưu trữ an toàn ngoài Web Root (App_Data/uploads/canvas_assets/{resumeId}/)
             string storageDir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", resumeId.ToString());
             if (!Directory.Exists(storageDir))
             {
@@ -401,29 +512,54 @@ namespace DoAnCS.Controllers
 
             string safeFileName = $"{Guid.NewGuid():N}{ext}";
             string filePath = Path.Combine(storageDir, safeFileName);
+            string relativePath = Path.Combine("App_Data", "uploads", "canvas_assets", resumeId.ToString(), safeFileName).Replace('\\', '/');
+            string mimeType = ext switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".webp" => "image/webp",
+                _ => "application/octet-stream"
+            };
 
             using (var fileStream = new FileStream(filePath, FileMode.Create, FileAccess.Write))
             {
                 await file.CopyToAsync(fileStream);
             }
 
-            // Trả về URL bảo mật đi qua endpoint phân quyền
-            string fileUrl = $"/api/cvbuilder-beta/asset/{resumeId}/{safeFileName}";
+            // Ghi nhận metadata vào bảng ResumeCanvasAssets
+            string origName = Path.GetFileName(file.FileName);
+            if (origName.Length > 250) origName = origName[..250];
+
+            var assetRecord = new ResumeCanvasAsset
+            {
+                ResumeID = resumeId,
+                UserID = currentUserId > 0 ? currentUserId : resume.UserID,
+                OriginalFileName = string.IsNullOrWhiteSpace(origName) ? safeFileName : origName,
+                StoredFileName = safeFileName,
+                RelativePath = relativePath,
+                MimeType = mimeType,
+                FileSizeBytes = file.Length,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.ResumeCanvasAssets.Add(assetRecord);
+            await _context.SaveChangesAsync();
+
+            string fileUrl = $"/api/canvas-studio/asset/{resumeId}/{safeFileName}";
             return Ok(new
             {
                 success = true,
+                assetId = assetRecord.AssetId,
                 fileUrl = fileUrl,
                 fileName = safeFileName
             });
         }
 
         // ========================================================
-        // 4. GET: /api/cvbuilder-beta/asset/{resumeId}/{fileName}
+        // 4. GET: /api/canvas-studio/asset/{resumeId}/{fileName}
         // ========================================================
         [HttpGet("asset/{resumeId}/{fileName}")]
         public async Task<IActionResult> GetAsset(int resumeId, string fileName)
         {
-            // Ngăn chặn Path Traversal
             string cleanFileName = Path.GetFileName(fileName);
             if (string.IsNullOrWhiteSpace(cleanFileName) || cleanFileName != fileName)
             {
@@ -439,7 +575,6 @@ namespace DoAnCS.Controllers
             int currentUserId = GetCurrentUserId();
             bool isAdmin = User.IsInRole("Admin");
 
-            // Phân quyền: Chủ sở hữu, Admin, hoặc CV được bật công khai (IsPublic == true)
             if (resume.UserID != currentUserId && !isAdmin && !resume.IsPublic)
             {
                 return StatusCode(StatusCodes.Status403Forbidden);
@@ -466,9 +601,6 @@ namespace DoAnCS.Controllers
             return PhysicalFile(filePath, contentType);
         }
 
-        // ========================================================
-        // HELPER FUNCTIONS
-        // ========================================================
         private int GetCurrentUserId()
         {
             var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -479,24 +611,21 @@ namespace DoAnCS.Controllers
         {
             if (header.Length < 4) return false;
 
-            // PNG: 89 50 4E 47
             if (ext == ".png")
             {
                 return header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47;
             }
 
-            // JPEG: FF D8 FF
             if (ext == ".jpg" || ext == ".jpeg")
             {
                 return header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
             }
 
-            // WEBP: RIFF ở byte 0..3 và WEBP ở byte 8..11 (Chữ ký chuẩn 12 byte của Google WebP)
             if (ext == ".webp")
             {
                 return header.Length >= 12 &&
-                       header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 && // RIFF
-                       header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50; // WEBP
+                       header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
+                       header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
             }
 
             return false;
@@ -511,7 +640,6 @@ namespace DoAnCS.Controllers
                 stream.Position = 0;
                 if (ext == ".png")
                 {
-                    // PNG: Header 8 byte, sau đó là chunk IHDR (byte 16..19: width, byte 20..23: height)
                     byte[] buf = new byte[24];
                     if (stream.Read(buf, 0, 24) == 24)
                     {
@@ -522,25 +650,24 @@ namespace DoAnCS.Controllers
                 }
                 else if (ext == ".webp")
                 {
-                    // WebP: RIFF (4) + size (4) + WEBP (4) + format tag (4)
                     byte[] buf = new byte[32];
                     if (stream.Read(buf, 0, 32) >= 30)
                     {
                         string fourCc = System.Text.Encoding.ASCII.GetString(buf, 12, 4);
-                        if (fourCc == "VP8 ") // Lossy bitstream
+                        if (fourCc == "VP8 ")
                         {
                             width = ((buf[27] & 0x3F) << 8) | buf[26];
                             height = ((buf[29] & 0x3F) << 8) | buf[28];
                             return width > 0 && height > 0;
                         }
-                        else if (fourCc == "VP8L") // Lossless bitstream
+                        else if (fourCc == "VP8L")
                         {
                             uint b1 = buf[21], b2 = buf[22], b3 = buf[23], b4 = buf[24];
                             width = (int)(1 + (((b2 & 0x3F) << 8) | b1));
                             height = (int)(1 + (((b4 & 0x0F) << 10) | (b3 << 2) | ((b2 & 0xC0) >> 6)));
                             return width > 0 && height > 0;
                         }
-                        else if (fourCc == "VP8X") // Extended bitstream
+                        else if (fourCc == "VP8X")
                         {
                             width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
                             height = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
@@ -550,7 +677,6 @@ namespace DoAnCS.Controllers
                 }
                 else if (ext == ".jpg" || ext == ".jpeg")
                 {
-                    // JPEG: Quét tìm marker SOF0 (0xC0), SOF1 (0xC1) hoặc SOF2 (0xC2)
                     int b;
                     while ((b = stream.ReadByte()) != -1)
                     {
@@ -559,7 +685,7 @@ namespace DoAnCS.Controllers
                             int marker = stream.ReadByte();
                             if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2)
                             {
-                                stream.Seek(3, SeekOrigin.Current); // Bỏ qua 2 byte length và 1 byte precision
+                                stream.Seek(3, SeekOrigin.Current);
                                 int h1 = stream.ReadByte();
                                 int h2 = stream.ReadByte();
                                 int w1 = stream.ReadByte();
@@ -587,7 +713,6 @@ namespace DoAnCS.Controllers
             }
             catch
             {
-                // Bỏ qua lỗi parsing pixel dimension nếu định dạng biến thể đặc biệt
             }
             finally
             {
@@ -596,12 +721,12 @@ namespace DoAnCS.Controllers
             return false;
         }
 
-        private static JObject GenerateInitialBetaEnvelope(Resume resume)
+        private static JObject GenerateInitialCanvasEnvelope(Resume resume)
         {
             return new JObject
             {
                 ["schemaVersion"] = 1,
-                ["editor"] = "canvas-beta",
+                ["editor"] = "canvas",
                 ["general"] = new JObject
                 {
                     ["fullName"] = resume.FullName ?? "NGUYỄN VĂN AN",
@@ -632,84 +757,23 @@ namespace DoAnCS.Controllers
                         ["items"] = new JArray()
                     }
                 },
-                ["designDocument"] = new JObject
-                {
-                    ["pageSize"] = "A4",
-                    ["width"] = 794,
-                    ["height"] = 1123,
-                    ["unit"] = "px",
-                    ["pages"] = new JArray
-                    {
-                        new JObject
-                        {
-                            ["id"] = "page-1",
-                            ["pageNumber"] = 1,
-                            ["background"] = new JObject { ["color"] = "#ffffff" },
-                            ["isLocked"] = false,
-                            ["elements"] = new JArray
-                            {
-                                new JObject
-                                {
-                                    ["id"] = "el-fullname",
-                                    ["type"] = "text",
-                                    ["x"] = 48,
-                                    ["y"] = 40,
-                                    ["width"] = 500,
-                                    ["height"] = 45,
-                                    ["zIndex"] = 10,
-                                    ["style"] = new JObject
-                                    {
-                                        ["fontFamily"] = "Inter, sans-serif",
-                                        ["fontSize"] = 26,
-                                        ["fontWeight"] = "bold",
-                                        ["color"] = "#0f172a"
-                                    },
-                                    ["binding"] = new JObject
-                                    {
-                                        ["target"] = "general.fullName",
-                                        ["mode"] = "two-way"
-                                    }
-                                },
-                                new JObject
-                                {
-                                    ["id"] = "el-jobtitle",
-                                    ["type"] = "text",
-                                    ["x"] = 48,
-                                    ["y"] = 90,
-                                    ["width"] = 500,
-                                    ["height"] = 30,
-                                    ["zIndex"] = 10,
-                                    ["style"] = new JObject
-                                    {
-                                        ["fontFamily"] = "Inter, sans-serif",
-                                        ["fontSize"] = 15,
-                                        ["fontWeight"] = "600",
-                                        ["color"] = "#2563eb"
-                                    },
-                                    ["binding"] = new JObject
-                                    {
-                                        ["target"] = "general.jobTitle",
-                                        ["mode"] = "two-way"
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
+                ["designDocument"] = CanvasTemplateService.CreateEmptyDesignDocumentJson(),
                 ["metadata"] = new JObject
                 {
-                    ["templateKey"] = "canvas-modern-clean",
+                    ["templateKey"] = "modern-minimalist",
+                    ["needsInitialLayout"] = true,
                     ["updatedAt"] = DateTime.UtcNow.ToString("o")
                 }
             };
         }
+
         // ========================================================
-        // 4. POST: /api/cvbuilder-beta/translate/{id}
+        // 5. POST: /api/canvas-studio/translate/{id}
         // ========================================================
         [HttpPost("translate/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Translate(int id, [FromBody] BetaTranslateRequest request)
+        public async Task<IActionResult> Translate(int id, [FromBody] CanvasTranslateRequest request)
         {
             var targetLang = request?.TargetLanguage?.Trim()?.ToLowerInvariant();
             if (targetLang != "vi" && targetLang != "en")
@@ -722,7 +786,9 @@ namespace DoAnCS.Controllers
                 return BadRequest(new { success = false, message = "ClientVersion không hợp lệ." });
             }
 
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            var resume = await _context.Resumes
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
             if (resume == null)
             {
                 return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
@@ -735,9 +801,11 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền dịch hồ sơ này." });
             }
 
-            if (CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title) != CVEditorKind.CanvasBeta)
+            bool isCanvas = string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                || CVEditorDiscriminator.GetEditorKind(resume.JsonContent, resume.Title) == CVEditorKind.Canvas;
+            if (!isCanvas)
             {
-                return BadRequest(new { success = false, message = "Tính năng này chỉ hỗ trợ hồ sơ CV Canvas Beta." });
+                return BadRequest(new { success = false, message = "Tính năng này chỉ hỗ trợ hồ sơ CV Canvas Studio." });
             }
 
             if (string.IsNullOrWhiteSpace(resume.JsonContent))
@@ -749,30 +817,31 @@ namespace DoAnCS.Controllers
             try
             {
                 envelope = JObject.Parse(resume.JsonContent);
+                if (resume.CanvasDocument != null && !string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
+                {
+                    envelope["designDocument"] = JObject.Parse(resume.CanvasDocument.PagesJson);
+                }
             }
             catch (Exception)
             {
                 return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, code = "CORRUPTED_JSON", message = "Dữ liệu CV bị lỗi định dạng." });
             }
 
-            // 1. Bóc tách Text-only DTO (Tuyệt đối không gửi designDocument sang LLM)
-            var textMap = CVBetaTranslationService.ExtractTranslatableFields(envelope);
+            var textMap = CanvasTranslationService.ExtractTranslatableFields(envelope);
             if (!textMap.Any())
             {
                 return Ok(new { success = true, message = "Không có trường văn bản cần dịch.", data = envelope });
             }
 
-            // 2. Gọi dịch thuật qua AI Service nếu được cấu hình
             var translatedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (_aiService != null)
             {
                 try
                 {
-                    string prompt = CVBetaTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
+                    string prompt = CanvasTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
                     string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
                     string aiResponse = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.2, true);
 
-                    // Làm sạch JSON markdown blocks
                     aiResponse = aiResponse.Trim();
                     if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
                     {
@@ -794,15 +863,14 @@ namespace DoAnCS.Controllers
                         translatedMap[prop.Name] = prop.Value?.ToString() ?? "";
                     }
 
-                    // Ghi nhật ký sử dụng AI
                     try
                     {
                         var aiLog = new AILog
                         {
                             UserID = currentUserId,
-                            RequestType = "cv_beta_translate",
+                            RequestType = "canvas_studio_translate",
                             InputText = $"Translate {textMap.Count} fields to {request.TargetLanguage}",
-                            OutputText = "Successfully translated CV Beta text fields.",
+                            OutputText = "Successfully translated Canvas Studio text fields.",
                             UsedTokens = (prompt.Length / 4) + (aiResponse.Length / 4) + 100,
                             ApiProvider = "Gemini",
                             CreatedAt = DateTime.Now
@@ -813,31 +881,28 @@ namespace DoAnCS.Controllers
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[CVBetaTranslate] Lỗi AI Service: {ex.Message}");
+                    Console.WriteLine($"[CanvasStudioTranslate] Lỗi AI Service: {ex.Message}");
                     return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI hiện không khả dụng. Vui lòng thử lại sau." });
                 }
             }
 
-            // 3. Áp dụng bản dịch: Cập nhật general, sections và elements (BẢO TOÀN 100% TỌA ĐỘ HÌNH HỌC)
-            CVBetaTranslationService.ApplyTranslations(envelope, translatedMap, request.TargetLanguage);
-
-            // 4. Đồng bộ projection và các cột SQL
-            CVBetaDataProjector.ProjectBetaPayload(envelope);
-
-            if (envelope["general"]?["jobTitle"] != null)
-                resume.JobTitle = envelope["general"]!["jobTitle"]!.ToString();
-            if (envelope["general"]?["summary"] != null)
-                resume.Summary = envelope["general"]!["summary"]!.ToString();
+            CanvasTranslationService.ApplyTranslations(envelope, translatedMap, request.TargetLanguage);
+            CanvasDataProjector.ProjectCanvasPayload(envelope);
 
             envelope["metadata"] ??= new JObject();
             envelope["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
             envelope["metadata"]!["lastTranslatedLanguage"] = targetLang;
 
-            string translatedJson = envelope.ToString(Newtonsoft.Json.Formatting.None);
+            var translatedDesignDoc = envelope["designDocument"] as JObject;
+            var lightTranslatedObj = (JObject)envelope.DeepClone();
+            lightTranslatedObj.Remove("designDocument");
+            lightTranslatedObj.Remove("theme");
+            lightTranslatedObj.Remove("unplacedItems");
+
+            string translatedLightJson = lightTranslatedObj.ToString(Formatting.None);
             string? jobTitle = envelope["general"]?["jobTitle"]?.ToString() ?? resume.JobTitle;
             string? summary = envelope["general"]?["summary"]?.ToString() ?? resume.Summary;
 
-            // Thực thi transaction cập nhật nguyên tử có Concurrency Check
             int newVersion = request.ClientVersion + 1;
             using var tx = await _context.Database.BeginTransactionAsync();
             try
@@ -845,12 +910,13 @@ namespace DoAnCS.Controllers
                 int rows = await _context.Database.ExecuteSqlRawAsync(
                     @"UPDATE Resumes
                       SET Version = Version + 1,
+                          EditorType = 'canvas',
                           JsonContent = {0},
                           JobTitle = {1},
                           Summary = {2},
                           UpdatedAt = {3}
                       WHERE ResumeID = {4} AND Version = {5}",
-                    translatedJson, jobTitle, summary, DateTime.UtcNow, id, request.ClientVersion);
+                    translatedLightJson, jobTitle, summary, DateTime.UtcNow, id, request.ClientVersion);
 
                 if (rows == 0)
                 {
@@ -870,6 +936,27 @@ namespace DoAnCS.Controllers
                     });
                 }
 
+                if (translatedDesignDoc != null)
+                {
+                    if (resume.CanvasDocument != null)
+                    {
+                        resume.CanvasDocument.PagesJson = translatedDesignDoc.ToString(Formatting.None);
+                        resume.CanvasDocument.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        _context.ResumeCanvasDocuments.Add(new ResumeCanvasDocument
+                        {
+                            ResumeID = id,
+                            SchemaVersion = 1,
+                            PagesJson = translatedDesignDoc.ToString(Formatting.None),
+                            PageCount = Math.Max(1, (translatedDesignDoc["pages"] as JArray)?.Count ?? 1),
+                            UpdatedAt = DateTime.UtcNow
+                        });
+                    }
+                    await _context.SaveChangesAsync();
+                }
+
                 await tx.CommitAsync();
             }
             catch (Exception ex)
@@ -879,16 +966,16 @@ namespace DoAnCS.Controllers
             }
 
             envelope["version"] = newVersion;
-            return Content(envelope.ToString(Newtonsoft.Json.Formatting.None), "application/json");
+            return Content(envelope.ToString(Formatting.None), "application/json");
         }
 
         // ========================================================
-        // 5. POST: /api/cvbuilder-beta/ai/rewrite-bullet/{id}
+        // 6. POST: /api/canvas-studio/ai/rewrite-bullet/{id}
         // ========================================================
         [HttpPost("ai/rewrite-bullet/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RewriteBullet(int id, [FromBody] BetaRewriteBulletRequest request)
+        public async Task<IActionResult> RewriteBullet(int id, [FromBody] CanvasRewriteBulletRequest request)
         {
             if (string.IsNullOrWhiteSpace(request?.BulletText))
             {
@@ -918,11 +1005,9 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo." });
             }
 
-            // Làm sạch input jobTitle
             string safeJobTitle = string.IsNullOrWhiteSpace(request.JobTitle) ? "Chuyên viên" : request.JobTitle.Replace("\r", " ").Replace("\n", " ").Trim();
             if (safeJobTitle.Length > 100) safeJobTitle = safeJobTitle.Substring(0, 100).Trim();
 
-            // Prompting chuẩn Strict Grounding: giữ nguyên sự thật, cấm bịa số liệu, xuất 1 dòng duy nhất
             string prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc của ứng viên cho vị trí '{safeJobTitle}':
 ""{request.BulletText}""
 
@@ -943,7 +1028,6 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                 string suggested = string.Empty;
                 string apiProvider = "Gemini";
 
-                // 1. Ưu tiên thực thi Local AI qua Ollama (Local First)
                 if (_ollamaService != null)
                 {
                     try
@@ -958,11 +1042,10 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     }
                     catch (Exception exOllama)
                     {
-                        Console.WriteLine($"[CVBetaRewrite] Ollama error, fallback to Cloud: {exOllama.Message}");
+                        Console.WriteLine($"[CanvasStudioRewrite] Ollama error, fallback to Cloud: {exOllama.Message}");
                     }
                 }
 
-                // 2. Fallback sang Cloud AI Service nếu Ollama chưa sẵn sàng hoặc trả về rỗng
                 if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
                 {
                     suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
@@ -975,13 +1058,12 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Không thể sinh nội dung từ AI. Vui lòng thử lại sau." });
                 }
 
-                // Ghi log sử dụng AI
                 try
                 {
                     var aiLog = new AILog
                     {
                         UserID = currentUserId,
-                        RequestType = "cv_beta_bullet_rewrite",
+                        RequestType = "canvas_studio_bullet_rewrite",
                         InputText = request.BulletText,
                         OutputText = suggested,
                         UsedTokens = (prompt.Length / 4) + (suggested.Length / 4) + 80,
@@ -1002,26 +1084,26 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[CVBetaRewrite] Lỗi AI Service: {ex.Message}");
+                Console.WriteLine($"[CanvasStudioRewrite] Lỗi AI Service: {ex.Message}");
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI đang bận. Vui lòng thử lại sau." });
             }
         }
     }
 
-    public class BetaTranslateRequest
+    public class CanvasTranslateRequest
     {
         public string TargetLanguage { get; set; } = "en";
         public int ClientVersion { get; set; }
     }
 
-    public class BetaRewriteBulletRequest
+    public class CanvasRewriteBulletRequest
     {
         public string BulletText { get; set; } = string.Empty;
         public string? JobTitle { get; set; }
         public string? Company { get; set; }
     }
 
-    public class BetaSaveRequest
+    public class CanvasSaveRequest
     {
         public int ClientVersion { get; set; }
         public string? SaveRequestId { get; set; }

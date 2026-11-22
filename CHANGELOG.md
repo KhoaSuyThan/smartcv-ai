@@ -5,6 +5,22 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-22]
+
+- **Chuẩn hóa Cơ sở Dữ liệu Riêng biệt cho `Canvas Studio` (SMARTCV-56 — Giai đoạn 1B):**
+  - **Thiết kế & Khởi tạo 3 bảng mới + Mở rộng `Resumes`:** Tạo các Entity `CanvasTemplate`, `ResumeCanvasDocument` (1–1 với `Resumes`), `ResumeCanvasAsset` (1–N với `Resumes`, chống Multiple Cascade Paths trên SQL Server), bổ sung `EditorType` (có Index) và `CanvasTemplateId` (FK `ON DELETE SET NULL`) vào bảng `Resumes`; đồng bộ script tại `DtbDoAnCS/SMARTCV_Canvas_Studio_Schema.sql` và `DtbDoAnCS/CreateTables.sql`.
+  - **Auto-Migration & Seeding mẫu JSON (`CanvasDatabaseInitializer`):** Tự động nạp danh mục mẫu kèm dữ liệu mẫu ngành nghề từ `Data/CanvasTemplates/*.json` vào bảng `CanvasTemplates`; tự động chuyển đổi toàn bộ 15 hồ sơ Canvas hiện có trên DB sang bảng `ResumeCanvasDocuments` và làm gọn cột `Resumes.JsonContent` cho AI/Search/Portfolio.
+  - **Nối đồng bộ toàn bộ vòng đời API & Controller:** Cập nhật `CanvasStudioApiController` (`GetTemplates`, `GetData`, `SaveData`, `UploadAsset`, `Translate`) và `ResumeController` (`CanvasTemplates`, `CreateCanvas`, `CloneToCanvas`, `CreateJobVersion`, `Delete`/`DeleteAll` tự dọn ảnh vật lý) đọc/ghi trực tiếp trên cấu trúc CSDL mới; xác minh thực tế trên SQL Server `DoAnWebCS` và Live HTTP Server đạt 100%.
+
+- **Chuẩn hóa Định danh `CanvasStudio`, Tách Module JS & Đồng bộ Liên kết Chéo (SMARTCV-56 — Giai đoạn 1A):**
+  - **Loại bỏ tiền tố `Beta*` sang chuẩn vĩnh viễn:** Đổi định tuyến sang `/Resume/Studio/{id}` và `/Resume/CanvasTemplates` (giữ Redirect `301` cho URL cũ), gắn song song route `/api/canvas-studio` và `/api/cvbuilder-beta` trên `CanvasStudioApiController` để bảo toàn 100% đường dẫn ảnh cũ.
+  - **Tách nhỏ kiến trúc Frontend:** Tách `beta-designer.js` (~210KB) thành 7 module độc lập trong `wwwroot/js/canvas-studio/` (`studio-state.js`, `studio-io.js`, `studio-ai.js`, `studio-renderer.js`, `studio-interactions.js`, `studio-ui-panels.js`, `studio-main.js`) kèm `canvas-data-adapter.js`, `canvas-blueprint-engine.js`, `vue-to-canvas-converter.js` và `canvas-studio.css`.
+  - **Đồng bộ 8 điểm trỏ chéo & Dọn gọn kho mã nguồn:** Cập nhật `DoAnCS.csproj`, `ResumeController.cs`, `_Layout.cshtml`, `MyResumes.cshtml` (huy hiệu `CANVAS STUDIO` & nút mở thẳng `Studio`), `CVEditorDiscriminator.cs` (tương thích cả `"canvas"` và `"canvas-beta"`), `appsettings*.json` (`CanvasStudio:Enabled` & `AccessMode`); dọn sạch các tệp `Beta*` và bộ test tạm không cần commit sau khi đã xác minh biên dịch C# 0 Error(s), build Vue `CVBuilderApp`, runtime 11 module JS và Live HTTP Server.
+
+- **Lập Kế hoạch Tổng thể Kiến trúc SmartCV Canvas Studio (`docs/Plan/PLAN_CANVAS_STUDIO_MASTER.md`):**
+  - Chuẩn hóa định danh vĩnh viễn thành `Canvas Studio` (loại bỏ tiền tố `Beta` khỏi URL, tên file, class và bảng CSDL; điều khiển phát hành qua `CanvasStudio:AccessMode`).
+  - Thiết kế Schema CSDL riêng biệt (`CanvasTemplates`, `ResumeCanvasDocuments`, `ResumeCanvasAssets`, mở rộng `Resumes.EditorType` & `CanvasTemplateId`) và chuẩn lưu trữ mẫu bằng JSON Blueprint kèm `Loose Grouping`, `measureAndReflow` và `Layout Linter` cho 12 mẫu chuẩn ATS đa ngành nghề.
+
 ## [2026-11-21]
 
 - **Nâng cấp Font chữ Canva, Bộ điều khiển Cỡ chữ / Giãn cách & Bảng màu Popover 2D (SMARTCV-56 Canva Styling Controls):**

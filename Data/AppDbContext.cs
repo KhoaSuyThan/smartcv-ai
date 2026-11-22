@@ -37,6 +37,9 @@ namespace DoAnCS.Data
         public DbSet<JobOffer> JobOffers { get; set; } // Bảng thư mời nhận việc
         public DbSet<SavedJob> SavedJobs { get; set; } // Bảng lưu việc làm yêu thích
         public DbSet<CoverLetter> CoverLetters { get; set; } // Bảng quản lý thư xin việc Cover Letter
+        public DbSet<CanvasTemplate> CanvasTemplates { get; set; } // Danh mục mẫu CV Canvas Studio
+        public DbSet<ResumeCanvasDocument> ResumeCanvasDocuments { get; set; } // Cấu trúc trang A4 của CV Canvas (1-1)
+        public DbSet<ResumeCanvasAsset> ResumeCanvasAssets { get; set; } // Tài nguyên ảnh tải lên trong Canvas Studio
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -195,6 +198,52 @@ namespace DoAnCS.Data
                       .OnDelete(DeleteBehavior.NoAction);
 
                 entity.HasIndex(cl => cl.UserId);
+            });
+
+            // Cấu hình kiến trúc CSDL cho SmartCV Canvas Studio
+            modelBuilder.Entity<CanvasTemplate>(entity =>
+            {
+                entity.HasIndex(ct => ct.TemplateKey).IsUnique();
+            });
+
+            modelBuilder.Entity<Resume>(entity =>
+            {
+                entity.Property(r => r.EditorType)
+                      .HasMaxLength(20)
+                      .HasDefaultValue("vue");
+
+                entity.HasIndex(r => r.EditorType);
+
+                entity.HasOne(r => r.CanvasTemplate)
+                      .WithMany()
+                      .HasForeignKey(r => r.CanvasTemplateId)
+                      .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ResumeCanvasDocument>(entity =>
+            {
+                entity.HasKey(d => d.ResumeID);
+
+                entity.HasOne(d => d.Resume)
+                      .WithOne(r => r.CanvasDocument)
+                      .HasForeignKey<ResumeCanvasDocument>(d => d.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ResumeCanvasAsset>(entity =>
+            {
+                entity.HasOne(a => a.Resume)
+                      .WithMany(r => r.CanvasAssets)
+                      .HasForeignKey(a => a.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng Restrict trên UserID để tránh lỗi Multiple Cascade Paths trên SQL Server (Users -> Resumes -> ResumeCanvasAssets)
+                entity.HasOne(a => a.User)
+                      .WithMany()
+                      .HasForeignKey(a => a.UserID)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(a => a.ResumeID);
             });
         }
     }

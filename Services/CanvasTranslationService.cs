@@ -1,28 +1,25 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
 namespace DoAnCS.Services
 {
     /// <summary>
-    /// Dịch vụ dịch thuật chuyên biệt cho CV Builder Beta:
-    /// Tuân thủ hợp đồng Stage 0: Chỉ gửi Text-only DTO sang LLM, bảo toàn 100% designDocument và tọa độ hình học
+    /// Dịch vụ dịch thuật chuyên biệt cho Canvas Studio:
+    /// Chỉ gửi Text-only DTO sang LLM, bảo toàn PII và 100% cấu trúc hình học designDocument.
     /// </summary>
-    public class CVBetaTranslationService
+    public class CanvasTranslationService
     {
-        // TỪ ĐIỂN TIÊU ĐỀ TĨNH (STATIC TEMPLATE DICTIONARY)
-        // Chuyển đổi chính xác 100% không tốn token AI và không bị méo tiếng
         public static readonly Dictionary<string, string> StaticViToEnHeaders = new(StringComparer.OrdinalIgnoreCase)
         {
             { "TÓM TẮT MỤC TIÊU NGHỀ NGHIỆP", "CAREER OBJECTIVE" },
             { "MỤC TIÊU NGHỀ NGHIỆP", "CAREER OBJECTIVE" },
             { "TÓM TẮT BẢN THÂN", "PROFESSIONAL SUMMARY" },
+            { "HỒ SƠ CÁ NHÂN", "PERSONAL PROFILE" },
             { "KINH NGHIỆM LÀM VIỆC", "WORK EXPERIENCE" },
             { "KINH NGHIỆM", "WORK EXPERIENCE" },
             { "QUÁ TRÌNH HỌC VẤN", "EDUCATION" },
+            { "HỌC VẤN & BẰNG CẤP", "EDUCATION" },
             { "HỌC VẤN", "EDUCATION" },
             { "KỸ NĂNG CHUYÊN MÔN", "PROFESSIONAL SKILLS" },
             { "KỸ NĂNG", "SKILLS" },
@@ -32,6 +29,7 @@ namespace DoAnCS.Services
             { "CHỨNG CHỈ", "CERTIFICATES" },
             { "NGÔN NGỮ", "LANGUAGES" },
             { "SỞ THÍCH", "HOBBIES" },
+            { "NGƯỜI THAM CHIẾU", "REFERENCES" },
             { "THÔNG TIN LIÊN HỆ", "CONTACT INFORMATION" }
         };
 
@@ -39,6 +37,7 @@ namespace DoAnCS.Services
         {
             { "CAREER OBJECTIVE", "MỤC TIÊU NGHỀ NGHIỆP" },
             { "PROFESSIONAL SUMMARY", "TÓM TẮT MỤC TIÊU NGHỀ NGHIỆP" },
+            { "PERSONAL PROFILE", "HỒ SƠ CÁ NHÂN" },
             { "WORK EXPERIENCE", "KINH NGHIỆM LÀM VIỆC" },
             { "EXPERIENCE", "KINH NGHIỆM LÀM VIỆC" },
             { "EDUCATION", "QUÁ TRÌNH HỌC VẤN" },
@@ -50,17 +49,17 @@ namespace DoAnCS.Services
             { "CERTIFICATES", "CHỨNG CHỈ" },
             { "LANGUAGES", "NGÔN NGỮ" },
             { "HOBBIES", "SỞ THÍCH" },
+            { "REFERENCES", "NGƯỜI THAM CHIẾU" },
             { "CONTACT INFORMATION", "THÔNG TIN LIÊN HỆ" }
         };
 
         /// <summary>
-        /// 1. Bóc tách Text-only DTO: Chỉ lấy các trường văn bản thuần túy được phép dịch, bỏ qua section ẩn
+        /// Bóc tách Text-only DTO: chỉ lấy các trường văn bản thuần túy được phép dịch, bỏ qua section ẩn và PII
         /// </summary>
         public static Dictionary<string, string> ExtractTranslatableFields(JObject envelope)
         {
             var textMap = new Dictionary<string, string>();
 
-            // 1. General
             if (envelope["general"] is JObject gen)
             {
                 if (gen["jobTitle"] != null && !string.IsNullOrWhiteSpace(gen["jobTitle"]!.ToString()))
@@ -73,51 +72,63 @@ namespace DoAnCS.Services
                 }
             }
 
-            // 2. Sections
-            if (envelope["sections"] is JObject sections)
+            void ExtractFromSection(string secKey, JObject secObj)
             {
-                foreach (var prop in sections.Properties())
+                bool isVis = secObj["isVisible"] == null || (bool?)secObj["isVisible"] != false;
+                if (!isVis) return;
+
+                if (secObj["items"] is JArray items)
                 {
-                    if (prop.Value is not JObject secObj) continue;
-
-                    // BẢO MẬT QUYỀN RIÊNG TƯ: Bỏ qua hoàn toàn section bị ẩn
-                    bool isVis = secObj["isVisible"] == null || (bool?)secObj["isVisible"] != false;
-                    if (!isVis) continue;
-
-                    string secKey = prop.Name;
-
-                    if (secObj["items"] is JArray items)
+                    for (int i = 0; i < items.Count; i++)
                     {
-                        for (int i = 0; i < items.Count; i++)
+                        if (items[i] is not JObject item) continue;
+
+                        var roleVal = item["role"] ?? item["position"];
+                        if (roleVal != null && !string.IsNullOrWhiteSpace(roleVal.ToString()))
                         {
-                            if (items[i] is not JObject item) continue;
+                            textMap[$"sections.{secKey}.items.{i}.role"] = roleVal.ToString();
+                        }
 
-                            // Vai trò / Chức danh
-                            var roleVal = item["role"] ?? item["position"];
-                            if (roleVal != null && !string.IsNullOrWhiteSpace(roleVal.ToString()))
-                            {
-                                textMap[$"sections.{secKey}.items.{i}.role"] = roleVal.ToString();
-                            }
+                        var majorVal = item["major"] ?? item["degree"];
+                        if (majorVal != null && !string.IsNullOrWhiteSpace(majorVal.ToString()))
+                        {
+                            textMap[$"sections.{secKey}.items.{i}.major"] = majorVal.ToString();
+                        }
 
-                            // Chuyên ngành / Bằng cấp
-                            var majorVal = item["major"] ?? item["degree"];
-                            if (majorVal != null && !string.IsNullOrWhiteSpace(majorVal.ToString()))
-                            {
-                                textMap[$"sections.{secKey}.items.{i}.major"] = majorVal.ToString();
-                            }
+                        if (item["name"] != null && !string.IsNullOrWhiteSpace(item["name"]!.ToString()))
+                        {
+                            textMap[$"sections.{secKey}.items.{i}.name"] = item["name"]!.ToString();
+                        }
 
-                            // Tên dự án (chỉ dịch nếu không phải tên thương hiệu tiếng Anh thuần túy)
-                            if (item["name"] != null && !string.IsNullOrWhiteSpace(item["name"]!.ToString()))
-                            {
-                                textMap[$"sections.{secKey}.items.{i}.name"] = item["name"]!.ToString();
-                            }
+                        var descVal = item["description"] ?? item["desc"];
+                        if (descVal != null && !string.IsNullOrWhiteSpace(descVal.ToString()))
+                        {
+                            textMap[$"sections.{secKey}.items.{i}.description"] = descVal.ToString();
+                        }
+                    }
+                }
+            }
 
-                            // Mô tả chi tiết (desc hoặc description)
-                            var descVal = item["description"] ?? item["desc"];
-                            if (descVal != null && !string.IsNullOrWhiteSpace(descVal.ToString()))
-                            {
-                                textMap[$"sections.{secKey}.items.{i}.description"] = descVal.ToString();
-                            }
+            if (envelope["sections"] is JObject sectionsDict)
+            {
+                foreach (var prop in sectionsDict.Properties())
+                {
+                    if (prop.Value is JObject secObj)
+                    {
+                        ExtractFromSection(prop.Name, secObj);
+                    }
+                }
+            }
+            else if (envelope["sections"] is JArray sectionsArr)
+            {
+                foreach (var token in sectionsArr)
+                {
+                    if (token is JObject secObj)
+                    {
+                        string secKey = secObj["id"]?.ToString() ?? secObj["type"]?.ToString() ?? "";
+                        if (!string.IsNullOrWhiteSpace(secKey))
+                        {
+                            ExtractFromSection(secKey, secObj);
                         }
                     }
                 }
@@ -127,14 +138,12 @@ namespace DoAnCS.Services
         }
 
         /// <summary>
-        /// 2. Áp dụng bản dịch vào envelope: Cập nhật general, sections và canvas elements có binding
-        /// BẢO TOÀN 100% CẤU TRÚC HÌNH HỌC (Tọa độ, kích thước, góc xoay, font, màu sắc) của designDocument
+        /// Áp dụng bản dịch vào envelope: cập nhật general, sections và canvas elements, bảo toàn 100% tọa độ hình học
         /// </summary>
         public static void ApplyTranslations(JObject envelope, Dictionary<string, string> translatedMap, string targetLanguage)
         {
             bool isTargetEn = targetLanguage.Equals("en", StringComparison.OrdinalIgnoreCase);
 
-            // A. Cập nhật General
             if (envelope["general"] is JObject gen)
             {
                 if (translatedMap.TryGetValue("general.jobTitle", out var tJt))
@@ -147,59 +156,75 @@ namespace DoAnCS.Services
                 }
             }
 
-            // B. Cập nhật Sections
-            if (envelope["sections"] is JObject sections)
+            void ApplyToSection(string secKey, JObject secObj)
             {
-                foreach (var prop in sections.Properties())
+                string currentTitle = secObj["title"]?.ToString() ?? "";
+                if (!string.IsNullOrWhiteSpace(currentTitle))
                 {
-                    if (prop.Value is not JObject secObj) continue;
-
-                    // Dịch tiêu đề section bằng từ điển tĩnh nếu có
-                    string currentTitle = secObj["title"]?.ToString() ?? "";
-                    if (!string.IsNullOrWhiteSpace(currentTitle))
+                    var dict = isTargetEn ? StaticViToEnHeaders : StaticEnToViHeaders;
+                    if (dict.TryGetValue(currentTitle.Trim(), out var staticTrans))
                     {
-                        var dict = isTargetEn ? StaticViToEnHeaders : StaticEnToViHeaders;
-                        if (dict.TryGetValue(currentTitle.Trim(), out var staticTrans))
-                        {
-                            secObj["title"] = staticTrans;
-                        }
+                        secObj["title"] = staticTrans;
                     }
+                }
 
-                    string secKey = prop.Name;
-                    if (secObj["items"] is JArray items)
+                if (secObj["items"] is JArray items)
+                {
+                    for (int i = 0; i < items.Count; i++)
                     {
-                        for (int i = 0; i < items.Count; i++)
+                        if (items[i] is not JObject item) continue;
+
+                        if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.role", out var tRole))
                         {
-                            if (items[i] is not JObject item) continue;
+                            if (item["role"] != null) item["role"] = tRole;
+                            if (item["position"] != null) item["position"] = tRole;
+                        }
 
-                            if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.role", out var tRole))
-                            {
-                                if (item["role"] != null) item["role"] = tRole;
-                                if (item["position"] != null) item["position"] = tRole;
-                            }
+                        if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.major", out var tMajor))
+                        {
+                            if (item["major"] != null) item["major"] = tMajor;
+                            if (item["degree"] != null) item["degree"] = tMajor;
+                        }
 
-                            if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.major", out var tMajor))
-                            {
-                                if (item["major"] != null) item["major"] = tMajor;
-                                if (item["degree"] != null) item["degree"] = tMajor;
-                            }
+                        if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.name", out var tName))
+                        {
+                            item["name"] = tName;
+                        }
 
-                            if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.name", out var tName))
-                            {
-                                item["name"] = tName;
-                            }
-
-                            if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.description", out var tDesc))
-                            {
-                                if (item["description"] != null) item["description"] = tDesc;
-                                if (item["desc"] != null) item["desc"] = tDesc;
-                            }
+                        if (translatedMap.TryGetValue($"sections.{secKey}.items.{i}.description", out var tDesc))
+                        {
+                            if (item["description"] != null) item["description"] = tDesc;
+                            if (item["desc"] != null) item["desc"] = tDesc;
                         }
                     }
                 }
             }
 
-            // C. Cập nhật Elements trên Canvas (designDocument.pages)
+            if (envelope["sections"] is JObject sectionsDict)
+            {
+                foreach (var prop in sectionsDict.Properties())
+                {
+                    if (prop.Value is JObject secObj)
+                    {
+                        ApplyToSection(prop.Name, secObj);
+                    }
+                }
+            }
+            else if (envelope["sections"] is JArray sectionsArr)
+            {
+                foreach (var token in sectionsArr)
+                {
+                    if (token is JObject secObj)
+                    {
+                        string secKey = secObj["id"]?.ToString() ?? secObj["type"]?.ToString() ?? "";
+                        if (!string.IsNullOrWhiteSpace(secKey))
+                        {
+                            ApplyToSection(secKey, secObj);
+                        }
+                    }
+                }
+            }
+
             if (envelope["designDocument"]?["pages"] is JArray pages)
             {
                 foreach (var page in pages)
@@ -210,11 +235,9 @@ namespace DoAnCS.Services
                     {
                         if (el is not JObject elObj) continue;
 
-                        // Trường hợp 1: Element có binding
                         string? bindingTarget = elObj["binding"]?["target"]?.ToString();
                         if (!string.IsNullOrEmpty(bindingTarget))
                         {
-                            // Chuẩn hóa alias binding để tra cứu trong translatedMap
                             string normalizedTarget = bindingTarget;
                             if (bindingTarget.EndsWith(".position", StringComparison.OrdinalIgnoreCase))
                                 normalizedTarget = bindingTarget[..^9] + ".role";
@@ -228,7 +251,6 @@ namespace DoAnCS.Services
                                 elObj["text"] = translatedVal;
                             }
                         }
-                        // Trường hợp 2: Element tiêu đề tĩnh không có binding (Header Section Text)
                         else
                         {
                             string currentText = elObj["text"]?.ToString() ?? "";
@@ -246,9 +268,6 @@ namespace DoAnCS.Services
             }
         }
 
-        /// <summary>
-        /// Tạo prompt dịch thuật JSON chuẩn cho LLM (Chỉ gửi text map, cực kỳ tiết kiệm token)
-        /// </summary>
         public static string BuildTranslationPrompt(Dictionary<string, string> textMap, string targetLanguage)
         {
             string langName = targetLanguage.Equals("en", StringComparison.OrdinalIgnoreCase)
