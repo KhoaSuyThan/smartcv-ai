@@ -262,7 +262,7 @@
     window.cycleMockSaveState('dirty');
   }
 
-  // Xóa phần tử đang chọn
+  // Xóa phần tử hoặc nhóm đa chọn đang chọn
   function deleteSelectedElement() {
     if (!appState.selectedElementId || !appState.selectedPageId) return;
     if (isPageLocked(appState.selectedPageId)) return;
@@ -270,19 +270,86 @@
     const page = appState.documentData.pages.find(p => p.id === appState.selectedPageId);
     if (!page || !page.elements) return;
 
-    const el = page.elements.find(e => e.id === appState.selectedElementId);
-    if (el && el.isLocked) return;
+    const targetIds = (Array.isArray(appState.selectedElementIds) && appState.selectedElementIds.length > 0)
+      ? new Set(appState.selectedElementIds)
+      : new Set([appState.selectedElementId]);
+
+    const deletable = page.elements.filter(e => targetIds.has(e.id) && !e.isLocked);
+    if (deletable.length === 0) return;
 
     const beforeSnap = takeSnapshot();
-    page.elements = page.elements.filter(e => e.id !== appState.selectedElementId);
+    const deleteSet = new Set(deletable.map(e => e.id));
+    page.elements = page.elements.filter(e => !deleteSet.has(e.id));
     clearSelection();
     pushUndoSnapshot(beforeSnap);
     renderA4Pages();
+    renderLayersTree();
     if (appState.thumbnailsDrawerOpen) renderThumbnailsDrawer();
     window.cycleMockSaveState('dirty');
   }
 
-  // Di chuyển nhích phần tử bằng phím mũi tên (Nudge)
+  // Nhóm các phần tử đang chọn thành một Loose Group (Ctrl+G)
+  function groupSelectedElements() {
+    if (!appState.selectedPageId || isPageLocked(appState.selectedPageId)) return false;
+    const selectedIds = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds : [];
+    if (selectedIds.length < 2) return false;
+
+    const page = appState.documentData?.pages?.find(p => p.id === appState.selectedPageId);
+    if (!page || !Array.isArray(page.elements)) return false;
+
+    const idSet = new Set(selectedIds);
+    const targets = page.elements.filter(e => idSet.has(e.id) && !e.isLocked);
+    if (targets.length < 2) return false;
+
+    const beforeSnap = takeSnapshot();
+    const newGroupId = `grp-custom-${Date.now().toString(36)}`;
+    targets.forEach(el => {
+      el.groupId = newGroupId;
+    });
+
+    pushUndoSnapshot(beforeSnap);
+    selectElement(targets[0].id, page.id);
+    window.cycleMockSaveState('dirty');
+    return newGroupId;
+  }
+
+  // Bỏ nhóm (Ungroup) các phần tử thuộc cùng Loose Group (Ctrl+Shift+G)
+  function ungroupSelectedElements() {
+    if (!appState.selectedPageId || isPageLocked(appState.selectedPageId)) return false;
+    const page = appState.documentData?.pages?.find(p => p.id === appState.selectedPageId);
+    if (!page || !Array.isArray(page.elements)) return false;
+
+    const groupIdsToClear = new Set();
+    const primaryEl = getSelectedElement();
+    if (primaryEl && primaryEl.groupId) {
+      groupIdsToClear.add(primaryEl.groupId);
+    }
+    (appState.selectedElementIds || []).forEach(id => {
+      const found = page.elements.find(e => e.id === id);
+      if (found && found.groupId) groupIdsToClear.add(found.groupId);
+    });
+
+    if (groupIdsToClear.size === 0) return false;
+
+    const beforeSnap = takeSnapshot();
+    page.elements.forEach(el => {
+      if (el.groupId && groupIdsToClear.has(el.groupId)) {
+        delete el.groupId;
+      }
+    });
+
+    pushUndoSnapshot(beforeSnap);
+    renderA4Pages();
+    if (primaryEl) {
+      selectElement(primaryEl.id, page.id);
+    } else if (typeof Studio.updateGroupToolbarButtons === 'function') {
+      Studio.updateGroupToolbarButtons();
+    }
+    window.cycleMockSaveState('dirty');
+    return true;
+  }
+
+  // Di chuyển nhích phần tử hoặc Loose Group bằng phím mũi tên (Nudge)
   function nudgeSelectedElement(dx, dy) {
     if (!appState.selectedElementId || !appState.selectedPageId) return;
     if (isPageLocked(appState.selectedPageId)) return;
@@ -290,15 +357,21 @@
     const el = getSelectedElement();
     if (!el || el.isLocked) return;
 
-    const beforeSnap = takeSnapshot();
-    el.x = Math.max(0, Math.min(el.x + dx, 794 - el.width));
-    el.y = Math.max(0, Math.min(el.y + dy, 1123 - el.height));
+    const movingEls = Studio.getEffectiveMovingElements
+      ? Studio.getEffectiveMovingElements(el, appState.selectedPageId, false)
+      : [el];
+    if (movingEls.length === 0) return;
 
-    const node = document.getElementById(`node_${el.id}`);
-    if (node) {
-      node.style.left = `${el.x}px`;
-      node.style.top = `${el.y}px`;
-    }
+    const beforeSnap = takeSnapshot();
+    movingEls.forEach(item => {
+      item.x = Math.max(0, Math.min(item.x + dx, 794 - item.width));
+      item.y = Math.max(0, Math.min(item.y + dy, 1123 - item.height));
+      const node = document.getElementById(`node_${item.id}`);
+      if (node) {
+        node.style.left = `${item.x}px`;
+        node.style.top = `${item.y}px`;
+      }
+    });
     refreshBoundingBox();
     syncInspectorWithSelectedElement();
     pushUndoSnapshot(beforeSnap);
@@ -344,6 +417,17 @@
       if (isCtrlOrCmd && (e.key === 'y' || e.key === 'Y')) {
         e.preventDefault();
         performRedo();
+        return;
+      }
+
+      // Ctrl+G: Nhóm phần tử / Ctrl+Shift+G: Bỏ nhóm phần tử (Loose Grouping Phase 2)
+      if (isCtrlOrCmd && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          ungroupSelectedElements();
+        } else {
+          groupSelectedElements();
+        }
         return;
       }
 
@@ -396,7 +480,7 @@
 
 
   // ========================================================
-  // 7. DI CHUYỂN & CĂN DÓNG BẮT DÍNH (MOVE & SMART GUIDES)
+  // 7. DI CHUYỂN NHÓM LINH HOẠT & CĂN DÓNG BẮT DÍNH (LOOSE GROUP MOVE & SMART GUIDES)
   // ========================================================
   function initiateElementMove(startEvent, el, pageId) {
     const startMouseX = startEvent.clientX;
@@ -404,18 +488,27 @@
     const initialX = el.x;
     const initialY = el.y;
     const zoom = appState.zoom || 1.0;
-    const node = document.getElementById(`node_${el.id}`);
-    const bBox = document.getElementById(`bBox_${pageId}`);
+    const altSingleOverride = !!startEvent.altKey;
 
-    // Chụp lại snapshot trước khi bắt đầu di chuyển
+    const movingEls = Studio.getEffectiveMovingElements
+      ? Studio.getEffectiveMovingElements(el, pageId, altSingleOverride)
+      : [el];
+    if (movingEls.length === 0) return;
+
+    const movingIdSet = new Set(movingEls.map(m => m.id));
+    const initialPositions = movingEls.map(m => ({
+      el: m,
+      startX: m.x,
+      startY: m.y,
+      node: document.getElementById(`node_${m.id}`)
+    }));
+
     const beforeSnapshot = takeSnapshot();
     let hasMoved = false;
 
-    // Danh sách các mục tiêu căn dóng trên cùng trang
     const page = appState.documentData.pages.find(p => p.id === pageId);
-    const otherElements = page ? page.elements.filter(o => o.id !== el.id) : [];
+    const otherElements = page ? page.elements.filter(o => !movingIdSet.has(o.id)) : [];
 
-    // Bắt đầu theo dõi hiệu năng thao tác Move thực tế
     startInteractionBenchmark('Move');
 
     function onMouseMove(moveEvent) {
@@ -426,35 +519,36 @@
 
       if (!hasMoved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
         hasMoved = true;
-        if (node) node.style.opacity = '0.85';
+        initialPositions.forEach(item => {
+          if (item.node) item.node.style.opacity = '0.85';
+        });
       }
 
       if (hasMoved) {
         let targetX = Math.round(initialX + dx);
         let targetY = Math.round(initialY + dy);
 
-        // SMARTCV-55: Nếu Lưới đang bật, snap làm tròn tọa độ theo bước nhảy 10px trước
         if (appState.showGrid) {
           targetX = Math.round(targetX / 10) * 10;
           targetY = Math.round(targetY / 10) * 10;
         }
 
-        // Áp dụng thuật toán Bắt dính Thông minh (Smart Snapping): Smart Guide ƯU TIÊN TUYỆT ĐỐI nếu trong ngưỡng 5px
         const snapped = applySmartSnapping(targetX, targetY, el.width, el.height, otherElements, pageId);
-        targetX = snapped.x;
-        targetY = snapped.y;
+        const appliedDx = snapped.x - initialX;
+        const appliedDy = snapped.y - initialY;
 
-        el.x = targetX;
-        el.y = targetY;
+        initialPositions.forEach(item => {
+          const nextX = item.startX + appliedDx;
+          const nextY = item.startY + appliedDy;
+          item.el.x = nextX;
+          item.el.y = nextY;
+          if (item.node) {
+            item.node.style.left = `${nextX}px`;
+            item.node.style.top = `${nextY}px`;
+          }
+        });
 
-        if (node) {
-          node.style.left = `${targetX}px`;
-          node.style.top = `${targetY}px`;
-        }
-        if (bBox) {
-          bBox.style.left = `${targetX}px`;
-          bBox.style.top = `${targetY}px`;
-        }
+        refreshBoundingBox();
 
         const t1 = performance.now();
         recordActiveFrame(t1 - t0);
@@ -465,16 +559,22 @@
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
 
-      // Kết thúc benchmark thao tác
       stopInteractionBenchmark();
-
-      // Ẩn đường căn dóng
       hideSmartGuides(pageId);
 
-      if (node) node.style.opacity = '1.0';
+      initialPositions.forEach(item => {
+        if (item.node) {
+          const op = (item.el.opacity !== undefined && item.el.opacity !== null) ? (item.el.opacity / 100) : 1.0;
+          item.node.style.opacity = String(op);
+        }
+      });
 
       if (hasMoved) {
-        // Ghi một bước Undo duy nhất khi kết thúc kéo
+        // Nếu người dùng giữ Alt kéo lẻ 1 phần tử ra khỏi luồng, đánh dấu autoFlow = false để tôn trọng bố cục tự do
+        if (altSingleOverride) {
+          el.autoFlow = false;
+        }
+        syncInspectorWithSelectedElement();
         pushUndoSnapshot(beforeSnapshot);
         window.cycleMockSaveState('dirty');
       }
@@ -696,24 +796,34 @@
   }
 
   // ========================================================
-  // 10. SOẠN THẢO VĂN BẢN TRỰC TIẾP & BẢO VỆ IME TIẾNG VIỆT
+  // 10. SOẠN THẢO VĂN BẢN TRỰC TIẾP, PLACEHOLDER 3 TRẠNG THÁI & AUTO-REFLOW
   // ========================================================
-  function startInlineTextEditing(node, el) {
+  function startInlineTextEditing(node, el, pageId) {
+    const targetPageId = pageId || appState.selectedPageId || appState.activePageId;
     const beforeSnapshot = takeSnapshot();
-    const originalText = el.text;
+    const wasPlaceholder = el.isPlaceholder === true;
+    const originalText = wasPlaceholder ? '' : (el.text || '');
+
+    // Tự động xóa chữ gợi ý (Placeholder) ngay khi nhấp đúp để gõ nội dung thật
+    if (wasPlaceholder) {
+      node.textContent = '';
+      node.classList.remove('is-placeholder-node');
+    }
 
     node.setAttribute('contenteditable', 'true');
     node.focus();
 
-    // Đưa con trỏ văn bản về cuối
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    range.collapse(false);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    if (typeof document.createRange === 'function' && typeof window.getSelection === 'function') {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      range.collapse(false);
+      const sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
 
-    // Bắt trạng thái gõ bàn phím tiếng Việt (Unikey Telex/VNI)
     node.addEventListener('compositionstart', () => {
       appState.isComposing = true;
     });
@@ -726,9 +836,57 @@
       node.removeAttribute('contenteditable');
       node.removeEventListener('blur', onBlur);
 
-      const updatedText = node.innerText.trim();
-      if (updatedText !== originalText) {
-        el.text = updatedText;
+      const rawInput = (node.innerText !== undefined ? node.innerText : node.textContent || '')
+        .replace(/\r/g, '')
+        .trim();
+      const adapter = window.CanvasDataAdapter;
+      const targetPath = el.binding?.target || '';
+      const resolvedPlaceholder = adapter?.getPlaceholderForBinding
+        ? adapter.getPlaceholderForBinding(targetPath, el.placeholder)
+        : (el.placeholder || '');
+
+      let stateChanged = false;
+
+      if (rawInput === '') {
+        if (resolvedPlaceholder) {
+          el.text = resolvedPlaceholder;
+          el.isPlaceholder = true;
+          node.textContent = resolvedPlaceholder;
+          node.classList.add('is-placeholder-node');
+        } else {
+          el.text = '';
+          el.isPlaceholder = false;
+          node.textContent = '';
+          node.classList.remove('is-placeholder-node');
+        }
+
+        if (targetPath && adapter?.setNestedValue) {
+          const wrapper = { general: appState.generalData, sections: appState.sectionsData };
+          adapter.setNestedValue(wrapper, targetPath, '');
+          appState.generalData = wrapper.general;
+          appState.sectionsData = wrapper.sections;
+        }
+        stateChanged = !wasPlaceholder || originalText !== '';
+      } else {
+        el.text = rawInput;
+        el.isPlaceholder = false;
+        node.textContent = rawInput;
+        node.classList.remove('is-placeholder-node');
+
+        if (targetPath && adapter?.setNestedValue) {
+          const wrapper = { general: appState.generalData, sections: appState.sectionsData };
+          adapter.setNestedValue(wrapper, targetPath, rawInput);
+          appState.generalData = wrapper.general;
+          appState.sectionsData = wrapper.sections;
+        }
+        stateChanged = wasPlaceholder || rawInput !== originalText;
+      }
+
+      if (typeof Studio.measureAndReflow === 'function') {
+        Studio.measureAndReflow(targetPageId, el.id);
+      }
+
+      if (stateChanged) {
         pushUndoSnapshot(beforeSnapshot);
         window.cycleMockSaveState('dirty');
       }
@@ -812,12 +970,13 @@
     // Tìm max zIndex hiện tại
     const maxZ = page.elements.reduce((max, el) => Math.max(max, el.zIndex || 1), 1);
 
-    // Sinh các phần tử mới với ID duy nhất và giữ nguyên layout nhóm
+    // Sinh các phần tử mới với ID duy nhất và gắn sẵn Loose Group để tiện kéo cả khối
+    const blockGroupId = `grp_blk_${Date.now().toString(36)}`;
     let newElements = [];
     if (mathCore && mathCore.generateBlockElements) {
-      newElements = mathCore.generateBlockElements(template.elements, targetOriginX, targetOriginY, maxZ + 1);
+      newElements = mathCore.generateBlockElements(template.elements, targetOriginX, targetOriginY, maxZ + 1)
+        .map(item => ({ ...item, groupId: blockGroupId, autoFlow: true }));
     } else {
-      // Fallback
       const timePrefix = Date.now().toString(36);
       newElements = template.elements.map((tplEl, idx) => ({
         ...tplEl,
@@ -825,6 +984,8 @@
         x: targetOriginX + (tplEl.x - minX),
         y: targetOriginY + (tplEl.y - minY),
         zIndex: maxZ + 1 + idx,
+        groupId: blockGroupId,
+        autoFlow: true,
         isLocked: false,
         rotation: 0
       }));
@@ -1085,6 +1246,8 @@
     togglePageLock,
     pasteClipboardElement,
     deleteSelectedElement,
+    groupSelectedElements,
+    ungroupSelectedElements,
     nudgeSelectedElement,
     bindGlobalKeyboardShortcuts,
     initiateElementMove,

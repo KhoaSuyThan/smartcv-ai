@@ -55,7 +55,222 @@ namespace DoAnCS.Controllers
         public async Task<IActionResult> GetTemplates()
         {
             var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
-            return Ok(new { success = true, templates });
+            string json = JsonConvert.SerializeObject(new { success = true, templates }, Formatting.None);
+            return Content(json, "application/json");
+        }
+
+        // ========================================================
+        // 0.1. POST: /api/canvas-studio/templates/save-blueprint (Admin Authoring)
+        // ========================================================
+        [HttpPost("templates/save-blueprint")]
+        [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(2 * 1024 * 1024)]
+        public async Task<IActionResult> SaveTemplateBlueprint([FromBody] CanvasSaveTemplateBlueprintRequest request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.TemplateKey))
+            {
+                return BadRequest(new { success = false, message = "Mã định danh mẫu (templateKey) không được để trống." });
+            }
+
+            string cleanKey = request.TemplateKey.Trim().ToLowerInvariant();
+            if (!System.Text.RegularExpressions.Regex.IsMatch(cleanKey, @"^[a-z0-9][a-z0-9-]{1,78}$"))
+            {
+                return BadRequest(new { success = false, message = "templateKey chỉ chấp nhận chữ thường, chữ số và dấu gạch ngang (2-79 ký tự)." });
+            }
+
+            if (string.IsNullOrWhiteSpace(request.BlueprintJson))
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu BlueprintJson không được để trống." });
+            }
+
+            JObject blueprintObj;
+            try
+            {
+                blueprintObj = JObject.Parse(request.BlueprintJson);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = $"Cú pháp BlueprintJson không hợp lệ: {ex.Message}" });
+            }
+
+            // Nếu Blueprint chứa mảng pages trực tiếp, kiểm định toàn bộ phần tử qua CanvasPayloadValidator
+            if (blueprintObj["pages"] is JArray bpPages && bpPages.Count > 0)
+            {
+                var syntheticEnvelope = new JObject
+                {
+                    ["schemaVersion"] = 2,
+                    ["editor"] = "canvas",
+                    ["designDocument"] = blueprintObj
+                };
+                var valRes = CanvasPayloadValidator.ValidateAndSanitize(syntheticEnvelope.ToString(Formatting.None));
+                if (!valRes.IsValid || valRes.Root == null)
+                {
+                    return BadRequest(new { success = false, message = valRes.ErrorMessage ?? "Blueprint không vượt qua bước kiểm định hình học A4." });
+                }
+                blueprintObj = (valRes.Root["designDocument"] as JObject) ?? blueprintObj;
+            }
+
+            JObject themeObj;
+            try
+            {
+                themeObj = !string.IsNullOrWhiteSpace(request.ThemeJson)
+                    ? JObject.Parse(request.ThemeJson)
+                    : new JObject
+                    {
+                        ["primaryColor"] = request.AccentColor ?? "#2563eb",
+                        ["headingColor"] = "#0f172a",
+                        ["textColor"] = "#334155",
+                        ["mutedColor"] = "#64748b",
+                        ["backgroundColor"] = "#ffffff",
+                        ["headingFont"] = request.PrimaryFont ?? "Inter, sans-serif",
+                        ["bodyFont"] = request.PrimaryFont ?? "Inter, sans-serif"
+                    };
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { success = false, message = $"Cú pháp ThemeJson không hợp lệ: {ex.Message}" });
+            }
+
+            JObject? sampleObj = null;
+            if (!string.IsNullOrWhiteSpace(request.SampleDataJson))
+            {
+                try
+                {
+                    sampleObj = JObject.Parse(request.SampleDataJson);
+                }
+                catch (Exception ex)
+                {
+                    return BadRequest(new { success = false, message = $"Cú pháp SampleDataJson không hợp lệ: {ex.Message}" });
+                }
+            }
+
+            var existing = await _context.CanvasTemplates
+                .FirstOrDefaultAsync(t => t.TemplateKey == cleanKey);
+
+            string templateName = !string.IsNullOrWhiteSpace(request.TemplateName)
+                ? request.TemplateName.Trim()
+                : (existing?.TemplateName ?? cleanKey);
+            string category = !string.IsNullOrWhiteSpace(request.IndustryCategory)
+                ? request.IndustryCategory.Trim()
+                : (existing?.IndustryCategory ?? "Đa ngành nghề");
+            string layoutType = !string.IsNullOrWhiteSpace(request.LayoutType)
+                ? request.LayoutType.Trim()
+                : (existing?.LayoutType ?? "single-column");
+            string badge = !string.IsNullOrWhiteSpace(request.Badge)
+                ? request.Badge.Trim()
+                : (existing?.Badge ?? "Chuẩn ATS");
+            string description = request.Description?.Trim() ?? existing?.Description ?? string.Empty;
+            string primaryFont = !string.IsNullOrWhiteSpace(request.PrimaryFont)
+                ? request.PrimaryFont.Trim()
+                : (existing?.PrimaryFont ?? "Inter, sans-serif");
+            string accentColor = !string.IsNullOrWhiteSpace(request.AccentColor)
+                ? request.AccentColor.Trim()
+                : (existing?.AccentColor ?? (themeObj["primaryColor"]?.ToString() ?? "#2563eb"));
+            string? thumbnailSvg = !string.IsNullOrWhiteSpace(request.ThumbnailSvg)
+                ? request.ThumbnailSvg
+                : existing?.ThumbnailSvg;
+            int sortOrder = request.SortOrder ?? existing?.SortOrder ?? 10;
+            bool isPremium = request.IsPremium ?? existing?.IsPremium ?? false;
+
+            var featuresArr = request.Features != null && request.Features.Length > 0
+                ? new JArray(request.Features)
+                : (!string.IsNullOrWhiteSpace(existing?.FeaturesJson) ? JArray.Parse(existing.FeaturesJson) : new JArray("Thiết kế chuẩn A4", "Tương thích ATS", "Hỗ trợ đổi màu chủ đề 1-click"));
+
+            if (sampleObj == null && !string.IsNullOrWhiteSpace(existing?.SampleDataJson))
+            {
+                try { sampleObj = JObject.Parse(existing.SampleDataJson); } catch { }
+            }
+
+            // 1. Ghi file JSON chuẩn hóa vào Data/CanvasTemplates/<cleanKey>.json để đồng bộ Git & Seeding
+            string templatesDir = Path.Combine(_env.ContentRootPath, "Data", "CanvasTemplates");
+            if (!Directory.Exists(templatesDir))
+            {
+                Directory.CreateDirectory(templatesDir);
+            }
+
+            var fileJsonObj = new JObject
+            {
+                ["schemaVersion"] = 2,
+                ["metadata"] = new JObject
+                {
+                    ["templateKey"] = cleanKey,
+                    ["templateName"] = templateName,
+                    ["industryCategory"] = category,
+                    ["layoutType"] = layoutType,
+                    ["badge"] = badge,
+                    ["description"] = description,
+                    ["primaryFont"] = primaryFont,
+                    ["accentColor"] = accentColor,
+                    ["isPremium"] = isPremium,
+                    ["sortOrder"] = sortOrder,
+                    ["features"] = featuresArr,
+                    ["thumbnailSvg"] = thumbnailSvg ?? string.Empty
+                },
+                ["theme"] = themeObj,
+                ["sampleData"] = sampleObj ?? new JObject(),
+                ["blueprint"] = blueprintObj
+            };
+
+            string targetFilePath = Path.Combine(templatesDir, $"{cleanKey}.json");
+            await System.IO.File.WriteAllTextAsync(targetFilePath, fileJsonObj.ToString(Formatting.Indented));
+
+            // 2. Upsert vào bảng SQL CanvasTemplates
+            if (existing == null)
+            {
+                existing = new CanvasTemplate
+                {
+                    TemplateKey = cleanKey,
+                    TemplateName = templateName,
+                    IndustryCategory = category,
+                    LayoutType = layoutType,
+                    Badge = badge,
+                    Description = description,
+                    PrimaryFont = primaryFont,
+                    AccentColor = accentColor,
+                    ThumbnailSvg = thumbnailSvg,
+                    FeaturesJson = featuresArr.ToString(Formatting.None),
+                    ThemeJson = themeObj.ToString(Formatting.None),
+                    SampleDataJson = sampleObj?.ToString(Formatting.None),
+                    BlueprintJson = blueprintObj.ToString(Formatting.None),
+                    IsPremium = isPremium,
+                    IsActive = true,
+                    SortOrder = sortOrder,
+                    UsageCount = 0,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+                _context.CanvasTemplates.Add(existing);
+            }
+            else
+            {
+                existing.TemplateName = templateName;
+                existing.IndustryCategory = category;
+                existing.LayoutType = layoutType;
+                existing.Badge = badge;
+                existing.Description = description;
+                existing.PrimaryFont = primaryFont;
+                existing.AccentColor = accentColor;
+                if (!string.IsNullOrWhiteSpace(thumbnailSvg)) existing.ThumbnailSvg = thumbnailSvg;
+                existing.FeaturesJson = featuresArr.ToString(Formatting.None);
+                existing.ThemeJson = themeObj.ToString(Formatting.None);
+                if (sampleObj != null) existing.SampleDataJson = sampleObj.ToString(Formatting.None);
+                existing.BlueprintJson = blueprintObj.ToString(Formatting.None);
+                existing.IsPremium = isPremium;
+                existing.SortOrder = sortOrder;
+                existing.UpdatedAt = DateTime.Now;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                templateId = existing.Id,
+                templateKey = existing.TemplateKey,
+                savedFile = $"Data/CanvasTemplates/{cleanKey}.json",
+                message = $"Đã lưu mẫu '{templateName}' vào CSDL và xuất file JSON thành công."
+            });
         }
 
         // ========================================================
@@ -1108,5 +1323,24 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
         public int ClientVersion { get; set; }
         public string? SaveRequestId { get; set; }
         public string JsonContent { get; set; } = string.Empty;
+    }
+
+    public class CanvasSaveTemplateBlueprintRequest
+    {
+        public string TemplateKey { get; set; } = string.Empty;
+        public string? TemplateName { get; set; }
+        public string? IndustryCategory { get; set; }
+        public string? LayoutType { get; set; }
+        public string? Badge { get; set; }
+        public string? Description { get; set; }
+        public string? PrimaryFont { get; set; }
+        public string? AccentColor { get; set; }
+        public bool? IsPremium { get; set; }
+        public int? SortOrder { get; set; }
+        public string[]? Features { get; set; }
+        public string? ThumbnailSvg { get; set; }
+        public string? ThemeJson { get; set; }
+        public string? SampleDataJson { get; set; }
+        public string BlueprintJson { get; set; } = string.Empty;
     }
 }

@@ -136,24 +136,48 @@ namespace DoAnCS.Services
                     if (!string.IsNullOrWhiteSpace(phone)) generalObj["phone"] = phone;
                     if (!string.IsNullOrWhiteSpace(address)) generalObj["address"] = address;
 
-                    sectionsToken = sampleObj["sections"] ?? CreateEmptySectionsObject();
+                    sectionsToken = NormalizeSectionsToArray(sampleObj["sections"]);
                     hasSampleContent = true;
                 }
                 catch
                 {
                     generalObj = CreateDefaultGeneralObject(safeName, safeEmail, phone, address);
-                    sectionsToken = CreateEmptySectionsObject();
+                    sectionsToken = NormalizeSectionsToArray(CreateEmptySectionsObject());
                 }
             }
             else
             {
                 generalObj = CreateDefaultGeneralObject(safeName, safeEmail, phone, address);
-                sectionsToken = CreateEmptySectionsObject();
+                sectionsToken = NormalizeSectionsToArray(CreateEmptySectionsObject());
+            }
+
+            JObject designDocJson = CreateEmptyDesignDocumentJson();
+            bool needsInitialLayout = true;
+
+            if (!string.IsNullOrWhiteSpace(dbTemplate?.BlueprintJson))
+            {
+                try
+                {
+                    var parsedBlueprint = JObject.Parse(dbTemplate.BlueprintJson);
+                    // Nếu Blueprint chứa mảng pages dựng sẵn có phần tử (mẫu xuất trực tiếp từ Admin) thì nạp luôn;
+                    // Nếu là Declarative Blueprint (staticElements + flows) thì đánh dấu needsInitialLayout để Blueprint Engine biên dịch động.
+                    if (parsedBlueprint["pages"] is JArray bpPages && bpPages.Count > 0 &&
+                        (bpPages[0]?["elements"] as JArray)?.Count > 0)
+                    {
+                        designDocJson = parsedBlueprint;
+                        needsInitialLayout = false;
+                    }
+                }
+                catch
+                {
+                    designDocJson = CreateEmptyDesignDocumentJson();
+                    needsInitialLayout = true;
+                }
             }
 
             var contentEnvelope = new JObject
             {
-                ["schemaVersion"] = 1,
+                ["schemaVersion"] = 2,
                 ["editor"] = "canvas",
                 ["general"] = generalObj,
                 ["sections"] = sectionsToken,
@@ -161,7 +185,7 @@ namespace DoAnCS.Services
                 {
                     ["templateKey"] = sanitizedKey,
                     ["isSampleContent"] = hasSampleContent,
-                    ["needsInitialLayout"] = string.IsNullOrWhiteSpace(dbTemplate?.BlueprintJson),
+                    ["needsInitialLayout"] = needsInitialLayout,
                     ["createdAt"] = DateTime.UtcNow.ToString("o"),
                     ["updatedAt"] = DateTime.UtcNow.ToString("o")
                 }
@@ -169,27 +193,10 @@ namespace DoAnCS.Services
 
             contentEnvelope = CanvasDataProjector.ProjectCanvasPayload(contentEnvelope);
 
-            JObject designDocJson;
-            if (!string.IsNullOrWhiteSpace(dbTemplate?.BlueprintJson))
-            {
-                try
-                {
-                    designDocJson = JObject.Parse(dbTemplate.BlueprintJson);
-                }
-                catch
-                {
-                    designDocJson = CreateEmptyDesignDocumentJson();
-                }
-            }
-            else
-            {
-                designDocJson = CreateEmptyDesignDocumentJson();
-            }
-
             int pageCount = (designDocJson["pages"] as JArray)?.Count ?? 1;
             var designRecord = new ResumeCanvasDocument
             {
-                SchemaVersion = 1,
+                SchemaVersion = 2,
                 ThemeConfigJson = dbTemplate?.ThemeJson,
                 PagesJson = designDocJson.ToString(Formatting.None),
                 UnplacedItemsJson = null,
@@ -198,6 +205,33 @@ namespace DoAnCS.Services
             };
 
             return (contentEnvelope, designRecord);
+        }
+
+        private static JArray NormalizeSectionsToArray(JToken? rawSections)
+        {
+            if (rawSections is JArray arr)
+            {
+                return arr;
+            }
+
+            var result = new JArray();
+            if (rawSections is JObject dict)
+            {
+                foreach (var prop in dict.Properties())
+                {
+                    if (prop.Value is not JObject secObj) continue;
+                    string secId = prop.Name.Trim().ToLowerInvariant();
+                    result.Add(new JObject
+                    {
+                        ["id"] = secId,
+                        ["type"] = secObj["type"]?.ToString() ?? secId,
+                        ["title"] = secObj["title"]?.ToString() ?? prop.Name,
+                        ["isVisible"] = (bool?)secObj["isVisible"] ?? true,
+                        ["items"] = (secObj["items"] as JArray) ?? new JArray()
+                    });
+                }
+            }
+            return result;
         }
 
         private static JObject CreateDefaultGeneralObject(string safeName, string safeEmail, string? phone, string? address)
@@ -258,6 +292,24 @@ namespace DoAnCS.Services
                 catch { }
             }
 
+            JObject? themeObj = null;
+            if (!string.IsNullOrWhiteSpace(t.ThemeJson))
+            {
+                try { themeObj = JObject.Parse(t.ThemeJson); } catch { }
+            }
+
+            JObject? sampleObj = null;
+            if (!string.IsNullOrWhiteSpace(t.SampleDataJson))
+            {
+                try { sampleObj = JObject.Parse(t.SampleDataJson); } catch { }
+            }
+
+            JObject? blueprintObj = null;
+            if (!string.IsNullOrWhiteSpace(t.BlueprintJson))
+            {
+                try { blueprintObj = JObject.Parse(t.BlueprintJson); } catch { }
+            }
+
             return new CanvasTemplateMetadata
             {
                 Id = t.Id,
@@ -273,26 +325,49 @@ namespace DoAnCS.Services
                 UsageCount = t.UsageCount,
                 Features = features,
                 ThumbnailSvg = t.ThumbnailSvg ?? string.Empty,
-                ThumbnailUrl = t.ThumbnailUrl
+                ThumbnailUrl = t.ThumbnailUrl,
+                Theme = themeObj,
+                SampleData = sampleObj,
+                Blueprint = blueprintObj
             };
         }
     }
 
     public class CanvasTemplateMetadata
     {
+        [JsonProperty("id")]
         public int Id { get; set; }
+        [JsonProperty("key")]
         public string Key { get; set; } = string.Empty;
+        [JsonProperty("name")]
         public string Name { get; set; } = string.Empty;
+        [JsonProperty("category")]
         public string Category { get; set; } = string.Empty;
+        [JsonProperty("layoutType")]
         public string LayoutType { get; set; } = "single-column";
+        [JsonProperty("primaryFont")]
         public string PrimaryFont { get; set; } = "Inter, sans-serif";
+        [JsonProperty("description")]
         public string Description { get; set; } = string.Empty;
+        [JsonProperty("badge")]
         public string Badge { get; set; } = string.Empty;
+        [JsonProperty("accentColor")]
         public string AccentColor { get; set; } = "#0f172a";
+        [JsonProperty("isPremium")]
         public bool IsPremium { get; set; }
+        [JsonProperty("usageCount")]
         public int UsageCount { get; set; }
+        [JsonProperty("features")]
         public string[] Features { get; set; } = Array.Empty<string>();
+        [JsonProperty("thumbnailSvg")]
         public string ThumbnailSvg { get; set; } = string.Empty;
+        [JsonProperty("thumbnailUrl")]
         public string? ThumbnailUrl { get; set; }
+        [JsonProperty("theme")]
+        public JObject? Theme { get; set; }
+        [JsonProperty("sampleData")]
+        public JObject? SampleData { get; set; }
+        [JsonProperty("blueprint")]
+        public JObject? Blueprint { get; set; }
     }
 }

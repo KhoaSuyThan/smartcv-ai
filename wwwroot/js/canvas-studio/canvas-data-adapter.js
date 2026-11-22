@@ -1,7 +1,10 @@
 /**
- * SmartCV - Beta Designer Adapter (SMARTCV-50 Giai đoạn 6)
- * Chuyển đổi hai chiều giữa Persistence Envelope (chuẩn Stage 0) và Runtime Model (canvas-studio).
- * Đảm bảo đồng bộ binding hai chiều với general/sections và cấu trúc phẳng/lồng style.
+ * SmartCV Canvas Studio - Module: canvas-data-adapter.js (Phase 2)
+ * Chuyển đổi hai chiều giữa Persistence Envelope và Runtime Model (canvas-studio).
+ * Hỗ trợ:
+ * 1. Mô hình dữ liệu 3 trạng thái: SampleData <-> Placeholder <-> User Data (không bao giờ lưu Placeholder vào DB).
+ * 2. Chuẩn hóa sections linh hoạt (chấp nhận cả Array và Dictionary Object từ SampleData JSON).
+ * 3. Bảo toàn thuộc tính Phase 2: Loose Grouping (groupId, autoFlow), Theme Roles (themeRole, fillRole, strokeRole, fontRole) và Theme Config.
  */
 
 (function (root, factory) {
@@ -22,6 +25,50 @@
     'general.address': 'Hà Nội, Việt Nam',
     'general.summary': 'Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn và định hướng phát triển bản thân.'
   };
+
+  /**
+   * Tra cứu chuỗi giữ chỗ (Placeholder) thông minh cho mọi trường binding (kể cả phần tử lặp trong sections)
+   */
+  function getPlaceholderForBinding(targetPath, explicitPlaceholder) {
+    if (explicitPlaceholder && typeof explicitPlaceholder === 'string' && explicitPlaceholder.trim() !== '') {
+      return explicitPlaceholder;
+    }
+    if (!targetPath || typeof targetPath !== 'string') return '';
+    if (DEFAULT_PLACEHOLDERS[targetPath]) {
+      return DEFAULT_PLACEHOLDERS[targetPath];
+    }
+
+    const lower = targetPath.toLowerCase();
+    if (lower.endsWith('.role') || lower.endsWith('.position')) return 'Vị trí công việc';
+    if (lower.endsWith('.company') || lower.endsWith('.organization')) return 'Tên công ty / Tổ chức';
+    if (lower.endsWith('.school') || lower.endsWith('.institution')) return 'Tên trường Đại học / Cơ sở đào tạo';
+    if (lower.endsWith('.major') || lower.endsWith('.degree')) return 'Chuyên ngành / Bằng cấp';
+    if (lower.endsWith('.time') || lower.endsWith('.period') || lower.endsWith('.date')) return 'MM/YYYY - Hiện tại';
+    if (lower.endsWith('.desc') || lower.endsWith('.description')) return '• Mô tả trách nhiệm và thành tích đạt được...';
+    if (lower.includes('skills') && lower.endsWith('.name')) return 'Kỹ năng';
+    if (lower.endsWith('.name') || lower.endsWith('.title')) return 'Tiêu đề mục';
+    return '';
+  }
+
+  // Chuẩn hóa sections từ cả định dạng Dictionary Object lẫn Array sang chuẩn Array canonical
+  function normalizeSectionsInput(rawSections) {
+    if (Array.isArray(rawSections)) {
+      return JSON.parse(JSON.stringify(rawSections));
+    }
+    if (rawSections && typeof rawSections === 'object') {
+      return Object.keys(rawSections).map(key => {
+        const sec = rawSections[key] || {};
+        return {
+          id: key.toLowerCase(),
+          type: (sec.type || key).toLowerCase(),
+          title: sec.title || key,
+          isVisible: sec.isVisible !== false,
+          items: Array.isArray(sec.items) ? JSON.parse(JSON.stringify(sec.items)) : []
+        };
+      });
+    }
+    return [];
+  }
 
   // Làm sạch các thẻ HTML thô và thực thể HTML từ Vue Builder Rich-Text
   function cleanHtmlString(str) {
@@ -48,7 +95,6 @@
   // Chuẩn hóa đường dẫn binding sang danh sách token
   function parsePathTokens(path) {
     if (!path) return [];
-    // Hỗ trợ cả sections[id='experience'].items[0].role hoặc sections.experience.items.0.role
     const normalized = path
       .replace(/\[(?:id=['"]?)?([^'"\]]+)['"]?\]/g, '.$1')
       .replace(/\.+/g, '.');
@@ -65,7 +111,6 @@
       if (curr === null || curr === undefined) return undefined;
       const token = tokens[i];
 
-      // Nếu đang ở mảng sections và token tiếp theo là chuỗi tên section (kinh nghiệm, kỹ năng...)
       if (Array.isArray(curr) && tokens[i - 1] === 'sections' && isNaN(token)) {
         const secKey = token.toLowerCase();
         curr = curr.find(s => s && (
@@ -75,13 +120,11 @@
         continue;
       }
 
-      // Nếu đang ở mảng items và token là chỉ số số (0, 1, 2...)
       if (Array.isArray(curr) && !isNaN(token)) {
         curr = curr[parseInt(token, 10)];
         continue;
       }
 
-      // Nếu là item đối tượng và đang truy vấn các trường kinh nghiệm / học vấn / kỹ năng có alias
       if (typeof curr === 'object' && !Array.isArray(curr) && i === tokens.length - 1) {
         if (token === 'role' || token === 'position' || token === 'title') {
           return curr.role || curr.position || curr.title || '';
@@ -121,7 +164,6 @@
       const token = tokens[i];
       const nextToken = tokens[i + 1];
 
-      // Nếu đang ở mảng sections và muốn gán vào section cụ thể
       if (Array.isArray(curr) && tokens[i - 1] === 'sections' && isNaN(token)) {
         const secKey = token.toLowerCase();
         let foundSec = curr.find(s => s && (
@@ -136,12 +178,10 @@
         continue;
       }
 
-      // Nếu chuẩn bị đi vào items dạng mảng
       if (token === 'items' && !Array.isArray(curr[token])) {
         curr[token] = [];
       }
 
-      // Nếu truy cập phần tử trong mảng items theo index
       if (Array.isArray(curr) && !isNaN(token)) {
         const idx = parseInt(token, 10);
         while (curr.length <= idx) {
@@ -161,7 +201,6 @@
     if (curr && typeof curr === 'object') {
       curr[lastToken] = value;
 
-      // Đồng bộ canonical và aliases tương ứng
       if (lastToken === 'role' || lastToken === 'position' || lastToken === 'title') {
         curr.role = value;
         curr.position = value;
@@ -176,8 +215,6 @@
         curr.name = value;
       } else if (lastToken === 'major' || lastToken === 'degree') {
         curr.major = value;
-        // Bảo vệ Stage 0: Nếu trường degree sẵn có hoặc đang bind trực tiếp vào degree thì đồng bộ hai chiều,
-        // không tự ý tạo thêm key thừa nếu đối tượng gốc chỉ dùng major canonical
         if (curr.degree !== undefined || lastToken === 'degree') {
           curr.degree = value;
         }
@@ -188,27 +225,26 @@
   }
 
   /**
-   * 1. Chuyển đổi từ Persistence Envelope (Stage 0) sang Runtime State cho Canvas
+   * 1. Chuyển đổi từ Persistence Envelope sang Runtime State cho Canvas Studio
    */
   function toRuntimeState(persistedEnvelope) {
     if (!persistedEnvelope) return null;
 
     const general = persistedEnvelope.general ? JSON.parse(JSON.stringify(persistedEnvelope.general)) : {};
-    const sections = Array.isArray(persistedEnvelope.sections) ? JSON.parse(JSON.stringify(persistedEnvelope.sections)) : [];
+    const sections = normalizeSectionsInput(persistedEnvelope.sections);
     const metadata = persistedEnvelope.metadata ? JSON.parse(JSON.stringify(persistedEnvelope.metadata)) : {};
+    const theme = persistedEnvelope.theme ? JSON.parse(JSON.stringify(persistedEnvelope.theme)) : null;
 
     const rawDesign = persistedEnvelope.designDocument || {};
 
-    // Chuẩn hóa khổ giấy runtime
     const pageSize = {
       widthMm: 210,
       heightMm: 297,
-      widthPx: rawDesign.width || 794,
-      heightPx: rawDesign.height || 1123
+      widthPx: rawDesign.width || rawDesign.pageSize?.widthPx || 794,
+      heightPx: rawDesign.height || rawDesign.pageSize?.heightPx || 1123
     };
 
     const runtimePages = (rawDesign.pages || []).map((p, idx) => {
-      // Chuẩn hóa background: Nếu là object { color: "..." } thì trích xuất chuỗi
       let bg = '#ffffff';
       if (typeof p.background === 'string') {
         bg = p.background;
@@ -217,7 +253,6 @@
       }
 
       const elements = (p.elements || []).map(el => {
-        // Sao chép thuộc tính gốc
         const runtimeEl = {
           id: el.id,
           type: el.type,
@@ -232,6 +267,15 @@
           opacity: el.opacity !== undefined ? el.opacity : 100
         };
 
+        // Bảo toàn các thuộc tính Phase 2: Loose Grouping, AutoFlow & Theme Roles
+        if (el.groupId) runtimeEl.groupId = el.groupId;
+        if (el.autoFlow !== undefined) runtimeEl.autoFlow = !!el.autoFlow;
+        if (el.placeholder) runtimeEl.placeholder = el.placeholder;
+        if (el.themeRole) runtimeEl.themeRole = el.themeRole;
+        if (el.fillRole) runtimeEl.fillRole = el.fillRole;
+        if (el.strokeRole) runtimeEl.strokeRole = el.strokeRole;
+        if (el.fontRole) runtimeEl.fontRole = el.fontRole;
+
         // Làm phẳng thuộc tính style lồng nhau nếu có
         if (el.style && typeof el.style === 'object') {
           if (el.style.fontFamily) runtimeEl.fontFamily = el.style.fontFamily;
@@ -239,50 +283,64 @@
           if (el.style.fontWeight) runtimeEl.fontWeight = el.style.fontWeight;
           if (el.style.fontStyle) runtimeEl.fontStyle = el.style.fontStyle;
           if (el.style.color) runtimeEl.color = el.style.color;
+          if (el.style.backgroundColor) runtimeEl.backgroundColor = el.style.backgroundColor;
           if (el.style.fill) runtimeEl.fill = el.style.fill;
           if (el.style.stroke) runtimeEl.stroke = el.style.stroke;
-          if (el.style.strokeWidth) runtimeEl.strokeWidth = el.style.strokeWidth;
-          if (el.style.borderRadius) runtimeEl.borderRadius = el.style.borderRadius;
+          if (el.style.strokeWidth !== undefined) runtimeEl.strokeWidth = el.style.strokeWidth;
+          if (el.style.borderRadius !== undefined) runtimeEl.borderRadius = el.style.borderRadius;
           if (el.style.textAlign) runtimeEl.textAlign = el.style.textAlign;
           if (el.style.lineHeight) runtimeEl.lineHeight = el.style.lineHeight;
+          if (el.style.letterSpacing !== undefined) runtimeEl.letterSpacing = el.style.letterSpacing;
           if (el.style.textDecoration) runtimeEl.textDecoration = el.style.textDecoration;
           if (el.style.objectFit) runtimeEl.objectFit = el.style.objectFit;
         }
 
-        // Bổ sung các thuộc tính đặc thù của element type nếu khai báo phẳng
+        // Bổ sung các thuộc tính khai báo phẳng trên phần tử
         if (el.shapeType) runtimeEl.shapeType = el.shapeType;
         if (el.iconClass) runtimeEl.iconClass = el.iconClass;
         if (el.src) runtimeEl.src = el.src;
         if (el.text !== undefined) runtimeEl.text = el.text;
+        if (el.fontFamily && !runtimeEl.fontFamily) runtimeEl.fontFamily = el.fontFamily;
         if (el.fontSize && !runtimeEl.fontSize) runtimeEl.fontSize = el.fontSize;
+        if (el.fontWeight && !runtimeEl.fontWeight) runtimeEl.fontWeight = el.fontWeight;
+        if (el.fontStyle && !runtimeEl.fontStyle) runtimeEl.fontStyle = el.fontStyle;
+        if (el.textAlign && !runtimeEl.textAlign) runtimeEl.textAlign = el.textAlign;
+        if (el.lineHeight && !runtimeEl.lineHeight) runtimeEl.lineHeight = el.lineHeight;
+        if (el.letterSpacing !== undefined && runtimeEl.letterSpacing === undefined) runtimeEl.letterSpacing = el.letterSpacing;
+        if (el.textDecoration && !runtimeEl.textDecoration) runtimeEl.textDecoration = el.textDecoration;
         if (el.color && !runtimeEl.color) runtimeEl.color = el.color;
+        if (el.backgroundColor && !runtimeEl.backgroundColor) runtimeEl.backgroundColor = el.backgroundColor;
         if (el.fill && !runtimeEl.fill) runtimeEl.fill = el.fill;
         if (el.stroke && !runtimeEl.stroke) runtimeEl.stroke = el.stroke;
-        if (el.strokeWidth && !runtimeEl.strokeWidth) runtimeEl.strokeWidth = el.strokeWidth;
-        if (el.borderRadius && !runtimeEl.borderRadius) runtimeEl.borderRadius = el.borderRadius;
+        if (el.strokeWidth !== undefined && runtimeEl.strokeWidth === undefined) runtimeEl.strokeWidth = el.strokeWidth;
+        if (el.borderRadius !== undefined && runtimeEl.borderRadius === undefined) runtimeEl.borderRadius = el.borderRadius;
+        if (el.objectFit && !runtimeEl.objectFit) runtimeEl.objectFit = el.objectFit;
 
-        // Giữ thông tin two-way data binding
+        // Xử lý 3-state Data Binding: UserData -> Placeholder -> Empty
         if (el.binding) {
           runtimeEl.binding = JSON.parse(JSON.stringify(el.binding));
 
-          // Nạp dữ liệu ban đầu từ nguồn chuẩn canonical (general / sections)
           if (runtimeEl.binding.target) {
-            let boundVal = getNestedValue({ general, sections }, runtimeEl.binding.target);
+            const boundVal = getNestedValue({ general, sections }, runtimeEl.binding.target);
+            const fallbackPlaceholder = getPlaceholderForBinding(runtimeEl.binding.target, runtimeEl.placeholder);
+            if (fallbackPlaceholder && !runtimeEl.placeholder) {
+              runtimeEl.placeholder = fallbackPlaceholder;
+            }
+
             if (boundVal !== undefined && typeof boundVal === 'string' && boundVal.trim() !== '') {
               runtimeEl.text = cleanHtmlString(boundVal);
               runtimeEl.isPlaceholder = false;
+            } else if (fallbackPlaceholder) {
+              runtimeEl.text = fallbackPlaceholder;
+              runtimeEl.isPlaceholder = true;
             } else {
-              // Tiêu chí hiển thị: Tự động gán placeholder giữ chỗ khi trường rỗng để tránh tàng hình trên Canvas
-              const defaultPlaceholder = DEFAULT_PLACEHOLDERS[runtimeEl.binding.target];
-              if (defaultPlaceholder && (!runtimeEl.text || runtimeEl.text.trim() === '')) {
-                runtimeEl.text = defaultPlaceholder;
-                runtimeEl.isPlaceholder = true;
-              } else if (!runtimeEl.text) {
-                runtimeEl.text = '';
-                runtimeEl.isPlaceholder = false;
-              }
+              runtimeEl.text = runtimeEl.text || '';
+              runtimeEl.isPlaceholder = !!el.isPlaceholder;
             }
           }
+        } else if (el.isPlaceholder === true && runtimeEl.placeholder) {
+          runtimeEl.text = runtimeEl.placeholder;
+          runtimeEl.isPlaceholder = true;
         }
 
         return runtimeEl;
@@ -290,7 +348,7 @@
 
       return {
         id: p.id || `page-${idx + 1}`,
-        pageIndex: p.pageNumber || (idx + 1),
+        pageIndex: p.pageNumber || p.pageIndex || (idx + 1),
         background: bg,
         isLocked: !!p.isLocked,
         elements: elements
@@ -304,57 +362,65 @@
       },
       general: general,
       sections: sections,
-      metadata: metadata
+      metadata: metadata,
+      theme: theme
     };
   }
 
   /**
-   * 2. Chuyển đổi từ Runtime State sang Persistence Envelope (Stage 0)
+   * 2. Chuyển đổi từ Runtime State sang Persistence Envelope để lưu xuống Server
    */
-  function toPersistenceEnvelope(runtimeDocument, generalData, sectionsData, metaData) {
+  function toPersistenceEnvelope(runtimeDocument, generalData, sectionsData, metaData, themeData, unplacedItemsData) {
     const general = generalData ? JSON.parse(JSON.stringify(generalData)) : {};
-    const sections = Array.isArray(sectionsData) ? JSON.parse(JSON.stringify(sectionsData)) : [];
+    const sections = normalizeSectionsInput(sectionsData);
     const meta = metaData ? JSON.parse(JSON.stringify(metaData)) : {};
 
     const pages = (runtimeDocument?.pages || []).map((p, idx) => {
       const elements = (p.elements || []).map(el => {
-        // Đồng bộ ngược hai chiều: Nếu phần tử có binding và là text, ghi ngược về general/sections
         let isPlaceholder = false;
         if (el.binding && el.binding.target && el.text !== undefined) {
           const targetPath = el.binding.target;
-          const defaultPlaceholder = DEFAULT_PLACEHOLDERS[targetPath];
-          isPlaceholder = el.isPlaceholder === true || (defaultPlaceholder && el.text === defaultPlaceholder);
+          const resolvedPlaceholder = getPlaceholderForBinding(targetPath, el.placeholder);
+          isPlaceholder = el.isPlaceholder === true || (!!resolvedPlaceholder && el.text === resolvedPlaceholder);
 
-          // Tiêu chí bảo vệ: Nếu là placeholder thì TUYỆT ĐỐI không ghi ngược placeholder text vào general/sections
-          if (!isPlaceholder) {
-            const rootState = { general, sections };
+          // Bảo vệ nghiêm ngặt: Nếu đang ở trạng thái Placeholder, ghi chuỗi rỗng "" vào general/sections, tuyệt đối không lưu chữ gợi ý!
+          const rootState = { general, sections };
+          if (isPlaceholder) {
+            const existingVal = getNestedValue(rootState, targetPath);
+            if (existingVal === resolvedPlaceholder) {
+              setNestedValue(rootState, targetPath, '');
+            }
+          } else {
             setNestedValue(rootState, targetPath, el.text);
           }
+        } else if (el.isPlaceholder === true) {
+          isPlaceholder = true;
         }
 
-        // Đóng gói style lồng nhau
         const style = {};
         if (el.fontFamily) style.fontFamily = el.fontFamily;
         if (el.fontSize) style.fontSize = el.fontSize;
         if (el.fontWeight) style.fontWeight = el.fontWeight;
         if (el.fontStyle) style.fontStyle = el.fontStyle;
         if (el.color) style.color = el.color;
+        if (el.backgroundColor) style.backgroundColor = el.backgroundColor;
         if (el.fill) style.fill = el.fill;
         if (el.stroke) style.stroke = el.stroke;
-        if (el.strokeWidth) style.strokeWidth = el.strokeWidth;
-        if (el.borderRadius) style.borderRadius = el.borderRadius;
+        if (el.strokeWidth !== undefined) style.strokeWidth = el.strokeWidth;
+        if (el.borderRadius !== undefined) style.borderRadius = el.borderRadius;
         if (el.textAlign) style.textAlign = el.textAlign;
         if (el.lineHeight) style.lineHeight = el.lineHeight;
+        if (el.letterSpacing !== undefined) style.letterSpacing = el.letterSpacing;
         if (el.textDecoration) style.textDecoration = el.textDecoration;
         if (el.objectFit) style.objectFit = el.objectFit;
 
         const persistedEl = {
           id: el.id,
           type: el.type,
-          x: el.x || 0,
-          y: el.y || 0,
-          width: el.width || 100,
-          height: el.height || 50,
+          x: Math.round((el.x || 0) * 100) / 100,
+          y: Math.round((el.y || 0) * 100) / 100,
+          width: Math.max(1, Math.round((el.width || 100) * 100) / 100),
+          height: Math.max(1, Math.round((el.height || 50) * 100) / 100),
           zIndex: el.zIndex || 1,
           rotation: el.rotation || 0,
           isLocked: !!el.isLocked,
@@ -367,6 +433,14 @@
         if (el.iconClass) persistedEl.iconClass = el.iconClass;
         if (el.src) persistedEl.src = el.src;
         if (el.text !== undefined) persistedEl.text = el.text;
+        if (el.placeholder) persistedEl.placeholder = el.placeholder;
+        if (isPlaceholder) persistedEl.isPlaceholder = true;
+        if (el.groupId) persistedEl.groupId = el.groupId;
+        if (el.autoFlow !== undefined) persistedEl.autoFlow = !!el.autoFlow;
+        if (el.themeRole) persistedEl.themeRole = el.themeRole;
+        if (el.fillRole) persistedEl.fillRole = el.fillRole;
+        if (el.strokeRole) persistedEl.strokeRole = el.strokeRole;
+        if (el.fontRole) persistedEl.fontRole = el.fontRole;
         if (el.binding) persistedEl.binding = JSON.parse(JSON.stringify(el.binding));
 
         return persistedEl;
@@ -381,12 +455,12 @@
       };
     });
 
-    // Sinh phép chiếu (Projections) cấp root
+    // Sinh phép chiếu (Projections) cấp root cho AI Search / ATS / Portfolio
     const rootSkills = [];
     const rootWork = [];
 
     sections.forEach(sec => {
-      const secId = (sec.id || '').toLowerCase();
+      const secId = (sec.id || sec.type || '').toLowerCase();
       const items = Array.isArray(sec.items) ? sec.items : [];
 
       if (secId.includes('skill')) {
@@ -407,7 +481,6 @@
           const company = it.company || it.subtitle || '';
           const time = it.time || it.period || it.date || '';
 
-          // Gán cả canonical và alias
           it.role = role;
           it.position = role;
           it.company = company;
@@ -427,10 +500,10 @@
     });
 
     meta.updatedAt = new Date().toISOString();
-    if (!meta.templateKey) meta.templateKey = 'canvas-modern-clean';
+    if (!meta.templateKey) meta.templateKey = 'modern-minimalist';
 
-    return {
-      schemaVersion: 1,
+    const envelope = {
+      schemaVersion: 2,
       editor: 'canvas',
       general: general,
       skills: rootSkills,
@@ -445,10 +518,21 @@
       },
       metadata: meta
     };
+
+    if (themeData && typeof themeData === 'object') {
+      envelope.theme = JSON.parse(JSON.stringify(themeData));
+    }
+    if (Array.isArray(unplacedItemsData) && unplacedItemsData.length > 0) {
+      envelope.unplacedItems = JSON.parse(JSON.stringify(unplacedItemsData));
+    }
+
+    return envelope;
   }
 
   return {
     DEFAULT_PLACEHOLDERS: DEFAULT_PLACEHOLDERS,
+    getPlaceholderForBinding: getPlaceholderForBinding,
+    normalizeSectionsInput: normalizeSectionsInput,
     parsePathTokens: parsePathTokens,
     getNestedValue: getNestedValue,
     setNestedValue: setNestedValue,

@@ -49,7 +49,8 @@
           const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
                             document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
 
-          const res = await fetch(`/api/canvas-studio/translate/${appState.resumeId}`, {
+          const targetDocId = appState.documentId || appState.resumeId;
+          const res = await fetch(`/api/canvas-studio/translate/${targetDocId}`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -71,7 +72,12 @@
 
           if (envelope.general) appState.generalData = envelope.general;
           if (envelope.sections) appState.sectionsData = envelope.sections;
-          if (envelope.designDocument) {
+          if (envelope.designDocument && window.CanvasDataAdapter?.toRuntimeState) {
+            const adapted = window.CanvasDataAdapter.toRuntimeState(envelope);
+            if (adapted && adapted.documentData) {
+              appState.documentData = adapted.documentData;
+            }
+          } else if (envelope.designDocument) {
             appState.documentData = envelope.designDocument;
           }
           if (envelope.version) {
@@ -79,6 +85,9 @@
           }
 
           renderA4Pages();
+          if (typeof Studio.measureAndReflowAllPages === 'function') {
+            Studio.measureAndReflowAllPages();
+          }
           updatePageCounter();
           syncRibbonWithSelectedElement();
           closeTranslateModal();
@@ -137,7 +146,8 @@
           const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
                             document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
 
-          const res = await fetch(`/api/canvas-studio/ai/rewrite-bullet/${appState.resumeId}`, {
+          const targetDocId = appState.documentId || appState.resumeId;
+          const res = await fetch(`/api/canvas-studio/ai/rewrite-bullet/${targetDocId}`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -171,9 +181,11 @@
         pushUndoSnapshot();
 
         activeRewriteTargetElement.text = newText;
+        activeRewriteTargetElement.isPlaceholder = false;
         const node = document.getElementById(`node_${activeRewriteTargetElement.id}`);
         if (node) {
           node.textContent = newText;
+          node.classList.remove('is-placeholder-node');
         }
 
         // Cập nhật binding vào general/sections chuẩn Stage 0
@@ -182,6 +194,10 @@
           window.CanvasDataAdapter.setNestedValue(targetWrapper, activeRewriteTargetElement.binding.target, newText);
           appState.generalData = targetWrapper.general;
           appState.sectionsData = targetWrapper.sections;
+        }
+
+        if (typeof Studio.measureAndReflow === 'function') {
+          Studio.measureAndReflow(appState.selectedPageId || appState.activePageId, activeRewriteTargetElement.id);
         }
 
         window.cycleMockSaveState('dirty');

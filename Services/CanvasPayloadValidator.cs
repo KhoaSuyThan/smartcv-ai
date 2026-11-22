@@ -36,7 +36,7 @@ namespace DoAnCS.Services
 
         private static readonly HashSet<string> AllowedStyleKeys = new(StringComparer.OrdinalIgnoreCase)
         {
-            "fontFamily", "fontSize", "fontWeight", "fontStyle", "color",
+            "fontFamily", "fontSize", "fontWeight", "fontStyle", "color", "backgroundColor",
             "fill", "stroke", "strokeWidth", "strokeStyle", "borderRadius", "opacity",
             "textAlign", "lineHeight", "letterSpacing", "textDecoration", "objectFit"
         };
@@ -81,9 +81,9 @@ namespace DoAnCS.Services
             }
 
             int schemaVersion = root["schemaVersion"]?.Value<int>() ?? 0;
-            if (schemaVersion != 1)
+            if (schemaVersion != 1 && schemaVersion != 2)
             {
-                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Phiên bản schemaVersion không được hỗ trợ (chỉ hỗ trợ phiên bản 1)." };
+                return new CanvasValidationResult { IsValid = false, ErrorMessage = "Phiên bản schemaVersion không được hỗ trợ (chỉ hỗ trợ phiên bản 1 hoặc 2)." };
             }
 
             // 3. Kiểm tra cấu trúc designDocument

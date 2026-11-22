@@ -2249,6 +2249,46 @@ body.right-panel-collapsed .bottom-pages-drawer {
   cursor: not-allowed !important;
 }
 
+/* Phase 2: Trạng thái Placeholder gợi ý (tự ẩn 100% khi in PDF) & Loose Grouping */
+.cv-bound-node.is-placeholder-node {
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.cv-bound-node.is-placeholder-node[contenteditable="true"] {
+  opacity: 1 !important;
+  font-style: normal !important;
+}
+
+.cv-bound-node.in-selected-group {
+  outline: 1px dashed rgba(99, 102, 241, 0.55);
+}
+
+.cv-bound-node.multi-selected {
+  outline: 1.5px dashed #6366f1;
+}
+
+.bb-group-badge {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  background: #4f46e5;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.canvas-bounding-box.group-box:not(.locked-box) .bb-group-badge {
+  display: inline-flex;
+}
+
 .cv-bound-node[contenteditable="true"] {
   user-select: text !important;
   cursor: text !important;
@@ -2876,7 +2916,6 @@ body.right-panel-collapsed .bottom-pages-drawer {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-}
 
 .inspector-field label {
   display: block;
@@ -3132,20 +3171,29 @@ body.right-panel-collapsed .bottom-pages-drawer {
 }
 
 @media print {
+  /* Khử triệt để min-height: 125vh (371.25mm) kế thừa từ _Layout.cshtml khiến CV 1 trang bị đẩy sang trang 2 trắng */
   html, body {
+    zoom: 100% !important;
+    display: block !important;
+    flex: none !important;
+    width: 210mm !important;
     background: #ffffff !important;
     overflow: visible !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
   }
 
-  /* Reset toàn diện container cha để không bị cắt trang ở 100vh */
+  /* Reset toàn diện container cha để không bị cắt trang ở 100vh hoặc giãn flex */
   .designer-app {
     display: block !important;
+    flex: none !important;
     width: auto !important;
     height: auto !important;
     min-height: 0 !important;
+    max-height: none !important;
     overflow: visible !important;
     background: transparent !important;
   }
@@ -3154,10 +3202,12 @@ body.right-panel-collapsed .bottom-pages-drawer {
   .designer-body,
   .workspace-body {
     display: block !important;
+    flex: none !important;
     overflow: visible !important;
     width: auto !important;
     height: auto !important;
     min-height: 0 !important;
+    max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
     background: transparent !important;
@@ -3219,6 +3269,9 @@ body.right-panel-collapsed .bottom-pages-drawer {
   }
 
   .a4-page-card-slot.is-last-page {
+    height: 296.8mm !important;
+    min-height: 296.8mm !important;
+    max-height: 296.8mm !important;
     break-after: auto !important;
     page-break-after: auto !important;
   }
@@ -3244,13 +3297,22 @@ body.right-panel-collapsed .bottom-pages-drawer {
     position: relative !important;
   }
 
-  /* Trang cuối cùng: Hủy ngắt trang để triệt tiêu hoàn toàn trang trắng dư thừa */
+  /* Trang cuối cùng (kể cả khi CV chỉ có đúng 1 trang): Hủy ngắt trang & khử sai số làm tròn subpixel DPI */
   .a4-page-card.is-last-page {
+    height: 296.8mm !important;
+    min-height: 296.8mm !important;
+    max-height: 296.8mm !important;
     break-after: auto !important;
     page-break-after: auto !important;
   }
 
-  /* Hủy lưới hiển thị và hủy chế độ xem 2 trang khi in */
+  /* Hủy lưới hiển thị, ẩn triệt để các phần tử Placeholder rỗng và hủy chế độ xem 2 trang khi in */
+  .cv-bound-node.is-placeholder-node,
+  .cv-reflow-measure-probe {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
   .a4-page-surface.show-grid {
     background-image: none !important;
   }

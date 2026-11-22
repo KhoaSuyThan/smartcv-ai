@@ -61,8 +61,11 @@
     bindUnplacedItemsControls();
     bindAiTranslationControls();
     bindAiBulletRewriteControls();
+    if (typeof Studio.bindAdminTemplateControls === 'function') {
+      Studio.bindAdminTemplateControls();
+    }
 
-    // Nạp dữ liệu thực tế từ API Persistence Beta (SMARTCV-50)
+    // Nạp dữ liệu thực tế từ API Persistence Canvas Studio
     loadDocumentFromApi();
   }
 

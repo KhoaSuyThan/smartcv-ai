@@ -99,7 +99,9 @@
         appState.documentData,
         appState.generalData,
         appState.sectionsData,
-        appState.metadata
+        appState.metadata,
+        appState.theme,
+        appState.unplacedItems
       );
 
       appState.activeSaveContext = {
@@ -276,6 +278,11 @@
     if (!docId) return;
 
     try {
+      // Đồng bộ danh mục JSON Blueprint mới nhất từ bảng CanvasTemplates trước khi dựng trang
+      if (window.CanvasTemplatesRegistry && typeof window.CanvasTemplatesRegistry.syncTemplatesFromServer === 'function') {
+        await window.CanvasTemplatesRegistry.syncTemplatesFromServer();
+      }
+
       const response = await fetch(`/api/canvas-studio/data/${docId}`);
       if (response.ok) {
         const result = await response.json();
@@ -289,35 +296,42 @@
               appState.generalData = adapted.general || {};
               appState.sectionsData = adapted.sections || [];
               appState.metadata = adapted.metadata || {};
+              const activeTpl = window.CanvasTemplatesRegistry?.getTemplate(appState.metadata.templateKey || 'modern-minimalist');
+              appState.theme = adapted.theme || (activeTpl?.theme ? JSON.parse(JSON.stringify(activeTpl.theme)) : null);
 
-              // Chỉ tự sinh bố cục ban đầu khi tài liệu được clone mới hoàn toàn có cờ needsInitialLayout = true
-              // hoặc khi tài liệu chưa hề có trang nào (tránh ghi đè bố cục người dùng đã chỉnh sửa)
+              // Chỉ tự sinh bố cục ban đầu khi tài liệu mới khởi tạo có cờ needsInitialLayout = true
+              // hoặc khi trang đầu tiên chưa có phần tử nào (tránh ghi đè bố cục người dùng đã chỉnh sửa)
+              const hasAnyElement = Array.isArray(appState.documentData.pages) &&
+                appState.documentData.pages.some(p => Array.isArray(p.elements) && p.elements.length > 0);
               const needsLayout = appState.metadata.needsInitialLayout === true ||
                 !appState.documentData.pages ||
-                appState.documentData.pages.length === 0;
+                appState.documentData.pages.length === 0 ||
+                !hasAnyElement;
 
               let initialLayoutGenerated = false;
 
               if (needsLayout) {
                 let generatedLayout = null;
-                // Kiểm tra mẫu Vue ModernBlueSidebar duy nhất qua Spike Adapter
                 if (appState.metadata.sourceVueTemplate === 'ModernBlueSidebar' && window.VueToCanvasConverter) {
                   generatedLayout = window.VueToCanvasConverter.adaptModernBlueSidebar(appState.generalData, appState.sectionsData);
                 } else if (window.CanvasTemplatesRegistry) {
                   const tplKey = appState.metadata.templateKey || 'modern-minimalist';
                   const tpl = window.CanvasTemplatesRegistry.getTemplate(tplKey) || window.CanvasTemplatesRegistry.getTemplate('modern-minimalist');
                   if (tpl) {
-                    generatedLayout = tpl.generateLayout(appState.generalData, appState.sectionsData);
+                    generatedLayout = tpl.generateLayout(appState.generalData, appState.sectionsData, 3, appState.theme);
                   }
                 }
 
                 if (generatedLayout && generatedLayout.pages) {
-                  // Chuyển đổi qua Adapter Runtime để đồng bộ toàn bộ Data Binding vào text của từng phần tử
+                  if (generatedLayout.theme) {
+                    appState.theme = generatedLayout.theme;
+                  }
                   const runtimeFromGenerated = (adapter && adapter.toRuntimeState)
                     ? adapter.toRuntimeState({
                         general: appState.generalData,
                         sections: appState.sectionsData,
                         metadata: appState.metadata,
+                        theme: appState.theme,
                         designDocument: {
                           width: 794,
                           height: 1123,
@@ -339,7 +353,6 @@
                   }
                   delete appState.metadata.needsInitialLayout;
 
-                  // Lưu và cảnh báo các mục chưa được bố trí do vượt quá maxPages
                   appState.unplacedItems = generatedLayout.unplacedItems || [];
                   if (appState.unplacedItems.length > 0) {
                     showUnplacedItemsWarning(appState.unplacedItems);
@@ -351,7 +364,6 @@
                 }
               }
 
-              // Cập nhật tiêu đề hiển thị nếu có
               if (result.title) {
                 appState.title = result.title;
                 const titleInput = document.getElementById('docTitleInput');
@@ -359,11 +371,15 @@
               }
 
               renderA4Pages();
+              if (typeof Studio.measureAndReflowAllPages === 'function') {
+                Studio.measureAndReflowAllPages();
+              }
+              if (typeof Studio.renderSidebarTemplates === 'function') {
+                Studio.renderSidebarTemplates();
+              }
               setActivePage(appState.activePageId);
               updatePageCounter();
 
-              // Nếu có sinh bố cục mới, bắt buộc kích hoạt lưu và hiển thị trạng thái đang lưu,
-              // tuyệt đối KHÔNG báo "Đã đồng bộ" trước khi request lưu thành công!
               if (initialLayoutGenerated) {
                 setSaveStatus('dirty', 'Đang lưu bố cục mới...');
                 saveDocumentToServer(false);
