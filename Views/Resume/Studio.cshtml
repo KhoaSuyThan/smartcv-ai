@@ -814,12 +814,6 @@
                         <span id="statusSaveText">Đã lưu đám mây</span>
                     </div>
 
-                    <!-- Nút In / Xuất PDF -->
-                    <button type="button" id="btnPrintDoc" class="btn-tb-secondary" title="In hoặc lưu file PDF A4">
-                        <i class="fa-solid fa-print"></i>
-                        <span>In PDF</span>
-                    </button>
-
                     @if (ViewBag.IsAdmin == true)
                     {
                         <button type="button" id="btnAdminExportTemplate" class="btn-tb-secondary" title="Kiểm định Layout Linter & Lưu thành Mẫu JSON (Admin)">
@@ -828,10 +822,10 @@
                         </button>
                     }
 
-                    <!-- Nút Lưu & Xuất PDF chính (Màu xanh dương như Tạo CV gốc) -->
-                    <button type="button" id="btnManualSave" class="btn-tb-primary" title="Lưu thay đổi ngay lập tức (Ctrl+S)">
-                        <i class="fa-solid fa-floppy-disk"></i>
-                        <span>Lưu Export PDF</span>
+                    <!-- Nút In / Xuất PDF chính (Tự động chốt giữ CV cố định khi xuất PDF) -->
+                    <button type="button" id="btnPrintDoc" class="btn-tb-primary" title="In hoặc lưu file PDF A4">
+                        <i class="fa-solid fa-print"></i>
+                        <span>In PDF</span>
                     </button>
 
                     <!-- Nút Về Builder Chính -->

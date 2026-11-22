@@ -45,6 +45,7 @@
     if (lower.endsWith('.major') || lower.endsWith('.degree')) return 'Chuyên ngành / Bằng cấp';
     if (lower.endsWith('.time') || lower.endsWith('.period') || lower.endsWith('.date')) return 'MM/YYYY - Hiện tại';
     if (lower.endsWith('.desc') || lower.endsWith('.description')) return '• Mô tả trách nhiệm và thành tích đạt được...';
+    if (lower.endsWith('.level') || lower.endsWith('.detail')) return 'Mô tả mức độ thành thạo và ứng dụng thực tế';
     if (lower.includes('skills') && lower.endsWith('.name')) return 'Kỹ năng';
     if (lower.endsWith('.name') || lower.endsWith('.title')) return 'Tiêu đề mục';
     return '';

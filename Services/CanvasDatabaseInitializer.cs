@@ -122,6 +122,7 @@ namespace DoAnCS.Services
                         var root = JObject.Parse(rawJson);
                         var meta = root["metadata"] as JObject;
                         if (meta == null) continue;
+                        if ((bool?)meta["isDeleted"] == true) continue;
 
                         string key = meta["templateKey"]?.ToString()?.Trim() ?? "";
                         if (string.IsNullOrWhiteSpace(key)) continue;
@@ -187,6 +188,7 @@ namespace DoAnCS.Services
                             existing.ThemeJson = themeJson;
                             existing.SampleDataJson = sampleDataJson;
                             if (!string.IsNullOrEmpty(blueprintJson)) existing.BlueprintJson = blueprintJson;
+                            existing.IsPremium = isPremium;
                             existing.SortOrder = sortOrder;
                             existing.UpdatedAt = DateTime.Now;
                         }

@@ -274,9 +274,9 @@ namespace DoAnCS.Controllers
             return int.TryParse(userIdClaim, out int id) ? id : 0;
         }
 
-        // 5. Hiển thị trang "CV của tôi"
+        // 5. Hiển thị trang "CV của tôi" (Hỗ trợ lọc theo loại CV: all | vue | canvas)
         [HttpGet]
-        public async Task<IActionResult> MyResumes(int page = 1)
+        public async Task<IActionResult> MyResumes(int page = 1, string editor = "all")
         {
             int userId = GetCurrentUserId();
             if (userId == 0) 
@@ -284,12 +284,33 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
+            string normalizedEditor = (editor ?? "all").Trim().ToLowerInvariant();
+            if (normalizedEditor != "vue" && normalizedEditor != "canvas")
+            {
+                normalizedEditor = "all";
+            }
+
+            var baseUserQuery = _context.Resumes.Where(r => r.UserID == userId);
+            int totalAllCount = await baseUserQuery.CountAsync();
+            int canvasCount = await baseUserQuery.CountAsync(r => r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:")));
+            int vueCount = Math.Max(0, totalAllCount - canvasCount);
+
             int pageSize = 8; // 8 CV trên một trang (2 hàng x 4 cột)
             var query = _context.Resumes
-                .Include(r => r.Template) 
+                .Include(r => r.Template)
+                .Include(r => r.CanvasTemplate)
                 .Include(r => r.ParentResume)
                 .Include(r => r.TargetJob)
                 .Where(r => r.UserID == userId);
+
+            if (normalizedEditor == "canvas")
+            {
+                query = query.Where(r => r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:")));
+            }
+            else if (normalizedEditor == "vue")
+            {
+                query = query.Where(r => r.EditorType != "canvas" && (r.Title == null || !r.Title.StartsWith("CV Canvas:")));
+            }
 
             int totalResumes = await query.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalResumes / pageSize);
@@ -305,8 +326,15 @@ namespace DoAnCS.Controllers
 
             var myResumes = new StaticPagedList<Resume>(resumesList, page, pageSize, totalResumes);
 
-            // Lấy thêm danh sách VueTemplates để map thumbnail cho CV Vue
+            // Lấy danh sách VueTemplates & CanvasTemplates để map thumbnail chính xác cho cả 2 loại CV
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();
+            ViewBag.CanvasTemplates = await _context.CanvasTemplates.AsNoTracking().Where(t => t.IsActive).ToListAsync();
+            ViewBag.SelectedEditor = normalizedEditor;
+            ViewBag.TotalAllCount = totalAllCount;
+            ViewBag.VueCount = vueCount;
+            ViewBag.CanvasCount = canvasCount;
+            ViewBag.CanAccessCanvas = IsCanvasStudioEnabled() && (User.IsInRole("Admin") ||
+                !string.Equals(_config["CanvasStudio:AccessMode"], "AdminOnly", StringComparison.OrdinalIgnoreCase));
 
             // SMARTCV-7: Thống kê trạng thái ứng tuyển & số phiên bản con
             var resumeIds = resumesList.Select(r => r.ResumeID).ToList();
@@ -1202,35 +1230,170 @@ namespace DoAnCS.Controllers
                     currentUser?.Address);
 
                 string templateDisplayName = dbTemplate?.TemplateName ?? CanvasTemplateService.GetTemplateName(templateKey);
-                string resolvedJobTitle = contentEnvelope["general"]?["jobTitle"]?.ToString() ?? "Chuyên viên";
-                string resolvedSummary = contentEnvelope["general"]?["summary"]?.ToString() ?? string.Empty;
+                string resolvedJobTitle = System.Net.WebUtility.HtmlDecode(contentEnvelope["general"]?["jobTitle"]?.ToString() ?? "Chuyên viên");
+                string resolvedSummary = System.Net.WebUtility.HtmlDecode(contentEnvelope["general"]?["summary"]?.ToString() ?? string.Empty);
 
-                var newCv = new Resume
+                // Cơ chế "1 Ô Nháp Duy Nhất (Single Active Draft)":
+                // Chỉ lưu cố định các CV đã xuất PDF (IsDraft == false), đã nộp ứng tuyển hoặc là bản sao theo Job.
+                // Với các CV Canvas đang nháp (IsDraft == true), chỉ giữ lại và tái sử dụng 1 bản nháp gần nhất.
+                var appliedResumeIds = await _context.Applications
+                    .Select(a => a.ResumeID)
+                    .Distinct()
+                    .ToListAsync();
+                var parentResumeIds = await _context.Resumes
+                    .Where(r => r.UserID == currentUserId && r.ParentResumeID != null)
+                    .Select(r => r.ParentResumeID!.Value)
+                    .Distinct()
+                    .ToListAsync();
+
+                var activeCanvasDrafts = await _context.Resumes
+                    .Include(r => r.CanvasDocument)
+                    .Where(r => r.UserID == currentUserId
+                             && r.EditorType == "canvas"
+                             && r.IsDraft == true
+                             && r.ParentResumeID == null
+                             && !appliedResumeIds.Contains(r.ResumeID)
+                             && !parentResumeIds.Contains(r.ResumeID))
+                    .OrderByDescending(r => r.UpdatedAt)
+                    .ThenByDescending(r => r.ResumeID)
+                    .ToListAsync();
+
+                var reusableDraft = activeCanvasDrafts.FirstOrDefault();
+
+                // Dọn sạch các bản nháp dư thừa cũ hơn (nếu có từ các phiên trước) để giải phóng DB & ổ cứng
+                if (activeCanvasDrafts.Count > 1)
                 {
-                    UserID = currentUserId,
-                    TemplateID = null,
-                    EditorType = "canvas",
-                    CanvasTemplateId = dbTemplate?.Id,
-                    Title = $"CV Canvas: {templateDisplayName}",
-                    FullName = safeFullName,
-                    JobTitle = resolvedJobTitle,
-                    Email = safeEmail,
-                    Phone = currentUser?.Phone ?? string.Empty,
-                    Address = currentUser?.Address ?? string.Empty,
-                    Summary = resolvedSummary,
-                    JsonContent = contentEnvelope.ToString(Newtonsoft.Json.Formatting.None),
-                    Version = 1,
-                    IsDraft = true,
-                    IsPublic = false,
-                    CreatedAt = DateTime.Now,
-                    UpdatedAt = DateTime.Now
-                };
+                    var extraDrafts = activeCanvasDrafts.Skip(1).ToList();
+                    var extraIds = extraDrafts.Select(d => d.ResumeID).ToList();
 
-                _context.Resumes.Add(newCv);
-                await _context.SaveChangesAsync();
+                    var extraSections = await _context.ResumeSections.Where(s => extraIds.Contains(s.ResumeID)).ToListAsync();
+                    if (extraSections.Any()) _context.ResumeSections.RemoveRange(extraSections);
 
-                designRecord.ResumeID = newCv.ResumeID;
-                _context.ResumeCanvasDocuments.Add(designRecord);
+                    var extraEmbeddings = await _context.CVEmbeddings.Where(e => extraIds.Contains(e.ResumeID)).ToListAsync();
+                    if (extraEmbeddings.Any()) _context.CVEmbeddings.RemoveRange(extraEmbeddings);
+
+                    foreach (var extra in extraDrafts)
+                    {
+                        var dir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", extra.ResumeID.ToString());
+                        if (Directory.Exists(dir))
+                        {
+                            try { Directory.Delete(dir, recursive: true); } catch { }
+                        }
+                    }
+
+                    _context.Resumes.RemoveRange(extraDrafts);
+                    await _context.SaveChangesAsync();
+                }
+
+                int targetResumeId;
+
+                if (reusableDraft != null)
+                {
+                    // Kiểm tra xem người dùng đã tự gõ nội dung riêng vào bản nháp này chưa (isSampleContent == false)
+                    bool hasUserTypedContent = false;
+                    Newtonsoft.Json.Linq.JObject? prevJson = null;
+                    if (!string.IsNullOrWhiteSpace(reusableDraft.JsonContent) && reusableDraft.JsonContent.Trim() != "{}")
+                    {
+                        try
+                        {
+                            prevJson = Newtonsoft.Json.Linq.JObject.Parse(reusableDraft.JsonContent);
+                            hasUserTypedContent = ((bool?)prevJson["metadata"]?["isSampleContent"] == false);
+                        }
+                        catch { }
+                    }
+
+                    if (hasUserTypedContent && prevJson != null)
+                    {
+                        // Bảo toàn 100% chữ người dùng đã gõ, chỉ chuyển bố cục sang mẫu mới
+                        prevJson["schemaVersion"] = 2;
+                        prevJson["editor"] = "canvas";
+                        prevJson["metadata"] ??= new Newtonsoft.Json.Linq.JObject();
+                        prevJson["metadata"]!["templateKey"] = dbTemplate?.TemplateKey ?? templateKey.Trim().ToLowerInvariant();
+                        prevJson["metadata"]!["needsInitialLayout"] = true;
+                        prevJson["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
+                        prevJson = CanvasDataProjector.ProjectCanvasPayload(prevJson);
+
+                        reusableDraft.CanvasTemplateId = dbTemplate?.Id;
+                        reusableDraft.Title = $"CV Canvas: {templateDisplayName}";
+                        reusableDraft.JsonContent = prevJson.ToString(Newtonsoft.Json.Formatting.None);
+                        reusableDraft.Version += 1;
+                        reusableDraft.UpdatedAt = DateTime.Now;
+                    }
+                    else
+                    {
+                        // Bản nháp cũ chỉ mới mở xem thử dữ liệu mẫu -> dọn ảnh tạm cũ và nạp sạch mẫu mới
+                        var oldAssets = await _context.ResumeCanvasAssets.Where(a => a.ResumeID == reusableDraft.ResumeID).ToListAsync();
+                        if (oldAssets.Any()) _context.ResumeCanvasAssets.RemoveRange(oldAssets);
+
+                        var draftAssetDir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", reusableDraft.ResumeID.ToString());
+                        if (Directory.Exists(draftAssetDir))
+                        {
+                            try { Directory.Delete(draftAssetDir, recursive: true); } catch { }
+                        }
+
+                        var oldSections = await _context.ResumeSections.Where(s => s.ResumeID == reusableDraft.ResumeID).ToListAsync();
+                        if (oldSections.Any()) _context.ResumeSections.RemoveRange(oldSections);
+
+                        reusableDraft.CanvasTemplateId = dbTemplate?.Id;
+                        reusableDraft.Title = $"CV Canvas: {templateDisplayName}";
+                        reusableDraft.FullName = safeFullName;
+                        reusableDraft.JobTitle = resolvedJobTitle;
+                        reusableDraft.Email = safeEmail;
+                        reusableDraft.Phone = currentUser?.Phone ?? string.Empty;
+                        reusableDraft.Address = currentUser?.Address ?? string.Empty;
+                        reusableDraft.Summary = resolvedSummary;
+                        reusableDraft.JsonContent = contentEnvelope.ToString(Newtonsoft.Json.Formatting.None);
+                        reusableDraft.Version += 1;
+                        reusableDraft.UpdatedAt = DateTime.Now;
+                    }
+
+                    if (reusableDraft.CanvasDocument != null)
+                    {
+                        reusableDraft.CanvasDocument.SchemaVersion = designRecord.SchemaVersion;
+                        reusableDraft.CanvasDocument.ThemeConfigJson = designRecord.ThemeConfigJson;
+                        reusableDraft.CanvasDocument.PagesJson = designRecord.PagesJson;
+                        reusableDraft.CanvasDocument.UnplacedItemsJson = null;
+                        reusableDraft.CanvasDocument.PageCount = designRecord.PageCount;
+                        reusableDraft.CanvasDocument.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        designRecord.ResumeID = reusableDraft.ResumeID;
+                        _context.ResumeCanvasDocuments.Add(designRecord);
+                    }
+
+                    targetResumeId = reusableDraft.ResumeID;
+                }
+                else
+                {
+                    var newCv = new Resume
+                    {
+                        UserID = currentUserId,
+                        TemplateID = null,
+                        EditorType = "canvas",
+                        CanvasTemplateId = dbTemplate?.Id,
+                        Title = $"CV Canvas: {templateDisplayName}",
+                        FullName = safeFullName,
+                        JobTitle = resolvedJobTitle,
+                        Email = safeEmail,
+                        Phone = currentUser?.Phone ?? string.Empty,
+                        Address = currentUser?.Address ?? string.Empty,
+                        Summary = resolvedSummary,
+                        JsonContent = contentEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                        Version = 1,
+                        IsDraft = true,
+                        IsPublic = false,
+                        CreatedAt = DateTime.Now,
+                        UpdatedAt = DateTime.Now
+                    };
+
+                    _context.Resumes.Add(newCv);
+                    await _context.SaveChangesAsync();
+
+                    designRecord.ResumeID = newCv.ResumeID;
+                    _context.ResumeCanvasDocuments.Add(designRecord);
+                    targetResumeId = newCv.ResumeID;
+                }
 
                 if (dbTemplate != null)
                 {
@@ -1241,10 +1404,10 @@ namespace DoAnCS.Controllers
                 await tx.CommitAsync();
 
                 sw.Stop();
-                _logger?.LogInformation("CanvasStudio Telemetry: Created Canvas CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
-                    newCv.ResumeID, templateKey, sw.ElapsedMilliseconds);
+                _logger?.LogInformation("CanvasStudio Telemetry: Opened/Reused Canvas CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
+                    targetResumeId, templateKey, sw.ElapsedMilliseconds);
 
-                return RedirectToAction("Studio", new { id = newCv.ResumeID });
+                return RedirectToAction("Studio", new { id = targetResumeId });
             }
             catch (Exception ex)
             {

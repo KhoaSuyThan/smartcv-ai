@@ -887,6 +887,9 @@
       }
 
       if (stateChanged) {
+        if (appState.metadata) {
+          appState.metadata.isSampleContent = false;
+        }
         pushUndoSnapshot(beforeSnapshot);
         window.cycleMockSaveState('dirty');
       }

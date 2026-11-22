@@ -78,16 +78,19 @@
     grid.innerHTML = templates.map(t => {
       const isSelected = t.key === appState.selectedTemplateKey;
       const isCurrent = t.key === currentKey;
+      const thumbHtml = t.thumbnailUrl
+        ? `<img src="${t.thumbnailUrl}" alt="${t.name}" style="width:136px;height:192px;object-fit:cover;object-position:top center;border-radius:4px;border:1px solid #334155;background:#ffffff;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;">${t.thumbnailSvg || ''}</div>`
+        : (t.thumbnailSvg || '');
       return `
         <div class="template-card-item" data-template-key="${t.key}" style="background:#0f172a;border:2px solid ${isSelected ? '#3b82f6' : '#334155'};border-radius:8px;padding:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:all 0.2s ease;">
           <div style="width:100%;display:flex;justify-content:center;margin-bottom:10px;">
-            ${t.thumbnailSvg || ''}
+            ${thumbHtml}
           </div>
-          <div style="font-weight:600;font-size:14px;color:#f8fafc;margin-bottom:4px;text-align:center;">
+          <div style="font-weight:600;font-size:13.5px;color:#f8fafc;margin-bottom:4px;text-align:center;">
             ${t.name}
             ${isCurrent ? '<span style="font-size:10px;background:#1e3a8a;color:#93c5fd;padding:2px 6px;border-radius:4px;margin-left:4px;">Hiện tại</span>' : ''}
           </div>
-          <div style="font-size:11px;color:#94a3b8;text-align:center;line-height:1.4;">
+          <div style="font-size:11px;color:#94a3b8;text-align:center;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
             ${t.description}
           </div>
         </div>
@@ -486,11 +489,23 @@
       });
     }
 
-    const btnManualSave = document.getElementById('btnManualSave');
-    if (btnManualSave) {
-      btnManualSave.addEventListener('click', () => {
-        saveDocumentToServer(true);
-      });
+    // Đánh dấu CV đã xuất PDF (IsDraft = false) để chốt lưu vĩnh viễn trên Server
+    let hasLoggedExportInSession = false;
+    async function markCanvasAsExported() {
+      if (!appState.documentId) return;
+      if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+        await saveDocumentToServer(false);
+      }
+      if (hasLoggedExportInSession) return;
+      hasLoggedExportInSession = true;
+      try {
+        await fetch(`/Resume/LogExport?resumeId=${encodeURIComponent(appState.documentId)}`, {
+          method: 'POST',
+          credentials: 'same-origin'
+        });
+      } catch (err) {
+        hasLoggedExportInSession = false;
+      }
     }
 
     // Helper chuẩn hóa tên file xuất gợi ý (khử dấu tiếng Việt chuẩn và lọc ký tự an toàn)
@@ -542,11 +557,15 @@
         document.title = originalDocumentTitleBeforePrint;
         originalDocumentTitleBeforePrint = null;
       }
+
+      // 6. Chốt lưu vĩnh viễn CV đã mở hộp thoại xuất PDF (IsDraft = false)
+      markCanvasAsExported();
     });
 
     const printBtn = document.getElementById('btnPrintDoc');
     if (printBtn) {
-      printBtn.addEventListener('click', () => {
+      printBtn.addEventListener('click', async () => {
+        await markCanvasAsExported();
         window.print();
       });
     }
@@ -1920,12 +1939,13 @@
 
     container.innerHTML = templates.map(t => {
       const isCurrent = t.key === currentKey;
+      const previewContent = t.thumbnailUrl
+        ? `<img src="${t.thumbnailUrl}" alt="${t.name}" style="width:100%;height:100%;object-fit:contain;object-position:top center;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;transform:scale(0.48);transform-origin:center center;pointer-events:none;">${t.thumbnailSvg || ''}</div>`
+        : `<div style="transform: scale(0.48); transform-origin: center center; pointer-events: none;">${t.thumbnailSvg || ''}</div>`;
       return `
         <div class="sb-template-item ${isCurrent ? 'active' : ''}" data-template-key="${t.key}" title="${t.name}">
-          <div style="height: 100px; overflow: hidden; background: #f8fafc; display: flex; align-items: center; justify-content: center; padding: 4px;">
-            <div style="transform: scale(0.42); transform-origin: center center; pointer-events: none;">
-              ${t.thumbnailSvg || ''}
-            </div>
+          <div style="height: 128px; overflow: hidden; background: #f8fafc; display: flex; align-items: center; justify-content: center; padding: 6px;">
+            ${previewContent}
           </div>
           <div class="sb-template-name">${t.name}</div>
         </div>

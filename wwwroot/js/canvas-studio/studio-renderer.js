@@ -485,8 +485,24 @@
       img.style.height = '100%';
       img.style.objectFit = el.objectFit || 'cover';
       if (el.borderRadius) img.style.borderRadius = `${el.borderRadius}px`;
+      if (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0)) {
+        img.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+      }
+      node.title = 'Nhấp đúp để thay ảnh đại diện';
       node.appendChild(img);
       node.style.display = el.isHidden ? 'none' : 'block';
+
+      // Nhấp đúp vào khung ảnh để thay ảnh trực tiếp tại chỗ (giữ nguyên khung tròn / 3:4)
+      node.addEventListener('dblclick', (e) => {
+        if (el.isLocked || isPageLocked(pageId)) return;
+        e.stopPropagation();
+        const fileInput = document.getElementById('assetImageUploadInput');
+        if (fileInput) {
+          appState.pendingReplaceImageId = el.id;
+          fileInput.value = '';
+          fileInput.click();
+        }
+      });
     }
 
     // Sự kiện Mousedown: Chọn phần tử (hỗ trợ Shift+Click đa chọn & Alt+Click chọn lẻ trong nhóm)

@@ -1,13 +1,27 @@
 @model X.PagedList.IPagedList<DoAnCS.Models.Resume>
 @Html.AntiForgeryToken()
 
+@{
+    string selectedEditor = (ViewBag.SelectedEditor as string) ?? "all";
+    int totalAllCount = (ViewBag.TotalAllCount as int?) ?? (Model?.TotalItemCount ?? 0);
+    int vueCount = (ViewBag.VueCount as int?) ?? 0;
+    int canvasCount = (ViewBag.CanvasCount as int?) ?? 0;
+    bool canAccessCanvas = (ViewBag.CanAccessCanvas as bool?) ?? false;
+
+    string filterLabel = selectedEditor == "canvas"
+        ? $"CV Canvas Studio ({canvasCount})"
+        : selectedEditor == "vue"
+            ? $"CV Vue / Truyền thống ({vueCount})"
+            : $"Tất cả loại CV ({totalAllCount})";
+}
+
 <div class="container py-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
             <h2 class="fw-bold text-primary mb-0"><i class="bi bi-file-earmark-person-fill me-2"></i>Hồ sơ của tôi</h2>
-            <p class="text-muted">Danh sách các bản CV đã tạo và bản nháp đang thực hiện</p>
+            <p class="text-muted mb-0">Danh sách các bản CV đã tạo và bản nháp đang thực hiện</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             @if (Model != null && Model.Any(r => r.IsPublic))
             {
                 var pubCv = Model.FirstOrDefault(r => r.IsPublic);
@@ -16,15 +30,79 @@
                     <i class="bi bi-person-workspace"></i> Xem Portfolio
                 </a>
             }
+
+            @if (canAccessCanvas || canvasCount > 0)
+            {
+                <!-- Dropdown phân chia 2 loại CV nằm ngay cạnh nút Xóa tất cả (chỉ hiện cho Admin khi đang ở chế độ AdminOnly) -->
+                <div class="dropdown">
+                    <button class="btn btn-white bg-white border shadow-sm px-3 dropdown-toggle d-flex align-items-center gap-2 fw-semibold text-dark"
+                            type="button"
+                            id="cvTypeFilterDropdown"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                        <i class="bi bi-funnel-fill text-primary"></i>
+                        <span>@filterLabel</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 py-2" aria-labelledby="cvTypeFilterDropdown" style="min-width: 240px;">
+                        <li>
+                            <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "all" ? "active fw-semibold" : "")"
+                               href="@Url.Action("MyResumes", "Resume", new { editor = "all", page = 1 })">
+                                <span><i class="bi bi-collection me-2"></i>Tất cả loại CV</span>
+                                <span class="badge @(selectedEditor == "all" ? "bg-light text-primary" : "bg-secondary bg-opacity-10 text-secondary") rounded-pill">@totalAllCount</span>
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "vue" ? "active fw-semibold" : "")"
+                               href="@Url.Action("MyResumes", "Resume", new { editor = "vue", page = 1 })">
+                                <span><i class="bi bi-magic me-2 text-info"></i>CV Vue / Truyền thống</span>
+                                <span class="badge @(selectedEditor == "vue" ? "bg-light text-primary" : "bg-secondary bg-opacity-10 text-secondary") rounded-pill">@vueCount</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "canvas" ? "active fw-semibold" : "")"
+                               href="@Url.Action("MyResumes", "Resume", new { editor = "canvas", page = 1 })">
+                                <span><i class="bi bi-vector-pen me-2 text-primary"></i>CV Canvas Studio</span>
+                                <span class="badge @(selectedEditor == "canvas" ? "bg-light text-primary" : "bg-secondary bg-opacity-10 text-secondary") rounded-pill">@canvasCount</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            }
+
             @if (Model != null && Model.Any())
             {
                 <button onclick="deleteAllCVs()" class="btn btn-danger shadow-sm px-4">
                     <i class="bi bi-trash-fill me-1"></i> Xóa tất cả
                 </button>
             }
-            <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-primary shadow-sm px-4">
-                <i class="bi bi-plus-lg"></i> Tạo CV mới
-            </a>
+
+            @if (canAccessCanvas)
+            {
+                <div class="dropdown">
+                    <button class="btn btn-primary shadow-sm px-4 dropdown-toggle" type="button" id="createCvDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-plus-lg me-1"></i> Tạo CV mới
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 py-2" aria-labelledby="createCvDropdown">
+                        <li>
+                            <a class="dropdown-item py-2" href="@Url.Action("VueTemplates", "Resume")">
+                                <i class="bi bi-magic me-2 text-info"></i>Tạo từ Mẫu CV Vue
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item py-2" href="@Url.Action("CanvasTemplates", "Resume")">
+                                <i class="bi bi-vector-pen me-2 text-primary"></i>Tạo từ Mẫu CV Canvas Studio
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            }
+            else
+            {
+                <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-primary shadow-sm px-4">
+                    <i class="bi bi-plus-lg"></i> Tạo CV mới
+                </a>
+            }
         </div>
     </div>
 
@@ -32,8 +110,24 @@
     {
         <div class="text-center py-5 border rounded-3 bg-light">
             <i class="bi bi-file-earmark-person display-1 text-secondary mb-3"></i>
-            <h4 class="text-secondary">Bạn chưa có bản CV nào</h4>
-            <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-primary mt-3">Bắt đầu ngay</a>
+            @if (selectedEditor == "canvas")
+            {
+                <h4 class="text-secondary">Bạn chưa có bản CV Canvas Studio nào</h4>
+                @if (canAccessCanvas)
+                {
+                    <a href="@Url.Action("CanvasTemplates", "Resume")" class="btn btn-primary mt-3">Chọn mẫu CV Canvas ngay</a>
+                }
+            }
+            else if (selectedEditor == "vue")
+            {
+                <h4 class="text-secondary">Bạn chưa có bản CV Vue nào</h4>
+                <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-primary mt-3">Chọn mẫu CV Vue ngay</a>
+            }
+            else
+            {
+                <h4 class="text-secondary">Bạn chưa có bản CV nào</h4>
+                <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-primary mt-3">Bắt đầu ngay</a>
+            }
         </div>
     }
     else
@@ -48,14 +142,28 @@
                              style="aspect-ratio: 1 / 1.4; width: 100%;">
                             
                              @{
-                                bool isVueCV_Img = (cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent);
+                                bool isCanvasCV_Img = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                                    || DoAnCS.Services.CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title) == DoAnCS.Services.CVEditorKind.Canvas;
+                                bool isVueCV_Img = !isCanvasCV_Img && ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent));
                                 bool isPdf_Img = !string.IsNullOrEmpty(cv.FileUploadUrl);
                                 string previewUrl = "";
-                                
+                                string canvasPreviewSvg = "";
+
                                 if (isPdf_Img) 
                                 {
                                     // Placeholder cho file PDF tải lên
                                     previewUrl = "/images/pdf-placeholder.png"; 
+                                }
+                                else if (isCanvasCV_Img)
+                                {
+                                    var ctList = ViewBag.CanvasTemplates as IEnumerable<DoAnCS.Models.CanvasTemplate>;
+                                    var ct = cv.CanvasTemplate ?? ctList?.FirstOrDefault(t => t.Id == cv.CanvasTemplateId);
+                                    if (ct == null && ctList != null && !string.IsNullOrEmpty(cv.Title))
+                                    {
+                                        ct = ctList.FirstOrDefault(t => cv.Title.Contains(t.TemplateName, StringComparison.OrdinalIgnoreCase));
+                                    }
+                                    previewUrl = ct?.ThumbnailUrl ?? "";
+                                    canvasPreviewSvg = ct?.ThumbnailSvg ?? "";
                                 }
                                 else if (isVueCV_Img) 
                                 {
@@ -85,7 +193,24 @@
                             {
                                 <img src="@previewUrl" class="card-img-top" 
                                      style="height: 100%; width: 100%; object-fit: cover; object-position: top;" 
-                                     alt="Template Preview">
+                                     alt="@cv.Title"
+                                     onerror="this.style.display='none'; if(this.nextElementSibling && this.nextElementSibling.classList.contains('canvas-svg-fallback')) this.nextElementSibling.style.display='flex';" />
+                                @if (!string.IsNullOrEmpty(canvasPreviewSvg))
+                                {
+                                    <div class="canvas-svg-fallback w-100 h-100 align-items-center justify-content-center bg-light" style="display: none;">
+                                        <div style="transform: scale(1.65); transform-origin: center center;">
+                                            @Html.Raw(canvasPreviewSvg)
+                                        </div>
+                                    </div>
+                                }
+                            }
+                            else if (!string.IsNullOrEmpty(canvasPreviewSvg))
+                            {
+                                <div class="w-100 h-100 d-flex align-items-center justify-content-center bg-light">
+                                    <div style="transform: scale(1.65); transform-origin: center center;">
+                                        @Html.Raw(canvasPreviewSvg)
+                                    </div>
+                                </div>
                             }
                             else
                             {
@@ -156,14 +281,14 @@
                         <div class="card-body d-flex flex-column justify-content-between">
                             <div>
                                 <h6 class="card-title mb-1 fw-bold text-truncate d-flex align-items-center" style="line-height: 1.2;">
-                                    <span id="cv-name-@cv.ResumeID" class="text-truncate">@(string.IsNullOrEmpty(cv.Title) ? "CV chưa đặt tên" : cv.Title)</span>
+                                    <span id="cv-name-@cv.ResumeID" class="text-truncate">@(string.IsNullOrEmpty(cv.Title) ? "CV chưa đặt tên" : System.Net.WebUtility.HtmlDecode(cv.Title))</span>
                                     <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted opacity-50" onclick="renameCV(@cv.ResumeID)">
                                         <i class="bi bi-pencil-square small"></i>
                                     </button>
                                 </h6>
                                 <div class="text-primary small mb-1 fw-medium d-flex align-items-center" style="cursor: pointer;" onclick="updateJobTitle(@cv.ResumeID)" title="Nhấn để sửa vị trí">
                                     <i class="bi bi-person-workspace me-1 flex-shrink-0"></i> 
-                                    <span id="cv-job-@cv.ResumeID" class="text-truncate">@(string.IsNullOrEmpty(cv.JobTitle) ? "Chưa cập nhật vị trí" : cv.JobTitle)</span>
+                                    <span id="cv-job-@cv.ResumeID" class="text-truncate">@(string.IsNullOrEmpty(cv.JobTitle) ? "Chưa cập nhật vị trí" : System.Net.WebUtility.HtmlDecode(cv.JobTitle))</span>
                                     <i class="bi bi-pencil-square ms-1 text-muted flex-shrink-0" style="font-size: 0.75rem;"></i>
                                 </div>
 
@@ -246,7 +371,8 @@
                                 <div class="d-flex gap-2">
                                     @if (isTailored)
                                     {
-                                        <a href="@Url.Action("Builder", "Resume", new { id = cv.ParentResumeID })" class="btn btn-outline-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-1" title="Mở lại bản CV gốc">
+                                        var rootAction = isCanvasCV ? "Studio" : "Builder";
+                                        <a href="@Url.Action(rootAction, "Resume", new { id = cv.ParentResumeID })" class="btn btn-outline-secondary btn-sm w-100 d-flex align-items-center justify-content-center gap-1" title="Mở lại bản CV gốc">
                                             <i class="bi bi-arrow-return-left text-primary"></i> <span class="small fw-semibold">Mở lại bản gốc</span>
                                         </a>
                                     }
@@ -282,8 +408,8 @@
                 TotalPages = Model.PageCount,
                 TotalItems = Model.TotalItemCount,
                 PageSize = Model.PageSize,
-                PageUrlTemplate = Url.Action("MyResumes", new { page = -99999 })?.Replace("-99999", "{page}") ?? "?page={page}",
-                GenerateUrl = p => Url.Action("MyResumes", new { page = p }) ?? $"?page={p}"
+                PageUrlTemplate = Url.Action("MyResumes", new { page = -99999, editor = selectedEditor })?.Replace("-99999", "{page}") ?? $"?editor={selectedEditor}&page={{page}}",
+                GenerateUrl = p => Url.Action("MyResumes", new { page = p, editor = selectedEditor }) ?? $"?editor={selectedEditor}&page={p}"
             };
 
             <div class="mt-4 pt-2">
