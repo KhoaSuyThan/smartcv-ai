@@ -492,12 +492,12 @@ namespace DoAnCS.Controllers
 
             if (projectedRoot["general"] is JObject gen)
             {
-                fullName = gen["fullName"]?.ToString() ?? fullName;
-                jobTitle = gen["jobTitle"]?.ToString() ?? jobTitle;
-                email = gen["email"]?.ToString() ?? email;
-                phone = gen["phone"]?.ToString() ?? phone;
-                address = gen["address"]?.ToString() ?? address;
-                summary = gen["summary"]?.ToString() ?? summary;
+                fullName = System.Net.WebUtility.HtmlDecode(gen["fullName"]?.ToString() ?? fullName);
+                jobTitle = System.Net.WebUtility.HtmlDecode(gen["jobTitle"]?.ToString() ?? jobTitle);
+                email = System.Net.WebUtility.HtmlDecode(gen["email"]?.ToString() ?? email);
+                phone = System.Net.WebUtility.HtmlDecode(gen["phone"]?.ToString() ?? phone);
+                address = System.Net.WebUtility.HtmlDecode(gen["address"]?.ToString() ?? address);
+                summary = System.Net.WebUtility.HtmlDecode(gen["summary"]?.ToString() ?? summary);
             }
 
             // 4. Thực thi Transaction nguyên tử trên cả Resumes, ResumeCanvasDocuments & ResumeSections

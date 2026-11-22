@@ -427,11 +427,14 @@ namespace DoAnCS.Controllers
 
         public async Task<IActionResult> VueTemplates(int page = 1)
         {
-            int pageSize = 4;
+            int pageSize = 5;
             var query = _context.VueTemplates.AsQueryable();
 
             int totalTemplates = await query.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalTemplates / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
 
             var templates = await query
                 .OrderByDescending(t => t.Id)
@@ -1147,6 +1150,293 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        // ==========================================
+        // QUẢN LÝ KHO MẪU CV CANVAS STUDIO (SMARTCV)
+        // ==========================================
+
+        [HttpGet]
+        public async Task<IActionResult> CanvasTemplates(int page = 1)
+        {
+            int pageSize = 5;
+            var query = _context.CanvasTemplates
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Id);
+
+            int totalCount = await query.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
+            if (totalPages < 1) totalPages = 1;
+            if (page < 1) page = 1;
+            else if (page > totalPages) page = totalPages;
+
+            var items = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            var resumeCounts = await _context.Resumes
+                .Where(r => r.EditorType == "canvas" && r.CanvasTemplateId != null)
+                .GroupBy(r => r.CanvasTemplateId!.Value)
+                .Select(g => new { TemplateId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.TemplateId, g => g.Count);
+
+            ViewBag.ResumeCounts = resumeCounts;
+            ViewBag.TotalCanvasTemplates = totalCount;
+            ViewBag.ActiveCanvasTemplates = await _context.CanvasTemplates.CountAsync(t => t.IsActive);
+
+            var paged = new StaticPagedList<CanvasTemplate>(items, page, pageSize, totalCount);
+            return View(paged);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateCanvasTemplate(
+            string TemplateName,
+            string TemplateKey,
+            string LayoutType,
+            string AccentColor,
+            int SortOrder,
+            string? ThumbnailUrl,
+            string? Description,
+            bool IsActive,
+            bool IsPremium,
+            IFormFile? uploadImage,
+            string[]? selectedCategories)
+        {
+            string cleanKey = Regex.Replace((TemplateKey ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9\-]", "-").Trim('-');
+            if (string.IsNullOrWhiteSpace(cleanKey) || string.IsNullOrWhiteSpace(TemplateName))
+            {
+                TempData["Error"] = "Tên mẫu và Mã định danh (TemplateKey) không được để trống.";
+                return RedirectToAction(nameof(CanvasTemplates));
+            }
+
+            bool exists = await _context.CanvasTemplates.AnyAsync(t => t.TemplateKey == cleanKey);
+            if (exists)
+            {
+                TempData["Error"] = $"Mã mẫu '{cleanKey}' đã tồn tại trong hệ thống.";
+                return RedirectToAction(nameof(CanvasTemplates));
+            }
+
+            string category = (selectedCategories != null && selectedCategories.Length > 0)
+                ? string.Join(", ", selectedCategories)
+                : "Đa ngành nghề";
+            string safeLayout = LayoutType == "two-column" ? "two-column" : "single-column";
+            string safeAccent = !string.IsNullOrWhiteSpace(AccentColor) && AccentColor.StartsWith("#") ? AccentColor.Trim() : "#2563eb";
+            string? finalThumbUrl = string.IsNullOrWhiteSpace(ThumbnailUrl) ? null : ThumbnailUrl.Trim();
+
+            if (uploadImage != null && uploadImage.Length > 0)
+            {
+                string ext = Path.GetExtension(uploadImage.FileName).ToLowerInvariant();
+                string[] allowedExts = { ".png", ".jpg", ".jpeg", ".webp" };
+                if (!allowedExts.Contains(ext))
+                {
+                    TempData["Error"] = "Chỉ chấp nhận ảnh đại diện định dạng PNG, JPG hoặc WEBP.";
+                    return RedirectToAction(nameof(CanvasTemplates));
+                }
+
+                string folder = Path.Combine(_webHost.WebRootPath, "images", "canvas-templates");
+                if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
+
+                string fileName = $"{cleanKey}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+                string filePath = Path.Combine(folder, fileName);
+                using (var stream = new FileStream(filePath, FileMode.Create))
+                {
+                    await uploadImage.CopyToAsync(stream);
+                }
+                finalThumbUrl = $"/images/canvas-templates/{fileName}";
+            }
+
+            // Sao chép khung Blueprint chuẩn từ modern-minimalist.json (hoặc professional-two-column.json) để mẫu mới mở được ngay trong Studio
+            string baseFile = safeLayout == "two-column" ? "professional-two-column.json" : "modern-minimalist.json";
+            string basePath = Path.Combine(_webHost.ContentRootPath, "Data", "CanvasTemplates", baseFile);
+            Newtonsoft.Json.Linq.JObject rootObj = System.IO.File.Exists(basePath)
+                ? Newtonsoft.Json.Linq.JObject.Parse(await System.IO.File.ReadAllTextAsync(basePath))
+                : new Newtonsoft.Json.Linq.JObject { ["schemaVersion"] = 2 };
+
+            var metaObj = (rootObj["metadata"] as Newtonsoft.Json.Linq.JObject) ?? new Newtonsoft.Json.Linq.JObject();
+            metaObj["templateKey"] = cleanKey;
+            metaObj["templateName"] = TemplateName.Trim();
+            metaObj["industryCategory"] = category;
+            metaObj["layoutType"] = safeLayout;
+            metaObj["accentColor"] = safeAccent;
+            metaObj["description"] = Description?.Trim() ?? "";
+            metaObj["isPremium"] = IsPremium;
+            metaObj["sortOrder"] = SortOrder;
+            if (!string.IsNullOrEmpty(finalThumbUrl)) metaObj["thumbnailUrl"] = finalThumbUrl;
+            metaObj.Remove("isDeleted");
+            rootObj["metadata"] = metaObj;
+
+            if (rootObj["theme"] is Newtonsoft.Json.Linq.JObject themeObj)
+            {
+                themeObj["primaryColor"] = safeAccent;
+            }
+
+            string targetJsonPath = Path.Combine(_webHost.ContentRootPath, "Data", "CanvasTemplates", $"{cleanKey}.json");
+            await System.IO.File.WriteAllTextAsync(targetJsonPath, rootObj.ToString(Newtonsoft.Json.Formatting.Indented));
+
+            var entity = new CanvasTemplate
+            {
+                TemplateKey = cleanKey,
+                TemplateName = TemplateName.Trim(),
+                IndustryCategory = category,
+                LayoutType = safeLayout,
+                Badge = "Chuẩn ATS",
+                Description = Description?.Trim(),
+                PrimaryFont = metaObj["primaryFont"]?.ToString() ?? "Inter, sans-serif",
+                AccentColor = safeAccent,
+                ThumbnailSvg = metaObj["thumbnailSvg"]?.ToString(),
+                ThumbnailUrl = finalThumbUrl,
+                FeaturesJson = metaObj["features"]?.ToString(Newtonsoft.Json.Formatting.None),
+                ThemeJson = rootObj["theme"]?.ToString(Newtonsoft.Json.Formatting.None),
+                SampleDataJson = rootObj["sampleData"]?.ToString(Newtonsoft.Json.Formatting.None),
+                BlueprintJson = rootObj["blueprint"]?.ToString(Newtonsoft.Json.Formatting.None),
+                IsPremium = IsPremium,
+                IsActive = IsActive,
+                SortOrder = SortOrder,
+                UsageCount = 0,
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+
+            _context.CanvasTemplates.Add(entity);
+            await _context.SaveChangesAsync();
+
+            TempData["Success"] = $"Đã tạo mẫu CV Canvas '{TemplateName}' thành công! Bạn có thể mở mẫu trong Studio để tinh chỉnh bố cục và bấm Lưu Mẫu JSON.";
+            return RedirectToAction(nameof(CanvasTemplates));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditCanvasTemplate(
+            int id,
+            string TemplateName,
+            string LayoutType,
+            string AccentColor,
+            int SortOrder,
+            string? ThumbnailUrl,
+            string? Description,
+            bool IsActive,
+            bool IsPremium,
+            IFormFile? uploadImage,
+            string[]? selectedCategories,
+            string? returnUrl)
+        {
+            var tpl = await _context.CanvasTemplates.FindAsync(id);
+            if (tpl == null) return NotFound();
+
+            tpl.TemplateName = string.IsNullOrWhiteSpace(TemplateName) ? tpl.TemplateName : TemplateName.Trim();
+            tpl.IndustryCategory = (selectedCategories != null && selectedCategories.Length > 0)
+                ? string.Join(", ", selectedCategories)
+                : "Đa ngành nghề";
+            tpl.LayoutType = LayoutType == "two-column" ? "two-column" : "single-column";
+            if (!string.IsNullOrWhiteSpace(AccentColor) && AccentColor.StartsWith("#"))
+            {
+                tpl.AccentColor = AccentColor.Trim();
+            }
+            tpl.Description = Description?.Trim();
+            tpl.SortOrder = SortOrder;
+            tpl.IsActive = IsActive;
+            tpl.IsPremium = IsPremium;
+
+            if (!string.IsNullOrWhiteSpace(ThumbnailUrl))
+            {
+                tpl.ThumbnailUrl = ThumbnailUrl.Trim();
+            }
+
+            if (uploadImage != null && uploadImage.Length > 0)
+            {
+                string ext = Path.GetExtension(uploadImage.FileName).ToLowerInvariant();
+                string[] allowedExts = { ".png", ".jpg", ".jpeg", ".webp" };
+                if (allowedExts.Contains(ext))
+                {
+                    string folder = Path.Combine(_webHost.WebRootPath, "images", "canvas-templates");
+                    if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
+
+                    string fileName = $"{tpl.TemplateKey}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+                    string filePath = Path.Combine(folder, fileName);
+                    using (var stream = new FileStream(filePath, FileMode.Create))
+                    {
+                        await uploadImage.CopyToAsync(stream);
+                    }
+                    tpl.ThumbnailUrl = $"/images/canvas-templates/{fileName}";
+                }
+            }
+
+            tpl.UpdatedAt = DateTime.Now;
+            await _context.SaveChangesAsync();
+
+            // Đồng bộ ngược metadata sang file Data/CanvasTemplates/{key}.json để bền vững qua các lần khởi động lại
+            await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: false);
+
+            TempData["Success"] = $"Đã cập nhật mẫu '{tpl.TemplateName}' thành công!";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return RedirectToAction(nameof(CanvasTemplates));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ToggleCanvasTemplateStatus(int id)
+        {
+            var tpl = await _context.CanvasTemplates.FindAsync(id);
+            if (tpl == null) return NotFound();
+
+            tpl.IsActive = !tpl.IsActive;
+            tpl.UpdatedAt = DateTime.Now;
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, isActive = tpl.IsActive });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteCanvasTemplate(int id)
+        {
+            var tpl = await _context.CanvasTemplates.FindAsync(id);
+            if (tpl != null)
+            {
+                await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: true);
+                _context.CanvasTemplates.Remove(tpl);
+                await _context.SaveChangesAsync();
+                TempData["Success"] = $"Đã xóa mẫu CV Canvas '{tpl.TemplateName}' khỏi danh mục!";
+            }
+            return RedirectToAction(nameof(CanvasTemplates));
+        }
+
+        private async Task SyncCanvasTemplateMetadataToJsonAsync(CanvasTemplate tpl, bool isDeleted)
+        {
+            try
+            {
+                string jsonPath = Path.Combine(_webHost.ContentRootPath, "Data", "CanvasTemplates", $"{tpl.TemplateKey}.json");
+                if (!System.IO.File.Exists(jsonPath)) return;
+
+                var root = Newtonsoft.Json.Linq.JObject.Parse(await System.IO.File.ReadAllTextAsync(jsonPath));
+                var meta = (root["metadata"] as Newtonsoft.Json.Linq.JObject) ?? new Newtonsoft.Json.Linq.JObject();
+                meta["templateName"] = tpl.TemplateName;
+                meta["industryCategory"] = tpl.IndustryCategory;
+                meta["layoutType"] = tpl.LayoutType;
+                meta["accentColor"] = tpl.AccentColor;
+                meta["description"] = tpl.Description ?? "";
+                meta["isPremium"] = tpl.IsPremium;
+                meta["sortOrder"] = tpl.SortOrder;
+                if (!string.IsNullOrWhiteSpace(tpl.ThumbnailUrl))
+                {
+                    meta["thumbnailUrl"] = tpl.ThumbnailUrl;
+                }
+                if (isDeleted)
+                {
+                    meta["isDeleted"] = true;
+                }
+                else
+                {
+                    meta.Remove("isDeleted");
+                }
+                root["metadata"] = meta;
+                await System.IO.File.WriteAllTextAsync(jsonPath, root.ToString(Newtonsoft.Json.Formatting.Indented));
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AdminController] Không thể đồng bộ metadata mẫu '{tpl.TemplateKey}': {ex.Message}");
             }
         }
     }

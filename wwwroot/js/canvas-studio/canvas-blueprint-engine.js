@@ -1029,6 +1029,8 @@
       primaryFont: rawDef.primaryFont || meta.primaryFont || 'Inter, sans-serif',
       accentColor: rawDef.accentColor || meta.accentColor || '#2563eb',
       isPremium: !!(rawDef.isPremium ?? meta.isPremium),
+      sortOrder: typeof (rawDef.sortOrder ?? meta.sortOrder) === 'number' ? (rawDef.sortOrder ?? meta.sortOrder) : 99,
+      thumbnailUrl: rawDef.thumbnailUrl || meta.thumbnailUrl || '',
       thumbnailSvg: rawDef.thumbnailSvg || meta.thumbnailSvg || '',
       theme: normalizeTheme(rawDef.theme || {}),
       sampleData: rawDef.sampleData || null,
@@ -1063,8 +1065,10 @@
     return adapted;
   }
 
-  // Nạp sẵn 3 mẫu mặc định khi khởi tạo module
-  BUILTIN_BLUEPRINTS.forEach(registerTemplate);
+  // Nạp sẵn 3 mẫu mặc định khi khởi tạo module (sortOrder 90+ để ưu tiên thứ tự từ Server)
+  BUILTIN_BLUEPRINTS.forEach((bp, idx) => {
+    registerTemplate(Object.assign({ sortOrder: 90 + idx }, bp));
+  });
 
   async function syncTemplatesFromServer(apiUrl) {
     const endpoint = apiUrl || '/api/canvas-studio/templates';
@@ -1074,7 +1078,11 @@
       if (!res.ok) return getAllTemplates();
       const payload = await res.json();
       if (payload && payload.success && Array.isArray(payload.templates)) {
-        payload.templates.forEach(t => registerTemplate(t));
+        payload.templates.forEach((t, idx) => {
+          registerTemplate(Object.assign({}, t, {
+            sortOrder: typeof t.sortOrder === 'number' ? t.sortOrder : (idx + 1)
+          }));
+        });
       }
     } catch (err) {
       console.warn('[CanvasBlueprintEngine] Sử dụng bộ mẫu cục bộ do chưa đồng bộ được API:', err);
@@ -1083,7 +1091,7 @@
   }
 
   function getAllTemplates() {
-    return Array.from(registryMap.values());
+    return Array.from(registryMap.values()).sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
   }
 
   function getTemplate(key) {

@@ -180,6 +180,9 @@
     if (uploadBtn) {
       uploadBtn.addEventListener('click', (e) => {
         e.preventDefault();
+        // Nếu người dùng đang chọn sẵn một phần tử ảnh (ví dụ khung Avatar), thay ảnh ngay trong khung đó
+        const selEl = typeof Studio.getSelectedElement === 'function' ? Studio.getSelectedElement() : null;
+        appState.pendingReplaceImageId = (selEl && selEl.type === 'image' && !selEl.isLocked) ? selEl.id : null;
         fileInput.value = '';
         fileInput.click();
       });
@@ -187,6 +190,8 @@
 
     fileInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
+      const replaceTargetId = appState.pendingReplaceImageId || null;
+      appState.pendingReplaceImageId = null;
       if (!file) return;
 
       if (file.size > 3 * 1024 * 1024) {
@@ -229,34 +234,61 @@
           }
 
           const beforeSnap = takeSnapshot ? takeSnapshot() : null;
-
-          const newImgEl = {
-            id: 'img-' + Date.now(),
-            type: 'image',
-            src: data.fileUrl,
-            x: 60,
-            y: 60,
-            width: 140,
-            height: 140,
-            rotation: 0,
-            zIndex: (activePage.elements?.length || 0) + 1,
-            isLocked: false,
-            style: {
-              borderRadius: '8px',
-              objectFit: 'cover'
-            }
-          };
-
-          if (!activePage.elements) activePage.elements = [];
-          activePage.elements.push(newImgEl);
-
-          if (beforeSnap && pushUndoSnapshot) pushUndoSnapshot(beforeSnap);
-          renderA4Pages();
-          if (typeof selectElement === 'function') {
-            selectElement(newImgEl.id, activePage.id);
+          if (appState.metadata) {
+            appState.metadata.isSampleContent = false;
           }
-          setSaveStatus('dirty', 'Đã chèn ảnh mới');
-          scheduleAutoSave(1000);
+
+          // Kiểm tra nếu đang thay thế ảnh vào khung Avatar / Image có sẵn
+          let replacedExisting = false;
+          if (replaceTargetId && Array.isArray(appState.documentData?.pages)) {
+            for (const pg of appState.documentData.pages) {
+              const targetImg = (pg.elements || []).find(item => item.id === replaceTargetId && item.type === 'image');
+              if (targetImg && !targetImg.isLocked && !pg.isLocked) {
+                targetImg.src = data.fileUrl;
+                replacedExisting = true;
+                if (beforeSnap && pushUndoSnapshot) pushUndoSnapshot(beforeSnap);
+                renderA4Pages();
+                if (typeof selectElement === 'function') {
+                  selectElement(targetImg.id, pg.id, { singleChild: true });
+                }
+                setSaveStatus('dirty', 'Đã cập nhật ảnh đại diện');
+                scheduleAutoSave(1000);
+                break;
+              }
+            }
+          }
+
+          if (!replacedExisting) {
+            const newImgEl = {
+              id: 'img-' + Date.now(),
+              type: 'image',
+              src: data.fileUrl,
+              x: 60,
+              y: 60,
+              width: 140,
+              height: 140,
+              rotation: 0,
+              zIndex: (activePage.elements?.length || 0) + 1,
+              isLocked: false,
+              borderRadius: 8,
+              objectFit: 'cover',
+              style: {
+                borderRadius: '8px',
+                objectFit: 'cover'
+              }
+            };
+
+            if (!activePage.elements) activePage.elements = [];
+            activePage.elements.push(newImgEl);
+
+            if (beforeSnap && pushUndoSnapshot) pushUndoSnapshot(beforeSnap);
+            renderA4Pages();
+            if (typeof selectElement === 'function') {
+              selectElement(newImgEl.id, activePage.id);
+            }
+            setSaveStatus('dirty', 'Đã chèn ảnh mới');
+            scheduleAutoSave(1000);
+          }
         } else {
           alert('Tải ảnh thất bại: ' + (data.message || 'Lỗi máy chủ'));
           setSaveStatus('error', 'Lỗi tải ảnh');
