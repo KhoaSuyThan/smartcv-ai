@@ -78,6 +78,20 @@
         }
 
         @@media print {
+            /* Ghi đè min-height: 125vh & display: flex của _Layout.cshtml (125vh = 371mm > 297mm làm CV 1 trang bị kéo thành 2 trang) */
+            html, body {
+                zoom: 100% !important;
+                display: block !important;
+                flex: none !important;
+                width: 210mm !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+            }
             body > header,
             body > footer,
             header,
@@ -92,9 +106,14 @@
                 padding: 0 !important;
             }
             .content-wrapper, main[role="main"] {
-                height: auto !important;
-                overflow: visible !important;
                 display: block !important;
+                flex: none !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
             }
             .sys-navbar-top,
             .page-insert-divider,
@@ -109,6 +128,13 @@
             .bottom-status-bar,
             #bottomPagesDrawer,
             #pageOutOfBoundsWarnings,
+            #unplacedItemsBanner,
+            #changeTemplateModal,
+            #modalTranslateStudio,
+            #modalRewriteBulletStudio,
+            #modalAdminSaveTemplate,
+            .cv-bound-node.is-placeholder-node,
+            .cv-reflow-measure-probe,
             .modal-studio-overlay,
             .modal-beta-overlay {
                 display: none !important;
@@ -746,7 +772,7 @@
                         </button>
                     </div>
 
-                    <!-- Danh sách & Xóa định dạng -->
+                    <!-- Danh sách, Xóa định dạng & Nhóm đối tượng (Loose Grouping Phase 2) -->
                     <div class="toolbar-btn-group">
                         <button type="button" class="tb-btn" id="btnListOrdered" title="Danh sách số">
                             <i class="fa-solid fa-list-ol"></i>
@@ -756,6 +782,12 @@
                         </button>
                         <button type="button" class="tb-btn" id="btnClearFormatting" title="Xóa định dạng (Tx)">
                             <i class="fa-solid fa-remove-format"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnGroupElements" title="Nhóm các phần tử đã chọn (Shift+Click chọn nhiều • Ctrl+G)" disabled style="opacity: 0.45;">
+                            <i class="fa-solid fa-object-group"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnUngroupElements" title="Bỏ nhóm phần tử (Ctrl+Shift+G)" disabled style="opacity: 0.45;">
+                            <i class="fa-solid fa-object-ungroup"></i>
                         </button>
                     </div>
 
@@ -787,6 +819,14 @@
                         <i class="fa-solid fa-print"></i>
                         <span>In PDF</span>
                     </button>
+
+                    @if (ViewBag.IsAdmin == true)
+                    {
+                        <button type="button" id="btnAdminExportTemplate" class="btn-tb-secondary" title="Kiểm định Layout Linter & Lưu thành Mẫu JSON (Admin)">
+                            <i class="fa-solid fa-file-code"></i>
+                            <span>Lưu Mẫu JSON</span>
+                        </button>
+                    }
 
                     <!-- Nút Lưu & Xuất PDF chính (Màu xanh dương như Tạo CV gốc) -->
                     <button type="button" id="btnManualSave" class="btn-tb-primary" title="Lưu thay đổi ngay lập tức (Ctrl+S)">
@@ -1107,6 +1147,70 @@
         </div>
     </div>
 
+    @if (ViewBag.IsAdmin == true)
+    {
+        <!-- MODAL ADMIN AUTHORING: LAYOUT LINTER & LƯU MẪU JSON BLUEPRINT (PHASE 2) -->
+        <div id="modalAdminSaveTemplate" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78); z-index: 1060; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 580px; max-width: 94vw; max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55); color: #f8fafc;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+                    <h3 style="font-size: 17px; font-weight: 700; margin: 0; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-compass-drafting"></i> Xuất & Lưu Mẫu JSON Blueprint (Admin)
+                    </h3>
+                    <button type="button" id="btnCloseAdminTplModal" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">&times;</button>
+                </div>
+
+                <div id="adminLintReportBox" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 12.5px; margin-bottom: 16px; line-height: 1.5;"></div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Mã định danh (templateKey)</label>
+                        <input type="text" id="adminTplKey" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="vd: it-software-clean" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Tên hiển thị mẫu</label>
+                        <input type="text" id="adminTplName" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="IT Software Clean" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Nhóm ngành nghề</label>
+                        <input type="text" id="adminTplCategory" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="IT / Kỹ sư Phần mềm" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Kiểu bố cục</label>
+                        <select id="adminTplLayout" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;">
+                            <option value="single-column">Đơn cột (Single-Column ATS)</option>
+                            <option value="two-column">Hai cột (Two-Column Sidebar)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 12px;">
+                    <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Nhãn nổi bật (Badge)</label>
+                    <input type="text" id="adminTplBadge" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" value="Chuẩn ATS" />
+                </div>
+
+                <div style="margin-bottom: 18px;">
+                    <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Mô tả ngắn</label>
+                    <textarea id="adminTplDesc" rows="2" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;"></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <button type="button" id="btnAdminRunLinter" class="btn-top" style="padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12.5px;">
+                        <i class="fa-solid fa-stethoscope me-1"></i> Kiểm tra lại Linter
+                    </button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" id="btnCancelAdminTplModal" class="btn-top" style="padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12.5px;">Đóng</button>
+                        <button type="button" id="btnAdminDownloadTemplateJson" class="btn-top" style="padding: 7px 14px; border-radius: 6px; background: #334155; color: #f8fafc; border: 1px solid #475569; cursor: pointer; font-size: 12.5px;">
+                            <i class="fa-solid fa-download me-1"></i> Tải .json
+                        </button>
+                        <button type="button" id="btnAdminSaveTemplateServer" class="btn-top btn-top-primary" style="padding: 7px 16px; border-radius: 6px; background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; font-size: 12.5px;">
+                            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Lưu vào Kho mẫu
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
     <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
 
@@ -1116,12 +1220,14 @@
             resumeId: @resumeId,
             resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))",
             needsClone: @(needsClone ? "true" : "false"),
-            unsupportedFormat: @(unsupportedFormat ? "true" : "false")
+            unsupportedFormat: @(unsupportedFormat ? "true" : "false"),
+            isAdmin: @(ViewBag.IsAdmin == true ? "true" : "false")
         };
     </script>
     <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-layout-linter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/vue-to-canvas-converter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-state.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-io.js" asp-append-version="true"></script>

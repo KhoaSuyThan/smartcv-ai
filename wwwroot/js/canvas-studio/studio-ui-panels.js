@@ -117,76 +117,36 @@
     // 1. Chụp Full State Snapshot trước khi đổi mẫu
     pushUndoSnapshot();
 
-    // 2. Xử lý dữ liệu
+    // 2. Xử lý dữ liệu 3 trạng thái: Nạp SampleData chuyên ngành của mẫu nếu chọn 'sample-content'
     if (applyMode === 'sample-content') {
-      // Tùy chọn 2: Nạp dữ liệu mẫu minh họa
-      appState.generalData = {
-        fullName: 'NGUYỄN VĂN AN',
-        jobTitle: 'Kỹ sư Phần mềm Cao cấp / Senior Software Engineer',
-        email: 'nguyenvanan.dev@email.com',
-        phone: '0901 234 567',
-        address: 'Hà Nội, Việt Nam',
-        summary: 'Kỹ sư phần mềm với hơn 5 năm kinh nghiệm phát triển hệ thống web quy mô lớn, thành thạo C#/.NET Core, Vue 3 và kiến trúc Microservices.'
-      };
-      appState.sectionsData = [
-        {
-          id: 'experience',
-          type: 'experience',
-          title: 'Kinh nghiệm làm việc',
-          isVisible: true,
-          items: [
-            {
-              role: 'Tech Lead / Senior Fullstack Developer',
-              company: 'Smart Tech Solution Corp',
-              time: '2022 - Hiện tại',
-              desc: 'Chịu trách nhiệm thiết kế kiến trúc hệ thống, lãnh đạo đội ngũ 8 kỹ sư phát triển giải pháp tuyển dụng AI và xử lý hàng triệu hồ sơ.'
-            },
-            {
-              role: 'Software Engineer',
-              company: 'VinaSoftware Joint Stock Company',
-              time: '2019 - 2022',
-              desc: 'Phát triển backend RESTful API và tối ưu hóa hiệu năng cơ sở dữ liệu cho khách hàng quốc tế.'
-            }
-          ]
-        },
-        {
-          id: 'education',
-          type: 'education',
-          title: 'Học vấn',
-          isVisible: true,
-          items: [
-            {
-              school: 'Đại học Bách Khoa Hà Nội',
-              time: '2015 - 2019',
-              major: 'Cử nhân Kỹ thuật Phần mềm — Tốt nghiệp loại Giỏi (GPA 3.6/4.0)'
-            }
-          ]
-        },
-        {
-          id: 'skills',
-          type: 'skills',
-          title: 'Kỹ năng chuyên môn',
-          isVisible: true,
-          items: [
-            { name: 'C# / ASP.NET' },
-            { name: 'Vue 3 / TypeScript' },
-            { name: 'SQL Server' },
-            { name: 'Docker / CI-CD' },
-            { name: 'Microservices' },
-            { name: 'System Design' }
-          ]
-        }
-      ];
+      if (targetTpl.sampleData && targetTpl.sampleData.general) {
+        appState.generalData = JSON.parse(JSON.stringify(targetTpl.sampleData.general));
+        appState.sectionsData = window.CanvasDataAdapter?.normalizeSectionsInput
+          ? window.CanvasDataAdapter.normalizeSectionsInput(targetTpl.sampleData.sections)
+          : [];
+      } else {
+        appState.generalData = {
+          fullName: 'NGUYỄN VĂN AN',
+          jobTitle: 'Kỹ sư Phần mềm Cao cấp / Senior Software Engineer',
+          email: 'nguyenvanan.dev@email.com',
+          phone: '0901 234 567',
+          address: 'Hà Nội, Việt Nam',
+          summary: 'Kỹ sư phần mềm với hơn 5 năm kinh nghiệm phát triển hệ thống web quy mô lớn, thành thạo C#/.NET Core, Vue 3 và kiến trúc Microservices.'
+        };
+      }
     }
     // Chế độ 'keep-content' mặc định: Giữ nguyên 100% appState.generalData và appState.sectionsData
 
-    // 3. Sinh layout mới
-    const layout = targetTpl.generateLayout(appState.generalData, appState.sectionsData);
+    // 3. Sinh layout mới từ JSON Blueprint + Theme của mẫu
+    const layout = targetTpl.generateLayout(appState.generalData, appState.sectionsData, 3);
+    appState.theme = layout.theme || (targetTpl.theme ? JSON.parse(JSON.stringify(targetTpl.theme)) : appState.theme);
+
     const runtimeFromTpl = (window.CanvasDataAdapter && window.CanvasDataAdapter.toRuntimeState)
       ? window.CanvasDataAdapter.toRuntimeState({
           general: appState.generalData,
           sections: appState.sectionsData,
           metadata: appState.metadata,
+          theme: appState.theme,
           designDocument: {
             width: 794,
             height: 1123,
@@ -216,9 +176,13 @@
       hideUnplacedItemsWarning();
     }
 
-    // 5. Render lại và đồng bộ giao diện
+    // 5. Render lại, chạy Auto-Reflow và đồng bộ giao diện
     closeChangeTemplateModal();
     renderA4Pages();
+    if (typeof Studio.measureAndReflowAllPages === 'function') {
+      Studio.measureAndReflowAllPages();
+    }
+    renderSidebarTemplates();
     setActivePage(appState.documentData.pages[0]?.id || 'page-1');
     updatePageCounter();
     window.cycleMockSaveState('dirty');
@@ -898,11 +862,29 @@
       });
     }
 
-    // 6. Xóa đối tượng
+    // 6. Xóa đối tượng & Nhóm / Bỏ nhóm (Loose Grouping Phase 2)
     const btnDelete = document.getElementById('btnDeleteElement');
     if (btnDelete) {
       btnDelete.addEventListener('click', () => {
         deleteSelectedElement();
+      });
+    }
+
+    const btnGroup = document.getElementById('btnGroupElements');
+    if (btnGroup) {
+      btnGroup.addEventListener('click', () => {
+        if (typeof Studio.groupSelectedElements === 'function') {
+          Studio.groupSelectedElements();
+        }
+      });
+    }
+
+    const btnUngroup = document.getElementById('btnUngroupElements');
+    if (btnUngroup) {
+      btnUngroup.addEventListener('click', () => {
+        if (typeof Studio.ungroupSelectedElements === 'function') {
+          Studio.ungroupSelectedElements();
+        }
       });
     }
 
@@ -1052,6 +1034,11 @@
       if (property === 'backgroundColor') node.style.backgroundColor = value;
     }
 
+    if (['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing'].includes(property) &&
+        el.type === 'text' && typeof Studio.measureAndReflow === 'function') {
+      Studio.measureAndReflow(appState.selectedPageId || appState.activePageId, el.id);
+    }
+
     pushUndoSnapshot(beforeSnap);
     window.cycleMockSaveState('dirty');
     syncRibbonWithSelectedElement();
@@ -1059,6 +1046,9 @@
 
   // Đồng bộ trạng thái của Ribbon Toolbar theo phần tử đang chọn
   function syncRibbonWithSelectedElement() {
+    if (typeof Studio.updateGroupToolbarButtons === 'function') {
+      Studio.updateGroupToolbarButtons();
+    }
     const el = getSelectedElement();
     const selectFont = document.getElementById('selectFontFamily');
     const selectSize = document.getElementById('selectFontSize');
@@ -1339,20 +1329,35 @@
       });
     }
 
-    // 3.2. Phông chữ sidebar & toolbar đồng bộ
+    // 3.2. Phông chữ sidebar & toolbar đồng bộ (Nếu chưa chọn phần tử thì đổi Font toàn cục qua Theme Tokens)
     const fontSidebar = document.getElementById('selectFontFamilySidebar');
     const fontToolbar = document.getElementById('selectFontFamily');
+    function handleFontSelectionChange(newFont) {
+      const selected = getSelectedElement();
+      if (selected) {
+        applyFormattingToSelected('fontFamily', newFont);
+      } else if (window.CanvasTemplatesRegistry?.applyDocumentTheme && appState.documentData) {
+        const beforeSnap = takeSnapshot();
+        appState.theme = window.CanvasTemplatesRegistry.applyDocumentTheme(
+          appState.documentData,
+          appState.theme,
+          { headingFont: newFont, bodyFont: newFont }
+        );
+        renderA4Pages();
+        if (typeof Studio.measureAndReflowAllPages === 'function') {
+          Studio.measureAndReflowAllPages();
+        }
+        pushUndoSnapshot(beforeSnap);
+        setSaveStatus('dirty');
+      }
+      if (fontSidebar) fontSidebar.value = newFont;
+      if (fontToolbar) fontToolbar.value = newFont;
+    }
     if (fontSidebar) {
-      fontSidebar.addEventListener('change', (e) => {
-        applyFormattingToSelected('fontFamily', e.target.value);
-        if (fontToolbar) fontToolbar.value = e.target.value;
-      });
+      fontSidebar.addEventListener('change', (e) => handleFontSelectionChange(e.target.value));
     }
     if (fontToolbar) {
-      fontToolbar.addEventListener('change', (e) => {
-        applyFormattingToSelected('fontFamily', e.target.value);
-        if (fontSidebar) fontSidebar.value = e.target.value;
-      });
+      fontToolbar.addEventListener('change', (e) => handleFontSelectionChange(e.target.value));
     }
 
     // 3.3. Cỡ chữ đồng nhất (10 - 48): Thanh ngang chọn sẵn, Thanh trái vừa kéo vừa nhập tùy ý
@@ -1514,6 +1519,17 @@
         } else {
           applyFormattingToSelected('color', cleanHex);
         }
+      } else if (window.CanvasTemplatesRegistry?.applyDocumentTheme && appState.documentData) {
+        // Khi không chọn phần tử riêng lẻ: Đổi màu chủ đề toàn CV 1-click ($theme.primaryColor + accentBgColor)
+        const beforeSnap = takeSnapshot();
+        appState.theme = window.CanvasTemplatesRegistry.applyDocumentTheme(
+          appState.documentData,
+          appState.theme,
+          { primaryColor: cleanHex }
+        );
+        renderA4Pages();
+        pushUndoSnapshot(beforeSnap);
+        setSaveStatus('dirty');
       }
     }
 
@@ -1636,11 +1652,9 @@
         if (page) {
           const beforeSnap = takeSnapshot();
           page.background = bg;
-          const card = document.getElementById(`page_${page.id}`);
-          if (card) {
-            const surface = card.querySelector('.a4-page-surface');
-            if (surface) surface.style.backgroundColor = bg;
-          }
+          if (appState.theme) appState.theme.backgroundColor = bg;
+          const surface = document.getElementById(`surface_${page.id}`);
+          if (surface) surface.style.backgroundColor = bg;
           pushUndoSnapshot(beforeSnap);
           setSaveStatus('dirty');
         }
@@ -2517,6 +2531,184 @@
     }
   }
 
+  // ========================================================
+  // 16. CÔNG CỤ ADMIN AUTHORING: LINTER & XUẤT / LƯU MẪU JSON BLUEPRINT
+  // ========================================================
+  function bindAdminTemplateControls() {
+    const btnOpen = document.getElementById('btnAdminExportTemplate');
+    const modal = document.getElementById('modalAdminSaveTemplate');
+    if (!btnOpen || !modal) return;
+
+    const btnClose = document.getElementById('btnCloseAdminTplModal');
+    const btnCancel = document.getElementById('btnCancelAdminTplModal');
+    const btnRunLint = document.getElementById('btnAdminRunLinter');
+    const btnDownloadJson = document.getElementById('btnAdminDownloadTemplateJson');
+    const btnSaveServer = document.getElementById('btnAdminSaveTemplateServer');
+    const lintReportBox = document.getElementById('adminLintReportBox');
+
+    const inpKey = document.getElementById('adminTplKey');
+    const inpName = document.getElementById('adminTplName');
+    const inpCategory = document.getElementById('adminTplCategory');
+    const inpLayout = document.getElementById('adminTplLayout');
+    const inpBadge = document.getElementById('adminTplBadge');
+    const inpDesc = document.getElementById('adminTplDesc');
+
+    function renderLintStatus() {
+      if (!lintReportBox) return true;
+      const linter = window.CanvasLayoutLinter;
+      if (!linter) {
+        lintReportBox.innerHTML = '<div style="color:#f59e0b;">Chưa tải module CanvasLayoutLinter.</div>';
+        return true;
+      }
+
+      const res = linter.lintDocument(appState.documentData);
+      if (res.valid && res.warnings.length === 0) {
+        lintReportBox.innerHTML = `<div style="color:#10b981;font-weight:600;"><i class="fa-solid fa-circle-check me-1"></i> Đạt chuẩn 100% (${res.stats.pageCount} trang, ${res.stats.elementCount} phần tử, 0 lỗi tràn lề/chồng chữ).</div>`;
+        return true;
+      }
+
+      const itemsHtml = [
+        ...res.errors.map(e => `<div style="color:#f87171;margin-top:4px;"><i class="fa-solid fa-circle-xmark me-1"></i> ${e.message}</div>`),
+        ...res.warnings.map(w => `<div style="color:#fbbf24;margin-top:4px;"><i class="fa-solid fa-triangle-exclamation me-1"></i> ${w.message}</div>`)
+      ].join('');
+      lintReportBox.innerHTML = `<div><strong>Kết quả kiểm định:</strong> ${res.errors.length} lỗi, ${res.warnings.length} cảnh báo</div>${itemsHtml}`;
+      return res.valid;
+    }
+
+    function openAdminModal() {
+      const curKey = appState.metadata?.templateKey || 'custom-ats-template';
+      const existingTpl = window.CanvasTemplatesRegistry?.getTemplate(curKey);
+      if (inpKey) inpKey.value = curKey;
+      if (inpName) inpName.value = existingTpl?.name || appState.title.replace(/^CV Canvas:\s*/i, '');
+      if (inpCategory) inpCategory.value = existingTpl?.category || 'IT / Kỹ sư Phần mềm';
+      if (inpLayout) inpLayout.value = existingTpl?.layoutType || 'single-column';
+      if (inpBadge) inpBadge.value = existingTpl?.badge || 'Chuẩn ATS';
+      if (inpDesc) inpDesc.value = existingTpl?.description || '';
+      renderLintStatus();
+      modal.style.display = 'flex';
+    }
+
+    function closeAdminModal() {
+      modal.style.display = 'none';
+    }
+
+    btnOpen.addEventListener('click', openAdminModal);
+    if (btnClose) btnClose.addEventListener('click', closeAdminModal);
+    if (btnCancel) btnCancel.addEventListener('click', closeAdminModal);
+    if (btnRunLint) btnRunLint.addEventListener('click', renderLintStatus);
+
+    function buildBlueprintExportPayload() {
+      const registry = window.CanvasTemplatesRegistry;
+      const blueprintObj = registry?.serializeCanvasToBlueprint
+        ? registry.serializeCanvasToBlueprint(appState.documentData, appState.theme)
+        : appState.documentData;
+      const themeObj = registry?.normalizeTheme
+        ? registry.normalizeTheme(appState.theme)
+        : (appState.theme || {});
+      const sampleObj = {
+        general: appState.generalData || {},
+        sections: appState.sectionsData || []
+      };
+      return {
+        templateKey: (inpKey?.value || 'custom-ats-template').trim().toLowerCase(),
+        templateName: (inpName?.value || 'Mẫu Canvas Mới').trim(),
+        industryCategory: (inpCategory?.value || 'Đa ngành nghề').trim(),
+        layoutType: inpLayout?.value || 'single-column',
+        badge: (inpBadge?.value || 'Chuẩn ATS').trim(),
+        description: (inpDesc?.value || '').trim(),
+        primaryFont: themeObj.headingFont || 'Inter, sans-serif',
+        accentColor: themeObj.primaryColor || '#2563eb',
+        themeObj,
+        sampleObj,
+        blueprintObj
+      };
+    }
+
+    if (btnDownloadJson) {
+      btnDownloadJson.addEventListener('click', () => {
+        if (!renderLintStatus()) {
+          if (!confirm('Bố cục hiện có cảnh báo lỗi hình học A4. Bạn vẫn muốn tải file JSON về để chỉnh sửa?')) return;
+        }
+        const pkg = buildBlueprintExportPayload();
+        const fullJson = {
+          schemaVersion: 2,
+          metadata: {
+            templateKey: pkg.templateKey,
+            templateName: pkg.templateName,
+            industryCategory: pkg.industryCategory,
+            layoutType: pkg.layoutType,
+            badge: pkg.badge,
+            description: pkg.description,
+            primaryFont: pkg.primaryFont,
+            accentColor: pkg.accentColor,
+            isPremium: false,
+            sortOrder: 10,
+            features: ['Thiết kế chuẩn A4', 'Tương thích ATS', 'Đổi màu 1-click']
+          },
+          theme: pkg.themeObj,
+          sampleData: pkg.sampleObj,
+          blueprint: pkg.blueprintObj
+        };
+        const blob = new Blob([JSON.stringify(fullJson, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${pkg.templateKey}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    }
+
+    if (btnSaveServer) {
+      btnSaveServer.addEventListener('click', async () => {
+        if (!renderLintStatus()) {
+          alert('Vui lòng khắc phục các lỗi tràn lề / chồng chữ được báo đỏ trong Layout Linter trước khi lưu mẫu chính thức vào Kho mẫu.');
+          return;
+        }
+        const pkg = buildBlueprintExportPayload();
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        btnSaveServer.disabled = true;
+        try {
+          const res = await fetch('/api/canvas-studio/templates/save-blueprint', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': csrfToken
+            },
+            body: JSON.stringify({
+              templateKey: pkg.templateKey,
+              templateName: pkg.templateName,
+              industryCategory: pkg.industryCategory,
+              layoutType: pkg.layoutType,
+              badge: pkg.badge,
+              description: pkg.description,
+              primaryFont: pkg.primaryFont,
+              accentColor: pkg.accentColor,
+              themeJson: JSON.stringify(pkg.themeObj),
+              sampleDataJson: JSON.stringify(pkg.sampleObj),
+              blueprintJson: JSON.stringify(pkg.blueprintObj)
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success) {
+            await window.CanvasTemplatesRegistry?.syncTemplatesFromServer();
+            renderSidebarTemplates();
+            alert(data.message || 'Đã lưu mẫu vào CSDL & thư mục Data/CanvasTemplates thành công!');
+            closeAdminModal();
+          } else {
+            alert('Không thể lưu mẫu: ' + (data.message || `HTTP ${res.status}`));
+          }
+        } catch (err) {
+          alert('Lỗi kết nối khi lưu mẫu: ' + err.message);
+        } finally {
+          btnSaveServer.disabled = false;
+        }
+      });
+    }
+  }
+
 
   Object.assign(Studio, {
     bindTemplateModalControls,
@@ -2542,6 +2734,7 @@
     moveLayer,
     highlightLayerItem,
     syncInspectorWithSelectedElement,
-    bindInspectorEvents
+    bindInspectorEvents,
+    bindAdminTemplateControls
   });
 })(window.CanvasStudio = window.CanvasStudio || {});

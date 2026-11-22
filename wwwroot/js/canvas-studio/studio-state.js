@@ -18,6 +18,7 @@
   // ========================================================
   const appState = {
     documentId: window.CANVAS_STUDIO_CONFIG?.resumeId || 0,
+    resumeId: window.CANVAS_STUDIO_CONFIG?.resumeId || 0,
     title: window.CANVAS_STUDIO_CONFIG?.resumeTitle || "CV Canvas Studio",
     zoom: 1.0, // Dải thu phóng: 0.5 - 2.0 (50% - 200%)
     activeRibbonTab: 'home',
@@ -26,6 +27,7 @@
     generalData: {},
     sectionsData: [],
     metadata: {},
+    theme: null, // Cấu hình Theme Tokens ($theme.*) toàn cục của tài liệu (Phase 2)
     unplacedItems: [], // Danh sách các mục chưa được bố trí trên trang (SMARTCV-51)
     selectedTemplateKey: null, // Khóa mẫu được chọn trong modal đổi mẫu
     autoSaveTimer: null,
@@ -35,8 +37,10 @@
     saveRetryCount: 0,
     documentData: null,
 
-    // Quản lý Lựa chọn & Trang hiện hành (Active Page)
+    // Quản lý Lựa chọn, Đa lựa chọn & Loose Grouping (Phase 2)
     selectedElementId: null,
+    selectedElementIds: [],
+    singleChildOverride: false,
     selectedPageId: null,
     activePageId: 'page-1',
 
@@ -129,21 +133,23 @@
       general: appState.generalData,
       sections: appState.sectionsData,
       metadata: appState.metadata,
+      theme: appState.theme,
       unplacedItems: appState.unplacedItems || []
     });
   }
 
-  // Khôi phục snapshot toàn diện cho cả Undo và Redo (SMARTCV-51)
+  // Khôi phục snapshot toàn diện cho cả Undo và Redo (SMARTCV-51 & Phase 2 Theme)
   function restoreSnapshot(snapJson) {
     if (!snapJson) return;
     try {
       const parsed = JSON.parse(snapJson);
-      // Hỗ trợ snapshot định dạng mới { documentData, general, sections, metadata, unplacedItems }
+      // Hỗ trợ snapshot định dạng mới { documentData, general, sections, metadata, theme, unplacedItems }
       if (parsed && parsed.documentData && Array.isArray(parsed.documentData.pages)) {
         appState.documentData = parsed.documentData;
         if (parsed.general) appState.generalData = parsed.general;
         if (parsed.sections) appState.sectionsData = parsed.sections;
         if (parsed.metadata) appState.metadata = parsed.metadata;
+        if (parsed.theme !== undefined) appState.theme = parsed.theme;
         appState.unplacedItems = Array.isArray(parsed.unplacedItems) ? parsed.unplacedItems : [];
         if (appState.unplacedItems.length > 0) {
           showUnplacedItemsWarning(appState.unplacedItems);
@@ -312,6 +318,61 @@
       if (found) return found;
     }
     return null;
+  }
+
+  // Lấy toàn bộ phần tử thuộc cùng một Loose Group trên trang
+  function getGroupMembers(pageId, groupId) {
+    if (!appState.documentData || !pageId || !groupId) return [];
+    const page = appState.documentData.pages.find(p => p.id === pageId);
+    if (!page || !Array.isArray(page.elements)) return [];
+    return page.elements.filter(el => el.groupId === groupId);
+  }
+
+  // Xác định tập hợp các phần tử sẽ cùng di chuyển (Multi-select hoặc Loose Group trừ khi giữ Alt chọn lẻ)
+  function getEffectiveMovingElements(primaryEl, pageId, altSingleOverride = false) {
+    if (!primaryEl || !appState.documentData) return [];
+    const page = appState.documentData.pages.find(p => p.id === pageId);
+    if (!page || !Array.isArray(page.elements)) return [primaryEl];
+
+    if (Array.isArray(appState.selectedElementIds) &&
+        appState.selectedElementIds.length > 1 &&
+        appState.selectedElementIds.includes(primaryEl.id)) {
+      const idSet = new Set(appState.selectedElementIds);
+      return page.elements.filter(e => idSet.has(e.id) && !e.isLocked);
+    }
+
+    if (primaryEl.groupId && !altSingleOverride && !appState.singleChildOverride) {
+      const siblings = page.elements.filter(e => e.groupId === primaryEl.groupId && !e.isLocked);
+      if (siblings.length > 0) return siblings;
+    }
+
+    return primaryEl.isLocked ? [] : [primaryEl];
+  }
+
+  // Cập nhật trạng thái kích hoạt của nút Nhóm (Group) / Bỏ nhóm (Ungroup) trên Toolbar
+  function updateGroupToolbarButtons() {
+    const btnGroup = document.getElementById('btnGroupElements');
+    const btnUngroup = document.getElementById('btnUngroupElements');
+    const selCount = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds.length : 0;
+    const primaryEl = getSelectedElement();
+
+    const canGroup = selCount >= 2;
+    let canUngroup = !!(primaryEl && primaryEl.groupId);
+    if (!canUngroup && selCount >= 1 && appState.selectedPageId && appState.documentData) {
+      const page = appState.documentData.pages.find(p => p.id === appState.selectedPageId);
+      if (page) {
+        canUngroup = page.elements.some(e => appState.selectedElementIds.includes(e.id) && !!e.groupId);
+      }
+    }
+
+    if (btnGroup) {
+      btnGroup.disabled = !canGroup;
+      btnGroup.style.opacity = canGroup ? '1.0' : '0.45';
+    }
+    if (btnUngroup) {
+      btnUngroup.disabled = !canUngroup;
+      btnUngroup.style.opacity = canUngroup ? '1.0' : '0.45';
+    }
   }
 
 
@@ -488,6 +549,9 @@
     updateUndoRedoButtons,
     isPageLocked,
     getSelectedElement,
+    getGroupMembers,
+    getEffectiveMovingElements,
+    updateGroupToolbarButtons,
     updatePageCounter,
     setActivePage
   });

@@ -7,6 +7,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-22]
 
+- **Xây dựng JSON Blueprint Engine, Theme Tokens, Loose Grouping, Auto-Reflow & Layout Linter (`Canvas Studio` — Giai đoạn 2):**
+  - **Declarative JSON Blueprint & Theme Tokens (`$theme.*`):** Nâng cấp 3 mẫu `Data/CanvasTemplates/*.json` lên `schemaVersion: 2` với khai báo `staticElements` + `flows` lặp tự động; nâng cấp `canvas-blueprint-engine.js` biên dịch động từ API `/api/canvas-studio/templates`, hỗ trợ đổi màu chủ đạo (kèm sắc độ nền phụ tự động) và đổi Font toàn CV chỉ với 1 cú nhấp chuột khi không chọn phần tử lẻ.
+  - **Mô hình dữ liệu 3 trạng thái (`SampleData` ↔ `Placeholder` ↔ `User Data`):** Tự động hiển thị gợi ý `Placeholder` mờ nghiêng cho mọi trường rỗng (tự xóa khi nhấp đúp để gõ, không bao giờ ghi ngược chuỗi gợi ý vào CSDL và tự ẩn 100% trong `@media print`).
+  - **Loose Grouping (`Group`/`Ungroup`) & `measureAndReflow()` theo dải cột:** Hỗ trợ `Shift+Click` chọn nhiều phần tử, `Ctrl+G` / `Ctrl+Shift+G` (kèm nút trên Toolbar) để nhóm/bỏ nhóm linh hoạt, `Alt+Drag` tách lẻ phần tử tự do, và tự động đo chiều cao văn bản để đẩy/thu các khối phía dưới theo đúng dải cột (bảo toàn vị trí Sidebar cột trái).
+  - **Công cụ `CanvasLayoutLinter` & API Admin Lưu Mẫu JSON:** Tạo `canvas-layout-linter.js` kiểm tra tràn lề A4, chồng đè văn bản, khóa `$theme` và đường dẫn binding; bổ sung modal Admin & endpoint `POST /api/canvas-studio/templates/save-blueprint` đồng bộ trực tiếp cả file JSON lẫn bảng SQL `CanvasTemplates`.
+  - **Khắc phục lỗi In PDF 1 trang bị dư trang trắng thứ 2:** Ghi đè `min-height: 0 !important; display: block !important; flex: none !important;` trên `html, body, .content-wrapper` trong `@media print` để khử `min-height: 125vh` (`371.25mm` > `297mm`) kế thừa từ `_Layout.cshtml` kèm bù sai số subpixel `296.8mm` cho `.is-last-page`.
+
 - **Chuẩn hóa Cơ sở Dữ liệu Riêng biệt cho `Canvas Studio` (SMARTCV-56 — Giai đoạn 1B):**
   - **Thiết kế & Khởi tạo 3 bảng mới + Mở rộng `Resumes`:** Tạo các Entity `CanvasTemplate`, `ResumeCanvasDocument` (1–1 với `Resumes`), `ResumeCanvasAsset` (1–N với `Resumes`, chống Multiple Cascade Paths trên SQL Server), bổ sung `EditorType` (có Index) và `CanvasTemplateId` (FK `ON DELETE SET NULL`) vào bảng `Resumes`; đồng bộ script tại `DtbDoAnCS/SMARTCV_Canvas_Studio_Schema.sql` và `DtbDoAnCS/CreateTables.sql`.
   - **Auto-Migration & Seeding mẫu JSON (`CanvasDatabaseInitializer`):** Tự động nạp danh mục mẫu kèm dữ liệu mẫu ngành nghề từ `Data/CanvasTemplates/*.json` vào bảng `CanvasTemplates`; tự động chuyển đổi toàn bộ 15 hồ sơ Canvas hiện có trên DB sang bảng `ResumeCanvasDocuments` và làm gọn cột `Resumes.JsonContent` cho AI/Search/Portfolio.
