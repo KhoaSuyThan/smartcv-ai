@@ -2,9 +2,9 @@
 @using System.Web
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Xsrf
 @{
-    ViewData["Title"] = Model?.Title ?? "CV Bản Thử Nghiệm";
+    ViewData["Title"] = Model?.Title ?? "CV Canvas Studio";
     Layout = "_Layout";
-    var resumeTitle = Model?.Title ?? "CV Bản Thử Nghiệm";
+    var resumeTitle = Model?.Title ?? "CV Canvas Studio";
     var resumeId = Model?.ResumeID ?? 0;
     var tokens = Xsrf.GetAndStoreTokens(Context);
     bool needsClone = ViewBag.NeedsClone == true;
@@ -21,8 +21,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
-    <!-- Beta Designer CSS (SMARTCV-46) -->
-    <link rel="stylesheet" href="~/css/beta-designer.css" asp-append-version="true" />
+    <!-- SmartCV Canvas Studio CSS -->
+    <link rel="stylesheet" href="~/css/canvas-studio.css" asp-append-version="true" />
 
     <style>
         /* Bảo toàn 100% Navbar hệ thống theo đúng chuẩn _Layout (chống bị đè font hay padding) */
@@ -46,7 +46,7 @@
             font-weight: 700 !important;
         }
 
-        /* Ẩn footer hệ thống và chatbot trên trang Beta Designer (giữ lại bottom-status-bar của editor) */
+        /* Ẩn footer hệ thống và chatbot trên trang Canvas Studio (giữ lại bottom-status-bar của editor) */
         body > footer, .content-wrapper > footer, #ai-chatbox, #chatbox-toggle, #chat-badge {
             display: none !important;
         }
@@ -109,6 +109,7 @@
             .bottom-status-bar,
             #bottomPagesDrawer,
             #pageOutOfBoundsWarnings,
+            .modal-studio-overlay,
             .modal-beta-overlay {
                 display: none !important;
                 height: 0 !important;
@@ -831,7 +832,7 @@
 
             <!-- VÙNG LÀM VIỆC CANVAS (A4 VIEWPORT) -->
             <main class="canvas-viewport" id="canvasViewport" role="region" aria-label="Khu vực hiển thị tài liệu CV A4">
-                <!-- Nội dung các trang A4 render động từ beta-designer.js -->
+                <!-- Nội dung các trang A4 render động từ canvas-studio -->
             </main>
 
             <!-- KHAY XEM TRƯỚC CÁC TRANG THU NHỎ (THUMBNAILS DRAWER) -->
@@ -892,24 +893,24 @@
 
     @if (needsClone)
     {
-        <!-- MODAL BẢO VỆ CV VUE GỐC: YÊU CẦU CLONE SANG BETA -->
-        <div class="beta-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
-            <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 500px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+        <!-- MODAL BẢO VỆ CV VUE GỐC: CHUYỂN ĐỔI SANG CANVAS STUDIO -->
+        <div class="studio-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 500px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
                 <div style="font-size: 32px; color: #f59e0b; margin-bottom: 16px;">
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
                 <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Bảo vệ hồ sơ gốc (Vue Builder)</h3>
                 <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
-                    Hồ sơ <strong>"@resumeTitle"</strong> được tạo bằng trình soạn thảo Vue Builder truyền thống. Để bảo đảm <strong>100% không bị mất cấu trúc hay dữ liệu gốc</strong>, bạn có thể tạo một bản sao độc lập để trải nghiệm trên Canvas Beta.
+                    Hồ sơ <strong>"@resumeTitle"</strong> được tạo bằng trình soạn thảo Vue Builder truyền thống. Để bảo đảm <strong>100% không bị mất cấu trúc hay dữ liệu gốc</strong>, bạn có thể tạo một bản sao độc lập để chỉnh sửa trên Canvas Studio.
                 </p>
                 <div style="display: flex; gap: 12px; justify-content: flex-end;">
                     <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
                         Quay lại hồ sơ
                     </a>
-                    <form method="post" action="/Resume/CloneToBeta/@resumeId" style="margin: 0;">
+                    <form method="post" action="/Resume/CloneToCanvas/@resumeId" style="margin: 0;">
                         @Html.AntiForgeryToken()
                         <button type="submit" class="btn-top btn-top-primary" style="padding: 8px 16px; border-radius: 6px; font-size: 14px; background: #2563eb; color: #ffffff; border: none; font-weight: 600; cursor: pointer;">
-                            <i class="fa-solid fa-clone me-1"></i> Tạo bản sao Canvas Beta
+                            <i class="fa-solid fa-clone me-1"></i> Tạo bản sao Canvas Studio
                         </button>
                     </form>
                 </div>
@@ -919,14 +920,14 @@
     else if (unsupportedFormat)
     {
         <!-- MODAL BÁO ĐỊNH DẠNG KHÔNG HỢP LỆ -->
-        <div class="beta-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
-            <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #ef4444; border-radius: 12px; max-width: 480px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+        <div class="studio-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #ef4444; border-radius: 12px; max-width: 480px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
                 <div style="font-size: 32px; color: #ef4444; margin-bottom: 16px;">
                     <i class="fa-solid fa-circle-exclamation"></i>
                 </div>
                 <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Định dạng không được hỗ trợ</h3>
                 <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
-                    Hồ sơ này có định dạng dữ liệu không tương thích với trình thiết kế Canvas Beta. Vui lòng tạo CV mới hoặc chọn hồ sơ phù hợp.
+                    Hồ sơ này có định dạng dữ liệu không tương thích với trình thiết kế Canvas Studio. Vui lòng tạo CV mới hoặc chọn hồ sơ phù hợp.
                 </p>
                 <div style="display: flex; justify-content: flex-end;">
                     <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
@@ -950,8 +951,8 @@
     </div>
 
     <!-- MODAL ĐỔI MẪU CV (SMARTCV-51 Safe Template Switcher) -->
-    <div id="changeTemplateModal" class="beta-modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); z-index: 9999; align-items: center; justify-content: center; padding: 20px;">
-        <div class="beta-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px; color: #f8fafc; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
+    <div id="changeTemplateModal" class="studio-modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); z-index: 9999; align-items: center; justify-content: center; padding: 20px;">
+        <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px; color: #f8fafc; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <i class="fa-solid fa-palette text-primary" style="font-size: 20px; color: #3b82f6;"></i>
@@ -1009,8 +1010,8 @@
         </div>
     </div>
 
-    <!-- MODAL DỊCH THUẬT CV BETA (SMARTCV-52 HẠNG MỤC 8.2) -->
-    <div id="modalTranslateBeta" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+    <!-- MODAL DỊCH THUẬT CANVAS STUDIO (SMARTCV-52 HẠNG MỤC 8.2) -->
+    <div id="modalTranslateStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
         <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 480px; max-width: 90vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
                 <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
@@ -1056,7 +1057,7 @@
     </div>
 
     <!-- MODAL AI REWRITE BULLET POINT (SMARTCV-52 HẠNG MỤC 8.3) -->
-    <div id="modalRewriteBulletBeta" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+    <div id="modalRewriteBulletStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
         <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 640px; max-width: 92vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
                 <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
@@ -1111,7 +1112,7 @@
 
     <!-- Truyền cấu hình Model sang JavaScript một cách an toàn -->
     <script>
-        window.BETADESIGNER_CONFIG = {
+        window.CANVAS_STUDIO_CONFIG = {
             resumeId: @resumeId,
             resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))",
             needsClone: @(needsClone ? "true" : "false"),
@@ -1119,10 +1120,16 @@
         };
     </script>
     <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
-    <script src="~/js/beta-designer-adapter.js" asp-append-version="true"></script>
-    <script src="~/js/beta-templates-registry.js" asp-append-version="true"></script>
-    <script src="~/js/beta-vue-adapter.js" asp-append-version="true"></script>
-    <script src="~/js/beta-designer.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/vue-to-canvas-converter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-state.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-io.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-ai.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-renderer.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-interactions.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-ui-panels.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-main.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             var footer = document.querySelector('footer');

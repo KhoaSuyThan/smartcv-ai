@@ -1,6 +1,6 @@
 /**
  * SmartCV - Beta Designer Adapter (SMARTCV-50 Giai đoạn 6)
- * Chuyển đổi hai chiều giữa Persistence Envelope (chuẩn Stage 0) và Runtime Model (beta-designer.js).
+ * Chuyển đổi hai chiều giữa Persistence Envelope (chuẩn Stage 0) và Runtime Model (canvas-studio).
  * Đảm bảo đồng bộ binding hai chiều với general/sections và cấu trúc phẳng/lồng style.
  */
 
@@ -8,7 +8,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.BetaDesignerAdapter = factory();
+    root.CanvasDataAdapter = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
@@ -431,7 +431,7 @@
 
     return {
       schemaVersion: 1,
-      editor: 'canvas-beta',
+      editor: 'canvas',
       general: general,
       skills: rootSkills,
       work: rootWork,

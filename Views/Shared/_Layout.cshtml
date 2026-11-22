@@ -482,13 +482,13 @@
                             </a>
                         </li>
 
-                        @* Menu Mẫu CV: Khách và User thấy liên kết đơn; Admin thấy dropdown Admin Pilot (SMARTCV-54) *@
+                        @* Menu Mẫu CV: Điều hướng Kho Mẫu Vue và Kho Mẫu Canvas Studio *@
                         @if (!User.IsInRole("Recruiter"))
                         {
                             @if (User.IsInRole("Admin"))
                             {
                                 <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaDesigner") ? "active" : "")"
+                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder" || ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active" : "")"
                                        id="templatesDropdown" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                         <i class="fas fa-id-card me-1"></i> Mẫu CV <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                     </a>
@@ -501,10 +501,9 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1 opacity-10"></li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "BetaTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaDesigner") ? "active-item" : "")"
-                                               asp-controller="Resume" asp-action="BetaTemplates" style="color: #0284c7 !important;">
-                                                <i class="fas fa-wand-magic-sparkles me-2"></i> Mẫu CV Canvas Beta
-                                                <span class="badge bg-danger ms-1" style="font-size: 0.65rem; vertical-align: middle;">Admin Pilot</span>
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active-item" : "")"
+                                               asp-controller="Resume" asp-action="CanvasTemplates" style="color: #0284c7 !important;">
+                                                <i class="fas fa-wand-magic-sparkles me-2"></i> Mẫu CV Canvas Studio
                                             </a>
                                         </li>
                                     </ul>

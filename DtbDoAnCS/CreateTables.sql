@@ -153,6 +153,10 @@ CREATE TABLE Resumes (
     TargetJobID INT NULL,
     TargetCompanyName NVARCHAR(255) NULL,
 
+    -- SMARTCV CANVAS STUDIO: Phân loại trình biên tập ('vue' | 'canvas' | 'pdf') & khóa ngoại mẫu Canvas
+    EditorType NVARCHAR(20) NOT NULL DEFAULT 'vue',
+    CanvasTemplateId INT NULL,
+
     FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
     FOREIGN KEY (ParentResumeID) REFERENCES Resumes(ResumeID)
 );
@@ -485,4 +489,69 @@ CREATE TABLE CoverLetters (
 );
 
 CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
+
+-- 33. Bảng danh mục mẫu CV Canvas Studio (CanvasTemplates)
+CREATE TABLE CanvasTemplates (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    TemplateKey NVARCHAR(80) NOT NULL,
+    TemplateName NVARCHAR(150) NOT NULL,
+    IndustryCategory NVARCHAR(80) NOT NULL DEFAULT N'Đa ngành nghề',
+    LayoutType NVARCHAR(40) NOT NULL DEFAULT 'single-column',
+    Badge NVARCHAR(80) NOT NULL DEFAULT N'Chuẩn ATS',
+    Description NVARCHAR(500) NULL,
+    PrimaryFont NVARCHAR(100) NOT NULL DEFAULT 'Inter, sans-serif',
+    AccentColor NVARCHAR(20) NOT NULL DEFAULT '#0f172a',
+    ThumbnailSvg NVARCHAR(MAX) NULL,
+    ThumbnailUrl NVARCHAR(300) NULL,
+    FeaturesJson NVARCHAR(MAX) NULL,
+    ThemeJson NVARCHAR(MAX) NULL,
+    SampleDataJson NVARCHAR(MAX) NULL,
+    BlueprintJson NVARCHAR(MAX) NULL,
+    IsPremium BIT NOT NULL DEFAULT 0,
+    IsActive BIT NOT NULL DEFAULT 1,
+    SortOrder INT NOT NULL DEFAULT 0,
+    UsageCount INT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE()
+);
+
+CREATE UNIQUE INDEX IX_CanvasTemplates_TemplateKey ON CanvasTemplates(TemplateKey);
+CREATE INDEX IX_Resumes_EditorType ON Resumes(EditorType);
+
+ALTER TABLE Resumes
+ADD CONSTRAINT FK_Resumes_CanvasTemplates
+FOREIGN KEY (CanvasTemplateId) REFERENCES CanvasTemplates(Id) ON DELETE SET NULL;
+
+-- 34. Bảng lưu cấu trúc trang A4 của CV Canvas (ResumeCanvasDocuments - 1:1 với Resumes)
+CREATE TABLE ResumeCanvasDocuments (
+    ResumeID INT PRIMARY KEY,
+    SchemaVersion INT NOT NULL DEFAULT 1,
+    ThemeConfigJson NVARCHAR(MAX) NULL,
+    PagesJson NVARCHAR(MAX) NOT NULL,
+    UnplacedItemsJson NVARCHAR(MAX) NULL,
+    PageCount INT NOT NULL DEFAULT 1,
+    UpdatedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeCanvasDocuments_Resumes
+        FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE
+);
+
+-- 35. Bảng quản lý tài nguyên ảnh tải lên trong Canvas Studio (ResumeCanvasAssets)
+CREATE TABLE ResumeCanvasAssets (
+    AssetId INT PRIMARY KEY IDENTITY(1,1),
+    ResumeID INT NOT NULL,
+    UserID INT NOT NULL,
+    OriginalFileName NVARCHAR(255) NOT NULL,
+    StoredFileName NVARCHAR(255) NOT NULL,
+    RelativePath NVARCHAR(500) NOT NULL,
+    MimeType NVARCHAR(50) NOT NULL DEFAULT 'image/png',
+    FileSizeBytes BIGINT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeCanvasAssets_Resumes
+        FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE,
+    CONSTRAINT FK_ResumeCanvasAssets_Users
+        FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_ResumeCanvasAssets_ResumeID ON ResumeCanvasAssets(ResumeID);
+
 

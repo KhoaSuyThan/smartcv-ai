@@ -97,7 +97,9 @@
                             
                              <div class="position-absolute top-0 end-0 m-2 d-flex flex-column gap-1 align-items-end">
                                 @{
-                                    bool isVueCV_Badge = (cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent);
+                                    bool isCanvasCV_Badge = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                                        || DoAnCS.Services.CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title) == DoAnCS.Services.CVEditorKind.Canvas;
+                                    bool isVueCV_Badge = !isCanvasCV_Badge && ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent));
                                     bool isPdfUpload = !string.IsNullOrEmpty(cv.FileUploadUrl);
                                     bool isTailored = cv.ParentResumeID.HasValue;
                                     var appliedResumeIds = ViewBag.AppliedResumeIds as List<int> ?? new List<int>();
@@ -123,6 +125,12 @@
                                 {
                                     <span class="badge bg-danger shadow-sm">
                                         <i class="bi bi-file-earmark-pdf-fill"></i> FILE TẢI LÊN
+                                    </span>
+                                }
+                                else if (isCanvasCV_Badge)
+                                {
+                                    <span class="badge text-white shadow-sm" style="background-color: #0284c7;">
+                                        <i class="bi bi-vector-pen"></i> CANVAS STUDIO
                                     </span>
                                 }
                                 else if (isVueCV_Badge)
@@ -182,13 +190,21 @@
                             <div>
                                 <div class="d-flex gap-2 mb-2">
                                     @{
-                                        bool isVueCV = (cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent);
+                                        bool isCanvasCV = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                                            || DoAnCS.Services.CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title) == DoAnCS.Services.CVEditorKind.Canvas;
+                                        bool isVueCV = !isCanvasCV && ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent));
                                     }
                                     
                                     @if (isPdfUpload)
                                     {
                                         <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-danger flex-grow-1">
                                             <i class="bi bi-eye me-1"></i> Xem PDF
+                                        </a>
+                                    }
+                                    else if (isCanvasCV)
+                                    {
+                                        <a href="@Url.Action("Studio", "Resume", new { id = cv.ResumeID })" class="btn flex-grow-1 text-white" style="background-color: #0284c7;">
+                                            <i class="bi bi-vector-pen me-1"></i> Chỉnh sửa (Studio)
                                         </a>
                                     }
                                     else if (isVueCV)
@@ -201,7 +217,7 @@
                                     {
                                         <div class="d-flex flex-column gap-1 flex-grow-1">
                                             <small class="text-muted fst-italic" style="font-size: 0.72rem; line-height: 1.2;">
-                                                <i class="bi bi-info-circle me-1"></i>CV tạo bằng trình Beta cũ không còn chỉnh sửa được
+                                                <i class="bi bi-info-circle me-1"></i>Định dạng CV truyền thống cũ không còn hỗ trợ chỉnh sửa
                                             </small>
                                             <a href="@Url.Action("VueTemplates", "Resume")" class="btn btn-outline-secondary btn-sm rounded-pill w-100">
                                                 <i class="bi bi-plus-circle me-1"></i>Tạo CV mới

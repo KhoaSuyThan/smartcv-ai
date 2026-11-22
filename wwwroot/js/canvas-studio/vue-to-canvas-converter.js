@@ -7,10 +7,10 @@
 
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    const registry = require('./beta-templates-registry.js');
+    const registry = require('./canvas-blueprint-engine.js');
     module.exports = factory(registry);
   } else {
-    root.BetaVueAdapter = factory(root.BetaTemplatesRegistry);
+    root.VueToCanvasConverter = factory(root.CanvasTemplatesRegistry);
   }
 })(typeof self !== 'undefined' ? self : this, function (templatesRegistry) {
   'use strict';
@@ -31,9 +31,9 @@
    * Ánh xạ sang template Canvas "professional-two-column" có tinh chỉnh màu sắc.
    */
   function adaptModernBlueSidebar(general, sections, maxPages = 3) {
-    const registry = templatesRegistry || (typeof window !== 'undefined' ? window.BetaTemplatesRegistry : null);
+    const registry = templatesRegistry || (typeof window !== 'undefined' ? window.CanvasTemplatesRegistry : null);
     if (!registry) {
-      throw new Error('[BetaVueAdapter] Không tìm thấy BetaTemplatesRegistry module.');
+      throw new Error('[VueToCanvasConverter] Không tìm thấy CanvasTemplatesRegistry module.');
     }
 
     // ModernBlueSidebar ánh xạ sang template professional-two-column

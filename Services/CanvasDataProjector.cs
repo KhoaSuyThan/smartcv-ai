@@ -1,23 +1,21 @@
 using System;
-using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace DoAnCS.Services
 {
     /// <summary>
-    /// Bộ chuyển đổi và sinh phép chiếu (Projections & Compatibility Aliases)
-    /// Đảm bảo tương thích ngược 100% với ResumeDataExtractor, SmartMatch, Interview, Home và Portfolio
-    /// theo đặc tả Stage 0 (STAGE_0_INTEGRATION_CONTRACT.md)
+    /// Bộ chuyển đổi và sinh phép chiếu dữ liệu (Projections & Compatibility Aliases) cho Canvas Studio.
+    /// Đảm bảo tương thích 100% với ResumeDataExtractor, SmartMatch, Interview, Home và Portfolio.
     /// </summary>
-    public static class CVBetaDataProjector
+    public static class CanvasDataProjector
     {
-        public static JObject ProjectBetaPayload(JObject root)
+        public static JObject ProjectCanvasPayload(JObject root)
         {
             if (root == null) throw new ArgumentNullException(nameof(root));
 
-            // 1. Cố định discriminator & version
+            // 1. Cố định discriminator chuẩn sản phẩm "canvas" & version
             root["schemaVersion"] = 1;
-            root["editor"] = "canvas-beta";
+            root["editor"] = "canvas";
 
             var skillsList = new JArray();
             var workList = new JArray();
@@ -137,7 +135,7 @@ namespace DoAnCS.Services
             meta["updatedAt"] = DateTime.UtcNow.ToString("o");
             if (meta["templateKey"] == null)
             {
-                meta["templateKey"] = "canvas-modern-clean";
+                meta["templateKey"] = "modern-minimalist";
             }
 
             return root;

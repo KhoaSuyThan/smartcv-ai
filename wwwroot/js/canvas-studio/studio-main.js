@@ -1,0 +1,76 @@
+/**
+ * SmartCV Canvas Studio - Module: studio-main.js
+ * Chức năng: Điểm khởi chạy trung tâm SmartCV Canvas Studio
+ */
+(function (Studio) {
+  'use strict';
+  const { appState, defaultMockDocument } = Studio;
+  const updateUndoRedoButtons = (...args) => Studio.updateUndoRedoButtons(...args);
+  const updatePageCounter = (...args) => Studio.updatePageCounter(...args);
+  const setActivePage = (...args) => Studio.setActivePage(...args);
+  const initImageUploadControls = (...args) => Studio.initImageUploadControls(...args);
+  const loadDocumentFromApi = (...args) => Studio.loadDocumentFromApi(...args);
+  const bindAiTranslationControls = (...args) => Studio.bindAiTranslationControls(...args);
+  const bindAiBulletRewriteControls = (...args) => Studio.bindAiBulletRewriteControls(...args);
+  const bindThumbnailsDrawer = (...args) => Studio.bindThumbnailsDrawer(...args);
+  const renderA4Pages = (...args) => Studio.renderA4Pages(...args);
+  const bindGlobalKeyboardShortcuts = (...args) => Studio.bindGlobalKeyboardShortcuts(...args);
+  const startFpsMonitor = (...args) => Studio.startFpsMonitor(...args);
+  const bindTemplateModalControls = (...args) => Studio.bindTemplateModalControls(...args);
+  const bindUnplacedItemsControls = (...args) => Studio.bindUnplacedItemsControls(...args);
+  const bindHeaderEvents = (...args) => Studio.bindHeaderEvents(...args);
+  const bindRibbonTabs = (...args) => Studio.bindRibbonTabs(...args);
+  const bindZoomControls = (...args) => Studio.bindZoomControls(...args);
+  const bindRibbonToolbarControls = (...args) => Studio.bindRibbonToolbarControls(...args);
+  const bindRightResourcePanel = (...args) => Studio.bindRightResourcePanel(...args);
+  const bindSidebarLeft = (...args) => Studio.bindSidebarLeft(...args);
+  const renderSidebarTemplates = (...args) => Studio.renderSidebarTemplates(...args);
+  const renderRightPanelContent = (...args) => Studio.renderRightPanelContent(...args);
+  const syncInspectorWithSelectedElement = (...args) => Studio.syncInspectorWithSelectedElement(...args);
+
+  // ========================================================
+  // 2. KHỞI CHẠY ỨNG DỤNG (INITIALIZATION)
+  // ========================================================
+  function initApp() {
+    appState.documentData = JSON.parse(JSON.stringify(defaultMockDocument));
+
+    // Nối bộ quản lý lịch sử Undo/Redo từ module dùng chung CanvasMathCore
+    const mathCore = window.CanvasMathCore;
+    appState.historyManager = (mathCore && mathCore.createUndoRedoManager)
+      ? mathCore.createUndoRedoManager(appState.maxHistorySize)
+      : null;
+
+    bindHeaderEvents();
+    bindRibbonTabs();
+    bindRibbonToolbarControls();
+    bindZoomControls();
+    bindGlobalKeyboardShortcuts();
+    bindRightResourcePanel();
+    bindSidebarLeft();
+    renderRightPanelContent();
+    renderSidebarTemplates();
+    bindThumbnailsDrawer();
+    renderA4Pages();
+    setActivePage(appState.activePageId);
+    syncInspectorWithSelectedElement();
+    updatePageCounter();
+    updateUndoRedoButtons();
+    startFpsMonitor();
+    initImageUploadControls();
+    bindTemplateModalControls();
+    bindUnplacedItemsControls();
+    bindAiTranslationControls();
+    bindAiBulletRewriteControls();
+
+    // Nạp dữ liệu thực tế từ API Persistence Beta (SMARTCV-50)
+    loadDocumentFromApi();
+  }
+
+
+  // Khởi chạy khi DOM hoàn tất
+  window.addEventListener('DOMContentLoaded', initApp);
+
+  Object.assign(Studio, {
+    initApp
+  });
+})(window.CanvasStudio = window.CanvasStudio || {});

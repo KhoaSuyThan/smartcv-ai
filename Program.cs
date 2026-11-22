@@ -292,7 +292,7 @@ builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompress
 
 var app = builder.Build();
 
-// --- TỰ ĐỘNG CHẠY MIGRATION KHI STARTUP ---
+// --- TỰ ĐỘNG CHẠY MIGRATION & ĐỒNG BỘ CANVAS STUDIO KHI STARTUP ---
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -304,6 +304,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception migrateEx)
     {
         Console.WriteLine("Lưu ý: EF Core Migration gặp lỗi: " + migrateEx.Message);
+    }
+
+    try
+    {
+        await CanvasDatabaseInitializer.EnsureSchemaAndSeedAsync(context, app.Environment);
+        Console.WriteLine("[Canvas Studio DB] Schema & JSON Templates đã đồng bộ thành công.");
+    }
+    catch (Exception canvasDbEx)
+    {
+        Console.WriteLine("[Canvas Studio DB Warning] Lỗi đồng bộ CSDL Canvas Studio: " + canvasDbEx.Message);
     }
 }
 
