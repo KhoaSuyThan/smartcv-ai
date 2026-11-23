@@ -482,13 +482,13 @@
                             </a>
                         </li>
 
-                        @* Menu Mẫu CV: Khách và User thấy liên kết đơn; Admin thấy dropdown Admin Pilot (SMARTCV-54) *@
+                        @* Menu Mẫu CV: Điều hướng Kho Mẫu Vue và Kho Mẫu Canvas Studio *@
                         @if (!User.IsInRole("Recruiter"))
                         {
                             @if (User.IsInRole("Admin"))
                             {
                                 <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaDesigner") ? "active" : "")"
+                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder" || ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active" : "")"
                                        id="templatesDropdown" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                         <i class="fas fa-id-card me-1"></i> Mẫu CV <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                     </a>
@@ -501,10 +501,9 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1 opacity-10"></li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "BetaTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "BetaDesigner") ? "active-item" : "")"
-                                               asp-controller="Resume" asp-action="BetaTemplates" style="color: #0284c7 !important;">
-                                                <i class="fas fa-wand-magic-sparkles me-2"></i> Mẫu CV Canvas Beta
-                                                <span class="badge bg-danger ms-1" style="font-size: 0.65rem; vertical-align: middle;">Admin Pilot</span>
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active-item" : "")"
+                                               asp-controller="Resume" asp-action="CanvasTemplates" style="color: #0284c7 !important;">
+                                                <i class="fas fa-wand-magic-sparkles me-2"></i> Mẫu CV Canvas Studio
                                             </a>
                                         </li>
                                     </ul>
@@ -523,25 +522,36 @@
 
                         @if (User.Identity != null && User.Identity.IsAuthenticated && (User.IsInRole("User") || User.IsInRole("Admin")))
                         {
+                            var applyCtrl = ViewContext.RouteData.Values["controller"]?.ToString();
+                            var applyAct = ViewContext.RouteData.Values["action"]?.ToString();
+                            var isApplyActive = (applyCtrl == "Home" && (applyAct == "Jobs" || applyAct == "Details"))
+                                || applyCtrl == "Interview"
+                                || applyCtrl == "ApplicationTracker"
+                                || (applyCtrl == "Account" && applyAct == "Applications");
                             <li class="nav-item dropdown dropdown-hover">
-                                <a class="nav-link d-inline-flex align-items-center @((ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && (ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" || ViewContext.RouteData.Values["action"]?.ToString() == "Details")) || ViewContext.RouteData.Values["controller"]?.ToString() == "Interview" ? "active" : "")"
+                                <a class="nav-link d-inline-flex align-items-center @(isApplyActive ? "active" : "")"
                                    id="applyDropdown" asp-controller="Home" asp-action="Jobs">
                                     <i class="fas fa-search me-1"></i> Ứng tuyển <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
                                 </a>
                                 <ul class="dropdown-menu dropdown-menu-hover shadow border-0 mt-0" aria-labelledby="applyDropdown">
                                     <li>
-                                        <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" && ViewContext.RouteData.Values["action"]?.ToString() == "Jobs" ? "active-item" : "")" asp-controller="Home" asp-action="Jobs">
+                                        <a class="dropdown-item py-2 px-3 fw-bold @(applyCtrl == "Home" && applyAct == "Jobs" ? "active-item" : "")" asp-controller="Home" asp-action="Jobs">
                                             <i class="fas fa-briefcase me-2"></i> Việc làm tuyển dụng
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item py-2 px-3 fw-bold text-info @(applyCtrl == "Account" && applyAct == "Applications" ? "active-item" : "")" href="/Account/Applications">
+                                            <i class="fas fa-columns me-2"></i> Bảng Kanban ứng tuyển
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider my-1 opacity-10"></li>
                                     <li>
-                                        <a class="dropdown-item py-2 px-3 fw-bold text-primary @(ViewContext.RouteData.Values["controller"]?.ToString() == "Interview" && ViewContext.RouteData.Values["action"]?.ToString() == "Practice" ? "active-item" : "")" asp-controller="Interview" asp-action="Practice">
+                                        <a class="dropdown-item py-2 px-3 fw-bold text-primary @(applyCtrl == "Interview" && applyAct == "Practice" ? "active-item" : "")" asp-controller="Interview" asp-action="Practice">
                                             <i class="fas fa-laptop-code me-2"></i> Luyện phỏng vấn (Tự do)
                                         </a>
                                     </li>
                                     <li>
-                                        <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Interview" && ViewContext.RouteData.Values["action"]?.ToString() == "Assigned" ? "active-item" : "")" asp-controller="Interview" asp-action="Assigned" style="color: #7c3aed !important;">
+                                        <a class="dropdown-item py-2 px-3 fw-bold @(applyCtrl == "Interview" && applyAct == "Assigned" ? "active-item" : "")" asp-controller="Interview" asp-action="Assigned" style="color: #7c3aed !important;">
                                             <i class="fas fa-envelope-open-text me-2"></i> Lời mời phỏng vấn
                                         </a>
                                     </li>
@@ -782,7 +792,7 @@
                                     {
                                         <li>
                                             <a class="dropdown-item py-2" href="/Account/Applications">
-                                                <i class="fas fa-briefcase me-2 text-info"></i> Quản lý Ứng tuyển
+                                                <i class="fas fa-columns me-2 text-info"></i> Quản lý Ứng tuyển (Kanban)
                                             </a>
                                         </li>
                                     }
@@ -844,11 +854,10 @@
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">QUẢN LÝ DỮ LIỆU</div>
                                 <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu thiết kế CV</a>
+                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette' style="color: #0284c7;"></i> Mẫu CV Canvas</a>
                                 <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                                 <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
                                 <a href="/Admin/UpgradeRequests" class="menu-item @(currentAction == "UpgradeRequests" ? "active" : "")"><i class='bx bxs-crown text-warning'></i> Yêu cầu nâng cấp</a>
-                                <a href="/Talent" class="menu-item @(ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" ? "active" : "")"><i class='bx bxs-user-detail text-success'></i> Săn ứng viên (Talent)</a>
-                                <a href="/SmartMatch" class="menu-item @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")"><i class='bx bxs-brain' style="color: #7c3aed;"></i> Smart Match (AI)</a>
                             </div>
 
                             <!-- Nhóm Hệ thống -->
@@ -896,11 +905,10 @@
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <div class="menu-label mb-2 mt-1">QUẢN LÝ DỮ LIỆU</div>
                     <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu thiết kế CV</a>
+                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette' style="color: #0284c7;"></i> Mẫu CV Canvas</a>
                     <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                     <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
                     <a href="/Admin/UpgradeRequests" class="menu-item @(currentAction == "UpgradeRequests" ? "active" : "")"><i class='bx bxs-crown text-warning'></i> Yêu cầu nâng cấp</a>
-                    <a href="/Talent" class="menu-item @(ViewContext.RouteData.Values["controller"]?.ToString() == "Talent" ? "active" : "")"><i class='bx bxs-user-detail text-success'></i> Săn ứng viên (Talent)</a>
-                    <a href="/SmartMatch" class="menu-item @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active" : "")"><i class='bx bxs-brain' style="color: #7c3aed;"></i> Smart Match (AI)</a>
                 </div>
 
                 <!-- Nhóm Hệ thống -->

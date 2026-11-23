@@ -5,7 +5,7 @@ namespace DoAnCS.Services
 {
     public enum CVEditorKind
     {
-        CanvasBeta,
+        Canvas,
         Vue,
         PdfImport,
         Unknown,
@@ -13,8 +13,8 @@ namespace DoAnCS.Services
     }
 
     /// <summary>
-    /// Bộ nhận diện định dạng hồ sơ CV dựa trên discriminator JSON và tiêu đề dự phòng
-    /// Tuân thủ hợp đồng kỹ thuật Stage 0 (STAGE_0_INTEGRATION_CONTRACT.md)
+    /// Bộ nhận diện định dạng hồ sơ CV dựa trên discriminator JSON và tiêu đề dự phòng.
+    /// Hỗ trợ chuẩn chính thức "canvas" và tương thích ngược với dữ liệu lịch sử "canvas-beta".
     /// </summary>
     public static class CVEditorDiscriminator
     {
@@ -27,7 +27,7 @@ namespace DoAnCS.Services
                 {
                     if (title.StartsWith("CV Canvas:", StringComparison.OrdinalIgnoreCase))
                     {
-                        return CVEditorKind.CanvasBeta;
+                        return CVEditorKind.Canvas;
                     }
                     if (title.StartsWith("CV Vue:", StringComparison.OrdinalIgnoreCase))
                     {
@@ -47,11 +47,11 @@ namespace DoAnCS.Services
                     return CVEditorKind.Unknown;
                 }
 
-                // 1. Kiểm tra discriminator chính thức "editor"
+                // 1. Kiểm tra discriminator chính thức "editor" (hỗ trợ cả "canvas" và "canvas-beta" lịch sử)
                 if (root.TryGetProperty("editor", out var editorProp) && editorProp.ValueKind == JsonValueKind.String)
                 {
                     string editorVal = editorProp.GetString()?.ToLowerInvariant() ?? "";
-                    if (editorVal == "canvas-beta") return CVEditorKind.CanvasBeta;
+                    if (editorVal == "canvas" || editorVal == "canvas-beta") return CVEditorKind.Canvas;
                     if (editorVal == "vue") return CVEditorKind.Vue;
                 }
 
@@ -61,22 +61,26 @@ namespace DoAnCS.Services
                     return CVEditorKind.PdfImport;
                 }
 
-                // 3. Kiểm tra cấu trúc đặc thù của Vue Builder (dữ liệu lịch sử)
+                // 3. Kiểm tra cấu trúc đặc thù của Vue Builder hoặc Canvas
                 if (root.TryGetProperty("overrideTemplate", out _) ||
                     (root.TryGetProperty("sections", out var secProp) && secProp.ValueKind == JsonValueKind.Array && root.TryGetProperty("general", out _)))
                 {
-                    // Nếu có designDocument thì là CanvasBeta
                     if (root.TryGetProperty("designDocument", out _))
                     {
-                        return CVEditorKind.CanvasBeta;
+                        return CVEditorKind.Canvas;
                     }
                     return CVEditorKind.Vue;
+                }
+
+                if (root.TryGetProperty("designDocument", out _))
+                {
+                    return CVEditorKind.Canvas;
                 }
 
                 // 4. Dự phòng qua tiền tố tiêu đề
                 if (!string.IsNullOrEmpty(title))
                 {
-                    if (title.StartsWith("CV Canvas:", StringComparison.OrdinalIgnoreCase)) return CVEditorKind.CanvasBeta;
+                    if (title.StartsWith("CV Canvas:", StringComparison.OrdinalIgnoreCase)) return CVEditorKind.Canvas;
                     if (title.StartsWith("CV Vue:", StringComparison.OrdinalIgnoreCase)) return CVEditorKind.Vue;
                 }
 

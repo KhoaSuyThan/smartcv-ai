@@ -21,6 +21,7 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IEncryptionService _encryptionService; // Thêm dịch vụ giải mã API Key
+        private readonly IOllamaService _ollamaService; // Thêm dịch vụ Local AI Ollama
 
         // Tiêm (Inject) Service xử lý AI và AppDbContext thông qua Constructor
         public AIController(
@@ -28,13 +29,15 @@ namespace DoAnCS.Controllers
             DoAnCS.Data.AppDbContext context, 
             IConfiguration configuration, 
             IHttpClientFactory httpClientFactory,
-            IEncryptionService encryptionService) // Inject Encryption Service
+            IEncryptionService encryptionService,
+            IOllamaService ollamaService) // Inject Ollama Service
         {
             _aiService = aiService;
             _context = context;
             _configuration = configuration;
             _httpClientFactory = httpClientFactory;
             _encryptionService = encryptionService;
+            _ollamaService = ollamaService;
         }
 
         // ============================================================
@@ -429,6 +432,80 @@ YÊU CẦU PHÂN TÍCH:
 
 TUYỆT ĐỐI chỉ trả về JSON thuần (KHÔNG có markdown, KHÔNG có ```json, KHÔNG có lời dẫn):
 {{""matchScore"": 75, ""matchedSkills"": [""C#"", "".NET""], ""missingSkills"": [""Docker"", ""AWS""], ""suggestions"": [""Bổ sung kinh nghiệm Docker...""], ""summary"": ""Ứng viên có nền tảng tốt...""}}";
+                    break;
+
+                case "rewrite_bullet": // SMARTCV-15: AI hỗ trợ viết lại bullet kinh nghiệm (chuẩn ATS / STAR / XYZ, cấm bịa số liệu)
+                    // 1. Làm sạch nội dung bullet (giải mã HTML entities, bóc tách thẻ HTML rác)
+                    string decodedBullet = System.Net.WebUtility.HtmlDecode(content ?? string.Empty);
+                    string cleanBulletText = System.Text.RegularExpressions.Regex.Replace(decodedBullet, "<.*?>", string.Empty).Trim();
+
+                    if (string.IsNullOrWhiteSpace(cleanBulletText))
+                    {
+                        return Json(new { success = false, data = "Vui lòng nhập hoặc chọn dòng mô tả kinh nghiệm cần viết lại.", errorCode = "EMPTY_CONTENT" });
+                    }
+
+                    if (cleanBulletText.Length > 500)
+                    {
+                        return Json(new { success = false, data = $"Độ dài dòng mô tả vượt quá 500 ký tự (hiện tại: {cleanBulletText.Length} ký tự).", errorCode = "MAX_LENGTH_EXCEEDED" });
+                    }
+
+                    // 2. Làm sạch context (jobTitle): loại bỏ ký tự điều khiển, newline, giới hạn tối đa 100 ký tự chống Prompt Injection
+                    string safeJobTitle = string.IsNullOrWhiteSpace(context) ? "Chuyên viên" : context.Replace("\r", " ").Replace("\n", " ").Trim();
+                    if (safeJobTitle.Length > 100) safeJobTitle = safeJobTitle.Substring(0, 100).Trim();
+
+                    // 3. Prompt chuẩn Strict Grounding: giữ nguyên sự thật, cấm bịa số liệu, xuất 1 dòng duy nhất
+                    prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc của ứng viên cho vị trí '{safeJobTitle}':
+""{cleanBulletText}""
+
+Nhiệm vụ: Diễn đạt lại dòng mô tả trên sao cho chuyên nghiệp, sắc bén và tối ưu hóa từ khóa tuyển dụng:
+- Bắt đầu bằng một ĐỘNG TỪ HÀNH ĐỘNG mạnh mẽ (ví dụ: Xây dựng, Tối ưu, Tái cấu trúc, Dẫn dắt, Thiết kế, Triển khai...).
+- Tinh gọn câu chữ, làm nổi bật trách nhiệm và kết quả dựa trên các chi tiết CÓ SẴN.
+
+QUY TẮC BẮT BUỘC (STRICT GROUNDING):
+1. GIỮ NGUYÊN SỰ THẬT: Chỉ sắp xếp và diễn đạt lại những thông tin người dùng đã cung cấp.
+2. TUYỆT ĐỐI KHÔNG tự bịa đặt số liệu (phần trăm %, doanh thu, số lượng người dùng), tên công nghệ, dự án hoặc thành tích mà câu gốc KHÔNG đề cập.
+3. Nếu câu gốc không có số liệu, KHÔNG tự chèn thêm các ký hiệu giả định (như [X%]) trừ khi câu văn yêu cầu so sánh rõ rệt.
+4. CHỈ XUẤT RA ĐÚNG 01 DÒNG DUY NHẤT, không có lời dẫn, không dấu ngoặc kép bọc ngoài, không gạch đầu dòng.";
+
+                    // 4. Ưu tiên thực thi Local AI qua Ollama (Local First)
+                    try
+                    {
+                        if (await _ollamaService.IsAvailableAsync())
+                        {
+                            string systemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
+                            string ollamaRaw = await _ollamaService.GenerateTextAsync(prompt, systemInstruction, temperature: 0.3, timeoutSeconds: 30);
+                            string cleanResult = CleanAIResult(ollamaRaw).Trim().Trim('"', '\'', '`', '-').Trim();
+
+                            if (!string.IsNullOrWhiteSpace(cleanResult))
+                            {
+                                int estimatedTokens = CountTokens(prompt, cleanResult);
+                                string activeModel = await _ollamaService.GetActiveModelAsync() ?? "local";
+
+                                try
+                                {
+                                    var ollamaLog = new DoAnCS.Models.AILog
+                                    {
+                                        UserID = userId,
+                                        RequestType = "rewrite_bullet",
+                                        InputText = prompt,
+                                        OutputText = cleanResult,
+                                        UsedTokens = estimatedTokens,
+                                        ApiProvider = $"Ollama Local ({activeModel})",
+                                        CreatedAt = DateTime.Now
+                                    };
+                                    _context.AILogs.Add(ollamaLog);
+                                    await _context.SaveChangesAsync();
+                                }
+                                catch (Exception) { }
+
+                                return Json(new { success = true, data = cleanResult, provider = $"Ollama Local ({activeModel})" });
+                            }
+                        }
+                    }
+                    catch (Exception exOllama)
+                    {
+                        Console.WriteLine($"[AIController] Ollama Rewrite Bullet fallback to Gemini: {exOllama.Message}");
+                    }
                     break;
 
                 case "check_grammar": // Kiểm tra lỗi chính tả & ngữ pháp

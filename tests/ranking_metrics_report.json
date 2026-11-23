@@ -1,57 +1,130 @@
 {
   "report_metadata": {
-    "title": "SmartCV Information Retrieval & Ranking Metrics Report",
-    "task_id": "SMARTCV-13",
-    "timestamp": "2026-11-14T16:14:01+0700",
-    "engine_mode": "NEURAL_MODEL (paraphrase-multilingual-MiniLM-L12-v2)",
-    "algorithms": {
-      "baseline": "Synonym-Expanded Keyword Matching (Khớp từ khóa kết hợp mở rộng từ điển đồng nghĩa SKILL_SYNONYMS)",
-      "proposed": "SmartCV Semantic Hybrid (Embedding MiniLM-L12-v2 + Evidence Scoring + Heuristic Knockout Rules)"
+    "title": "SmartCV Information Retrieval & Relevance Ranking Metrics Report",
+    "task_id": "SMARTCV-17",
+    "timestamp": "2026-11-20T22:12:21+0700",
+    "dataset_sha256": "1d818bfa6502edac1e1a5447e72a391e9359104d15ad28c4731749c538718800",
+    "engine_mode": "NEURAL_MODEL (paraphrase-multilingual-MiniLM-L12-v2, 384-dim)",
+    "methods_evaluated": {
+      "exact_kw": "Exact Keyword Matching (So khớp từ khóa kỹ thuật thô, không mở rộng đồng nghĩa)",
+      "synonym_kw": "Synonym-Expanded Keyword Matching (Khớp từ khóa kết hợp từ điển đồng nghĩa SKILL_SYNONYMS)",
+      "pure_emb": "Pure Dense Embedding (Cosine Similarity MiniLM-L12-v2, 384-dim, không dùng luật nghiệp vụ)",
+      "semantic_hybrid": "SmartCV Semantic Hybrid (Embedding MiniLM-L12-v2 45% + Evidence 45% + Level 10% + Knockout Rules)"
     },
     "dataset_version": "1.0-pilot",
     "total_queries": 6,
     "total_candidate_pairs": 36,
     "metrics_protocol": {
       "relevance_scale": "0: Irrelevant, 1: Partially Relevant, 2: Highly Relevant",
-      "binary_relevance_cutoff": "label >= 1 considered relevant for MRR, Precision, Recall",
+      "binary_relevance_cutoff": "label >= 1 considered relevant for MRR, MAP, Precision, Recall",
       "tie_breaking_rule": "Deterministic: primary sort by match_score DESC, secondary sort by job_id ASC"
-    }
+    },
+    "statistical_significance_note": "Với cỡ mẫu pilot N=6 queries, các chỉ số p-value mang tính chất thăm dò phương pháp luận, không khẳng định suy rộng toàn thị trường."
   },
   "macro_average_summary": {
     "mrr": {
       "metric_name": "MRR (Mean Reciprocal Rank)",
-      "baseline": 1.0,
+      "exact_keyword": 1.0,
+      "synonym_keyword": 1.0,
+      "pure_embedding": 1.0,
       "semantic_hybrid": 1.0,
-      "absolute_diff": "+0.0000",
-      "relative_change": "0.0%"
+      "diff_vs_exact": "+0.0000",
+      "diff_vs_synonym": "+0.0000",
+      "diff_vs_embedding": "+0.0000"
     },
     "ndcg3": {
-      "metric_name": "NDCG@3 (Normalized Discounted Gain @3)",
-      "baseline": 0.8905,
+      "metric_name": "NDCG@3 (Xếp hạng Top 3)",
+      "exact_keyword": 0.8905,
+      "synonym_keyword": 0.8905,
+      "pure_embedding": 0.9342,
       "semantic_hybrid": 0.9597,
-      "absolute_diff": "+0.0692",
-      "relative_change": "+7.8%"
+      "diff_vs_exact": "+0.0692",
+      "diff_vs_synonym": "+0.0692",
+      "diff_vs_embedding": "+0.0255"
     },
     "ndcg5": {
-      "metric_name": "NDCG@5 (Normalized Discounted Gain @5)",
-      "baseline": 0.9107,
+      "metric_name": "NDCG@5 (Xếp hạng Top 5)",
+      "exact_keyword": 0.9107,
+      "synonym_keyword": 0.9107,
+      "pure_embedding": 0.9847,
       "semantic_hybrid": 0.9944,
-      "absolute_diff": "+0.0837",
-      "relative_change": "+9.2%"
+      "diff_vs_exact": "+0.0837",
+      "diff_vs_synonym": "+0.0837",
+      "diff_vs_embedding": "+0.0097"
+    },
+    "map": {
+      "metric_name": "MAP (Mean Average Precision)",
+      "exact_keyword": 0.9861,
+      "synonym_keyword": 0.9861,
+      "pure_embedding": 0.9315,
+      "semantic_hybrid": 0.9722,
+      "diff_vs_exact": "-0.0139",
+      "diff_vs_synonym": "-0.0139",
+      "diff_vs_embedding": "+0.0407"
     },
     "p3": {
       "metric_name": "Precision@3 (Độ chính xác Top 3)",
-      "baseline": 0.9444,
+      "exact_keyword": 0.9444,
+      "synonym_keyword": 0.9444,
+      "pure_embedding": 0.8333,
       "semantic_hybrid": 0.8889,
-      "absolute_diff": "-5.6 điểm %",
-      "relative_change": "-5.9%"
+      "diff_vs_exact": "-5.6%",
+      "diff_vs_synonym": "-5.6%",
+      "diff_vs_embedding": "+5.6%"
     },
     "r3": {
       "metric_name": "Recall@3 (Độ bao phủ Top 3)",
-      "baseline": 0.9028,
+      "exact_keyword": 0.9028,
+      "synonym_keyword": 0.9028,
+      "pure_embedding": 0.7917,
       "semantic_hybrid": 0.8472,
-      "absolute_diff": "-5.6 điểm %",
-      "relative_change": "-6.2%"
+      "diff_vs_exact": "-5.6%",
+      "diff_vs_synonym": "-5.6%",
+      "diff_vs_embedding": "+5.6%"
+    }
+  },
+  "statistical_tests": {
+    "ndcg3": {
+      "exact_kw": {
+        "t_statistic": 1.3252,
+        "p_value": 0.2424
+      },
+      "synonym_kw": {
+        "t_statistic": 1.3252,
+        "p_value": 0.2424
+      },
+      "pure_emb": {
+        "t_statistic": 1.2853,
+        "p_value": 0.255
+      }
+    },
+    "ndcg5": {
+      "exact_kw": {
+        "t_statistic": 2.0878,
+        "p_value": 0.0912
+      },
+      "synonym_kw": {
+        "t_statistic": 2.0878,
+        "p_value": 0.0912
+      },
+      "pure_emb": {
+        "t_statistic": 1.8559,
+        "p_value": 0.1226
+      }
+    },
+    "map": {
+      "exact_kw": {
+        "t_statistic": -1.0,
+        "p_value": 0.3632
+      },
+      "synonym_kw": {
+        "t_statistic": -1.0,
+        "p_value": 0.3632
+      },
+      "pure_emb": {
+        "t_statistic": 2.0515,
+        "p_value": 0.0955
+      }
     }
   },
   "query_level_evaluations": [
@@ -61,85 +134,175 @@
       "cv_title": "Backend .NET Developer",
       "total_candidates": 6,
       "total_relevant_pool": 3,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-NET-01",
-            "score": 100.0,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-NET-03",
-            "score": 33.33,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-NET-02",
-            "score": 20.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-NET-04",
-            "score": 18.18,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-NET-05",
-            "score": 11.11,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-NET-06",
-            "score": 10.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 0.52
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-NET-01",
-            "score": 95,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-NET-03",
-            "score": 59,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-NET-04",
-            "score": 41,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-NET-02",
-            "score": 38,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-NET-05",
-            "score": 37,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-NET-06",
-            "score": 13,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.879,
-        "ndcg_at_5": 0.9832,
-        "precision_at_3": 0.6667,
-        "recall_at_3": 0.6667,
-        "latency_ms": 145.32
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-NET-01",
+              "score": 100.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-NET-03",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-02",
+              "score": 20.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-04",
+              "score": 18.18,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-05",
+              "score": 11.11,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 1.12
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-NET-01",
+              "score": 100.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-NET-03",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-02",
+              "score": 20.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-04",
+              "score": 18.18,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-05",
+              "score": 11.11,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.41
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-NET-01",
+              "score": 87.1,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-NET-04",
+              "score": 55.91,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-03",
+              "score": 55.76,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-02",
+              "score": 55.62,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-05",
+              "score": 46.64,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-06",
+              "score": 23.13,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8473,
+          "ndcg_at_5": 0.9515,
+          "map": 0.8056,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 510.47
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-NET-01",
+              "score": 95,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-NET-03",
+              "score": 59,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-04",
+              "score": 41,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-02",
+              "score": 38,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-NET-05",
+              "score": 37,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-NET-06",
+              "score": 13,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 412.19
+        }
       }
     },
     {
@@ -148,85 +311,175 @@
       "cv_title": "Frontend Developer (Vue.js)",
       "total_candidates": 6,
       "total_relevant_pool": 3,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-FE-01",
-            "score": 88.89,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-FE-02",
-            "score": 81.82,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FE-04",
-            "score": 37.5,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FE-03",
-            "score": 20.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FE-05",
-            "score": 20.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FE-06",
-            "score": 0.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 0.37
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-FE-01",
-            "score": 85,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-FE-02",
-            "score": 82,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FE-04",
-            "score": 55,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FE-03",
-            "score": 45,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FE-05",
-            "score": 36,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FE-06",
-            "score": 25,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 146.48
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FE-01",
+              "score": 88.89,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FE-02",
+              "score": 81.82,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-04",
+              "score": 37.5,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-03",
+              "score": 20.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-05",
+              "score": 20.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-06",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.55
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FE-01",
+              "score": 88.89,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FE-02",
+              "score": 81.82,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-04",
+              "score": 37.5,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-03",
+              "score": 20.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-05",
+              "score": 20.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-06",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 1.12
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FE-01",
+              "score": 77.84,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FE-04",
+              "score": 71.11,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-02",
+              "score": 69.62,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-03",
+              "score": 69.36,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-05",
+              "score": 34.39,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-06",
+              "score": 31.54,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 434.48
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FE-01",
+              "score": 85,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FE-02",
+              "score": 82,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-04",
+              "score": 55,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FE-03",
+              "score": 45,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-05",
+              "score": 36,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FE-06",
+              "score": 25,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 227.9
+        }
       }
     },
     {
@@ -235,85 +488,175 @@
       "cv_title": "DevOps & Cloud Engineer",
       "total_candidates": 6,
       "total_relevant_pool": 3,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-DO-02",
-            "score": 100.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-DO-01",
-            "score": 90.0,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-DO-03",
-            "score": 33.33,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-DO-05",
-            "score": 10.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-DO-04",
-            "score": 0.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-DO-06",
-            "score": 0.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.8213,
-        "ndcg_at_5": 0.8213,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 0.33
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-DO-01",
-            "score": 88,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-DO-02",
-            "score": 80,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-DO-03",
-            "score": 45,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-DO-06",
-            "score": 25,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-DO-04",
-            "score": 23,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-DO-05",
-            "score": 16,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 149.18
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-DO-02",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-01",
+              "score": 90.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-DO-03",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-05",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-04",
+              "score": 0.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-06",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8213,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.42
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-DO-02",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-01",
+              "score": 90.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-DO-03",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-05",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-04",
+              "score": 0.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-06",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8213,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.47
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-DO-01",
+              "score": 81.88,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-DO-02",
+              "score": 50.95,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-03",
+              "score": 40.21,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-06",
+              "score": 30.61,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-05",
+              "score": 30.04,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-04",
+              "score": 26.25,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 262.74
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-DO-01",
+              "score": 88,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-DO-02",
+              "score": 80,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-03",
+              "score": 45,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-DO-06",
+              "score": 25,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-04",
+              "score": 23,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-DO-05",
+              "score": 16,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 300.53
+        }
       }
     },
     {
@@ -322,85 +665,175 @@
       "cv_title": "QA Automation Engineer",
       "total_candidates": 6,
       "total_relevant_pool": 3,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-QA-01",
-            "score": 80.0,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-QA-03",
-            "score": 57.14,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-QA-04",
-            "score": 14.29,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-QA-02",
-            "score": 10.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-QA-06",
-            "score": 10.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-QA-05",
-            "score": 0.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.879,
-        "ndcg_at_5": 0.9832,
-        "precision_at_3": 0.6667,
-        "recall_at_3": 0.6667,
-        "latency_ms": 0.31
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-QA-01",
-            "score": 82,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-QA-03",
-            "score": 55,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-QA-04",
-            "score": 36,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-QA-02",
-            "score": 29,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-QA-05",
-            "score": 18,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-QA-06",
-            "score": 15,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.879,
-        "ndcg_at_5": 0.9832,
-        "precision_at_3": 0.6667,
-        "recall_at_3": 0.6667,
-        "latency_ms": 132.94
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-QA-01",
+              "score": 80.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-QA-03",
+              "score": 42.86,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-04",
+              "score": 14.29,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-02",
+              "score": 10.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-05",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 0.4
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-QA-01",
+              "score": 80.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-QA-03",
+              "score": 57.14,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-04",
+              "score": 14.29,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-02",
+              "score": 10.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-05",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 0.43
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-QA-01",
+              "score": 79.5,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-QA-02",
+              "score": 61.39,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-04",
+              "score": 39.91,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-03",
+              "score": 38.97,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-06",
+              "score": 28.36,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-05",
+              "score": 26.59,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 199.9
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-QA-01",
+              "score": 82,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-QA-03",
+              "score": 55,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-04",
+              "score": 36,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-02",
+              "score": 29,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-QA-05",
+              "score": 18,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-QA-06",
+              "score": 15,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 211.61
+        }
       }
     },
     {
@@ -409,85 +842,175 @@
       "cv_title": "AI / Machine Learning Engineer",
       "total_candidates": 6,
       "total_relevant_pool": 3,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-AI-03",
-            "score": 100.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-AI-01",
-            "score": 85.71,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-AI-02",
-            "score": 80.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-AI-04",
-            "score": 16.67,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-AI-05",
-            "score": 16.67,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-AI-06",
-            "score": 10.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.8213,
-        "ndcg_at_5": 0.8213,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 0.29
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-AI-01",
-            "score": 85,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-AI-02",
-            "score": 71,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-AI-03",
-            "score": 62,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-AI-04",
-            "score": 35,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-AI-05",
-            "score": 29,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-AI-06",
-            "score": 10,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 1.0,
-        "latency_ms": 141.48
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-AI-03",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-01",
+              "score": 85.71,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-AI-02",
+              "score": 80.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-04",
+              "score": 16.67,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-05",
+              "score": 16.67,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8213,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.39
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-AI-03",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-01",
+              "score": 85.71,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-AI-02",
+              "score": 80.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-04",
+              "score": 16.67,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-05",
+              "score": 16.67,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8213,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 0.41
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-AI-01",
+              "score": 79.95,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-AI-02",
+              "score": 53.11,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-04",
+              "score": 35.58,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-03",
+              "score": 32.83,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-05",
+              "score": 30.52,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-06",
+              "score": 17.83,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.879,
+          "ndcg_at_5": 0.9832,
+          "map": 0.9167,
+          "precision_at_3": 0.6667,
+          "recall_at_3": 0.6667,
+          "latency_ms": 195.92
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-AI-01",
+              "score": 85,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-AI-02",
+              "score": 71,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-03",
+              "score": 62,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-AI-04",
+              "score": 35,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-05",
+              "score": 29,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-AI-06",
+              "score": 10,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 1.0,
+          "latency_ms": 268.31
+        }
       }
     },
     {
@@ -496,85 +1019,175 @@
       "cv_title": "Fullstack Web Developer (.NET + Vue)",
       "total_candidates": 6,
       "total_relevant_pool": 4,
-      "baseline_keyword": {
-        "top_ranked": [
-          {
-            "job_id": "JD-FS-03",
-            "score": 100.0,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-01",
-            "score": 90.0,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-FS-02",
-            "score": 85.71,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-04",
-            "score": 33.33,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-06",
-            "score": 10.0,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FS-05",
-            "score": 0.0,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 0.8213,
-        "ndcg_at_5": 0.8382,
-        "precision_at_3": 1.0,
-        "recall_at_3": 0.75,
-        "latency_ms": 0.32
-      },
-      "semantic_hybrid": {
-        "top_ranked": [
-          {
-            "job_id": "JD-FS-01",
-            "score": 91,
-            "ground_truth_label": 2
-          },
-          {
-            "job_id": "JD-FS-03",
-            "score": 88,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-02",
-            "score": 82,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-04",
-            "score": 41,
-            "ground_truth_label": 1
-          },
-          {
-            "job_id": "JD-FS-05",
-            "score": 25,
-            "ground_truth_label": 0
-          },
-          {
-            "job_id": "JD-FS-06",
-            "score": 11,
-            "ground_truth_label": 0
-          }
-        ],
-        "mrr": 1.0,
-        "ndcg_at_3": 1.0,
-        "ndcg_at_5": 1.0,
-        "precision_at_3": 1.0,
-        "recall_at_3": 0.75,
-        "latency_ms": 132.55
+      "methods": {
+        "exact_kw": {
+          "method_name": "1. Exact Keyword (Baseline 1)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FS-03",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-01",
+              "score": 90.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FS-02",
+              "score": 85.71,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-04",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FS-05",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8382,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 0.75,
+          "latency_ms": 0.32
+        },
+        "synonym_kw": {
+          "method_name": "2. Synonym Keyword (Baseline 2)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FS-03",
+              "score": 100.0,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-01",
+              "score": 90.0,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FS-02",
+              "score": 85.71,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-04",
+              "score": 33.33,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-06",
+              "score": 10.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FS-05",
+              "score": 0.0,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 0.8213,
+          "ndcg_at_5": 0.8382,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 0.75,
+          "latency_ms": 0.39
+        },
+        "pure_emb": {
+          "method_name": "3. Pure Dense Embedding (Baseline 3)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FS-01",
+              "score": 87.1,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FS-02",
+              "score": 72.5,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-03",
+              "score": 71.47,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-05",
+              "score": 41.0,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FS-04",
+              "score": 36.8,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-06",
+              "score": 18.34,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 0.9904,
+          "map": 0.95,
+          "precision_at_3": 1.0,
+          "recall_at_3": 0.75,
+          "latency_ms": 256.74
+        },
+        "semantic_hybrid": {
+          "method_name": "4. Semantic Hybrid (SmartCV Proposed)",
+          "top_ranked": [
+            {
+              "job_id": "JD-FS-01",
+              "score": 91,
+              "ground_truth_label": 2
+            },
+            {
+              "job_id": "JD-FS-03",
+              "score": 88,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-02",
+              "score": 82,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-04",
+              "score": 41,
+              "ground_truth_label": 1
+            },
+            {
+              "job_id": "JD-FS-05",
+              "score": 25,
+              "ground_truth_label": 0
+            },
+            {
+              "job_id": "JD-FS-06",
+              "score": 11,
+              "ground_truth_label": 0
+            }
+          ],
+          "mrr": 1.0,
+          "ndcg_at_3": 1.0,
+          "ndcg_at_5": 1.0,
+          "map": 1.0,
+          "precision_at_3": 1.0,
+          "recall_at_3": 0.75,
+          "latency_ms": 233.45
+        }
       }
     }
   ]

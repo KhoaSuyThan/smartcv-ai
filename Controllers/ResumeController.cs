@@ -210,12 +210,21 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 2. Xóa các đơn ứng tuyển liên quan (Tránh lỗi khóa ngoại)
+            // 2. Xóa các đơn ứng tuyển liên quan (Tránh lỗi khóa ngoại) & gỡ liên kết trên Kanban
             var applications = await _context.Applications.Where(a => a.ResumeID == id).ToListAsync();
             if (applications.Any())
             {
+                var appIds = applications.Select(a => a.ApplicationID).ToList();
+                var appTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ApplicationID.HasValue && appIds.Contains(t.ApplicationID.Value))
+                    .ToListAsync();
+                foreach (var t in appTrackers) t.ApplicationID = null;
+
                 _context.Applications.RemoveRange(applications);
             }
+
+            var resumeTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
+            foreach (var t in resumeTrackers) t.ResumeID = null;
 
             // 3. EF Core sẽ tự động cascade xóa ResumeSections nếu cấu hình chuẩn,
             // nhưng để an toàn ta xóa thủ công luôn nếu có (chỉ cho CV builder)
@@ -274,9 +283,9 @@ namespace DoAnCS.Controllers
             return int.TryParse(userIdClaim, out int id) ? id : 0;
         }
 
-        // 5. Hiển thị trang "CV của tôi"
+        // 5. Hiển thị trang "CV của tôi" (Hỗ trợ lọc theo loại CV: all | vue | canvas)
         [HttpGet]
-        public async Task<IActionResult> MyResumes(int page = 1)
+        public async Task<IActionResult> MyResumes(int page = 1, string editor = "all")
         {
             int userId = GetCurrentUserId();
             if (userId == 0) 
@@ -284,10 +293,33 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
+            string normalizedEditor = (editor ?? "all").Trim().ToLowerInvariant();
+            if (normalizedEditor != "vue" && normalizedEditor != "canvas")
+            {
+                normalizedEditor = "all";
+            }
+
+            var baseUserQuery = _context.Resumes.Where(r => r.UserID == userId);
+            int totalAllCount = await baseUserQuery.CountAsync();
+            int canvasCount = await baseUserQuery.CountAsync(r => r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:")));
+            int vueCount = Math.Max(0, totalAllCount - canvasCount);
+
             int pageSize = 8; // 8 CV trên một trang (2 hàng x 4 cột)
             var query = _context.Resumes
-                .Include(r => r.Template) 
+                .Include(r => r.Template)
+                .Include(r => r.CanvasTemplate)
+                .Include(r => r.ParentResume)
+                .Include(r => r.TargetJob)
                 .Where(r => r.UserID == userId);
+
+            if (normalizedEditor == "canvas")
+            {
+                query = query.Where(r => r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:")));
+            }
+            else if (normalizedEditor == "vue")
+            {
+                query = query.Where(r => r.EditorType != "canvas" && (r.Title == null || !r.Title.StartsWith("CV Canvas:")));
+            }
 
             int totalResumes = await query.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalResumes / pageSize);
@@ -303,8 +335,34 @@ namespace DoAnCS.Controllers
 
             var myResumes = new StaticPagedList<Resume>(resumesList, page, pageSize, totalResumes);
 
-            // Lấy thêm danh sách VueTemplates để map thumbnail cho CV Vue
+            // Lấy danh sách VueTemplates & CanvasTemplates để map thumbnail chính xác cho cả 2 loại CV
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();
+            ViewBag.CanvasTemplates = await _context.CanvasTemplates.AsNoTracking().Where(t => t.IsActive).ToListAsync();
+            ViewBag.SelectedEditor = normalizedEditor;
+            ViewBag.TotalAllCount = totalAllCount;
+            ViewBag.VueCount = vueCount;
+            ViewBag.CanvasCount = canvasCount;
+            ViewBag.CanAccessCanvas = IsCanvasStudioEnabled() && (User.IsInRole("Admin") ||
+                !string.Equals(_config["CanvasStudio:AccessMode"], "AdminOnly", StringComparison.OrdinalIgnoreCase));
+
+            // SMARTCV-7: Thống kê trạng thái ứng tuyển & số phiên bản con
+            var resumeIds = resumesList.Select(r => r.ResumeID).ToList();
+            var appliedResumeIds = await _context.Applications
+                .Where(a => resumeIds.Contains(a.ResumeID))
+                .Select(a => a.ResumeID)
+                .Distinct()
+                .ToListAsync();
+            ViewBag.AppliedResumeIds = appliedResumeIds;
+
+            var childCounts = await _context.Resumes
+                .Where(r => r.UserID == userId && r.ParentResumeID != null)
+                .GroupBy(r => r.ParentResumeID!.Value)
+                .Select(g => new { RootId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.RootId, g => g.Count);
+            ViewBag.ChildCounts = childCounts;
+
+            var user = await _context.Users.FindAsync(userId);
+            ViewBag.IsPro = user?.IsPro ?? false;
 
             return View(myResumes);
         }
@@ -376,7 +434,7 @@ namespace DoAnCS.Controllers
             }
         }
 
-        // 2. Chức năng xóa bản nháp CV
+        // 2. Chức năng xóa bản nháp CV (SMARTCV-7: Kiểm tra quyền xóa an toàn & ràng buộc ứng tuyển)
         [HttpPost]
         public async Task<IActionResult> Delete(int id)
         {
@@ -387,21 +445,72 @@ namespace DoAnCS.Controllers
                 return Json(new { success = false, message = "Bản CV không tồn tại, đã bị xóa, hoặc bạn không có quyền truy cập." });
             }
 
+            // SMARTCV-7: Kiểm tra ràng buộc hồ sơ đã nộp trong Applications
+            bool hasApplications = await _context.Applications.AnyAsync(a => a.ResumeID == id);
+            if (hasApplications)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = "Không thể xóa bản CV này vì đã được sử dụng để nộp hồ sơ ứng tuyển. Hệ thống lưu giữ để nhà tuyển dụng xem xét." 
+                });
+            }
+
             try
             {
-                // Khi xóa Resume, nhờ vào CASCADE trong SQL, các bảng con như ResumeSections, ResumeSkills cũng sẽ mất theo
+                // SMARTCV-7: Nếu xóa CV gốc, ngắt liên kết các phiên bản con thành CV độc lập an toàn
+                var childVersions = await _context.Resumes.Where(r => r.ParentResumeID == id).ToListAsync();
+                if (childVersions.Any())
+                {
+                    foreach (var child in childVersions)
+                    {
+                        child.ParentResumeID = null; // Biến các bản sao thành CV độc lập
+                    }
+                }
+
+                // Xóa file PDF đính kèm nếu có
+                if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                {
+                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
+                    if (System.IO.File.Exists(filePath))
+                    {
+                        System.IO.File.Delete(filePath);
+                    }
+                }
+
+                // Dọn sạch thư mục ảnh tài sản vật lý của Canvas Studio (nếu có)
+                var canvasAssetDir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", id.ToString());
+                if (Directory.Exists(canvasAssetDir))
+                {
+                    try { Directory.Delete(canvasAssetDir, recursive: true); } catch { }
+                }
+
+                // Gỡ liên kết ResumeID khỏi các thẻ Kanban trước khi xóa CV (FK NO ACTION)
+                var linkedTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    tracker.ResumeID = null;
+                }
+
+                // Xóa vector cache liên quan
+                var oldCache = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
+                if (oldCache.Any())
+                {
+                    _context.CVEmbeddings.RemoveRange(oldCache);
+                }
+
                 _context.Resumes.Remove(resume);
                 await _context.SaveChangesAsync();
-                return Json(new { success = true });
+                return Json(new { success = true, message = "Đã xóa bản CV thành công." });
             }
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi Delete CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
+                return Json(new { success = false, message = "Lỗi hệ thống khi xóa CV: " + ex.Message });
             }
         }
 
-        // Chức năng xóa tất cả CV của người dùng hiện tại
+        // Chức năng xóa tất cả CV của người dùng hiện tại (SMARTCV-7: Bảo vệ CV đã ứng tuyển)
         [HttpPost]
         public async Task<IActionResult> DeleteAll()
         {
@@ -417,101 +526,410 @@ namespace DoAnCS.Controllers
                     .Where(r => r.UserID == userId)
                     .ToListAsync();
 
-                if (myResumes.Any())
+                if (!myResumes.Any())
                 {
-                    // Xóa file vật lý của các CV tải lên nếu có
-                    foreach (var resume in myResumes)
+                    return Json(new { success = false, message = "Bạn không có bản CV nào để xóa." });
+                }
+
+                // Lọc các CV đã nộp hồ sơ để bảo vệ toàn vẹn dữ liệu
+                var resumeIds = myResumes.Select(r => r.ResumeID).ToList();
+                var appliedIds = await _context.Applications
+                    .Where(a => resumeIds.Contains(a.ResumeID))
+                    .Select(a => a.ResumeID)
+                    .Distinct()
+                    .ToListAsync();
+
+                var deletableResumes = myResumes.Where(r => !appliedIds.Contains(r.ResumeID)).ToList();
+                if (!deletableResumes.Any())
+                {
+                    return Json(new { 
+                        success = false, 
+                        message = "Tất cả các bản CV của bạn đều đã được sử dụng để nộp hồ sơ ứng tuyển và không thể xóa." 
+                    });
+                }
+
+                // Ngắt liên kết ParentResumeID cho bất kỳ bản sao nào trỏ vào CV sắp bị xóa nếu bản sao đó không bị xóa
+                var deletableIds = deletableResumes.Select(r => r.ResumeID).ToHashSet();
+                foreach (var r in myResumes.Where(r => !deletableIds.Contains(r.ResumeID) && r.ParentResumeID.HasValue && deletableIds.Contains(r.ParentResumeID.Value)))
+                {
+                    r.ParentResumeID = null;
+                }
+
+                // Xóa file vật lý của các CV tải lên và tài nguyên ảnh Canvas nếu có
+                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                foreach (var resume in deletableResumes)
+                {
+                    if (!string.IsNullOrEmpty(resume.FileUploadUrl))
                     {
-                        if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                        var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
+                        if (System.IO.File.Exists(filePath))
                         {
-                            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                            var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
-                            if (System.IO.File.Exists(filePath))
-                            {
-                                System.IO.File.Delete(filePath);
-                            }
+                            System.IO.File.Delete(filePath);
                         }
                     }
 
-                    _context.Resumes.RemoveRange(myResumes);
-                    await _context.SaveChangesAsync();
+                    var canvasAssetDir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", resume.ResumeID.ToString());
+                    if (Directory.Exists(canvasAssetDir))
+                    {
+                        try { Directory.Delete(canvasAssetDir, recursive: true); } catch { }
+                    }
                 }
 
-                return Json(new { success = true, message = "Đã xóa tất cả CV thành công." });
+                // Gỡ liên kết ResumeID khỏi các thẻ Kanban của các CV sắp xóa (FK NO ACTION)
+                var linkedTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ResumeID.HasValue && deletableIds.Contains(t.ResumeID.Value))
+                    .ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    tracker.ResumeID = null;
+                }
+
+                _context.Resumes.RemoveRange(deletableResumes);
+                await _context.SaveChangesAsync();
+
+                string msg = appliedIds.Any()
+                    ? $"Đã xóa {deletableResumes.Count} bản CV. Có {appliedIds.Count} bản CV được giữ lại do đã nộp hồ sơ ứng tuyển."
+                    : "Đã xóa tất cả CV thành công.";
+
+                return Json(new { success = true, message = msg });
             }
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi DeleteAll CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
+                return Json(new { success = false, message = "Lỗi hệ thống khi xóa tất cả CV." });
             }
+        }
+
+        // ==========================================
+        // SMARTCV-7: QUẢN LÝ PHIÊN BẢN CV THEO VỊ TRÍ ỨNG TUYỂN
+        // ==========================================
+
+        /// <summary>
+        /// Tạo bản sao CV gắn với vị trí ứng tuyển / nhà tuyển dụng mục tiêu (SMARTCV-7)
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateJobVersion([FromBody] CreateJobVersionDto dto)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Json(new { success = false, message = "Vui lòng đăng nhập để tiếp tục." });
+            }
+
+            if (dto == null || dto.RootResumeId <= 0 || string.IsNullOrWhiteSpace(dto.VersionTitle))
+            {
+                return Json(new { success = false, message = "Vui lòng nhập đầy đủ thông tin tên phiên bản CV." });
+            }
+
+            // 1. Kiểm tra quyền sở hữu CV gốc
+            var rootCv = await _context.Resumes
+                .Include(r => r.ResumeSections)
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == dto.RootResumeId && r.UserID == userId);
+
+            if (rootCv == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy bản CV gốc hoặc bạn không có quyền sở hữu." });
+            }
+
+            // Quy chiếu về CV gốc cao nhất (tránh phân cấp lồng nhiều tầng)
+            int actualRootId = rootCv.ParentResumeID ?? rootCv.ResumeID;
+
+            // 2. Kiểm tra giới hạn số phiên bản (Free: 5, Pro: 20)
+            var user = await _context.Users.FindAsync(userId);
+            bool isPro = user?.IsPro ?? false;
+            int maxVersionsPerRoot = isPro ? 20 : 5;
+            int existingChildCount = await _context.Resumes.CountAsync(r => r.ParentResumeID == actualRootId && r.UserID == userId);
+
+            if (existingChildCount >= maxVersionsPerRoot)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = $"Bạn đã đạt giới hạn tối đa {maxVersionsPerRoot} phiên bản cho bản CV này. {(isPro ? "Hãy xóa bớt các phiên bản cũ không còn dùng." : "Hãy nâng cấp tài khoản Pro để tạo tới 20 phiên bản.")}" 
+                });
+            }
+
+            // 3. Kiểm tra tổng số lượng CV trong tài khoản
+            int totalCvCount = await _context.Resumes.CountAsync(r => r.UserID == userId);
+            int maxTotalResumes = isPro ? 50 : 10;
+            if (totalCvCount >= maxTotalResumes)
+            {
+                return Json(new { 
+                    success = false, 
+                    message = $"Tài khoản của bạn đã đạt giới hạn {maxTotalResumes} hồ sơ CV. Vui lòng xóa bớt CV không dùng để tạo thêm." 
+                });
+            }
+
+            // 4. Lấy thông tin công ty và vị trí từ Job nếu có liên kết
+            string? targetCompanyName = dto.TargetCompanyName;
+            string? targetJobTitle = dto.TargetJobTitle;
+
+            if (dto.TargetJobId.HasValue && dto.TargetJobId.Value > 0)
+            {
+                var job = await _context.Jobs
+                    .Include(j => j.Company)
+                    .FirstOrDefaultAsync(j => j.JobID == dto.TargetJobId.Value);
+
+                if (job != null)
+                {
+                    if (string.IsNullOrWhiteSpace(targetCompanyName)) targetCompanyName = job.Company?.Name;
+                    if (string.IsNullOrWhiteSpace(targetJobTitle)) targetJobTitle = job.Title;
+                }
+            }
+
+            // 5. Khởi tạo bản sao mới (Cloned Tailored CV)
+            var newVersion = new Resume
+            {
+                UserID = userId,
+                TemplateID = rootCv.TemplateID,
+                Title = dto.VersionTitle.Trim(),
+                FullName = rootCv.FullName,
+                JobTitle = !string.IsNullOrWhiteSpace(targetJobTitle) ? targetJobTitle.Trim() : rootCv.JobTitle,
+                Email = rootCv.Email,
+                Phone = rootCv.Phone,
+                Address = rootCv.Address,
+                BirthDate = rootCv.BirthDate,
+                AvatarUrl = rootCv.AvatarUrl,
+                Summary = rootCv.Summary,
+                ThemeColor = rootCv.ThemeColor,
+                IsDraft = rootCv.IsDraft,
+                Version = existingChildCount + 2,
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                FileUploadUrl = rootCv.FileUploadUrl,
+                IsPublic = false,
+                Slug = null,
+                ViewCount = 0,
+                JsonContent = rootCv.JsonContent,
+                EditorType = rootCv.EditorType ?? "vue",
+                CanvasTemplateId = rootCv.CanvasTemplateId,
+                ParentResumeID = actualRootId,
+                TargetJobID = dto.TargetJobId > 0 ? dto.TargetJobId : null,
+                TargetCompanyName = !string.IsNullOrWhiteSpace(targetCompanyName) ? targetCompanyName.Trim() : null
+            };
+
+            // Sao chép các phần nội dung ResumeSections
+            if (rootCv.ResumeSections != null && rootCv.ResumeSections.Any())
+            {
+                foreach (var sec in rootCv.ResumeSections)
+                {
+                    newVersion.ResumeSections.Add(new ResumeSection
+                    {
+                        SectionType = sec.SectionType,
+                        ContentJSON = sec.ContentJSON,
+                        SortOrder = sec.SortOrder
+                    });
+                }
+            }
+
+            try
+            {
+                _context.Resumes.Add(newVersion);
+                await _context.SaveChangesAsync();
+
+                // Nếu CV gốc là Canvas Studio, nhân bản cấu trúc trang ResumeCanvasDocument cho bản sao
+                if (rootCv.CanvasDocument != null)
+                {
+                    _context.ResumeCanvasDocuments.Add(new ResumeCanvasDocument
+                    {
+                        ResumeID = newVersion.ResumeID,
+                        SchemaVersion = rootCv.CanvasDocument.SchemaVersion,
+                        ThemeConfigJson = rootCv.CanvasDocument.ThemeConfigJson,
+                        PagesJson = rootCv.CanvasDocument.PagesJson,
+                        UnplacedItemsJson = rootCv.CanvasDocument.UnplacedItemsJson,
+                        PageCount = rootCv.CanvasDocument.PageCount,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                    await _context.SaveChangesAsync();
+                }
+
+                // Sao chép kỹ năng ResumeSkills nếu có
+                var rootSkills = await _context.ResumeSkills.Where(s => s.ResumeID == rootCv.ResumeID).ToListAsync();
+                if (rootSkills.Any())
+                {
+                    var newSkills = rootSkills.Select(s => new ResumeSkill
+                    {
+                        ResumeID = newVersion.ResumeID,
+                        SkillID = s.SkillID,
+                        Proficiency = s.Proficiency
+                    }).ToList();
+                    _context.ResumeSkills.AddRange(newSkills);
+                    await _context.SaveChangesAsync();
+                }
+
+                return Json(new { 
+                    success = true, 
+                    newResumeId = newVersion.ResumeID,
+                    message = $"Đã tạo bản sao '{newVersion.Title}' gắn với vị trí ứng tuyển thành công!" 
+                });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Lỗi CreateJobVersion: " + ex.Message);
+                return Json(new { success = false, message = "Lỗi máy chủ khi tạo bản sao CV: " + ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// API lấy danh sách việc làm để chọn nhanh khi tạo bản sao CV (SMARTCV-7)
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetAvailableJobs()
+        {
+            try
+            {
+                var jobs = await _context.Jobs
+                    .Include(j => j.Company)
+                    .Where(j => j.Status == 0) // Công việc đang mở
+                    .OrderByDescending(j => j.CreatedAt)
+                    .Take(30)
+                    .Select(j => new
+                    {
+                        jobId = j.JobID,
+                        title = j.Title,
+                        companyName = j.Company != null ? j.Company.Name : "Doanh nghiệp",
+                        location = j.Location ?? "Toàn quốc",
+                        salary = j.Salary ?? "Thỏa thuận"
+                    })
+                    .ToListAsync();
+
+                return Json(new { success = true, data = jobs });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Lấy danh sách các phiên bản con của một CV gốc (SMARTCV-7)
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> GetCvVersions(int rootId)
+        {
+            int userId = GetCurrentUserId();
+            var versions = await _context.Resumes
+                .Where(r => r.UserID == userId && r.ParentResumeID == rootId)
+                .OrderByDescending(r => r.UpdatedAt)
+                .Select(r => new ResumeVersionSummaryDto
+                {
+                    ResumeId = r.ResumeID,
+                    Title = r.Title,
+                    JobTitle = r.JobTitle,
+                    TargetCompanyName = r.TargetCompanyName,
+                    TargetJobId = r.TargetJobID,
+                    UpdatedAt = r.UpdatedAt,
+                    HasApplications = _context.Applications.Any(a => a.ResumeID == r.ResumeID)
+                })
+                .ToListAsync();
+
+            return Json(new { success = true, versions });
         }
         // 7. Hiển thị trang Builder (Vue SPA)
         [HttpGet]
-        public IActionResult Builder(int id)
+        public async Task<IActionResult> Builder(int id)
         {
+            // Kiểm tra phân loại CV: Nếu là CV Canvas Studio, tự động chuyển hướng sang Studio để hiển thị đúng trình thiết kế
+            var cv = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (cv != null)
+            {
+                bool isCanvas = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                    || CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title) == CVEditorKind.Canvas;
+                if (isCanvas)
+                {
+                    return RedirectToAction("Studio", new { id = cv.ResumeID });
+                }
+            }
+
             // Trả ID của CV để Vue có thể móc vào API GET /api/cvbuilder/data/{id}
             ViewBag.ResumeId = id;
             return View();
         }
 
-        // ==========================================
-        // SMARTCV-46 (GIAI ĐOẠN 2): APP SHELL BETA DESIGNER (PROTOTYPE)
-        // ==========================================
-        [HttpGet]
-        public async Task<IActionResult> BetaDesigner(int id)
+        // Helper đọc cấu hình kích hoạt Canvas Studio (hỗ trợ fallback cờ lịch sử)
+        private bool IsCanvasStudioEnabled()
         {
-            // 1. Kiểm tra Feature Flag bật/tắt tính năng thử nghiệm Beta Designer
-            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
-            if (!isFeatureEnabled)
+            return _config.GetValue<bool?>("CanvasStudio:Enabled")
+                ?? _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+        }
+
+        private bool CanCurrentUserAccessCanvasStudio(Resume? cv = null)
+        {
+            int currentUserId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+            string accessMode = _config.GetValue<string>("CanvasStudio:AccessMode") ?? "AdminOnly";
+
+            if (string.Equals(accessMode, "Public", StringComparison.OrdinalIgnoreCase))
             {
-                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+                if (cv == null) return currentUserId > 0 || isAdmin;
+                return cv.UserID == currentUserId || isAdmin;
             }
 
-            // 2. Xác thực bản ghi CV tồn tại
+            // Mặc định giai đoạn hiện tại: AdminOnly
+            if (!isAdmin) return false;
+            return cv == null || cv.UserID == currentUserId || isAdmin;
+        }
+
+        // ==========================================
+        // SMARTCV CANVAS STUDIO: TRÌNH THIẾT KẾ CHÍNH THỨC
+        // ==========================================
+        [HttpGet]
+        public async Task<IActionResult> Studio(int id)
+        {
+            if (!IsCanvasStudioEnabled())
+            {
+                return NotFound("Trình thiết kế Canvas Studio hiện đang tạm đóng.");
+            }
+
             var cv = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
             if (cv == null)
             {
                 return NotFound($"Không tìm thấy hồ sơ CV với mã #{id}.");
             }
 
-            // 3. Kiểm tra phân quyền: Trong giai đoạn Admin Pilot (SMARTCV-54), chỉ Quản trị viên (Admin) mới có quyền mở editor Beta
             int currentUserId = GetCurrentUserId();
             bool isAdmin = User.IsInRole("Admin");
-            if (!isAdmin || (cv.UserID != currentUserId && !isAdmin))
+            if (!CanCurrentUserAccessCanvasStudio(cv))
             {
                 return Forbid();
             }
 
-            // 4. Kiểm tra discriminator theo chuẩn Stage 0
-            var editorKind = CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title);
+            var editorKind = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                ? CVEditorKind.Canvas
+                : CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title);
             ViewBag.EditorKind = editorKind.ToString();
             ViewBag.NeedsClone = (editorKind == CVEditorKind.Vue);
             ViewBag.UnsupportedFormat = (editorKind == CVEditorKind.PdfImport || editorKind == CVEditorKind.Unknown);
 
-            // 5. Truyền dữ liệu cần thiết sang View
             ViewBag.ResumeId = cv.ResumeID;
-            ViewBag.ResumeTitle = cv.Title ?? "CV Bản Thử Nghiệm";
+            ViewBag.ResumeTitle = cv.Title ?? "CV Canvas Studio";
             ViewBag.IsAdmin = isAdmin;
             ViewBag.IsOwner = (cv.UserID == currentUserId);
 
-            return View(cv);
+            return View("Studio", cv);
+        }
+
+        // Điều hướng tương thích ngược 301 từ URL BetaDesigner cũ sang Studio
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult BetaDesigner(int id)
+        {
+            return RedirectToActionPermanent("Studio", new { id });
         }
 
         // ==========================================
-        // SMARTCV-50 (GIAI ĐOẠN 6): NHÂN BẢN SANG CANVAS BETA (CLONE TO BETA)
+        // NHÂN BẢN SANG CANVAS STUDIO (CLONE TO CANVAS)
         // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
-        // Trong giai đoạn Admin Pilot (SMARTCV-54): Chỉ cho phép Admin nhân bản thử nghiệm
         // ==========================================
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CloneToBeta(int id)
+        public async Task<IActionResult> CloneToCanvas(int id)
         {
-            // Kiểm tra Feature Flag đồng nhất
-            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
-            if (!isFeatureEnabled)
+            if (!IsCanvasStudioEnabled())
             {
-                return NotFound("Tính năng Beta Designer đang tạm khóa thử nghiệm.");
+                return NotFound("Trình thiết kế Canvas Studio hiện đang tạm đóng.");
             }
 
             var oldCv = await _context.Resumes
@@ -524,13 +942,11 @@ namespace DoAnCS.Controllers
             }
 
             int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-            if (!isAdmin || (oldCv.UserID != currentUserId && !isAdmin))
+            if (!CanCurrentUserAccessCanvasStudio(oldCv))
             {
                 return Forbid();
             }
 
-            // Trích xuất dữ liệu gốc từ oldCv.JsonContent (Nguồn dữ liệu chính xác của CV Vue và Canvas)
             Newtonsoft.Json.Linq.JObject parsedOld = null;
             string overrideTemplate = null;
             if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
@@ -543,11 +959,9 @@ namespace DoAnCS.Controllers
                 catch { }
             }
 
-            // Kiểm tra Exact Match cho mẫu ModernBlueSidebar duy nhất của Spike Adapter
             bool isModernBlue = string.Equals(overrideTemplate, "ModernBlueSidebar", StringComparison.Ordinal);
             string initialTemplateKey = isModernBlue ? "professional-two-column" : "modern-minimalist";
 
-            // Bóc tách thông tin general: Ưu tiên parsedOld["general"] của Vue/Beta, sau đó fallback sang cột Resume
             var oldGeneral = parsedOld?["general"] as Newtonsoft.Json.Linq.JObject;
             string resolvedFullName = oldGeneral?["fullName"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = oldCv.FullName;
@@ -569,11 +983,10 @@ namespace DoAnCS.Controllers
             string resolvedSummary = oldGeneral?["summary"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedSummary)) resolvedSummary = oldCv.Summary ?? "";
 
-            // Tạo Envelope Beta khởi đầu dựa trên thông tin sẵn có của CV gốc
             var newEnvelope = new Newtonsoft.Json.Linq.JObject
             {
                 ["schemaVersion"] = 1,
-                ["editor"] = "canvas-beta",
+                ["editor"] = "canvas",
                 ["general"] = new Newtonsoft.Json.Linq.JObject
                 {
                     ["fullName"] = resolvedFullName,
@@ -660,7 +1073,6 @@ namespace DoAnCS.Controllers
                 }
             };
 
-            // Sao chép các sections: Ưu tiên bóc tách từ parsedOld["sections"] của Vue/Beta nếu có dữ liệu
             var sectionsArray = newEnvelope["sections"] as Newtonsoft.Json.Linq.JArray;
             var sectionsToClone = new List<ResumeSection>();
 
@@ -693,7 +1105,6 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Fallback sang bảng ResumeSections nếu JsonContent chưa có sections
             if (!extractedFromJson && oldCv.ResumeSections != null && oldCv.ResumeSections.Any())
             {
                 foreach (var sec in oldCv.ResumeSections)
@@ -720,18 +1131,24 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Chiếu phép chiếu root skills, work, aliases theo Stage 0
-            newEnvelope = CVBetaDataProjector.ProjectBetaPayload(newEnvelope);
+            newEnvelope = CanvasDataProjector.ProjectCanvasPayload(newEnvelope);
+            var clonedDesignObj = (newEnvelope["designDocument"] as Newtonsoft.Json.Linq.JObject)
+                ?? CanvasTemplateService.CreateEmptyDesignDocumentJson();
 
-            // Bọc toàn bộ quá trình clone trong 1 Transaction nguyên tử để đảm bảo toàn vẹn dữ liệu
+            var lightCloneObj = (Newtonsoft.Json.Linq.JObject)newEnvelope.DeepClone();
+            lightCloneObj.Remove("designDocument");
+
+            var matchedCanvasTpl = await CanvasTemplateService.GetDbTemplateByKeyAsync(_context, initialTemplateKey);
+
             using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                // Tạo bản ghi mới độc lập: Giữ nguyên TemplateID lịch sử theo hợp đồng Stage 0 (line 202)
                 var newCv = new Resume
                 {
                     UserID = currentUserId,
                     TemplateID = oldCv.TemplateID, // Bảo toàn TemplateID lịch sử của bản gốc
+                    EditorType = "canvas",
+                    CanvasTemplateId = matchedCanvasTpl?.Id,
                     Title = "CV Canvas: " + (oldCv.Title ?? "Bản sao"),
                     FullName = resolvedFullName,
                     JobTitle = resolvedJobTitle,
@@ -739,7 +1156,7 @@ namespace DoAnCS.Controllers
                     Phone = resolvedPhone,
                     Address = resolvedAddress,
                     Summary = resolvedSummary,
-                    JsonContent = newEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    JsonContent = lightCloneObj.ToString(Newtonsoft.Json.Formatting.None),
                     IsDraft = true,
                     Version = 1,
                     CreatedAt = DateTime.Now,
@@ -749,7 +1166,16 @@ namespace DoAnCS.Controllers
                 _context.Resumes.Add(newCv);
                 await _context.SaveChangesAsync();
 
-                // Sao chép ResumeSections cho bản ghi mới
+                _context.ResumeCanvasDocuments.Add(new ResumeCanvasDocument
+                {
+                    ResumeID = newCv.ResumeID,
+                    SchemaVersion = 1,
+                    ThemeConfigJson = matchedCanvasTpl?.ThemeJson,
+                    PagesJson = clonedDesignObj.ToString(Newtonsoft.Json.Formatting.None),
+                    PageCount = 1,
+                    UpdatedAt = DateTime.UtcNow
+                });
+
                 foreach (var sec in sectionsToClone)
                 {
                     sec.ResumeID = newCv.ResumeID;
@@ -757,114 +1183,264 @@ namespace DoAnCS.Controllers
                 }
                 await _context.SaveChangesAsync();
 
-                // Cam kết giao dịch nguyên tử
                 await tx.CommitAsync();
 
-                TempData["SuccessMessage"] = $"Đã tạo bản sao Canvas Beta thành công từ CV #{oldCv.ResumeID}!";
-                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+                return RedirectToAction("Studio", new { id = newCv.ResumeID });
             }
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Beta: " + ex.Message;
+                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Studio: " + ex.Message;
                 return RedirectToAction("Index");
             }
         }
 
         // ==========================================
-        // SMARTCV-54 (GIAI ĐOẠN 10): KHO MẪU CANVAS BETA CHO ADMIN PILOT
+        // KHO MẪU SMARTCV CANVAS STUDIO
         // ==========================================
-
-        /// <summary>
-        /// Hiển thị danh mục mẫu CV Canvas Beta dành riêng cho Quản trị viên đánh giá nội bộ (Admin Pilot)
-        /// </summary>
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult BetaTemplates()
+        public async Task<IActionResult> CanvasTemplates()
         {
-            // Kiểm tra Feature Flag đồng nhất
-            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
-            if (!isFeatureEnabled)
+            if (!IsCanvasStudioEnabled())
             {
-                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+                return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
             }
 
-            // Lấy danh sách mẫu từ Allowlist tĩnh đáng tin cậy phía server
-            var templates = CanvasBetaTemplateCatalog.GetTemplates();
-            return View(templates);
+            var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
+            return View("CanvasTemplates", templates);
         }
 
-        /// <summary>
-        /// Tạo một hồ sơ CV Canvas Beta mới từ mẫu cho phép trong danh mục Admin Pilot
-        /// </summary>
+        // Điều hướng tương thích ngược 301 từ URL BetaTemplates cũ sang CanvasTemplates
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult BetaTemplates()
+        {
+            return RedirectToActionPermanent("CanvasTemplates");
+        }
+
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateBeta([FromForm] string templateKey)
+        public async Task<IActionResult> CreateCanvas([FromForm] string templateKey)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
-            // 1. Kiểm tra Feature Flag
-            bool isFeatureEnabled = _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
-            if (!isFeatureEnabled)
+            if (!IsCanvasStudioEnabled())
             {
-                return NotFound("Tính năng Canvas Beta Designer đang tạm khóa thử nghiệm.");
+                return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
             }
 
-            // 2. Xác thực templateKey theo Allowlist tĩnh phía server
-            if (!CanvasBetaTemplateCatalog.IsValidTemplateKey(templateKey))
+            var dbTemplate = await CanvasTemplateService.GetDbTemplateByKeyAsync(_context, templateKey);
+            if (dbTemplate == null && !CanvasTemplateService.IsValidTemplateKey(templateKey))
             {
-                return BadRequest("Mẫu CV thử nghiệm không hợp lệ hoặc không thuộc danh mục cho phép.");
+                return BadRequest("Mẫu CV không hợp lệ hoặc không thuộc danh mục cho phép.");
             }
 
             int currentUserId = GetCurrentUserId();
             var currentUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == currentUserId);
 
-            string safeFullName = currentUser?.FullName ?? User.Identity?.Name ?? "Quản trị viên";
+            string safeFullName = currentUser?.FullName ?? User.Identity?.Name ?? "Ứng viên";
             string safeEmail = currentUser?.Email ?? string.Empty;
 
+            using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                // 3. Khởi tạo envelope Stage 0 chuẩn, không chứa PII hay dữ liệu demo giả
-                var initialEnvelope = CanvasBetaTemplateCatalog.CreateInitialEnvelope(templateKey, safeFullName, safeEmail);
+                var (contentEnvelope, designRecord) = CanvasTemplateService.CreateInitialCanvasRecords(
+                    dbTemplate,
+                    templateKey,
+                    safeFullName,
+                    safeEmail,
+                    currentUser?.Phone,
+                    currentUser?.Address);
 
-                // 4. Tạo bản ghi Resume mới độc lập (TemplateID = null theo chuẩn Canvas)
-                var newCv = new Resume
+                string templateDisplayName = dbTemplate?.TemplateName ?? CanvasTemplateService.GetTemplateName(templateKey);
+                string resolvedJobTitle = System.Net.WebUtility.HtmlDecode(contentEnvelope["general"]?["jobTitle"]?.ToString() ?? "Chuyên viên");
+                string resolvedSummary = System.Net.WebUtility.HtmlDecode(contentEnvelope["general"]?["summary"]?.ToString() ?? string.Empty);
+
+                // Cơ chế "1 Ô Nháp Duy Nhất (Single Active Draft)":
+                // Chỉ lưu cố định các CV đã xuất PDF (IsDraft == false), đã nộp ứng tuyển hoặc là bản sao theo Job.
+                // Với các CV Canvas đang nháp (IsDraft == true), chỉ giữ lại và tái sử dụng 1 bản nháp gần nhất.
+                var appliedResumeIds = await _context.Applications
+                    .Select(a => a.ResumeID)
+                    .Distinct()
+                    .ToListAsync();
+                var parentResumeIds = await _context.Resumes
+                    .Where(r => r.UserID == currentUserId && r.ParentResumeID != null)
+                    .Select(r => r.ParentResumeID!.Value)
+                    .Distinct()
+                    .ToListAsync();
+
+                var activeCanvasDrafts = await _context.Resumes
+                    .Include(r => r.CanvasDocument)
+                    .Where(r => r.UserID == currentUserId
+                             && r.EditorType == "canvas"
+                             && r.IsDraft == true
+                             && r.ParentResumeID == null
+                             && !appliedResumeIds.Contains(r.ResumeID)
+                             && !parentResumeIds.Contains(r.ResumeID))
+                    .OrderByDescending(r => r.UpdatedAt)
+                    .ThenByDescending(r => r.ResumeID)
+                    .ToListAsync();
+
+                var reusableDraft = activeCanvasDrafts.FirstOrDefault();
+
+                // Dọn sạch các bản nháp dư thừa cũ hơn (nếu có từ các phiên trước) để giải phóng DB & ổ cứng
+                if (activeCanvasDrafts.Count > 1)
                 {
-                    UserID = currentUserId,
-                    TemplateID = null, // Chuẩn Stage 0: Canvas CV độc lập, không dùng TemplateID của Vue
-                    Title = $"CV Canvas: {CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}",
-                    FullName = safeFullName,
-                    JobTitle = "Chuyên viên",
-                    Email = safeEmail,
-                    Phone = currentUser?.Phone ?? string.Empty,
-                    Address = currentUser?.Address ?? string.Empty,
-                    Summary = string.Empty,
-                    JsonContent = initialEnvelope.ToString(Newtonsoft.Json.Formatting.None),
-                    Version = 1,
-                    IsDraft = true,
-                    IsPublic = false,
-                    CreatedAt = DateTime.Now,
-                    UpdatedAt = DateTime.Now
-                };
+                    var extraDrafts = activeCanvasDrafts.Skip(1).ToList();
+                    var extraIds = extraDrafts.Select(d => d.ResumeID).ToList();
 
-                _context.Resumes.Add(newCv);
+                    var extraSections = await _context.ResumeSections.Where(s => extraIds.Contains(s.ResumeID)).ToListAsync();
+                    if (extraSections.Any()) _context.ResumeSections.RemoveRange(extraSections);
+
+                    var extraEmbeddings = await _context.CVEmbeddings.Where(e => extraIds.Contains(e.ResumeID)).ToListAsync();
+                    if (extraEmbeddings.Any()) _context.CVEmbeddings.RemoveRange(extraEmbeddings);
+
+                    foreach (var extra in extraDrafts)
+                    {
+                        var dir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", extra.ResumeID.ToString());
+                        if (Directory.Exists(dir))
+                        {
+                            try { Directory.Delete(dir, recursive: true); } catch { }
+                        }
+                    }
+
+                    _context.Resumes.RemoveRange(extraDrafts);
+                    await _context.SaveChangesAsync();
+                }
+
+                int targetResumeId;
+
+                if (reusableDraft != null)
+                {
+                    // Kiểm tra xem người dùng đã tự gõ nội dung riêng vào bản nháp này chưa (isSampleContent == false)
+                    bool hasUserTypedContent = false;
+                    Newtonsoft.Json.Linq.JObject? prevJson = null;
+                    if (!string.IsNullOrWhiteSpace(reusableDraft.JsonContent) && reusableDraft.JsonContent.Trim() != "{}")
+                    {
+                        try
+                        {
+                            prevJson = Newtonsoft.Json.Linq.JObject.Parse(reusableDraft.JsonContent);
+                            hasUserTypedContent = ((bool?)prevJson["metadata"]?["isSampleContent"] == false);
+                        }
+                        catch { }
+                    }
+
+                    if (hasUserTypedContent && prevJson != null)
+                    {
+                        // Bảo toàn 100% chữ người dùng đã gõ, chỉ chuyển bố cục sang mẫu mới
+                        prevJson["schemaVersion"] = 2;
+                        prevJson["editor"] = "canvas";
+                        prevJson["metadata"] ??= new Newtonsoft.Json.Linq.JObject();
+                        prevJson["metadata"]!["templateKey"] = dbTemplate?.TemplateKey ?? templateKey.Trim().ToLowerInvariant();
+                        prevJson["metadata"]!["needsInitialLayout"] = true;
+                        prevJson["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
+                        prevJson = CanvasDataProjector.ProjectCanvasPayload(prevJson);
+
+                        reusableDraft.CanvasTemplateId = dbTemplate?.Id;
+                        reusableDraft.Title = $"CV Canvas: {templateDisplayName}";
+                        reusableDraft.JsonContent = prevJson.ToString(Newtonsoft.Json.Formatting.None);
+                        reusableDraft.Version += 1;
+                        reusableDraft.UpdatedAt = DateTime.Now;
+                    }
+                    else
+                    {
+                        // Bản nháp cũ chỉ mới mở xem thử dữ liệu mẫu -> dọn ảnh tạm cũ và nạp sạch mẫu mới
+                        var oldAssets = await _context.ResumeCanvasAssets.Where(a => a.ResumeID == reusableDraft.ResumeID).ToListAsync();
+                        if (oldAssets.Any()) _context.ResumeCanvasAssets.RemoveRange(oldAssets);
+
+                        var draftAssetDir = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", reusableDraft.ResumeID.ToString());
+                        if (Directory.Exists(draftAssetDir))
+                        {
+                            try { Directory.Delete(draftAssetDir, recursive: true); } catch { }
+                        }
+
+                        var oldSections = await _context.ResumeSections.Where(s => s.ResumeID == reusableDraft.ResumeID).ToListAsync();
+                        if (oldSections.Any()) _context.ResumeSections.RemoveRange(oldSections);
+
+                        reusableDraft.CanvasTemplateId = dbTemplate?.Id;
+                        reusableDraft.Title = $"CV Canvas: {templateDisplayName}";
+                        reusableDraft.FullName = safeFullName;
+                        reusableDraft.JobTitle = resolvedJobTitle;
+                        reusableDraft.Email = safeEmail;
+                        reusableDraft.Phone = currentUser?.Phone ?? string.Empty;
+                        reusableDraft.Address = currentUser?.Address ?? string.Empty;
+                        reusableDraft.Summary = resolvedSummary;
+                        reusableDraft.JsonContent = contentEnvelope.ToString(Newtonsoft.Json.Formatting.None);
+                        reusableDraft.Version += 1;
+                        reusableDraft.UpdatedAt = DateTime.Now;
+                    }
+
+                    if (reusableDraft.CanvasDocument != null)
+                    {
+                        reusableDraft.CanvasDocument.SchemaVersion = designRecord.SchemaVersion;
+                        reusableDraft.CanvasDocument.ThemeConfigJson = designRecord.ThemeConfigJson;
+                        reusableDraft.CanvasDocument.PagesJson = designRecord.PagesJson;
+                        reusableDraft.CanvasDocument.UnplacedItemsJson = null;
+                        reusableDraft.CanvasDocument.PageCount = designRecord.PageCount;
+                        reusableDraft.CanvasDocument.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        designRecord.ResumeID = reusableDraft.ResumeID;
+                        _context.ResumeCanvasDocuments.Add(designRecord);
+                    }
+
+                    targetResumeId = reusableDraft.ResumeID;
+                }
+                else
+                {
+                    var newCv = new Resume
+                    {
+                        UserID = currentUserId,
+                        TemplateID = null,
+                        EditorType = "canvas",
+                        CanvasTemplateId = dbTemplate?.Id,
+                        Title = $"CV Canvas: {templateDisplayName}",
+                        FullName = safeFullName,
+                        JobTitle = resolvedJobTitle,
+                        Email = safeEmail,
+                        Phone = currentUser?.Phone ?? string.Empty,
+                        Address = currentUser?.Address ?? string.Empty,
+                        Summary = resolvedSummary,
+                        JsonContent = contentEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                        Version = 1,
+                        IsDraft = true,
+                        IsPublic = false,
+                        CreatedAt = DateTime.Now,
+                        UpdatedAt = DateTime.Now
+                    };
+
+                    _context.Resumes.Add(newCv);
+                    await _context.SaveChangesAsync();
+
+                    designRecord.ResumeID = newCv.ResumeID;
+                    _context.ResumeCanvasDocuments.Add(designRecord);
+                    targetResumeId = newCv.ResumeID;
+                }
+
+                if (dbTemplate != null)
+                {
+                    dbTemplate.UsageCount += 1;
+                }
+
                 await _context.SaveChangesAsync();
+                await tx.CommitAsync();
 
                 sw.Stop();
-                // 5. Ghi nhận Telemetry an toàn (không ghi PII)
-                _logger?.LogInformation("SMARTCV-54 Telemetry: Admin created Canvas Beta CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
-                    newCv.ResumeID, templateKey, sw.ElapsedMilliseconds);
+                _logger?.LogInformation("CanvasStudio Telemetry: Opened/Reused Canvas CV {ResumeId} from template {TemplateKey} in {ElapsedMs}ms",
+                    targetResumeId, templateKey, sw.ElapsedMilliseconds);
 
-                TempData["SuccessMessage"] = $"Đã tạo CV Canvas Beta mới từ mẫu '{CanvasBetaTemplateCatalog.GetTemplateName(templateKey)}' thành công!";
-                return RedirectToAction("BetaDesigner", new { id = newCv.ResumeID });
+                return RedirectToAction("Studio", new { id = targetResumeId });
             }
             catch (Exception ex)
             {
+                await tx.RollbackAsync();
                 sw.Stop();
-                _logger?.LogError(ex, "SMARTCV-54 Telemetry: Lỗi tạo CV Canvas Beta từ mẫu {TemplateKey}", templateKey);
+                _logger?.LogError(ex, "CanvasStudio Telemetry: Lỗi tạo CV Canvas từ mẫu {TemplateKey}", templateKey);
                 TempData["ErrorMessage"] = "Có lỗi xảy ra khi tạo CV Canvas: " + ex.Message;
-                return RedirectToAction("BetaTemplates");
+                return RedirectToAction("CanvasTemplates");
             }
         }
 

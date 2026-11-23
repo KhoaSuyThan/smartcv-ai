@@ -37,6 +37,12 @@ namespace DoAnCS.Data
         public DbSet<JobOffer> JobOffers { get; set; } // Bảng thư mời nhận việc
         public DbSet<SavedJob> SavedJobs { get; set; } // Bảng lưu việc làm yêu thích
         public DbSet<CoverLetter> CoverLetters { get; set; } // Bảng quản lý thư xin việc Cover Letter
+        public DbSet<CanvasTemplate> CanvasTemplates { get; set; } // Danh mục mẫu CV Canvas Studio
+        public DbSet<ResumeCanvasDocument> ResumeCanvasDocuments { get; set; } // Cấu trúc trang A4 của CV Canvas (1-1)
+        public DbSet<ResumeCanvasAsset> ResumeCanvasAssets { get; set; } // Tài nguyên ảnh tải lên trong Canvas Studio
+        public DbSet<ApplicationTracker> ApplicationTrackers { get; set; } // Thẻ theo dõi ứng tuyển Kanban (SMARTCV-19)
+        public DbSet<ApplicationStatusHistory> ApplicationStatusHistories { get; set; } // Lịch sử chuyển trạng thái Kanban
+        public DbSet<UserKanbanConfig> UserKanbanConfigs { get; set; } // Cấu hình luồng chuyển trạng thái Kanban theo User
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -65,6 +71,20 @@ namespace DoAnCS.Data
                 .WithMany()
                 .HasForeignKey(r => r.TemplateID)
                 .IsRequired(false);
+
+            // SMARTCV-7: Cấu hình quan hệ tự tham chiếu cho Resume (CV gốc và các phiên bản con)
+            modelBuilder.Entity<Resume>()
+                .HasOne(r => r.ParentResume)
+                .WithMany(r => r.ChildVersions)
+                .HasForeignKey(r => r.ParentResumeID)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+
+            // SMARTCV-7: Cấu hình quan hệ Resume -> TargetJob
+            modelBuilder.Entity<Resume>()
+                .HasOne(r => r.TargetJob)
+                .WithMany()
+                .HasForeignKey(r => r.TargetJobID)
+                .OnDelete(DeleteBehavior.SetNull);
 
             // Cấu hình quan hệ không cascade delete để tránh Multiple Cascade Paths lỗi SQL Server
             modelBuilder.Entity<InterviewSession>()
@@ -181,6 +201,107 @@ namespace DoAnCS.Data
                       .OnDelete(DeleteBehavior.NoAction);
 
                 entity.HasIndex(cl => cl.UserId);
+            });
+
+            // Cấu hình kiến trúc CSDL cho SmartCV Canvas Studio
+            modelBuilder.Entity<CanvasTemplate>(entity =>
+            {
+                entity.HasIndex(ct => ct.TemplateKey).IsUnique();
+            });
+
+            modelBuilder.Entity<Resume>(entity =>
+            {
+                entity.Property(r => r.EditorType)
+                      .HasMaxLength(20)
+                      .HasDefaultValue("vue");
+
+                entity.HasIndex(r => r.EditorType);
+
+                entity.HasOne(r => r.CanvasTemplate)
+                      .WithMany()
+                      .HasForeignKey(r => r.CanvasTemplateId)
+                      .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ResumeCanvasDocument>(entity =>
+            {
+                entity.HasKey(d => d.ResumeID);
+
+                entity.HasOne(d => d.Resume)
+                      .WithOne(r => r.CanvasDocument)
+                      .HasForeignKey<ResumeCanvasDocument>(d => d.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ResumeCanvasAsset>(entity =>
+            {
+                entity.HasOne(a => a.Resume)
+                      .WithMany(r => r.CanvasAssets)
+                      .HasForeignKey(a => a.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng Restrict trên UserID để tránh lỗi Multiple Cascade Paths trên SQL Server (Users -> Resumes -> ResumeCanvasAssets)
+                entity.HasOne(a => a.User)
+                      .WithMany()
+                      .HasForeignKey(a => a.UserID)
+                      .OnDelete(DeleteBehavior.Restrict);
+
+                entity.HasIndex(a => a.ResumeID);
+            });
+
+            // Cấu hình CSDL cho Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
+            modelBuilder.Entity<ApplicationTracker>(entity =>
+            {
+                entity.HasIndex(t => new { t.UserID, t.JobID }).IsUnique();
+                entity.HasIndex(t => new { t.UserID, t.KanbanStatus });
+                entity.HasIndex(t => t.ApplicationID);
+
+                entity.HasOne(t => t.User)
+                      .WithMany()
+                      .HasForeignKey(t => t.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng NoAction để tránh Multiple Cascade Paths trên SQL Server
+                entity.HasOne(t => t.Job)
+                      .WithMany()
+                      .HasForeignKey(t => t.JobID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(t => t.Resume)
+                      .WithMany()
+                      .HasForeignKey(t => t.ResumeID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(t => t.Application)
+                      .WithMany()
+                      .HasForeignKey(t => t.ApplicationID)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<ApplicationStatusHistory>(entity =>
+            {
+                entity.HasIndex(h => new { h.TrackerID, h.ChangedAt });
+
+                entity.HasOne(h => h.Tracker)
+                      .WithMany(t => t.StatusHistories)
+                      .HasForeignKey(h => h.TrackerID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng NoAction trên UserID để tránh Multiple Cascade Paths (Users -> ApplicationTrackers -> ApplicationStatusHistories)
+                entity.HasOne(h => h.User)
+                      .WithMany()
+                      .HasForeignKey(h => h.UserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<UserKanbanConfig>(entity =>
+            {
+                entity.HasIndex(c => c.UserID).IsUnique();
+
+                entity.HasOne(c => c.User)
+                      .WithMany()
+                      .HasForeignKey(c => c.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

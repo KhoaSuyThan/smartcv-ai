@@ -1,7 +1,7 @@
 /**
  * SmartCV - Automated Verification Suite for Canvas Interactions (SMARTCV-47)
  * Tệp kiểm định trực tiếp logic từ module dùng chung: wwwroot/js/canvas-math-core.js
- * Kiểm chứng 100% các thuật toán tương tác được nạp vào beta-designer.js:
+ * Kiểm chứng 100% các thuật toán tương tác được nạp vào canvas-studio:
  * 1. Fixed Anchor Points Aspect Ratio Lock (4 góc nw, ne, se, sw)
  * 2. Inverse Rotation Projection (Xoay 30, 45, 90, 180 độ)
  * 3. Smart Snapping Engine (Ngưỡng 5px, Lề A4, Tâm trang, Phần tử khác)
@@ -312,7 +312,7 @@ passedCount++;
 // -----------------------------------------------------------------------------
 console.log("\n[TEST 11/11] Kiểm định Cấu trúc Mô phỏng Cơ chế Gán textContent (Structural Simulation)");
 console.log("  (Ghi chú: Môi trường CLI Node.js không nạp DOM thật; bài test này kiểm chứng nguyên tắc");
-console.log("   thiết kế trong beta-designer.js: loại bỏ hoàn toàn innerHTML, chuyển sang gán textContent).");
+console.log("   thiết kế trong canvas-studio: loại bỏ hoàn toàn innerHTML, chuyển sang gán textContent).");
 
 // Mô hình hóa cấu trúc tương tự DOM Element để xác minh việc gán textContent không sinh markup con
 function createMockElement(tagName) {

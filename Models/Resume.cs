@@ -34,8 +34,23 @@ namespace DoAnCS.Models
         // Trường lưu trữ toàn bộ cấu trúc CV định dạng JSON từ Vue Builder
         public string? JsonContent { get; set; }
 
+        // SMARTCV-7: Quản lý phiên bản CV theo vị trí ứng tuyển & nhà tuyển dụng
+        public int? ParentResumeID { get; set; }
+        public int? TargetJobID { get; set; }
+        public string? TargetCompanyName { get; set; }
+
+        // SMARTCV CANVAS STUDIO: Phân loại trình biên tập ('vue' | 'canvas' | 'pdf') & liên kết mẫu Canvas
+        public string EditorType { get; set; } = "vue";
+        public int? CanvasTemplateId { get; set; }
+
         public virtual User User { get; set; } 
         public virtual Template Template { get; set; }
+        public virtual CanvasTemplate? CanvasTemplate { get; set; }
+        public virtual ResumeCanvasDocument? CanvasDocument { get; set; }
+        public virtual ICollection<ResumeCanvasAsset> CanvasAssets { get; set; } = new List<ResumeCanvasAsset>();
+        public virtual Resume? ParentResume { get; set; }
+        public virtual ICollection<Resume> ChildVersions { get; set; } = new List<Resume>();
+        public virtual Job? TargetJob { get; set; }
         public virtual ICollection<ResumeSection> ResumeSections { get; set; } = new List<ResumeSection>();
 
     }

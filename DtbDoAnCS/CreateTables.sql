@@ -148,7 +148,17 @@ CREATE TABLE Resumes (
 
 	JsonContent NVARCHAR(MAX) NULL,
 
+    -- SMARTCV-7: Quản lý phiên bản CV theo vị trí ứng tuyển & nhà tuyển dụng
+    ParentResumeID INT NULL,
+    TargetJobID INT NULL,
+    TargetCompanyName NVARCHAR(255) NULL,
+
+    -- SMARTCV CANVAS STUDIO: Phân loại trình biên tập ('vue' | 'canvas' | 'pdf') & khóa ngoại mẫu Canvas
+    EditorType NVARCHAR(20) NOT NULL DEFAULT 'vue',
+    CanvasTemplateId INT NULL,
+
     FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    FOREIGN KEY (ParentResumeID) REFERENCES Resumes(ResumeID)
 );
 
 -- 8. BẢNG NỘI DUNG CHI TIẾT (Lưu danh sách "động" như Experience, Education dạng JSON)
@@ -198,6 +208,11 @@ CREATE TABLE Jobs (
     FOREIGN KEY (RecruiterID) REFERENCES Users(UserID),
 	FOREIGN KEY (CompanyID) REFERENCES Companies(CompanyID)
 );
+
+-- SMARTCV-7: Ràng buộc khóa ngoại và chỉ mục quản lý phiên bản CV
+ALTER TABLE Resumes ADD CONSTRAINT FK_Resumes_TargetJob FOREIGN KEY (TargetJobID) REFERENCES Jobs(JobID) ON DELETE SET NULL;
+CREATE INDEX IX_Resumes_ParentResumeID ON Resumes(ParentResumeID);
+CREATE INDEX IX_Resumes_TargetJobID ON Resumes(TargetJobID);
 
 -- 12. THÊM KỸ NĂNG YÊU CẦU CHO CÔNG VIỆC (DÀNH CHO AI MATCHING)
 CREATE TABLE JobSkills (
@@ -474,4 +489,121 @@ CREATE TABLE CoverLetters (
 );
 
 CREATE INDEX IX_CoverLetters_UserId ON CoverLetters(UserId);
+
+-- 33. Bảng danh mục mẫu CV Canvas Studio (CanvasTemplates)
+CREATE TABLE CanvasTemplates (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    TemplateKey NVARCHAR(80) NOT NULL,
+    TemplateName NVARCHAR(150) NOT NULL,
+    IndustryCategory NVARCHAR(80) NOT NULL DEFAULT N'Đa ngành nghề',
+    LayoutType NVARCHAR(40) NOT NULL DEFAULT 'single-column',
+    Badge NVARCHAR(80) NOT NULL DEFAULT N'Chuẩn ATS',
+    Description NVARCHAR(500) NULL,
+    PrimaryFont NVARCHAR(100) NOT NULL DEFAULT 'Inter, sans-serif',
+    AccentColor NVARCHAR(20) NOT NULL DEFAULT '#0f172a',
+    ThumbnailSvg NVARCHAR(MAX) NULL,
+    ThumbnailUrl NVARCHAR(300) NULL,
+    FeaturesJson NVARCHAR(MAX) NULL,
+    ThemeJson NVARCHAR(MAX) NULL,
+    SampleDataJson NVARCHAR(MAX) NULL,
+    BlueprintJson NVARCHAR(MAX) NULL,
+    IsPremium BIT NOT NULL DEFAULT 0,
+    IsActive BIT NOT NULL DEFAULT 1,
+    SortOrder INT NOT NULL DEFAULT 0,
+    UsageCount INT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE()
+);
+
+CREATE UNIQUE INDEX IX_CanvasTemplates_TemplateKey ON CanvasTemplates(TemplateKey);
+CREATE INDEX IX_Resumes_EditorType ON Resumes(EditorType);
+
+ALTER TABLE Resumes
+ADD CONSTRAINT FK_Resumes_CanvasTemplates
+FOREIGN KEY (CanvasTemplateId) REFERENCES CanvasTemplates(Id) ON DELETE SET NULL;
+
+-- 34. Bảng lưu cấu trúc trang A4 của CV Canvas (ResumeCanvasDocuments - 1:1 với Resumes)
+CREATE TABLE ResumeCanvasDocuments (
+    ResumeID INT PRIMARY KEY,
+    SchemaVersion INT NOT NULL DEFAULT 1,
+    ThemeConfigJson NVARCHAR(MAX) NULL,
+    PagesJson NVARCHAR(MAX) NOT NULL,
+    UnplacedItemsJson NVARCHAR(MAX) NULL,
+    PageCount INT NOT NULL DEFAULT 1,
+    UpdatedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeCanvasDocuments_Resumes
+        FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE
+);
+
+-- 35. Bảng quản lý tài nguyên ảnh tải lên trong Canvas Studio (ResumeCanvasAssets)
+CREATE TABLE ResumeCanvasAssets (
+    AssetId INT PRIMARY KEY IDENTITY(1,1),
+    ResumeID INT NOT NULL,
+    UserID INT NOT NULL,
+    OriginalFileName NVARCHAR(255) NOT NULL,
+    StoredFileName NVARCHAR(255) NOT NULL,
+    RelativePath NVARCHAR(500) NOT NULL,
+    MimeType NVARCHAR(50) NOT NULL DEFAULT 'image/png',
+    FileSizeBytes BIGINT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeCanvasAssets_Resumes
+        FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE,
+    CONSTRAINT FK_ResumeCanvasAssets_Users
+        FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_ResumeCanvasAssets_ResumeID ON ResumeCanvasAssets(ResumeID);
+
+-- 36. Bảng theo dõi ứng tuyển Kanban (SMARTCV-19)
+CREATE TABLE ApplicationTrackers (
+    TrackerID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    JobID INT NOT NULL,
+    ResumeID INT NULL,
+    ApplicationID INT NULL,
+    KanbanStatus NVARCHAR(30) NOT NULL DEFAULT 'Interested',
+    LastSyncedOfficialStatus NVARCHAR(50) NULL,
+    SortOrder INT NOT NULL DEFAULT 0,
+    Notes NVARCHAR(MAX) NULL,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ApplicationTrackers_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT FK_ApplicationTrackers_Jobs FOREIGN KEY (JobID) REFERENCES Jobs(JobID) ON DELETE NO ACTION,
+    CONSTRAINT FK_ApplicationTrackers_Resumes FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE NO ACTION,
+    CONSTRAINT FK_ApplicationTrackers_Applications FOREIGN KEY (ApplicationID) REFERENCES Applications(ApplicationID) ON DELETE NO ACTION,
+    CONSTRAINT UQ_ApplicationTrackers_User_Job UNIQUE (UserID, JobID)
+);
+
+CREATE INDEX IX_ApplicationTrackers_User_Status ON ApplicationTrackers(UserID, KanbanStatus);
+CREATE INDEX IX_ApplicationTrackers_ApplicationID ON ApplicationTrackers(ApplicationID);
+
+-- 37. Bảng lịch sử chuyển trạng thái Kanban (SMARTCV-19)
+CREATE TABLE ApplicationStatusHistories (
+    HistoryID INT PRIMARY KEY IDENTITY(1,1),
+    TrackerID INT NOT NULL,
+    UserID INT NOT NULL,
+    FromStatus NVARCHAR(30) NULL,
+    ToStatus NVARCHAR(30) NOT NULL,
+    ChangeSource NVARCHAR(30) NOT NULL DEFAULT 'KanbanDrag',
+    Note NVARCHAR(500) NULL,
+    ChangedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ApplicationStatusHistories_Trackers FOREIGN KEY (TrackerID) REFERENCES ApplicationTrackers(TrackerID) ON DELETE CASCADE,
+    CONSTRAINT FK_ApplicationStatusHistories_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_ApplicationStatusHistories_Tracker_ChangedAt ON ApplicationStatusHistories(TrackerID, ChangedAt DESC);
+
+-- 38. Bảng cấu hình luồng chuyển trạng thái Kanban của người dùng (SMARTCV-19)
+CREATE TABLE UserKanbanConfigs (
+    ConfigID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    TransitionMode NVARCHAR(30) NOT NULL DEFAULT 'Flexible',
+    AllowedTransitionsJson NVARCHAR(MAX) NOT NULL DEFAULT '{}',
+    RequireConfirmOnClosed BIT NOT NULL DEFAULT 1,
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_UserKanbanConfigs_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT UQ_UserKanbanConfigs_UserID UNIQUE (UserID)
+);
+
+
 

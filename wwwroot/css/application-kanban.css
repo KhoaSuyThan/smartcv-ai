@@ -1,0 +1,567 @@
+/* ============================================================================
+ * SmartCV - SMARTCV-19: Bảng Kanban Theo dõi Ứng tuyển Tự động
+ * Giao diện tối giản, sạch, đồng bộ hoàn toàn tự động theo tiến trình thực tế
+ * ============================================================================ */
+
+.kanban-page-wrap {
+    max-width: 1600px;
+    padding-top: 1rem;
+    padding-bottom: 2.5rem;
+    margin-top: 3.5rem;
+}
+
+.kanban-auto-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.kanban-auto-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: kanbanPulseDot 2.2s infinite ease-in-out;
+}
+
+@keyframes kanbanPulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.kanban-total-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+/* Segmented Switcher (Kanban | Danh sách) */
+.kanban-segmented {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+}
+
+.kanban-segmented .btn {
+    border: none !important;
+    border-radius: 8px !important;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #64748b;
+    padding: 0.34rem 0.85rem;
+    background: transparent;
+    transition: all 0.16s ease;
+}
+
+.kanban-segmented .btn.active {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.09);
+}
+
+/* Bộ lọc gọn nhẹ 1 hàng */
+.kanban-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.kanban-search-wrap {
+    position: relative;
+    flex: 1 1 240px;
+    min-width: 210px;
+}
+
+.kanban-search-wrap i {
+    position: absolute;
+    left: 0.8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 0.8rem;
+    pointer-events: none;
+}
+
+.kanban-filter-control {
+    font-size: 0.82rem !important;
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background-color: #ffffff !important;
+    height: 36px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.kanban-search-wrap .kanban-filter-control {
+    padding-left: 2.15rem;
+}
+
+.kanban-filter-select {
+    flex: 0 1 200px;
+    min-width: 155px;
+}
+
+.kanban-filter-control:focus {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12) !important;
+}
+
+/* Lưới 5 cột Kanban */
+.kanban-board-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(255px, 1fr));
+    gap: 0.9rem;
+    align-items: start;
+    overflow-x: auto;
+    padding-bottom: 0.75rem;
+}
+
+.kanban-column {
+    background: #f6f8fb;
+    border: 1px solid #e6ebf2;
+    border-radius: 16px;
+    min-height: 490px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.kanban-column-header {
+    padding: 0.78rem 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.kanban-col-interested { background: linear-gradient(180deg, #eff8ff 0%, #f6f8fb 100%); color: #0369a1; }
+.kanban-col-applied    { background: linear-gradient(180deg, #eef2ff 0%, #f6f8fb 100%); color: #4338ca; }
+.kanban-col-interview  { background: linear-gradient(180deg, #f5f3ff 0%, #f6f8fb 100%); color: #6d28d9; }
+.kanban-col-offer      { background: linear-gradient(180deg, #ecfdf5 0%, #f6f8fb 100%); color: #047857; }
+.kanban-col-closed     { background: linear-gradient(180deg, #f1f5f9 0%, #f6f8fb 100%); color: #475569; }
+
+.kanban-column-title {
+    font-weight: 700;
+    font-size: 0.85rem;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.kanban-column-count {
+    font-size: 0.73rem;
+    font-weight: 700;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #334155;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.kanban-column-list {
+    padding: 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    flex: 1 1 auto;
+}
+
+/* Thẻ Kanban tinh gọn, cân đối */
+.kanban-card {
+    background: #ffffff;
+    border: 1px solid #e5e9f0;
+    border-radius: 13px;
+    padding: 0.85rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    position: relative;
+}
+
+.kanban-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+    border-color: #cbd5e1;
+}
+
+.kanban-card:focus-visible {
+    outline: 2.5px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.kanban-card-auto-moved {
+    animation: kanbanCardHighlight 2.5s ease-out;
+}
+
+@keyframes kanbanCardHighlight {
+    0% { box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35); border-color: #3b82f6; }
+    100% { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); border-color: #e5e9f0; }
+}
+
+.kanban-card-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    object-fit: contain;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    padding: 3px;
+    flex-shrink: 0;
+}
+
+.kanban-card-monogram {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #e0e7ff 0%, #dbeafe 100%);
+    color: #3730a3;
+    font-weight: 800;
+    font-size: 0.78rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    letter-spacing: 0.03em;
+}
+
+.kanban-card-job-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #0f172a;
+    text-decoration: none;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.35;
+}
+
+.kanban-card-job-title:hover {
+    color: #2563eb;
+}
+
+.kanban-card-company {
+    font-size: 0.76rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.kanban-card-meta {
+    font-size: 0.75rem;
+    color: #475569;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.6rem;
+}
+
+.kanban-card-meta-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.kanban-card-meta-item i {
+    color: #94a3b8;
+    width: 13px;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+/* Hộp thông tin nổi bật theo đúng giai đoạn */
+.kanban-stage-box {
+    margin-top: 0.6rem;
+    padding: 0.48rem 0.6rem;
+    border-radius: 9px;
+    font-size: 0.74rem;
+    line-height: 1.38;
+}
+
+.kanban-stage-interview {
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    color: #5b21b6;
+}
+
+.kanban-stage-offer {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+}
+
+.kanban-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    line-height: 1.3;
+}
+
+.kanban-pill-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.kanban-pill-neutral { background: #f1f5f9; color: #475569; }
+.kanban-pill-amber   { background: #fef3c7; color: #92400e; }
+.kanban-pill-sky     { background: #e0f2fe; color: #075985; }
+.kanban-pill-purple  { background: #ede9fe; color: #5b21b6; }
+.kanban-pill-orange  { background: #ffedd5; color: #9a3412; }
+.kanban-pill-emerald { background: #d1fae5; color: #065f46; }
+.kanban-pill-rose    { background: #ffe4e6; color: #9f1239; }
+.kanban-pill-slate   { background: #e2e8f0; color: #334155; }
+
+.kanban-card-note-preview {
+    font-size: 0.73rem;
+    color: #475569;
+    background: #f8fafc;
+    border-left: 2px solid #cbd5e1;
+    padding: 0.28rem 0.5rem;
+    border-radius: 4px;
+    margin-top: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Chân thẻ sạch sẽ */
+.kanban-card-footer {
+    border-top: 1px solid #f1f5f9;
+    padding-top: 0.55rem;
+    margin-top: 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.kanban-btn {
+    font-size: 0.73rem;
+    font-weight: 600;
+    padding: 0.28rem 0.62rem;
+    border-radius: 8px;
+    line-height: 1.35;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    text-decoration: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.kanban-btn-primary { background: #eff6ff; color: #1d4ed8; }
+.kanban-btn-primary:hover { background: #dbeafe; color: #1e40af; }
+
+.kanban-btn-purple { background: #ede9fe; color: #5b21b6; }
+.kanban-btn-purple:hover { background: #ddd6fe; color: #4c1d95; }
+
+.kanban-btn-orange { background: #ffedd5; color: #9a3412; }
+.kanban-btn-orange:hover { background: #fed7aa; color: #7c2d12; }
+
+.kanban-btn-danger-ghost { background: transparent; color: #dc2626; border-color: #fecaca; }
+.kanban-btn-danger-ghost:hover { background: #fef2f2; color: #b91c1c; }
+
+.kanban-btn-ghost { background: transparent; color: #64748b; border-color: #e2e8f0; }
+.kanban-btn-ghost:hover { background: #f1f5f9; color: #0f172a; }
+
+.kanban-empty-col {
+    border: 1.5px dashed #d5dde7;
+    border-radius: 12px;
+    padding: 2rem 0.75rem;
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.78rem;
+}
+
+/* Timeline lịch sử */
+.kanban-timeline-item {
+    position: relative;
+    padding-left: 1.35rem;
+    padding-bottom: 0.9rem;
+    border-left: 2px solid #e2e8f0;
+    margin-left: 0.4rem;
+}
+
+.kanban-timeline-item:last-child {
+    border-left-color: transparent;
+    padding-bottom: 0;
+}
+
+.kanban-timeline-dot {
+    position: absolute;
+    left: -6px;
+    top: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #3b82f6;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 2px #dbeafe;
+}
+
+/* ==================== DARK MODE ==================== */
+html[data-bs-theme="dark"] .kanban-auto-pill {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(52, 211, 153, 0.35);
+    color: #6ee7b7;
+}
+
+html[data-bs-theme="dark"] .kanban-total-pill {
+    background: #1e293b;
+    color: #cbd5e1;
+}
+
+html[data-bs-theme="dark"] .kanban-segmented {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+html[data-bs-theme="dark"] .kanban-segmented .btn {
+    color: #94a3b8;
+}
+
+html[data-bs-theme="dark"] .kanban-segmented .btn.active {
+    background: #1e293b;
+    color: #f8fafc;
+}
+
+html[data-bs-theme="dark"] .kanban-filter-control {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f8fafc !important;
+}
+
+html[data-bs-theme="dark"] .kanban-column {
+    background: #0f172a;
+    border-color: #1e293b;
+}
+
+html[data-bs-theme="dark"] .kanban-column-header {
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+html[data-bs-theme="dark"] .kanban-col-interested { background: linear-gradient(180deg, rgba(14, 165, 233, 0.14) 0%, #0f172a 100%); color: #7dd3fc; }
+html[data-bs-theme="dark"] .kanban-col-applied    { background: linear-gradient(180deg, rgba(79, 70, 229, 0.16) 0%, #0f172a 100%); color: #a5b4fc; }
+html[data-bs-theme="dark"] .kanban-col-interview  { background: linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, #0f172a 100%); color: #c4b5fd; }
+html[data-bs-theme="dark"] .kanban-col-offer      { background: linear-gradient(180deg, rgba(16, 185, 129, 0.15) 0%, #0f172a 100%); color: #6ee7b7; }
+html[data-bs-theme="dark"] .kanban-col-closed     { background: linear-gradient(180deg, rgba(100, 116, 139, 0.16) 0%, #0f172a 100%); color: #cbd5e1; }
+
+html[data-bs-theme="dark"] .kanban-column-count {
+    background: #1e293b;
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+html[data-bs-theme="dark"] .kanban-card {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+
+html[data-bs-theme="dark"] .kanban-card:hover {
+    border-color: #475569;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+html[data-bs-theme="dark"] .kanban-card-job-title {
+    color: #f8fafc;
+}
+
+html[data-bs-theme="dark"] .kanban-card-job-title:hover {
+    color: #60a5fa;
+}
+
+html[data-bs-theme="dark"] .kanban-card-company,
+html[data-bs-theme="dark"] .kanban-card-meta {
+    color: #94a3b8;
+}
+
+html[data-bs-theme="dark"] .kanban-card-logo {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+html[data-bs-theme="dark"] .kanban-card-monogram {
+    background: linear-gradient(135deg, #312e81 0%, #1e3a8a 100%);
+    color: #c7d2fe;
+}
+
+html[data-bs-theme="dark"] .kanban-stage-interview {
+    background: rgba(139, 92, 246, 0.16);
+    border-color: rgba(167, 139, 250, 0.3);
+    color: #ddd6fe;
+}
+
+html[data-bs-theme="dark"] .kanban-stage-offer {
+    background: rgba(16, 185, 129, 0.15);
+    border-color: rgba(52, 211, 153, 0.3);
+    color: #a7f3d0;
+}
+
+html[data-bs-theme="dark"] .kanban-pill-neutral { background: #334155; color: #e2e8f0; }
+html[data-bs-theme="dark"] .kanban-pill-amber   { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+html[data-bs-theme="dark"] .kanban-pill-sky     { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; }
+html[data-bs-theme="dark"] .kanban-pill-purple  { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
+html[data-bs-theme="dark"] .kanban-pill-orange  { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+html[data-bs-theme="dark"] .kanban-pill-emerald { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+html[data-bs-theme="dark"] .kanban-pill-rose    { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+html[data-bs-theme="dark"] .kanban-pill-slate   { background: #334155; color: #cbd5e1; }
+
+html[data-bs-theme="dark"] .kanban-card-note-preview {
+    background: #0f172a;
+    color: #cbd5e1;
+    border-left-color: #475569;
+}
+
+html[data-bs-theme="dark"] .kanban-card-footer {
+    border-top-color: #334155;
+}
+
+html[data-bs-theme="dark"] .kanban-btn-primary { background: rgba(37, 99, 235, 0.2); color: #93c5fd; }
+html[data-bs-theme="dark"] .kanban-btn-purple  { background: rgba(139, 92, 246, 0.22); color: #ddd6fe; }
+html[data-bs-theme="dark"] .kanban-btn-orange  { background: rgba(249, 115, 22, 0.22); color: #fed7aa; }
+html[data-bs-theme="dark"] .kanban-btn-ghost   { color: #cbd5e1; border-color: #334155; }
+html[data-bs-theme="dark"] .kanban-btn-ghost:hover { background: #334155; color: #ffffff; }
+html[data-bs-theme="dark"] .kanban-btn-danger-ghost { color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+html[data-bs-theme="dark"] .kanban-btn-danger-ghost:hover { background: rgba(239, 68, 68, 0.16); }
+
+html[data-bs-theme="dark"] .kanban-empty-col {
+    border-color: #334155;
+    color: #64748b;
+}
+
+html[data-bs-theme="dark"] .kanban-timeline-item {
+    border-left-color: #334155;
+}
+
+html[data-bs-theme="dark"] .kanban-timeline-dot {
+    border-color: #1e293b;
+}

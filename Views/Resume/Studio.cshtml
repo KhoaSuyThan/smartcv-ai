@@ -1,0 +1,1258 @@
+@model DoAnCS.Models.Resume
+@using System.Web
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Xsrf
+@{
+    ViewData["Title"] = Model?.Title ?? "CV Canvas Studio";
+    Layout = "_Layout";
+    var resumeTitle = Model?.Title ?? "CV Canvas Studio";
+    var resumeId = Model?.ResumeID ?? 0;
+    var tokens = Xsrf.GetAndStoreTokens(Context);
+    bool needsClone = ViewBag.NeedsClone == true;
+    bool unsupportedFormat = ViewBag.UnsupportedFormat == true;
+    // Tiêu thụ TempData (nếu có) để giải phóng cookie CookieTempDataProvider, tránh rò rỉ sang trang Login
+    var _ = TempData["SuccessMessage"];
+}
+
+@section Styles {
+    <meta name="csrf-token" content="@tokens.RequestToken" />
+    <!-- Google Fonts Canva Top Fonts & Font Awesome -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <!-- SmartCV Canvas Studio CSS -->
+    <link rel="stylesheet" href="~/css/canvas-studio.css" asp-append-version="true" />
+
+    <style>
+        /* Bảo toàn 100% Navbar hệ thống theo đúng chuẩn _Layout (chống bị đè font hay padding) */
+        header .navbar {
+            padding-top: 1rem !important;
+            padding-bottom: 1rem !important;
+        }
+        header .navbar-brand {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+            font-weight: 800 !important;
+            font-size: 1.65rem !important;
+            color: #0d6efd !important;
+            letter-spacing: normal !important;
+        }
+        header .navbar-nav .nav-link {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+            font-size: 1.05rem !important;
+            color: #444 !important;
+        }
+        header .navbar-nav .nav-link.fw-bold {
+            font-weight: 700 !important;
+        }
+
+        /* Ẩn footer hệ thống và chatbot trên trang Canvas Studio (giữ lại bottom-status-bar của editor) */
+        body > footer, .content-wrapper > footer, #ai-chatbox, #chatbox-toggle, #chat-badge {
+            display: none !important;
+        }
+
+        /* Khóa cuộn trang ngoài và căn chỉnh chiều cao khớp Layout chuẩn */
+        html, body {
+            overflow: hidden !important;
+            height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .content-wrapper, main[role="main"] {
+            padding: 0 !important;
+            margin: 0 !important;
+            overflow: hidden !important;
+            height: calc(100% - 0px) !important;
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+
+        .designer-app {
+            height: 100% !important;
+            width: 100% !important;
+            flex: 1 1 auto !important;
+            display: flex !important;
+            flex-direction: row !important;
+        }
+
+        @@media print {
+            /* Ghi đè min-height: 125vh & display: flex của _Layout.cshtml (125vh = 371mm > 297mm làm CV 1 trang bị kéo thành 2 trang) */
+            html, body {
+                zoom: 100% !important;
+                display: block !important;
+                flex: none !important;
+                width: 210mm !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+            }
+            body > header,
+            body > footer,
+            header,
+            footer,
+            #ai-chatbox,
+            .floating-controls-dock,
+            .canvas-floating-controls,
+            .content-wrapper > footer {
+                display: none !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .content-wrapper, main[role="main"] {
+                display: block !important;
+                flex: none !important;
+                height: auto !important;
+                min-height: 0 !important;
+                max-height: none !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            .sys-navbar-top,
+            .page-insert-divider,
+            .btn-insert-page,
+            .a4-page-header-bar,
+            .a4-page-interactive-overlay,
+            .sidebar-left,
+            .top-editor-toolbar,
+            .top-doc-bar,
+            .ribbon-container,
+            .right-resource-panel,
+            .bottom-status-bar,
+            #bottomPagesDrawer,
+            #pageOutOfBoundsWarnings,
+            #unplacedItemsBanner,
+            #changeTemplateModal,
+            #modalTranslateStudio,
+            #modalRewriteBulletStudio,
+            #modalAdminSaveTemplate,
+            .cv-bound-node.is-placeholder-node,
+            .cv-reflow-measure-probe,
+            .modal-studio-overlay,
+            .modal-beta-overlay {
+                display: none !important;
+                height: 0 !important;
+                min-height: 0 !important;
+                max-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                visibility: hidden !important;
+                overflow: hidden !important;
+            }
+        }
+    </style>
+}
+
+<div class="designer-app">
+    <!-- ========================================================
+         THANH BÊN BÊN TRÁI (LEFT SIDEBAR - CHIẾM 1/4 MÀN HÌNH,
+         CHẠY DỌC DƯỚI HEADER HỆ THỐNG XUỐNG ĐÁY MÀN HÌNH)
+         ======================================================== -->
+    <aside class="sidebar-left" id="sidebarLeft" aria-label="Thanh công cụ hỗ trợ CV bên trái">
+            <!-- Cột Rail biểu tượng hẹp (Icon Rail ~64px) -->
+            <div class="sidebar-rail">
+                <a href="/Account/Profile?t=cv" class="rail-brand-btn" title="Trở về danh sách CV cá nhân">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </a>
+                <div class="rail-divider"></div>
+                <button type="button" class="rail-btn active" data-sidebar-tab="design" title="Thiết kế & Font">
+                    <i class="fa-solid fa-palette"></i>
+                    <span>Thiết kế</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="blocks" title="Thêm mục & Khối CV">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Thêm mục</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="layout" title="Bố cục & Quản lý Trang">
+                    <i class="fa-solid fa-table-cells-large"></i>
+                    <span>Bố cục</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="templates" title="Đổi mẫu giao diện CV">
+                    <i class="fa-solid fa-file-invoice"></i>
+                    <span>Đổi mẫu</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="ai" title="Trợ lý AI & Độ hoàn thiện CV">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span>Smart AI</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="layers" title="Quản lý Lớp & Thuộc tính">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Lớp & Shape</span>
+                </button>
+            </div>
+
+            <!-- Cột Panel nội dung chi tiết (~270px) -->
+            <div class="sidebar-panel">
+                <!-- Header Panel -->
+                <div class="sidebar-panel-header">
+                    <h3 id="sidebarPanelTitle" class="sidebar-panel-title">Thiết kế & Font</h3>
+                    <button type="button" id="btnCollapseSidebar" class="btn-sidebar-toggle" title="Thu gọn / Mở rộng panel">
+                        <i class="fa-solid fa-chevron-left" id="iconSidebarToggle"></i>
+                    </button>
+                </div>
+
+                <!-- Panel Body chứa các Tab Contents -->
+                <div class="sidebar-panel-body custom-scrollbar">
+                    <!-- TAB 1: THIẾT KẾ & FONT (Theo chuẩn TopCV) -->
+                    <div id="sidebarPane_design" class="sidebar-pane active">
+                        <!-- Ngôn ngữ CV -->
+                        <div class="sb-group">
+                            <label class="sb-label">Ngôn ngữ CV</label>
+                            <div class="sb-lang-toggle">
+                                <button type="button" class="btn-lang-item active" data-lang="vi" id="btnLangVi">Tiếng Việt</button>
+                                <button type="button" class="btn-lang-item" data-lang="en" id="btnLangEn">Tiếng Anh</button>
+                            </div>
+                        </div>
+
+                        <!-- Phông chữ CV (Các font phổ biến Canva - Chỉ tên font chuẩn) -->
+                        <div class="sb-group">
+                            <label class="sb-label" for="selectFontFamilySidebar">Phông chữ</label>
+                            <select id="selectFontFamilySidebar" class="sb-select">
+                                <option value="Inter, sans-serif">Inter</option>
+                                <option value="Roboto, sans-serif">Roboto</option>
+                                <option value="'Open Sans', sans-serif">Open Sans</option>
+                                <option value="Montserrat, sans-serif">Montserrat</option>
+                                <option value="'Playfair Display', serif">Playfair Display</option>
+                                <option value="Merriweather, serif">Merriweather</option>
+                                <option value="Poppins, sans-serif">Poppins</option>
+                                <option value="Raleway, sans-serif">Raleway</option>
+                                <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+                                <option value="Lora, serif">Lora</option>
+                                <option value="Nunito, sans-serif">Nunito</option>
+                                <option value="Oswald, sans-serif">Oswald</option>
+                            </select>
+                        </div>
+
+                        <!-- Cỡ chữ cơ bản (Slider + Ô nhập số tùy ý 10 - 48 chuẩn Canva) -->
+                        <div class="sb-group">
+                            <label class="sb-label" for="sliderFontSize">Cỡ chữ cơ bản</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderFontSize" min="10" max="48" step="1" value="12" class="canva-range-slider" />
+                                <input type="number" id="inputFontSizeNum" min="10" max="48" step="1" value="12" class="canva-number-box" title="Nhập cỡ chữ tùy ý (10 - 48)" />
+                            </div>
+                        </div>
+
+                        <!-- Giãn cách chữ (Letter Spacing - Tham khảo Canva theo ảnh 1) -->
+                        <div class="sb-group">
+                            <label class="sb-label" for="sliderLetterSpacing">Giãn cách chữ</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderLetterSpacing" min="-2" max="10" step="0.5" value="0" class="canva-range-slider" />
+                                <input type="number" id="inputLetterSpacingNum" min="-2" max="10" step="0.5" value="0" class="canva-number-box" title="Nhập giãn cách chữ tùy ý" />
+                            </div>
+                        </div>
+
+                        <!-- Khoảng cách dòng (Line Height - Tham khảo Canva theo ảnh 1) -->
+                        <div class="sb-group">
+                            <label class="sb-label" for="sliderLineHeight">Khoảng cách dòng</label>
+                            <div class="canva-slider-input-row">
+                                <input type="range" id="sliderLineHeight" min="1.0" max="2.5" step="0.1" value="1.5" class="canva-range-slider" />
+                                <input type="number" id="inputLineHeightNum" min="1.0" max="2.5" step="0.1" value="1.5" class="canva-number-box" title="Nhập khoảng cách dòng tùy ý" />
+                            </div>
+                        </div>
+
+                        <!-- Màu chủ đề (Phong cách Canva: Nút (+) mở bảng màu lớn, các chấm màu đã dùng) -->
+                        <div class="sb-group">
+                            <label class="sb-label">Màu chủ đề</label>
+                            <div class="sb-theme-color-wrap" id="sbThemeColorWrap">
+                                <div class="sb-canva-colors-row">
+                                    <!-- Nút tròn 7 màu có dấu (+) mở bảng màu lớn -->
+                                    <button type="button" class="btn-canva-rainbow-add" id="btnOpenThemeColorPopover" title="Thêm màu mới (Mở bảng màu Canva)">
+                                        <span class="canva-plus-sign">+</span>
+                                    </button>
+                                    <!-- Nút bút hút màu Eyedropper trực tiếp -->
+                                    <button type="button" class="btn-canva-picker-round" id="btnQuickEyedropper" title="Hút màu từ màn hình">
+                                        <i class="fa-solid fa-eye-dropper"></i>
+                                    </button>
+                                    <!-- Nút chấm màu đang dùng trong thiết kế -->
+                                    <div class="sb-color-palette" id="sbColorPalette">
+                                        <button type="button" class="color-swatch-dot active" data-color="#2563eb" style="background: #2563eb;" title="Xanh dương SmartCV"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#059669" style="background: #059669;" title="Xanh lục TopCV"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#0f172a" style="background: #0f172a;" title="Đen Slate"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#8b5cf6" style="background: #8b5cf6;" title="Tím Hoàng gia"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#dc2626" style="background: #dc2626;" title="Đỏ Bordeaux"></button>
+                                        <button type="button" class="color-swatch-dot" data-color="#d97706" style="background: #d97706;" title="Cam Hổ phách"></button>
+                                    </div>
+                                </div>
+                                <small class="text-muted d-block mt-1" style="font-size: 11px;">Màu trong thiết kế này (Click để đổi)</small>
+
+                                <!-- BẢNG MÀU LỚN POPOVER (CANVA STYLE - THAM KHẢO ẢNH 3) -->
+                                <div id="themeColorPopover" class="theme-color-popover" style="display: none;">
+                                    <div class="canva-popover-tabs">
+                                        <button type="button" class="canva-pop-tab active" id="tabSolidColor">Màu đồng nhất</button>
+                                        <button type="button" class="canva-pop-tab" id="tabGradientColor">Màu gradient</button>
+                                        <button type="button" id="btnCloseColorPopover" class="btn-popover-x" title="Đóng">&times;</button>
+                                    </div>
+                                    
+                                    <!-- Pane 1: Màu đồng nhất -->
+                                    <div id="paneSolidColor" class="canva-popover-pane active">
+                                        <div class="popover-gradient-box" id="popoverGradientBox" title="Nhấp hoặc kéo để chọn sắc độ">
+                                            <div class="gradient-pointer" id="gradientPointer"></div>
+                                        </div>
+                                        <div class="hue-slider-track mt-2">
+                                            <input type="range" id="popoverHueSlider" min="0" max="360" value="217" class="hue-rainbow-slider" />
+                                        </div>
+                                        <div class="canva-hex-action-row mt-2">
+                                            <div class="canva-hex-pill">
+                                                <span class="canva-preview-dot" id="canvaCurrentColorSwatch" style="background: #2563eb;"></span>
+                                                <span class="canva-hash">#</span>
+                                                <input type="text" id="inputCustomThemeColorHex" class="canva-hex-field" value="2563EB" maxlength="6" spellcheck="false" />
+                                            </div>
+                                            <button type="button" id="btnEyedropperTool" class="btn-eyedropper-canva" title="Hút màu trên màn hình">
+                                                <i class="fa-solid fa-eye-dropper"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Pane 2: Màu gradient (Canva Presets) -->
+                                    <div id="paneGradientColor" class="canva-popover-pane" style="display: none;">
+                                        <div class="gradient-presets-grid mt-2">
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #2563eb, #06b6d4)" style="background: linear-gradient(135deg, #2563eb, #06b6d4);" title="Ocean Blue"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #4f46e5, #ec4899)" style="background: linear-gradient(135deg, #4f46e5, #ec4899);" title="Sunset Purple"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #f59e0b, #ef4444)" style="background: linear-gradient(135deg, #f59e0b, #ef4444);" title="Warm Flame"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #10b981, #3b82f6)" style="background: linear-gradient(135deg, #10b981, #3b82f6);" title="Emerald Sky"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #8b5cf6, #3b82f6)" style="background: linear-gradient(135deg, #8b5cf6, #3b82f6);" title="Royal Iris"></button>
+                                            <button type="button" class="grad-swatch-box" data-gradient="linear-gradient(135deg, #0f172a, #475569)" style="background: linear-gradient(135deg, #0f172a, #475569);" title="Slate Dark"></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Hình nền / Màu nền CV -->
+                        <div class="sb-group">
+                            <label class="sb-label">Màu nền trang CV</label>
+                            <div class="sb-bg-presets">
+                                <button type="button" class="bg-preset-box active" data-bg="#ffffff" style="background: #ffffff;" title="Trắng tinh khiết"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#f8fafc" style="background: #f8fafc;" title="Xám ngọc trai"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#f0fdf4" style="background: #f0fdf4;" title="Xanh bạc hà nhẹ"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#fefce8" style="background: #fefce8;" title="Vàng kem cổ điển"></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: THÊM MỤC (Khối CV & Yếu tố kéo thả - TINH GỌN THEO YÊU CẦU) -->
+                    <div id="sidebarPane_blocks" class="sidebar-pane">
+                        <div class="panel-search-box mb-3">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="inputSearchBlocksSidebar" placeholder="Tìm kiếm mục CV..." />
+                        </div>
+
+                        <!-- Nhóm: Mục chưa sử dụng (Chỉ tiêu đề, không mô tả dài dòng, không nút [+]) -->
+                        <div class="sb-section-group">
+                            <div class="sb-section-title">
+                                <i class="fa-solid fa-circle-plus text-primary me-1"></i> Mục chưa sử dụng
+                                <small class="text-muted d-block" style="font-size: 11px;">Kéo thả hoặc nhấp để thêm vào trang</small>
+                            </div>
+                            <div class="blocks-catalog-compact" id="blocksCatalogList">
+                                <!-- Render danh sách khối tinh gọn từ JS -->
+                            </div>
+                        </div>
+
+                        <!-- Nhóm: Chèn yếu tố đồ họa & Chữ tự do (ĐÃ BỎ KINH NGHIỆM, KỸ NĂNG, HỌC VẤN BỊ THỪA) -->
+                        <div class="sb-section-group mt-3">
+                            <div class="sb-section-title">
+                                <i class="fa-solid fa-shapes text-primary me-1"></i> Yếu tố đồ họa & Chữ tự do
+                            </div>
+                            <div class="quick-elements-grid-clean">
+                                <!-- 1. Tiêu đề: Dropdown H1 -> H6 -->
+                                <div class="element-dropdown-wrapper">
+                                    <button type="button" class="btn-element-card" id="btnRibbonInsertHeading" data-action-name="Thêm Tiêu Đề">
+                                        <i class="fa-solid fa-heading"></i>
+                                        <span>Tiêu đề <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
+                                    </button>
+                                    <div class="canva-sub-popover" id="headingLevelMenu" style="display: none;">
+                                        <div class="sub-popover-title">Chọn cỡ tiêu đề</div>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h1" data-size="28" data-weight="bold"><span class="h-badge">H1</span> Tiêu đề lớn (28px)</button>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h2" data-size="22" data-weight="bold"><span class="h-badge">H2</span> Tiêu đề mục (22px)</button>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h3" data-size="18" data-weight="600"><span class="h-badge">H3</span> Tiêu đề phụ (18px)</button>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h4" data-size="16" data-weight="600"><span class="h-badge">H4</span> Đầu đề nhỏ (16px)</button>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h5" data-size="14" data-weight="600"><span class="h-badge">H5</span> Phụ đề (14px)</button>
+                                        <button type="button" class="btn-sub-item btn-heading-choice" data-level="h6" data-size="12" data-weight="600"><span class="h-badge">H6</span> Chú thích (12px)</button>
+                                    </div>
+                                </div>
+
+                                <!-- 2. Đoạn văn -->
+                                <button type="button" class="btn-element-card" id="btnRibbonInsertParagraph" data-action-name="Thêm Đoạn Văn Bản">
+                                    <i class="fa-solid fa-paragraph"></i>
+                                    <span>Đoạn văn</span>
+                                </button>
+
+                                <!-- 3. Hình dạng (Canva Style) -->
+                                <div class="element-dropdown-wrapper">
+                                    <button type="button" class="btn-element-card" id="btnDropdownShapes" data-action-name="Chèn Hình Dạng">
+                                        <i class="fa-solid fa-shapes"></i>
+                                        <span>Hình dạng <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
+                                    </button>
+                                    <div class="canva-sub-popover shapes-popover" id="canvaShapesMenu" style="display: none;">
+                                        <div class="sub-popover-title">Hình dạng cơ bản (Canva)</div>
+                                        <div class="shapes-matrix-grid">
+                                            <button type="button" class="btn-shape-icon-choice" id="btnRibbonInsertRect" data-shape="rect" title="Hình chữ nhật"><i class="fa-solid fa-square"></i></button>
+                                            <button type="button" class="btn-shape-icon-choice" data-shape="rounded-rect" title="Chữ nhật bo góc"><i class="fa-regular fa-square"></i></button>
+                                            <button type="button" class="btn-shape-icon-choice" data-shape="circle" title="Hình tròn"><i class="fa-solid fa-circle"></i></button>
+                                            <button type="button" class="btn-shape-icon-choice" data-shape="triangle" title="Hình tam giác"><i class="fa-solid fa-play" style="transform: rotate(-90deg);"></i></button>
+                                            <button type="button" class="btn-shape-icon-choice" data-shape="diamond" title="Hình thoi"><i class="fa-solid fa-diamond"></i></button>
+                                            <button type="button" class="btn-shape-icon-choice" data-shape="star" title="Ngôi sao"><i class="fa-solid fa-star"></i></button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 4. Đường kẻ (Canva Style) -->
+                                <div class="element-dropdown-wrapper">
+                                    <button type="button" class="btn-element-card" id="btnDropdownLines" data-action-name="Chèn Đường Phân Cách">
+                                        <i class="fa-solid fa-minus"></i>
+                                        <span>Đường kẻ <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
+                                    </button>
+                                    <div class="canva-sub-popover lines-popover" id="canvaLinesMenu" style="display: none;">
+                                        <div class="sub-popover-title">Kiểu đường kẻ (Canva)</div>
+                                        <button type="button" class="btn-line-item-choice" id="btnRibbonInsertLine" data-line-style="solid" data-width="1"><div class="line-sample solid-thin"></div><span>Nét liền mảnh (1px)</span></button>
+                                        <button type="button" class="btn-line-item-choice" data-line-style="solid-bold" data-width="3"><div class="line-sample solid-thick"></div><span>Nét liền đậm (3px)</span></button>
+                                        <button type="button" class="btn-line-item-choice" data-line-style="dashed" data-width="2"><div class="line-sample dashed-line"></div><span>Nét đứt (Dashed)</span></button>
+                                        <button type="button" class="btn-line-item-choice" data-line-style="dotted" data-width="2"><div class="line-sample dotted-line"></div><span>Nét chấm (Dotted)</span></button>
+                                    </div>
+                                </div>
+
+                                <!-- 5. Tải ảnh lên -->
+                                <button type="button" class="btn-element-card" id="btnRibbonUploadImage" data-action-name="Tải ảnh lên (PNG/JPEG/WEBP)">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                                    <span>Tải ảnh lên</span>
+                                </button>
+
+                                <!-- Nút tương thích ngược cho bộ kiểm thử (ẩn trên UI theo yêu cầu của người dùng) -->
+                                <div style="display: none;" aria-hidden="true">
+                                    <button type="button" id="btnRibbonInsertExp"></button>
+                                    <button type="button" id="btnRibbonInsertSkill"></button>
+                                    <button type="button" id="btnRibbonInsertEdu"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: BỐ CỤC & QUẢN LÝ TRANG -->
+                    <div id="sidebarPane_layout" class="sidebar-pane">
+                        <div id="ribbonPanel_layout">
+                            <div class="ribbon-info-badge">
+                                <i class="fa-solid fa-file-lines text-primary me-1"></i>
+                                <span>A4 Dọc (210×297mm)</span>
+                            </div>
+
+                            <div class="sb-group mt-3">
+                                <label class="sb-label">Quản lý trang tài liệu</label>
+                                <div class="sb-action-grid">
+                                    <button type="button" class="btn-sb-action" id="btnRibbonAddPage">
+                                        <i class="fa-solid fa-file-circle-plus text-success"></i>
+                                        <span>Thêm trang mới</span>
+                                    </button>
+                                    <button type="button" class="btn-sb-action" id="btnRibbonDuplicatePage">
+                                        <i class="fa-regular fa-copy text-primary"></i>
+                                        <span>Nhân bản trang</span>
+                                    </button>
+                                    <button type="button" class="btn-sb-action" id="btnRibbonDeletePage">
+                                        <i class="fa-solid fa-trash-can text-danger"></i>
+                                        <span>Xóa trang này</span>
+                                    </button>
+                                    <button type="button" class="btn-sb-action" id="btnSbToggleThumbnails">
+                                        <i class="fa-solid fa-table-cells text-warning"></i>
+                                        <span>Khay trang thu nhỏ</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="sb-group mt-3">
+                                <label class="sb-label">Căn chỉnh & Hiển thị</label>
+                                <div class="sb-toggle-row">
+                                    <span>Lưới căn chỉnh (Snap Grid)</span>
+                                    <button type="button" class="btn-switch" id="btnToggleCanvasGrid" data-action-name="Bật/Tắt Lưới Căn Chỉnh">
+                                        <span class="switch-ball"></span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="ribbonPanel_view" class="mt-2">
+                            <div class="sb-toggle-row">
+                                <span>Xem 2 trang song song</span>
+                                <button type="button" class="btn-switch" id="btnViewTwoPages" data-action-name="Chế độ xem 2 trang cạnh nhau">
+                                    <span class="switch-ball"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: ĐỔI MẪU CV (Template Gallery) -->
+                    <div id="sidebarPane_templates" class="sidebar-pane">
+                        <div class="sb-section-title">
+                            <i class="fa-solid fa-palette text-primary me-1"></i> Mẫu CV Canvas chuẩn
+                        </div>
+                        <p class="text-muted" style="font-size: 12px; margin-bottom: 12px;">
+                            Chọn mẫu giao diện để áp dụng. Dữ liệu Họ tên, Kinh nghiệm, Kỹ năng sẽ được giữ nguyên 100%.
+                        </p>
+                        <div class="sb-template-cards" id="sbTemplateCardsList">
+                            <!-- Render danh sách mẫu từ JS -->
+                        </div>
+                        <button type="button" class="btn-sb-full mt-3" id="btnOpenFullTemplateModal">
+                            <i class="fa-solid fa-up-right-from-square me-1"></i> Xem tất cả mẫu nâng cao
+                        </button>
+                    </div>
+
+                    <!-- TAB 5: TRỢ LÝ AI & ĐỘ HOÀN THIỆN CV (SMARTCV ĐỘC QUYỀN) -->
+                    <div id="sidebarPane_ai" class="sidebar-pane">
+                        <!-- Độ hoàn thiện CV -->
+                        <div class="sb-completion-card">
+                            <div class="completion-head">
+                                <span class="completion-title">Độ hoàn thiện CV</span>
+                                <span class="completion-badge" id="sbCompletionScoreBadge">85%</span>
+                            </div>
+                            <div class="completion-track">
+                                <div class="completion-fill" id="sbCompletionProgressFill" style="width: 85%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Gợi ý hoàn thiện checklist -->
+                        <div class="sb-group mt-3">
+                            <label class="sb-label">
+                                <i class="fa-solid fa-lightbulb text-warning me-1"></i> Gợi ý tối ưu hồ sơ
+                            </label>
+                            <div class="sb-tips-list" id="sbCompletionTipsList">
+                                <div class="sb-tip-item done">
+                                    <i class="fa-solid fa-circle-check text-success"></i>
+                                    <span>Đã điền họ tên & thông tin liên hệ</span>
+                                </div>
+                                <div class="sb-tip-item done">
+                                    <i class="fa-solid fa-circle-check text-success"></i>
+                                    <span>Đã có mục tiêu nghề nghiệp rõ ràng</span>
+                                </div>
+                                <div class="sb-tip-item pending">
+                                    <i class="fa-solid fa-circle-exclamation text-warning"></i>
+                                    <span>Thêm số liệu định lượng vào kinh nghiệm</span>
+                                </div>
+                                <div class="sb-tip-item pending">
+                                    <i class="fa-solid fa-circle-exclamation text-warning"></i>
+                                    <span>Bổ sung chứng chỉ hoặc giải thưởng</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Các công cụ AI cốt lõi -->
+                        <div class="sb-group mt-3">
+                            <label class="sb-label">Công cụ AI Thông minh</label>
+                            <button type="button" class="btn-ai-tool-card" id="btnSbAiRewriteBullet">
+                                <div class="ai-tool-icon" style="background: rgba(147, 51, 234, 0.1); color: #9333ea;">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                </div>
+                                <div class="ai-tool-info">
+                                    <div class="ai-tool-name">AI Viết lại Bullet Point</div>
+                                    <div class="ai-tool-desc">Tối ưu mô tả chuẩn STAR & từ khóa ATS</div>
+                                </div>
+                            </button>
+
+                            <button type="button" class="btn-ai-tool-card mt-2" id="btnSbAiTranslate">
+                                <div class="ai-tool-icon" style="background: rgba(6, 182, 212, 0.1); color: #0891b2;">
+                                    <i class="fa-solid fa-language"></i>
+                                </div>
+                                <div class="ai-tool-info">
+                                    <div class="ai-tool-name">Dịch CV Thông minh</div>
+                                    <div class="ai-tool-desc">Dịch Anh ↔ Việt bảo toàn 100% tọa độ</div>
+                                </div>
+                            </button>
+
+                            <a href="/Interview/PracticeQuiz" target="_blank" class="btn-ai-tool-card mt-2" style="text-decoration: none;">
+                                <div class="ai-tool-icon" style="background: rgba(245, 158, 11, 0.1); color: #d97706;">
+                                    <i class="fa-solid fa-briefcase"></i>
+                                </div>
+                                <div class="ai-tool-info">
+                                    <div class="ai-tool-name">AI Job Matcher & Cover Letter</div>
+                                    <div class="ai-tool-desc">Đối soát hồ sơ với JD ứng tuyển</div>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- TAB 6: LỚP & THUỘC TÍNH (TÁCH BIỆT THÀNH 2 SUB-TABS CHỐNG CHỒNG CHÉO 100%) -->
+                    <div id="sidebarPane_layers" class="sidebar-pane">
+                        <!-- Sub-tabs chuyển đổi giữa [Danh sách Lớp] và [Thuộc tính] -->
+                        <div class="layers-subtabs-nav">
+                            <button type="button" class="btn-layers-subtab active" data-subpane="list" id="btnSubtabLayersList">
+                                <i class="fa-solid fa-layer-group me-1"></i> Thứ tự Lớp
+                            </button>
+                            <button type="button" class="btn-layers-subtab" data-subpane="props" id="btnSubtabProps">
+                                <i class="fa-solid fa-sliders me-1"></i> Thuộc tính
+                            </button>
+                        </div>
+
+                        <!-- SUB-PANE 1: DANH SÁCH LỚP (FULL CHIỀU CAO, CUỘN ĐỘC LẬP) -->
+                        <div id="subpaneLayersList" class="subpane-layer-content active">
+                            <div class="layers-header-controls">
+                                <span class="text-muted" style="font-size: 11px;">Thứ tự từ trên xuống dưới</span>
+                                <div class="layers-quick-actions">
+                                    <button type="button" id="btnSbLayerUp" class="btn-layer-mini" title="Đưa lên một lớp"><i class="fa-solid fa-arrow-up"></i></button>
+                                    <button type="button" id="btnSbLayerDown" class="btn-layer-mini" title="Đưa xuống một lớp"><i class="fa-solid fa-arrow-down"></i></button>
+                                </div>
+                            </div>
+                            <div class="layers-tree-list custom-scrollbar" id="layersTreeList">
+                                <!-- Cây layer render từ JS với layout chuẩn, không đè chữ -->
+                            </div>
+                        </div>
+
+                        <!-- SUB-PANE 2: THUỘC TÍNH ĐỐI TƯỢNG (CHỈ HIỆN KHI CHỌN PHẦN TỬ) -->
+                        <div id="subpaneProps" class="subpane-layer-content">
+                            <div id="inspectorEmptyState" class="inspector-empty-state">
+                                <i class="fa-solid fa-arrow-pointer mb-2"></i>
+                                <div>Chưa chọn phần tử nào</div>
+                                <small class="text-muted">Nhấp vào một phần tử trên trang A4 để xem và chỉnh tọa độ, kích thước.</small>
+                            </div>
+                            <div id="inspectorContent" class="inspector-content" style="display: none;">
+                                <div class="inspector-grid-2">
+                                    <div class="inspector-field">
+                                        <label for="propInputX">X (px)</label>
+                                        <input type="number" id="propInputX" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputY">Y (px)</label>
+                                        <input type="number" id="propInputY" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputW">Rộng (px)</label>
+                                        <input type="number" id="propInputW" min="10" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputH">Cao (px)</label>
+                                        <input type="number" id="propInputH" min="10" step="1" />
+                                    </div>
+                                </div>
+                                <div class="inspector-grid-2 mt-2">
+                                    <div class="inspector-field">
+                                        <label for="propInputRotation">Góc xoay (°)</label>
+                                        <input type="number" id="propInputRotation" min="0" max="360" step="1" />
+                                    </div>
+                                    <div class="inspector-field">
+                                        <label for="propInputZIndex">Thứ tự Lớp (z-Index)</label>
+                                        <input type="number" id="propInputZIndex" min="1" step="1" />
+                                    </div>
+                                </div>
+                                <div class="mt-2">
+                                    <label class="sb-label">Độ mờ (Opacity)</label>
+                                    <div class="opacity-slider-row">
+                                        <input type="range" id="propSliderOpacity" min="10" max="100" step="5" value="100" />
+                                        <span id="propTextOpacity">100%</span>
+                                    </div>
+                                </div>
+                                <div id="inspectorShapeStyles" class="mt-2" style="display: none;">
+                                    <div class="inspector-grid-2">
+                                        <div class="inspector-field">
+                                            <label for="propInputRadius">Bo góc (px)</label>
+                                            <input type="number" id="propInputRadius" min="0" max="100" step="1" />
+                                        </div>
+                                        <div class="inspector-field">
+                                            <label for="propInputStrokeWidth">Độ dày viền</label>
+                                            <input type="number" id="propInputStrokeWidth" min="0" max="20" step="1" />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ========================================================
+             B. KHU VỰC CHÍNH BÊN PHẢI (MAIN WORK AREA - 3/4 MÀN HÌNH)
+             GỒM THANH CÔNG CỤ SOẠN THẢO CANVAS + CANVAS A4 + FOOTER
+             ======================================================== -->
+        <section class="main-work-area" id="mainWorkArea">
+            <!-- THANH CÔNG CỤ SOẠN THẢO CANVAS PHÍA TRÊN (THEO TẠO CV GỐC) -->
+            <header class="top-editor-toolbar" id="topEditorToolbar" aria-label="Thanh công cụ định dạng CV phía trên">
+                <div class="toolbar-left-group">
+                    <!-- Tên tài liệu CV -->
+                    <div class="doc-title-box">
+                        <i class="fa-solid fa-file-pen text-primary"></i>
+                        <input type="text" id="docTitleInput" class="doc-title-input-field" value="@resumeTitle" spellcheck="false" title="Nhấp để đổi tên CV" />
+                    </div>
+
+                    <div class="toolbar-v-divider"></div>
+
+                    <!-- Lịch sử Undo / Redo -->
+                    <div class="toolbar-btn-group">
+                        <button type="button" class="tb-btn" id="btnUndo" title="Hoàn tác (Ctrl+Z)" disabled>
+                            <i class="fa-solid fa-rotate-left"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnRedo" title="Làm lại (Ctrl+Y)" disabled>
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </button>
+                    </div>
+
+                    <div class="toolbar-v-divider"></div>
+
+                    <!-- Phông chữ & Cỡ chữ (Giống Tạo CV gốc & Canva) -->
+                    <div class="toolbar-select-group">
+                        <select class="tb-select font-family-select" id="selectFontFamily" title="Kiểu chữ">
+                            <option value="Inter, sans-serif">Inter</option>
+                            <option value="Roboto, sans-serif">Roboto</option>
+                            <option value="'Open Sans', sans-serif">Open Sans</option>
+                            <option value="Montserrat, sans-serif">Montserrat</option>
+                            <option value="'Playfair Display', serif">Playfair Display</option>
+                            <option value="Merriweather, serif">Merriweather</option>
+                            <option value="Poppins, sans-serif">Poppins</option>
+                            <option value="Raleway, sans-serif">Raleway</option>
+                            <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+                            <option value="Lora, serif">Lora</option>
+                            <option value="Nunito, sans-serif">Nunito</option>
+                            <option value="Oswald, sans-serif">Oswald</option>
+                        </select>
+                        <select class="tb-select font-size-select" id="selectFontSize" title="Cỡ chữ (10 - 48)">
+                            <option value="10">10</option>
+                            <option value="11">11</option>
+                            <option value="12" selected>12</option>
+                            <option value="13">13</option>
+                            <option value="14">14</option>
+                            <option value="16">16</option>
+                            <option value="18">18</option>
+                            <option value="20">20</option>
+                            <option value="24">24</option>
+                            <option value="28">28</option>
+                            <option value="32">32</option>
+                            <option value="36">36</option>
+                            <option value="40">40</option>
+                            <option value="48">48</option>
+                        </select>
+                    </div>
+
+                    <!-- Màu sắc: Màu nền & Màu chữ -->
+                    <div class="toolbar-color-group">
+                        <label class="tb-color-picker-btn" title="Màu nền khối">
+                            <span class="tb-color-icon-wrap"><i class="fa-solid fa-fill-drip" style="color: #f59e0b;"></i></span>
+                            <span class="tb-color-bar" id="barBgColor" style="background: #f8fafc;"></span>
+                            <input type="color" id="inputBgColor" value="#f8fafc" class="hidden-color-input" />
+                        </label>
+                        <label class="tb-color-picker-btn" title="Màu chữ">
+                            <span class="tb-color-icon-wrap"><i class="fa-solid fa-font" style="color: #2563eb;"></i></span>
+                            <span class="tb-color-bar" id="barTextColor" style="background: #0f172a;"></span>
+                            <input type="color" id="inputTextColor" value="#0f172a" class="hidden-color-input" />
+                        </label>
+                    </div>
+
+                    <div class="toolbar-v-divider"></div>
+
+                    <!-- Định dạng văn bản: Bold, Italic, Underline -->
+                    <div class="toolbar-btn-group">
+                        <button type="button" class="tb-btn" id="btnBold" title="In đậm (Bold - Ctrl+B)">
+                            <i class="fa-solid fa-bold"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnItalic" title="In nghiêng (Italic - Ctrl+I)">
+                            <i class="fa-solid fa-italic"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnUnderline" title="Gạch chân (Underline - Ctrl+U)">
+                            <i class="fa-solid fa-underline"></i>
+                        </button>
+                    </div>
+
+                    <div class="toolbar-v-divider"></div>
+
+                    <!-- Căn lề: Trái, Giữa, Phải, Căn đều -->
+                    <div class="toolbar-btn-group">
+                        <button type="button" class="tb-btn" id="btnAlignLeft" title="Căn trái">
+                            <i class="fa-solid fa-align-left"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnAlignCenter" title="Căn giữa">
+                            <i class="fa-solid fa-align-center"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnAlignRight" title="Căn phải">
+                            <i class="fa-solid fa-align-right"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnAlignJustify" title="Căn đều 2 bên">
+                            <i class="fa-solid fa-align-justify"></i>
+                        </button>
+                    </div>
+
+                    <!-- Danh sách, Xóa định dạng & Nhóm đối tượng (Loose Grouping Phase 2) -->
+                    <div class="toolbar-btn-group">
+                        <button type="button" class="tb-btn" id="btnListOrdered" title="Danh sách số">
+                            <i class="fa-solid fa-list-ol"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnListUnordered" title="Danh sách chấm">
+                            <i class="fa-solid fa-list-ul"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnClearFormatting" title="Xóa định dạng (Tx)">
+                            <i class="fa-solid fa-remove-format"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnGroupElements" title="Nhóm các phần tử đã chọn (Shift+Click chọn nhiều • Ctrl+G)" disabled style="opacity: 0.45;">
+                            <i class="fa-solid fa-object-group"></i>
+                        </button>
+                        <button type="button" class="tb-btn" id="btnUngroupElements" title="Bỏ nhóm phần tử (Ctrl+Shift+G)" disabled style="opacity: 0.45;">
+                            <i class="fa-solid fa-object-ungroup"></i>
+                        </button>
+                    </div>
+
+                    <div class="toolbar-v-divider"></div>
+
+                    <!-- Nút AI SCAN & VI | EN (Chuẩn Tạo CV gốc) -->
+                    <div class="toolbar-btn-group">
+                        <button type="button" class="tb-badge-btn btn-ai-scan" id="btnAiScanToolbar" title="AI Scan & Tối ưu hóa hồ sơ">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>AI SCAN</span>
+                        </button>
+                        <button type="button" class="tb-badge-btn btn-lang-switch" id="btnTranslateCV" title="Dịch CV thông minh song ngữ (VI ↔ EN)">
+                            <i class="fa-solid fa-language"></i>
+                            <span id="textLangSwitchVal">VI | EN</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Nhóm bên phải của Toolbar (Lưu trữ & Xuất file) -->
+                <div class="toolbar-right-group">
+                    <!-- Trạng thái lưu đám mây -->
+                    <div id="statusSaveBadge" class="status-badge status-saved" title="Trạng thái tự động lưu đám mây">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span id="statusSaveText">Đã lưu đám mây</span>
+                    </div>
+
+                    @if (ViewBag.IsAdmin == true)
+                    {
+                        <button type="button" id="btnAdminExportTemplate" class="btn-tb-secondary" title="Kiểm định Layout Linter & Lưu thành Mẫu JSON (Admin)">
+                            <i class="fa-solid fa-file-code"></i>
+                            <span>Lưu Mẫu JSON</span>
+                        </button>
+                    }
+
+                    <!-- Nút In / Xuất PDF chính (Tự động chốt giữ CV cố định khi xuất PDF) -->
+                    <button type="button" id="btnPrintDoc" class="btn-tb-primary" title="In hoặc lưu file PDF A4">
+                        <i class="fa-solid fa-print"></i>
+                        <span>In PDF</span>
+                    </button>
+
+                    <!-- Nút Về Builder Chính -->
+                    <a href="/Resume/Builder/@resumeId" class="btn-tb-back-builder" title="Chuyển về trình soạn thảo CV Vue truyền thống">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </a>
+                </div>
+            </header>
+
+            <!-- CỤM ĐIỀU KHIỂN THU PHÓNG & CÔNG CỤ NỔI TRÊN CANVAS (THIẾT KẾ CHUẨN TẠO CV GỐC) -->
+            <div class="floating-controls-dock no-print">
+                <div class="canvas-floating-controls" id="canvasFloatingControls" aria-label="Bộ điều khiển thu phóng nổi">
+                    <!-- Thanh phóng to thu nhỏ hình viên thuốc -->
+                    <div class="floating-zoom-pill">
+                        <button type="button" id="btnFloatZoomOut" class="btn-float-zoom" title="Thu nhỏ (Min 50%)">
+                            <i class="fa-solid fa-minus"></i>
+                        </button>
+                        <span id="floatZoomVal" class="float-zoom-val">100%</span>
+                        <button type="button" id="btnFloatZoomIn" class="btn-float-zoom" title="Phóng to (Max 200%)">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- Nút Cover Letter (Theo chuẩn Tạo CV gốc) -->
+                    <a href="/CoverLetter/Workspace/@resumeId" class="btn-float-action btn-float-cover-letter" title="Tạo Thư xin việc AI đồng bộ với CV này">
+                        <span class="float-action-icon"><i class="fa-solid fa-envelope-open-text"></i></span>
+                        <span>Cover Letter</span>
+                        <span class="float-pro-badge">PRO</span>
+                    </a>
+
+                    <!-- Nút Job Matcher (Theo chuẩn Tạo CV gốc) -->
+                    <a href="/Interview/PracticeQuiz" class="btn-float-action btn-float-job-matcher" title="So khớp CV với JD tuyển dụng">
+                        <span class="float-action-icon"><i class="fa-solid fa-crosshairs"></i></span>
+                        <span>Job Matcher</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- VÙNG LÀM VIỆC CANVAS (A4 VIEWPORT) -->
+            <main class="canvas-viewport" id="canvasViewport" role="region" aria-label="Khu vực hiển thị tài liệu CV A4">
+                <!-- Nội dung các trang A4 render động từ canvas-studio -->
+            </main>
+
+            <!-- KHAY XEM TRƯỚC CÁC TRANG THU NHỎ (THUMBNAILS DRAWER) -->
+            <div id="bottomPagesDrawer" class="bottom-pages-drawer" aria-label="Khay xem trước các trang A4" style="display: none;">
+                <div class="thumbnails-drawer-header">
+                    <div class="drawer-title">
+                        <i class="fa-solid fa-table-cells-large"></i>
+                        <span>Danh sách Trang tài liệu</span>
+                        <span id="drawerPageCountBadge" class="drawer-count-badge">2 trang</span>
+                    </div>
+                    <div class="drawer-actions">
+                        <button type="button" id="btnDrawerAddPage" class="btn-drawer-add" title="Thêm trang mới">
+                            <i class="fa-solid fa-plus"></i> Thêm trang
+                        </button>
+                        <button type="button" id="btnCloseThumbnailsDrawer" class="btn-drawer-close" title="Đóng khay trang">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="thumbnailsCardsContainer" class="thumbnails-cards-container">
+                    <!-- Các thẻ thumbnail thu nhỏ tỉ lệ 1:6 render từ JS -->
+                </div>
+            </div>
+
+            <!-- THANH CHÂN TRANG TRẠNG THÁI (BOTTOM STATUS BAR) -->
+            <footer class="bottom-status-bar">
+                <div class="status-left">
+                    <button type="button" id="btnToggleThumbnails" class="btn-toggle-thumbnails" title="Mở danh sách trang thu nhỏ">
+                        <i class="fa-solid fa-table-cells-large"></i>
+                        <span>Trang</span>
+                    </button>
+                    <span class="status-separator">|</span>
+                    <span id="statusPageCounter" class="page-counter-badge">Trang 1 / 2</span>
+                    <span class="status-separator">|</span>
+                    <span>Khổ in: <strong>A4 (210 × 297 mm)</strong></span>
+                </div>
+
+                <div class="status-center">
+                    <span class="engine-status-text">
+                        <i class="fa-solid fa-circle-check" style="color: #10b981;"></i>
+                        Hỗ trợ gõ Unikey IME &amp; In Vector PDF sắc nét
+                    </span>
+                    <span class="status-separator">|</span>
+                    <span id="statusFpsCounter" class="page-counter-badge fps-badge" title="Tần suất callback RAF của trình duyệt">
+                        ⚡ RAF: 60 Hz
+                    </span>
+                </div>
+
+                <div class="status-right">
+                    <button type="button" class="btn-zoom-step" id="btnZoomOut" title="Thu nhỏ">-</button>
+                    <input type="range" id="zoomSlider" class="zoom-range-slider" min="50" max="200" step="5" value="100" title="Thu phóng (50% - 200%)" />
+                    <button type="button" class="btn-zoom-step" id="btnZoomIn" title="Phóng to">+</button>
+                    <span id="zoomTextVal" class="zoom-percentage-text">100%</span>
+                </div>
+            </footer>
+        </section>
+    </div>
+
+    @if (needsClone)
+    {
+        <!-- MODAL BẢO VỆ CV VUE GỐC: CHUYỂN ĐỔI SANG CANVAS STUDIO -->
+        <div class="studio-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 500px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+                <div style="font-size: 32px; color: #f59e0b; margin-bottom: 16px;">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Bảo vệ hồ sơ gốc (Vue Builder)</h3>
+                <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
+                    Hồ sơ <strong>"@resumeTitle"</strong> được tạo bằng trình soạn thảo Vue Builder truyền thống. Để bảo đảm <strong>100% không bị mất cấu trúc hay dữ liệu gốc</strong>, bạn có thể tạo một bản sao độc lập để chỉnh sửa trên Canvas Studio.
+                </p>
+                <div style="display: flex; gap: 12px; justify-content: flex-end;">
+                    <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
+                        Quay lại hồ sơ
+                    </a>
+                    <form method="post" action="/Resume/CloneToCanvas/@resumeId" style="margin: 0;">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn-top btn-top-primary" style="padding: 8px 16px; border-radius: 6px; font-size: 14px; background: #2563eb; color: #ffffff; border: none; font-weight: 600; cursor: pointer;">
+                            <i class="fa-solid fa-clone me-1"></i> Tạo bản sao Canvas Studio
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+    else if (unsupportedFormat)
+    {
+        <!-- MODAL BÁO ĐỊNH DẠNG KHÔNG HỢP LỆ -->
+        <div class="studio-modal-backdrop" style="position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px;">
+            <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #ef4444; border-radius: 12px; max-width: 480px; width: 100%; padding: 28px; color: #f8fafc; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+                <div style="font-size: 32px; color: #ef4444; margin-bottom: 16px;">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                </div>
+                <h3 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">Định dạng không được hỗ trợ</h3>
+                <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 24px;">
+                    Hồ sơ này có định dạng dữ liệu không tương thích với trình thiết kế Canvas Studio. Vui lòng tạo CV mới hoặc chọn hồ sơ phù hợp.
+                </p>
+                <div style="display: flex; justify-content: flex-end;">
+                    <a href="/Account/Profile?t=cv" class="btn-top" style="text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 14px;">
+                        Quay lại danh sách CV
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Thanh cảnh báo mục chưa được bố trí (SMARTCV-51 Unplaced Items) -->
+    <div id="unplacedItemsBanner" class="unplaced-items-banner" style="display: none; position: fixed; bottom: 42px; left: 50%; transform: translateX(-50%); background: #1e293b; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px 18px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); z-index: 1050; align-items: center; gap: 14px; color: #f8fafc; font-size: 13px;">
+        <i class="fa-solid fa-triangle-exclamation" style="color: #f59e0b; font-size: 18px;"></i>
+        <span id="unplacedItemsText">CV có một số mục chưa được bố trí do vượt quá giới hạn trang. Dữ liệu vẫn được lưu an toàn.</span>
+        <button type="button" id="btnAddPageForUnplaced" class="btn-top btn-top-primary" style="padding: 5px 12px; font-size: 12px; background: #2563eb; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600;">
+            <i class="fa-solid fa-plus me-1"></i> Thêm trang tiếp nối
+        </button>
+        <button type="button" id="btnCloseUnplacedBanner" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 16px; padding: 0 4px;" title="Đóng thông báo">
+            &times;
+        </button>
+    </div>
+
+    <!-- MODAL ĐỔI MẪU CV (SMARTCV-51 Safe Template Switcher) -->
+    <div id="changeTemplateModal" class="studio-modal-backdrop" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); z-index: 9999; align-items: center; justify-content: center; padding: 20px;">
+        <div class="studio-modal-box" style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px; color: #f8fafc; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <i class="fa-solid fa-palette text-primary" style="font-size: 20px; color: #3b82f6;"></i>
+                    <h3 style="font-size: 18px; font-weight: 600; margin: 0;">Chọn Mẫu Thiết Kế Canvas (SMARTCV-51)</h3>
+                </div>
+                <button type="button" id="btnCloseTemplateModal" style="background: none; border: none; color: #94a3b8; font-size: 22px; cursor: pointer;">&times;</button>
+            </div>
+
+            <p style="font-size: 13px; color: #94a3b8; margin-bottom: 16px;">
+                Chọn một trong các mẫu giao diện chuẩn dưới đây. Hệ thống sẽ tự động phân trang và ánh xạ dữ liệu của bạn sang bố cục mới.
+            </p>
+
+            <!-- Grid danh sách mẫu -->
+            <div id="templateCardGrid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
+                <!-- Render động bởi JS -->
+            </div>
+
+            <!-- Tùy chọn chuyển đổi dữ liệu -->
+            <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 20px;">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #e2e8f0;">
+                    Chế độ áp dụng nội dung:
+                </div>
+                <label style="display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; cursor: pointer;">
+                    <input type="radio" name="tplApplyMode" value="keep-content" checked style="margin-top: 3px;" />
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #60a5fa;">
+                            Đổi bố cục, giữ nguyên nội dung (Mặc định - Khuyên dùng)
+                        </div>
+                        <div style="font-size: 12px; color: #94a3b8;">
+                            Bảo toàn 100% dữ liệu Họ tên, Kinh nghiệm, Kỹ năng, Học vấn hiện tại của bạn.
+                        </div>
+                    </div>
+                </label>
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                    <input type="radio" name="tplApplyMode" value="sample-content" style="margin-top: 3px;" />
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #f59e0b;">
+                            Nạp nội dung mẫu minh họa
+                        </div>
+                        <div style="font-size: 12px; color: #94a3b8;">
+                            Thay thế nội dung bằng dữ liệu mẫu demo của template (Dữ liệu cũ vẫn có thể hoàn tác qua nút Undo).
+                        </div>
+                    </div>
+                </label>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                <button type="button" id="btnCancelTemplateModal" class="btn-top" style="padding: 8px 18px; border-radius: 6px; font-size: 14px; cursor: pointer;">
+                    Hủy bỏ
+                </button>
+                <button type="button" id="btnApplyTemplate" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; font-size: 14px; background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer;">
+                    <i class="fa-solid fa-check me-1"></i> Áp dụng mẫu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DỊCH THUẬT CANVAS STUDIO (SMARTCV-52 HẠNG MỤC 8.2) -->
+    <div id="modalTranslateStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 480px; max-width: 90vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+                <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-language"></i> Dịch Thuật CV Thông Minh (AI)
+                </h3>
+                <button type="button" id="btnCloseTranslateModal" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5;">
+                Hệ thống chỉ dịch các trường nội dung văn bản thuần túy và tiêu đề mục, <strong>bảo toàn 100% bố cục, vị trí tọa độ, phông chữ và kích thước hình học</strong> của bạn.
+            </p>
+            <div style="margin-bottom: 20px;">
+                <label style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 8px; color: #e2e8f0;">Chọn ngôn ngữ đích:</label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                    <label style="border: 2px solid #3b82f6; border-radius: 8px; padding: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; background: rgba(59, 130, 246, 0.1);">
+                        <input type="radio" name="radioTargetLang" value="en" checked />
+                        <div>
+                            <div style="font-weight: 600; font-size: 14px;">🇬🇧 Tiếng Anh</div>
+                            <div style="font-size: 11px; color: #94a3b8;">English (Standard)</div>
+                        </div>
+                    </label>
+                    <label style="border: 2px solid #334155; border-radius: 8px; padding: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; background: rgba(51, 65, 85, 0.2);">
+                        <input type="radio" name="radioTargetLang" value="vi" />
+                        <div>
+                            <div style="font-weight: 600; font-size: 14px;">🇻🇳 Tiếng Việt</div>
+                            <div style="font-size: 11px; color: #94a3b8;">Vietnamese</div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+            <div id="translateLoadingState" style="display: none; text-align: center; padding: 16px 0; color: #38bdf8;">
+                <i class="fa-solid fa-spinner fa-spin fa-2x me-2"></i>
+                <div style="margin-top: 8px; font-size: 13px;">Đang dịch thuật văn bản qua AI... Vui lòng chờ</div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button type="button" id="btnCancelTranslate" class="btn-top" style="padding: 8px 16px; border-radius: 6px; cursor: pointer;">Hủy</button>
+                <button type="button" id="btnExecuteTranslate" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer;">
+                    <i class="fa-solid fa-play me-1"></i> Bắt đầu dịch
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL AI REWRITE BULLET POINT (SMARTCV-52 HẠNG MỤC 8.3) -->
+    <div id="modalRewriteBulletStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 640px; max-width: 92vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+                <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI Viết Lại Bullet Point (STAR & ATS)
+                </h3>
+                <button type="button" id="btnCloseRewriteModal" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p style="font-size: 13px; color: #94a3b8; margin-bottom: 16px;">
+                Tối ưu hóa câu mô tả kinh nghiệm bắt đầu bằng động từ hành động mạnh mẽ, chuẩn hóa từ khóa ATS và nghiêm cấm tự bịa số liệu.
+            </p>
+
+            <!-- SO SÁNH TRƯỚC VÀ SAU (DIFF PREVIEW) -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+                <div>
+                    <label style="font-size: 12px; font-weight: 600; color: #94a3b8; display: block; margin-bottom: 6px;">
+                        <i class="fa-solid fa-pen me-1"></i> BẢN GỐC HIỆN TẠI:
+                    </label>
+                    <div id="rewriteOriginalText" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 13px; min-height: 110px; color: #e2e8f0; line-height: 1.5; white-space: pre-wrap;"></div>
+                </div>
+                <div>
+                    <label style="font-size: 12px; font-weight: 600; color: #a855f7; display: block; margin-bottom: 6px;">
+                        <i class="fa-solid fa-sparkles me-1"></i> ĐỀ XUẤT TỐI ƯU CỦA AI:
+                    </label>
+                    <div id="rewriteSuggestedContainer" style="background: #0f172a; border: 1px solid #a855f7; border-radius: 8px; padding: 12px; font-size: 13px; min-height: 110px; color: #f1f5f9; line-height: 1.5; white-space: pre-wrap; position: relative;">
+                        <div id="rewriteSpinner" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.85); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #c084fc;">
+                            <i class="fa-solid fa-spinner fa-spin fa-2x"></i>
+                            <span style="font-size: 12px;">AI đang phân tích & viết lại...</span>
+                        </div>
+                        <div id="rewriteSuggestedText"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div style="font-size: 12px; color: #64748b;">
+                    <i class="fa-solid fa-rotate-left me-1"></i> Sau khi chấp nhận, bạn luôn có thể bấm <strong>Ctrl+Z</strong> để hoàn tác.
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button type="button" id="btnCancelRewrite" class="btn-top" style="padding: 8px 16px; border-radius: 6px; cursor: pointer;">Hủy bỏ</button>
+                    <button type="button" id="btnAcceptRewrite" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; background: #9333ea; color: #fff; border: none; font-weight: 600; cursor: pointer;" disabled>
+                        <i class="fa-solid fa-check me-1"></i> Chấp nhận & Cập nhật
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (ViewBag.IsAdmin == true)
+    {
+        <!-- MODAL ADMIN AUTHORING: LAYOUT LINTER & LƯU MẪU JSON BLUEPRINT (PHASE 2) -->
+        <div id="modalAdminSaveTemplate" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78); z-index: 1060; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 580px; max-width: 94vw; max-height: 90vh; overflow-y: auto; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55); color: #f8fafc;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+                    <h3 style="font-size: 17px; font-weight: 700; margin: 0; color: #60a5fa; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-compass-drafting"></i> Xuất & Lưu Mẫu JSON Blueprint (Admin)
+                    </h3>
+                    <button type="button" id="btnCloseAdminTplModal" style="background: transparent; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">&times;</button>
+                </div>
+
+                <div id="adminLintReportBox" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 12.5px; margin-bottom: 16px; line-height: 1.5;"></div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Mã định danh (templateKey)</label>
+                        <input type="text" id="adminTplKey" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="vd: it-software-clean" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Tên hiển thị mẫu</label>
+                        <input type="text" id="adminTplName" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="IT Software Clean" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Nhóm ngành nghề</label>
+                        <input type="text" id="adminTplCategory" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" placeholder="IT / Kỹ sư Phần mềm" />
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Kiểu bố cục</label>
+                        <select id="adminTplLayout" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;">
+                            <option value="single-column">Đơn cột (Single-Column ATS)</option>
+                            <option value="two-column">Hai cột (Two-Column Sidebar)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 12px;">
+                    <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Nhãn nổi bật (Badge)</label>
+                    <input type="text" id="adminTplBadge" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;" value="Chuẩn ATS" />
+                </div>
+
+                <div style="margin-bottom: 18px;">
+                    <label style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Mô tả ngắn</label>
+                    <textarea id="adminTplDesc" rows="2" style="width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;"></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <button type="button" id="btnAdminRunLinter" class="btn-top" style="padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12.5px;">
+                        <i class="fa-solid fa-stethoscope me-1"></i> Kiểm tra lại Linter
+                    </button>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" id="btnCancelAdminTplModal" class="btn-top" style="padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12.5px;">Đóng</button>
+                        <button type="button" id="btnAdminDownloadTemplateJson" class="btn-top" style="padding: 7px 14px; border-radius: 6px; background: #334155; color: #f8fafc; border: 1px solid #475569; cursor: pointer; font-size: 12.5px;">
+                            <i class="fa-solid fa-download me-1"></i> Tải .json
+                        </button>
+                        <button type="button" id="btnAdminSaveTemplateServer" class="btn-top btn-top-primary" style="padding: 7px 16px; border-radius: 6px; background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; font-size: 12.5px;">
+                            <i class="fa-solid fa-cloud-arrow-up me-1"></i> Lưu vào Kho mẫu
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
+    <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
+
+    <!-- Truyền cấu hình Model sang JavaScript một cách an toàn -->
+    <script>
+        window.CANVAS_STUDIO_CONFIG = {
+            resumeId: @resumeId,
+            resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))",
+            needsClone: @(needsClone ? "true" : "false"),
+            unsupportedFormat: @(unsupportedFormat ? "true" : "false"),
+            isAdmin: @(ViewBag.IsAdmin == true ? "true" : "false")
+        };
+    </script>
+    <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-layout-linter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/vue-to-canvas-converter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-state.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-io.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-ai.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-renderer.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-interactions.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-ui-panels.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-main.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var footer = document.querySelector('footer');
+            if (footer) footer.style.display = 'none';
+
+            function syncHeight() {
+                var navbar = document.querySelector('header');
+                var navH = navbar ? navbar.offsetHeight : 72;
+                document.documentElement.style.setProperty('--navbar-h', navH + 'px');
+
+                var wrappers = ['.content-wrapper', 'main', '.designer-app'];
+                wrappers.forEach(function(selector) {
+                    var el = document.querySelector(selector);
+                    if (el) {
+                        el.style.height = 'calc(100% - 0px)';
+                        el.style.overflow = 'hidden';
+                    }
+                });
+            }
+
+            syncHeight();
+            window.addEventListener('resize', syncHeight);
+            setTimeout(syncHeight, 300);
+            setTimeout(syncHeight, 1000);
+        });
+    </script>

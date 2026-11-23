@@ -1,0 +1,457 @@
+@model IReadOnlyList<DoAnCS.Services.CanvasTemplateMetadata>
+@{
+    ViewData["Title"] = "Kho Mẫu CV Canvas Studio";
+}
+
+<style>
+    body {
+        background-color: #f4f6f9 !important;
+    }
+
+    /* Header đồng bộ chuẩn Kho mẫu CV gốc */
+    .header-card {
+        background: linear-gradient(135deg, #e0e7ff 0%, #f5f3ff 100%) !important;
+        border: 1px solid rgba(79, 70, 229, 0.1) !important;
+    }
+
+    [data-bs-theme="dark"] .header-card {
+        background: rgba(99, 102, 241, 0.1) !important;
+        border: 1px solid rgba(99, 102, 241, 0.35) !important;
+        box-shadow: 0 8px 32px 0 rgba(99, 102, 241, 0.1) !important;
+    }
+
+    .header-title {
+        color: #312e81 !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.5px;
+    }
+
+    [data-bs-theme="dark"] .header-title {
+        color: #e0e7ff !important;
+    }
+
+    .header-desc {
+        color: #4338ca !important;
+        opacity: 0.85;
+        font-weight: 500;
+        line-height: 1.6;
+    }
+
+    [data-bs-theme="dark"] .header-desc {
+        color: #c7d2fe !important;
+    }
+
+    /* Thanh lọc danh mục chuẩn pill */
+    .filter-container {
+        gap: 0.75rem !important;
+    }
+
+    .filter-btn {
+        border: none !important;
+        background-color: #ffffff;
+        color: #4b5563;
+        font-weight: 500;
+        padding: 0.6rem 1.2rem;
+        border-radius: 50rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .filter-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        color: #4f46e5;
+    }
+
+    .filter-btn.active {
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 15px -3px rgba(124, 58, 237, 0.3);
+    }
+
+    /* Thẻ Mẫu CV (5 cột / hàng đồng bộ 1:1 với VueTemplates) */
+    .template-item {
+        transition: all 0.4s ease-out;
+    }
+
+    .template-card {
+        border: 1px solid rgba(0, 0, 0, 0.06) !important;
+        border-radius: 1.25rem !important;
+        overflow: hidden;
+        background: #ffffff;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.02) !important;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        position: relative;
+    }
+
+    .template-card.border-pro {
+        border: 2px solid #fbbf24 !important;
+        box-shadow: 0 0 20px rgba(251, 191, 36, 0.25) !important;
+    }
+
+    .template-card.border-pro::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #fbbf24, #f59e0b);
+        z-index: 10;
+    }
+
+    .template-card:hover {
+        transform: translateY(-8px);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1) !important;
+    }
+
+    .template-card.border-pro:hover {
+        box-shadow: 0 0 30px rgba(251, 191, 36, 0.5) !important;
+    }
+
+    .card-img-wrapper {
+        position: relative;
+        padding: 1rem;
+        background: #f1f5f9;
+        border-radius: 1.25rem 1.25rem 0 0;
+        overflow: hidden;
+    }
+
+    .template-card img.tpl-thumb-img {
+        object-fit: contain !important;
+        height: 320px;
+        width: 100%;
+        border-radius: 0.75rem;
+        background: #ffffff;
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        transition: transform 0.5s ease;
+    }
+
+    .template-card:hover img.tpl-thumb-img {
+        transform: scale(1.02);
+    }
+
+    /* Khung dự phòng đồng kích thước 320px cho mẫu dùng SVG */
+    .tpl-svg-stage {
+        height: 320px;
+        width: 100%;
+        border-radius: 0.75rem;
+        background: #ffffff;
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.04) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        transition: transform 0.5s ease;
+    }
+
+    .template-card:hover .tpl-svg-stage {
+        transform: scale(1.02);
+    }
+
+    .tpl-svg-stage svg {
+        width: auto !important;
+        height: 292px !important;
+        border: none !important;
+    }
+
+    .badge-pro {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        color: #ffffff;
+        font-weight: 700;
+        border: none;
+        box-shadow: 0 4px 10px rgba(245, 158, 11, 0.4);
+    }
+
+    .pro-badge {
+        position: absolute;
+        top: 1.5rem;
+        right: 1.5rem;
+        z-index: 3;
+    }
+
+    /* Lớp phủ nút CTA khi di chuột lên mẫu */
+    .hover-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(17, 24, 39, 0.4);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        transition: all 0.4s ease;
+        z-index: 5;
+        border-radius: 1.25rem 1.25rem 0 0;
+    }
+
+    .template-card:hover .hover-overlay {
+        opacity: 1;
+    }
+
+    .btn-use-template {
+        transform: translateY(20px);
+        transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        background: #ffffff;
+        color: #4f46e5;
+        border: none;
+        font-weight: 700;
+        padding: 0.8rem 1.5rem;
+        border-radius: 50rem;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        text-decoration: none;
+    }
+
+    .btn-use-template:hover {
+        background: #4f46e5;
+        color: #ffffff;
+        box-shadow: 0 15px 30px rgba(79, 70, 229, 0.4);
+    }
+
+    .template-card:hover .btn-use-template {
+        transform: translateY(0);
+    }
+
+    .template-card .card-body {
+        padding: 1.25rem 1rem 1.4rem;
+        background: #ffffff;
+    }
+
+    [data-bs-theme="dark"] .template-card,
+    [data-bs-theme="dark"] .template-card .card-body {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] .card-img-wrapper {
+        background: #0f172a;
+    }
+
+    [data-bs-theme="dark"] .template-card h5 {
+        color: #f8fafc !important;
+    }
+
+    .category-tag {
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.4em 0.8em;
+        background-color: #e0e7ff;
+        color: #4338ca;
+        border-radius: 0.5rem;
+        display: inline-block;
+        margin-top: 0.45rem;
+    }
+</style>
+
+<div class="container-fluid pt-3 pb-5" style="max-width: 1750px;">
+
+    <!-- Header & Bộ lọc đồng bộ UI/UX với Kho mẫu CV Vue -->
+    <div class="card border-0 shadow-sm rounded-4 px-4 py-3 mb-4 header-card">
+        <nav aria-label="breadcrumb" class="mb-2">
+            <ol class="breadcrumb mb-0 small">
+                <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted">Trang chủ</a></li>
+                <li class="breadcrumb-item active text-primary fw-medium" aria-current="page">Mẫu CV Canvas</li>
+            </ol>
+        </nav>
+
+        <div class="row align-items-center">
+            <div class="col-lg-8 col-md-7">
+                <h1 class="header-title mb-1 fs-3">Mẫu CV Canvas chuyên nghiệp, thiết kế tự do</h1>
+                <p class="header-desc mb-0 small" style="max-width: 1000px;">
+                    Tùy biến bố cục kéo thả trực quan trên trang giấy A4 chuẩn ATS, đổi màu &amp; phông chữ toàn cục 1-click và xuất Vector PDF sắc nét.
+                </p>
+            </div>
+            <div class="col-lg-4 col-md-5 text-md-end text-start mt-2 mt-md-0 d-flex flex-wrap justify-content-md-end gap-2">
+                <a asp-action="VueTemplates" class="btn btn-white bg-white text-dark border rounded-pill px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                    <i class="fas fa-layer-group text-primary"></i>
+                    <span>Mẫu CV Vue</span>
+                </a>
+                <a asp-action="MyResumes" class="btn btn-primary rounded-pill px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                    <i class="fas fa-folder-open"></i>
+                    <span>CV của tôi</span>
+                </a>
+            </div>
+        </div>
+
+        <hr class="my-3 text-muted opacity-25">
+
+        <!-- Thanh lọc ngành nghề & bố cục -->
+        <div class="d-flex flex-wrap gap-2 filter-container">
+            <button type="button" class="filter-btn active" data-filter="all"><i class="fas fa-layer-group"></i> Tất cả</button>
+            <button type="button" class="filter-btn" data-filter="IT"><i class="fas fa-laptop-code"></i> IT</button>
+            <button type="button" class="filter-btn" data-filter="Kinh doanh"><i class="fas fa-chart-line"></i> Kinh doanh</button>
+            <button type="button" class="filter-btn" data-filter="Marketing"><i class="fas fa-bullhorn"></i> Marketing</button>
+            <button type="button" class="filter-btn" data-filter="Tài chính"><i class="fas fa-coins"></i> Tài chính</button>
+            <button type="button" class="filter-btn" data-filter="Sáng tạo"><i class="fas fa-palette"></i> Sáng tạo</button>
+            <button type="button" class="filter-btn" data-filter="Thực tập"><i class="fas fa-user-graduate"></i> Thực tập</button>
+            <button type="button" class="filter-btn" data-filter="Chuyên nghiệp"><i class="fas fa-briefcase"></i> Chuyên nghiệp</button>
+            <button type="button" class="filter-btn" data-filter="layout:single-column"><i class="fas fa-align-justify"></i> 1 cột</button>
+            <button type="button" class="filter-btn" data-filter="layout:two-column"><i class="fas fa-columns"></i> 2 cột</button>
+        </div>
+    </div>
+
+    <!-- Thông báo TempData -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
+            <i class="fa-solid fa-circle-check me-2"></i> @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i> @TempData["ErrorMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <!-- Lưới 5 mẫu / hàng ngang chuẩn UI/UX -->
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-4">
+        @if (Model == null || !Model.Any())
+        {
+            <div class="col-12 text-center py-5">
+                <div class="p-5 bg-white rounded-4 shadow-sm border border-light">
+                    <i class="fas fa-folder-open text-muted mb-3" style="font-size: 4rem; opacity: 0.5;"></i>
+                    <h3 class="fw-bold text-dark">Chưa có mẫu CV nào</h3>
+                    <p class="text-muted mb-0">Danh sách mẫu CV Canvas Studio hiện tại đang trống.</p>
+                </div>
+            </div>
+        }
+        else
+        {
+            @foreach (var item in Model)
+            {
+                <div class="col template-item"
+                     data-category="@item.Category"
+                     data-layout="@item.LayoutType">
+                    <div class="card h-100 template-card @(item.IsPremium ? "border-pro" : "")">
+                        @if (item.IsPremium)
+                        {
+                            <div class="pro-badge">
+                                <span class="badge badge-pro px-3 py-2 rounded-pill">
+                                    <i class="fas fa-crown me-1"></i> PRO
+                                </span>
+                            </div>
+                        }
+
+                        <div class="card-img-wrapper">
+                            @if (!string.IsNullOrWhiteSpace(item.ThumbnailUrl))
+                            {
+                                <img src="@item.ThumbnailUrl"
+                                     alt="@item.Name"
+                                     class="tpl-thumb-img"
+                                     loading="lazy"
+                                     onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" />
+                                <div class="tpl-svg-stage" style="display: none;">
+                                    @Html.Raw(item.ThumbnailSvg)
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="tpl-svg-stage">
+                                    @Html.Raw(item.ThumbnailSvg)
+                                </div>
+                            }
+
+                            <div class="hover-overlay">
+                                <form asp-action="CreateCanvas" method="post" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="templateKey" value="@item.Key" />
+                                    <button type="submit" class="btn btn-use-template">
+                                        <i class="fas fa-pen-nib me-2"></i>Sử dụng mẫu này
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card-body text-center d-flex flex-column justify-content-center">
+                            <h5 class="fw-bold mb-1 text-dark" style="font-size: 1.05rem;">@item.Name</h5>
+                            @if (!string.IsNullOrEmpty(item.Category))
+                            {
+                                <div>
+                                    <span class="category-tag">@item.Category</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const filters = document.querySelectorAll('.filter-btn');
+            const items = document.querySelectorAll('.template-item');
+            let activeFilters = new Set(['all']);
+
+            filters.forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const filterValue = this.getAttribute('data-filter');
+
+                    if (filterValue === 'all') {
+                        activeFilters.clear();
+                        activeFilters.add('all');
+                        filters.forEach(f => f.classList.remove('active'));
+                        this.classList.add('active');
+                    } else {
+                        if (activeFilters.has('all')) {
+                            activeFilters.delete('all');
+                            document.querySelector('[data-filter="all"]')?.classList.remove('active');
+                        }
+
+                        if (activeFilters.has(filterValue)) {
+                            activeFilters.delete(filterValue);
+                            this.classList.remove('active');
+                        } else {
+                            activeFilters.add(filterValue);
+                            this.classList.add('active');
+                        }
+
+                        if (activeFilters.size === 0) {
+                            activeFilters.add('all');
+                            document.querySelector('[data-filter="all"]')?.classList.add('active');
+                        }
+                    }
+
+                    renderItems();
+                });
+            });
+
+            function renderItems() {
+                items.forEach(item => {
+                    if (activeFilters.has('all')) {
+                        item.style.display = 'block';
+                        return;
+                    }
+
+                    const catStr = (item.getAttribute('data-category') || '').toLowerCase();
+                    const layoutStr = item.getAttribute('data-layout') || '';
+                    let matched = false;
+
+                    activeFilters.forEach(f => {
+                        if (f.startsWith('layout:')) {
+                            if (layoutStr === f.substring(7)) matched = true;
+                        } else if (catStr.includes(f.toLowerCase())) {
+                            matched = true;
+                        }
+                    });
+
+                    item.style.display = matched ? 'block' : 'none';
+                });
+            }
+        });
+    </script>
+}
