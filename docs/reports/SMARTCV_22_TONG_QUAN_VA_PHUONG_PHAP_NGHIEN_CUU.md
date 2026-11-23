@@ -70,8 +70,8 @@ flowchart LR
 ```
 
 *Tham chiếu sơ đồ kiến trúc chi tiết đã xuất bản:*
-* Luồng so khớp CV – Việc làm chi tiết: [SoDo_SoKhop_CV_ViecLam_ChiTiet.png](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/ai_architecture_diagrams/SoDo_SoKhop_CV_ViecLam_ChiTiet.png)
-* Pipeline xử lý và chuẩn hóa dữ liệu JD: [SoDo_Pipeline_DuLieu_JD.png](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/ai_architecture_diagrams/SoDo_Pipeline_DuLieu_JD.png)
+* Luồng so khớp CV – Việc làm chi tiết: [SoDo_SoKhop_CV_ViecLam_ChiTiet.png](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/reports/diagrams/SoDo_SoKhop_CV_ViecLam_ChiTiet.png)
+* Pipeline xử lý và chuẩn hóa dữ liệu JD: [SoDo_Pipeline_DuLieu_JD.png](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/reports/diagrams/SoDo_Pipeline_DuLieu_JD.png)
 
 Các thành phần kỹ thuật cốt lõi khớp trực tiếp với mã nguồn:
 1. **Bóc tách PDF thích ứng & Ẩn danh hóa PII** ([pii_extractor.py](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/AiMatchService/pii_extractor.py)): Dùng PyMuPDF (`fitz`) tự động nhận diện bố cục CV 1 cột hoặc 2 cột theo tọa độ trục $x$ (ranh giới ứng viên tại $30\%–40\%$ chiều rộng trang) để tránh trộn dòng giữa các cột; sau đó che giấu Email (`[ANONYMIZED_EMAIL]`), Số điện thoại Việt Nam (`[ANONYMIZED_PHONE]`) và đường dẫn cá nhân (`[ANONYMIZED_LINK]`) trước khi đưa vào luồng xử lý.
@@ -129,7 +129,7 @@ Trong thực nghiệm [evaluate_ranking_metrics.py](file:///c:/Users/aaa/Picture
 ### 2.4. Tập dữ liệu, tiêu chí loại trừ và quy trình gán nhãn (Dataset & Protocol)
 
 #### A. Kho dữ liệu tin tuyển dụng thực tế (Nguồn HUTECH — Thống kê 25/10/2026)
-Theo [BAO_CAO_THONG_KE_DATASET_2026-10-25.md](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/BAO_CAO_THONG_KE_DATASET_2026-10-25.md), nhóm đã khảo sát và thu thập từ 2 nguồn (IT Open Day: 182 thẻ; Khoa CNTT HUTECH V2: 483 bài viết, tổng 485 URL duy nhất). Sau phân loại và kiểm duyệt:
+Theo [BAO_CAO_THONG_KE_DATASET_2026-10-25.md](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/reports/BAO_CAO_THONG_KE_DATASET_2026-10-25.md), nhóm đã khảo sát và thu thập từ 2 nguồn (IT Open Day: 182 thẻ; Khoa CNTT HUTECH V2: 483 bài viết, tổng 485 URL duy nhất). Sau phân loại và kiểm duyệt:
 * **Tiêu chí loại trừ:** Loại bỏ tin sự kiện không tuyển dụng (`NON_RECRUITMENT`: 3 bài), thông báo tuyển dụng chung thiếu cấu trúc (`GENERAL_RECRUITMENT`: 127 bài), bài chỉ liệt kê chức danh (`MULTI_ROLE_LIST_ONLY`: 206 bài), và các candidate thiếu dữ liệu/chưa căn chỉnh.
 * **Tập chuẩn hóa Approved V2:** Gồm **40 JD** (35 baseline V1 + 5 JD con tách thí điểm bằng Section Splitter). Tất cả 40 bản ghi hiện giữ cờ `is_train_eligible: false` (7 bản ghi đã `PII_AUDITED_VERIFIED`, 33 bản ghi `MASK_APPLIED_UNAUDITED`) nhằm đảm bảo tuân thủ bảo mật dữ liệu trước khi mở rộng huấn luyện.
 
@@ -166,7 +166,7 @@ Theo [BAO_CAO_THONG_KE_DATASET_2026-10-25.md](file:///c:/Users/aaa/Pictures/DoAn
 * **Phần cứng đo kiểm** (trích xuất tự động trong [benchmark_results.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_results.json)): CPU AMD Ryzen 8 nhân vật lý / 16 luồng logic (`AMD64 Family 23 Model 96 Stepping 1`), 15.42 GB RAM, hệ điều hành Windows 11 Pro (Build 26300, 64-bit), suy luận hoàn toàn trên CPU.
 * **Môi trường phần mềm & Lưu ý đồng nhất phiên bản:**
   * Thực nghiệm benchmark hiệu năng (`SMARTCV-18`) và kiểm chứng `SMARTCV-13` chạy trên **Python 3.13.9, PyTorch 2.15.0+cpu, Sentence-Transformers 6.2.0, Ollama 0.5+** (model `paraphrase-multilingual-MiniLM-L12-v2` và `qwen2.5:3b` Q4_K_M).
-  * *Ghi nhận minh bạch về nhật ký phiên bản:* Báo cáo rời [SMARTCV_17_RANKING_EXPERIMENT_REPORT.md](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/SMARTCV_17_RANKING_EXPERIMENT_REPORT.md) từng ghi tiêu đề `Python 3.11.9, PyTorch 2.12.0+cpu` tại thời điểm chạy trước đó trên môi trường `venv` Python 3.11; tuy nhiên cả hai môi trường đều sử dụng cùng checkpoint trọng số `paraphrase-multilingual-MiniLM-L12-v2`, cùng tập dữ liệu SHA-256 `1d818bfa...`, và cùng thuật toán xác định (deterministic) cho kết quả xếp hạng hoàn toàn nhất quán.
+  * *Ghi nhận minh bạch về nhật ký phiên bản:* Báo cáo rời [SMARTCV_17_RANKING_EXPERIMENT_REPORT.md](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/reports/SMARTCV_17_RANKING_EXPERIMENT_REPORT.md) từng ghi tiêu đề `Python 3.11.9, PyTorch 2.12.0+cpu` tại thời điểm chạy trước đó trên môi trường `venv` Python 3.11; tuy nhiên cả hai môi trường đều sử dụng cùng checkpoint trọng số `paraphrase-multilingual-MiniLM-L12-v2`, cùng tập dữ liệu SHA-256 `1d818bfa...`, và cùng thuật toán xác định (deterministic) cho kết quả xếp hạng hoàn toàn nhất quán.
 * **Rủi ro thiên lệch & Giới hạn thiết kế (Threats to Validity):**
   1. *Internal Validity:* Tập dữ liệu Pilot gồm 36 cặp thiết kế theo tình huống biên có chủ đích; cần mở rộng cỡ mẫu ngẫu nhiên trước khi khẳng định ý nghĩa thống kê tổng quát.
   2. *Construct Validity:* Đánh giá xếp hạng ngoại tuyến (Offline IR) đo mức khớp văn bản theo thẩm định chuyên gia, chưa phản ánh kết quả phỏng vấn thực tế hay yếu tố lương/văn hóa doanh nghiệp.

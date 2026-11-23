@@ -4,9 +4,9 @@
 * **Mã nhiệm vụ Jira:** `SMARTCV-13` (Nghiên cứu khoa học)
 * **Ngày thực nghiệm:** 14/11/2026
 * **Động cơ thực thi:** Neural Model (`paraphrase-multilingual-MiniLM-L12-v2`, Vector nhúng 384 chiều)
-* **Tệp dữ liệu thực nghiệm:** [tests/ranking_evaluation_dataset.json](../tests/ranking_evaluation_dataset.json) (Version 1.0-pilot)
-* **Tệp nhật ký kiểm toán gán nhãn:** [tests/annotation_audit_log_pilot.json](../tests/annotation_audit_log_pilot.json)
-* **Dữ liệu xuất bản tự động:** [tests/ranking_metrics_report.json](../tests/ranking_metrics_report.json)
+* **Tệp dữ liệu thực nghiệm:** [tests/ranking_evaluation_dataset.json](../../tests/ranking_evaluation_dataset.json) (Version 1.0-pilot)
+* **Tệp nhật ký kiểm toán gán nhãn:** [tests/annotation_audit_log_pilot.json](../../tests/annotation_audit_log_pilot.json)
+* **Dữ liệu xuất bản tự động:** [tests/ranking_metrics_report.json](../../tests/ranking_metrics_report.json)
 
 ---
 
@@ -29,7 +29,7 @@ Nghiên cứu này nhằm trả lời câu hỏi cốt lõi của bài toán g�
 
 ## 2. BẢNG TỔNG HỢP CHỈ SỐ XẾP HẠNG TRUNG BÌNH (MACRO-AVERAGE METRICS)
 
-Các chỉ số được tính toán tự động bằng script độc lập [tests/evaluate_ranking_metrics.py](../tests/evaluate_ranking_metrics.py) với cơ chế Tie-breaking ổn định (`match_score DESC`, `job_id ASC`):
+Các chỉ số được tính toán tự động bằng script độc lập [tests/evaluate_ranking_metrics.py](../../tests/evaluate_ranking_metrics.py) với cơ chế Tie-breaking ổn định (`match_score DESC`, `job_id ASC`):
 
 | Chỉ số Xếp hạng (Ranking Metric) | Baseline (Synonym-Expanded Keyword) | SmartCV (Semantic Hybrid) | Chênh lệch Tuyệt đối | Thay đổi Tương đối (%) | Đánh giá xu hướng |
 | :---|:---:|:---:|:---:|:---:|:---:|

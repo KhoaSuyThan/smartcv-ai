@@ -7,9 +7,9 @@
 * **Hệ điều hành:** Windows 11 Pro (Build 26300, 64-bit)
 * **Phần cứng máy đo:** AMD Ryzen (8 nhân vật lý / 16 luồng logic), 15.42 GB RAM, suy luận trên CPU
 * **Mô hình nhúng:** `paraphrase-multilingual-MiniLM-L12-v2` (Vector 384 chiều)
-* **Mô hình sinh cục bộ:** `qwen2.5:3b` (Định dạng `GGUF`, Quantization `Q4_K_M`, dung lượng tệp $1.80\text{ GiB}$ / $1.93\text{ GB}$ được đọc từ Ollama API `/api/tags` và lưu trực tiếp trong trường `model_metadata` của tệp dữ liệu thô [tests/benchmark_results.json](../tests/benchmark_results.json))
-* **Tệp dữ liệu thô xuất bản:** [tests/benchmark_results.json](../tests/benchmark_results.json)
-* **Script thực thi tự động:** [tests/benchmark_ai_pipeline.py](../tests/benchmark_ai_pipeline.py)
+* **Mô hình sinh cục bộ:** `qwen2.5:3b` (Định dạng `GGUF`, Quantization `Q4_K_M`, dung lượng tệp $1.80\text{ GiB}$ / $1.93\text{ GB}$ được đọc từ Ollama API `/api/tags` và lưu trực tiếp trong trường `model_metadata` của tệp dữ liệu thô [tests/benchmark_results.json](../../tests/benchmark_results.json))
+* **Tệp dữ liệu thô xuất bản:** [tests/benchmark_results.json](../../tests/benchmark_results.json)
+* **Script thực thi tự động:** [tests/benchmark_ai_pipeline.py](../../tests/benchmark_ai_pipeline.py)
 
 ---
 
@@ -59,12 +59,12 @@ Hệ thống chạy 2 lượt warm-up trước khi lấy 10 mẫu đo liên ti�
 
 Kịch bản đo: Gửi prompt viết lại câu mô tả kinh nghiệm theo chuẩn STAR tới mô hình `qwen2.5:3b` qua Ollama API cục bộ (`127.0.0.1:11434`, Temperature = 0.3, num_predict = 120 tokens).
 
-Thông số kỹ thuật của mô hình được trích xuất trực tiếp từ API Ollama (`/api/tags`) và lưu trữ trong artifact [tests/benchmark_results.json](../tests/benchmark_results.json) (`ollama_local_rewrite_benchmark.model_metadata`) bao gồm:
+Thông số kỹ thuật của mô hình được trích xuất trực tiếp từ API Ollama (`/api/tags`) và lưu trữ trong artifact [tests/benchmark_results.json](../../tests/benchmark_results.json) (`ollama_local_rewrite_benchmark.model_metadata`) bao gồm:
 * **Kiến trúc & Định dạng:** `format = "gguf"`, `parameter_size = "3.1B"`
 * **Mức lượng tử hóa (Quantization):** `quantization_level = "Q4_K_M"`
 * **Dung lượng tệp trọng số:** `1,929,912,432 bytes` ($\approx 1.80\text{ GiB}$ hay $\approx 1.93\text{ GB}$)
 
-Dữ liệu đo đạc thực nghiệm trích xuất từ [tests/benchmark_results.json](../tests/benchmark_results.json):
+Dữ liệu đo đạc thực nghiệm trích xuất từ [tests/benchmark_results.json](../../tests/benchmark_results.json):
 
 | Kích thước đầu vào | Độ dài ký tự | Số token sinh ra (Mean) | Độ trễ trung bình (Mean Latency) | Phân vị P50 (P50 Latency) | Tốc độ sinh token (TPS Mean) |
 |:---|:---:|:---:|:---:|:---:|:---:|

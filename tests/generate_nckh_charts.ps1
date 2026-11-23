@@ -5,9 +5,9 @@
       - tests/ranking_metrics_report.json
       - tests/benchmark_results.json
     Đầu ra:
-      - docs/nckh_charts/chart_1_ranking_comparison.png
-      - docs/nckh_charts/chart_2_latency_profiling.png
-      - docs/nckh_charts/chart_3_concurrency_scaling.png
+      - docs/reports/charts/chart_1_ranking_comparison.png
+      - docs/reports/charts/chart_2_latency_profiling.png
+      - docs/reports/charts/chart_3_concurrency_scaling.png
 #>
 
 $ErrorActionPreference = "Stop"
@@ -16,7 +16,7 @@ Add-Type -AssemblyName System.Drawing
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $rankingPath = Join-Path $repoRoot "tests\ranking_metrics_report.json"
 $benchPath   = Join-Path $repoRoot "tests\benchmark_results.json"
-$outDir      = Join-Path $repoRoot "docs\nckh_charts"
+$outDir      = Join-Path $repoRoot "docs\reports\charts"
 
 if (-not (Test-Path $outDir)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
