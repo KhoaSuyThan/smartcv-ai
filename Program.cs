@@ -47,6 +47,7 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
+builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddHostedService<ProExpirationService>();
 
@@ -314,6 +315,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception canvasDbEx)
     {
         Console.WriteLine("[Canvas Studio DB Warning] Lỗi đồng bộ CSDL Canvas Studio: " + canvasDbEx.Message);
+    }
+
+    try
+    {
+        await KanbanDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Console.WriteLine("[Kanban Tracker DB] Schema & dữ liệu Kanban đã đồng bộ thành công.");
+    }
+    catch (Exception kanbanDbEx)
+    {
+        Console.WriteLine("[Kanban Tracker DB Warning] Lỗi đồng bộ CSDL Kanban: " + kanbanDbEx.Message);
     }
 }
 

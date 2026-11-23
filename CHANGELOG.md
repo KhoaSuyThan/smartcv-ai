@@ -5,7 +5,19 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-23]
+
+- **Tái thiết kế giao diện Kanban sạch đẹp & Chuyển sang chế độ Tự động chuyển cột 100% (`SMARTCV-19`):**
+  - **Tự động hóa 100% theo sự kiện thực tế:** `ApplicationKanbanService` tự động đồng bộ trạng thái cột theo `SavedJobs` và `Applications` (khóa hoàn toàn API chuyển/hoàn tác thủ công với `403`); cập nhật đồng bộ tức thì ngay trong `JobsController` (`UpdateApplicationStatus`, `ScheduleInterview`, `SendJobOffer`, `RespondToOffer`) và `HomeController.ToggleSaveJob`.
+  - **Cập nhật Realtime & Giao diện tinh gọn:** Tích hợp SignalR (`ReceiveNotification`) tự động chuyển cột kèm highlight mượt trên `wwwroot/js/application-kanban.js`; lược bỏ khối thống kê dài thừa & modal cấu hình thủ công trên `Views/Account/Applications.cshtml`, thiết kế lại header pastel 5 cột, monogram công ty và thẻ hiển thị thông tin lịch phỏng vấn/Offer trực quan.
+  - **Lưu quan tâm tại Chi tiết việc làm:** Bổ sung nút **Lưu quan tâm vào Kanban** (`#btnToggleSaveJobDetail`) trên `Views/Home/Details.cshtml` và `HomeController.Details`.
+
 ## [2026-11-22]
+
+- **Triển khai SMARTCV-19: Bảng Kanban theo dõi ứng tuyển (`ApplicationTrackers`):**
+  - **Thiết kế 3 bảng CSDL riêng & Đồng bộ tự động (`db-sync`):** Tạo `ApplicationTracker`, `ApplicationStatusHistory`, `UserKanbanConfig`, đăng ký vào `AppDbContext` (`DeleteBehavior.NoAction` tránh Multiple Cascade Paths), bổ sung script `DtbDoAnCS/SMARTCV_19_Application_Kanban_Schema.sql`, `CreateTables.sql` và khởi tạo tự động `KanbanDatabaseInitializer` trong `Program.cs` (tự đồng bộ từ `SavedJobs` & `Applications`, không cho ứng viên tự sửa `Applications.Status`).
+  - **Backend API & Bảo mật (`ApplicationKanbanService`, `ApplicationTrackerController`):** Hỗ trợ cấu hình luồng chuyển cột (`Flexible` | `Strict` | `Custom`), lưu thứ tự thẻ, ghi lịch sử chuyển trạng thái & hoàn tác (`UndoRollback`), gán CV theo dõi và ghi chú cá nhân; kiểm tra quyền sở hữu chống IDOR (`403`/`404`) và `[ValidateAntiForgeryToken]`, đồng bộ ngắt khóa ngoại an toàn tại `JobsController` và `ResumeController`.
+  - **Giao diện Kanban, Trợ năng & Kiểm thử:** Nâng cấp `Views/Account/Applications.cshtml` (chuyển đổi **Bảng Kanban ↔ Danh sách**), tách `wwwroot/js/kanban-core.js`, `wwwroot/js/application-kanban.js`, `wwwroot/css/application-kanban.css` hỗ trợ kéo thả, điều khiển bàn phím (`←`/`→`/`M`/`Enter`, `aria-live`), lọc theo CV/Job/từ khóa, tự động khôi phục vị trí khi request lỗi, Light/Dark Mode; bổ sung 8 unit tests `tests/application_kanban.test.mjs` và hướng dẫn QA `docs/TEST_GUIDE_SMARTCV_19_KANBAN.md`.
 
 - **Chế tác 6 Mẫu CV Chuẩn A4, Nâng cấp Kho Mẫu & Cơ chế 1 Ô Nháp `Canvas Studio` (Giai đoạn 4 — Đợt 1):**
   - **Bổ sung 6 mẫu Declarative JSON Blueprint (`schemaVersion: 2`) tại `Data/CanvasTemplates/`:** Chế tác mới `tran-hoai-thu.json` (thanh góc xanh `#2d7fb2` sát khít mép giấy A4 với độ dày đều 14px, góc trái bằng bề ngang cột trái `214px`, góc phải bằng bề rộng cột phải `448px`), `modern-blue-sidebar.json`, `professional-blue-ngo-hai-yen.json`, `dang-ngoc-linh.json`, `classic-harvard.json` và `do-quynh-an-nhien.json` đạt 100% kiểm định `CanvasLayoutLinter`.

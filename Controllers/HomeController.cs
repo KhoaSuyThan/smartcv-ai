@@ -493,12 +493,14 @@ namespace DoAnCS.Controllers
 
             // Lấy danh sách CV của người dùng (nếu đã đăng nhập) và xử lý Thẻ AI So khớp
             var matchCardVm = new JobMatchCardViewModel();
+            ViewBag.IsJobSaved = false;
 
             if (User.Identity?.IsAuthenticated == true)
             {
                 var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (int.TryParse(userIdClaim, out int userId))
                 {
+                    ViewBag.IsJobSaved = await _context.SavedJobs.AnyAsync(s => s.UserId == userId && s.JobId == id);
                     var userResumes = await _context.Resumes
                         .Where(r => r.UserID == userId)
                         .OrderByDescending(r => r.UpdatedAt)
@@ -619,6 +621,15 @@ namespace DoAnCS.Controllers
                 if (existing != null)
                 {
                     _context.SavedJobs.Remove(existing);
+
+                    // Đồng bộ bỏ thẻ Kanban cá nhân nếu vẫn đang ở cột Interested và chưa nộp đơn
+                    var tracker = await _context.ApplicationTrackers
+                        .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == jobId && t.ApplicationID == null && t.KanbanStatus == "Interested");
+                    if (tracker != null)
+                    {
+                        _context.ApplicationTrackers.Remove(tracker);
+                    }
+
                     await _context.SaveChangesAsync();
                     isSaved = false;
                 }
@@ -630,13 +641,40 @@ namespace DoAnCS.Controllers
                         return Json(new { success = false, message = "Không tìm thấy việc làm!" });
                     }
 
+                    var now = DateTime.Now;
                     var newSave = new SavedJob
                     {
                         UserId = userId,
                         JobId = jobId,
-                        SavedAt = DateTime.Now
+                        SavedAt = now
                     };
                     _context.SavedJobs.Add(newSave);
+
+                    // Đồng bộ tức thì vào cột Đang quan tâm (Interested) trên Bảng Kanban nếu chưa có thẻ
+                    bool hasTracker = await _context.ApplicationTrackers.AnyAsync(t => t.UserID == userId && t.JobID == jobId);
+                    if (!hasTracker)
+                    {
+                        var newTracker = new ApplicationTracker
+                        {
+                            UserID = userId,
+                            JobID = jobId,
+                            KanbanStatus = "Interested",
+                            SortOrder = 0,
+                            CreatedAt = now,
+                            UpdatedAt = now
+                        };
+                        newTracker.StatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            UserID = userId,
+                            FromStatus = null,
+                            ToStatus = "Interested",
+                            ChangeSource = "SystemSync",
+                            Note = "Lưu quan tâm từ tin tuyển dụng",
+                            ChangedAt = now
+                        });
+                        _context.ApplicationTrackers.Add(newTracker);
+                    }
+
                     await _context.SaveChangesAsync();
                     isSaved = true;
                 }

@@ -760,6 +760,9 @@
                 <div class="card job-sidebar-card border-0 shadow-sm p-4 mb-4 text-center">
                     <h5 class="fw-bold mb-3 text-dark">Hồ sơ ứng tuyển</h5>
                     <p class="text-secondary small mb-4">Nhấp vào nút bên dưới để gửi hồ sơ trực tuyến trực tiếp đến nhà tuyển dụng.</p>
+                    <form id="detailsSaveJobTokenForm" class="d-none">
+                        @Html.AntiForgeryToken()
+                    </form>
                     
                     <div class="d-grid gap-3">
                         @if (User.Identity?.IsAuthenticated == true && User.IsInRole("User"))
@@ -773,6 +776,24 @@
                             <a href="/Account/Login?returnUrl=/Home/Details/@Model.job_id" class="btn btn-login-premium py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2">
                                 <i class="fas fa-sign-in-alt"></i> Đăng nhập để ứng tuyển
                             </a>
+                        }
+
+                        @if (User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")))
+                        {
+                            bool isJobSaved = ViewBag.IsJobSaved == true;
+                            <button type="button"
+                                    id="btnToggleSaveJobDetail"
+                                    data-job-id="@Model.job_id"
+                                    data-saved="@(isJobSaved ? "true" : "false")"
+                                    class="btn @(isJobSaved ? "btn-warning text-dark shadow-sm" : "btn-outline-warning") py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2">
+                                <i class='bx @(isJobSaved ? "bxs-bookmark-star" : "bx-bookmark") fs-5'></i>
+                                <span>@(isJobSaved ? "Đã lưu quan tâm (Kanban)" : "Lưu quan tâm vào Kanban")</span>
+                            </button>
+                            <div id="detailsKanbanQuickLink" class="text-center @(isJobSaved ? "" : "d-none")">
+                                <a href="/Account/Applications" class="small fw-semibold text-decoration-none text-primary">
+                                    <i class="fas fa-columns me-1"></i>Mở Bảng Kanban theo dõi →
+                                </a>
+                            </div>
                         }
 
                         @if (!string.IsNullOrEmpty(Model.job_apply_link) && Model.job_apply_link != "#")
@@ -1047,5 +1068,67 @@
                 }
             });
         }
+    });
+
+    // Nút Lưu quan tâm việc làm vào Bảng Kanban trên trang Details
+    document.addEventListener('DOMContentLoaded', function () {
+        const saveBtn = document.getElementById('btnToggleSaveJobDetail');
+        if (!saveBtn) return;
+
+        saveBtn.addEventListener('click', async function () {
+            const jobId = saveBtn.getAttribute('data-job-id');
+            const tokenInput = document.querySelector('#detailsSaveJobTokenForm input[name="__RequestVerificationToken"]');
+            const token = tokenInput ? tokenInput.value : '';
+
+            saveBtn.disabled = true;
+            try {
+                const response = await fetch('/Home/ToggleSaveJob', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': token
+                    },
+                    body: 'jobId=' + encodeURIComponent(jobId)
+                });
+
+                const result = await response.json();
+                if (result.requireLogin) {
+                    window.location.href = '/Account/Login?returnUrl=' + encodeURIComponent(window.location.pathname);
+                    return;
+                }
+
+                if (result.success) {
+                    const saved = Boolean(result.isSaved);
+                    saveBtn.setAttribute('data-saved', saved ? 'true' : 'false');
+                    saveBtn.className = 'btn ' + (saved ? 'btn-warning text-dark shadow-sm' : 'btn-outline-warning') +
+                        ' py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2';
+
+                    const icon = saveBtn.querySelector('i');
+                    const label = saveBtn.querySelector('span');
+                    if (icon) icon.className = 'bx ' + (saved ? 'bxs-bookmark-star' : 'bx-bookmark') + ' fs-5';
+                    if (label) label.textContent = saved ? 'Đã lưu quan tâm (Kanban)' : 'Lưu quan tâm vào Kanban';
+
+                    const quickLink = document.getElementById('detailsKanbanQuickLink');
+                    if (quickLink) quickLink.classList.toggle('d-none', !saved);
+
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            toast: true,
+                            position: 'top-end',
+                            icon: 'success',
+                            title: saved ? 'Đã lưu vào cột Đang quan tâm trên Kanban!' : 'Đã bỏ lưu quan tâm việc làm.',
+                            showConfirmButton: false,
+                            timer: 2500
+                        });
+                    }
+                } else if (typeof Swal !== 'undefined') {
+                    Swal.fire('Thông báo', result.message || 'Không thể xử lý yêu cầu.', 'warning');
+                }
+            } catch (err) {
+                alert('Lỗi kết nối máy chủ khi lưu quan tâm.');
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
     });
 </script>

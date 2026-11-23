@@ -554,4 +554,56 @@ CREATE TABLE ResumeCanvasAssets (
 
 CREATE INDEX IX_ResumeCanvasAssets_ResumeID ON ResumeCanvasAssets(ResumeID);
 
+-- 36. Bảng theo dõi ứng tuyển Kanban (SMARTCV-19)
+CREATE TABLE ApplicationTrackers (
+    TrackerID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    JobID INT NOT NULL,
+    ResumeID INT NULL,
+    ApplicationID INT NULL,
+    KanbanStatus NVARCHAR(30) NOT NULL DEFAULT 'Interested',
+    LastSyncedOfficialStatus NVARCHAR(50) NULL,
+    SortOrder INT NOT NULL DEFAULT 0,
+    Notes NVARCHAR(MAX) NULL,
+    CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ApplicationTrackers_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT FK_ApplicationTrackers_Jobs FOREIGN KEY (JobID) REFERENCES Jobs(JobID) ON DELETE NO ACTION,
+    CONSTRAINT FK_ApplicationTrackers_Resumes FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE NO ACTION,
+    CONSTRAINT FK_ApplicationTrackers_Applications FOREIGN KEY (ApplicationID) REFERENCES Applications(ApplicationID) ON DELETE NO ACTION,
+    CONSTRAINT UQ_ApplicationTrackers_User_Job UNIQUE (UserID, JobID)
+);
+
+CREATE INDEX IX_ApplicationTrackers_User_Status ON ApplicationTrackers(UserID, KanbanStatus);
+CREATE INDEX IX_ApplicationTrackers_ApplicationID ON ApplicationTrackers(ApplicationID);
+
+-- 37. Bảng lịch sử chuyển trạng thái Kanban (SMARTCV-19)
+CREATE TABLE ApplicationStatusHistories (
+    HistoryID INT PRIMARY KEY IDENTITY(1,1),
+    TrackerID INT NOT NULL,
+    UserID INT NOT NULL,
+    FromStatus NVARCHAR(30) NULL,
+    ToStatus NVARCHAR(30) NOT NULL,
+    ChangeSource NVARCHAR(30) NOT NULL DEFAULT 'KanbanDrag',
+    Note NVARCHAR(500) NULL,
+    ChangedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_ApplicationStatusHistories_Trackers FOREIGN KEY (TrackerID) REFERENCES ApplicationTrackers(TrackerID) ON DELETE CASCADE,
+    CONSTRAINT FK_ApplicationStatusHistories_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_ApplicationStatusHistories_Tracker_ChangedAt ON ApplicationStatusHistories(TrackerID, ChangedAt DESC);
+
+-- 38. Bảng cấu hình luồng chuyển trạng thái Kanban của người dùng (SMARTCV-19)
+CREATE TABLE UserKanbanConfigs (
+    ConfigID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    TransitionMode NVARCHAR(30) NOT NULL DEFAULT 'Flexible',
+    AllowedTransitionsJson NVARCHAR(MAX) NOT NULL DEFAULT '{}',
+    RequireConfirmOnClosed BIT NOT NULL DEFAULT 1,
+    UpdatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_UserKanbanConfigs_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE,
+    CONSTRAINT UQ_UserKanbanConfigs_UserID UNIQUE (UserID)
+);
+
+
 

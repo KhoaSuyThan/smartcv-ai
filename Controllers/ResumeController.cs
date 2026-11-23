@@ -210,12 +210,21 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 2. Xóa các đơn ứng tuyển liên quan (Tránh lỗi khóa ngoại)
+            // 2. Xóa các đơn ứng tuyển liên quan (Tránh lỗi khóa ngoại) & gỡ liên kết trên Kanban
             var applications = await _context.Applications.Where(a => a.ResumeID == id).ToListAsync();
             if (applications.Any())
             {
+                var appIds = applications.Select(a => a.ApplicationID).ToList();
+                var appTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ApplicationID.HasValue && appIds.Contains(t.ApplicationID.Value))
+                    .ToListAsync();
+                foreach (var t in appTrackers) t.ApplicationID = null;
+
                 _context.Applications.RemoveRange(applications);
             }
+
+            var resumeTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
+            foreach (var t in resumeTrackers) t.ResumeID = null;
 
             // 3. EF Core sẽ tự động cascade xóa ResumeSections nếu cấu hình chuẩn,
             // nhưng để an toàn ta xóa thủ công luôn nếu có (chỉ cho CV builder)
@@ -476,6 +485,13 @@ namespace DoAnCS.Controllers
                     try { Directory.Delete(canvasAssetDir, recursive: true); } catch { }
                 }
 
+                // Gỡ liên kết ResumeID khỏi các thẻ Kanban trước khi xóa CV (FK NO ACTION)
+                var linkedTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    tracker.ResumeID = null;
+                }
+
                 // Xóa vector cache liên quan
                 var oldCache = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
                 if (oldCache.Any())
@@ -557,6 +573,15 @@ namespace DoAnCS.Controllers
                     {
                         try { Directory.Delete(canvasAssetDir, recursive: true); } catch { }
                     }
+                }
+
+                // Gỡ liên kết ResumeID khỏi các thẻ Kanban của các CV sắp xóa (FK NO ACTION)
+                var linkedTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ResumeID.HasValue && deletableIds.Contains(t.ResumeID.Value))
+                    .ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    tracker.ResumeID = null;
                 }
 
                 _context.Resumes.RemoveRange(deletableResumes);
