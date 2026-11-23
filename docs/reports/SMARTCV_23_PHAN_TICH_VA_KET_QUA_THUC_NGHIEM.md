@@ -15,7 +15,7 @@
 
 Thực nghiệm đối chứng 4 thuật toán trên tập dữ liệu `1.0-pilot` ($N = 6$ truy vấn CV $\times 6$ candidate JDs = 36 cặp, SHA-256: `1d818bfa6502edac1e1a5447e72a391e9359104d15ad28c4731749c538718800`), thực thi bằng script độc lập [evaluate_ranking_metrics.py](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/evaluate_ranking_metrics.py) với quy tắc tie-breaking cố định (`score DESC`, `job_id ASC`).
 
-![So sánh hiệu quả xếp hạng giữa 4 thuật toán](nckh_charts/chart_1_ranking_comparison.png)
+![So sánh hiệu quả xếp hạng giữa 4 thuật toán](charts/chart_1_ranking_comparison.png)
 
 *Hình 3.1: So sánh 5 chỉ số xếp hạng trung bình (NDCG@3, NDCG@5, MAP, Precision@3, Recall@3) giữa 4 thuật toán. Nguồn: [ranking_metrics_report.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/ranking_metrics_report.json), sinh bằng [generate_nckh_charts.ps1](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/generate_nckh_charts.ps1).*
 
@@ -78,7 +78,7 @@ Thực nghiệm đối chứng 4 thuật toán trên tập dữ liệu `1.0-pilo
 
 Toàn bộ phép đo được thực thi tự động qua [benchmark_ai_pipeline.py](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_ai_pipeline.py) trên máy cá nhân chạy CPU thuần túy (**AMD Ryzen 8C/16T, 15.42 GB RAM, Windows 11 Pro, Python 3.13.9, PyTorch 2.15.0+cpu, Ollama 0.5+**), lưu dữ liệu thô tại [benchmark_results.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_results.json).
 
-![Phân tích độ trễ Pipeline AI cục bộ](nckh_charts/chart_2_latency_profiling.png)
+![Phân tích độ trễ Pipeline AI cục bộ](charts/chart_2_latency_profiling.png)
 
 *Hình 3.2: (A) Phân rã độ trễ Warm Latency của Semantic Matcher MiniLM cho 1 CV × 10 JDs; (B) Độ trễ Mean/P50/P90 và tốc độ sinh token (TPS) của Ollama Local `qwen2.5:3b` (Q4_K_M) theo độ dài đầu vào. Nguồn: [benchmark_results.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_results.json).*
 
@@ -116,7 +116,7 @@ Kịch bản đo: Viết lại bullet kinh nghiệm theo chuẩn STAR qua `127.0
 
 #### 3.2.3. Kiểm thử khả năng xử lý đa luồng trong tiến trình (In-Process Concurrency)
 
-![Kiểm thử đa luồng In-Process: Thông lượng và Độ trễ](nckh_charts/chart_3_concurrency_scaling.png)
+![Kiểm thử đa luồng In-Process: Thông lượng và Độ trễ](charts/chart_3_concurrency_scaling.png)
 
 *Hình 3.3: Thông lượng (RPS) và độ trễ Mean / P95 của hàm `match_candidate_with_jobs` khi tăng số luồng đồng thời $N \in \{1, 5, 10, 20\}$ với hot JD cache (tổng 72 yêu cầu, 0 lỗi). Nguồn: [benchmark_results.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_results.json).*
 
@@ -152,4 +152,4 @@ Kịch bản đo: Viết lại bullet kinh nghiệm theo chuẩn STAR qua `127.0
 | Nhật ký đồng thuận gán nhãn | [tests/annotation_audit_log_pilot.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/annotation_audit_log_pilot.json) | 36 cặp, 2 annotators, Raw Agreement = `88.89%` |
 | Bảng & Biểu đồ Xếp hạng (Hình 3.1) | [tests/evaluate_ranking_metrics.py](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/evaluate_ranking_metrics.py) $\rightarrow$ [tests/ranking_metrics_report.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/ranking_metrics_report.json) | Tie-breaking: `score DESC, job_id ASC`; Model: `MiniLM-L12-v2` |
 | Bảng & Biểu đồ Hiệu năng (Hình 3.2, 3.3) | [tests/benchmark_ai_pipeline.py](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_ai_pipeline.py) $\rightarrow$ [tests/benchmark_results.json](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/benchmark_results.json) | CPU AMD 8C/16T, 15.42 GB RAM, `qwen2.5:3b` (`Q4_K_M`, 1.80 GiB) |
-| Script sinh bộ 3 biểu đồ PNG | [tests/generate_nckh_charts.ps1](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/generate_nckh_charts.ps1) | Đầu ra tại `docs/nckh_charts/chart_{1,2,3}_*.png` |
+| Script sinh bộ 3 biểu đồ PNG | [tests/generate_nckh_charts.ps1](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/tests/generate_nckh_charts.ps1) | Đầu ra tại `docs/reports/charts/chart_{1,2,3}_*.png` |
