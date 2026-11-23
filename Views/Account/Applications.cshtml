@@ -1,135 +1,260 @@
 @model IEnumerable<DoAnCS.Models.Application>
 @{
-    ViewData["Title"] = "Quản lý Ứng tuyển";
+    ViewData["Title"] = "Bảng Kanban theo dõi ứng tuyển";
 }
 
-<div class="container py-5 mt-5">
-    <div class="row mb-4 pt-3">
-        <div class="col-12 d-flex justify-content-between align-items-center">
-            <h2 class="fw-bold text-primary mb-0"><i class="fas fa-briefcase me-2"></i>Công việc đã ứng tuyển</h2>
-            <a href="/Home/Jobs" class="btn btn-outline-primary rounded-pill fw-bold">Tìm việc mới <i class="fas fa-search ms-1"></i></a>
+@section Styles {
+    <link rel="stylesheet" href="~/css/application-kanban.css" asp-append-version="true" />
+}
+
+<form id="kanbanAntiForgeryForm" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+<div id="kanban-a11y-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+<div class="container-fluid px-3 px-lg-4 kanban-page-wrap">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h3 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                <i class="fas fa-columns text-primary fs-5"></i>
+                <span>Theo dõi ứng tuyển</span>
+            </h3>
+            <span class="kanban-total-pill" id="kanbanFilterSummary">Đang tải...</span>
+            <span class="kanban-auto-pill" title="Tự động chuyển cột theo trạng thái ứng tuyển và phản hồi từ nhà tuyển dụng">
+                <span class="kanban-auto-dot"></span>Tự động đồng bộ
+            </span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="kanban-segmented" role="group" aria-label="Chế độ hiển thị">
+                <button type="button" id="btnViewKanban" class="btn active" aria-pressed="true">
+                    <i class="fas fa-th-large me-1"></i>Kanban
+                </button>
+                <button type="button" id="btnViewList" class="btn" aria-pressed="false">
+                    <i class="fas fa-list me-1"></i>Danh sách
+                </button>
+            </div>
+            <a href="/Home/Jobs" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                <i class="fas fa-search me-1"></i>Tìm việc mới
+            </a>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
-        <div class="card-body p-0">
-            @if (Model != null && Model.Any())
-            {
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="bg-light">
-                            <tr>
-                                <th class="px-4 py-3 text-muted fw-bold">Công việc</th>
-                                <th class="py-3 text-muted fw-bold">CV đã nộp</th>
-                                <th class="py-3 text-muted fw-bold">Ngày nộp</th>
-                                <th class="py-3 text-muted fw-bold">Trạng thái</th>
-                                <th class="px-4 py-3 text-muted fw-bold text-end">Hành động</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var app in Model)
-                            {
+    <!-- ================= CHẾ ĐỘ XEM KANBAN ================= -->
+    <section id="kanbanBoardView" aria-label="Bảng Kanban theo dõi ứng tuyển">
+        <div class="kanban-filter-row">
+            <div class="kanban-search-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" id="kanbanFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm vị trí, công ty hoặc ghi chú..." aria-label="Tìm vị trí hoặc công ty" />
+            </div>
+            <select id="kanbanFilterResume" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo CV">
+                <option value="">Tất cả CV</option>
+            </select>
+            <select id="kanbanFilterJob" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo vị trí">
+                <option value="">Tất cả vị trí</option>
+            </select>
+            <select id="kanbanFilterOfficial" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo nguồn trạng thái">
+                <option value="">Tất cả nguồn</option>
+                <option value="official_only">Đã nộp qua SmartCV</option>
+                <option value="personal_only">Đã lưu quan tâm</option>
+                <option value="has_interview">Có lịch phỏng vấn</option>
+                <option value="has_offer">Có Job Offer</option>
+            </select>
+            <button type="button" id="btnClearKanbanFilters" class="btn btn-light btn-sm kanban-filter-control px-3 fw-semibold" title="Xóa bộ lọc">
+                <i class="fas fa-times me-1"></i>Đặt lại
+            </button>
+        </div>
+
+        <div id="kanbanLoadingState" class="text-center py-4 d-none">
+            <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+            <span class="text-muted small ms-2">Đang đồng bộ bảng Kanban...</span>
+        </div>
+
+        <!-- Vùng render 5 cột Kanban tự động -->
+        <div id="kanbanBoardRoot" class="kanban-board-grid"></div>
+    </section>
+
+    <!-- ================= CHẾ ĐỘ XEM DANH SÁCH CŨ (GIỮ ĐẦY ĐỦ CHỨC NĂNG) ================= -->
+    <section id="tableListView" class="d-none" aria-label="Danh sách đơn ứng tuyển">
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
+            <div class="card-body p-0">
+                @if (Model != null && Model.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="bg-light">
                                 <tr>
-                                    <td class="px-4 py-4">
-                                        <div class="d-flex align-items-center">
-                                            @if (app.Job?.Company?.LogoUrl != null)
+                                    <th class="px-4 py-3 text-muted fw-bold">Công việc</th>
+                                    <th class="py-3 text-muted fw-bold">CV đã nộp</th>
+                                    <th class="py-3 text-muted fw-bold">Ngày nộp</th>
+                                    <th class="py-3 text-muted fw-bold">Trạng thái</th>
+                                    <th class="px-4 py-3 text-muted fw-bold text-end">Hành động</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var app in Model)
+                                {
+                                    <tr>
+                                        <td class="px-4 py-4">
+                                            <div class="d-flex align-items-center">
+                                                @if (app.Job?.Company?.LogoUrl != null)
+                                                {
+                                                    <img src="@app.Job.Company.LogoUrl" class="rounded border me-3" style="width: 48px; height: 48px; object-fit: contain; padding: 4px;" alt="Logo" />
+                                                }
+                                                else
+                                                {
+                                                    <div class="rounded border me-3 bg-light d-flex justify-content-center align-items-center" style="width: 48px; height: 48px;">
+                                                        <i class="fas fa-building text-muted"></i>
+                                                    </div>
+                                                }
+                                                <div>
+                                                    <h6 class="mb-1 fw-bold text-dark">@(app.Job?.Title ?? "Việc làm không tồn tại")</h6>
+                                                    <span class="text-muted small">@(app.Job?.Company?.Name ?? "Công ty không rõ")</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="py-4">
+                                            <span class="fw-medium text-primary"><i class="fas fa-file-alt me-2 text-muted"></i>@(app.Resume?.Title ?? "CV Mặc định")</span>
+                                        </td>
+                                        <td class="py-4 text-muted small">
+                                            @app.AppliedAt.ToString("dd/MM/yyyy HH:mm")
+                                        </td>
+                                        <td class="py-4">
+                                            @if (app.Status == "Pending")
                                             {
-                                                <img src="@app.Job.Company.LogoUrl" class="rounded border me-3" style="width: 48px; height: 48px; object-fit: contain; padding: 4px;" alt="Logo" />
+                                                <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i>Chờ phản hồi</span>
+                                            }
+                                            else if (app.Status == "Reviewing")
+                                            {
+                                                <span class="badge bg-info px-3 py-2 rounded-pill"><i class="fas fa-eye me-1"></i>Đang xem xét</span>
+                                            }
+                                            else if (app.Status == "Interviewing")
+                                            {
+                                                <span class="badge bg-purple text-white px-3 py-2 rounded-pill cursor-pointer" onclick="openCandidateInterviewModal('@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")', '@(app.InterviewSchedule?.LocationType ?? "")', '@(app.InterviewSchedule?.Location ?? "")', '@(app.InterviewSchedule?.Notes ?? "")')" title="Nhấp để xem chi tiết lịch phỏng vấn"><i class="fas fa-calendar-alt me-1"></i>Lịch phỏng vấn</span>
+                                            }
+                                            else if (app.Status == "Offered")
+                                            {
+                                                <span class="badge bg-orange text-white px-3 py-2 rounded-pill cursor-pointer" style="background-color: #fd7e14 !important;" onclick="openCandidateOfferModal(@app.ApplicationID, '@(app.JobOffer?.Salary ?? "")', '@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")', '@(app.JobOffer?.Notes ?? "")', '@(app.JobOffer?.Status ?? "")', '@(app.JobOffer?.WorkLocation ?? "")')" title="Nhấp để xem thư mời nhận việc & phản hồi"><i class="fas fa-envelope-open-text me-1"></i>Nhận được Offer</span>
+                                            }
+                                            else if (app.Status == "Accepted")
+                                            {
+                                                <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i>Đồng ý nhận việc</span>
+                                            }
+                                            else if (app.Status == "Rejected" || app.Status == "Từ chối")
+                                            {
+                                                <span class="badge bg-danger px-3 py-2 rounded-pill"><i class="fas fa-times-circle me-1"></i>Bị từ chối</span>
+                                            }
+                                            else if (app.Status == "DeclinedOffer")
+                                            {
+                                                <span class="badge bg-dark text-white px-3 py-2 rounded-pill" title="Bạn đã từ chối thư mời nhận việc"><i class="fas fa-user-slash me-1"></i>Đã từ chối Offer</span>
                                             }
                                             else
                                             {
-                                                <div class="rounded border me-3 bg-light d-flex justify-content-center align-items-center" style="width: 48px; height: 48px;">
-                                                    <i class="fas fa-building text-muted"></i>
-                                                </div>
+                                                <span class="badge bg-secondary px-3 py-2 rounded-pill">@app.Status</span>
                                             }
-                                            <div>
-                                                <h6 class="mb-1 fw-bold text-dark">@(app.Job?.Title ?? "Việc làm không tồn tại")</h6>
-                                                <span class="text-muted small">@(app.Job?.Company?.Name ?? "Công ty không rõ")</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="py-4">
-                                        <span class="fw-medium text-primary"><i class="fas fa-file-alt me-2 text-muted"></i>@(app.Resume?.Title ?? "CV Mặc định")</span>
-                                    </td>
-                                    <td class="py-4 text-muted small">
-                                        @app.AppliedAt.ToString("dd/MM/yyyy HH:mm")
-                                    </td>
-                                    <td class="py-4">
-                                        @if (app.Status == "Pending")
-                                        {
-                                            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i>Chờ phản hồi</span>
-                                        }
-                                        else if (app.Status == "Reviewing")
-                                        {
-                                            <span class="badge bg-info px-3 py-2 rounded-pill"><i class="fas fa-eye me-1"></i>Đang xem xét</span>
-                                        }
-                                        else if (app.Status == "Interviewing")
-                                        {
-                                            <span class="badge bg-purple text-white px-3 py-2 rounded-pill cursor-pointer" onclick="openCandidateInterviewModal('@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")', '@(app.InterviewSchedule?.LocationType ?? "")', '@(app.InterviewSchedule?.Location ?? "")', '@(app.InterviewSchedule?.Notes ?? "")')" title="Nhấp để xem chi tiết lịch phỏng vấn"><i class="fas fa-calendar-alt me-1"></i>Lịch phỏng vấn</span>
-                                        }
-                                        else if (app.Status == "Offered")
-                                        {
-                                            <span class="badge bg-orange text-white px-3 py-2 rounded-pill cursor-pointer" style="background-color: #fd7e14 !important;" onclick="openCandidateOfferModal(@app.ApplicationID, '@(app.JobOffer?.Salary ?? "")', '@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")', '@(app.JobOffer?.Notes ?? "")', '@(app.JobOffer?.Status ?? "")', '@(app.JobOffer?.WorkLocation ?? "")')" title="Nhấp để xem thư mời nhận việc & phản hồi"><i class="fas fa-envelope-open-text me-1"></i>Nhận được Offer</span>
-                                        }
-                                        else if (app.Status == "Accepted")
-                                        {
-                                            <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i>Đồng ý nhận việc</span>
-                                        }
-                                        else if (app.Status == "Rejected" || app.Status == "Từ chối")
-                                        {
-                                            <span class="badge bg-danger px-3 py-2 rounded-pill"><i class="fas fa-times-circle me-1"></i>Bị từ chối</span>
-                                        }
-                                        else if (app.Status == "DeclinedOffer")
-                                        {
-                                            <span class="badge bg-dark text-white px-3 py-2 rounded-pill" title="Bạn đã từ chối thư mời nhận việc"><i class="fas fa-user-slash me-1"></i>Đã từ chối Offer</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-secondary px-3 py-2 rounded-pill">@app.Status</span>
-                                        }
-                                    </td>
-                                    <td class="px-4 py-4 text-end" style="white-space: nowrap;">
-                                        <div class="d-flex justify-content-end align-items-center gap-2">
-                                            <a href="/Home/Details/@app.JobID" class="btn btn-sm btn-light border rounded-pill fw-bold text-secondary hover-primary"><i class="fas fa-info-circle me-1"></i>Xem tin</a>
-                                            
-                                            @if (app.Status == "Pending" || app.Status == "Reviewing")
-                                            {
-                                                <button onclick="withdrawApplication(@app.ApplicationID)" class="btn btn-sm btn-outline-danger rounded-pill fw-bold"><i class="fas fa-ban me-1"></i>Hủy đơn</button>
-                                            }
-                                            
-                                            @if (app.InterviewSchedule != null)
-                                            {
-                                                <button onclick="openCandidateInterviewModal('@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")', '@(app.InterviewSchedule?.LocationType ?? "")', '@(app.InterviewSchedule?.Location ?? "")', '@(app.InterviewSchedule?.Notes ?? "")')" class="btn btn-sm btn-outline-purple rounded-pill fw-bold" title="Xem chi tiết lịch phỏng vấn"><i class="fas fa-calendar-alt me-1"></i>Xem lịch PV</button>
-                                            }
+                                        </td>
+                                        <td class="px-4 py-4 text-end" style="white-space: nowrap;">
+                                            <div class="d-flex justify-content-end align-items-center gap-2">
+                                                <a href="/Home/Details/@app.JobID" class="btn btn-sm btn-light border rounded-pill fw-bold text-secondary hover-primary"><i class="fas fa-info-circle me-1"></i>Xem tin</a>
 
-                                            @if (app.JobOffer != null)
-                                            {
-                                                <button onclick="openCandidateOfferModal(@app.ApplicationID, '@(app.JobOffer?.Salary ?? "")', '@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")', '@(app.JobOffer?.Notes ?? "")', '@(app.JobOffer?.Status ?? "")', '@(app.JobOffer?.WorkLocation ?? "")')" class="btn btn-sm text-white rounded-pill fw-bold" style="background-color: #fd7e14; border-color: #fd7e14;" title="Xem chi tiết Offer"><i class="fas fa-file-signature me-1"></i>Xem Offer</button>
-                                            }
-                                        </div>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-            else
-            {
-                <div class="text-center py-5">
-                    <div class="mb-3">
-                        <i class="fas fa-folder-open text-muted" style="font-size: 4rem; opacity: 0.3;"></i>
+                                                @if (app.Status == "Pending" || app.Status == "Reviewing")
+                                                {
+                                                    <button onclick="withdrawApplication(@app.ApplicationID)" class="btn btn-sm btn-outline-danger rounded-pill fw-bold"><i class="fas fa-ban me-1"></i>Hủy đơn</button>
+                                                }
+
+                                                @if (app.InterviewSchedule != null)
+                                                {
+                                                    <button onclick="openCandidateInterviewModal('@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")', '@(app.InterviewSchedule?.LocationType ?? "")', '@(app.InterviewSchedule?.Location ?? "")', '@(app.InterviewSchedule?.Notes ?? "")')" class="btn btn-sm btn-outline-purple rounded-pill fw-bold" title="Xem chi tiết lịch phỏng vấn"><i class="fas fa-calendar-alt me-1"></i>Xem lịch PV</button>
+                                                }
+
+                                                @if (app.JobOffer != null)
+                                                {
+                                                    <button onclick="openCandidateOfferModal(@app.ApplicationID, '@(app.JobOffer?.Salary ?? "")', '@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")', '@(app.JobOffer?.Notes ?? "")', '@(app.JobOffer?.Status ?? "")', '@(app.JobOffer?.WorkLocation ?? "")')" class="btn btn-sm text-white rounded-pill fw-bold" style="background-color: #fd7e14; border-color: #fd7e14;" title="Xem chi tiết Offer"><i class="fas fa-file-signature me-1"></i>Xem Offer</button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
-                    <h5 class="text-dark fw-bold mb-2">Bạn chưa ứng tuyển công việc nào</h5>
-                    <p class="text-secondary mb-4">Khám phá hàng ngàn cơ hội việc làm hấp dẫn và gửi CV ngay hôm nay!</p>
-                    <a href="/Home/Jobs" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-bold">
-                        Bắt đầu tìm việc <i class="fas fa-arrow-right ms-2"></i>
+                }
+                else
+                {
+                    <div class="text-center py-5">
+                        <div class="mb-3">
+                            <i class="fas fa-folder-open text-muted" style="font-size: 4rem; opacity: 0.3;"></i>
+                        </div>
+                        <h5 class="text-dark fw-bold mb-2">Bạn chưa ứng tuyển công việc nào</h5>
+                        <p class="text-secondary mb-4">Khám phá hàng ngàn cơ hội việc làm hấp dẫn và gửi CV ngay hôm nay!</p>
+                        <a href="/Home/Jobs" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-bold">
+                            Bắt đầu tìm việc <i class="fas fa-arrow-right ms-2"></i>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- ================= MODAL CHI TIẾT THẺ & LỊCH SỬ TRẠNG THÁI ================= -->
+<div class="modal fade" id="kanbanDetailModal" tabindex="-1" aria-labelledby="kanbanDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white py-3 rounded-top-4">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="kanbanDetailModalLabel">Chi tiết theo dõi ứng tuyển</h5>
+                    <small class="text-white-50" id="detailCompanyName">--</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3 pb-3 border-bottom">
+                    <div>
+                        <h5 class="fw-bold mb-1" id="detailJobTitle">--</h5>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <span class="badge bg-primary rounded-pill" id="detailKanbanStatus">--</span>
+                            <span class="badge rounded-pill" id="detailOfficialStatus">--</span>
+                        </div>
+                    </div>
+                    <a id="detailJobExternalLink" href="/Home/Jobs" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
+                        <i class="fas fa-external-link-alt me-1"></i>Xem tin tuyển dụng
                     </a>
                 </div>
-            }
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label for="detailResumeSelect" class="form-label small fw-bold">CV liên kết</label>
+                        <select id="detailResumeSelect" class="form-select form-select-sm"></select>
+                        <div id="detailResumeLockHint" class="form-text text-warning small d-none">
+                            <i class="fas fa-lock me-1"></i>Đơn đã nộp chính thức nên không thể thay đổi CV.
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="detailNotesInput" class="form-label small fw-bold">Ghi chú cá nhân</label>
+                        <textarea id="detailNotesInput" class="form-control form-control-sm" rows="2" placeholder="Nhập ghi chú phỏng vấn, người liên hệ, mức lương kỳ vọng..."></textarea>
+                        <div class="text-end mt-2">
+                            <button type="button" id="btnDetailSaveNote" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                                <i class="fas fa-save me-1"></i>Lưu ghi chú
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold mb-0"><i class="fas fa-history text-primary me-2"></i>Lịch sử cập nhật trạng thái tự động</h6>
+                </div>
+                <div id="detailHistoryTimeline" class="p-3 bg-light-subtle border rounded-3"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
         </div>
     </div>
 </div>
+
+<!-- ================= TOAST CONTAINER KANBAN ================= -->
+<div id="kanbanToastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1090;"></div>
 
 <!-- ================= MODAL CHI TIẾT LỊCH PHỎNG VẤN (ỨNG VIÊN) ================= -->
 <div class="modal fade" id="candidateInterviewDetailModal" tabindex="-1" aria-labelledby="candidateInterviewDetailModalLabel" aria-hidden="true">
@@ -203,7 +328,7 @@
                     <button type="button" id="btnDeclineOffer" class="btn btn-outline-danger rounded-pill w-50 py-2 fw-bold"><i class="fas fa-times me-1"></i>Từ chối Offer</button>
                     <button type="button" id="btnAcceptOffer" class="btn btn-success rounded-pill w-50 py-2 fw-bold"><i class="fas fa-check me-1"></i>Đồng ý nhận việc</button>
                 </div>
-                
+
                 <div id="offerCloseButtonOnly" class="mt-4 pt-3 border-top text-end d-none">
                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
                 </div>
@@ -212,6 +337,8 @@
     </div>
 </div>
 
+<script src="~/js/kanban-core.js" asp-append-version="true"></script>
+<script src="~/js/application-kanban.js" asp-append-version="true"></script>
 <script>
     function openCandidateInterviewModal(time, type, location, notes) {
         let formattedTime = time;
@@ -223,7 +350,27 @@
         }
         $('#candViewInterviewTime').text(formattedTime || 'N/A');
         $('#candViewInterviewType').text(type === 'Online' ? 'Phỏng vấn trực tuyến (Online)' : 'Phỏng vấn trực tiếp (Offline)');
-        $('#candViewInterviewLocation').html(type === 'Online' ? `<a href="${location}" target="_blank" class="text-primary text-decoration-underline">${location} <i class="fas fa-external-link-alt ms-1 small"></i></a>` : location);
+
+        const locationEl = document.getElementById('candViewInterviewLocation');
+        if (locationEl) {
+            locationEl.textContent = '';
+            const safeChecker = window.SmartCvKanbanCore ? window.SmartCvKanbanCore.isSafeHttpUrl : null;
+            if (type === 'Online' && safeChecker && safeChecker(location)) {
+                const a = document.createElement('a');
+                a.href = location;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'text-primary text-decoration-underline';
+                a.textContent = location + ' ';
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-external-link-alt ms-1 small';
+                a.appendChild(icon);
+                locationEl.appendChild(a);
+            } else {
+                locationEl.textContent = location || 'N/A';
+            }
+        }
+
         $('#candViewInterviewNotes').text(notes || 'Không có ghi chú từ nhà tuyển dụng.');
 
         var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('candidateInterviewDetailModal'));
@@ -247,7 +394,6 @@
         const statusArea = $('#offerFeedbackStatusArea');
         const closeArea = $('#offerCloseButtonOnly');
 
-        // Gán sự kiện click cho các nút
         $('#btnAcceptOffer').off('click').on('click', function() {
             respondToOffer(applicationId, 'Accepted');
         });
@@ -283,7 +429,6 @@
             return;
         }
 
-        // Disable nút để tránh spam
         $('#btnAcceptOffer, #btnDeclineOffer').prop('disabled', true);
 
         try {

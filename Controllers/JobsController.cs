@@ -451,6 +451,13 @@ namespace DoAnCS.Controllers
                 return Forbid(); // Trả về lỗi 403 - Cấm truy cập
             }
 
+            // Gỡ liên kết/xóa thẻ Kanban của Job này trước để tránh vi phạm khóa ngoại NO ACTION
+            var relatedTrackers = await _context.ApplicationTrackers.Where(t => t.JobID == id).ToListAsync();
+            if (relatedTrackers.Any())
+            {
+                _context.ApplicationTrackers.RemoveRange(relatedTrackers);
+            }
+
             _context.Jobs.Remove(job);
             await _context.SaveChangesAsync();
             if (User.IsInRole("Admin")) return RedirectToAction("Jobs", "Admin");
@@ -542,13 +549,20 @@ namespace DoAnCS.Controllers
                 return Json(new { success = false, message = "Bạn không có quyền thay đổi trạng thái đơn này." });
 
             application.Status = status;
-            await _context.SaveChangesAsync();
 
-            // Thông báo cho ứng viên khi Recruiter thay đổi trạng thái đơn ứng tuyển
+            // Tự động đồng bộ cột Kanban cho ứng viên khi Nhà tuyển dụng cập nhật trạng thái đơn
             var applicantUserId = await _context.Resumes
                 .Where(r => r.ResumeID == application.ResumeID)
                 .Select(r => r.UserID)
                 .FirstOrDefaultAsync();
+            if (applicantUserId > 0)
+            {
+                await SyncTrackerForApplicationAsync(application, applicantUserId, $"Nhà tuyển dụng cập nhật trạng thái: {status}");
+            }
+
+            await _context.SaveChangesAsync();
+
+            // Thông báo cho ứng viên khi Recruiter thay đổi trạng thái đơn ứng tuyển
             if (applicantUserId > 0)
             {
                 string statusVi = status switch
@@ -601,14 +615,20 @@ namespace DoAnCS.Controllers
                 CreatedAt = DateTime.Now
             };
             _context.InterviewSchedules.Add(schedule);
-            await _context.SaveChangesAsync();
 
-            // Lấy thông tin ứng viên để gửi email và notification
+            // Lấy thông tin ứng viên để đồng bộ Kanban, gửi email và notification
             var applicant = await _context.Resumes
                 .Include(r => r.User)
                 .Where(r => r.ResumeID == application.ResumeID)
                 .Select(r => r.User)
                 .FirstOrDefaultAsync();
+
+            if (applicant != null)
+            {
+                await SyncTrackerForApplicationAsync(application, applicant.UserID, $"Đã lên lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})");
+            }
+
+            await _context.SaveChangesAsync();
 
             if (applicant != null)
             {
@@ -699,14 +719,20 @@ namespace DoAnCS.Controllers
                 CreatedAt = DateTime.Now
             };
             _context.JobOffers.Add(offer);
-            await _context.SaveChangesAsync();
 
-            // Lấy thông tin ứng viên
+            // Lấy thông tin ứng viên để đồng bộ Kanban và gửi thông báo
             var applicant = await _context.Resumes
                 .Include(r => r.User)
                 .Where(r => r.ResumeID == application.ResumeID)
                 .Select(r => r.User)
                 .FirstOrDefaultAsync();
+
+            if (applicant != null)
+            {
+                await SyncTrackerForApplicationAsync(application, applicant.UserID, $"Nhà tuyển dụng đã gửi Job Offer ({salary})");
+            }
+
+            await _context.SaveChangesAsync();
 
             if (applicant != null)
             {
@@ -806,6 +832,11 @@ namespace DoAnCS.Controllers
             {
                 offer.Application.Status = "DeclinedOffer"; // Từ chối nhận việc
             }
+
+            await SyncTrackerForApplicationAsync(
+                offer.Application,
+                userId,
+                response == "Accepted" ? "Ứng viên đã đồng ý nhận Offer" : "Ứng viên đã từ chối Offer");
 
             await _context.SaveChangesAsync();
 
@@ -936,6 +967,58 @@ namespace DoAnCS.Controllers
                 _context.Applications.Add(application);
                 await _context.SaveChangesAsync();
 
+                // Đồng bộ ngay thẻ theo dõi Kanban của ứng viên sang cột "Đã nộp" (Applied)
+                var existingTracker = await _context.ApplicationTrackers
+                    .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == request.JobId);
+                if (existingTracker == null)
+                {
+                    var newTracker = new ApplicationTracker
+                    {
+                        UserID = userId,
+                        JobID = request.JobId,
+                        ResumeID = request.ResumeId,
+                        ApplicationID = application.ApplicationID,
+                        KanbanStatus = "Applied",
+                        LastSyncedOfficialStatus = application.Status,
+                        SortOrder = 0,
+                        CreatedAt = application.AppliedAt,
+                        UpdatedAt = application.AppliedAt
+                    };
+                    newTracker.StatusHistories.Add(new ApplicationStatusHistory
+                    {
+                        UserID = userId,
+                        FromStatus = null,
+                        ToStatus = "Applied",
+                        ChangeSource = "SystemSync",
+                        Note = "Ứng tuyển trực tuyến qua SmartCV",
+                        ChangedAt = application.AppliedAt
+                    });
+                    _context.ApplicationTrackers.Add(newTracker);
+                }
+                else
+                {
+                    string prevKanbanStatus = existingTracker.KanbanStatus;
+                    existingTracker.ApplicationID = application.ApplicationID;
+                    existingTracker.ResumeID = request.ResumeId;
+                    existingTracker.LastSyncedOfficialStatus = application.Status;
+                    if (prevKanbanStatus != "Applied")
+                    {
+                        existingTracker.KanbanStatus = "Applied";
+                        _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            TrackerID = existingTracker.TrackerID,
+                            UserID = userId,
+                            FromStatus = prevKanbanStatus,
+                            ToStatus = "Applied",
+                            ChangeSource = "SystemSync",
+                            Note = "Đã nộp hồ sơ ứng tuyển chính thức",
+                            ChangedAt = DateTime.Now
+                        });
+                    }
+                    existingTracker.UpdatedAt = DateTime.Now;
+                }
+                await _context.SaveChangesAsync();
+
                 // Tạo thông báo cho ứng viên khi ứng tuyển thành công
                 await NotificationController.CreateNotification(
                     _context, _hubContext, userId, "Application",
@@ -972,6 +1055,32 @@ namespace DoAnCS.Controllers
                 if (application.Status != "Pending" && application.Status != "Reviewing")
                     return Json(new { success = false, message = "Không thể hủy đơn đã được xử lý (Đã chấp nhận hoặc Từ chối)." });
 
+                // Ngắt liên kết thẻ Kanban (NO ACTION FK) và cập nhật lịch sử trước khi xóa đơn ứng tuyển
+                var linkedTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ApplicationID == applicationId)
+                    .ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    string prevStatus = tracker.KanbanStatus;
+                    tracker.ApplicationID = null;
+                    tracker.LastSyncedOfficialStatus = null;
+                    if (tracker.KanbanStatus == "Applied")
+                    {
+                        tracker.KanbanStatus = "Closed";
+                        _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            TrackerID = tracker.TrackerID,
+                            UserID = tracker.UserID,
+                            FromStatus = prevStatus,
+                            ToStatus = "Closed",
+                            ChangeSource = "SystemSync",
+                            Note = "Đã hủy đơn ứng tuyển chính thức",
+                            ChangedAt = DateTime.Now
+                        });
+                    }
+                    tracker.UpdatedAt = DateTime.Now;
+                }
+
                 _context.Applications.Remove(application);
                 await _context.SaveChangesAsync();
 
@@ -981,6 +1090,63 @@ namespace DoAnCS.Controllers
             {
                 Console.WriteLine("Lỗi WithdrawApplication: " + ex.Message);
                 return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
+            }
+        }
+
+        // Đồng bộ tự động thẻ Kanban của ứng viên khi trạng thái đơn ứng tuyển thay đổi
+        private async Task SyncTrackerForApplicationAsync(Application application, int applicantUserId, string note)
+        {
+            string targetStatus = ApplicationKanbanService.MapOfficialStatusToKanban(application.Status);
+            var tracker = await _context.ApplicationTrackers
+                .FirstOrDefaultAsync(t => t.UserID == applicantUserId && t.JobID == application.JobID);
+
+            if (tracker == null)
+            {
+                tracker = new ApplicationTracker
+                {
+                    UserID = applicantUserId,
+                    JobID = application.JobID,
+                    ResumeID = application.ResumeID,
+                    ApplicationID = application.ApplicationID,
+                    KanbanStatus = targetStatus,
+                    LastSyncedOfficialStatus = application.Status,
+                    SortOrder = 0,
+                    CreatedAt = application.AppliedAt,
+                    UpdatedAt = DateTime.Now
+                };
+                tracker.StatusHistories.Add(new ApplicationStatusHistory
+                {
+                    UserID = applicantUserId,
+                    FromStatus = null,
+                    ToStatus = targetStatus,
+                    ChangeSource = "OfficialUpdate",
+                    Note = note,
+                    ChangedAt = DateTime.Now
+                });
+                _context.ApplicationTrackers.Add(tracker);
+            }
+            else
+            {
+                string prevStatus = tracker.KanbanStatus;
+                tracker.ApplicationID = application.ApplicationID;
+                tracker.ResumeID = application.ResumeID;
+                tracker.LastSyncedOfficialStatus = application.Status;
+                tracker.UpdatedAt = DateTime.Now;
+
+                if (!string.Equals(prevStatus, targetStatus, StringComparison.OrdinalIgnoreCase))
+                {
+                    tracker.KanbanStatus = targetStatus;
+                    _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                    {
+                        TrackerID = tracker.TrackerID,
+                        UserID = applicantUserId,
+                        FromStatus = prevStatus,
+                        ToStatus = targetStatus,
+                        ChangeSource = "OfficialUpdate",
+                        Note = note,
+                        ChangedAt = DateTime.Now
+                    });
+                }
             }
         }
     }
