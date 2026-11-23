@@ -30,7 +30,7 @@ Dự án là sự kết hợp tối ưu giữa mô hình **Monolith** mạnh m�
 
 ## 🗺️ Lộ Trình Phát Triển Hệ Thống (Development Roadmap)
 
-Hệ thống đang được nâng cấp toàn diện theo kiến trúc **Khung AI đa mô hình chạy cục bộ (Local Multi-Model AI Framework)** trong 12 tuần tới. Chi tiết lộ trình xem tại: 📄 **[ROADMAP.md](ROADMAP.md)**.
+Hệ thống đang được nâng cấp toàn diện theo kiến trúc **Khung AI đa mô hình chạy cục bộ (Local Multi-Model AI Framework)** trong 12 tuần tới. Chi tiết lộ trình xem tại: 📄 **[docs/product-plans/ROADMAP.md](docs/product-plans/ROADMAP.md)**.
 
 * **Trọng tâm 1:** Chuẩn hóa & ẩn danh hóa thông tin cá nhân (PII De-identification) trên tập dữ liệu Resume - JD song ngữ.
 * **Trọng tâm 2:** Tối ưu hóa động cơ lọc CV ngữ nghĩa siêu tốc với Sentence-Transformers và Vector Cache hiệu năng cao.

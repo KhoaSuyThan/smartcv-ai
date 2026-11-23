@@ -5,9 +5,9 @@
 * **Ngày thực nghiệm:** 20/11/2026
 * **Môi trường thực thi:** Python 3.11.9, PyTorch 2.12.0+cpu, Sentence-Transformers
 * **Động cơ nơ-ron:** Neural Model `paraphrase-multilingual-MiniLM-L12-v2` (Vector nhúng 384 chiều)
-* **Tập dữ liệu chuẩn hóa:** [tests/ranking_evaluation_dataset.json](../tests/ranking_evaluation_dataset.json) (Phiên bản `1.0-pilot`)
+* **Tập dữ liệu chuẩn hóa:** [tests/ranking_evaluation_dataset.json](../../tests/ranking_evaluation_dataset.json) (Phiên bản `1.0-pilot`)
 * **Mã băm toàn vẹn Dataset (SHA-256):** `1d818bfa6502edac1e1a5447e72a391e9359104d15ad28c4731749c538718800`
-* **Dữ liệu xuất bản tự động:** [tests/ranking_metrics_report.json](../tests/ranking_metrics_report.json)
+* **Dữ liệu xuất bản tự động:** [tests/ranking_metrics_report.json](../../tests/ranking_metrics_report.json)
 
 ---
 
@@ -32,7 +32,7 @@ Trong bài toán gợi ý việc làm theo hồ sơ ứng viên (CV-to-Job Match
 
 ## 2. BẢNG TỔNG KẾT CHỈ SỐ XẾP HẠNG TRUNG BÌNH (MACRO-AVERAGE METRICS)
 
-Các chỉ số được đo đạc tự động bằng script độc lập [tests/evaluate_ranking_metrics.py](../tests/evaluate_ranking_metrics.py) với cơ chế Tie-breaking ổn định (`score DESC`, `job_id ASC`):
+Các chỉ số được đo đạc tự động bằng script độc lập [tests/evaluate_ranking_metrics.py](../../tests/evaluate_ranking_metrics.py) với cơ chế Tie-breaking ổn định (`score DESC`, `job_id ASC`):
 
 | Chỉ số Xếp hạng (Ranking Metric) | Exact Keyword (BL1) | Synonym Keyword (BL2) | Pure Dense Embedding (BL3) | SmartCV (Semantic Hybrid) | Chênh lệch so với Từ khóa (BL1 & BL2) | Chênh lệch so với Pure Embedding (BL3) | Đánh giá xu hướng |
 | :---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
