@@ -7,6 +7,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-23]
 
+- **Hoàn thiện Báo cáo NCKH `SMARTCV-22` (Tổng quan & Phương pháp) và `SMARTCV-23` (Phân tích & Kết quả thực nghiệm):**
+  - Tạo [docs/SMARTCV_22_TONG_QUAN_VA_PHUONG_PHAP_NGHIEN_CUU.md](docs/SMARTCV_22_TONG_QUAN_VA_PHUONG_PHAP_NGHIEN_CUU.md) trình bày Tổng quan nghiên cứu, câu hỏi nghiên cứu (RQ1/RQ2), kiến trúc Khung AI Đa mô hình Cục bộ khớp 100% mã nguồn (`pii_extractor.py`, `candidate_job_matcher.py`, `ats_scorer.py`, Ollama `qwen2.5:3b`), công thức toán học Semantic Hybrid + Knockout Heuristics, quy trình dữ liệu/gán nhãn và rủi ro thiên lệch (Threats to Validity).
+  - Tạo [docs/SMARTCV_23_PHAN_TICH_VA_KET_QUA_THUC_NGHIEM.md](docs/SMARTCV_23_PHAN_TICH_VA_KET_QUA_THUC_NGHIEM.md) tổng hợp và phân tích toàn diện kết quả xếp hạng (`SMARTCV-17`), benchmark hiệu năng/tài nguyên (`SMARTCV-18`), kiểm định Paired t-test thăm dò, phân tích lỗi biên Q-01 (`REST API` tokenization), cảnh báo grounding LLM 3B và ma trận truy xuất tái lập.
+  - Xây dựng script [tests/generate_nckh_charts.ps1](tests/generate_nckh_charts.ps1) sinh tự động 3 biểu đồ PNG độ phân giải cao từ raw JSON (`docs/nckh_charts/chart_{1,2,3}_*.png`).
+
 - **Tái thiết kế giao diện Kanban sạch đẹp & Chuyển sang chế độ Tự động chuyển cột 100% (`SMARTCV-19`):**
   - **Tự động hóa 100% theo sự kiện thực tế:** `ApplicationKanbanService` tự động đồng bộ trạng thái cột theo `SavedJobs` và `Applications` (khóa hoàn toàn API chuyển/hoàn tác thủ công với `403`); cập nhật đồng bộ tức thì ngay trong `JobsController` (`UpdateApplicationStatus`, `ScheduleInterview`, `SendJobOffer`, `RespondToOffer`) và `HomeController.ToggleSaveJob`.
   - **Cập nhật Realtime & Giao diện tinh gọn:** Tích hợp SignalR (`ReceiveNotification`) tự động chuyển cột kèm highlight mượt trên `wwwroot/js/application-kanban.js`; lược bỏ khối thống kê dài thừa & modal cấu hình thủ công trên `Views/Account/Applications.cshtml`, thiết kế lại header pastel 5 cột, monogram công ty và thẻ hiển thị thông tin lịch phỏng vấn/Offer trực quan.
