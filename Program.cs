@@ -326,6 +326,16 @@ using (var scope = app.Services.CreateScope())
     {
         Console.WriteLine("[Kanban Tracker DB Warning] Lỗi đồng bộ CSDL Kanban: " + kanbanDbEx.Message);
     }
+
+    try
+    {
+        await AiConfigDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Console.WriteLine("[Multi-Provider AI DB] Schema GeminiConfigs đã đồng bộ thành công.");
+    }
+    catch (Exception aiDbEx)
+    {
+        Console.WriteLine("[Multi-Provider AI DB Warning] Lỗi đồng bộ CSDL AI Config: " + aiDbEx.Message);
+    }
 }
 
 var forwardedHeadersOptions = new ForwardedHeadersOptions

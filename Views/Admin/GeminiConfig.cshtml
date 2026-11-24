@@ -1,25 +1,37 @@
 @model DoAnCS.Models.GeminiConfig
+@using DoAnCS.Services
 @{
     ViewData["Title"] = "Cấu hình AI";
+
+    var freeSelection = AiProviderCatalog.ParseModelSpec(Model.ModelName, isPro: false);
+    var proSelection = AiProviderCatalog.ParseModelSpec(Model.ProModelName, isPro: true);
+
+    bool hasGeminiKey = !string.IsNullOrWhiteSpace(Model.ApiKey);
+    bool hasGroqKey = !string.IsNullOrWhiteSpace(Model.GroqApiKey);
+    bool hasDeepSeekKey = !string.IsNullOrWhiteSpace(Model.DeepSeekApiKey);
+    bool hasGrokKey = !string.IsNullOrWhiteSpace(Model.GrokApiKey);
+    bool hasClaudeKey = !string.IsNullOrWhiteSpace(Model.ClaudeApiKey);
 }
 
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 
-<div class="admin-ai-page py-4" style="background-color: #f8fbff; min-height: 100vh;">
+<div class="admin-ai-page py-4" id="adminAiPage" style="min-height: 100vh;">
     <div class="container-fluid px-4">
-        
+
         @* Header *@
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
             <div>
                 <h3 class="fw-bold text-dark m-0">
-                    <i class='bx bx-brain text-primary me-2'></i>Cấu Hình AI
+                    <i class='bx bx-brain text-primary me-2'></i>Cấu Hình AI Đa Nhà Cung Cấp
                 </h3>
-                <p class="text-muted small mb-0">Quản lý API Key, Model, Personality và giám sát số lượng Token đã sử dụng.</p>
+                <p class="text-muted small mb-0">
+                    Quản lý song song Local Ollama và 5 Cloud API (Gemini Free, Groq Free, DeepSeek, xAI Grok, Claude) cho cả Tier FREE &amp; PRO.
+                </p>
             </div>
             <div>
                 @if (TempData["Success"] != null)
                 {
-                    <span class="badge bg-success-soft text-success px-3 py-2 animate-pulse me-3">
+                    <span class="badge bg-success-soft text-success px-3 py-2 animate-pulse">
                         <i class='bx bx-check-circle me-1'></i> @TempData["Success"]
                     </span>
                 }
@@ -27,98 +39,343 @@
         </div>
 
         <div class="row g-4 align-items-start">
-            @* Cột Trái: Cấu hình *@
+            @* Cột Trái: Form Cấu hình *@
             <div class="col-lg-8">
-                <form asp-controller="Admin" asp-action="UpdateConfig" method="post">
+                <form asp-controller="Admin" asp-action="UpdateConfig" method="post" id="aiConfigForm">
                     @Html.AntiForgeryToken()
-                    
-                    @* Card 1: Core Settings *@
-                    <div class="card border-0 shadow-sm rounded-4 mb-4">
-                        <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
-                            <h5 class="fw-bold text-dark"><i class='bx bx-cog text-muted me-2'></i>Cài đặt cốt lõi (FREE)</h5>
+                    <input type="hidden" name="TopCandidatesCount" value="@Model.TopCandidatesCount" />
+                    <input type="hidden" id="ModelNameHidden" name="ModelName" value="@freeSelection.ToStorageValue()" />
+                    <input type="hidden" id="ProModelNameHidden" name="ProModelName" value="@proSelection.ToStorageValue()" />
+
+                    @* =====================================================================
+                       CARD 1: KHO API KEY — PROVIDER PILLS + 1 KHUNG NHẬP DUY NHẤT
+                       ===================================================================== *@
+                    <div class="card border-0 shadow-sm rounded-4 mb-4" id="apiKeyVaultCard">
+                        <div class="card-header bg-white border-bottom-0 pt-4 pb-2 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <h5 class="fw-bold text-dark mb-1">
+                                    <i class='bx bx-key text-primary me-2'></i>Kho API Key (Dùng chung cho Free &amp; Pro)
+                                </h5>
+                                <p class="text-muted small mb-0">Chọn hãng cần nhập khóa. Toàn bộ khóa được mã hóa AES trước khi lưu CSDL.</p>
+                            </div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-2">
+                                <i class='bx bx-shield-quarter me-1'></i>AES Encrypted
+                            </span>
                         </div>
-                        <div class="card-body p-4">
-                            <div class="row g-3">
-                                <div class="col-md-12">
-                                    <label class="form-label fw-bold text-dark mb-2">Gemini API Key</label>
-                                    <div class="input-group">
-                                        <input type="password" id="ApiKey" name="ApiKey" class="form-control rounded-start bg-white border shadow-sm text-dark" value="@Model.ApiKey" placeholder="Nhập API Key cung cấp bởi Google AI Studio">
-                                        <button class="btn bg-white border shadow-sm border-start-0" type="button" onclick="togglePassword()">
-                                            <i class='bx bx-show text-muted' id="toggleIcon"></i>
+
+                        <div class="card-body p-4 pt-2">
+                            @* Hàng nút Provider Pills ngang *@
+                            <ul class="nav nav-pills provider-pills-nav gap-2 mb-3" id="providerKeyTabs" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active provider-pill-btn" id="pill-gemini" data-bs-toggle="pill" data-bs-target="#pane-gemini" type="button" role="tab" data-provider="gemini">
+                                        <span class="status-dot @(hasGeminiKey ? "dot-ready" : "dot-empty")" id="dot-gemini"></span>
+                                        Gemini <span class="pill-tag">Free</span>
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-groq" data-bs-toggle="pill" data-bs-target="#pane-groq" type="button" role="tab" data-provider="groq">
+                                        <span class="status-dot @(hasGroqKey ? "dot-ready" : "dot-empty")" id="dot-groq"></span>
+                                        Groq <span class="pill-tag">Free</span>
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-deepseek" data-bs-toggle="pill" data-bs-target="#pane-deepseek" type="button" role="tab" data-provider="deepseek">
+                                        <span class="status-dot @(hasDeepSeekKey ? "dot-ready" : "dot-empty")" id="dot-deepseek"></span>
+                                        DeepSeek
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-grok" data-bs-toggle="pill" data-bs-target="#pane-grok" type="button" role="tab" data-provider="grok">
+                                        <span class="status-dot @(hasGrokKey ? "dot-ready" : "dot-empty")" id="dot-grok"></span>
+                                        xAI Grok
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-claude" data-bs-toggle="pill" data-bs-target="#pane-claude" type="button" role="tab" data-provider="claude">
+                                        <span class="status-dot @(hasClaudeKey ? "dot-ready" : "dot-empty")" id="dot-claude"></span>
+                                        Claude
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-ollama" data-bs-toggle="pill" data-bs-target="#pane-ollama" type="button" role="tab" data-provider="ollama">
+                                        <span class="status-dot dot-local"></span>
+                                        Local Ollama
+                                    </button>
+                                </li>
+                            </ul>
+
+                            @* Nội dung 1 khung nhập duy nhất (tất cả input vẫn giữ trong form để submit đủ) *@
+                            <div class="tab-content provider-key-panel rounded-3 p-3" id="providerKeyTabsContent">
+                                @* Tab 1: Google Gemini *@
+                                <div class="tab-pane fade show active" id="pane-gemini" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="ApiKey">Google Gemini API Key (Free Tier)</label>
+                                        <a href="https://aistudio.google.com/apikey" target="_blank" class="small text-decoration-none">
+                                            Lấy key miễn phí tại AI Studio <i class='bx bx-link-external'></i>
+                                        </a>
+                                    </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="ApiKey" name="ApiKey" data-provider-key="gemini"
+                                               class="form-control ai-key-input"
+                                               value="@Model.ApiKey" placeholder="Nhập Gemini API Key (AIza...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('ApiKey', 'icon-ApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-ApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testProviderKey('gemini', 'ApiKey')">
+                                            <i class='bx bx-bolt-circle'></i><span>Test Key</span>
                                         </button>
                                     </div>
-                                    <small class="text-danger d-block mt-1">Lưu ý: Dùng chung API Key cho cả Free và Pro.</small>
+                                    <div class="small text-muted mt-2">
+                                        Model Free Tier hiện hành: <code>gemini-3.5-flash-lite</code>, <code>gemini-3.8-flash</code>, <code>gemini-3.6-flash</code>.
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-gemini"></div>
                                 </div>
-                                <div class="col-md-12 mt-2">
-                                    <label class="form-label fw-bold text-dark mb-2">Groq API Key <span class="badge bg-success bg-opacity-10 text-success ms-1">Mới</span></label>
-                                    <div class="input-group">
-                                        <input type="password" id="GroqApiKey" name="GroqApiKey" class="form-control rounded-start bg-white border shadow-sm text-dark" value="@Model.GroqApiKey" placeholder="Nhập API Key cung cấp bởi Groq (Bắt đầu bằng gsk_...)">
-                                        <button class="btn bg-white border shadow-sm border-start-0" type="button" onclick="toggleGroqPassword()">
-                                            <i class='bx bx-show text-muted' id="groqToggleIcon"></i>
+
+                                @* Tab 2: Groq *@
+                                <div class="tab-pane fade" id="pane-groq" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="GroqApiKey">Groq API Key (Free Tier tốc độ cao)</label>
+                                        <a href="https://console.groq.com/keys" target="_blank" class="small text-decoration-none">
+                                            Lấy key miễn phí tại Groq Console <i class='bx bx-link-external'></i>
+                                        </a>
+                                    </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="GroqApiKey" name="GroqApiKey" data-provider-key="groq"
+                                               class="form-control ai-key-input"
+                                               value="@Model.GroqApiKey" placeholder="Nhập Groq API Key (gsk_...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('GroqApiKey', 'icon-GroqApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-GroqApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testProviderKey('groq', 'GroqApiKey')">
+                                            <i class='bx bx-bolt-circle'></i><span>Test Key</span>
                                         </button>
                                     </div>
-                                    <small class="text-success d-block mt-1">Dùng cho các Model siêu tốc độ của Groq (Llama, Mixtral). Lấy key tại <a href="https://console.groq.com/keys" target="_blank">console.groq.com</a>.</small>
-                                </div>
-                                
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-dark mb-2">Model AI</label>
-                                    <select name="ModelName" class="form-select bg-white border shadow-sm text-dark">
-                                        <!option value="gemini-2.5-flash" @(Model.ModelName == "gemini-2.5-flash" ? "selected" : "")>Gemini 2.5 Flash (Nhanh & Rẻ)</!option>
-                                        <!option value="gemini-2.5-pro" @(Model.ModelName == "gemini-2.5-pro" ? "selected" : "")>Gemini 2.5 Pro (Thông minh nhất)</!option>
-                                        <!option value="gemini-2.0-flash" @(Model.ModelName == "gemini-2.0-flash" ? "selected" : "")>Gemini 2.0 Flash (Siêu nhanh)</!option>
-                                        <!option value="gemini-2.0-flash-001" @(Model.ModelName == "gemini-2.0-flash-001" ? "selected" : "")>Gemini 2.0 Flash 001 (Bản ổn định 2025)</!option>
-                                        <!option value="llama-3.1-8b-instant" @(Model.ModelName == "llama-3.1-8b-instant" ? "selected" : "")>Llama 3.1 8B (Groq - Cực Nhanh)</!option>
-                                        <!option value="llama-3.3-70b-versatile" @(Model.ModelName == "llama-3.3-70b-versatile" ? "selected" : "")>Llama 3.3 70B (Groq - Đa năng)</!option>
-                                        <!option value="mixtral-8x7b-32768" @(Model.ModelName == "mixtral-8x7b-32768" ? "selected" : "")>Mixtral 8x7B (Groq - Lập trình)</!option>
-                                    </select>
-                                </div>
-
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-dark mb-2">Giới hạn User (Rate Limit)</label>
-                                    <div class="input-group">
-                                        <input type="number" name="UserRateLimit" class="form-control bg-white border shadow-sm text-dark" value="@Model.UserRateLimit" min="1">
-                                        <span class="input-group-text bg-white border shadow-sm text-dark text-muted">Lần / Ngày</span>
+                                    <div class="small text-muted mt-2">
+                                        Model Production Free: <code>llama-3.1-8b-instant</code>, <code>llama-3.3-70b-versatile</code>, <code>openai/gpt-oss-120b</code>, <code>openai/gpt-oss-20b</code>.
                                     </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-groq"></div>
                                 </div>
 
-                                <div class="col-md-6 mt-4">
-                                    <label class="form-label fw-bold text-dark mb-2 d-flex justify-content-between">
-                                        <span>Độ sáng tạo (Temperature)</span>
-                                        <span id="tempValue" class="badge bg-primary rounded-pill">@Model.Temperature</span>
-                                    </label>
-                                    <input type="range" class="form-range" name="Temperature" min="0" max="2" step="0.1" value="@Model.Temperature" oninput="document.getElementById('tempValue').innerText = this.value">
-                                    <div class="d-flex justify-content-between very-small text-muted mt-1" style="font-size: 0.7rem;">
-                                        <span>Nghiêm túc 0.0</span>
-                                        <span>Phá cách 2.0</span>
+                                @* Tab 3: DeepSeek *@
+                                <div class="tab-pane fade" id="pane-deepseek" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="DeepSeekApiKey">DeepSeek API Key</label>
+                                        <a href="https://platform.deepseek.com/api_keys" target="_blank" class="small text-decoration-none">
+                                            Lấy key tại DeepSeek Platform <i class='bx bx-link-external'></i>
+                                        </a>
                                     </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="DeepSeekApiKey" name="DeepSeekApiKey" data-provider-key="deepseek"
+                                               class="form-control ai-key-input"
+                                               value="@Model.DeepSeekApiKey" placeholder="Nhập DeepSeek API Key (sk-...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('DeepSeekApiKey', 'icon-DeepSeekApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-DeepSeekApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testProviderKey('deepseek', 'DeepSeekApiKey')">
+                                            <i class='bx bx-bolt-circle'></i><span>Test Key</span>
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted mt-2">
+                                        Hỗ trợ chuẩn OpenAI: <code>deepseek-flash</code> (V4.1-Flash, 1M context, chi phí rất thấp), <code>deepseek-v4-pro</code>.
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-deepseek"></div>
                                 </div>
 
-                                <div class="col-md-6 mt-4">
-                                    <label class="form-label fw-bold text-dark mb-2">Giới hạn Output Tokens</label>
-                                    <input type="number" name="MaxOutputTokens" class="form-control bg-white border shadow-sm text-dark" value="@Model.MaxOutputTokens" min="100" max="8192">
+                                @* Tab 4: xAI Grok *@
+                                <div class="tab-pane fade" id="pane-grok" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="GrokApiKey">xAI Grok API Key</label>
+                                        <a href="https://console.x.ai" target="_blank" class="small text-decoration-none">
+                                            Lấy key tại xAI Console <i class='bx bx-link-external'></i>
+                                        </a>
+                                    </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="GrokApiKey" name="GrokApiKey" data-provider-key="grok"
+                                               class="form-control ai-key-input"
+                                               value="@Model.GrokApiKey" placeholder="Nhập xAI Grok API Key (xai-...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('GrokApiKey', 'icon-GrokApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-GrokApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testProviderKey('grok', 'GrokApiKey')">
+                                            <i class='bx bx-bolt-circle'></i><span>Test Key</span>
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted mt-2">
+                                        Hỗ trợ chuẩn OpenAI: <code>grok-4.3</code>, <code>grok-4.5</code>, <code>grok-4.7</code>, <code>grok-420-reasoning</code>.
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-grok"></div>
+                                </div>
+
+                                @* Tab 5: Anthropic Claude *@
+                                <div class="tab-pane fade" id="pane-claude" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="ClaudeApiKey">Anthropic Claude API Key</label>
+                                        <a href="https://console.anthropic.com/settings/keys" target="_blank" class="small text-decoration-none">
+                                            Lấy key tại Anthropic Console <i class='bx bx-link-external'></i>
+                                        </a>
+                                    </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="ClaudeApiKey" name="ClaudeApiKey" data-provider-key="claude"
+                                               class="form-control ai-key-input"
+                                               value="@Model.ClaudeApiKey" placeholder="Nhập Claude API Key (sk-ant-...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('ClaudeApiKey', 'icon-ClaudeApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-ClaudeApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testProviderKey('claude', 'ClaudeApiKey')">
+                                            <i class='bx bx-bolt-circle'></i><span>Test Key</span>
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted mt-2">
+                                        Hỗ trợ Messages API: <code>claude-haiku-5-5</code>, <code>claude-sonnet-5-5</code>, <code>claude-opus-5-5</code>.
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-claude"></div>
+                                </div>
+
+                                @* Tab 6: Local Ollama *@
+                                <div class="tab-pane fade" id="pane-ollama" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div>
+                                            <div class="fw-bold text-dark">Ollama Local Engine (<code>http://127.0.0.1:11434</code>)</div>
+                                            <div class="small text-muted">Không cần API Key, chi phí $0, bảo toàn 100% dữ liệu PII cục bộ trên máy chủ.</div>
+                                        </div>
+                                        <button class="btn btn-outline-success btn-sm shadow-sm" type="button" onclick="testProviderKey('ollama', null)">
+                                            <i class='bx bx-pulse me-1'></i>Kiểm tra Ollama Local
+                                        </button>
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-ollama"></div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    @* Card 1.1: Chatbox AI Settings *@
-                    <div class="card border-0 shadow-sm rounded-4 mb-4" style="border-left: 4px solid #0d6efd !important;">
+
+                    @* =====================================================================
+                       CARD 2: CẤU HÌNH 2 TIER FREE & PRO ĐẶT CẠNH NHAU (50% - 50%)
+                       ===================================================================== *@
+                    <div class="row g-4 mb-4">
+                        @* Cột trái: Tier FREE *@
+                        <div class="col-md-6">
+                            <div class="card border-0 shadow-sm rounded-4 h-100 tier-card-free overflow-hidden">
+                                <div class="card-header bg-white border-bottom-0 pt-4 pb-1 px-4 d-flex justify-content-between align-items-center">
+                                    <h5 class="fw-bold mb-0 tier-title-free">
+                                        <i class='bx bx-zap me-1'></i>Tier FREE
+                                    </h5>
+                                    <span class="badge-free-soft">Tốc độ &amp; $0</span>
+                                </div>
+                                <div class="card-body p-4 pt-3">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold text-dark small mb-1" for="freeProviderSelect">Nhà cung cấp (Free)</label>
+                                        <select id="freeProviderSelect" class="form-select ai-field"></select>
+                                        <div id="freeKeyWarning" class="small text-warning mt-1 d-none">
+                                            <i class='bx bx-error-circle me-1'></i>Chưa có API Key cho hãng này.
+                                            <a href="javascript:void(0)" class="fw-bold text-decoration-underline ms-1" onclick="jumpToProviderTab(document.getElementById('freeProviderSelect').value)">Nhập key ngay</a>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold text-dark small mb-1" for="freeModelSelect">Model AI (Free)</label>
+                                        <select id="freeModelSelect" class="form-select ai-field"></select>
+                                        <input type="text" id="freeCustomModelInput" class="form-control ai-field mt-2 d-none" placeholder="Nhập chính xác Model ID (vd: gemini-3.8-flash)" />
+                                    </div>
+
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold text-dark small mb-1">Giới hạn (Lần/Ngày)</label>
+                                            <input type="number" name="UserRateLimit" class="form-control ai-field" value="@Model.UserRateLimit" min="1">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold text-dark small mb-1">Max Output Tokens</label>
+                                            <input type="number" name="MaxOutputTokens" class="form-control ai-field" value="@Model.MaxOutputTokens" min="100" max="16384">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label fw-bold text-dark small mb-1 d-flex justify-content-between">
+                                            <span>Độ sáng tạo (Temperature)</span>
+                                            <span id="tempValue" class="badge bg-primary rounded-pill">@Model.Temperature</span>
+                                        </label>
+                                        <input type="range" class="form-range" name="Temperature" min="0" max="2" step="0.1" value="@Model.Temperature" oninput="document.getElementById('tempValue').innerText = this.value">
+                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.72rem;">
+                                            <span>Chính xác 0.0</span>
+                                            <span>Sáng tạo 2.0</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Cột phải: Tier PRO *@
+                        <div class="col-md-6">
+                            <div class="card border-0 shadow-sm rounded-4 h-100 tier-card-pro overflow-hidden">
+                                <div class="card-header bg-white border-bottom-0 pt-4 pb-1 px-4 d-flex justify-content-between align-items-center">
+                                    <h5 class="fw-bold mb-0 tier-title-pro">
+                                        <i class='bx bxs-crown me-1'></i>Tier PRO
+                                    </h5>
+                                    <span class="badge-pro-soft">Phân tích sâu</span>
+                                </div>
+                                <div class="card-body p-4 pt-3">
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold text-dark small mb-1" for="proProviderSelect">Nhà cung cấp (Pro)</label>
+                                        <select id="proProviderSelect" class="form-select ai-field"></select>
+                                        <div id="proKeyWarning" class="small text-warning mt-1 d-none">
+                                            <i class='bx bx-error-circle me-1'></i>Chưa có API Key cho hãng này.
+                                            <a href="javascript:void(0)" class="fw-bold text-decoration-underline ms-1" onclick="jumpToProviderTab(document.getElementById('proProviderSelect').value)">Nhập key ngay</a>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-bold text-dark small mb-1" for="proModelSelect">Model AI (Pro)</label>
+                                        <select id="proModelSelect" class="form-select ai-field"></select>
+                                        <input type="text" id="proCustomModelInput" class="form-control ai-field mt-2 d-none" placeholder="Nhập chính xác Model ID (vd: deepseek-flash)" />
+                                    </div>
+
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold text-dark small mb-1">Giới hạn Pro (L/N)</label>
+                                            <input type="number" name="ProUserRateLimit" class="form-control ai-field" value="@Model.ProUserRateLimit" min="1">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label fw-bold text-dark small mb-1">Tokens (Pro)</label>
+                                            <input type="number" name="ProMaxOutputTokens" class="form-control ai-field" value="@Model.ProMaxOutputTokens" min="100" max="32768">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label fw-bold text-dark small mb-1 d-flex justify-content-between">
+                                            <span>Độ sáng tạo (Pro - Temp)</span>
+                                            <span id="proTempValue" class="badge-pro-pill">@Model.ProTemperature</span>
+                                        </label>
+                                        <input type="range" class="form-range" name="ProTemperature" min="0" max="2" step="0.1" value="@Model.ProTemperature" oninput="document.getElementById('proTempValue').innerText = this.value">
+                                        <div class="d-flex justify-content-between text-muted" style="font-size: 0.72rem;">
+                                            <span>Chính xác 0.0</span>
+                                            <span>Sáng tạo 2.0</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @* =====================================================================
+                       CARD 3: CHATBOX AI SETTINGS (GROQ RIÊNG BIỆT)
+                       ===================================================================== *@
+                    <div class="card border-0 shadow-sm rounded-4 mb-4 chatbox-card overflow-hidden">
                         <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
-                            <h5 class="fw-bold text-primary"><i class='bx bxs-chat me-2'></i>Cài đặt Chatbox AI (Groq)</h5>
-                            <p class="text-muted small mb-0">Thiết lập hệ thống hỏi đáp tốc độ cao bằng Groq API.</p>
+                            <h5 class="fw-bold mb-1 chatbox-title"><i class='bx bxs-chat me-2'></i>Cài đặt Chatbox AI (Groq)</h5>
+                            <p class="text-muted small mb-0">Tách riêng quota Groq API Key cho trợ lý chatbox nổi trên website.</p>
                         </div>
                         <div class="card-body p-4">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label fw-bold text-dark mb-2">
-                                        Chatbox Groq API Key <span class="badge bg-primary bg-opacity-10 text-primary ms-1">Riêng biệt</span>
+                                    <label class="form-label fw-bold text-dark mb-2" for="ChatbotApiKey">
+                                        Chatbox Groq API Key <span class="badge-blue-soft ms-1">Riêng biệt</span>
                                     </label>
-                                    <div class="input-group">
+                                    <div class="input-group ai-key-group">
                                         <input type="password" id="ChatbotApiKey" name="ChatbotApiKey"
-                                               class="form-control rounded-start bg-white border shadow-sm text-dark"
+                                               class="form-control ai-key-input"
                                                value="@Model.ChatbotApiKey"
                                                placeholder="Nhập API Key cung cấp bởi Groq (Bắt đầu bằng gsk_...)">
-                                        <button class="btn bg-white border shadow-sm border-start-0" type="button" onclick="toggleChatbotKey()">
-                                            <i class='bx bx-show text-muted' id="chatbotToggleIcon"></i>
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('ChatbotApiKey', 'chatbotToggleIcon')">
+                                            <i class='bx bx-show' id="chatbotToggleIcon"></i>
                                         </button>
                                     </div>
                                     <small class="text-primary d-block mt-1">
@@ -135,42 +392,9 @@
                         </div>
                     </div>
 
-                    @* Card 1.2: Core Settings (PRO) *@
-                    <div class="card border-0 shadow-sm rounded-4 mb-4 border-warning" style="border-width: 1px !important;">
-                        <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
-                            <h5 class="fw-bold text-warning"><i class='bx bxs-crown me-2'></i>Cài đặt cốt lõi (PRO)</h5>
-                        </div>
-                        <div class="card-body p-4">
-                            <div class="row g-3">
-                                <div class="col-md-4">
-                                    <label class="form-label fw-bold text-dark mb-2">Model AI (Pro)</label>
-                                    <select name="ProModelName" class="form-select bg-white border shadow-sm text-dark">
-                                        <!option value="gemini-2.5-pro" @(Model.ProModelName == "gemini-2.5-pro" ? "selected" : "")>Gemini 2.5 Pro</!option>
-                                        <!option value="gemini-2.5-flash" @(Model.ProModelName == "gemini-2.5-flash" ? "selected" : "")>Gemini 2.5 Flash</!option>
-                                        <!option value="llama-3.1-8b-instant" @(Model.ProModelName == "llama-3.1-8b-instant" ? "selected" : "")>Llama 3.1 8B (Groq)</!option>
-                                        <!option value="llama-3.3-70b-versatile" @(Model.ProModelName == "llama-3.3-70b-versatile" ? "selected" : "")>Llama 3.3 70B (Groq)</!option>
-                                    </select>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-bold text-dark mb-2">Giới hạn Pro (L/N)</label>
-                                    <input type="number" name="ProUserRateLimit" class="form-control bg-white border shadow-sm text-dark" value="@Model.ProUserRateLimit" min="1">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-bold text-dark mb-2">Tokens (Pro)</label>
-                                    <input type="number" name="ProMaxOutputTokens" class="form-control bg-white border shadow-sm text-dark" value="@Model.ProMaxOutputTokens" min="100">
-                                </div>
-                                <div class="col-md-12">
-                                    <label class="form-label fw-bold text-dark mb-2 d-flex justify-content-between">
-                                        <span>Độ sáng tạo (Pro - Temp)</span>
-                                        <span id="proTempValue" class="badge bg-warning text-dark rounded-pill">@Model.ProTemperature</span>
-                                    </label>
-                                    <input type="range" class="form-range" name="ProTemperature" min="0" max="2" step="0.1" value="@Model.ProTemperature" oninput="document.getElementById('proTempValue').innerText = this.value">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    @* Card 2: System Prompts *@
+                    @* =====================================================================
+                       CARD 4: QUẢN LÝ VĂN PHONG (SYSTEM PROMPTS) & LƯU CẤU HÌNH
+                       ===================================================================== *@
                     <div class="card border-0 shadow-sm rounded-4">
                         <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
                             <h5 class="fw-bold text-dark"><i class='bx bx-message-square-edit text-muted me-2'></i>Quản lý văn phong (System Prompts)</h5>
@@ -180,7 +404,7 @@
                                 <label class="form-label fw-bold text-dark mb-2">Thiết lập Tính cách mặc định (System Instruction)</label>
                                 <textarea name="SystemInstruction" class="form-control bg-white border shadow-sm p-3 rounded-3 text-dark" rows="3" placeholder="Ví dụ: Bạn là một chuyên gia Tuyển dụng có trên 10 năm kinh nghiệm...">@Model.SystemInstruction</textarea>
                             </div>
-                            
+
                             <hr class="text-muted opacity-25" />
 
                             <div class="mb-3 mt-4">
@@ -206,49 +430,57 @@
                 </form>
             </div>
 
-            @* Cột Phải: Tracker và Playground *@
+            @* Cột Phải: Usage Tracker & AI Playground *@
             <div class="col-lg-4" style="position: sticky; top: 80px; align-self: flex-start; z-index: 10;">
-                
+
                 @* Usage Tracker *@
                 <div class="card border-0 shadow-sm rounded-4 bg-gradient-premium text-white mb-4">
                     <div class="card-body p-4">
-                        <h6 class="fw-bold mb-3 opacity-75"><i class='bx bx-trending-up me-2'></i>Hôm Nay (Usage)</h6>
-                        
-                        <div class="row text-center mb-3">
-                            <div class="col-4 border-end border-white border-opacity-25">
-                                <h3 class="fw-bold mb-0" id="callsToday">@ViewBag.CallsToday</h3>
-                                <p class="small mb-0 opacity-75">Tác vụ</p>
+                        <h6 class="fw-bold mb-3 usage-heading"><i class='bx bx-trending-up me-2'></i>Hôm Nay (Usage)</h6>
+
+                        <div class="row text-center mb-3 g-1">
+                            <div class="col-3 border-end border-white border-opacity-25">
+                                <h4 class="fw-bold mb-0 usage-num-calls" id="callsToday">@ViewBag.CallsToday</h4>
+                                <p class="small mb-0 usage-sublabel">Tác vụ</p>
                             </div>
-                            <div class="col-4 border-end border-white border-opacity-25">
-                                <h3 class="fw-bold mb-0 text-info" id="tokensGemini">@ViewBag.TokensGemini</h3>
-                                <p class="small mb-0 opacity-75">Gemini</p>
+                            <div class="col-3 border-end border-white border-opacity-25">
+                                <h4 class="fw-bold mb-0 usage-num-gemini" id="tokensGemini">@ViewBag.TokensGemini</h4>
+                                <p class="small mb-0 usage-sublabel">Gemini</p>
                             </div>
-                            <div class="col-4">
-                                <h3 class="fw-bold mb-0 text-danger" id="tokensGroq">@ViewBag.TokensGroq</h3>
-                                <p class="small mb-0 opacity-75">Groq</p>
+                            <div class="col-3 border-end border-white border-opacity-25">
+                                <h4 class="fw-bold mb-0 usage-num-groq" id="tokensGroq">@ViewBag.TokensGroq</h4>
+                                <p class="small mb-0 usage-sublabel">Groq</p>
+                            </div>
+                            <div class="col-3">
+                                <h4 class="fw-bold mb-0 usage-num-other" id="tokensOther">@(ViewBag.TokensOther ?? 0)</h4>
+                                <p class="small mb-0 usage-sublabel">Khác</p>
                             </div>
                         </div>
-                        
-                        <div class="p-3 bg-white bg-opacity-50 text-dark rounded-3 text-center">
-                            <p class="small mb-1 font-weight-bold text-dark">Tổng token toàn hệ thống (tích lũy)</p>
-                            <h4 class="fw-bold mb-0 text-warning"><span id="totalTokens">@(((long)(ViewBag.TotalTokensAll ?? 0L)).ToString("N0"))</span> <span class="fs-6 fw-normal text-dark">Tokens</span></h4>
+
+                        <div class="p-3 rounded-3 text-center usage-total-box">
+                            <p class="small mb-1 fw-semibold usage-total-label">Tổng token toàn hệ thống (tích lũy)</p>
+                            <h4 class="fw-bold mb-0 usage-total-num"><span id="totalTokens">@(((long)(ViewBag.TotalTokensAll ?? 0L)).ToString("N0"))</span> <span class="fs-6 fw-normal usage-total-unit">Tokens</span></h4>
                         </div>
                     </div>
                 </div>
 
-                @* AI Playground *@
-                <div class="card border-0 shadow-sm rounded-4" style="height: 520px; display: flex; flex-direction: column;">
+                @* AI Playground (cho phép test cả FREE và PRO) *@
+                <div class="card border-0 shadow-sm rounded-4 overflow-hidden" style="height: 520px; display: flex; flex-direction: column;">
                     <div class="card-header bg-white border-bottom pt-3 pb-2 px-4 d-flex justify-content-between align-items-center">
-                        <h6 class="fw-bold text-dark m-0"><i class='bx bxs-bot text-primary me-2'></i>AI Playground (Test)</h6>
-                        <span class="badge bg-success-soft text-success rounded-pill px-2">Live</span>
-                    </div>
-                    
-                    <div class="card-body p-3 overflow-auto bg-light" id="chatBox" style="flex: 1;">
-                        <div class="text-center text-muted small my-3">
-                            <i class='bx bx-terminal fs-3 opacity-50 mb-2'></i><br />
-                            Gõ prompt để kiểm tra "Tính cách" của AI.
+                        <h6 class="fw-bold text-dark m-0"><i class='bx bxs-bot text-primary me-2'></i>AI Playground</h6>
+                        <div class="pg-tier-toggle" role="group" aria-label="Chọn tier test">
+                            <input type="radio" class="btn-check" name="playgroundTier" id="pgTierFree" value="free" checked>
+                            <label class="pg-tier-btn pg-tier-free" for="pgTierFree">FREE</label>
+                            <input type="radio" class="btn-check" name="playgroundTier" id="pgTierPro" value="pro">
+                            <label class="pg-tier-btn pg-tier-pro" for="pgTierPro">PRO</label>
                         </div>
-                        <!-- Chat content goes here -->
+                    </div>
+
+                    <div class="card-body p-3 overflow-auto bg-light" id="chatBox" style="flex: 1;">
+                        <div class="text-center text-muted small my-3" id="playgroundEmptyState">
+                            <i class='bx bx-terminal fs-3 opacity-50 mb-2'></i><br />
+                            Chọn FREE hoặc PRO ở góc phải và gõ prompt để kiểm tra cấu hình đã lưu.
+                        </div>
                     </div>
 
                     <div class="card-footer bg-white border-top-0 p-3">
@@ -268,10 +500,11 @@
 </div>
 
 <style>
+    #adminAiPage { background-color: #f8fbff; }
     .bg-success-soft { background-color: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
     .animate-pulse { animation: pulse-animation 2s infinite; }
     @@keyframes pulse-animation { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
-    
+
     .bg-gradient-premium {
         background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
     }
@@ -284,229 +517,736 @@
         background: linear-gradient(90deg, #2563eb 0%, #1d4ed8 100%);
     }
 
+    /* Soft Badges chuẩn tương phản cao ở cả Light & Dark Mode */
+    #adminAiPage .badge-free-soft {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 11px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        border-radius: 999px;
+        background-color: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+    }
+    #adminAiPage .badge-pro-soft {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 11px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        border-radius: 999px;
+        background-color: #fffbeb;
+        color: #b45309;
+        border: 1px solid #fde68a;
+    }
+    #adminAiPage .badge-pro-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 9px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        border-radius: 999px;
+        background-color: #f59e0b;
+        color: #111827;
+    }
+    #adminAiPage .badge-blue-soft {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        border-radius: 999px;
+        background-color: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+
+    /* Tiêu đề màu đặc trưng từng Card (dùng ID selector để không bị site.css Dark Mode ghi đè trắng) */
+    #adminAiPage .tier-title-free { color: #059669 !important; }
+    #adminAiPage .tier-title-pro  { color: #d97706 !important; }
+    #adminAiPage .chatbox-title   { color: #2563eb !important; }
+    #adminAiPage .tier-card-free  { border-top: 3px solid #10b981 !important; }
+    #adminAiPage .tier-card-pro   { border-top: 3px solid #f59e0b !important; }
+    #adminAiPage .chatbox-card    { border-left: 4px solid #2563eb !important; }
+
+    /* Ô nhập Form & Khung nhập API Key liền mạch không cắt chữ */
+    #adminAiPage .ai-field {
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #0f172a;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        padding: 0.5rem 0.75rem;
+    }
+    #adminAiPage .ai-field:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    }
+
+    #adminAiPage .ai-key-group {
+        display: flex;
+        flex-wrap: nowrap;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        overflow: hidden;
+        background-color: #ffffff;
+    }
+    #adminAiPage .ai-key-group:focus-within {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    }
+    #adminAiPage .ai-key-input {
+        border: none !important;
+        box-shadow: none !important;
+        background-color: transparent !important;
+        color: #0f172a;
+        padding: 0.55rem 0.85rem;
+        font-size: 0.9rem;
+    }
+    #adminAiPage .ai-eye-btn {
+        border: none !important;
+        border-left: 1px solid #e2e8f0 !important;
+        border-radius: 0 !important;
+        background-color: transparent !important;
+        color: #64748b !important;
+        padding: 0 12px;
+        display: inline-flex;
+        align-items: center;
+    }
+    #adminAiPage .ai-eye-btn:hover { color: #0f172a !important; background-color: #f1f5f9 !important; }
+    #adminAiPage .ai-test-btn {
+        border: none !important;
+        border-left: 1px solid #cbd5e1 !important;
+        border-radius: 0 !important;
+        background-color: #eff6ff !important;
+        color: #1d4ed8 !important;
+        font-weight: 600;
+        font-size: 0.84rem;
+        padding: 0 14px;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    #adminAiPage .ai-test-btn:hover {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+    }
+
+    /* Provider Pills UI */
+    #adminAiPage .provider-pill-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 14px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #334155;
+        background-color: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px !important;
+        transition: all 0.16s ease;
+    }
+    #adminAiPage .provider-pill-btn:hover {
+        background-color: #e2e8f0;
+        color: #0f172a;
+    }
+    #adminAiPage .provider-pill-btn.active {
+        background-color: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+    .pill-tag {
+        font-size: 0.67rem;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.16);
+        color: #047857;
+    }
+    .provider-pill-btn.active .pill-tag {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-ready { background-color: #22c55e; box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25); }
+    .dot-empty { background-color: #94a3b8; }
+    .dot-local { background-color: #06b6d4; box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25); }
+
+    #adminAiPage .provider-key-panel {
+        background-color: #f8fafc;
+        border: 1px solid #e2e8f0;
+    }
+
+    /* Usage Tracker colors (khóa màu chống site.css đè trắng) */
+    #adminAiPage .usage-heading    { color: rgba(255, 255, 255, 0.9) !important; }
+    #adminAiPage .usage-sublabel   { font-size: 0.75rem; color: rgba(255, 255, 255, 0.78) !important; }
+    #adminAiPage .usage-num-calls  { color: #ffffff !important; }
+    #adminAiPage .usage-num-gemini { color: #38bdf8 !important; }
+    #adminAiPage .usage-num-groq   { color: #fb7185 !important; }
+    #adminAiPage .usage-num-other  { color: #fbbf24 !important; }
+    #adminAiPage .usage-total-box  { background: rgba(255, 255, 255, 0.92); }
+    #adminAiPage .usage-total-label { color: #334155 !important; }
+    #adminAiPage .usage-total-num   { color: #d97706 !important; }
+    #adminAiPage .usage-total-unit  { color: #475569 !important; }
+
+    /* AI Playground Tier Toggle (rõ ràng ở cả Light & Dark) */
+    #adminAiPage .pg-tier-toggle {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 8px;
+        background-color: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        gap: 2px;
+    }
+    #adminAiPage .pg-tier-btn {
+        cursor: pointer;
+        font-size: 0.74rem;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 6px;
+        color: #475569;
+        transition: all 0.15s ease;
+        user-select: none;
+    }
+    #adminAiPage #pgTierFree:checked + .pg-tier-free {
+        background-color: #059669;
+        color: #ffffff;
+    }
+    #adminAiPage #pgTierPro:checked + .pg-tier-pro {
+        background-color: #d97706;
+        color: #ffffff;
+    }
+
+    .test-key-result { font-size: 0.83rem; padding: 8px 12px; border-radius: 8px; }
+    .test-key-ok { background-color: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .test-key-fail { background-color: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
     .resize-none { resize: none; }
     .text-monospace { font-family: 'Courier New', Courier, monospace; font-size: 0.85rem;}
 
-    .chat-msg {
-        max-width: 85%;
-        padding: 10px 14px;
-        border-radius: 16px;
-        margin-bottom: 12px;
-        font-size: 0.9rem;
-        line-height: 1.5;
-        word-wrap: break-word;
-    }
-    .msg-user {
-        background: #3b82f6;
-        color: white;
-        border-bottom-right-radius: 4px;
-        margin-left: auto;
-    }
-    .msg-ai {
-        background: white;
-        color: #334155;
-        border: 1px solid #e2e8f0;
-        border-bottom-left-radius: 4px;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-    }
-    .chat-typing {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-    }
-    .dot {
-        width: 6px; height: 6px; background: #94a3b8; border-radius: 50%;
-        animation: blink 1.4s infinite both;
-    }
+    .chat-msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; margin-bottom: 12px; font-size: 0.88rem; line-height: 1.5; word-wrap: break-word; }
+    .msg-user { background: #3b82f6; color: white; border-bottom-right-radius: 4px; margin-left: auto; }
+    .msg-ai { background: white; color: #334155; border: 1px solid #e2e8f0; border-bottom-left-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+    .chat-typing { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 6px; height: 6px; background: #94a3b8; border-radius: 50%; animation: blink 1.4s infinite both; }
     .dot:nth-child(1) { animation-delay: 0.2s; }
     .dot:nth-child(2) { animation-delay: 0.4s; }
     .dot:nth-child(3) { animation-delay: 0.6s; }
     @@keyframes blink { 0%, 100% { opacity: 0.2; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
 
-    /* CSS Dark Mode cho trang Gemini Config */
-    [data-bs-theme="dark"] .admin-ai-page {
-        background-color: #121212 !important;
+    /* =========================================================================
+       DARK MODE — DÙNG ID #adminAiPage THẮNG TUYỆT ĐỐI GLOBAL site.css
+       ========================================================================= */
+    [data-bs-theme="dark"] #adminAiPage { background-color: #0b1120 !important; }
+    [data-bs-theme="dark"] #adminAiPage .card {
+        background-color: #111827 !important;
+        border: 1px solid #1f2937 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .card-header.bg-white,
+    [data-bs-theme="dark"] #adminAiPage .card-footer.bg-white {
+        background-color: #111827 !important;
+        border-color: #1f2937 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .tier-title-free { color: #34d399 !important; }
+    [data-bs-theme="dark"] #adminAiPage .tier-title-pro  { color: #fbbf24 !important; }
+    [data-bs-theme="dark"] #adminAiPage .chatbox-title   { color: #60a5fa !important; }
+
+    [data-bs-theme="dark"] #adminAiPage .badge-free-soft {
+        background-color: rgba(16, 185, 129, 0.16) !important;
+        color: #6ee7b7 !important;
+        border-color: rgba(16, 185, 129, 0.35) !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .badge-pro-soft {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        color: #fcd34d !important;
+        border-color: rgba(245, 158, 11, 0.4) !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .badge-blue-soft {
+        background-color: rgba(59, 130, 246, 0.18) !important;
+        color: #93c5fd !important;
+        border-color: rgba(59, 130, 246, 0.35) !important;
     }
 
-    /* Các card header/footer */
-    [data-bs-theme="dark"] .admin-ai-page .card-header.bg-white,
-    [data-bs-theme="dark"] .admin-ai-page .card-footer.bg-white {
-        background-color: #1e1e1e !important;
-        border-color: #2d2d2d !important;
+    [data-bs-theme="dark"] #adminAiPage .provider-pill-btn {
+        background-color: #1e293b;
+        border-color: #334155;
+        color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] #adminAiPage .provider-pill-btn:hover {
+        background-color: #334155;
+        color: #ffffff;
+    }
+    [data-bs-theme="dark"] #adminAiPage .pill-tag {
+        background: rgba(16, 185, 129, 0.22);
+        color: #6ee7b7;
+    }
+    [data-bs-theme="dark"] #adminAiPage .provider-key-panel {
+        background-color: #0f172a;
+        border-color: #1e293b;
     }
 
-    /* Input, Select, Textarea và Input-Group-Text */
-    [data-bs-theme="dark"] .admin-ai-page .form-control,
-    [data-bs-theme="dark"] .admin-ai-page .form-select,
-    [data-bs-theme="dark"] .admin-ai-page .input-group-text {
+    [data-bs-theme="dark"] #adminAiPage .ai-field,
+    [data-bs-theme="dark"] #adminAiPage .form-control,
+    [data-bs-theme="dark"] #adminAiPage .form-select {
         background-color: #1e293b !important;
         color: #f8fafc !important;
         border-color: #334155 !important;
     }
-    [data-bs-theme="dark"] .admin-ai-page .form-control::placeholder {
-        color: #64748b !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .input-group button.btn {
+    [data-bs-theme="dark"] #adminAiPage .ai-key-group {
         background-color: #1e293b !important;
         border-color: #334155 !important;
-        color: #94a3b8 !important;
     }
-    [data-bs-theme="dark"] .admin-ai-page .input-group button.btn:hover {
-        background-color: #334155 !important;
-        color: #ffffff !important;
-    }
-
-    /* Cài đặt cốt lõi (FREE/PRO) label & text */
-    [data-bs-theme="dark"] .admin-ai-page label.form-label {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .text-dark {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page hr {
-        border-color: #334155 !important;
-    }
-
-    /* Card thống kê Hôm Nay (Usage) */
-    [data-bs-theme="dark"] .admin-ai-page .bg-gradient-premium {
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
-        border: 1px solid #334155 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .bg-gradient-premium .opacity-75 {
-        opacity: 0.85 !important;
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .bg-gradient-premium .bg-white.bg-opacity-50 {
-        background-color: rgba(255, 255, 255, 0.08) !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .bg-gradient-premium .bg-white.bg-opacity-50 .text-dark {
-        color: #ffffff !important;
-    }
-
-    /* AI Playground */
-    [data-bs-theme="dark"] .admin-ai-page .msg-ai {
-        background-color: #334155 !important;
-        color: #f8fafc !important;
-        border-color: #475569 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page .card-footer .input-group {
-        background-color: #1e293b !important;
-        border: 1px solid #334155 !important;
-    }
-    [data-bs-theme="dark"] .admin-ai-page #playgroundInput {
+    [data-bs-theme="dark"] #adminAiPage .ai-key-input {
         background-color: transparent !important;
         color: #f8fafc !important;
     }
-    [data-bs-theme="dark"] .admin-ai-page #playgroundInput::placeholder {
-        color: #64748b !important;
+    [data-bs-theme="dark"] #adminAiPage .ai-eye-btn {
+        border-left-color: #334155 !important;
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .ai-eye-btn:hover {
+        background-color: #334155 !important;
+        color: #ffffff !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .ai-test-btn {
+        border-left-color: #334155 !important;
+        background-color: rgba(59, 130, 246, 0.16) !important;
+        color: #93c5fd !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .ai-test-btn:hover {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+    }
+
+    [data-bs-theme="dark"] #adminAiPage .bg-gradient-premium {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+        border: 1px solid #334155 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .usage-total-box {
+        background: rgba(255, 255, 255, 0.06) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    [data-bs-theme="dark"] #adminAiPage .usage-total-label { color: #cbd5e1 !important; }
+    [data-bs-theme="dark"] #adminAiPage .usage-total-num   { color: #facc15 !important; }
+    [data-bs-theme="dark"] #adminAiPage .usage-total-unit  { color: #94a3b8 !important; }
+
+    [data-bs-theme="dark"] #adminAiPage .pg-tier-toggle {
+        background-color: #1e293b;
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] #adminAiPage .pg-tier-btn { color: #94a3b8; }
+
+    [data-bs-theme="dark"] #adminAiPage .test-key-ok {
+        background-color: rgba(16, 185, 129, 0.15);
+        color: #6ee7b7;
+        border-color: rgba(16, 185, 129, 0.35);
+    }
+    [data-bs-theme="dark"] #adminAiPage .test-key-fail {
+        background-color: rgba(239, 68, 68, 0.15);
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.35);
+    }
+    [data-bs-theme="dark"] #adminAiPage label.form-label,
+    [data-bs-theme="dark"] #adminAiPage .text-dark { color: #e2e8f0 !important; }
+    [data-bs-theme="dark"] #adminAiPage hr { border-color: #334155 !important; }
+    [data-bs-theme="dark"] #adminAiPage .msg-ai {
+        background-color: #1e293b !important;
+        color: #f8fafc !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .card-footer .input-group {
+        background-color: #1e293b !important;
+        border: 1px solid #334155 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage #playgroundInput {
+        background-color: transparent !important;
+        color: #f8fafc !important;
     }
 </style>
 
 <script>
-    function togglePassword() {
-        var input = document.getElementById("ApiKey");
-        var icon = document.getElementById("toggleIcon");
+    // =========================================================================
+    // DANH MỤC MODEL API ĐANG HOẠT ĐỘNG (CHỈ LẤY MODEL GỌI ĐƯỢC QUA API)
+    // =========================================================================
+    const AI_PROVIDER_CATALOG = {
+        ollama: {
+            label: "Local Ollama (Cục bộ — $0)",
+            requiresKey: false,
+            keyInputId: null,
+            freeModels: [
+                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Mặc định cục bộ)" },
+                { id: "qwen2.5:1.5b", name: "Qwen 2.5 1.5B (Siêu nhẹ)" }
+            ],
+            proModels: [
+                { id: "smartcv-ats-3b", name: "SmartCV ATS 3B (QLoRA Fine-tuned)" },
+                { id: "qwen2.5:7b", name: "Qwen 2.5 7B (Chính xác cao)" },
+                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Cân bằng)" }
+            ]
+        },
+        gemini: {
+            label: "Google Gemini (Free Tier)",
+            requiresKey: true,
+            keyInputId: "ApiKey",
+            freeModels: [
+                { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite (Nhanh & Free)" },
+                { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash (Mạnh nhất Free)" },
+                { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash (Ổn định)" },
+                { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite (Nhẹ)" }
+            ],
+            proModels: [
+                { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash (Mạnh nhất Free)" },
+                { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash (Ổn định)" },
+                { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite (Nhanh)" }
+            ]
+        },
+        groq: {
+            label: "Groq (Free Tier)",
+            requiresKey: true,
+            keyInputId: "GroqApiKey",
+            freeModels: [
+                { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B Instant (Cực nhanh)" },
+                { id: "openai/gpt-oss-20b", name: "GPT-OSS 20B (Nhanh & gọn)" },
+                { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (Đa năng)" }
+            ],
+            proModels: [
+                { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B (Mạnh nhất Free Groq)" },
+                { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (Đa năng)" },
+                { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B Instant (Siêu tốc)" }
+            ]
+        },
+        deepseek: {
+            label: "DeepSeek API",
+            requiresKey: true,
+            keyInputId: "DeepSeekApiKey",
+            freeModels: [
+                { id: "deepseek-flash", name: "DeepSeek Flash (V4.1-Flash — Rẻ & 1M)" },
+                { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro (Phân tích sâu)" }
+            ],
+            proModels: [
+                { id: "deepseek-flash", name: "DeepSeek Flash (V4.1-Flash — Cân bằng)" },
+                { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro (Chuyên sâu)" }
+            ]
+        },
+        grok: {
+            label: "xAI Grok API",
+            requiresKey: true,
+            keyInputId: "GrokApiKey",
+            freeModels: [
+                { id: "grok-4.3", name: "Grok 4.3 (Tiết kiệm)" },
+                { id: "grok-4.5", name: "Grok 4.5 (Cân bằng)" }
+            ],
+            proModels: [
+                { id: "grok-4.7", name: "Grok 4.7 (Flagship)" },
+                { id: "grok-420-reasoning", name: "Grok 420 Reasoning (Suy luận sâu)" },
+                { id: "grok-4.3", name: "Grok 4.3 (Tiết kiệm)" }
+            ]
+        },
+        claude: {
+            label: "Anthropic Claude API",
+            requiresKey: true,
+            keyInputId: "ClaudeApiKey",
+            freeModels: [
+                { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (Nhanh & Rẻ)" },
+                { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Cân bằng)" }
+            ],
+            proModels: [
+                { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Khuyên dùng)" },
+                { id: "claude-opus-5-5", name: "Claude Opus 5.5 (Cao cấp nhất)" },
+                { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (Nhanh)" }
+            ]
+        }
+    };
+
+    const CUSTOM_OPTION_VALUE = "__custom__";
+    const INITIAL_FREE = { provider: "@freeSelection.Provider", modelId: "@Html.Raw(freeSelection.ModelId.Replace("\"", "\\\""))" };
+    const INITIAL_PRO  = { provider: "@proSelection.Provider",  modelId: "@Html.Raw(proSelection.ModelId.Replace("\"", "\\\""))" };
+
+    function getCsrfToken() {
+        const el = document.querySelector('input[name="__RequestVerificationToken"]');
+        return el ? el.value : '';
+    }
+
+    function hasKeyForProvider(provider) {
+        const meta = AI_PROVIDER_CATALOG[provider];
+        if (!meta) return false;
+        if (!meta.requiresKey) return true;
+        const input = document.getElementById(meta.keyInputId);
+        return Boolean(input && input.value.trim().length > 0);
+    }
+
+    function toggleKeyVisibility(inputId, iconId) {
+        const input = document.getElementById(inputId);
+        const icon = document.getElementById(iconId);
+        if (!input || !icon) return;
         if (input.type === "password") {
             input.type = "text";
-            icon.classList.remove("bx-show");
-            icon.classList.add("bx-hide");
+            icon.classList.replace("bx-show", "bx-hide");
         } else {
             input.type = "password";
-            icon.classList.remove("bx-hide");
-            icon.classList.add("bx-show");
+            icon.classList.replace("bx-hide", "bx-show");
         }
     }
 
-    function toggleGroqPassword() {
-        var input = document.getElementById("GroqApiKey");
-        var icon = document.getElementById("groqToggleIcon");
-        if (input.type === "password") {
-            input.type = "text";
-            icon.classList.remove("bx-show");
-            icon.classList.add("bx-hide");
-        } else {
-            input.type = "password";
-            icon.classList.remove("bx-hide");
-            icon.classList.add("bx-show");
+    function jumpToProviderTab(provider) {
+        const pill = document.getElementById("pill-" + provider);
+        if (pill) {
+            pill.click();
+            const card = document.getElementById("apiKeyVaultCard");
+            if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+            const meta = AI_PROVIDER_CATALOG[provider];
+            if (meta && meta.keyInputId) {
+                setTimeout(() => {
+                    const inp = document.getElementById(meta.keyInputId);
+                    if (inp) inp.focus();
+                }, 250);
+            }
         }
     }
 
-    function toggleChatbotKey() {
-        var input = document.getElementById("ChatbotApiKey");
-        var icon = document.getElementById("chatbotToggleIcon");
-        if (input.type === "password") {
-            input.type = "text";
-            icon.classList.remove("bx-show");
-            icon.classList.add("bx-hide");
+    function refreshAllKeyIndicators() {
+        Object.keys(AI_PROVIDER_CATALOG).forEach(p => {
+            const dot = document.getElementById("dot-" + p);
+            if (dot && AI_PROVIDER_CATALOG[p].requiresKey) {
+                const ready = hasKeyForProvider(p);
+                dot.classList.toggle("dot-ready", ready);
+                dot.classList.toggle("dot-empty", !ready);
+            }
+        });
+        populateProviderDropdown("freeProviderSelect", document.getElementById("freeProviderSelect").value || INITIAL_FREE.provider);
+        populateProviderDropdown("proProviderSelect", document.getElementById("proProviderSelect").value || INITIAL_PRO.provider);
+        updateKeyWarning("free");
+        updateKeyWarning("pro");
+    }
+
+    function populateProviderDropdown(selectId, selectedProvider) {
+        const sel = document.getElementById(selectId);
+        if (!sel) return;
+        sel.innerHTML = "";
+        Object.entries(AI_PROVIDER_CATALOG).forEach(([key, meta]) => {
+            const opt = document.createElement("option");
+            opt.value = key;
+            let suffix = "";
+            if (meta.requiresKey) {
+                suffix = hasKeyForProvider(key) ? " ✓ Đã có key" : " ⚠ Thiếu key";
+            }
+            opt.textContent = meta.label + suffix;
+            if (key === selectedProvider) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function populateModelDropdown(tier, provider, desiredModelId) {
+        const meta = AI_PROVIDER_CATALOG[provider] || AI_PROVIDER_CATALOG.gemini;
+        const models = tier === "pro" ? meta.proModels : meta.freeModels;
+        const sel = document.getElementById(tier + "ModelSelect");
+        const customInput = document.getElementById(tier + "CustomModelInput");
+        sel.innerHTML = "";
+
+        let matchedPreset = false;
+        models.forEach(m => {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            opt.textContent = m.name;
+            if (desiredModelId && m.id === desiredModelId) {
+                opt.selected = true;
+                matchedPreset = true;
+            }
+            sel.appendChild(opt);
+        });
+
+        const customOpt = document.createElement("option");
+        customOpt.value = CUSTOM_OPTION_VALUE;
+        customOpt.textContent = "✎ Tự nhập Model ID khác...";
+        sel.appendChild(customOpt);
+
+        if (desiredModelId && !matchedPreset) {
+            sel.value = CUSTOM_OPTION_VALUE;
+            customInput.value = desiredModelId;
+            customInput.classList.remove("d-none");
         } else {
-            input.type = "password";
-            icon.classList.remove("bx-hide");
-            icon.classList.add("bx-show");
+            customInput.classList.add("d-none");
+            if (!desiredModelId && models.length > 0) {
+                sel.value = models[0].id;
+            }
+        }
+
+        updateKeyWarning(tier);
+        syncHiddenModelValue(tier);
+    }
+
+    function updateKeyWarning(tier) {
+        const provider = document.getElementById(tier + "ProviderSelect").value;
+        const warnEl = document.getElementById(tier + "KeyWarning");
+        if (!warnEl) return;
+        const missing = AI_PROVIDER_CATALOG[provider]?.requiresKey && !hasKeyForProvider(provider);
+        warnEl.classList.toggle("d-none", !missing);
+    }
+
+    function syncHiddenModelValue(tier) {
+        const provider = document.getElementById(tier + "ProviderSelect").value;
+        const sel = document.getElementById(tier + "ModelSelect");
+        const customInput = document.getElementById(tier + "CustomModelInput");
+        const hiddenEl = document.getElementById(tier === "pro" ? "ProModelNameHidden" : "ModelNameHidden");
+
+        let modelId = sel.value;
+        if (modelId === CUSTOM_OPTION_VALUE) {
+            customInput.classList.remove("d-none");
+            modelId = customInput.value.trim();
+        } else {
+            customInput.classList.add("d-none");
+        }
+
+        if (modelId) {
+            hiddenEl.value = provider + "::" + modelId;
         }
     }
+
+    // Kiểm tra kết nối trực tiếp của 1 Provider (nút Test Key)
+    function testProviderKey(provider, keyInputId) {
+        const resultEl = document.getElementById("test-result-" + provider);
+        if (!resultEl) return;
+
+        const apiKey = keyInputId ? (document.getElementById(keyInputId)?.value?.trim() || "") : "";
+        // Nếu tier FREE hoặc PRO đang chọn đúng provider này, dùng đúng model đó để test
+        let testModel = null;
+        if (document.getElementById("proProviderSelect").value === provider) {
+            const pv = document.getElementById("ProModelNameHidden").value;
+            testModel = pv.includes("::") ? pv.split("::")[1] : pv;
+        } else if (document.getElementById("freeProviderSelect").value === provider) {
+            const fv = document.getElementById("ModelNameHidden").value;
+            testModel = fv.includes("::") ? fv.split("::")[1] : fv;
+        }
+
+        resultEl.classList.remove("d-none", "test-key-ok", "test-key-fail");
+        resultEl.style.background = "";
+        resultEl.innerHTML = `<i class='bx bx-loader-alt bx-spin me-1'></i>Đang kiểm tra kết nối tới <strong>${provider.toUpperCase()}</strong>...`;
+
+        fetch('/Admin/TestProviderKey', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': getCsrfToken()
+            },
+            body: JSON.stringify({ provider: provider, apiKey: apiKey, modelId: testModel })
+        })
+        .then(res => res.json())
+        .then(data => {
+            resultEl.classList.add(data.success ? "test-key-ok" : "test-key-fail");
+            if (data.success) {
+                const preview = data.replyPreview ? ` · Phản hồi: <code>${escapeHtml(data.replyPreview)}</code>` : "";
+                resultEl.innerHTML = `<i class='bx bx-check-circle me-1'></i><strong>Thành công!</strong> ${escapeHtml(data.message)} (Model: <code>${escapeHtml(data.modelId || '')}</code>)${preview}`;
+            } else {
+                resultEl.innerHTML = `<i class='bx bx-x-circle me-1'></i><strong>Thất bại:</strong> ${escapeHtml(data.message || 'Không rõ lỗi')}`;
+            }
+        })
+        .catch(() => {
+            resultEl.classList.add("test-key-fail");
+            resultEl.innerHTML = `<i class='bx bx-x-circle me-1'></i>Không thể gọi tới máy chủ để kiểm tra kết nối.`;
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    // Khởi tạo giao diện liên kết Provider -> Model khi load trang
+    document.addEventListener("DOMContentLoaded", function () {
+        populateProviderDropdown("freeProviderSelect", INITIAL_FREE.provider);
+        populateModelDropdown("free", INITIAL_FREE.provider, INITIAL_FREE.modelId);
+
+        populateProviderDropdown("proProviderSelect", INITIAL_PRO.provider);
+        populateModelDropdown("pro", INITIAL_PRO.provider, INITIAL_PRO.modelId);
+
+        // Kích hoạt mặc định tab key khớp với provider của FREE (nếu là cloud)
+        const defaultTabPill = document.getElementById("pill-" + INITIAL_FREE.provider);
+        if (defaultTabPill) defaultTabPill.click();
+
+        ["free", "pro"].forEach(tier => {
+            const pSel = document.getElementById(tier + "ProviderSelect");
+            const mSel = document.getElementById(tier + "ModelSelect");
+            const cInp = document.getElementById(tier + "CustomModelInput");
+
+            pSel.addEventListener("change", () => populateModelDropdown(tier, pSel.value, null));
+            mSel.addEventListener("change", () => syncHiddenModelValue(tier));
+            cInp.addEventListener("input",  () => syncHiddenModelValue(tier));
+        });
+
+        // Cập nhật chấm xanh/xám realtime khi nhập hoặc xóa API Key
+        document.querySelectorAll('input[data-provider-key]').forEach(inp => {
+            inp.addEventListener("input", refreshAllKeyIndicators);
+        });
+
+        // Đảm bảo giá trị hidden luôn khớp trước khi submit form
+        document.getElementById("aiConfigForm").addEventListener("submit", function () {
+            syncHiddenModelValue("free");
+            syncHiddenModelValue("pro");
+        });
+    });
 
     // Auto resize textareas
     document.querySelectorAll('textarea').forEach(tx => {
-        // Đặt timeout nhỏ để đảm bảo render xong mới tính scrollHeight chuẩn
         setTimeout(() => {
             tx.style.overflowY = 'hidden';
             tx.style.height = 'auto';
             tx.style.height = (tx.scrollHeight) + 'px';
         }, 10);
 
-        tx.addEventListener("input", function() {
+        tx.addEventListener("input", function () {
             this.style.height = 'auto';
             this.style.height = (this.scrollHeight) + 'px';
             if (this.scrollHeight > 400) { this.style.overflowY = 'auto'; }
         }, false);
     });
 
-    // Enter to send
+    // AI Playground
     const playgroundTx = document.getElementById('playgroundInput');
-    playgroundTx.addEventListener("keypress", function(event) {
+    playgroundTx.addEventListener("keypress", function (event) {
         if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             testAI();
         }
     });
 
-    function appendMessage(text, isUser) {
+    function appendMessage(text, isUser, badgeLabel) {
         const box = document.getElementById("chatBox");
         const msgDiv = document.createElement("div");
         msgDiv.className = "chat-msg " + (isUser ? "msg-user" : "msg-ai");
-        
+
         if (isUser) {
             msgDiv.innerText = text;
         } else {
-            // Đổi line break thành \n
-            msgDiv.innerHTML = text.replace(/\n/g, "<br/>");
+            const prefix = badgeLabel ? `<div class="small fw-bold opacity-75 mb-1">[${escapeHtml(badgeLabel)}]</div>` : "";
+            msgDiv.innerHTML = prefix + escapeHtml(text).replace(/\n/g, "<br/>");
         }
-        
+
         box.appendChild(msgDiv);
         box.scrollTop = box.scrollHeight;
     }
-
 
     function refreshUsageStats() {
         fetch('/Admin/GetAIUsageStats')
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
-                    const callsEl = document.getElementById("callsToday");
-                    const tokensGeminiEl = document.getElementById("tokensGemini");
-                    const tokensGroqEl = document.getElementById("tokensGroq");
-                    const totalEl = document.getElementById("totalTokens");
-                    
-                    if (callsEl) callsEl.innerText = data.callsToday;
-                    if (tokensGeminiEl) tokensGeminiEl.innerText = data.tokensGemini;
-                    if (tokensGroqEl) tokensGroqEl.innerText = data.tokensGroq;
-                    if (totalEl) totalEl.innerText = data.totalTokensAll;
-                    
-                    // Thêm hiệu ứng nháy nhẹ khi cập nhật
-                    [callsEl, tokensGeminiEl, tokensGroqEl, totalEl].forEach(el => {
+                    const map = {
+                        callsToday: data.callsToday,
+                        tokensGemini: data.tokensGemini,
+                        tokensGroq: data.tokensGroq,
+                        tokensOther: data.tokensOther ?? 0,
+                        totalTokens: data.totalTokensAll
+                    };
+                    Object.entries(map).forEach(([id, val]) => {
+                        const el = document.getElementById(id);
                         if (el) {
+                            el.innerText = val;
                             el.style.transition = "color 0.3s";
-                            el.style.color = "#4ade80"; // xanh lá nhạt
+                            el.style.color = "#4ade80";
                             setTimeout(() => { el.style.color = ""; }, 1000);
                         }
                     });
@@ -520,11 +1260,11 @@
         const promptInfo = input.value.trim();
         if (!promptInfo) return;
 
+        const isPro = document.getElementById("pgTierPro")?.checked === true;
         appendMessage(promptInfo, true);
         input.value = "";
-        input.style.height = 'auto'; // reset height
+        input.style.height = 'auto';
 
-        // Hiệu ứng typing
         const box = document.getElementById("chatBox");
         const typingDiv = document.createElement("div");
         typingDiv.className = "chat-msg msg-ai";
@@ -533,36 +1273,34 @@
         box.appendChild(typingDiv);
         box.scrollTop = box.scrollHeight;
 
-        // Xóa sạch trạng thái rỗng nếu có
-        const emptyState = document.querySelector('.text-center.text-muted.small.my-3');
+        const emptyState = document.getElementById('playgroundEmptyState');
         if (emptyState) emptyState.style.display = 'none';
 
-        // Gọi Ajax tới API TestGemini của AdminController
         fetch('/Admin/TestGemini', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('input[name="__RequestVerificationToken"]').value
+                'RequestVerificationToken': getCsrfToken()
             },
-            body: JSON.stringify({ prompt: promptInfo })
+            body: JSON.stringify({ prompt: promptInfo, isPro: isPro })
         })
         .then(res => res.json())
         .then(data => {
-            document.getElementById("typingIndicator").remove();
+            const ind = document.getElementById("typingIndicator");
+            if (ind) ind.remove();
             if (data.success) {
-                appendMessage(data.answer, false);
-                // Refresh thống kê sau khi AI trả lời
+                appendMessage(data.answer, false, "Tier " + (data.tier || (isPro ? "PRO" : "FREE")));
                 setTimeout(refreshUsageStats, 500);
             } else {
-                appendMessage("❌ Lỗi: " + data.answer, false);
+                appendMessage("❌ Lỗi: " + data.answer, false, isPro ? "Tier PRO" : "Tier FREE");
             }
         })
-        .catch(err => {
-            document.getElementById("typingIndicator").remove();
+        .catch(() => {
+            const ind = document.getElementById("typingIndicator");
+            if (ind) ind.remove();
             appendMessage("❌ Mất kết nối tới máy chủ.", false);
         });
     }
 
-    // Tự động refresh sau mỗi 30 giây
     setInterval(refreshUsageStats, 30000);
 </script>

@@ -1,0 +1,44 @@
+{
+  "title": "SmartCV PII v2 Vector Cache Manifest (Web & NCKH)",
+  "timestamp": "2026-11-24T08:23:19.306160+00:00",
+  "model_name": "paraphrase-multilingual-MiniLM-L12-v2",
+  "source_dataset": "Data/nckh/Clean_CVs_PII_v2.json",
+  "source_dataset_sha256": "48b2933bc3b1f17c19f386ea98c98cffdc3e07856b7330829fddfaba98e392ee",
+  "vector_cache_file": "Data/nckh/CV_Vector_Cache_384d_v2.npy",
+  "vector_cache_sha256": "9449b7335e32f09eddcdbe8ad86c9d62d323b70adeb7544295cdb45a1a3d91c6",
+  "vector_index_file": "Data/nckh/CV_Vector_Index_v2.json",
+  "vector_index_sha256": "a3aab91d43cd7eefaf7d290dbe7c4babbcd65b41b045864a0bd6e3fe79ac49af",
+  "total_cvs": 3320,
+  "shape": [
+    3320,
+    384
+  ],
+  "dtype": "float32",
+  "l2_norm_min": 1.0,
+  "l2_norm_max": 1.0,
+  "has_nan_or_inf": false,
+  "non_zero_word_count_cvs": 3194,
+  "encode_seconds": 96.94,
+  "total_seconds": 107.99,
+  "sanity_query": "Backend .NET Developer with C#, ASP.NET Core, Entity Framework Core, SQL Server, REST API and Docker.",
+  "sanity_query_top3": [
+    {
+      "matrix_row": 1806,
+      "cv_id": "2357",
+      "language": "vi",
+      "similarity_score": 0.8032
+    },
+    {
+      "matrix_row": 1947,
+      "cv_id": "2447",
+      "language": "vi",
+      "similarity_score": 0.7791
+    },
+    {
+      "matrix_row": 3096,
+      "cv_id": "853",
+      "language": "vi",
+      "similarity_score": 0.7771
+    }
+  ]
+}

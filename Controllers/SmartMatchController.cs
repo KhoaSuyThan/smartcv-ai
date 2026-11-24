@@ -915,7 +915,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
             }
         }
 
-        /// <summary>Ánh xạ ID ứng viên sang tên file PDF vật lý từ bộ chỉ mục CV_Vector_Index.json</summary>
+        /// <summary>Ánh xạ ID ứng viên sang tên file PDF vật lý (ưu tiên chỉ mục PII v2, tự fallback về v1)</summary>
         private string GetCandidatePdfFilename(int candidateId)
         {
             lock (_pdfCacheLock)
@@ -925,7 +925,9 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                     _pdfFilenameCache = new Dictionary<int, string>();
                     try
                     {
-                        string indexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "CV_Vector_Index.json");
+                        string v2IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "nckh", "CV_Vector_Index_v2.json");
+                        string v1IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "CV_Vector_Index.json");
+                        string indexPath = System.IO.File.Exists(v2IndexPath) ? v2IndexPath : v1IndexPath;
                         if (System.IO.File.Exists(indexPath))
                         {
                             string json = System.IO.File.ReadAllText(indexPath);

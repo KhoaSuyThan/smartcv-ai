@@ -37,35 +37,48 @@ def set_cached_jd_vector(job_id: str, content: str, vector: np.ndarray) -> None:
 # Từ điển đồng nghĩa công nghệ và liên kết kỹ thuật chuẩn xác (không gộp chéo công nghệ khác biệt)
 SKILL_SYNONYMS = {
     "c#": ["c#", "csharp", "c-sharp"],
-    ".net": [".net", "dotnet", ".net core", ".net framework"],
-    "asp.net": ["asp.net", "asp.net core", "aspnet"],
-    "asp.net core": ["asp.net core", "asp.net", "aspnet core"],
-    "vue": ["vue", "vue.js", "vuejs", "vue 3", "vue2"],
-    "vue.js": ["vue.js", "vue", "vuejs", "vue 3", "vue2"],
+    ".net": [".net", "dotnet", ".net core", ".net framework", "asp.net core", "asp.net"],
+    "asp.net": ["asp.net", "asp.net core", "aspnet", "aspnet core"],
+    "asp.net core": ["asp.net core", "asp.net", "aspnet core", "aspnet"],
+    "entity framework": ["entity framework", "entity framework core", "ef core"],
+    "vue": ["vue", "vue.js", "vuejs", "vue 3", "vue3", "vue 2", "vue2"],
+    "vue.js": ["vue.js", "vue", "vuejs", "vue 3", "vue3", "vue 2", "vue2"],
     "react": ["react", "react.js", "reactjs"],
+    "react native": ["react native", "react-native"],
     "angular": ["angular", "angularjs", "angular 2+"],
-    "sql": ["sql", "rdbms", "cơ sở dữ liệu", "csdl"],
-    "sql server": ["sql server", "mssql", "t-sql", "tsql", "csdl quan hệ", "cơ sở dữ liệu quan hệ"],
+    "tailwind": ["tailwind", "tailwindcss", "tailwind css"],
+    "html": ["html", "html5"],
+    "css": ["css", "css3"],
+    "sql": ["sql", "sql server", "mysql", "postgresql", "sqlite", "oracle", "rdbms", "cơ sở dữ liệu", "csdl"],
+    "sql server": ["sql server", "mssql", "ms sql", "t-sql", "tsql", "csdl quan hệ", "cơ sở dữ liệu quan hệ"],
     "mysql": ["mysql"],
     "postgresql": ["postgresql", "postgres", "pgsql", "psql"],
     "docker": ["docker", "container", "dockerfile", "docker-compose"],
     "kubernetes": ["kubernetes", "k8s", "k8s cluster"],
     "aws": ["aws", "amazon web services", "ec2", "s3", "lambda", "ecs", "eks"],
     "azure": ["azure", "microsoft azure", "azure devops"],
-    "python": ["python", "python3", "py"],
+    "gcp": ["gcp", "google cloud", "google cloud platform"],
+    "python": ["python", "python3", "python 3", "py"],
     "fastapi": ["fastapi", "fast-api"],
     "django": ["django"],
     "flask": ["flask"],
     "java": ["java", "core java"],
     "spring boot": ["spring boot", "spring", "spring framework"],
     "node.js": ["node.js", "nodejs", "node"],
+    "express": ["express", "express.js", "expressjs"],
+    "next.js": ["next.js", "nextjs"],
+    "nuxt.js": ["nuxt.js", "nuxtjs"],
+    "go": ["go", "golang"],
     "git": ["git", "github", "gitlab", "bitbucket"],
+    "github": ["github", "github actions"],
+    "gitlab": ["gitlab", "gitlab ci"],
     "microservices": ["microservices", "microservice", "hệ thống phân tán", "distributed systems"],
-    "restful": ["rest", "restful", "rest api", "web api", "web service", "api"],
-    "api": ["api", "rest", "restful", "web api", "web service", "graphql"],
+    "rest api": ["rest api", "restful api", "restful apis", "rest apis", "restful", "rest", "web api", "web service"],
+    "restful": ["rest api", "restful api", "restful", "rest", "web api", "web service"],
+    "api": ["api", "rest api", "restful api", "rest", "restful", "web api", "web service", "graphql", "grpc"],
     "clean architecture": ["clean architecture", "kiến trúc nhiều lớp", "kiến trúc phần mềm nhiều lớp", "onion architecture", "layered architecture", "ddd"],
     "redis": ["redis", "caching", "cache"],
-    "selenium": ["selenium", "webdriver", "automation test", "kiểm thử tự động"],
+    "selenium": ["selenium", "selenium webdriver", "webdriver", "automation test", "kiểm thử tự động"],
     "cypress": ["cypress", "e2e testing", "automation test"],
     "postman": ["postman", "api testing", "newman"],
     "nlp": ["nlp", "xử lý ngôn ngữ tự nhiên", "natural language processing", "transformer", "bert", "llm"],
@@ -74,6 +87,112 @@ SKILL_SYNONYMS = {
 
 # Danh mục dùng chung với chức năng đối chiếu từ khóa trong CV Builder.
 TECH_KEYWORDS = json.loads(Path(__file__).with_name("tech_keywords.json").read_text(encoding="utf-8"))
+
+# Ánh xạ cụm biến thể/đa từ -> tên chuẩn duy nhất cho bộ tách Longest-Match N-gram (v2.1)
+CANONICAL_SURFACE_ALIASES: Dict[str, str] = {
+    "restful apis": "REST API",
+    "restful api": "REST API",
+    "rest apis": "REST API",
+    "rest api": "REST API",
+    "web api": "REST API",
+    "restful": "REST API",
+    "rest": "REST API",
+    "entity framework core": "Entity Framework",
+    "ef core": "Entity Framework",
+    "asp.net core": "ASP.NET Core",
+    "aspnet core": "ASP.NET Core",
+    "asp.net": "ASP.NET",
+    "aspnet": "ASP.NET",
+    ".net core": ".NET",
+    ".net framework": ".NET",
+    "dotnet": ".NET",
+    "csharp": "C#",
+    "c-sharp": "C#",
+    "html5": "HTML",
+    "css3": "CSS",
+    "reactjs": "React",
+    "react.js": "React",
+    "react-native": "React Native",
+    "vuejs": "Vue.js",
+    "vue.js": "Vue.js",
+    "vue 3": "Vue.js",
+    "vue3": "Vue.js",
+    "vue 2": "Vue.js",
+    "vue2": "Vue.js",
+    "vue": "Vue.js",
+    "angularjs": "Angular",
+    "nodejs": "Node.js",
+    "node.js": "Node.js",
+    "nextjs": "Next.js",
+    "nuxtjs": "Nuxt.js",
+    "expressjs": "Express",
+    "express.js": "Express",
+    "tailwindcss": "Tailwind",
+    "tailwind css": "Tailwind",
+    "mssql": "SQL Server",
+    "ms sql": "SQL Server",
+    "t-sql": "SQL Server",
+    "tsql": "SQL Server",
+    "postgres": "PostgreSQL",
+    "pgsql": "PostgreSQL",
+    "k8s": "Kubernetes",
+    "golang": "Go",
+    "google cloud platform": "GCP",
+    "google cloud": "GCP",
+    "selenium webdriver": "Selenium",
+    "python3": "Python",
+    "python 3": "Python",
+}
+
+# Các kỹ năng phụ trợ dùng chung xuyên vai trò (không đủ đại diện năng lực cốt lõi khi lệch mảng)
+AUXILIARY_GENERIC_SKILLS = {
+    "git", "github", "gitlab", "bitbucket", "svn",
+    "rest api", "api", "rest", "restful",
+    "agile", "scrum", "docker", "linux", "postman", "swagger", "ci/cd",
+}
+
+_TERM_PATTERN_CACHE: Dict[str, re.Pattern] = {}
+
+
+def _compile_tech_term_pattern(term: str) -> re.Pattern:
+    """Biên dịch regex có biên từ an toàn cho thuật ngữ IT (hỗ trợ C#, .NET, CI/CD, tránh khớp chuỗi con)."""
+    key = term.lower().strip()
+    cached = _TERM_PATTERN_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    escaped = re.escape(key)
+    # Ràng buộc ký tự liền trước: không đứng sau chữ/số/gạch dưới (chặn 'nosql'->'sql', 'digital'->'git', 'copy'->'py')
+    prefix = r"(?<![a-z0-9_])"
+    # Ràng buộc ký tự liền sau: không đứng trước chữ/số/gạch dưới/#/+ (chặn 'javascript'->'java', 'c#'->'c', 'good'->'go')
+    suffix = r"(?![a-z0-9_#+])"
+    pattern = re.compile(f"{prefix}{escaped}{suffix}", re.IGNORECASE)
+    _TERM_PATTERN_CACHE[key] = pattern
+    return pattern
+
+
+def _contains_tech_term(text: str, term: str) -> bool:
+    """Kiểm tra thuật ngữ công nghệ có xuất hiện đúng ranh giới từ trong văn bản hay không."""
+    if not text or not term:
+        return False
+    return bool(_compile_tech_term_pattern(term).search(text))
+
+
+def _build_longest_match_catalog() -> List[tuple]:
+    """Tạo danh mục (surface_lower, canonical_name, compiled_pattern) sắp xếp giảm dần theo độ dài."""
+    surface_to_canonical: Dict[str, str] = {}
+    for kw in TECH_KEYWORDS:
+        kw_low = kw.lower().strip()
+        surface_to_canonical[kw_low] = CANONICAL_SURFACE_ALIASES.get(kw_low, kw)
+    for surface, canonical in CANONICAL_SURFACE_ALIASES.items():
+        surface_to_canonical[surface.lower().strip()] = canonical
+
+    # Sắp xếp dài trước -> ngắn sau để cụm dài (ASP.NET Core, RESTful API, JavaScript, SQL Server, NoSQL) chiếm vùng trước
+    ordered = sorted(surface_to_canonical.items(), key=lambda item: (-len(item[0]), item[0]))
+    return [(surf, canon, _compile_tech_term_pattern(surf)) for surf, canon in ordered]
+
+
+_LONGEST_MATCH_CATALOG = _build_longest_match_catalog()
 
 MAX_CV_TEXT_LENGTH = 3000
 MAX_JD_TEXT_LENGTH = 2000
@@ -107,7 +226,7 @@ class JobMatchResultDto(BaseModel):
 
 class CandidateJobMatchResponse(BaseModel):
     success: bool
-    algorithm_version: str = "v2.0-semantic-hybrid"
+    algorithm_version: str = "v2.1-semantic-hybrid"
     model_name: str = "paraphrase-multilingual-MiniLM-L12-v2"
     resume_id: int
     received_jobs_count: int
@@ -119,19 +238,36 @@ class CandidateJobMatchResponse(BaseModel):
 
 
 def extract_keywords_from_text(text: str) -> List[str]:
-    """Trích xuất từ khóa kỹ thuật chuẩn từ chuỗi văn bản."""
+    """
+    Trích xuất từ khóa kỹ thuật chuẩn theo thuật toán Longest-Match N-gram + Span Masking (v2.1).
+    Khắc phục triệt để lỗi tách đôi cụm ('REST API' -> 'REST'+'API', 'ASP.NET Core' -> 3 token)
+    và lỗi khớp chuỗi con ('JavaScript' -> 'Java', 'NoSQL' -> 'SQL', 'digital' -> 'Git').
+    """
     if not text:
         return []
-    text_lower = text.lower()
-    found = []
-    for term in TECH_KEYWORDS:
-        term_lower = term.lower()
-        if len(term) <= 2:
-            if re.search(rf"\b{re.escape(term_lower)}\b", text_lower):
-                found.append(term)
-        elif term_lower in text_lower:
-            found.append(term)
-    return found
+
+    occupied = [False] * len(text)
+    matched_entries: List[tuple] = []  # (first_pos, canonical_name)
+    seen_canonical = set()
+
+    for _surface, canonical, pattern in _LONGEST_MATCH_CATALOG:
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if any(occupied[start:end]):
+                continue
+            # Chiếm vùng ký tự của cụm dài nhất để từ con không khớp chồng lặp
+            for idx in range(start, end):
+                occupied[idx] = True
+            if canonical not in seen_canonical:
+                seen_canonical.add(canonical)
+                matched_entries.append((start, canonical))
+
+    # Nếu đã có giao thức API cụ thể (REST API / GraphQL / gRPC), bỏ token 'API' tổng quát để tránh đếm nhân đôi
+    if "API" in seen_canonical and any(k in seen_canonical for k in ("REST API", "GraphQL", "gRPC")):
+        matched_entries = [(pos, name) for pos, name in matched_entries if name != "API"]
+
+    matched_entries.sort(key=lambda item: item[0])
+    return [name for _pos, name in matched_entries]
 
 
 def match_single_job(
@@ -152,9 +288,10 @@ def match_single_job(
     # 2. PHÂN TÍCH EVIDENCE COVERAGE
     job_keywords = extract_keywords_from_text(f"{job.title} {job.requirements} {job.description}")
 
-    cv_text_lower = cv_text.lower()
-    cv_exp_lower = (cv_exp or "").lower()
-    cv_skills_lower = [s.lower().strip() for s in cv_skills]
+    cv_text_str = cv_text or ""
+    cv_exp_str = cv_exp or ""
+    cv_skills_list = [s.strip() for s in (cv_skills or []) if s and s.strip()]
+    cv_skills_joined = " , ".join(cv_skills_list)
 
     matched_evidence = []
     missing_evidence = []
@@ -164,14 +301,14 @@ def match_single_job(
         kw_lower = kw.lower()
         synonyms = SKILL_SYNONYMS.get(kw_lower, [kw_lower])
 
-        # Kiểm tra xem có bằng chứng trong CV không (kỹ năng hoặc text tổng thể)
+        # Đối soát có kiểm tra biên từ để tránh lỗi substring ('py' trong 'copy', 'ai' trong 'email', 'ml' trong 'html')
         has_skill_match = any(
-            syn in cv_skills_lower or any(syn in s for s in cv_skills_lower) or syn in cv_text_lower
+            _contains_tech_term(cv_skills_joined, syn) or _contains_tech_term(cv_text_str, syn)
             for syn in synonyms
         )
 
         # Kiểm tra xem có bằng chứng thực chiến trong phần kinh nghiệm/dự án không
-        has_exp_match = any(syn in cv_exp_lower for syn in synonyms)
+        has_exp_match = any(_contains_tech_term(cv_exp_str, syn) for syn in synonyms)
 
         if has_skill_match:
             matched_evidence.append(kw)
@@ -183,20 +320,30 @@ def match_single_job(
     total_req_count = len(job_keywords)
     evidence_score = (len(matched_evidence) / total_req_count) if total_req_count > 0 else 0.0
 
-    # 3. PHÂN TÍCH ROLE ALIGNMENT
-    job_title_lower = job.title.lower()
-    cv_title_lower = (cv_title or "").lower()
+    # 3. PHÂN TÍCH ROLE ALIGNMENT (dùng biên từ an toàn để 'ui' không khớp nhầm 'build'/'suite')
+    job_title_str = job.title or ""
+    cv_title_str = cv_title or ""
 
-    is_cv_frontend = any(x in cv_title_lower or x in cv_skills_lower for x in ["frontend", "vue", "react", "angular"])
-    is_cv_backend = any(x in cv_title_lower or x in cv_skills_lower for x in ["backend", ".net", "c#", "java", "golang", "spring", "python"])
-    is_job_backend = any(x in job_title_lower for x in ["backend", ".net", "c#", "java", "golang"])
-    is_job_frontend = any(x in job_title_lower for x in ["frontend", "vue", "react", "ui"])
+    frontend_signals = ["frontend", "front-end", "vue", "vue.js", "react", "angular"]
+    backend_signals = ["backend", "back-end", ".net", "asp.net", "c#", "java", "golang", "spring", "spring boot", "python"]
+    job_frontend_signals = ["frontend", "front-end", "vue", "vue.js", "react", "angular", "ui", "ui/ux"]
+    job_backend_signals = ["backend", "back-end", ".net", "asp.net", "c#", "java", "golang", "spring"]
+
+    is_cv_frontend = any(_contains_tech_term(cv_title_str, x) or _contains_tech_term(cv_skills_joined, x) for x in frontend_signals)
+    is_cv_backend = any(_contains_tech_term(cv_title_str, x) or _contains_tech_term(cv_skills_joined, x) for x in backend_signals)
+    is_job_backend = any(_contains_tech_term(job_title_str, x) for x in job_backend_signals)
+    is_job_frontend = any(_contains_tech_term(job_title_str, x) for x in job_frontend_signals)
 
     role_mismatch = False
     if is_job_backend and is_cv_frontend and not is_cv_backend:
         role_mismatch = True
     elif is_job_frontend and is_cv_backend and not is_cv_frontend:
         role_mismatch = True
+
+    all_matched_are_auxiliary = (
+        len(matched_evidence) > 0
+        and all(m.lower() in AUXILIARY_GENERIC_SKILLS for m in matched_evidence)
+    )
 
     # 4. TÍNH ĐIỂM TỔNG HỢP & ÁP DỤNG QUY TẮC CHẶN CỨNG (KNOCKOUT RULES)
     # === TRƯỜNG HỢP ĐẶC BIỆT: JD KHÔNG CÓ TỪ KHÓA KỸ THUẬT RÕ RÀNG ===
@@ -224,6 +371,13 @@ def match_single_job(
         final_score = min(base_score, 25)
         match_level = "Liên quan thấp"
         explanation = f"CV không có bất kỳ kỹ năng nào phù hợp với yêu cầu tuyển dụng của vị trí {job.title}."
+
+    # === QUY TẮC 1A (v2.1): PHẠT CHÉO VAI TRÒ KHI CHỈ KHỚP KỸ NĂNG PHỤ TRỢ CHUNG ===
+    # Chặn trường hợp lệch mảng Frontend <-> Backend nhưng trùng 1-2 từ khóa chung như REST API, Git, Agile...
+    elif role_mismatch and all_matched_are_auxiliary:
+        final_score = min(base_score, 32)
+        match_level = "Liên quan thấp"
+        explanation = f"Hồ sơ lệch mảng chuyên môn với vị trí {job.title} và chỉ trùng kỹ năng phụ trợ chung ({', '.join(matched_evidence[:3])}), thiếu kỹ năng cốt lõi."
 
     # === QUY TẮC 1: BẪY 1 TỪ KHÓA TỔNG QUÁT (GENERAL 1-EVIDENCE CAP) ===
     # Nếu JD yêu cầu từ 3 kỹ năng trở lên mà CV chỉ có duy nhất <= 1 bằng chứng,
