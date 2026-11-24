@@ -51,6 +51,7 @@ Data/SavedBenchmark/*
 /Data/processed/
 /Data/normalized/
 /Data/pilot/
+/Data/nckh/
 
 # Tệp và thư mục tạm
 /scratch/
