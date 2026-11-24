@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-24]
+
+- **Nâng cấp Hệ thống Cấu hình AI Đa nhà cung cấp (Local Ollama + 5 Cloud API) cho `/Admin/GeminiConfig`:**
+  - **Đồng bộ CSDL (`db-sync`):** Bổ sung 3 cột khóa mã hóa AES (`DeepSeekApiKey`, `GrokApiKey`, `ClaudeApiKey`) vào `Models/GeminiConfig.cs`, `DtbDoAnCS/CreateTables.sql`, `DtbDoAnCS/SMARTCV_MultiProvider_AI_Schema.sql` và khởi tạo tự động `Services/AiConfigDatabaseInitializer.cs` trong `Program.cs` (tự nâng cấp các model đã ngừng hoạt động `gemini-2.0-*`, `mixtral-8x7b-32768`).
+  - **Tầng điều phối AI Đa nhà cung cấp (`AiProviderCatalog`, `GeminiService`, `IAIService`):** Hỗ trợ chạy song song `Local Ollama` và 5 Cloud API (`Google Gemini Free`, `Groq Free`, `DeepSeek`, `xAI Grok`, `Anthropic Claude`), chuẩn hóa lưu trữ `provider::modelId` tương thích ngược, fallback embedding về FastAPI cục bộ và bổ sung kiểm tra kết nối trực tiếp `TestProviderConnectionAsync`.
+  - **Thiết kế lại UX `/Admin/GeminiConfig` & Kiểm thử (`AdminController`, `GeminiConfig.cshtml`):** Tách Kho API Key sang thanh **Provider Pills ngang** kèm chấm trạng thái & nút **⚡ Test Key** (`POST /Admin/TestProviderKey`), đặt 2 cột **Tier FREE & Tier PRO** cạnh nhau với 2 ô liên kết **Provider → Model** (kèm tự nâng cấp `gemini-2.5-*` deprecated sang `3.5/3.8-flash` để cân bằng 2 cột, sửa lỗi badge `bg-opacity-15` mất chữ, khóa màu tiêu đề/số liệu bằng `#adminAiPage` chống `site.css` Dark Mode đè chữ trắng, đồng bộ ô nhập liền mạch & toggle `FREE / PRO` trên AI Playground); bổ sung bộ test `tests/multi_provider_ai_config.test.mjs`.
+
 ## [2026-11-23]
 
 - **Hoàn thiện Báo cáo NCKH `SMARTCV-22`, `SMARTCV-23`, Kế hoạch NCKH 8 tuần & Tái cấu trúc thư mục `docs/`:**

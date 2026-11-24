@@ -7,16 +7,19 @@ namespace DoAnCS.Models
         [Key]
         public int Id { get; set; } = 1; // Chỉ dùng 1 bản ghi duy nhất
 
-        // 1. Core Settings (Free)
+        // 1. Core Settings (Free & Multi-Provider API Keys - mã hóa AES)
         public string? ApiKey { get; set; }
         public string? GroqApiKey { get; set; }
+        public string? DeepSeekApiKey { get; set; }
+        public string? GrokApiKey { get; set; }
+        public string? ClaudeApiKey { get; set; }
         public string? ChatbotApiKey { get; set; }  // Key riêng cho Chatbox AI (tách quota)
-        public string? ModelName { get; set; } = "gemini-2.5-flash";
+        public string? ModelName { get; set; } = "gemini::gemini-3.5-flash-lite";
         public double Temperature { get; set; } = 0.7;
         public int MaxOutputTokens { get; set; } = 2048;
 
         // 1.1 Core Settings (Pro)
-        public string? ProModelName { get; set; } = "gemini-2.5-pro";
+        public string? ProModelName { get; set; } = "gemini::gemini-3.8-flash";
         public double ProTemperature { get; set; } = 0.9;
         public int ProMaxOutputTokens { get; set; } = 4096;
 
