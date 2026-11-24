@@ -1,0 +1,241 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH RQ4 — End-to-End HTTP Benchmark Report (FastAPI + Ollama)",
+    "timestamp": "2026-11-24T09:40:51.636121+00:00",
+    "mode": "LIVE_HTTP_SUBPROCESS",
+    "host": "127.0.0.1",
+    "port_used": 8019,
+    "port_released_after_test": true,
+    "fastapi_cold_startup_seconds": 21.8,
+    "hardware": {
+      "os": "Windows-10-10.0.26300-SP0",
+      "python_version": "3.11.9",
+      "processor": "AMD64 Family 23 Model 96 Stepping 1, AuthenticAMD",
+      "cpu_logical_cores": 16,
+      "total_ram_gb": 15.42,
+      "available_ram_gb_at_start": 2.48
+    }
+  },
+  "fastapi_process_memory_mb": {
+    "idle_rss_mb": 736.62,
+    "final_rss_mb": 896.0,
+    "peak_rss_mb": 1125.38
+  },
+  "scenario_1_fast_filter_3320_pii_v2": {
+    "endpoint": "/api/match/fast-filter",
+    "dataset_version": "pii_v2",
+    "total_cvs_scanned": 3320,
+    "requests": 15,
+    "http_e2e_latency": {
+      "count": 15,
+      "min_ms": 22.95,
+      "p50_ms": 39.79,
+      "p90_ms": 42.34,
+      "p95_ms": 44.4,
+      "max_ms": 48.96,
+      "mean_ms": 37.35
+    },
+    "server_reported_latency": {
+      "count": 15,
+      "min_ms": 18.0,
+      "p50_ms": 34.53,
+      "p90_ms": 37.25,
+      "p95_ms": 39.26,
+      "max_ms": 43.58,
+      "mean_ms": 32.59
+    },
+    "fastapi_rss_mb": 838.23,
+    "fastapi_peak_rss_mb": 1125.38,
+    "system_cpu_pct": 56.08
+  },
+  "scenario_2_cold_vs_warm_cache_v2_1": {
+    "batch_10_jds": {
+      "batch_size": 10,
+      "algorithm_version": "v2.1-semantic-hybrid",
+      "cold_cache_100pct_miss": {
+        "count": 5,
+        "min_ms": 383.49,
+        "p50_ms": 417.49,
+        "p90_ms": 542.14,
+        "p95_ms": 551.38,
+        "max_ms": 560.61,
+        "mean_ms": 454.74
+      },
+      "warm_cache_100pct_lru_hit": {
+        "count": 10,
+        "min_ms": 84.65,
+        "p50_ms": 90.22,
+        "p90_ms": 93.55,
+        "p95_ms": 95.08,
+        "max_ms": 96.61,
+        "mean_ms": 89.64
+      },
+      "warm_speedup_factor": 5.07
+    },
+    "batch_20_jds": {
+      "batch_size": 20,
+      "algorithm_version": "v2.1-semantic-hybrid",
+      "cold_cache_100pct_miss": {
+        "count": 5,
+        "min_ms": 726.41,
+        "p50_ms": 763.95,
+        "p90_ms": 768.07,
+        "p95_ms": 768.44,
+        "max_ms": 768.81,
+        "mean_ms": 751.33
+      },
+      "warm_cache_100pct_lru_hit": {
+        "count": 10,
+        "min_ms": 149.91,
+        "p50_ms": 157.02,
+        "p90_ms": 169.97,
+        "p95_ms": 179.4,
+        "max_ms": 188.83,
+        "mean_ms": 160.41
+      },
+      "warm_speedup_factor": 4.68
+    }
+  },
+  "scenario_3_http_concurrency_warm": [
+    {
+      "concurrency_n": 1,
+      "mode": "warm_cache_10_jds",
+      "total_requests": 2,
+      "success_count": 2,
+      "error_count": 0,
+      "error_rate_pct": 0.0,
+      "wall_seconds": 0.221,
+      "throughput_rps": 9.07,
+      "latency": {
+        "count": 2,
+        "min_ms": 105.47,
+        "p50_ms": 110.08,
+        "p90_ms": 113.77,
+        "p95_ms": 114.24,
+        "max_ms": 114.7,
+        "mean_ms": 110.08
+      },
+      "fastapi_rss_mb": 901.21,
+      "fastapi_peak_rss_mb": 1125.38,
+      "system_cpu_pct": 70.09
+    },
+    {
+      "concurrency_n": 5,
+      "mode": "warm_cache_10_jds",
+      "total_requests": 10,
+      "success_count": 10,
+      "error_count": 0,
+      "error_rate_pct": 0.0,
+      "wall_seconds": 0.935,
+      "throughput_rps": 10.69,
+      "latency": {
+        "count": 10,
+        "min_ms": 105.11,
+        "p50_ms": 419.43,
+        "p90_ms": 453.6,
+        "p95_ms": 463.72,
+        "max_ms": 473.85,
+        "mean_ms": 339.54
+      },
+      "fastapi_rss_mb": 900.43,
+      "fastapi_peak_rss_mb": 1125.38,
+      "system_cpu_pct": 59.19
+    },
+    {
+      "concurrency_n": 10,
+      "mode": "warm_cache_10_jds",
+      "total_requests": 20,
+      "success_count": 20,
+      "error_count": 0,
+      "error_rate_pct": 0.0,
+      "wall_seconds": 1.825,
+      "throughput_rps": 10.96,
+      "latency": {
+        "count": 20,
+        "min_ms": 117.8,
+        "p50_ms": 853.01,
+        "p90_ms": 897.68,
+        "p95_ms": 900.66,
+        "max_ms": 909.16,
+        "mean_ms": 691.48
+      },
+      "fastapi_rss_mb": 900.45,
+      "fastapi_peak_rss_mb": 1125.38,
+      "system_cpu_pct": 57.62
+    },
+    {
+      "concurrency_n": 20,
+      "mode": "warm_cache_10_jds",
+      "total_requests": 40,
+      "success_count": 40,
+      "error_count": 0,
+      "error_rate_pct": 0.0,
+      "wall_seconds": 3.725,
+      "throughput_rps": 10.74,
+      "latency": {
+        "count": 40,
+        "min_ms": 143.5,
+        "p50_ms": 1103.04,
+        "p90_ms": 1822.86,
+        "p95_ms": 1826.24,
+        "max_ms": 1865.01,
+        "mean_ms": 1263.98
+      },
+      "fastapi_rss_mb": 900.14,
+      "fastapi_peak_rss_mb": 1125.38,
+      "system_cpu_pct": 59.41
+    }
+  ],
+  "scenario_3b_http_concurrency_cold_n5": {
+    "concurrency_n": 5,
+    "mode": "cold_cache_10_unique_jds_per_req",
+    "total_requests": 5,
+    "success_count": 5,
+    "error_count": 0,
+    "error_rate_pct": 0.0,
+    "wall_seconds": 1.856,
+    "throughput_rps": 2.69,
+    "latency": {
+      "count": 5,
+      "min_ms": 382.93,
+      "p50_ms": 1850.37,
+      "p90_ms": 1851.4,
+      "p95_ms": 1851.41,
+      "max_ms": 1851.42,
+      "mean_ms": 1556.67
+    },
+    "fastapi_rss_mb": 902.0,
+    "fastapi_peak_rss_mb": 1125.38,
+    "system_cpu_pct": 58.54
+  },
+  "scenario_4_ollama_local_streaming": {
+    "status": "completed",
+    "ollama_url": "http://127.0.0.1:11434",
+    "model_tested": "qwen2.5:3b",
+    "ollama_rss_mb_before": 2130.52,
+    "runs": [
+      {
+        "prompt_size": "short",
+        "ttft_ms": 97.51,
+        "total_latency_ms": 1265.0,
+        "generated_tokens": 17,
+        "tokens_per_second": 14.58,
+        "ollama_process_tree_rss_mb": 2132.14,
+        "ollama_model_footprint_mb": 2067.92,
+        "ollama_model_vram_mb": 0.0,
+        "system_cpu_pct": 60.8
+      },
+      {
+        "prompt_size": "medium",
+        "ttft_ms": 86.59,
+        "total_latency_ms": 4077.67,
+        "generated_tokens": 55,
+        "tokens_per_second": 13.79,
+        "ollama_process_tree_rss_mb": 2131.04,
+        "ollama_model_footprint_mb": 2067.92,
+        "ollama_model_vram_mb": 0.0,
+        "system_cpu_pct": 64.56
+      }
+    ]
+  }
+}

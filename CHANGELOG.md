@@ -7,6 +7,10 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-24]
 
+- **Thực nghiệm Benchmark HTTP End-to-End thật (Tuần 6 / `RQ4` — Phần 3):**
+  - Tạo `tests/benchmark_http_e2e_rq4.py` tự khởi chạy `uvicorn main:app` thật trên cổng `8019` (tự động tắt toàn bộ cây tiến trình giải phóng cổng sau test), đo riêng biệt **Process Tree RSS RAM** của FastAPI (`~900 MB`, peak `1,125 MB`) & Ollama `qwen2.5:3b` (`~2,132 MB`, `/api/ps` `2,068 MB`, **`0 MB VRAM`** — tổng ~`3.03 GB` thuần CPU) và CPU% thực tế qua Win32 API.
+  - Kết quả thực đo (`tests/results_rq4_e2e.json` & `docs/reports/NCKH_RQ4_HTTP_E2E_BENCHMARK_REPORT.md`): `/api/match/fast-filter` 3.320 CV `pii_v2` đạt `P50 = 39.79ms / P95 = 44.40ms`; `/api/match/candidate-jobs` (`v2.1`) Warm LRU Cache tăng tốc **5.07×** (10 JD: `454.7ms → 89.6ms`) và **4.68×** (20 JD: `751.3ms → 160.4ms`); tải đồng thời $N=1,5,10,20$ đạt **0% lỗi** (`~10.7–11.0 RPS`); Ollama `qwen2.5:3b` streaming đạt **TTFT `86.6–97.5ms`**, **`13.79–14.58 tok/s`**; `tests/test_benchmark_http_e2e_rq4.py` đạt **1/1 PASS** (xác nhận cổng `8019` đã trống).
+
 - **Xây dựng Hạ tầng RQ2 Tuần 4 — `ATS Grounding Validator`, Group Split `Test 60 / Train 450` & Pipeline Teacher Distillation DeepSeek (Phần 2):**
   - Tạo `tests/ats_grounding_validator.py`: kiểm định chuẩn JSON Schema Rubric 4 tiêu chí (`hard_skills_40`, `experience_projects_30`, `role_seniority_fit_20`, `presentation_evidence_10`, kiểm tra tổng khớp `match_score`), đối chiếu trích dẫn bằng chứng (`evidence_quote`) chống hallucination và tính tương quan chuyên gia (**Pearson $r$**, **Spearman $\rho$**, **ICC(2,1)**, **MAE**, Gate $r \ge 0.80$).
   - Tạo `tests/build_ats_datasets_v2.py` (`seed=2026`): chia **Group Split 0 trùng `cv_id`** giữa ATS Test (`60` cặp: 10 nhóm × 6, `29 EN / 31 VI`, `20 High / 20 Med / 20 Low`), ATS Train (`450` cặp: `150 High / 150 Med / 150 Low`) và 50 CV Ranking v2; xuất bộ CSV chấm mù vào `Data/nckh/ats_v2/` (gitignored) và bản kê `tests/ats_datasets_v2_manifest.json`.
