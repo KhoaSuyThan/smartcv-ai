@@ -608,5 +608,61 @@ CREATE TABLE UserKanbanConfigs (
     CONSTRAINT UQ_UserKanbanConfigs_UserID UNIQUE (UserID)
 );
 
+-- 39. Bảng Lịch phỏng vấn & nhắc hẹn cá nhân của ứng viên (SMARTCV-21)
+CREATE TABLE CandidateInterviewEvents (
+    EventID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    TrackerID INT NOT NULL,
+    SourceScheduleID INT NULL,
+    SourceType NVARCHAR(20) NOT NULL DEFAULT 'Personal',
+    Title NVARCHAR(200) NOT NULL,
+    RoundNumber INT NOT NULL DEFAULT 1,
+    ScheduledAtUtc DATETIME2 NOT NULL,
+    DurationMinutes INT NOT NULL DEFAULT 60,
+    TimeZoneId NVARCHAR(100) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+    LocationType NVARCHAR(20) NOT NULL DEFAULT 'Online',
+    Location NVARCHAR(500) NULL,
+    InterviewerName NVARCHAR(150) NULL,
+    PreparationNotes NVARCHAR(MAX) NULL,
+    Status NVARCHAR(20) NOT NULL DEFAULT 'Scheduled',
+    ReminderEnabled BIT NOT NULL DEFAULT 1,
+    ReminderMinutesBefore INT NOT NULL DEFAULT 60,
+    ReminderSentAtUtc DATETIME2 NULL,
+    ExternalReminderChannel NVARCHAR(20) NOT NULL DEFAULT 'None',
+    ExternalReminderConsent BIT NOT NULL DEFAULT 0,
+    ExternalConsentAtUtc DATETIME2 NULL,
+    ExternalReminderSentAtUtc DATETIME2 NULL,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_CandidateInterviewEvents_Trackers FOREIGN KEY (TrackerID) REFERENCES ApplicationTrackers(TrackerID) ON DELETE CASCADE,
+    CONSTRAINT FK_CandidateInterviewEvents_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION,
+    CONSTRAINT FK_CandidateInterviewEvents_InterviewSchedules FOREIGN KEY (SourceScheduleID) REFERENCES InterviewSchedules(ScheduleID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_CandidateInterviewEvents_User_ScheduledAtUtc ON CandidateInterviewEvents(UserID, ScheduledAtUtc);
+CREATE INDEX IX_CandidateInterviewEvents_TrackerID ON CandidateInterviewEvents(TrackerID);
+CREATE INDEX IX_CandidateInterviewEvents_ReminderScan ON CandidateInterviewEvents(Status, ReminderEnabled, ScheduledAtUtc);
+CREATE UNIQUE INDEX UX_CandidateInterviewEvents_User_SourceSchedule ON CandidateInterviewEvents(UserID, SourceScheduleID) WHERE SourceScheduleID IS NOT NULL;
+
+-- 40. Bảng Ghi chú tuyển dụng có cấu trúc & riêng tư (SMARTCV-21)
+CREATE TABLE RecruitmentNotes (
+    NoteID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    TrackerID INT NOT NULL,
+    EventID INT NULL,
+    Category NVARCHAR(30) NOT NULL DEFAULT 'General',
+    Title NVARCHAR(200) NOT NULL,
+    Content NVARCHAR(MAX) NOT NULL,
+    IsPinned BIT NOT NULL DEFAULT 0,
+    IsPrivate BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_RecruitmentNotes_Trackers FOREIGN KEY (TrackerID) REFERENCES ApplicationTrackers(TrackerID) ON DELETE CASCADE,
+    CONSTRAINT FK_RecruitmentNotes_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION,
+    CONSTRAINT FK_RecruitmentNotes_Events FOREIGN KEY (EventID) REFERENCES CandidateInterviewEvents(EventID) ON DELETE NO ACTION
+);
+
+CREATE INDEX IX_RecruitmentNotes_User_Tracker ON RecruitmentNotes(UserID, TrackerID, IsPinned DESC, UpdatedAt DESC);
+
 
 

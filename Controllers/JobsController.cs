@@ -1081,6 +1081,17 @@ namespace DoAnCS.Controllers
                     tracker.UpdatedAt = DateTime.Now;
                 }
 
+                // Ngắt liên kết CandidateInterviewEvents.SourceScheduleID (NO ACTION FK) nếu có trước khi xóa đơn ứng tuyển
+                var linkedEvents = await _context.CandidateInterviewEvents
+                    .Include(e => e.SourceSchedule)
+                    .Where(e => e.SourceSchedule != null && e.SourceSchedule.ApplicationID == applicationId)
+                    .ToListAsync();
+                foreach (var ev in linkedEvents)
+                {
+                    ev.SourceScheduleID = null;
+                    ev.SourceType = "Personal";
+                }
+
                 _context.Applications.Remove(application);
                 await _context.SaveChangesAsync();
 

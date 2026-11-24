@@ -443,10 +443,33 @@ namespace DoAnCS.Services
 
             var config = await GetOrCreateConfigAsync(userId);
 
+            var utcNow = DateTime.UtcNow;
+            var interviewCounts = await _context.CandidateInterviewEvents
+                .AsNoTracking()
+                .Where(e => e.UserID == userId && e.Status == "Scheduled" && e.ScheduledAtUtc >= utcNow.AddHours(-2))
+                .GroupBy(e => e.TrackerID)
+                .Select(g => new { TrackerId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TrackerId, x => x.Count);
+
+            var noteCounts = await _context.RecruitmentNotes
+                .AsNoTracking()
+                .Where(n => n.UserID == userId)
+                .GroupBy(n => n.TrackerID)
+                .Select(g => new { TrackerId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TrackerId, x => x.Count);
+
+            var cardDtos = trackers.Select(t =>
+            {
+                var dto = MapToCardDto(t);
+                dto.UpcomingInterviewCount = interviewCounts.TryGetValue(t.TrackerID, out var ivCnt) ? ivCnt : 0;
+                dto.NotesCount = noteCounts.TryGetValue(t.TrackerID, out var nCnt) ? nCnt : 0;
+                return dto;
+            }).ToList();
+
             return new KanbanBoardResponseDto
             {
                 Success = true,
-                Cards = trackers.Select(MapToCardDto).ToList(),
+                Cards = cardDtos,
                 Resumes = userResumes,
                 Jobs = jobOptions,
                 Config = config,

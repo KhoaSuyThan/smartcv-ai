@@ -57,6 +57,8 @@ namespace DoAnCS.Models.Dtos
         public DateTime UpdatedAt { get; set; }
         public int HistoryCount { get; set; }
         public bool CanRollback { get; set; }
+        public int UpcomingInterviewCount { get; set; }
+        public int NotesCount { get; set; }
         public KanbanInterviewScheduleDto? InterviewSchedule { get; set; }
         public KanbanJobOfferDto? JobOffer { get; set; }
     }

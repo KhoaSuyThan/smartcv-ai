@@ -565,3 +565,251 @@ html[data-bs-theme="dark"] .kanban-timeline-item {
 html[data-bs-theme="dark"] .kanban-timeline-dot {
     border-color: #1e293b;
 }
+
+/* ==================== LỊCH PHỎNG VẤN & GHI CHÚ (SMARTCV-21) ==================== */
+.iv-section-header {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+}
+
+.iv-events-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 0.9rem;
+}
+
+.iv-event-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 0.95rem 1rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    transition: transform 0.15s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.7rem;
+    cursor: pointer;
+}
+
+.iv-event-card:hover {
+    transform: translateY(-2px);
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.iv-time-strip {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.iv-reminder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+}
+
+.iv-reminder-on  { background: #eff6ff; color: #1d4ed8; }
+.iv-reminder-off { background: #f1f5f9; color: #64748b; }
+
+.iv-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.iv-detail-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+}
+
+.iv-detail-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #64748b;
+    margin-bottom: 0.25rem;
+}
+
+@media (max-width: 576px) {
+    .iv-detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.iv-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+}
+
+.iv-badge-recruiter { background: #ede9fe; color: #5b21b6; }
+.iv-badge-personal  { background: #e0f2fe; color: #0369a1; }
+.iv-badge-scheduled { background: #dcfce7; color: #166534; }
+.iv-badge-completed { background: #e2e8f0; color: #334155; }
+.iv-badge-cancelled { background: #ffe4e6; color: #9f1239; }
+.iv-badge-round     { background: #f1f5f9; color: #475569; }
+
+.iv-countdown-pill {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.iv-time-main {
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #1d4ed8;
+}
+
+.iv-tz-sub {
+    font-size: 0.72rem;
+    color: #64748b;
+}
+
+.iv-meta-grid {
+    font-size: 0.8rem;
+    color: #334155;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.iv-prep-note {
+    font-size: 0.78rem;
+    color: #475569;
+    background: #f8fafc;
+    border-left: 3px solid #3b82f6;
+    padding: 0.4rem 0.65rem;
+    border-radius: 6px;
+    white-space: pre-wrap;
+}
+
+.iv-channel-pill {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+}
+
+.iv-channel-inapp { background: #f1f5f9; color: #475569; }
+.iv-channel-email { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+
+.iv-empty-state {
+    background: #f8fafc;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 16px;
+    padding: 3rem 1.5rem;
+    text-align: center;
+}
+
+.iv-detail-tabs .nav-link {
+    border-radius: 10px;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.iv-detail-tabs .nav-link.active {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.iv-note-item {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.75rem 0.9rem;
+}
+
+.iv-note-content {
+    white-space: pre-wrap;
+    line-height: 1.45;
+}
+
+.iv-private-tag {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.iv-cat-general   { background: #e2e8f0; color: #334155; }
+.iv-cat-prep      { background: #dbeafe; color: #1d4ed8; }
+.iv-cat-questions { background: #ede9fe; color: #6d28d9; }
+.iv-cat-feedback  { background: #dcfce7; color: #166534; }
+.iv-cat-salary    { background: #fef3c7; color: #92400e; }
+
+html[data-bs-theme="dark"] .iv-section-header { color: #f8fafc; }
+html[data-bs-theme="dark"] .iv-event-card,
+html[data-bs-theme="dark"] .iv-note-item {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+html[data-bs-theme="dark"] .iv-time-main { color: #93c5fd; }
+html[data-bs-theme="dark"] .iv-tz-sub,
+html[data-bs-theme="dark"] .iv-meta-grid { color: #cbd5e1; }
+html[data-bs-theme="dark"] .iv-prep-note {
+    background: #0f172a;
+    color: #cbd5e1;
+}
+html[data-bs-theme="dark"] .iv-empty-state {
+    background: #0f172a;
+    border-color: #334155;
+}
+html[data-bs-theme="dark"] .iv-detail-tabs .nav-link {
+    background: #0f172a;
+    color: #cbd5e1;
+}
+html[data-bs-theme="dark"] .iv-detail-tabs .nav-link.active {
+    background: #2563eb;
+    color: #ffffff;
+}
+html[data-bs-theme="dark"] .iv-private-tag,
+html[data-bs-theme="dark"] .iv-channel-inapp,
+html[data-bs-theme="dark"] .iv-reminder-off {
+    background: #334155;
+    color: #cbd5e1;
+}
+html[data-bs-theme="dark"] .iv-time-strip,
+html[data-bs-theme="dark"] .iv-detail-box {
+    background: #0f172a;
+    border-color: #334155;
+}
+html[data-bs-theme="dark"] .iv-detail-label {
+    color: #94a3b8;
+}
+html[data-bs-theme="dark"] .iv-reminder-on {
+    background: rgba(37, 99, 235, 0.22);
+    color: #93c5fd;
+}
+@media (max-width: 576px) {
+    .iv-events-grid {
+        grid-template-columns: 1fr;
+    }
+}
