@@ -7,6 +7,10 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-24]
 
+- **Đồng bộ Vector Cache PII v2 (`3.320 × 384`) cho cả Web & NCKH (Giai đoạn A):**
+  - Tạo `tests/rebuild_cv_vector_cache_v2.py` mã hóa lại toàn bộ 3.320 CV từ `Data/nckh/Clean_CVs_PII_v2.json` bằng `paraphrase-multilingual-MiniLM-L12-v2` (chuẩn hóa L2 `[1.0, 1.0]`, `float32`, `96.94s` cục bộ), xuất `Data/nckh/CV_Vector_Cache_384d_v2.npy` & `CV_Vector_Index_v2.json` (gitignored, sửa `word_count` thực tế cho `3.194` CV có nội dung) kèm bản kê `tests/vector_cache_v2_manifest.json`.
+  - Cập nhật `AiMatchService/main.py` (`resolve_vector_asset_paths`, trả `dataset_version`) và `Controllers/SmartMatchController.cs` (`GetCandidatePdfFilename`) ưu tiên nạp bộ PII v2 có fallback an toàn về v1; kiểm chứng `dotnet build` 0 Error(s), `12/12` unit tests PASS và runtime `fast-filter` / `hybrid-match` trên `pii_v2`.
+
 - **Hoàn tất Cổng Tuần 1 NCKH — `PII Sanitizer v2`, Kiểm toán 3.320 CV & Chuẩn hóa 20 Nguồn Trích dẫn Khoa học:**
   - **PII Sanitizer v2 (100% cục bộ):** Nâng cấp `AiMatchService/pii_extractor.py` lên 7 lớp lọc PII (Email ngắt dòng, SĐT mở rộng/CCCD, URL MXH dị dạng, DOB, Địa chỉ VN bảo toàn tên trường ĐH, Người tham chiếu, Họ tên VN theo từ điển ~115 họ) kèm `TECH_DOMAIN_WHITELIST` & `TECH_LINE_GUARD` khắc phục lỗi xóa nhầm `ASP.NET` / `.NET`; tích hợp lớp `Services/PiiRedactionGuard.cs` bảo vệ trực tiếp trước mọi lời gọi Cloud API trong `Services/GeminiService.cs`.
   - **Kiểm toán PII trên 3.320 CV & 100 CV phân tầng (`seed=42`):** Tạo `tests/run_pii_sanitizer_v2_audit.py`, xuất tập sạch cục bộ `Data/nckh/Clean_CVs_PII_v2.json` (đưa `/Data/nckh/` vào `.gitignore`, SHA-256 `48b2933b...`) và tập đối chiếu thủ công 100 CV `Data/nckh/pii_audit_sample_100_for_human_review.json`, giảm tỷ lệ rò rỉ tồn dư `any_pii` trên 100 CV mẫu từ `93.0%` xuống `0.0%` (`0.06%` — 2 bản ghi trùng `cv_id=2305` — trên toàn bộ 3.320 CV, ẩn danh thêm 10.541 thực thể PII) với tỷ lệ bảo toàn Tech Keywords đạt `99.522%` toàn kho (`46.037` từ khóa) và `99.511%` trên mẫu 100 CV; xuất báo cáo `docs/reports/NCKH_W1_PII_AUDIT_REPORT.md` và `tests/pii_audit_results_v2.json`.

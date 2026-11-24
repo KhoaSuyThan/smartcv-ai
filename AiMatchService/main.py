@@ -212,9 +212,27 @@ async def extract_raw_text(
 # =========================================================================
 
 DATA_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "Data"))
-NPY_PATH = os.path.join(DATA_DIR, "CV_Vector_Cache_384d.npy")
-IDX_PATH = os.path.join(DATA_DIR, "CV_Vector_Index.json")
-CVS_PATH = os.path.join(DATA_DIR, "Clean_Anonymized_CVs.json")
+DATA_NCKH_DIR = os.path.join(DATA_DIR, "nckh")
+
+# Đường dẫn bộ dữ liệu sạch PII v2 (ưu tiên sử dụng cho cả Web & NCKH)
+NPY_V2_PATH = os.path.join(DATA_NCKH_DIR, "CV_Vector_Cache_384d_v2.npy")
+IDX_V2_PATH = os.path.join(DATA_NCKH_DIR, "CV_Vector_Index_v2.json")
+CVS_V2_PATH = os.path.join(DATA_NCKH_DIR, "Clean_CVs_PII_v2.json")
+
+# Đường dẫn bộ dữ liệu v1 dự phòng (khi máy khác chưa dựng thư mục Data/nckh/)
+NPY_V1_PATH = os.path.join(DATA_DIR, "CV_Vector_Cache_384d.npy")
+IDX_V1_PATH = os.path.join(DATA_DIR, "CV_Vector_Index.json")
+CVS_V1_PATH = os.path.join(DATA_DIR, "Clean_Anonymized_CVs.json")
+
+
+def resolve_vector_asset_paths():
+    """Ưu tiên nạp đồng bộ bộ PII v2 (npy + index + json); tự fallback về v1 nếu chưa có Data/nckh/."""
+    if os.path.exists(NPY_V2_PATH) and os.path.exists(IDX_V2_PATH) and os.path.exists(CVS_V2_PATH):
+        return NPY_V2_PATH, IDX_V2_PATH, CVS_V2_PATH, "pii_v2"
+    return NPY_V1_PATH, IDX_V1_PATH, CVS_V1_PATH, "pii_v1_fallback"
+
+
+NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION = resolve_vector_asset_paths()
 
 cached_matrix = None
 cached_index = None
@@ -222,25 +240,31 @@ cached_cv_texts = None
 
 
 def load_vector_assets(load_texts: bool = False):
-    """Tải trước Vector Cache vào RAM. Văn bản CV lớn chỉ tải khi cần (Lazy-load)."""
+    """Tải trước Vector Cache vào RAM (ưu tiên PII v2). Văn bản CV lớn chỉ tải khi cần (Lazy-load)."""
+    global NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION
     global cached_matrix, cached_index, cached_cv_texts
+
+    # Cập nhật đường dẫn hoạt động trước lần nạp đầu tiên
+    if cached_matrix is None and cached_cv_texts is None:
+        NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION = resolve_vector_asset_paths()
+
     if cached_matrix is None and os.path.exists(NPY_PATH) and os.path.exists(IDX_PATH):
         try:
             cached_matrix = np.load(NPY_PATH)
             with open(IDX_PATH, "r", encoding="utf-8") as f:
                 cached_index = json.load(f)
-            print(f"✅ Đã nạp thành công Vector Cache: {cached_matrix.shape} ({len(cached_index)} CVs)")
+            print(f"✅ Đã nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {cached_matrix.shape} ({len(cached_index)} CVs)")
         except Exception as e:
-            print(f"⚠️ Lỗi nạp Vector Cache: {e}")
+            print(f"⚠️ Lỗi nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {e}")
 
     if load_texts and cached_cv_texts is None and os.path.exists(CVS_PATH):
         try:
             with open(CVS_PATH, "r", encoding="utf-8") as f:
                 cvs = json.load(f)
             cached_cv_texts = [c.get("raw_clean_text", "") for c in cvs]
-            print(f"✅ Đã nạp bộ văn bản sạch {len(cached_cv_texts)} CVs cho Vòng 2")
+            print(f"✅ Đã nạp bộ văn bản sạch [{ACTIVE_DATASET_VERSION}] ({len(cached_cv_texts)} CVs) cho Vòng 2")
         except Exception as e:
-            print(f"⚠️ Lỗi nạp văn bản CV: {e}")
+            print(f"⚠️ Lỗi nạp văn bản CV [{ACTIVE_DATASET_VERSION}]: {e}")
 
 
 # Tự động nạp vector matrix lúc startup (cực nhanh, không nghẽn)
@@ -285,6 +309,7 @@ async def fast_filter(req: FastFilterRequest):
     latency_ms = round((time.time() - t0) * 1000, 2)
     return {
         "success": True,
+        "dataset_version": ACTIVE_DATASET_VERSION,
         "round": 1,
         "latency_ms": latency_ms,
         "total_scanned": len(cached_matrix),
@@ -369,6 +394,7 @@ async def hybrid_match(req: HybridMatchRequest):
 
     return {
         "success": True,
+        "dataset_version": ACTIVE_DATASET_VERSION,
         "total_scanned": len(cached_matrix),
         "v1_passed_count": len(top_indices),
         "final_count": len(final_top),
