@@ -7,6 +7,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-24]
 
+- **Nâng cấp `CandidateJobMatcher` lên `v2.1` (`Longest-Match N-gram` & Phạt chéo vai trò phụ trợ — Giai đoạn B1):**
+  - Cải tiến `AiMatchService/candidate_job_matcher.py` (`v2.1-semantic-hybrid`): thay substring matching bằng **Longest-Match N-gram Span Masking** & **Boundary-Aware Regex** (`_compile_tech_term_pattern`, `_contains_tech_term`), khắc phục triệt để lỗi tách đôi cụm (`REST API`, `ASP.NET Core`, `SQL Server`, `React Native`, `Spring Boot`, `Kubernetes/K8s`, `Vue.js/Vue 3`) và lỗi khớp chuỗi con (`JavaScript` $\not\rightarrow$ `Java`, `NoSQL` $\not\rightarrow$ `SQL`, `digital` $\not\rightarrow$ `Git`, `copy/email/html` $\not\rightarrow$ `py/ai/ml`, `Build/Suite` $\not\rightarrow$ `UI`).
+  - Bổ sung **Quy tắc 1A (`AUXILIARY_GENERIC_SKILLS`):** chặn trần $\le 32$ điểm (`Liên quan thấp`) khi lệch vai trò Frontend $\leftrightarrow$ Backend mà chỉ trùng kỹ năng phụ trợ chung (`REST API`, `Git`, `Docker`, `Agile`...), xử lý dứt điểm ca biên `Q-01: JD-NET-04`.
+  - Tạo `tests/test_matcher_v21.py` (**6/6 PASS**), kiểm chứng hồi quy model thật `tests/test_semantic_matching_runner.py` (**12/12 PASS**, cập nhật `tests/semantic_job_matching_comparison.json`) và bộ JS (`keyword_gap.test.mjs` + `pii_sanitizer_v2.test.mjs`: **12/12 PASS**).
+
 - **Đồng bộ Vector Cache PII v2 (`3.320 × 384`) cho cả Web & NCKH (Giai đoạn A):**
   - Tạo `tests/rebuild_cv_vector_cache_v2.py` mã hóa lại toàn bộ 3.320 CV từ `Data/nckh/Clean_CVs_PII_v2.json` bằng `paraphrase-multilingual-MiniLM-L12-v2` (chuẩn hóa L2 `[1.0, 1.0]`, `float32`, `96.94s` cục bộ), xuất `Data/nckh/CV_Vector_Cache_384d_v2.npy` & `CV_Vector_Index_v2.json` (gitignored, sửa `word_count` thực tế cho `3.194` CV có nội dung) kèm bản kê `tests/vector_cache_v2_manifest.json`.
   - Cập nhật `AiMatchService/main.py` (`resolve_vector_asset_paths`, trả `dataset_version`) và `Controllers/SmartMatchController.cs` (`GetCandidatePdfFilename`) ưu tiên nạp bộ PII v2 có fallback an toàn về v1; kiểm chứng `dotnet build` 0 Error(s), `12/12` unit tests PASS và runtime `fast-filter` / `hybrid-match` trên `pii_v2`.

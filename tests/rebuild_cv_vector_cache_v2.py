@@ -21,8 +21,8 @@ from pathlib import Path
 
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
-import numpy as np
-from sentence_transformers import SentenceTransformer
+import numpy as np  # pyrefly: ignore[missing-import]
+from sentence_transformers import SentenceTransformer  # pyrefly: ignore[missing-import]
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NCKH_DIR = REPO_ROOT / "Data" / "nckh"
