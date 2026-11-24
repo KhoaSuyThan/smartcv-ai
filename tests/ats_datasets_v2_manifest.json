@@ -1,0 +1,73 @@
+{
+  "title": "SmartCV NCKH RQ2 — ATS Group-Split Datasets Manifest (60 Gold Test + 450 Train Candidates)",
+  "timestamp": "2026-11-24T09:30:40.661398+00:00",
+  "seed": 2026,
+  "source_cvs_sha256": "48b2933bc3b1f17c19f386ea98c98cffdc3e07856b7330829fddfaba98e392ee",
+  "source_jds_sha256": "72975f1958298ceddc9c3f52b081f77dbb9ed03ee8aae03671fce777db1abde5",
+  "data_leakage_audit": {
+    "total_unique_cv_ids_in_corpus": 1904,
+    "ats_test_unique_cv_ids": 60,
+    "ats_train_unique_cv_ids": 450,
+    "ranking_v2_excluded_cv_ids": 50,
+    "overlap_cv_ids_test_vs_train": 0,
+    "overlap_cv_ids_test_vs_ranking_v2": 0,
+    "overlap_cv_ids_train_vs_ranking_v2": 0
+  },
+  "ats_test_60_summary": {
+    "total_pairs": 60,
+    "domain_distribution": {
+      "ba_pm_support": 6,
+      "backend_dotnet": 6,
+      "backend_java": 6,
+      "backend_node_php_py": 6,
+      "data_ai_ml": 6,
+      "devops_cloud_network": 6,
+      "frontend_web": 6,
+      "fullstack_web": 6,
+      "mobile": 6,
+      "qa_tester": 6
+    },
+    "language_distribution": {
+      "en": 29,
+      "vi": 31
+    },
+    "bucket_distribution": {
+      "high_fit_bucket": 20,
+      "low_fit_bucket": 20,
+      "medium_fit_bucket": 20
+    },
+    "blind_test_sha256": "1595b8ac4d5dd5249c7de728d1a64c92d6c227b116b852b70005497647de7832"
+  },
+  "ats_train_450_summary": {
+    "total_pairs": 450,
+    "domain_distribution": {
+      "ba_pm_support": 44,
+      "backend_dotnet": 56,
+      "backend_java": 55,
+      "backend_node_php_py": 2,
+      "data_ai_ml": 55,
+      "devops_cloud_network": 55,
+      "frontend_web": 18,
+      "fullstack_web": 55,
+      "mobile": 55,
+      "qa_tester": 55
+    },
+    "language_distribution": {
+      "en": 181,
+      "mixed": 7,
+      "vi": 262
+    },
+    "bucket_distribution": {
+      "high_fit_bucket": 150,
+      "low_fit_bucket": 150,
+      "medium_fit_bucket": 150
+    },
+    "train_candidates_sha256": "a3c0fb22369d98b37c84c8a22e5c4df1f4eab6fabb2c45c28818346ac8af5eba"
+  },
+  "outputs_gitignored": {
+    "ats_test_60_annotator_A_csv": "Data/nckh/ats_v2/ats_test_60_annotator_A.csv",
+    "ats_test_60_annotator_B_csv": "Data/nckh/ats_v2/ats_test_60_annotator_B.csv",
+    "ats_test_60_provenance_hidden": "Data/nckh/ats_v2/ats_test_60_provenance_hidden.json",
+    "ats_train_450_candidates_json": "Data/nckh/ats_v2/ats_train_450_candidates.json"
+  }
+}

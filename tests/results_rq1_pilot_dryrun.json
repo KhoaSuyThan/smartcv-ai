@@ -1,0 +1,2261 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH RQ1 — 8-Method Ranking Evaluation & Statistical Significance Report",
+    "timestamp": "2026-11-24T09:19:19.510126+00:00",
+    "dataset_file": "tests/ranking_evaluation_dataset.json",
+    "dataset_sha256": "1d818bfa6502edac1e1a5447e72a391e9359104d15ad28c4731749c538718800",
+    "dataset_name": "SmartCV Curated Scenario-based Ranking Pilot Benchmark",
+    "num_queries": 6,
+    "total_pairs": 36,
+    "primary_dense_model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "second_dense_model": "intfloat/multilingual-e5-small",
+    "minilm_encode_total_ms": 1245.04,
+    "second_dense_encode_total_ms": 919.99,
+    "bootstrap_resamples": 1000,
+    "seed": 2026
+  },
+  "methods_summary": {
+    "BL1_Exact_Keyword": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 0.6667,
+        "std": 0.2582,
+        "ci_95": [
+          0.5,
+          0.8333
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.8405,
+        "std": 0.0298,
+        "ci_95": [
+          0.8213,
+          0.8597
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.8781,
+        "std": 0.0817,
+        "ci_95": [
+          0.8241,
+          0.9321
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.8781,
+        "std": 0.0817,
+        "ci_95": [
+          0.8241,
+          0.9321
+        ]
+      },
+      "MAP": {
+        "mean": 0.9722,
+        "std": 0.043,
+        "ci_95": [
+          0.9444,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL2_Synonym_Keyword": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 0.6667,
+        "std": 0.2582,
+        "ci_95": [
+          0.5,
+          0.8333
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.8405,
+        "std": 0.0298,
+        "ci_95": [
+          0.8213,
+          0.8597
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.8781,
+        "std": 0.0817,
+        "ci_95": [
+          0.8241,
+          0.9321
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.8781,
+        "std": 0.0817,
+        "ci_95": [
+          0.8241,
+          0.9321
+        ]
+      },
+      "MAP": {
+        "mean": 0.9722,
+        "std": 0.043,
+        "ci_95": [
+          0.9444,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL3_Okapi_BM25": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 0.9167,
+        "std": 0.2041,
+        "ci_95": [
+          0.75,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.9299,
+        "std": 0.0797,
+        "ci_95": [
+          0.8703,
+          0.9798
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.963,
+        "std": 0.0698,
+        "ci_95": [
+          0.9051,
+          0.9956
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.963,
+        "std": 0.0698,
+        "ci_95": [
+          0.9051,
+          0.9956
+        ]
+      },
+      "MAP": {
+        "mean": 0.9639,
+        "std": 0.0414,
+        "ci_95": [
+          0.936,
+          0.9917
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL4_Dense_MiniLM": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.9597,
+        "std": 0.0625,
+        "ci_95": [
+          0.9193,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9928,
+        "std": 0.0083,
+        "ci_95": [
+          0.9872,
+          0.9984
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9928,
+        "std": 0.0083,
+        "ci_95": [
+          0.9872,
+          0.9984
+        ]
+      },
+      "MAP": {
+        "mean": 0.9639,
+        "std": 0.0414,
+        "ci_95": [
+          0.9361,
+          0.9917
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL5_Dense_multilingual_e5_small": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.9597,
+        "std": 0.0625,
+        "ci_95": [
+          0.9193,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9944,
+        "std": 0.0087,
+        "ci_95": [
+          0.9888,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9944,
+        "std": 0.0087,
+        "ci_95": [
+          0.9888,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 0.9722,
+        "std": 0.043,
+        "ci_95": [
+          0.9444,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL6_RRF_BM25_MiniLM": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9984,
+        "std": 0.0039,
+        "ci_95": [
+          0.9952,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9984,
+        "std": 0.0039,
+        "ci_95": [
+          0.9952,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 0.9917,
+        "std": 0.0204,
+        "ci_95": [
+          0.975,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "BL7_Hybrid_v2_0": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.9597,
+        "std": 0.0625,
+        "ci_95": [
+          0.9193,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9944,
+        "std": 0.0087,
+        "ci_95": [
+          0.9888,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9944,
+        "std": 0.0087,
+        "ci_95": [
+          0.9888,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 0.9722,
+        "std": 0.043,
+        "ci_95": [
+          0.9444,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 0.8889,
+        "std": 0.1721,
+        "ci_95": [
+          0.7778,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "Proposed_Hybrid_v2_1": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "significance_proposed_v2_1_vs_baselines": {
+    "BL1_Exact_Keyword": {
+      "NDCG@3": {
+        "mean_delta": 0.1595,
+        "delta_95_ci": [
+          0.1403,
+          0.1787
+        ],
+        "paired_t_stat": 13.1216,
+        "paired_t_p_value": 4.6e-05,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.03125,
+        "significant_p_lt_0_05": true
+      },
+      "NDCG@5": {
+        "mean_delta": 0.1219,
+        "delta_95_ci": [
+          0.0679,
+          0.1759
+        ],
+        "paired_t_stat": 3.6553,
+        "paired_t_p_value": 0.014666,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.03125,
+        "significant_p_lt_0_05": true
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0278,
+        "delta_95_ci": [
+          0.0,
+          0.0556
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL2_Synonym_Keyword": {
+      "NDCG@3": {
+        "mean_delta": 0.1595,
+        "delta_95_ci": [
+          0.1403,
+          0.1787
+        ],
+        "paired_t_stat": 13.1216,
+        "paired_t_p_value": 4.6e-05,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.03125,
+        "significant_p_lt_0_05": true
+      },
+      "NDCG@5": {
+        "mean_delta": 0.1219,
+        "delta_95_ci": [
+          0.0679,
+          0.1759
+        ],
+        "paired_t_stat": 3.6553,
+        "paired_t_p_value": 0.014666,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.03125,
+        "significant_p_lt_0_05": true
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0278,
+        "delta_95_ci": [
+          0.0,
+          0.0556
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL3_Okapi_BM25": {
+      "NDCG@3": {
+        "mean_delta": 0.0701,
+        "delta_95_ci": [
+          0.0202,
+          0.1297
+        ],
+        "paired_t_stat": 2.1566,
+        "paired_t_p_value": 0.083548,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.25,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.037,
+        "delta_95_ci": [
+          0.0044,
+          0.0949
+        ],
+        "paired_t_stat": 1.297,
+        "paired_t_p_value": 0.251238,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.125,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0361,
+        "delta_95_ci": [
+          0.0083,
+          0.064
+        ],
+        "paired_t_stat": 2.1372,
+        "paired_t_p_value": 0.085622,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.25,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL4_Dense_MiniLM": {
+      "NDCG@3": {
+        "mean_delta": 0.0403,
+        "delta_95_ci": [
+          0.0,
+          0.0807
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0072,
+        "delta_95_ci": [
+          0.0016,
+          0.0128
+        ],
+        "paired_t_stat": 2.1219,
+        "paired_t_p_value": 0.087292,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.25,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0361,
+        "delta_95_ci": [
+          0.0083,
+          0.0639
+        ],
+        "paired_t_stat": 2.1372,
+        "paired_t_p_value": 0.085622,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.25,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL5_Dense_multilingual_e5_small": {
+      "NDCG@3": {
+        "mean_delta": 0.0403,
+        "delta_95_ci": [
+          0.0,
+          0.0807
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0056,
+        "delta_95_ci": [
+          0.0,
+          0.0112
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0278,
+        "delta_95_ci": [
+          0.0,
+          0.0556
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL6_RRF_BM25_MiniLM": {
+      "NDCG@3": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0016,
+        "delta_95_ci": [
+          0.0,
+          0.0048
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0083,
+        "delta_95_ci": [
+          0.0,
+          0.025
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "BL7_Hybrid_v2_0": {
+      "NDCG@3": {
+        "mean_delta": 0.0403,
+        "delta_95_ci": [
+          0.0,
+          0.0807
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0056,
+        "delta_95_ci": [
+          0.0,
+          0.0112
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0278,
+        "delta_95_ci": [
+          0.0,
+          0.0556
+        ],
+        "paired_t_stat": 1.5811,
+        "paired_t_p_value": 0.174688,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 0.5,
+        "significant_p_lt_0_05": false
+      }
+    }
+  },
+  "per_query_details": {
+    "BL1_Exact_Keyword": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 1.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 0.3333,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-04",
+            "score": 0.2222,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-02",
+            "score": 0.8889,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-01",
+            "score": 0.8571,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 0.375,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-02",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-01",
+            "score": 0.9,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 0.3333,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 0.8,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 0.4286,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-04",
+            "score": 0.1429,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-03",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-01",
+            "score": 0.8571,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 0.8,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8381840863879982,
+        "NDCG@10": 0.8381840863879982,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-03",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-01",
+            "score": 0.9,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 0.8571,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL2_Synonym_Keyword": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 1.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 0.3333,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-04",
+            "score": 0.2222,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-02",
+            "score": 0.8889,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-01",
+            "score": 0.8571,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 0.375,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-02",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-01",
+            "score": 0.9,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 0.3333,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 0.8,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 0.4286,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-04",
+            "score": 0.1429,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-03",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-01",
+            "score": 0.8571,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 0.8,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8381840863879982,
+        "NDCG@10": 0.8381840863879982,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-03",
+            "score": 1.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-01",
+            "score": 0.9,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 0.8571,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL3_Okapi_BM25": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 27.0132,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-02",
+            "score": 15.7948,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 6.2161,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 0.5,
+        "NDCG@3": 0.8213137146137828,
+        "NDCG@5": 0.8213137146137828,
+        "NDCG@10": 0.8213137146137828,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-02",
+            "score": 25.0173,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-01",
+            "score": 19.3227,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 14.703,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 30.6623,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 9.7034,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-06",
+            "score": 8.6098,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 33.902,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 16.6509,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-02",
+            "score": 14.6034,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 23.818,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 22.5367,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-05",
+            "score": 7.1622,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 0.9903929125301808,
+        "NDCG@10": 0.9903929125301808,
+        "MAP": 0.95,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 23.6388,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 19.0856,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 17.6712,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL4_Dense_MiniLM": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 0.8451,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 0.5585,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-04",
+            "score": 0.5233,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-01",
+            "score": 0.7534,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 0.6988,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-02",
+            "score": 0.6808,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 0.8261,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 0.528,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 0.4179,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 0.7857,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-02",
+            "score": 0.6224,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-04",
+            "score": 0.3866,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 0.8016,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 0.4876,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-03",
+            "score": 0.318,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 0.9903929125301808,
+        "NDCG@10": 0.9903929125301808,
+        "MAP": 0.95,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 0.8512,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 0.703,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 0.6886,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL5_Dense_multilingual_e5_small": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 0.9258,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-02",
+            "score": 0.8832,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 0.8767,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-01",
+            "score": 0.9177,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-02",
+            "score": 0.9043,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-03",
+            "score": 0.8888,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 0.9172,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 0.8638,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 0.8504,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 0.919,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 0.8651,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-02",
+            "score": 0.865,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 0.9034,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 0.8823,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-05",
+            "score": 0.8412,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 0.9365,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 0.8948,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 0.8911,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL6_RRF_BM25_MiniLM": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 0.0328,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 0.032,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-02",
+            "score": 0.0318,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-01",
+            "score": 0.0325,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-02",
+            "score": 0.0323,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 0.032,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 0.0328,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 0.0323,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 0.0315,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 0.0328,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-02",
+            "score": 0.032,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 0.0318,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 0.0328,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 0.0323,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-03",
+            "score": 0.0315,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 0.9903929125301808,
+        "NDCG@10": 0.9903929125301808,
+        "MAP": 0.95,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 0.0328,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 0.032,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 0.032,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "BL7_Hybrid_v2_0": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 93.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 56.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-04",
+            "score": 39.0,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-01",
+            "score": 82.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-02",
+            "score": 81.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 53.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 88.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 79.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 44.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 0.878961873034099,
+        "NDCG@5": 0.9832184408687481,
+        "NDCG@10": 0.9832184408687481,
+        "MAP": 0.9166666666666666,
+        "P@3": 0.6666666666666666,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 81.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 47.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-04",
+            "score": 34.0,
+            "label": 0
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 85.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 68.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-03",
+            "score": 62.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 89.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 86.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 80.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ],
+    "Proposed_Hybrid_v2_1": [
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-NET-01",
+            "score": 93.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-NET-02",
+            "score": 38.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-NET-03",
+            "score": 38.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-01"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FE-01",
+            "score": 81.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FE-02",
+            "score": 77.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FE-04",
+            "score": 51.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-02"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-DO-01",
+            "score": 86.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-DO-02",
+            "score": 79.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-DO-03",
+            "score": 44.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-03"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-QA-01",
+            "score": 81.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-QA-03",
+            "score": 45.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-QA-02",
+            "score": 28.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-04"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-AI-01",
+            "score": 85.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-AI-03",
+            "score": 62.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-AI-02",
+            "score": 59.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-05"
+      },
+      {
+        "MRR": 1.0,
+        "MRR_strict_L2": 1.0,
+        "NDCG@3": 1.0,
+        "NDCG@5": 1.0,
+        "NDCG@10": 1.0,
+        "MAP": 1.0,
+        "P@3": 1.0,
+        "R@5": 1.0,
+        "top3_ranking": [
+          {
+            "job_id": "JD-FS-01",
+            "score": 87.0,
+            "label": 2
+          },
+          {
+            "job_id": "JD-FS-03",
+            "score": 86.0,
+            "label": 1
+          },
+          {
+            "job_id": "JD-FS-02",
+            "score": 79.0,
+            "label": 1
+          }
+        ],
+        "query_id": "Q-06"
+      }
+    ]
+  }
+}
