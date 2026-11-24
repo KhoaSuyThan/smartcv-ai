@@ -743,6 +743,21 @@ namespace DoAnCS.Controllers
                     config.ChatbotApiKey = _encryptionService.Encrypt(config.ChatbotApiKey);
                     needsMigration = true;
                 }
+                if (!string.IsNullOrEmpty(config.DeepSeekApiKey) && !config.DeepSeekApiKey.StartsWith("ENC:"))
+                {
+                    config.DeepSeekApiKey = _encryptionService.Encrypt(config.DeepSeekApiKey);
+                    needsMigration = true;
+                }
+                if (!string.IsNullOrEmpty(config.GrokApiKey) && !config.GrokApiKey.StartsWith("ENC:"))
+                {
+                    config.GrokApiKey = _encryptionService.Encrypt(config.GrokApiKey);
+                    needsMigration = true;
+                }
+                if (!string.IsNullOrEmpty(config.ClaudeApiKey) && !config.ClaudeApiKey.StartsWith("ENC:"))
+                {
+                    config.ClaudeApiKey = _encryptionService.Encrypt(config.ClaudeApiKey);
+                    needsMigration = true;
+                }
                 
                 if (needsMigration)
                 {
@@ -756,11 +771,14 @@ namespace DoAnCS.Controllers
                 Id = config.Id,
                 ApiKey = _encryptionService.Decrypt(config.ApiKey),
                 GroqApiKey = _encryptionService.Decrypt(config.GroqApiKey),
+                DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey),
+                GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey),
+                ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey),
                 ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey),
-                ModelName = config.ModelName,
+                ModelName = AiProviderCatalog.NormalizeRetiredModel(config.ModelName, isPro: false),
                 Temperature = config.Temperature,
                 MaxOutputTokens = config.MaxOutputTokens,
-                ProModelName = config.ProModelName,
+                ProModelName = AiProviderCatalog.NormalizeRetiredModel(config.ProModelName, isPro: true),
                 ProTemperature = config.ProTemperature,
                 ProMaxOutputTokens = config.ProMaxOutputTokens,
                 SystemInstruction = config.SystemInstruction,
@@ -784,12 +802,17 @@ namespace DoAnCS.Controllers
                 .Where(l => l.CreatedAt.Date == today && l.ApiProvider == "Groq")
                 .SumAsync(l => (int?)l.UsedTokens) ?? 0;
 
+            var tokensOther = await _context.AILogs
+                .Where(l => l.CreatedAt.Date == today && l.ApiProvider != null && l.ApiProvider != "Gemini" && l.ApiProvider != "Groq")
+                .SumAsync(l => (int?)l.UsedTokens) ?? 0;
+
             var callsToday = await _context.AILogs
                 .Where(l => l.CreatedAt.Date == today)
                 .CountAsync();
 
             ViewBag.TokensGemini = tokensGemini;
             ViewBag.TokensGroq = tokensGroq;
+            ViewBag.TokensOther = tokensOther;
             ViewBag.CallsToday = callsToday;
 
             // Tổng token tích lũy toàn thời gian (lấy từ AILogs cho chính xác)
@@ -806,16 +829,21 @@ namespace DoAnCS.Controllers
             var config = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
             if (config != null)
             {
-                // Cập nhật giá trị và mã hóa các API Keys nhạy cảm trước khi lưu
+                // Cập nhật giá trị và mã hóa AES toàn bộ API Keys nhạy cảm trước khi lưu
                 config.ApiKey = _encryptionService.Encrypt(model.ApiKey);
                 config.GroqApiKey = _encryptionService.Encrypt(model.GroqApiKey);
+                config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey);
+                config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey);
+                config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey);
                 config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey); // Key riêng cho chatbox
-                config.ModelName = model.ModelName;
+
+                // Chuẩn hóa định dạng provider::modelId cho cả FREE và PRO
+                config.ModelName = AiProviderCatalog.NormalizeRetiredModel(model.ModelName, isPro: false);
                 config.Temperature = model.Temperature;
                 config.MaxOutputTokens = model.MaxOutputTokens;
                 
                 // Cập nhật cấu hình Pro
-                config.ProModelName = model.ProModelName;
+                config.ProModelName = AiProviderCatalog.NormalizeRetiredModel(model.ProModelName, isPro: true);
                 config.ProTemperature = model.ProTemperature;
                 config.ProMaxOutputTokens = model.ProMaxOutputTokens;
                 config.ProUserRateLimit = model.ProUserRateLimit;
@@ -826,10 +854,13 @@ namespace DoAnCS.Controllers
                 config.SummaryTemplate = model.SummaryTemplate;
                 config.GrammarTemplate = model.GrammarTemplate;
                 config.UserRateLimit = model.UserRateLimit;
-                config.TopCandidatesCount = model.TopCandidatesCount;
+                if (model.TopCandidatesCount > 0)
+                {
+                    config.TopCandidatesCount = model.TopCandidatesCount;
+                }
 
                 await _context.SaveChangesAsync();
-                TempData["Success"] = "Đã lưu cài đặt AI và mã hóa API Key thành công!";
+                TempData["Success"] = "Đã lưu cài đặt AI đa nhà cung cấp và mã hóa API Key thành công!";
             }
             return RedirectToAction(nameof(GeminiConfig));
         }
@@ -846,6 +877,10 @@ namespace DoAnCS.Controllers
                 .Where(l => l.CreatedAt.Date == today && l.ApiProvider == "Groq")
                 .SumAsync(l => (int?)l.UsedTokens) ?? 0;
 
+            var tokensOther = await _context.AILogs
+                .Where(l => l.CreatedAt.Date == today && l.ApiProvider != null && l.ApiProvider != "Gemini" && l.ApiProvider != "Groq")
+                .SumAsync(l => (int?)l.UsedTokens) ?? 0;
+
             var callsToday = await _context.AILogs
                 .Where(l => l.CreatedAt.Date == today)
                 .CountAsync();
@@ -856,28 +891,60 @@ namespace DoAnCS.Controllers
                 success = true, 
                 callsToday = callsToday, 
                 tokensGemini = tokensGemini, 
-                tokensGroq = tokensGroq, 
+                tokensGroq = tokensGroq,
+                tokensOther = tokensOther,
                 totalTokensAll = totalTokensAll.ToString("N0") 
             });
         }
 
         [HttpPost]
-        public async Task<IActionResult> TestGemini([FromBody] dynamic payload)
+        public async Task<IActionResult> TestGemini([FromBody] System.Text.Json.JsonElement payload)
         {
             try 
             {
-                string prompt = payload.GetProperty("prompt").GetString();
+                string? prompt = payload.TryGetProperty("prompt", out var pEl) ? pEl.GetString() : null;
+                bool isPro = payload.TryGetProperty("isPro", out var proEl) && proEl.ValueKind == System.Text.Json.JsonValueKind.True;
+
                 if (string.IsNullOrWhiteSpace(prompt))
                     return Json(new { success = false, answer = "Vui lòng nhập nội dung." });
 
-                // Dùng chung Pipeline AIController cho tiện hoặc gọi trực tiếp Service
-                var answer = await _aiService.GenerateContent(prompt);
+                var answer = await _aiService.GenerateContent(prompt, isPro: isPro);
                 
-                return Json(new { success = true, answer = answer });
+                return Json(new { success = true, answer = answer, tier = isPro ? "PRO" : "FREE" });
             }
             catch (Exception ex)
             {
                 return Json(new { success = false, answer = "Lỗi: " + ex.Message });
+            }
+        }
+
+        /// <summary>
+        /// Kiểm tra trực tiếp kết nối & tính hợp lệ API Key của từng nhà cung cấp (Gemini, Groq, DeepSeek, Grok, Claude, Ollama)
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> TestProviderKey([FromBody] System.Text.Json.JsonElement payload)
+        {
+            try
+            {
+                string provider = payload.TryGetProperty("provider", out var prEl) ? (prEl.GetString() ?? "") : "";
+                string? apiKey = payload.TryGetProperty("apiKey", out var kEl) ? kEl.GetString() : null;
+                string? modelId = payload.TryGetProperty("modelId", out var mEl) ? mEl.GetString() : null;
+
+                var result = await _aiService.TestProviderConnectionAsync(provider, apiKey, modelId);
+                return Json(new
+                {
+                    success = result.Success,
+                    provider = result.Provider,
+                    modelId = result.ModelId,
+                    latencyMs = result.LatencyMs,
+                    message = result.Message,
+                    replyPreview = result.ReplyPreview
+                });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = "Lỗi kiểm tra kết nối: " + ex.Message });
             }
         }
 
