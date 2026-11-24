@@ -1,0 +1,545 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH RQ1 — Ablation Study (5 Configurations of Hybrid Matcher v2.1)",
+    "timestamp": "2026-11-24T09:19:19.510126+00:00",
+    "dataset_file": "tests/ranking_evaluation_dataset.json",
+    "dataset_sha256": "1d818bfa6502edac1e1a5447e72a391e9359104d15ad28c4731749c538718800",
+    "num_queries": 6,
+    "total_pairs": 36,
+    "seed": 2026
+  },
+  "ablation_summary": {
+    "Full_v2_1": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "wo_Knockout_Rules": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9984,
+        "std": 0.0039,
+        "ci_95": [
+          0.9952,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9984,
+        "std": 0.0039,
+        "ci_95": [
+          0.9952,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 0.9917,
+        "std": 0.0204,
+        "ci_95": [
+          0.975,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "wo_Project_Evidence": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "wo_Role_Alignment": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "wo_Longest_Match_Tokenizer": {
+      "MRR": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "MRR_strict_L2": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "NDCG@3": {
+        "mean": 0.9798,
+        "std": 0.0494,
+        "ci_95": [
+          0.9395,
+          1.0
+        ]
+      },
+      "NDCG@5": {
+        "mean": 0.9972,
+        "std": 0.0069,
+        "ci_95": [
+          0.9916,
+          1.0
+        ]
+      },
+      "NDCG@10": {
+        "mean": 0.9972,
+        "std": 0.0069,
+        "ci_95": [
+          0.9916,
+          1.0
+        ]
+      },
+      "MAP": {
+        "mean": 0.9861,
+        "std": 0.034,
+        "ci_95": [
+          0.9583,
+          1.0
+        ]
+      },
+      "P@3": {
+        "mean": 0.9444,
+        "std": 0.1361,
+        "ci_95": [
+          0.8333,
+          1.0
+        ]
+      },
+      "R@5": {
+        "mean": 1.0,
+        "std": 0.0,
+        "ci_95": [
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "significance_full_v2_1_vs_ablated": {
+    "wo_Knockout_Rules": {
+      "NDCG@3": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0016,
+        "delta_95_ci": [
+          0.0,
+          0.0048
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0083,
+        "delta_95_ci": [
+          0.0,
+          0.025
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "wo_Project_Evidence": {
+      "NDCG@3": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "wo_Role_Alignment": {
+      "NDCG@3": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      }
+    },
+    "wo_Longest_Match_Tokenizer": {
+      "NDCG@3": {
+        "mean_delta": 0.0202,
+        "delta_95_ci": [
+          0.0,
+          0.0605
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "NDCG@5": {
+        "mean_delta": 0.0028,
+        "delta_95_ci": [
+          0.0,
+          0.0084
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MRR": {
+        "mean_delta": 0.0,
+        "delta_95_ci": [
+          0.0,
+          0.0
+        ],
+        "paired_t_stat": 0.0,
+        "paired_t_p_value": 1.0,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      },
+      "MAP": {
+        "mean_delta": 0.0139,
+        "delta_95_ci": [
+          0.0,
+          0.0417
+        ],
+        "paired_t_stat": 1.0,
+        "paired_t_p_value": 0.363217,
+        "wilcoxon_stat": 0.0,
+        "wilcoxon_p_value": 1.0,
+        "significant_p_lt_0_05": false
+      }
+    }
+  }
+}

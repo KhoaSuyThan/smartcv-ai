@@ -4,15 +4,15 @@
     "name": "False Positive 1 từ khóa (Bẫy kinh điển)",
     "expected_label": "Thấp",
     "old_score": 46,
-    "new_score": 21,
+    "new_score": 33,
     "new_level": "Liên quan thấp",
-    "semantic_similarity": 0.25,
-    "evidence_score": 0.1111,
+    "semantic_similarity": 0.4948,
+    "evidence_score": 0.125,
     "matched_evidence": [
-      "Vue"
+      "Vue.js"
     ],
     "proven_in_projects": [
-      "Vue"
+      "Vue.js"
     ],
     "passed": true
   },
@@ -21,21 +21,20 @@
     "name": "Ngữ nghĩa tương đương (Diễn đạt khác từ khóa)",
     "expected_label": "Phù hợp cao",
     "old_score": 52,
-    "new_score": 72,
+    "new_score": 70,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.72,
-    "evidence_score": 0.5,
+    "semantic_similarity": 0.6965,
+    "evidence_score": 0.5714,
     "matched_evidence": [
-      "SQL",
+      "C#",
       "SQL Server",
-      "API",
-      "Clean Architecture"
+      "Clean Architecture",
+      "API"
     ],
     "proven_in_projects": [
-      "SQL",
       "SQL Server",
-      "API",
-      "Clean Architecture"
+      "Clean Architecture",
+      "API"
     ],
     "passed": true
   },
@@ -46,14 +45,15 @@
     "old_score": 75,
     "new_score": 40,
     "new_level": "Liên quan thấp",
-    "semantic_similarity": 0.82,
+    "semantic_similarity": 0.4435,
     "evidence_score": 1.0,
     "matched_evidence": [
       ".NET",
-      "Docker",
-      "Kubernetes",
+      "Microservices",
       "AWS",
-      "Microservices"
+      "Kubernetes",
+      "C#",
+      "Docker"
     ],
     "proven_in_projects": [],
     "passed": true
@@ -76,9 +76,9 @@
     "name": "Lệch ngành hoàn toàn",
     "expected_label": "Thấp",
     "old_score": 0,
-    "new_score": 18,
+    "new_score": 25,
     "new_level": "Liên quan thấp",
-    "semantic_similarity": 0.1669,
+    "semantic_similarity": 0.3447,
     "evidence_score": 0.0,
     "matched_evidence": [],
     "proven_in_projects": [],
@@ -89,27 +89,24 @@
     "name": "Fullstack Phù hợp cao",
     "expected_label": "Phù hợp cao",
     "old_score": 82,
-    "new_score": 98,
+    "new_score": 85,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.9798,
-    "evidence_score": 0.8889,
+    "semantic_similarity": 0.7971,
+    "evidence_score": 0.875,
     "matched_evidence": [
       ".NET",
-      "ASP.NET",
-      "ASP.NET Core",
-      "TypeScript",
       "React",
-      "SQL",
+      "ASP.NET Core",
+      "C#",
+      "TypeScript",
       "SQL Server",
       "API"
     ],
     "proven_in_projects": [
       ".NET",
-      "ASP.NET",
+      "React",
       "ASP.NET Core",
       "TypeScript",
-      "React",
-      "SQL",
       "SQL Server",
       "API"
     ],
@@ -120,23 +117,21 @@
     "name": "Frontend Chuyên sâu Chuẩn",
     "expected_label": "Phù hợp cao",
     "old_score": 81,
-    "new_score": 85,
+    "new_score": 84,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.8835,
-    "evidence_score": 0.75,
+    "semantic_similarity": 0.8119,
+    "evidence_score": 0.8333,
     "matched_evidence": [
-      "TypeScript",
-      "Vue",
       "Vue.js",
-      "Tailwind",
+      "TypeScript",
       "HTML",
-      "CSS"
+      "CSS",
+      "Tailwind"
     ],
     "proven_in_projects": [
-      "Vue",
       "Vue.js",
-      "Tailwind",
-      "CSS"
+      "CSS",
+      "Tailwind"
     ],
     "passed": true
   },
@@ -145,17 +140,17 @@
     "name": "DevOps & Cloud Engineer Chuẩn",
     "expected_label": "Phù hợp cao",
     "old_score": 92,
-    "new_score": 87,
+    "new_score": 94,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.72,
+    "semantic_similarity": 0.8581,
     "evidence_score": 1.0,
     "matched_evidence": [
       "Docker",
       "Kubernetes",
       "AWS",
       "CI/CD",
-      "Terraform",
-      "Linux"
+      "Linux",
+      "Terraform"
     ],
     "proven_in_projects": [
       "Kubernetes",
@@ -170,21 +165,21 @@
     "name": "QA / Software Tester Chuẩn",
     "expected_label": "Phù hợp cao",
     "old_score": 72,
-    "new_score": 86,
+    "new_score": 88,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.8517,
+    "semantic_similarity": 0.88,
     "evidence_score": 0.8333,
     "matched_evidence": [
-      "API",
-      "Agile",
       "Selenium",
       "Cypress",
-      "Postman"
+      "API",
+      "Postman",
+      "Agile"
     ],
     "proven_in_projects": [
-      "API",
       "Selenium",
       "Cypress",
+      "API",
       "Postman"
     ],
     "passed": true
@@ -194,23 +189,20 @@
     "name": "AI / Data Science Chuẩn",
     "expected_label": "Phù hợp cao",
     "old_score": 80,
-    "new_score": 84,
+    "new_score": 74,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.8374,
-    "evidence_score": 0.75,
+    "semantic_similarity": 0.7166,
+    "evidence_score": 0.7143,
     "matched_evidence": [
-      "Python",
-      "FastAPI",
-      "PyTorch",
-      "API",
       "Machine Learning",
-      "NLP"
+      "NLP",
+      "Python",
+      "PyTorch",
+      "FastAPI"
     ],
     "proven_in_projects": [
-      "FastAPI",
-      "API",
-      "Machine Learning",
-      "NLP"
+      "NLP",
+      "FastAPI"
     ],
     "passed": true
   },
@@ -219,17 +211,17 @@
     "name": "Phù hợp một phần (Junior chuyển mảng)",
     "expected_label": "Một phần",
     "old_score": 17,
-    "new_score": 41,
+    "new_score": 48,
     "new_level": "Phù hợp một phần",
-    "semantic_similarity": 0.4953,
-    "evidence_score": 0.2,
+    "semantic_similarity": 0.6177,
+    "evidence_score": 0.2222,
     "matched_evidence": [
-      "SQL",
-      "SQL Server"
+      "SQL Server",
+      "C#"
     ],
     "proven_in_projects": [
-      "SQL",
-      "SQL Server"
+      "SQL Server",
+      "C#"
     ],
     "passed": true
   },
@@ -238,13 +230,12 @@
     "name": "Backend Senior nhưng không gõ từ khóa lặp lại",
     "expected_label": "Phù hợp cao",
     "old_score": 66,
-    "new_score": 76,
+    "new_score": 85,
     "new_level": "Phù hợp cao",
-    "semantic_similarity": 0.656,
-    "evidence_score": 0.8,
+    "semantic_similarity": 0.6579,
+    "evidence_score": 1.0,
     "matched_evidence": [
       "Go",
-      "SQL",
       "PostgreSQL",
       "Redis"
     ],
