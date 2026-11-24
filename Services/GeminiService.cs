@@ -58,6 +58,9 @@ namespace DoAnCS.Services
                 return await CallOllamaLocalAsync(selection.ModelId, finalSystemInstruction, prompt, selectedTemp, selectedMaxTokens, responseJson);
             }
 
+            // PII Privacy Gate: bắt buộc che Email, SĐT, DOB, CCCD, URL MXH trước khi gửi ra Cloud API
+            string cloudSafePrompt = PiiRedactionGuard.SanitizeForCloud(prompt);
+
             string apiKey = ResolveDecryptedApiKey(config, selection.Provider);
             if (string.IsNullOrWhiteSpace(apiKey))
             {
@@ -81,7 +84,7 @@ namespace DoAnCS.Services
                         selection.ModelId,
                         apiKey,
                         finalSystemInstruction,
-                        prompt,
+                        cloudSafePrompt,
                         selectedTemp,
                         selectedMaxTokens,
                         responseJson);

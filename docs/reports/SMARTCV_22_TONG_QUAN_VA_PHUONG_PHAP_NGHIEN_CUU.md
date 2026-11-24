@@ -175,10 +175,15 @@ Theo [BAO_CAO_THONG_KE_DATASET_2026-10-25.md](file:///c:/Users/aaa/Pictures/DoAn
 
 ---
 
-### Tài liệu tham khảo chính
-1. ACM Transactions on Information Systems (2024). *Pre-trained Language Models for Job-Resume Matching: A Comprehensive Survey and Experimental Study*. DOI: `10.1145/3639061`.
-2. IEEE Transactions on Knowledge and Data Engineering (2025). *Intelligent Recruiting Systems: A Survey of AI-Driven Talent Acquisition and Job Recommendation*. DOI: `10.1109/TKDE.2024.3398112`.
-3. Qwen Team (2024). *Qwen2.5 Technical Report: Enhancing Open-Source Foundation and Instruction-Tuned Language Models*. arXiv: `2409.12191`.
-4. Hu et al. (2021/2024). *LoRA: Low-Rank Adaptation of Large Language Models*. arXiv: `2106.09685`.
-5. Journal of Human Resource Management & AI Ethics (2024). *Mitigation of Algorithmic Bias and Privacy Compliance in Automated Applicant Tracking Systems*.
-6. IEEE Access (2024). *A Deep Semantic Matching Framework for Resume Screening Using Sentence-Transformers and Contextual Reranking*. DOI: `10.1109/ACCESS.2024.3412089`.
+### Tài liệu tham khảo chính (Đã xác thực & đồng bộ BibTeX)
+*(Xem đầy đủ 20 nguồn trích dẫn chuẩn BibTeX tại [references_smartcv_nckh.bib](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/docs/nckh-plans/references_smartcv_nckh.bib))*
+1. Robertson, S., & Zaragoza, H. (2009). *The Probabilistic Relevance Framework: BM25 and Beyond*. Foundations and Trends in Information Retrieval, 3(4), 333–389.
+2. Reimers, N., & Gurevych, I. (2019). *Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks*. EMNLP-IJCNLP 2019. `arXiv:1908.10084`.
+3. Reimers, N., & Gurevych, I. (2020). *Making Monolingual Sentence Embeddings Multilingual using Knowledge Distillation*. EMNLP 2020. `arXiv:2004.09813`.
+4. Qwen Team (2024). *Qwen2.5 Technical Report*. `arXiv:2412.15115`. *(Đã đính chính từ mã `arXiv:2409.12191` vốn thuộc bài báo Qwen2-VL trong bản thuyết minh ban đầu.)*
+5. Dettmers, T., Pagnoni, A., Holtzman, A., & Zettlemoyer, L. (2023). *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. `arXiv:2305.14314`.
+6. Hu, E. J., et al. (2022). *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022. `arXiv:2106.09685`.
+7. Yu, X., Xu, R., Xue, C., Zhang, J., Ma, X., & Yu, Z. (2025). *ConFit v2: Improving Resume-Job Matching using Hypothetical Resume Embedding and Runner-Up Hard-Negative Mining*. Findings of ACL 2025. `arXiv:2502.12361`.
+8. Chen, J., et al. (2024). *BGE M3-Embedding: Multi-Lingual, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation*. `arXiv:2402.03216`.
+9. Geng, S., et al. (2025). *JSONSchemaBench: A Rigorous Benchmark of Structured Outputs for Language Models*. ICML 2025. `arXiv:2501.10868`.
+10. Kim, E., et al. (2025). *LLM-as-an-Interviewer: Beyond Static Testing Through Dynamic LLM Evaluation*. Findings of ACL 2025. `arXiv:2412.10424`.

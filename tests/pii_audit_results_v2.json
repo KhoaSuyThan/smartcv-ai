@@ -1,0 +1,184 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH Week 1 — PII Sanitizer v1 vs v2 Privacy Audit Report",
+    "timestamp": "2026-11-24T07:55:28.361235+00:00",
+    "input_dataset": "Data/Clean_Anonymized_CVs.json",
+    "output_dataset": "Data/nckh/Clean_CVs_PII_v2.json",
+    "human_review_sample_file": "Data/nckh/pii_audit_sample_100_for_human_review.json",
+    "output_dataset_sha256": "48b2933bc3b1f17c19f386ea98c98cffdc3e07856b7330829fddfaba98e392ee",
+    "total_cvs": 3320,
+    "stratified_sample_size": 100,
+    "sample_seed": 42,
+    "sample_distribution": {
+      "en": 50,
+      "vi": 40,
+      "mixed": 6,
+      "unknown": 4
+    },
+    "sanitizer_version": "v2.0"
+  },
+  "full_corpus_3320_audit": {
+    "email": {
+      "v1_leaked_cvs": 20,
+      "v1_leak_rate_pct": 0.6,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "phone": {
+      "v1_leaked_cvs": 517,
+      "v1_leak_rate_pct": 15.57,
+      "v2_leaked_cvs": 2,
+      "v2_leak_rate_pct": 0.06,
+      "relative_reduction_pct": 99.61
+    },
+    "dob": {
+      "v1_leaked_cvs": 1412,
+      "v1_leak_rate_pct": 42.53,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "social_url": {
+      "v1_leaked_cvs": 413,
+      "v1_leak_rate_pct": 12.44,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "address": {
+      "v1_leaked_cvs": 2933,
+      "v1_leak_rate_pct": 88.34,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "name": {
+      "v1_leaked_cvs": 2080,
+      "v1_leak_rate_pct": 62.65,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "reference": {
+      "v1_leaked_cvs": 66,
+      "v1_leak_rate_pct": 1.99,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "any_pii": {
+      "v1_leaked_cvs": 3148,
+      "v1_leak_rate_pct": 94.82,
+      "v2_leaked_cvs": 2,
+      "v2_leak_rate_pct": 0.06,
+      "relative_reduction_pct": 99.94
+    }
+  },
+  "stratified_100_sample_audit": {
+    "email": {
+      "v1_leaked_cvs": 0,
+      "v1_leak_rate_pct": 0.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "phone": {
+      "v1_leaked_cvs": 22,
+      "v1_leak_rate_pct": 22.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "dob": {
+      "v1_leaked_cvs": 37,
+      "v1_leak_rate_pct": 37.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "social_url": {
+      "v1_leaked_cvs": 16,
+      "v1_leak_rate_pct": 16.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "address": {
+      "v1_leaked_cvs": 91,
+      "v1_leak_rate_pct": 91.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "name": {
+      "v1_leaked_cvs": 60,
+      "v1_leak_rate_pct": 60.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "reference": {
+      "v1_leaked_cvs": 1,
+      "v1_leak_rate_pct": 1.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    },
+    "any_pii": {
+      "v1_leaked_cvs": 93,
+      "v1_leak_rate_pct": 93.0,
+      "v2_leaked_cvs": 0,
+      "v2_leak_rate_pct": 0.0,
+      "relative_reduction_pct": 100.0
+    }
+  },
+  "residual_v2_cases_full_corpus": [
+    {
+      "index": 1725,
+      "cv_id": "2305",
+      "flags": {
+        "phone": true
+      }
+    },
+    {
+      "index": 1726,
+      "cv_id": "2305",
+      "flags": {
+        "phone": true
+      }
+    }
+  ],
+  "total_pii_entities_masked_v2": {
+    "email": 20,
+    "phone": 548,
+    "id_card": 0,
+    "link": 2236,
+    "dob": 1419,
+    "address": 3965,
+    "reference": 108,
+    "name": 2245
+  },
+  "tech_keyword_preservation_full_3320": {
+    "total_tech_keywords_before": 46037,
+    "tech_keywords_lost_after_v2": 220,
+    "preservation_rate_pct": 99.522,
+    "top_diff_keywords": {
+      "Go": 57,
+      "GitHub": 55,
+      "GitLab": 35,
+      ".NET": 20,
+      "AI": 17,
+      "Git": 15,
+      "SQL Server": 13,
+      "AWS": 3,
+      "REST": 1,
+      "Express": 1
+    }
+  },
+  "tech_keyword_preservation_100_sample": {
+    "total_tech_keywords_before": 1432,
+    "tech_keywords_lost_after_v2": 7,
+    "preservation_rate_pct": 99.511
+  }
+}

@@ -3,7 +3,7 @@
 > **Tên đề tài:** *Nghiên cứu và phát triển khung AI đa mô hình chạy cục bộ (Local Multi-Model AI Framework) hỗ trợ lọc, đánh giá hồ sơ ứng viên và mô phỏng phỏng vấn tuyển dụng thông minh*  
 > **Khung thời gian:** 8 tuần (24/11/2026 – 18/01/2027) trước mốc nộp bản thảo báo cáo NCKH & bài báo khoa học  
 > **Nhóm thực hiện:** Nguyễn Võ Lê Khoa (Chủ nhiệm), Trần Thanh Hiệp, Nguyễn Thành Nhất Nam, Trần Đức Huy — Khoa CNTT  
-> **Chiến lược API đối chứng & vận hành:** Thay thế hoàn toàn Google Gemini bằng **DeepSeek API (`deepseek-chat` V3 / `deepseek-reasoner` R1)** và/hoặc **xAI Grok API (`grok-3-mini` / `grok-3`)** qua chuẩn OpenAI-Compatible Gateway.
+> **Chiến lược API đối chứng & vận hành (Song song Local + Cloud):** Giữ nguyên **Local Ollama (`qwen2.5:3b` / QLoRA)** làm lõi cục bộ và chạy song song Multi-Provider Cloud API hiện hành 11/2026: **Google Gemini Free (`gemini-3.5-flash-lite`, `gemini-3.8-flash`)**, **Groq Free (`llama-3.1-8b-instant`, `llama-3.3-70b-versatile`, `openai/gpt-oss-120b`)**, **DeepSeek (`deepseek-flash` V4.1-Flash-1017, `deepseek-v4-pro`)**, **xAI Grok (`grok-4.3`, `grok-4.7`)** và **Anthropic Claude (`claude-haiku-5-5`, `claude-sonnet-5-5`)** qua `GeminiService` + `AiProviderCatalog` + `PiiRedactionGuard`.
 
 ---
 
@@ -73,33 +73,21 @@ Toàn bộ **17 công trình nghiên cứu** dưới đây đã được kiểm 
 
 ## 3. KIẾN TRÚC TÍCH HỢP DEEPSEEK / GROK API (THAY THẾ GEMINI)
 
-### 3.1. Phân tích lựa chọn giữa DeepSeek API và xAI Grok API
+### 3.1. Phân tích lựa chọn Cloud API hiện hành (cập nhật 24/11/2026)
 
-| Tiêu chí | DeepSeek API (`api.deepseek.com`) | xAI Grok API (`api.x.ai`) | Khuyến nghị cho SmartCV |
+| Tiêu chí | DeepSeek API (`api.deepseek.com`) | xAI Grok API (`api.x.ai`) | Gemini Free & Groq Free (\$0) |
 | :--- | :--- | :--- | :--- |
-| **Chuẩn giao thức** | 100% OpenAI-Compatible (`/v1/chat/completions`) | 100% OpenAI-Compatible (`/v1/chat/completions`) | Viết **1 lớp duy nhất `OpenAiCompatibleAiService`** hỗ trợ cả hai chỉ bằng đổi `BaseUrl` & `Model` |
-| **Model tiêu biểu** | `deepseek-chat` (V3), `deepseek-reasoner` (R1) | `grok-3-mini`, `grok-3` | Dùng **`deepseek-chat` (V3)** cho ATS/Interview tiếng Việt & benchmark giá rẻ; thêm **`grok-3-mini`** làm đối chứng thứ 2 nếu có key |
-| **Structured JSON** | Hỗ trợ `response_format: { "type": "json_object" }` | Hỗ trợ `response_format: { "type": "json_schema" / "json_object" }` | Kiểm thử trực tiếp tỷ lệ JSON hợp lệ ở Thực nghiệm 2 |
-| **Chi phí thực nghiệm NCKH** | Rất rẻ (~$0.27–$1.10 / 1M tokens, có context caching) — chạy toàn bộ benchmark tốn < $2 | Trung bình (thường có credit miễn phí ban đầu) | Dùng **DeepSeek-V3** làm Cloud SOTA chính; nếu có sẵn credit Grok thì chạy đối chứng song song 2 Cloud API (càng tăng uy tín paper!) |
-| **Lưu ý Embedding** | DeepSeek API **không cung cấp** endpoint `/v1/embeddings` | xAI API chủ yếu chat/reasoning | SmartCV **đã tự chủ 100% Embedding cục bộ** qua `AiMatchService` (`MiniLM-L12-v2` / `BGE-M3` tại `/api/embed-cv`) $\rightarrow$ `GenerateEmbeddingAsync` trong `IAIService` trỏ trực tiếp về FastAPI local! |
+| **Chuẩn giao thức** | 100% OpenAI-Compatible (`/v1/chat/completions`) | 100% OpenAI-Compatible (`/v1/chat/completions`) | Gemini REST API / Groq OpenAI-Compatible |
+| **Model API hiện hành** | `deepseek-flash` *(V4.1-Flash-1017, 1M context)*, `deepseek-v4-pro` | `grok-4.3`, `grok-4.5`, `grok-4.7`, `grok-420-reasoning` | Gemini Free: `gemini-3.5-flash-lite`, `gemini-3.8-flash`<br>Groq Free: `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`, `openai/gpt-oss-120b` |
+| **Structured JSON** | Hỗ trợ `response_format: { "type": "json_object" }` | Hỗ trợ `response_format: { "type": "json_object" }` | Hỗ trợ `responseMimeType` / `json_object` |
+| **Chi phí thực nghiệm NCKH** | Rất rẻ (Off-Peak chỉ \$0.15/1M input, \$0.60/1M output — nạp \$2 dùng dư cả 2 tháng) | Trả phí / Credit | **\$0 (Miễn phí)**, đủ làm thêm đối chứng Cloud Free |
+| **Embedding** | Fallback tự động sang **FastAPI Local** (`MiniLM-L12-v2` 384-dim) | Fallback tự động sang **FastAPI Local** | Gemini hỗ trợ `gemini-embedding-001` hoặc fallback Local |
 
-### 3.2. Thiết kế kỹ thuật thay thế `GeminiService.cs`
-1. **Tạo `Services/OpenAiCompatibleAiService.cs`** thực thi `IAIService`:
-   * Đọc cấu hình từ `appsettings.json` + **User Secrets / biến môi trường** (tuyệt đối không commit API Key vào Git):
-     ```json
-     "CloudAi": {
-       "Provider": "DeepSeek",
-       "BaseUrl": "https://api.deepseek.com/v1",
-       "Model": "deepseek-chat",
-       "FallbackProvider": "Grok",
-       "FallbackBaseUrl": "https://api.x.ai/v1",
-       "FallbackModel": "grok-3-mini",
-       "EnforcePiiRedactionBeforeCloud": true
-     }
-     ```
-   * **Cổng kiểm soát riêng tư bắt buộc (PII Privacy Gate):** Trước khi gửi bất kỳ prompt chứa CV nào ra `DeepSeek`/`Grok`, bắt buộc đi qua hàm `AnonymizeText` (gọi `AiMatchService/pii_extractor.py` v2) để xóa toàn bộ Họ tên, Email, SĐT, Ngày sinh, Địa chỉ; đồng thời ghi cờ `pii_sanitized = true` vào telemetry log (không log nội dung CV).
-   * `GenerateEmbeddingAsync` / `GenerateEmbeddingsAsync` gọi sang FastAPI cục bộ (`http://127.0.0.1:8000/api/embed-cv`) thay vì gọi cloud.
-2. **Giữ nguyên `OllamaService.cs` làm tuyến suy luận cục bộ chính** cho chế độ Local-First, và dùng `OpenAiCompatibleAiService` cho 2 vai trò: (a) Cloud Pro Fallback trong ứng dụng, (b) Cloud SOTA Baseline trong thực nghiệm NCKH.
+### 3.2. Thiết kế kỹ thuật Multi-Provider Gateway (Đã triển khai Tuần 1)
+* Đã hiện thực hóa tại [AiProviderCatalog.cs](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/Services/AiProviderCatalog.cs), [GeminiService.cs](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/Services/GeminiService.cs), [PiiRedactionGuard.cs](file:///c:/Users/aaa/Pictures/DoAnWeb_CS/DoAnWeb/Services/PiiRedactionGuard.cs) và giao diện Provider Pills trên `/Admin/GeminiConfig`:
+  * Lưu mã hóa AES toàn bộ 5 API Key trong bảng `GeminiConfigs` (`AiConfigDatabaseInitializer` tự động đồng bộ DB).
+  * Tự động đi qua **PII Privacy Gate (`PiiRedactionGuard.SanitizeForCloud`)** trước mọi lời gọi Cloud API; giữ tuyến **Local Ollama** độc lập 0 dữ liệu rời máy.
+  * Tích hợp nút **⚡ Test Key** (`POST /Admin/TestProviderKey`) và chuyển đổi Tier `FREE` / `PRO` ngay trên AI Playground.
 
 ---
 
