@@ -219,7 +219,7 @@ namespace DoAnCS.Controllers
 
         // Trang chủ Luyện phỏng vấn tự do: Cho phép chọn CV và chế độ luyện tập
         [Authorize(Roles = "User,Admin")]
-        public async Task<IActionResult> Practice(int? jobId = null)
+        public async Task<IActionResult> Practice(int? jobId = null, int? resumeId = null)
         {
             int userId = CurrentUserId;
             // Chỉ hiện mẫu CV đã có public trong Profile
@@ -227,6 +227,22 @@ namespace DoAnCS.Controllers
                 .Where(r => r.UserID == userId && r.IsPublic == true)
                 .OrderByDescending(r => r.UpdatedAt)
                 .ToListAsync();
+
+            int? selectedResumeId = null;
+            if (resumeId.HasValue && resumeId.Value > 0)
+            {
+                var requestedResume = await _context.Resumes
+                    .FirstOrDefaultAsync(r => r.ResumeID == resumeId.Value && r.UserID == userId);
+
+                if (requestedResume != null)
+                {
+                    selectedResumeId = requestedResume.ResumeID;
+                    if (!resumes.Any(r => r.ResumeID == requestedResume.ResumeID))
+                    {
+                        resumes.Insert(0, requestedResume);
+                    }
+                }
+            }
 
             // Lấy thông tin user để kiểm tra Pro
             var user = await _context.Users.FindAsync(userId);
@@ -276,9 +292,10 @@ namespace DoAnCS.Controllers
                 {
                     bool isPublic = requestedJob.Status == 1;
                     bool isApplied = await _context.Applications.AnyAsync(a => a.JobID == requestedJob.JobID && a.Resume.UserID == userId);
+                    bool isTracked = await _context.ApplicationTrackers.AnyAsync(t => t.JobID == requestedJob.JobID && t.UserID == userId);
                     bool isAdmin = User.IsInRole("Admin");
 
-                    if (!isPublic && !isApplied && !isAdmin)
+                    if (!isPublic && !isApplied && !isTracked && !isAdmin)
                     {
                         TempData["ErrorMessage"] = "Tin tuyển dụng này hiện không công khai hoặc bạn không có quyền truy cập.";
                     }
@@ -300,6 +317,7 @@ namespace DoAnCS.Controllers
 
             ViewBag.TargetJobs = targetJobs;
             ViewBag.SelectedJobId = selectedJobId;
+            ViewBag.SelectedResumeId = selectedResumeId;
             return View();
         }
 
@@ -369,9 +387,10 @@ namespace DoAnCS.Controllers
 
                 bool isPublicJob = targetJob.Status == 1;
                 bool isApplied = await _context.Applications.AnyAsync(a => a.JobID == targetJob.JobID && a.Resume.UserID == userId);
+                bool isTracked = await _context.ApplicationTrackers.AnyAsync(t => t.JobID == targetJob.JobID && t.UserID == userId);
                 bool isAdmin = User.IsInRole("Admin");
 
-                if (!isPublicJob && !isApplied && !isAdmin)
+                if (!isPublicJob && !isApplied && !isTracked && !isAdmin)
                 {
                     // Backend từ chối JD không có quyền truy cập, tuyệt đối không tự thay bằng JD khác
                     TempData["ErrorMessage"] = "Tin tuyển dụng này hiện không công khai hoặc bạn không có quyền truy cập.";

@@ -6,6 +6,19 @@
 
     const VIEW_STORAGE_KEY = 'smartcv_applications_view_mode';
 
+    function resolveInitialViewMode() {
+        const params = new URLSearchParams(window.location.search);
+        const qView = params.get('view');
+        if (qView === 'calendar' || qView === 'list' || qView === 'kanban') {
+            return qView;
+        }
+        const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+        if (saved === 'calendar' || saved === 'list' || saved === 'kanban') {
+            return saved;
+        }
+        return 'kanban';
+    }
+
     const state = {
         cards: [],
         resumes: [],
@@ -18,7 +31,7 @@
         },
         recentAutoMovedIds: new Set(),
         activeDetailTrackerId: null,
-        viewMode: localStorage.getItem(VIEW_STORAGE_KEY) || 'kanban',
+        viewMode: resolveInitialViewMode(),
         signalRHooked: false
     };
 
@@ -84,24 +97,35 @@
     }
 
     function switchViewMode(mode) {
-        state.viewMode = mode === 'list' ? 'list' : 'kanban';
+        state.viewMode = (mode === 'list' || mode === 'calendar') ? mode : 'kanban';
         localStorage.setItem(VIEW_STORAGE_KEY, state.viewMode);
 
         const kanbanSection = document.getElementById('kanbanBoardView');
+        const calendarSection = document.getElementById('interviewCalendarView');
         const listSection = document.getElementById('tableListView');
         const btnKanban = document.getElementById('btnViewKanban');
+        const btnCalendar = document.getElementById('btnViewCalendar');
         const btnList = document.getElementById('btnViewList');
 
-        if (kanbanSection && listSection) {
-            kanbanSection.classList.toggle('d-none', state.viewMode !== 'kanban');
-            listSection.classList.toggle('d-none', state.viewMode !== 'list');
-        }
+        if (kanbanSection) kanbanSection.classList.toggle('d-none', state.viewMode !== 'kanban');
+        if (calendarSection) calendarSection.classList.toggle('d-none', state.viewMode !== 'calendar');
+        if (listSection) listSection.classList.toggle('d-none', state.viewMode !== 'list');
 
-        if (btnKanban && btnList) {
+        if (btnKanban) {
             btnKanban.classList.toggle('active', state.viewMode === 'kanban');
             btnKanban.setAttribute('aria-pressed', state.viewMode === 'kanban' ? 'true' : 'false');
+        }
+        if (btnCalendar) {
+            btnCalendar.classList.toggle('active', state.viewMode === 'calendar');
+            btnCalendar.setAttribute('aria-pressed', state.viewMode === 'calendar' ? 'true' : 'false');
+        }
+        if (btnList) {
             btnList.classList.toggle('active', state.viewMode === 'list');
             btnList.setAttribute('aria-pressed', state.viewMode === 'list' ? 'true' : 'false');
+        }
+
+        if (state.viewMode === 'calendar' && typeof window.reloadInterviewCalendar === 'function') {
+            window.reloadInterviewCalendar();
         }
     }
 
@@ -185,8 +209,14 @@
                 '  </button>' +
                 '</div>';
         } else if (card.kanbanStatus === 'Interview' && card.interviewSchedule) {
-            primaryAction = '<button type="button" class="kanban-btn kanban-btn-purple js-btn-view-interview" data-tracker-id="' +
-                card.trackerId + '"><i class="fas fa-calendar-alt"></i>Xem lịch PV</button>';
+            const practiceHref = card.resumeId
+                ? ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)) + '&resumeId=' + encodeURIComponent(String(card.resumeId)))
+                : ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)));
+            primaryAction =
+                '<div class="d-flex align-items-center gap-1">' +
+                '  <button type="button" class="kanban-btn kanban-btn-purple js-btn-view-interview" data-tracker-id="' + card.trackerId + '"><i class="fas fa-calendar-alt"></i>Xem lịch PV</button>' +
+                '  <a href="' + practiceHref + '" class="kanban-btn kanban-btn-primary" title="Luyện phỏng vấn đúng Job và CV"><i class="fas fa-robot"></i>Luyện PV</a>' +
+                '</div>';
         } else if (card.kanbanStatus === 'Offer' && card.jobOffer) {
             primaryAction = '<button type="button" class="kanban-btn kanban-btn-orange js-btn-view-offer" data-tracker-id="' +
                 card.trackerId + '"><i class="fas fa-file-signature"></i>Xem Offer</button>';
@@ -514,6 +544,13 @@
         if (jobLink) {
             jobLink.href = '/Home/Details/' + encodeURIComponent(String(card.jobId));
         }
+
+        const practiceLink = document.getElementById('detailPracticeLink');
+        if (practiceLink) {
+            practiceLink.href = card.resumeId
+                ? ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)) + '&resumeId=' + encodeURIComponent(String(card.resumeId)))
+                : ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)));
+        }
     }
 
     async function loadCardHistory(trackerId) {
@@ -560,12 +597,16 @@
         }
     }
 
-    function openCardDetailModal(trackerId) {
+    function openCardDetailModal(trackerId, initialTab) {
         const card = state.cards.find(function (c) { return c.trackerId === trackerId; });
         if (!card || typeof bootstrap === 'undefined') return;
         state.activeDetailTrackerId = trackerId;
         populateDetailModalHeader(card);
         loadCardHistory(trackerId);
+
+        document.dispatchEvent(new CustomEvent('smartcv:kanbanDetailOpened', {
+            detail: { card: card, initialTab: initialTab || 'overview' }
+        }));
 
         const modalEl = document.getElementById('kanbanDetailModal');
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -573,8 +614,10 @@
 
     function bindStaticControls() {
         const btnKanban = document.getElementById('btnViewKanban');
+        const btnCalendar = document.getElementById('btnViewCalendar');
         const btnList = document.getElementById('btnViewList');
         if (btnKanban) btnKanban.addEventListener('click', function () { switchViewMode('kanban'); });
+        if (btnCalendar) btnCalendar.addEventListener('click', function () { switchViewMode('calendar'); });
         if (btnList) btnList.addEventListener('click', function () { switchViewMode('list'); });
 
         const resumeSelect = document.getElementById('kanbanFilterResume');
@@ -693,4 +736,8 @@
         hookSignalRAutoSync();
         loadBoard();
     });
+
+    window.showKanbanToast = showToast;
+    window.reloadKanbanBoard = loadBoard;
+    window.openKanbanDetailModalByTracker = openCardDetailModal;
 })();

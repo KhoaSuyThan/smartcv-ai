@@ -43,6 +43,8 @@ namespace DoAnCS.Data
         public DbSet<ApplicationTracker> ApplicationTrackers { get; set; } // Thẻ theo dõi ứng tuyển Kanban (SMARTCV-19)
         public DbSet<ApplicationStatusHistory> ApplicationStatusHistories { get; set; } // Lịch sử chuyển trạng thái Kanban
         public DbSet<UserKanbanConfig> UserKanbanConfigs { get; set; } // Cấu hình luồng chuyển trạng thái Kanban theo User
+        public DbSet<CandidateInterviewEvent> CandidateInterviewEvents { get; set; } // Lịch phỏng vấn & nhắc hẹn cá nhân (SMARTCV-21)
+        public DbSet<RecruitmentNote> RecruitmentNotes { get; set; } // Ghi chú tuyển dụng có cấu trúc (SMARTCV-21)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -302,6 +304,54 @@ namespace DoAnCS.Data
                       .WithMany()
                       .HasForeignKey(c => c.UserID)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Cấu hình CSDL cho Lịch phỏng vấn & Ghi chú tuyển dụng (SMARTCV-21)
+            modelBuilder.Entity<CandidateInterviewEvent>(entity =>
+            {
+                entity.HasIndex(e => new { e.UserID, e.ScheduledAtUtc });
+                entity.HasIndex(e => e.TrackerID);
+                entity.HasIndex(e => new { e.Status, e.ReminderEnabled, e.ScheduledAtUtc });
+                entity.HasIndex(e => new { e.UserID, e.SourceScheduleID })
+                      .HasFilter("[SourceScheduleID] IS NOT NULL")
+                      .IsUnique();
+
+                entity.HasOne(e => e.Tracker)
+                      .WithMany()
+                      .HasForeignKey(e => e.TrackerID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng NoAction để tránh Multiple Cascade Paths trên SQL Server
+                entity.HasOne(e => e.User)
+                      .WithMany()
+                      .HasForeignKey(e => e.UserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(e => e.SourceSchedule)
+                      .WithMany()
+                      .HasForeignKey(e => e.SourceScheduleID)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<RecruitmentNote>(entity =>
+            {
+                entity.HasIndex(n => new { n.UserID, n.TrackerID, n.IsPinned, n.UpdatedAt });
+
+                entity.HasOne(n => n.Tracker)
+                      .WithMany()
+                      .HasForeignKey(n => n.TrackerID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                // Dùng NoAction để tránh Multiple Cascade Paths trên SQL Server
+                entity.HasOne(n => n.User)
+                      .WithMany()
+                      .HasForeignKey(n => n.UserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(n => n.InterviewEvent)
+                      .WithMany(e => e.LinkedNotes)
+                      .HasForeignKey(n => n.EventID)
+                      .OnDelete(DeleteBehavior.NoAction);
             });
         }
     }
