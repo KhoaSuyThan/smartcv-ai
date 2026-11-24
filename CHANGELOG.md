@@ -7,6 +7,10 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-24]
 
+- **Xây dựng Bộ Benchmark RQ1 Tuần 3 — 8 Phương Pháp, Ablation Study 5 Cấu Hình & Kiểm Định Thống Kê (Phần 1):**
+  - Tạo `tests/evaluate_ranking_v2.py` hỗ trợ cả tập pilot 36 cặp lẫn tập chính thức `ranking_dataset_v2_600.json` (50 CV × 12 JD): cài đủ **8 phương pháp** (`BL1_Exact_Keyword`, `BL2_Synonym_Keyword`, `BL3_Okapi_BM25`, `BL4_Dense_MiniLM`, `BL5_Dense_multilingual_e5_small`, `BL6_RRF_BM25_MiniLM`, `BL7_Hybrid_v2_0`, `Proposed_Hybrid_v2_1`), **Ablation Study 5 cấu hình** (`Full_v2_1`, `wo_Knockout_Rules`, `wo_Project_Evidence`, `wo_Role_Alignment`, `wo_Longest_Match_Tokenizer`) và kiểm định thống kê **Paired $t$-test**, **Wilcoxon Signed-Rank**, **Bootstrap 95% CI** (`scipy.stats`, `seed=2026`).
+  - Kiểm chứng thực tế trên tập pilot 36 cặp (`tests/results_rq1_pilot_dryrun.json` & `results_rq1_pilot_ablation_dryrun.json`): `Proposed_Hybrid_v2_1` nâng `NDCG@3` từ `0.9597` (`v2.0`) lên `1.0000`, `P@3` từ `0.8889` lên `1.0000` (loại `JD-NET-04` khỏi Top 3 của `Q-01`), tắt Longest-Match Tokenizer làm `NDCG@3` giảm xuống `0.9798`; bộ unit test `tests/test_evaluate_ranking_v2.py` đạt **3/3 PASS**.
+
 - **Xây dựng Pool `SmartCV-Rank-v2.0` (`50 CV × 12 JD = 600 cặp`) & Công cụ Tính Quadratic Weighted Kappa ($\kappa_w$) (Giai đoạn B2):**
   - Tạo `tests/build_ranking_pool_v2.py` (`seed=2026`): khử trùng tuyệt đối `cv_id` (lọc `1.904` ứng viên duy nhất từ `3.320` bản ghi `Clean_CVs_PII_v2.json`), rút phân tầng **50 CV độc lập** cân bằng hoàn hảo **10 nhóm nghề IT × 5 CV** (`20 EN / 30 VI`), chạy Multi-Retriever Hard-Negative Pooling (**Okapi BM25** + **Multilingual MiniLM-L12-v2** + **TF-IDF Bigram & Skill-Jaccard**) trên **325 JD V4** sinh **600 cặp chấm mù** (phủ `207/325` JD: `250` Top RRF Positive, `150` Hard Negative đối nghịch, `100` Hard Negative cận biên, `100` Easy Cross-Domain).
   - Xuất bộ chấm mù JSON & CSV (UTF-8-BOM mở chuẩn Excel) cho 2 thành viên tại `Data/nckh/annotation_v2/` (gitignored, Blind Pool SHA-256 `63c21aac...`) và bản kê `tests/ranking_pool_v2_manifest.json`.
