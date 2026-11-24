@@ -11,6 +11,11 @@ const geminiServicePath = path.join(repoRoot, 'Services', 'GeminiService.cs');
 const auditJsonPath = path.join(repoRoot, 'tests', 'pii_audit_results_v2.json');
 const cleanDatasetPath = path.join(repoRoot, 'Data', 'nckh', 'Clean_CVs_PII_v2.json');
 const humanReviewSamplePath = path.join(repoRoot, 'Data', 'nckh', 'pii_audit_sample_100_for_human_review.json');
+const vectorCacheV2Path = path.join(repoRoot, 'Data', 'nckh', 'CV_Vector_Cache_384d_v2.npy');
+const vectorIndexV2Path = path.join(repoRoot, 'Data', 'nckh', 'CV_Vector_Index_v2.json');
+const vectorManifestPath = path.join(repoRoot, 'tests', 'vector_cache_v2_manifest.json');
+const mainPyPath = path.join(repoRoot, 'AiMatchService', 'main.py');
+const smartMatchCtrlPath = path.join(repoRoot, 'Controllers', 'SmartMatchController.cs');
 const bibPath = path.join(repoRoot, 'docs', 'nckh-plans', 'references_smartcv_nckh.bib');
 const smartcv22Path = path.join(repoRoot, 'docs', 'reports', 'SMARTCV_22_TONG_QUAN_VA_PHUONG_PHAP_NGHIEN_CUU.md');
 
@@ -94,4 +99,47 @@ test('4. Chuẩn hóa 20 tài liệu tham khảo BibTeX và sửa lỗi sai mã 
     const s22 = fs.readFileSync(smartcv22Path, 'utf8');
     assert.ok(s22.includes('arXiv:2412.15115'), 'SMARTCV_22 phải có mã đúng arXiv:2412.15115');
     assert.ok(s22.includes('references_smartcv_nckh.bib'), 'SMARTCV_22 phải liên kết tới file BibTeX chuẩn');
+});
+
+test('5. Đồng bộ Vector Cache PII v2 (3.320 x 384) cho cả FastAPI main.py và SmartMatchController.cs', () => {
+    assert.ok(fs.existsSync(vectorManifestPath), 'Thiếu tests/vector_cache_v2_manifest.json');
+    assert.ok(fs.existsSync(vectorCacheV2Path), 'Thiếu Data/nckh/CV_Vector_Cache_384d_v2.npy');
+    assert.ok(fs.existsSync(vectorIndexV2Path), 'Thiếu Data/nckh/CV_Vector_Index_v2.json');
+
+    const manifest = JSON.parse(fs.readFileSync(vectorManifestPath, 'utf8'));
+    assert.equal(manifest.total_cvs, 3320, 'Vector Cache v2 phải có đủ 3.320 CV');
+    assert.deepEqual(manifest.shape, [3320, 384], 'Ma trận Vector Cache v2 phải có kích thước [3320, 384]');
+    assert.equal(manifest.dtype, 'float32', 'Ma trận Vector Cache v2 phải dùng dtype float32');
+    assert.equal(manifest.has_nan_or_inf, false, 'Vector Cache v2 không được chứa NaN hoặc Inf');
+    assert.ok(manifest.l2_norm_min >= 0.99 && manifest.l2_norm_max <= 1.01, 'Vector Cache v2 phải được chuẩn hóa L2');
+
+    // Xác minh SHA-256 toàn vẹn của cả .npy và _Index_v2.json
+    const npySha = crypto.createHash('sha256').update(fs.readFileSync(vectorCacheV2Path)).digest('hex');
+    const idxSha = crypto.createHash('sha256').update(fs.readFileSync(vectorIndexV2Path)).digest('hex');
+    assert.equal(npySha, manifest.vector_cache_sha256, 'SHA-256 của CV_Vector_Cache_384d_v2.npy không khớp manifest');
+    assert.equal(idxSha, manifest.vector_index_sha256, 'SHA-256 của CV_Vector_Index_v2.json không khớp manifest');
+
+    const indexEntries = JSON.parse(fs.readFileSync(vectorIndexV2Path, 'utf8'));
+    assert.equal(indexEntries.length, 3320, 'CV_Vector_Index_v2.json phải có đủ 3.320 mục');
+    assert.equal(indexEntries[0].matrix_row, 0);
+    assert.equal(indexEntries[0].id, 0);
+    assert.ok(indexEntries[0].word_count > 0, 'word_count bản v2 phải phản ánh số từ thực tế thay vì 0');
+
+    // Kiểm tra ưu tiên v2 + fallback v1 trong main.py & SmartMatchController.cs
+    const mainPy = fs.readFileSync(mainPyPath, 'utf8');
+    for (const token of [
+        'resolve_vector_asset_paths',
+        'CV_Vector_Cache_384d_v2.npy',
+        'CV_Vector_Index_v2.json',
+        'Clean_CVs_PII_v2.json',
+        '"pii_v2"',
+        '"pii_v1_fallback"',
+        '"dataset_version": ACTIVE_DATASET_VERSION'
+    ]) {
+        assert.ok(mainPy.includes(token), `Thiếu cấu hình ưu tiên v2 (${token}) trong AiMatchService/main.py`);
+    }
+
+    const ctrlCs = fs.readFileSync(smartMatchCtrlPath, 'utf8');
+    assert.ok(ctrlCs.includes('CV_Vector_Index_v2.json'), 'SmartMatchController.cs chưa ưu tiên CV_Vector_Index_v2.json');
+    assert.ok(ctrlCs.includes('CV_Vector_Index.json'), 'SmartMatchController.cs phải giữ fallback CV_Vector_Index.json');
 });

@@ -1,5 +1,6 @@
 {
   "csharp-dev-tools.roslyn.projectOrSolutionFiles": [
     "c:\\Users\\aaa\\Pictures\\DoAnWeb_CS\\DoAnWeb\\DoAnCS.sln"
-  ]
+  ],
+  "python.defaultInterpreterPath": "${workspaceFolder}\\AiMatchService\\venv\\Scripts\\python.exe"
 }

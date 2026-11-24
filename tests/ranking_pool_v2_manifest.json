@@ -1,0 +1,80 @@
+{
+  "title": "SmartCV-Rank-v2.0 Multi-Retriever Hard-Negative Pool Manifest (50 CV x 12 JD = 600 Pairs)",
+  "timestamp": "2026-11-24T08:41:19.530475+00:00",
+  "seed": 2026,
+  "source_cvs_file": "Data/nckh/Clean_CVs_PII_v2.json",
+  "source_cvs_sha256": "48b2933bc3b1f17c19f386ea98c98cffdc3e07856b7330829fddfaba98e392ee",
+  "source_jds_file": "Data/normalized/jd_normalized_approved_v4.json",
+  "source_jds_sha256": "72975f1958298ceddc9c3f52b081f77dbb9ed03ee8aae03671fce777db1abde5",
+  "retrievers": [
+    "Okapi_BM25(k1=1.5,b=0.75)",
+    "Dense:paraphrase-multilingual-MiniLM-L12-v2",
+    "TFIDF_WordBigram_0.65+SkillJaccard_0.35"
+  ],
+  "cv_corpus_stats": {
+    "total_raw_records": 3320,
+    "unique_cv_ids_in_corpus": 1904,
+    "eligible_unique_cvs": 1763
+  },
+  "pool_summary": {
+    "num_queries_cvs": 50,
+    "unique_cv_ids_selected": 50,
+    "jds_per_query": 12,
+    "total_pairs": 600,
+    "unique_record_ids": 600,
+    "total_jds_in_catalog": 325,
+    "unique_jds_covered_in_pool": 207,
+    "stratum_distribution": {
+      "easy_cross_domain_negative": 100,
+      "hard_negative_disagreement": 150,
+      "hard_negative_near_rank": 100,
+      "top_positive_rrf": 250
+    },
+    "cv_domain_distribution": {
+      "ba_pm_support": 5,
+      "backend_dotnet": 5,
+      "backend_java": 5,
+      "backend_node_php_py": 5,
+      "data_ai_ml": 5,
+      "devops_cloud_network": 5,
+      "frontend_web": 5,
+      "fullstack_web": 5,
+      "mobile": 5,
+      "qa_tester": 5
+    },
+    "cv_language_distribution": {
+      "en": 20,
+      "vi": 30
+    },
+    "jd_catalog_domain_distribution": {
+      "ba_pm_support": 117,
+      "backend_dotnet": 25,
+      "backend_java": 16,
+      "backend_node_php_py": 3,
+      "data_ai_ml": 35,
+      "devops_cloud_network": 42,
+      "frontend_web": 10,
+      "fullstack_web": 27,
+      "mobile": 12,
+      "qa_tester": 38
+    }
+  },
+  "blind_outputs_gitignored": {
+    "annotator_A_json": "Data/nckh/annotation_v2/pool_600_blind_annotator_A.json",
+    "annotator_A_csv": "Data/nckh/annotation_v2/pool_600_blind_annotator_A.csv",
+    "annotator_B_json": "Data/nckh/annotation_v2/pool_600_blind_annotator_B.json",
+    "annotator_B_csv": "Data/nckh/annotation_v2/pool_600_blind_annotator_B.csv",
+    "provenance_hidden_json": "Data/nckh/annotation_v2/pool_600_provenance_hidden.json",
+    "blind_pool_sha256": "63c21aac5267f11aeb442c317b5700e6115c8d547339e5b70ed0416e90114f46",
+    "provenance_sha256": "4a44dd06ef40c379ab35bc1cbbce160dbe1f8355b88b249e8a6526bbb766b1fc"
+  },
+  "annotation_protocol": {
+    "scale": {
+      "0": "Irrelevant",
+      "1": "Partially Relevant",
+      "2": "Highly Relevant"
+    },
+    "gate_metric": "Quadratic Weighted Kappa (kappa_w >= 0.75)",
+    "kappa_script": "tests/compute_ranking_kappa_v2.py"
+  }
+}
