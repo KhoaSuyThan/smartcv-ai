@@ -7,6 +7,11 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ## [2026-11-24]
 
+- **Xây dựng Pool `SmartCV-Rank-v2.0` (`50 CV × 12 JD = 600 cặp`) & Công cụ Tính Quadratic Weighted Kappa ($\kappa_w$) (Giai đoạn B2):**
+  - Tạo `tests/build_ranking_pool_v2.py` (`seed=2026`): khử trùng tuyệt đối `cv_id` (lọc `1.904` ứng viên duy nhất từ `3.320` bản ghi `Clean_CVs_PII_v2.json`), rút phân tầng **50 CV độc lập** cân bằng hoàn hảo **10 nhóm nghề IT × 5 CV** (`20 EN / 30 VI`), chạy Multi-Retriever Hard-Negative Pooling (**Okapi BM25** + **Multilingual MiniLM-L12-v2** + **TF-IDF Bigram & Skill-Jaccard**) trên **325 JD V4** sinh **600 cặp chấm mù** (phủ `207/325` JD: `250` Top RRF Positive, `150` Hard Negative đối nghịch, `100` Hard Negative cận biên, `100` Easy Cross-Domain).
+  - Xuất bộ chấm mù JSON & CSV (UTF-8-BOM mở chuẩn Excel) cho 2 thành viên tại `Data/nckh/annotation_v2/` (gitignored, Blind Pool SHA-256 `63c21aac...`) và bản kê `tests/ranking_pool_v2_manifest.json`.
+  - Tạo `tests/compute_ranking_kappa_v2.py` tính **Quadratic Weighted Kappa ($\kappa_w$)**, Cohen's $\kappa$, ma trận nhầm lẫn 3×3, xuất CSV ca lệch nhãn cho người phân xử và đóng băng `ranking_dataset_v2_600.json` khi đạt Gate $\kappa_w \ge 0.75$ (ghi `newline="\n"` & băm trực tiếp byte đĩa tránh lệch CRLF/LF); xác minh `tests/test_ranking_pool_and_kappa_v2.py` (**3/3 PASS**).
+
 - **Nâng cấp `CandidateJobMatcher` lên `v2.1` (`Longest-Match N-gram` & Phạt chéo vai trò phụ trợ — Giai đoạn B1):**
   - Cải tiến `AiMatchService/candidate_job_matcher.py` (`v2.1-semantic-hybrid`): thay substring matching bằng **Longest-Match N-gram Span Masking** & **Boundary-Aware Regex** (`_compile_tech_term_pattern`, `_contains_tech_term`), khắc phục triệt để lỗi tách đôi cụm (`REST API`, `ASP.NET Core`, `SQL Server`, `React Native`, `Spring Boot`, `Kubernetes/K8s`, `Vue.js/Vue 3`) và lỗi khớp chuỗi con (`JavaScript` $\not\rightarrow$ `Java`, `NoSQL` $\not\rightarrow$ `SQL`, `digital` $\not\rightarrow$ `Git`, `copy/email/html` $\not\rightarrow$ `py/ai/ml`, `Build/Suite` $\not\rightarrow$ `UI`).
   - Bổ sung **Quy tắc 1A (`AUXILIARY_GENERIC_SKILLS`):** chặn trần $\le 32$ điểm (`Liên quan thấp`) khi lệch vai trò Frontend $\leftrightarrow$ Backend mà chỉ trùng kỹ năng phụ trợ chung (`REST API`, `Git`, `Docker`, `Agile`...), xử lý dứt điểm ca biên `Q-01: JD-NET-04`.
