@@ -5,6 +5,20 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-26]
+
+- **Tối ưu tốc độ huấn luyện QLoRA trên Colab GPU T4 (`notebooks/train_qwen25_ats_qlora.ipynb`):**
+  - Tắt `packing=False` (kích hoạt Unsloth compiled blocks thay vì uncompiled packed rows), đặt `MAX_SEQ_LENGTH = 3072` (bao phủ 100% tập 400 mẫu tối đa ~2.8k tokens), đổi `warmup_ratio` sang `warmup_steps=7`, `eval_steps=30` và tích hợp tự động sao lưu `smartcv-ats-3b-q4_k_m.gguf` (quét cả thư mục `smartcv_ats_3b_gguf_gguf` do Unsloth sinh) + `qlora_training_metrics.json` lên Google Drive (`MyDrive/SmartCV_NCKH_Models`).
+
+## [2026-11-25]
+
+- **Hoàn thiện Hạ tầng Huấn luyện QLoRA `Qwen2.5-3B` & Bộ Benchmark Đối Chứng 6 Cấu Hình ATS (Tuần 5 / `RQ2`):**
+  - Lập kế hoạch kỹ thuật chi tiết tại `docs/nckh-plans/PLAN_NCKH_W5_RQ2_QLORA_ATS_SMARTCV.md` bám sát 4 model Ollama hiện có trên máy (`qwen2.5:3b` làm nền QLoRA + `llama3.1:8b` làm đối chứng khác họ 8B + DeepSeek `deepseek-flash` làm Cloud SOTA).
+  - Đồng bộ `tests/generate_ats_train_deepseek.py` sang endpoint `v1/chat/completions` & model mặc định `deepseek-flash`, khắc phục lỗi `deepseek-flash` bật thinking mặc định (`"thinking": {"type": "disabled"}` + `max_tokens=2048`), chuẩn hóa Quy tắc 3 ép trường `skill` ngắn gọn đúng ngôn ngữ nguyên văn trong CV + `build_retry_feedback` chỉ đích danh mục fail grounding, thêm `--retry-failed`, đa luồng `--workers` và auto-retry backoff (429/5xx/timeout), lọc sạch dòng `Kỹ năng: {'skill_name': ...}`, xuất mẫu spot-check 20% và luôn đo Grounding trong `tests/ats_grounding_validator.py`.
+  - Tạo Notebook huấn luyện Colab/Kaggle GPU T4 miễn phí `notebooks/train_qwen25_ats_qlora.ipynb` (Unsloth NF4 `r=16, alpha=32`, `train_on_responses_only`, Group Split 90/10 theo `cv_id`, xuất `qlora_training_metrics.json` & GGUF `Q4_K_M`), tạo `Modelfile.smartcv-ats-3b`, công cụ khóa 60 cặp chuẩn vàng `tests/freeze_ats_test_gold_v2.py` (Gate Pearson $r \ge 0.80$) và bộ benchmark 6 cấu hình `tests/evaluate_ats_rq2.py` (Checkpoint/Resume, Structured JSON Schema Ollama, 5 nhóm chỉ số & kiểm định thống kê MAE).
+  - Hoàn tất Teacher Distillation thực tế qua DeepSeek `deepseek-flash` (`tests/ats_train_generation_report.json`): xử lý `416` cặp đạt **Schema Pass `99.52%`**, **Grounding Pass `97.60%`**, xuất trọn vẹn **`400` mẫu ChatML sạch** (`Data/nckh/ats_train_400_verified.jsonl`, SHA-256 `3ed565ac...`, kiểm định độc lập lại `400/400` PASS, `0` trùng `cv_id` với 60 cặp Test, điểm `10–91`, trung bình `5.54` kỹ năng có bằng chứng/mẫu, chi phí `$0.57`) kèm `80` mẫu spot-check 20%; đồng bộ `Modelfile.smartcv-ats-3b` & bước cài Unsloth trên `notebooks/train_qwen25_ats_qlora.ipynb`.
+  - Kiểm chứng Live Smoke Test trực tiếp trên Ollama cục bộ (`tests/results_rq2_ats_smoke.json`: `C3` Structured Schema đạt `100%` Schema nhưng còn `33.3%` Hallucination, chứng minh trực tiếp vai trò QLoRA) và vượt qua **12/12 unit tests PASS** (`test_ats_grounding_v2.py` 7/7 + `test_evaluate_ats_rq2.py` 5/5).
+
 ## [2026-11-24]
 
 - **Triển khai `SMARTCV-21`: Lịch phỏng vấn & Ghi chú tuyển dụng (theo backlog `SMARTCV-10` & Gap Analysis mục `2.3`):**

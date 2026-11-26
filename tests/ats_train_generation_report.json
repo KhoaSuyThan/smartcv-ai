@@ -1,0 +1,18 @@
+{
+  "title": "SmartCV NCKH RQ2 — ATS Train Teacher Distillation & Grounding Filter Report",
+  "timestamp": "2026-11-25T15:14:01.014565+00:00",
+  "mode": "LIVE_API",
+  "model_name": "deepseek-flash",
+  "processed_pairs": 416,
+  "newly_called_requests": 462,
+  "schema_pass_count": 414,
+  "schema_pass_rate_pct": 99.52,
+  "grounding_pass_count": 406,
+  "grounding_pass_rate_pct": 97.6,
+  "verified_train_samples_exported": 400,
+  "output_jsonl_file": "C:\\Users\\aaa\\Pictures\\DoAnWeb_CS\\DoAnWeb\\Data\\nckh\\ats_train_400_verified.jsonl",
+  "output_jsonl_sha256": "3ed565ac65315b590c330bef83ad27109bda90e500125a676424f4788a253339",
+  "new_run_prompt_tokens": 1062041,
+  "new_run_completion_tokens": 259028,
+  "estimated_new_run_cost_usd": 0.57168
+}
