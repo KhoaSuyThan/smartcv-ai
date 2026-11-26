@@ -1,0 +1,129 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH RQ2 — ATS 6-Configuration Benchmark Report",
+    "timestamp": "2026-11-26T01:51:24.924325+00:00",
+    "dataset_file": "Data/nckh/ats_v2/ats_test_60_annotator_A.json",
+    "dataset_sha256": "1595b8ac4d5dd5249c7de728d1a64c92d6c227b116b852b70005497647de7832",
+    "has_human_gold_labels": false,
+    "num_pairs_evaluated": 3,
+    "configs_evaluated": [
+      "rule_based",
+      "qwen3b_base",
+      "qwen3b_schema",
+      "qwen3b_qlora"
+    ],
+    "ollama_url": "http://127.0.0.1:11434",
+    "cloud_model": null
+  },
+  "configs_summary": {
+    "rule_based": {
+      "config_key": "rule_based",
+      "label": "C1_Rule_Based_ATS",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_pairs_evaluated": 3,
+      "json_schema_compliance": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0
+      },
+      "grounding_and_hallucination": {
+        "sample_level_grounding_pass_pct": 100.0,
+        "total_skill_claims": 0,
+        "hallucinated_claims": 0,
+        "claim_level_hallucination_rate_pct": 0.0
+      },
+      "human_alignment": null,
+      "latency_ms": {
+        "p50_ms": 168.18,
+        "p95_ms": 494.75,
+        "mean_ms": 288.98
+      },
+      "economics": {
+        "avg_prompt_tokens": 0.0,
+        "avg_completion_tokens": 0.0,
+        "estimated_cost_per_10k_cvs_usd": 0.0
+      }
+    },
+    "qwen3b_base": {
+      "config_key": "qwen3b_base",
+      "label": "C2_Local_Qwen2.5_3B_Base",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_pairs_evaluated": 3,
+      "json_schema_compliance": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0
+      },
+      "grounding_and_hallucination": {
+        "sample_level_grounding_pass_pct": 66.67,
+        "total_skill_claims": 7,
+        "hallucinated_claims": 4,
+        "claim_level_hallucination_rate_pct": 57.14
+      },
+      "human_alignment": null,
+      "latency_ms": {
+        "p50_ms": 44065.33,
+        "p95_ms": 63451.21,
+        "mean_ms": 50218.5
+      },
+      "economics": {
+        "avg_prompt_tokens": 1878.7,
+        "avg_completion_tokens": 272.7,
+        "estimated_cost_per_10k_cvs_usd": 0.0
+      }
+    },
+    "qwen3b_schema": {
+      "config_key": "qwen3b_schema",
+      "label": "C3_Local_Qwen2.5_3B_Schema_Guard",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_pairs_evaluated": 3,
+      "json_schema_compliance": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0
+      },
+      "grounding_and_hallucination": {
+        "sample_level_grounding_pass_pct": 66.67,
+        "total_skill_claims": 7,
+        "hallucinated_claims": 4,
+        "claim_level_hallucination_rate_pct": 57.14
+      },
+      "human_alignment": null,
+      "latency_ms": {
+        "p50_ms": 28044.33,
+        "p95_ms": 28236.76,
+        "mean_ms": 25390.23
+      },
+      "economics": {
+        "avg_prompt_tokens": 1878.7,
+        "avg_completion_tokens": 274.0,
+        "estimated_cost_per_10k_cvs_usd": 0.0
+      }
+    },
+    "qwen3b_qlora": {
+      "config_key": "qwen3b_qlora",
+      "label": "C4_Local_SmartCV_ATS_3B_QLoRA",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_pairs_evaluated": 3,
+      "json_schema_compliance": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 33.33
+      },
+      "grounding_and_hallucination": {
+        "sample_level_grounding_pass_pct": 100.0,
+        "total_skill_claims": 11,
+        "hallucinated_claims": 0,
+        "claim_level_hallucination_rate_pct": 0.0
+      },
+      "human_alignment": null,
+      "latency_ms": {
+        "p50_ms": 56431.34,
+        "p95_ms": 66616.81,
+        "mean_ms": 55714.52
+      },
+      "economics": {
+        "avg_prompt_tokens": 1878.7,
+        "avg_completion_tokens": 412.0,
+        "estimated_cost_per_10k_cvs_usd": 0.0
+      }
+    }
+  },
+  "mae_significance_tests": {}
+}
