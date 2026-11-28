@@ -1,7 +1,7 @@
 {
   "metadata": {
     "title": "SmartCV NCKH RQ2 — ATS 6-Configuration Benchmark Report",
-    "timestamp": "2026-11-26T01:51:24.924325+00:00",
+    "timestamp": "2026-11-28T02:04:37.189756+00:00",
     "dataset_file": "Data/nckh/ats_v2/ats_test_60_annotator_A.json",
     "dataset_sha256": "1595b8ac4d5dd5249c7de728d1a64c92d6c227b116b852b70005497647de7832",
     "has_human_gold_labels": false,
@@ -12,8 +12,15 @@
       "qwen3b_schema",
       "qwen3b_qlora"
     ],
+    "schema_modes": {
+      "rule_based": "rule_json",
+      "qwen3b_base": "none",
+      "qwen3b_schema": "gbnf_schema",
+      "qwen3b_qlora": "json_object"
+    },
     "ollama_url": "http://127.0.0.1:11434",
-    "cloud_model": null
+    "cloud_model": null,
+    "cloud_cost_note": "Cost/10k tính bảo thủ theo giá niêm yết API ($0.27/1M in, $1.10/1M out); thực đo trên deepseek-flash có Context Caching thấp hơn (~$0.27 cho 1.45M tokens)."
   },
   "configs_summary": {
     "rule_based": {
@@ -23,7 +30,8 @@
       "total_pairs_evaluated": 3,
       "json_schema_compliance": {
         "strict_raw_json_valid_pct": 100.0,
-        "schema_valid_pct": 100.0
+        "schema_valid_pct": 100.0,
+        "post_guard_schema_valid_pct": 100.0
       },
       "grounding_and_hallucination": {
         "sample_level_grounding_pass_pct": 100.0,
@@ -50,7 +58,8 @@
       "total_pairs_evaluated": 3,
       "json_schema_compliance": {
         "strict_raw_json_valid_pct": 100.0,
-        "schema_valid_pct": 100.0
+        "schema_valid_pct": 100.0,
+        "post_guard_schema_valid_pct": 100.0
       },
       "grounding_and_hallucination": {
         "sample_level_grounding_pass_pct": 66.67,
@@ -77,7 +86,8 @@
       "total_pairs_evaluated": 3,
       "json_schema_compliance": {
         "strict_raw_json_valid_pct": 100.0,
-        "schema_valid_pct": 100.0
+        "schema_valid_pct": 100.0,
+        "post_guard_schema_valid_pct": 100.0
       },
       "grounding_and_hallucination": {
         "sample_level_grounding_pass_pct": 66.67,
@@ -104,23 +114,24 @@
       "total_pairs_evaluated": 3,
       "json_schema_compliance": {
         "strict_raw_json_valid_pct": 100.0,
-        "schema_valid_pct": 33.33
+        "schema_valid_pct": 66.67,
+        "post_guard_schema_valid_pct": 100.0
       },
       "grounding_and_hallucination": {
         "sample_level_grounding_pass_pct": 100.0,
-        "total_skill_claims": 11,
+        "total_skill_claims": 16,
         "hallucinated_claims": 0,
         "claim_level_hallucination_rate_pct": 0.0
       },
       "human_alignment": null,
       "latency_ms": {
-        "p50_ms": 56431.34,
-        "p95_ms": 66616.81,
-        "mean_ms": 55714.52
+        "p50_ms": 12173.17,
+        "p95_ms": 24871.14,
+        "mean_ms": 16275.58
       },
       "economics": {
         "avg_prompt_tokens": 1878.7,
-        "avg_completion_tokens": 412.0,
+        "avg_completion_tokens": 483.3,
         "estimated_cost_per_10k_cvs_usd": 0.0
       }
     }

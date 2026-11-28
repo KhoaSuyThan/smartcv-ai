@@ -5,6 +5,17 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-28]
+
+- **Hoàn thành trọn bộ `6/6` cấu hình (`360/360` lượt) Benchmark `RQ2` trên `60` cặp Test thật (`tests/results_rq2_ats.json`, `docs/reports/NCKH_RQ2_ATS_BENCHMARK_REPORT.md`):**
+  - **Thang Ablation `3B` (`C2 → C3 → C4`) + Đối chứng `C1, C5, C6`:** `C1_Rule_Based` (`GuardSchema 100%`, `Hall 0%`, `0.14s`), `C2_Qwen3B_Base` (`RawSchema 61.67%`, `GuardSchema 76.67%`, **`Hall 56.19%`**, `r=0.3671`, `4.17s`), `C3_Qwen3B_Schema` (`RawSchema 78.33%`, `GuardSchema 95.0%`, **`Hall 41.89%`**, `r=0.3579`, `4.20s`), **`C4_SmartCV_ATS_3B_QLoRA`** (`RawSchema 93.33%`, **`GuardSchema 98.33%`**, **`Hall 5.13%`**, **`r=0.9295`**, **`MAE=6.08`**, `10.83s`, `Cost $0`), `C5_Llama3.1_8B` (`GuardSchema 98.33%`, **`Hall 11.67%`**, `r=0.6256`, `MAE=14.32`, `37.37s`), `C6_Cloud_DeepSeek` (`GuardSchema 96.67%`, `Hall 2.63%`, `3.32s`, `$12.09/10k` giá niêm yết / `~$5` thực đo hóa đơn có cache).
+
+## [2026-11-27]
+
+- **Lập kế hoạch & nâng cấp hạ tầng Benchmark 60 cặp Test `RQ2` (`docs/nckh-plans/PLAN_NCKH_RQ2_BENCHMARK_60_PAIRS.md`, `tests/evaluate_ats_rq2.py`):**
+  - Chuyển `C4 (qwen3b_qlora)` và `C5 (llama8b_local)` sang `schema_mode="json_object"` (`format="json"`) thay cho GBNF Schema ép thứ tự khóa A→Z của Ollama (khắc phục lỗi đảo `match_score` lên trước `sub_scores`); bổ sung chỉ số song song `post_guard_schema_valid_pct` (Post-Guardrail chuẩn Production), đa luồng `--cloud-workers` cho `C6`, cờ `--rerun-configs`, `--report-all-completed`, ETA thời gian thực và timeout `240s` kèm auto-retry nhẹ cho Ollama.
+  - Kiểm chứng `13/13` unit tests PASS (`test_ats_grounding_v2.py` 7/7 + `test_evaluate_ats_rq2.py` 6/6); hoàn tất **`60/60` cặp chính thức** cho 3 mốc cốt lõi: `C1_Rule_Based_ATS` (`Schema 100%`, `Hall 0.0%`, `P50 144.6ms`), **`C4_Local_SmartCV_ATS_3B_QLoRA`** (`RawSchema 93.33%`, `GuardSchema 98.33%`, **`Hall 5.13%`**, `P50 10.83s`, `Cost $0`), và **`C6_Cloud_DeepSeek_SOTA`** (`RawSchema 96.67%`, `Hall 2.63%`, `P50 3.32s`, `Cost $12.09/10k`). Độ đồng thuận Student `C4` vs Teacher `C6` trên 59 cặp đạt **`Pearson r = 0.9295`**, **`Spearman ρ = 0.9029`**, **`ICC = 0.9110`**, **`MAE = 6.08`** (vượt xa `C1` chỉ đạt `r = 0.5979`, `MAE = 13.27`).
+
 ## [2026-11-26]
 
 - **Tối ưu tốc độ huấn luyện QLoRA trên Colab GPU T4 (`notebooks/train_qwen25_ats_qlora.ipynb`):**

@@ -20,7 +20,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tests.evaluate_ats_rq2 import compute_mae_significance, summarize_config_records
+from tests.evaluate_ats_rq2 import (
+    ALL_CONFIG_SPECS,
+    apply_post_guardrails,
+    compute_mae_significance,
+    summarize_config_records,
+)
 from tests.freeze_ats_test_gold_v2 import (
     compare_ats_annotators,
     export_ats_disagreements_csv,
@@ -178,6 +183,42 @@ class TestEvaluateAtsRq2(unittest.TestCase):
         # C1 rule-based và C3 qwen3b_schema (constrained decoding) phải đạt Schema valid cao
         self.assertEqual(data["configs_summary"]["rule_based"]["json_schema_compliance"]["schema_valid_pct"], 100.0)
         self.assertGreaterEqual(data["configs_summary"]["qwen3b_schema"]["json_schema_compliance"]["strict_raw_json_valid_pct"], 66.0)
+
+    def test_06_post_guardrails_and_schema_modes(self):
+        """Xác minh cấu hình schema_mode của C4/C5 và Post-Guardrails đồng bộ tổng sub_scores -> match_score."""
+        self.assertEqual(ALL_CONFIG_SPECS["qwen3b_base"]["schema_mode"], "none")
+        self.assertEqual(ALL_CONFIG_SPECS["qwen3b_schema"]["schema_mode"], "gbnf_schema")
+        self.assertEqual(ALL_CONFIG_SPECS["qwen3b_qlora"]["schema_mode"], "json_object")
+        self.assertEqual(ALL_CONFIG_SPECS["llama8b_local"]["schema_mode"], "json_object")
+        self.assertGreaterEqual(ALL_CONFIG_SPECS["llama8b_local"]["timeout_sec"], 240.0)
+
+        # Giả lập ca lệch tổng sub_scores (36 vs match_score 48) như đã gặp ở Smoke Test C4
+        mismatched = {
+            "sub_scores": {"hard_skills_40": 16, "experience_projects_30": 8, "role_seniority_fit_20": 7, "presentation_evidence_10": 5},
+            "match_score": 48,
+            "matched_skills": [{"skill": "SQL", "evidence_quote": "SQL Server"}],
+            "missing_skills": ["Docker"],
+            "strengths": ["Có nền tảng SQL."],
+            "gaps_and_suggestions": ["Bổ sung Docker."],
+            "recommendation": "Potential Fit",
+        }
+        fixed = apply_post_guardrails(mismatched)
+        self.assertIsNotNone(fixed)
+        self.assertEqual(fixed["match_score"], 36)
+        self.assertEqual(fixed["recommendation"], "Weak Fit")
+
+        # Kiểm tra summarize_config_records tách riêng raw schema_valid_pct (0%) và post_guard_schema_valid_pct (100%)
+        recs = [{
+            "pair_id": "P-1", "latency_ms": 1000.0, "prompt_tokens": 500, "completion_tokens": 200,
+            "validation": {
+                "strict_raw_json_valid": True, "schema_valid": False,
+                "grounding_passed": True, "total_claims": 1, "hallucinated_claims": 0,
+            },
+            "parsed_payload": mismatched,
+        }]
+        s = summarize_config_records("qwen3b_qlora", recs, {})
+        self.assertEqual(s["json_schema_compliance"]["schema_valid_pct"], 0.0)
+        self.assertEqual(s["json_schema_compliance"]["post_guard_schema_valid_pct"], 100.0)
 
 
 if __name__ == "__main__":
