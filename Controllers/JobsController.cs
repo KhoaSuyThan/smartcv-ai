@@ -601,20 +601,56 @@ namespace DoAnCS.Controllers
             if (interviewTime <= DateTime.Now)
                 return Json(new { success = false, message = "Thời gian phỏng vấn phải lớn hơn thời gian hiện tại." });
 
+            if (string.IsNullOrWhiteSpace(location))
+                return Json(new { success = false, message = "Vui lòng nhập địa điểm hoặc liên kết phỏng vấn." });
+
+            string normalizedLocation = location.Trim();
+            string normalizedLocationType = string.IsNullOrWhiteSpace(locationType) ? "Online" : locationType.Trim();
+
             // Cập nhật trạng thái đơn ứng tuyển sang Interviewing
             application.Status = "Interviewing";
 
-            // Tạo bản ghi lịch phỏng vấn mới
-            var schedule = new InterviewSchedule
+            // Kiểm tra đã có lịch phỏng vấn cho đơn này chưa để cập nhật thay vì tạo bản ghi trùng lặp
+            var existingSchedule = await _context.InterviewSchedules
+                .OrderByDescending(s => s.ScheduleID)
+                .FirstOrDefaultAsync(s => s.ApplicationID == applicationId);
+
+            bool isRescheduled = existingSchedule != null;
+            if (existingSchedule != null)
             {
-                ApplicationID = applicationId,
-                InterviewTime = interviewTime,
-                LocationType = locationType,
-                Location = location,
-                Notes = notes,
-                CreatedAt = DateTime.Now
-            };
-            _context.InterviewSchedules.Add(schedule);
+                existingSchedule.InterviewTime = interviewTime;
+                existingSchedule.LocationType = normalizedLocationType;
+                existingSchedule.Location = normalizedLocation;
+                existingSchedule.Notes = notes;
+
+                // Đồng bộ ngay sang CandidateInterviewEvents (SMARTCV-21) nếu đã tồn tại
+                var linkedEvent = await _context.CandidateInterviewEvents
+                    .FirstOrDefaultAsync(e => e.SourceScheduleID == existingSchedule.ScheduleID);
+                if (linkedEvent != null)
+                {
+                    var vnTimeZone = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+                    var localUnspecified = DateTime.SpecifyKind(interviewTime, DateTimeKind.Unspecified);
+                    linkedEvent.ScheduledAtUtc = TimeZoneInfo.ConvertTimeToUtc(localUnspecified, vnTimeZone);
+                    linkedEvent.LocationType = normalizedLocationType;
+                    linkedEvent.Location = normalizedLocation;
+                    linkedEvent.PreparationNotes = notes;
+                    linkedEvent.Status = "Scheduled";
+                    linkedEvent.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+            else
+            {
+                var schedule = new InterviewSchedule
+                {
+                    ApplicationID = applicationId,
+                    InterviewTime = interviewTime,
+                    LocationType = normalizedLocationType,
+                    Location = normalizedLocation,
+                    Notes = notes,
+                    CreatedAt = DateTime.Now
+                };
+                _context.InterviewSchedules.Add(schedule);
+            }
 
             // Lấy thông tin ứng viên để đồng bộ Kanban, gửi email và notification
             var applicant = await _context.Resumes
@@ -625,7 +661,10 @@ namespace DoAnCS.Controllers
 
             if (applicant != null)
             {
-                await SyncTrackerForApplicationAsync(application, applicant.UserID, $"Đã lên lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})");
+                string syncNote = isRescheduled
+                    ? $"Đã cập nhật lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})"
+                    : $"Đã lên lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})";
+                await SyncTrackerForApplicationAsync(application, applicant.UserID, syncNote);
             }
 
             await _context.SaveChangesAsync();
@@ -633,32 +672,39 @@ namespace DoAnCS.Controllers
             if (applicant != null)
             {
                 // 1. Tạo thông báo trên hệ thống
+                string notifTitle = isRescheduled ? "Cập nhật lịch phỏng vấn" : "Lời mời phỏng vấn mới";
+                string notifMessage = isRescheduled
+                    ? $"Lịch phỏng vấn vị trí \"{application.Job.Title}\" đã được cập nhật sang lúc {interviewTime:HH:mm dd/MM/yyyy}."
+                    : $"Bạn có lịch phỏng vấn cho vị trí \"{application.Job.Title}\" vào lúc {interviewTime:HH:mm dd/MM/yyyy}.";
+
                 await NotificationController.CreateNotification(
                     _context, _hubContext, applicant.UserID, "Interview",
-                    "Lời mời phỏng vấn mới",
-                    $"Bạn có lịch phỏng vấn cho vị trí \"{application.Job.Title}\" vào lúc {interviewTime:HH:mm dd/MM/yyyy}.",
-                    "/Account/Applications");
+                    notifTitle,
+                    notifMessage,
+                    "/Account/Applications?view=calendar");
 
                 // 2. Gửi Email thông báo (chạy ngầm)
                 _ = Task.Run(async () =>
                 {
                     try
                     {
-                        string subject = $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
+                        string subject = isRescheduled
+                            ? $"[SmartCV] Cập nhật lịch phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}"
+                            : $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
                         string body = $@"
                             <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
                                 <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Phỏng Vấn 📅</h2>
+                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>{(isRescheduled ? "Cập Nhật Lịch Phỏng Vấn 📅" : "Thư Mời Phỏng Vấn 📅")}</h2>
                                     <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {application.Job.Company.Name}</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
                                     <p>Xin chào <strong>{applicant.FullName}</strong>,</p>
-                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{application.Job.Title}</strong>. Đại diện công ty <strong>{application.Job.Company.Name}</strong> trân trọng mời bạn tham dự buổi phỏng vấn với thông tin chi tiết như sau:</p>
+                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{application.Job.Title}</strong>. Đại diện công ty <strong>{application.Job.Company.Name}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
                                     
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
                                         <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(locationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> <a href='{(location.StartsWith("http") ? location : "#")}' style='color: #0d6efd; text-decoration: underline;'>{location}</a></div>
+                                        <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(normalizedLocationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
+                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> <a href='{(normalizedLocation.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? normalizedLocation : "#")}' style='color: #0d6efd; text-decoration: underline;'>{normalizedLocation}</a></div>
                                         {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{notes}</i></div>" : "")}
                                     </div>
                                     
@@ -679,7 +725,9 @@ namespace DoAnCS.Controllers
                 });
             }
 
-            const string successMessage = "Lên lịch phỏng vấn và gửi thông báo thành công!";
+            string successMessage = isRescheduled
+                ? "Cập nhật lịch phỏng vấn và gửi thông báo thành công!"
+                : "Lên lịch phỏng vấn và gửi thông báo thành công!";
             // Giữ thông báo cho lần tải lại danh sách của đúng tin tuyển dụng.
             TempData[$"InterviewScheduleSuccess:{application.JobID}"] = successMessage;
             return Json(new { success = true, message = successMessage });

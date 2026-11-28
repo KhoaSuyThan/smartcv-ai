@@ -15,7 +15,8 @@
         },
         activeDetailTrackerId: null,
         editingEventId: null,
-        editingNoteId: null
+        editingNoteId: null,
+        dateTimePicker: null
     };
 
     function getAntiForgeryToken() {
@@ -34,11 +35,79 @@
     function detectBrowserTimeZone() {
         try {
             const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            // Windows thường ánh xạ giờ Việt Nam thành Asia/Bangkok; luôn ưu tiên Việt Nam mặc định
+            if (tz && tz.toLowerCase() === 'asia/bangkok') {
+                return 'Asia/Ho_Chi_Minh';
+            }
             if (tz && core.COMMON_TIMEZONES.some(function (t) { return t.id === tz; })) {
                 return tz;
             }
         } catch (e) { }
         return 'Asia/Ho_Chi_Minh';
+    }
+
+    function parseReminderDaysInput(raw) {
+        const match = String(raw || '').match(/\d+/);
+        if (!match) return 1;
+        const days = parseInt(match[0], 10);
+        if (isNaN(days) || days < 1) return 1;
+        return Math.min(30, days);
+    }
+
+    function formatReminderDaysValue(mins) {
+        const m = Number(mins) || 1440;
+        return String(Math.min(30, Math.max(1, Math.round(m / 1440))));
+    }
+
+    function formatReminderMinutesLabel(mins) {
+        return 'Trước ' + formatReminderDaysValue(mins) + ' ngày';
+    }
+
+    function formatGoogleUtcTimestamp(dateObj) {
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        return dateObj.getUTCFullYear() +
+            pad(dateObj.getUTCMonth() + 1) +
+            pad(dateObj.getUTCDate()) + 'T' +
+            pad(dateObj.getUTCHours()) +
+            pad(dateObj.getUTCMinutes()) +
+            pad(dateObj.getUTCSeconds()) + 'Z';
+    }
+
+    function buildGoogleCalendarUrl(ev) {
+        const start = new Date(ev.scheduledAtUtc);
+        const duration = Math.min(480, Math.max(15, Number(ev.durationMinutes) || 60));
+        const end = new Date(start.getTime() + duration * 60 * 1000);
+        const title = (ev.title || 'Phỏng vấn') + ' (' + (ev.companyName || 'Doanh nghiệp') + ' - ' + (ev.jobTitle || '') + ')';
+        const details = [
+            'Vị trí: ' + (ev.jobTitle || ''),
+            'Doanh nghiệp: ' + (ev.companyName || ''),
+            'Hình thức: ' + (ev.locationType || 'Online'),
+            ev.contactPhone ? ('SĐT liên hệ: ' + ev.contactPhone) : '',
+            ev.interviewerName ? ('Người phỏng vấn / HR: ' + ev.interviewerName) : '',
+            ev.preparationNotes ? ('Ghi chú: ' + ev.preparationNotes) : ''
+        ].filter(Boolean).join('\n');
+
+        const params = new URLSearchParams({
+            action: 'TEMPLATE',
+            text: title,
+            dates: formatGoogleUtcTimestamp(start) + '/' + formatGoogleUtcTimestamp(end),
+            details: details,
+            location: ev.location || ''
+        });
+        return 'https://calendar.google.com/calendar/render?' + params.toString();
+    }
+
+    function resizePrepNotesTextarea(el) {
+        if (!el) return;
+        const baseHeight = 58;
+        const maxHeight = baseHeight * 3; // Tối đa gấp 3 lần chiều cao ban đầu
+        el.style.height = 'auto';
+        if (!el.value) {
+            el.style.height = baseHeight + 'px';
+            return;
+        }
+        const nextHeight = Math.min(maxHeight, Math.max(baseHeight, el.scrollHeight));
+        el.style.height = nextHeight + 'px';
     }
 
     function populateTimeZoneSelect() {
@@ -50,19 +119,30 @@
     }
 
     function populateTrackerSelect(selectedTrackerId) {
-        const select = document.getElementById('ivEventTrackerId');
-        if (!select) return;
+        const menu = document.getElementById('ivTrackerJobDropdownMenu');
+        const trackerHidden = document.getElementById('ivEventTrackerId');
+        const jobInput = document.getElementById('ivEventJobTitle');
+        const companyInput = document.getElementById('ivEventCompanyName');
+        if (!menu) return;
+
         if (!state.trackers || state.trackers.length === 0) {
-            select.innerHTML = '<option value="">-- Bạn chưa có tin tuyển dụng nào trong Kanban --</option>';
-            return;
+            menu.innerHTML = '<li><span class="dropdown-item-text small text-muted">Chưa có việc làm trong danh sách theo dõi</span></li>';
+        } else {
+            menu.innerHTML = state.trackers.map(function (t) {
+                return '<li><button type="button" class="dropdown-item small" data-tracker-id="' + t.trackerId + '">' +
+                    '<div class="fw-semibold text-truncate">' + core.escapeHtml(t.jobTitle) + '</div>' +
+                    '<div class="text-muted" style="font-size:0.75rem;">' + core.escapeHtml(t.companyName) + '</div>' +
+                    '</button></li>';
+            }).join('');
         }
-        select.innerHTML = state.trackers.map(function (t) {
-            return '<option value="' + t.trackerId + '">' +
-                core.escapeHtml(t.jobTitle + ' — ' + t.companyName) +
-                '</option>';
-        }).join('');
-        if (selectedTrackerId) {
-            select.value = String(selectedTrackerId);
+
+        if (selectedTrackerId && state.trackers) {
+            const matched = state.trackers.find(function (t) { return t.trackerId === Number(selectedTrackerId); });
+            if (matched) {
+                if (trackerHidden) trackerHidden.value = String(matched.trackerId);
+                if (jobInput) jobInput.value = matched.jobTitle || '';
+                if (companyInput) companyInput.value = matched.companyName || '';
+            }
         }
     }
 
@@ -215,7 +295,7 @@
             : '<span class="iv-channel-pill iv-channel-inapp"><i class="fas fa-bell me-1"></i>Trong ứng dụng</span>';
 
         const reminderText = ev.reminderEnabled
-            ? ('Nhắc trước ' + (ev.reminderMinutesBefore === 1440 ? '1 ngày' : (ev.reminderMinutesBefore + ' phút')))
+            ? formatReminderMinutesLabel(ev.reminderMinutesBefore)
             : 'Đã tắt nhắc hẹn';
 
         document.getElementById('interviewEventDetailModalLabel').textContent = ev.title || 'Chi tiết lịch phỏng vấn';
@@ -235,13 +315,13 @@
             '    <div class="small text-muted mt-1">' + core.escapeHtml(ev.timeZoneId) + ' (' + core.escapeHtml(ev.timeZoneOffsetLabel) + ') · ' + ev.durationMinutes + ' phút</div>' +
             '  </div>' +
             '  <div class="iv-detail-box">' +
-            '    <div class="iv-detail-label">Vị trí &amp; CV liên kết</div>' +
-            '    <div><a href="/Home/Details/' + encodeURIComponent(String(ev.jobId)) + '" class="fw-bold text-decoration-none">' + core.escapeHtml(ev.jobTitle) + '</a></div>' +
+            '    <div class="iv-detail-label">Vị trí &amp; Doanh nghiệp</div>' +
+            '    <div>' + (ev.jobId > 0 ? '<a href="/Home/Details/' + encodeURIComponent(String(ev.jobId)) + '" class="fw-bold text-decoration-none">' + core.escapeHtml(ev.jobTitle) + '</a>' : '<span class="fw-bold">' + core.escapeHtml(ev.jobTitle) + '</span>') + '</div>' +
             '    <div class="small text-muted mt-1">' + core.escapeHtml(ev.companyName) + (ev.resumeTitle ? (' · <i class="far fa-file-alt me-1"></i>' + core.escapeHtml(ev.resumeTitle)) : '') + '</div>' +
             '  </div>' +
             '  <div class="iv-detail-box">' +
-            '    <div class="iv-detail-label">Hình thức &amp; Địa điểm</div>' +
-            '    <div class="fw-semibold small mb-1">' + core.escapeHtml(ev.locationType) + '</div>' +
+            '    <div class="iv-detail-label">Hình thức, Địa điểm &amp; SĐT</div>' +
+            '    <div class="fw-semibold small mb-1">' + core.escapeHtml(ev.locationType) + (ev.contactPhone ? (' · <i class="fas fa-phone-alt me-1 text-primary"></i>' + core.escapeHtml(ev.contactPhone)) : '') + '</div>' +
             '    <div class="small">' + locationHtml + '</div>' +
             '  </div>' +
             '  <div class="iv-detail-box">' +
@@ -264,10 +344,12 @@
             ? '<button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold js-iv-delete" data-event-id="' + ev.eventId + '"><i class="fas fa-trash-alt me-1"></i>Xóa</button>'
             : '';
 
+        const googleCalUrl = buildGoogleCalendarUrl(ev);
         const footerEl = document.getElementById('ivDetailModalFooter');
         footerEl.innerHTML =
             '<div class="d-flex flex-wrap align-items-center gap-2">' +
             '  <a href="' + core.escapeHtml(practiceUrl) + '" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold"><i class="fas fa-robot me-1"></i>Luyện PV' + (ev.practiceSessionCount > 0 ? ' (' + ev.practiceSessionCount + ')' : '') + '</a>' +
+            '  <a href="' + core.escapeHtml(googleCalUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold"><i class="fab fa-google me-1"></i>Google Calendar</a>' +
             '  <a href="/api/interview-schedule/' + ev.eventId + '/ics" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold"><i class="fas fa-calendar-plus me-1"></i>Tải .ics</a>' +
             '  <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold js-iv-open-notes" data-tracker-id="' + ev.trackerId + '"><i class="fas fa-sticky-note me-1"></i>Ghi chú' + (ev.noteCount > 0 ? ' (' + ev.noteCount + ')' : '') + '</button>' +
             '</div>' +
@@ -288,6 +370,12 @@
 
         const filtered = filterEvents(state.events);
         const partitioned = core.partitionEvents(filtered);
+
+        // Ẩn nút Thêm ở thanh tìm kiếm khi đang hiện empty-state (tránh dư 2 nút giống nhau)
+        const topAddBtn = document.getElementById('btnAddInterviewEvent');
+        if (topAddBtn) {
+            topAddBtn.classList.toggle('d-none', filtered.length === 0);
+        }
 
         if (filtered.length === 0) {
             root.innerHTML =
@@ -446,33 +534,81 @@
     }
 
     function syncExternalConsentUi() {
-        const channelSelect = document.getElementById('ivEventExternalChannel');
+        const emailOpt = document.getElementById('ivOptEmail');
+        const gcalOpt = document.getElementById('ivOptGoogleCal');
+        const icsOpt = document.getElementById('ivOptIcs');
+        const summaryBtn = document.getElementById('btnExternalOptionsDropdown');
         const consentWrap = document.getElementById('ivExternalConsentWrap');
         const consentCheck = document.getElementById('ivEventExternalConsent');
         const smtpWarn = document.getElementById('ivSmtpWarning');
 
-        if (!channelSelect || !consentWrap || !consentCheck) return;
+        if (!emailOpt || !consentWrap || !consentCheck) return;
         const emailOk = Boolean(state.channelStatus && state.channelStatus.emailConfigured);
 
-        const emailOption = channelSelect.querySelector('option[value="Email"]');
-        if (emailOption) {
-            emailOption.disabled = !emailOk;
+        emailOpt.disabled = !emailOk;
+        if (!emailOk && emailOpt.checked) {
+            emailOpt.checked = false;
         }
         if (smtpWarn) {
             smtpWarn.classList.toggle('d-none', emailOk);
         }
 
-        if (channelSelect.value === 'Email') {
+        if (emailOpt.checked && emailOk) {
             consentWrap.classList.remove('d-none');
-            consentCheck.disabled = !emailOk;
-            if (!emailOk) {
-                channelSelect.value = 'None';
-                consentCheck.checked = false;
-                consentWrap.classList.add('d-none');
-            }
+            consentCheck.disabled = false;
         } else {
             consentWrap.classList.add('d-none');
             consentCheck.checked = false;
+        }
+
+        if (summaryBtn) {
+            const labels = [];
+            if (emailOpt.checked) labels.push('Email');
+            if (gcalOpt && gcalOpt.checked) labels.push('Google Calendar');
+            if (icsOpt && icsOpt.checked) labels.push('Tải .ics');
+            summaryBtn.textContent = labels.length > 0 ? labels.join(', ') : 'Chỉ lưu trên SmartCV';
+        }
+    }
+
+    // Khởi tạo Flatpickr dark-theme 24h nhưng vẫn giữ format YYYY-MM-DDTHH:mm cho backend
+    function ensureDateTimePicker() {
+        const dtInput = document.getElementById('ivEventDateTime');
+        if (!dtInput || typeof window.flatpickr !== 'function') return null;
+        if (state.dateTimePicker) return state.dateTimePicker;
+
+        const hasVnLocale = Boolean(window.flatpickr.l10ns && window.flatpickr.l10ns.vn);
+        const modalEl = document.getElementById('interviewEventModal');
+        state.dateTimePicker = window.flatpickr(dtInput, {
+            enableTime: true,
+            time_24hr: true,
+            dateFormat: 'Y-m-d\\TH:i',
+            altInput: true,
+            altFormat: 'd/m/Y H:i',
+            altInputClass: 'form-control form-control-sm',
+            minuteIncrement: 5,
+            disableMobile: true,
+            appendTo: modalEl || undefined,
+            locale: hasVnLocale ? 'vn' : 'default'
+        });
+        return state.dateTimePicker;
+    }
+
+    function setEventDateTimeValue(isoLocalValue, isReadOnly, allowPast) {
+        const dtInput = document.getElementById('ivEventDateTime');
+        if (!dtInput) return;
+        const fp = ensureDateTimePicker();
+        if (fp) {
+            fp.set('minDate', allowPast ? null : 'today');
+            fp.set('clickOpens', !isReadOnly);
+            if (fp.altInput) {
+                fp.altInput.readOnly = Boolean(isReadOnly);
+                fp.altInput.disabled = Boolean(isReadOnly);
+                fp.altInput.placeholder = 'Chọn ngày & giờ...';
+            }
+            fp.setDate(isoLocalValue || '', false, 'Y-m-d\\TH:i');
+        } else {
+            dtInput.readOnly = Boolean(isReadOnly);
+            dtInput.value = isoLocalValue || '';
         }
     }
 
@@ -488,7 +624,9 @@
             ? (isRecruiter ? 'Cấu hình nhắc hẹn & múi giờ (Lịch NTD)' : 'Chỉnh sửa lịch phỏng vấn')
             : 'Thêm lịch phỏng vấn mới';
 
-        const trackerSelect = document.getElementById('ivEventTrackerId');
+        const trackerHidden = document.getElementById('ivEventTrackerId');
+        const jobInput = document.getElementById('ivEventJobTitle');
+        const companyInput = document.getElementById('ivEventCompanyName');
         const titleInput = document.getElementById('ivEventTitle');
         const roundInput = document.getElementById('ivEventRound');
         const dtInput = document.getElementById('ivEventDateTime');
@@ -496,32 +634,39 @@
         const durationInput = document.getElementById('ivEventDuration');
         const locTypeSelect = document.getElementById('ivEventLocationType');
         const locInput = document.getElementById('ivEventLocation');
+        const phoneInput = document.getElementById('ivEventContactPhone');
         const interviewerInput = document.getElementById('ivEventInterviewer');
         const prepInput = document.getElementById('ivEventPrepNotes');
         const statusWrap = document.getElementById('ivEventStatusWrap');
         const statusSelect = document.getElementById('ivEventStatus');
         const reminderCheck = document.getElementById('ivEventReminderEnabled');
-        const reminderMins = document.getElementById('ivEventReminderMinutes');
-        const extChannel = document.getElementById('ivEventExternalChannel');
+        const reminderDaysInput = document.getElementById('ivEventReminderDays');
+        const emailOpt = document.getElementById('ivOptEmail');
+        const gcalOpt = document.getElementById('ivOptGoogleCal');
+        const icsOpt = document.getElementById('ivOptIcs');
         const extConsent = document.getElementById('ivEventExternalConsent');
         const recruiterHint = document.getElementById('ivRecruiterSourceHint');
 
-        trackerSelect.disabled = Boolean(ev);
+        if (jobInput) jobInput.readOnly = Boolean(isRecruiter);
+        if (companyInput) companyInput.readOnly = Boolean(isRecruiter);
         titleInput.readOnly = Boolean(isRecruiter);
         roundInput.readOnly = Boolean(isRecruiter);
-        dtInput.readOnly = Boolean(isRecruiter);
         locTypeSelect.disabled = Boolean(isRecruiter);
         locInput.readOnly = Boolean(isRecruiter);
         if (recruiterHint) recruiterHint.classList.toggle('d-none', !isRecruiter);
 
         if (ev) {
+            if (trackerHidden) trackerHidden.value = ev.trackerId ? String(ev.trackerId) : '';
+            if (jobInput) jobInput.value = ev.jobTitle || ev.customJobTitle || '';
+            if (companyInput) companyInput.value = ev.companyName || ev.customCompanyName || '';
             titleInput.value = ev.title || '';
             roundInput.value = ev.roundNumber || 1;
-            dtInput.value = ev.localDateTimeIso || '';
+            setEventDateTimeValue(ev.localDateTimeIso || '', isRecruiter, true);
             tzSelect.value = ev.timeZoneId || 'Asia/Ho_Chi_Minh';
             durationInput.value = ev.durationMinutes || 60;
             locTypeSelect.value = ev.locationType || 'Online';
             locInput.value = ev.location || '';
+            if (phoneInput) phoneInput.value = ev.contactPhone || '';
             interviewerInput.value = ev.interviewerName || '';
             prepInput.value = ev.preparationNotes || '';
             statusWrap.classList.remove('d-none');
@@ -529,8 +674,12 @@
             const cancelOpt = statusSelect.querySelector('option[value="Cancelled"]');
             if (cancelOpt) cancelOpt.disabled = Boolean(isRecruiter);
             reminderCheck.checked = Boolean(ev.reminderEnabled);
-            reminderMins.value = String(ev.reminderMinutesBefore || 60);
-            extChannel.value = ev.externalReminderChannel || 'None';
+            if (reminderDaysInput) {
+                reminderDaysInput.value = formatReminderDaysValue(ev.reminderMinutesBefore || 1440);
+            }
+            if (emailOpt) emailOpt.checked = (ev.externalReminderChannel === 'Email');
+            if (gcalOpt) gcalOpt.checked = false;
+            if (icsOpt) icsOpt.checked = false;
             extConsent.checked = Boolean(ev.externalReminderConsent);
         } else {
             const nowPlus1Day = new Date(Date.now() + 24 * 3600 * 1000);
@@ -539,36 +688,64 @@
             const defaultDt = nowPlus1Day.getFullYear() + '-' + pad(nowPlus1Day.getMonth() + 1) + '-' +
                 pad(nowPlus1Day.getDate()) + 'T' + pad(nowPlus1Day.getHours()) + ':00';
 
+            if (!defaultTrackerId) {
+                if (trackerHidden) trackerHidden.value = '';
+                if (jobInput) jobInput.value = '';
+                if (companyInput) companyInput.value = '';
+            }
             titleInput.value = 'Phỏng vấn Vòng 1';
             roundInput.value = '1';
-            dtInput.value = defaultDt;
+            setEventDateTimeValue(defaultDt, false, false);
             tzSelect.value = detectBrowserTimeZone();
             durationInput.value = '60';
             locTypeSelect.value = 'Online';
             locInput.value = '';
+            if (phoneInput) phoneInput.value = '';
             interviewerInput.value = '';
             prepInput.value = '';
             statusWrap.classList.add('d-none');
             statusSelect.value = 'Scheduled';
             reminderCheck.checked = true;
-            reminderMins.value = '60';
-            extChannel.value = 'None';
+            if (reminderDaysInput) reminderDaysInput.value = '1';
+            if (emailOpt) emailOpt.checked = false;
+            if (gcalOpt) gcalOpt.checked = false;
+            if (icsOpt) icsOpt.checked = false;
             extConsent.checked = false;
         }
 
+        resizePrepNotesTextarea(prepInput);
         syncExternalConsentUi();
         bootstrap.Modal.getOrCreateInstance(document.getElementById('interviewEventModal')).show();
     }
 
     async function submitEventForm(e) {
         e.preventDefault();
-        const trackerId = Number(document.getElementById('ivEventTrackerId').value);
-        if (!trackerId) {
-            notify('error', 'Vui lòng chọn tin tuyển dụng để gắn lịch phỏng vấn.');
+        const trackerRaw = document.getElementById('ivEventTrackerId').value;
+        const trackerId = trackerRaw ? Number(trackerRaw) : null;
+        const customJobTitle = document.getElementById('ivEventJobTitle').value.trim();
+        const customCompanyName = document.getElementById('ivEventCompanyName').value.trim();
+        const contactPhone = document.getElementById('ivEventContactPhone').value.trim();
+
+        if (!customJobTitle || !customCompanyName) {
+            notify('error', 'Vui lòng chọn hoặc nhập đầy đủ Vị trí ứng tuyển và Tên doanh nghiệp.');
+            return;
+        }
+        const phoneDigits = contactPhone.replace(/\D+/g, '');
+        if (!contactPhone || phoneDigits.length < 8 || phoneDigits.length > 15 || !/^[0-9+\-\s().]{8,30}$/.test(contactPhone)) {
+            notify('error', 'Số điện thoại liên hệ không hợp lệ (cần 8–15 chữ số).');
             return;
         }
 
-        const channel = document.getElementById('ivEventExternalChannel').value;
+        const localDtVal = document.getElementById('ivEventDateTime').value;
+        if (!state.editingEventId && localDtVal) {
+            const parsedDt = new Date(localDtVal);
+            if (!isNaN(parsedDt.getTime()) && parsedDt.getTime() < Date.now() - 5 * 60 * 1000) {
+                notify('error', 'Thời gian phỏng vấn mới không được nằm trong quá khứ.');
+                return;
+            }
+        }
+
+        const channel = document.getElementById('ivOptEmail')?.checked ? 'Email' : 'None';
         const consent = document.getElementById('ivEventExternalConsent').checked;
         const check = core.validateExternalReminderSelection({
             channel: channel,
@@ -582,6 +759,8 @@
 
         const payload = {
             trackerId: trackerId,
+            customJobTitle: customJobTitle,
+            customCompanyName: customCompanyName,
             title: document.getElementById('ivEventTitle').value.trim(),
             roundNumber: Number(document.getElementById('ivEventRound').value) || 1,
             localDateTime: document.getElementById('ivEventDateTime').value,
@@ -589,11 +768,12 @@
             durationMinutes: Number(document.getElementById('ivEventDuration').value) || 60,
             locationType: document.getElementById('ivEventLocationType').value,
             location: document.getElementById('ivEventLocation').value.trim(),
+            contactPhone: contactPhone,
             interviewerName: document.getElementById('ivEventInterviewer').value.trim(),
             preparationNotes: document.getElementById('ivEventPrepNotes').value.trim(),
             status: document.getElementById('ivEventStatus').value,
             reminderEnabled: document.getElementById('ivEventReminderEnabled').checked,
-            reminderMinutesBefore: Number(document.getElementById('ivEventReminderMinutes').value) || 60,
+            reminderMinutesBefore: parseReminderDaysInput(document.getElementById('ivEventReminderDays').value) * 1440,
             externalReminderChannel: channel,
             externalReminderConsent: consent
         };
@@ -628,6 +808,22 @@
 
             bootstrap.Modal.getOrCreateInstance(document.getElementById('interviewEventModal')).hide();
             notify('success', result.message || 'Đã lưu lịch phỏng vấn.');
+
+            // Tự động mở Google Calendar hoặc tải file .ics ngay sau khi lưu theo checkbox đã tích
+            const savedEvent = result.data;
+            if (savedEvent && savedEvent.eventId) {
+                if (document.getElementById('ivOptGoogleCal')?.checked) {
+                    window.open(buildGoogleCalendarUrl(savedEvent), '_blank', 'noopener,noreferrer');
+                }
+                if (document.getElementById('ivOptIcs')?.checked) {
+                    const dlLink = document.createElement('a');
+                    dlLink.href = '/api/interview-schedule/' + encodeURIComponent(String(savedEvent.eventId)) + '/ics';
+                    dlLink.setAttribute('download', '');
+                    document.body.appendChild(dlLink);
+                    dlLink.click();
+                    dlLink.remove();
+                }
+            }
         } catch (err) {
             notify('error', 'Lỗi kết nối khi lưu lịch phỏng vấn.');
         } finally {
@@ -856,9 +1052,176 @@
             });
         }
 
-        const extChannel = document.getElementById('ivEventExternalChannel');
-        if (extChannel) {
-            extChannel.addEventListener('change', syncExternalConsentUi);
+        ['ivOptEmail', 'ivOptGoogleCal', 'ivOptIcs'].forEach(function (id) {
+            const cb = document.getElementById(id);
+            if (cb) cb.addEventListener('change', syncExternalConsentUi);
+        });
+
+        // Tự động lật dropdown lên trên (dropup) nếu khoảng trống phía dưới trong modal không đủ
+        const extDropBtn = document.getElementById('btnExternalOptionsDropdown');
+        if (extDropBtn) {
+            extDropBtn.addEventListener('show.bs.dropdown', function () {
+                const container = extDropBtn.closest('.dropdown');
+                const modalBody = extDropBtn.closest('.modal-body');
+                if (!container || !modalBody) return;
+                const btnRect = extDropBtn.getBoundingClientRect();
+                const bodyRect = modalBody.getBoundingClientRect();
+                const spaceBelow = Math.min(bodyRect.bottom, window.innerHeight) - btnRect.bottom;
+                container.classList.toggle('dropup', spaceBelow < 140);
+            });
+        }
+
+        // Mở/đóng combobox liền mạch khi click/focus (y hệt form-select nhưng cho nhập tự do)
+        const trackerMenu = document.getElementById('ivTrackerJobDropdownMenu');
+        const jobTitleInput = document.getElementById('ivEventJobTitle');
+        const reminderDaysMenu = document.getElementById('ivReminderDaysMenu');
+        const reminderDaysInput = document.getElementById('ivEventReminderDays');
+
+        function closeComboMenus() {
+            if (trackerMenu) trackerMenu.classList.remove('show');
+            if (reminderDaysMenu) reminderDaysMenu.classList.remove('show');
+        }
+
+        if (jobTitleInput && trackerMenu) {
+            const openJobMenu = function () {
+                if (jobTitleInput.readOnly) return;
+                if (reminderDaysMenu) reminderDaysMenu.classList.remove('show');
+                trackerMenu.classList.add('show');
+            };
+            jobTitleInput.addEventListener('focus', openJobMenu);
+            jobTitleInput.addEventListener('click', function (evt) {
+                evt.stopPropagation();
+                openJobMenu();
+            });
+            jobTitleInput.addEventListener('input', function () {
+                const raw = jobTitleInput.value.trim();
+                const trackerHidden = document.getElementById('ivEventTrackerId');
+                const companyInput = document.getElementById('ivEventCompanyName');
+                const matched = (state.trackers || []).find(function (t) {
+                    return t.jobTitle === raw;
+                });
+                if (matched) {
+                    if (trackerHidden) trackerHidden.value = String(matched.trackerId);
+                    if (companyInput) companyInput.value = matched.companyName || '';
+                } else {
+                    if (trackerHidden) trackerHidden.value = '';
+                }
+                openJobMenu();
+            });
+            trackerMenu.addEventListener('click', function (evt) {
+                const btn = evt.target.closest('button[data-tracker-id]');
+                if (!btn) return;
+                const tid = Number(btn.getAttribute('data-tracker-id'));
+                const matched = (state.trackers || []).find(function (t) { return t.trackerId === tid; });
+                if (!matched) return;
+                const trackerHidden = document.getElementById('ivEventTrackerId');
+                const companyInput = document.getElementById('ivEventCompanyName');
+                if (trackerHidden) trackerHidden.value = String(matched.trackerId);
+                jobTitleInput.value = matched.jobTitle || '';
+                if (companyInput) companyInput.value = matched.companyName || '';
+                trackerMenu.classList.remove('show');
+            });
+        }
+
+        if (reminderDaysInput && reminderDaysMenu) {
+            const openDaysMenu = function () {
+                if (trackerMenu) trackerMenu.classList.remove('show');
+                reminderDaysMenu.classList.add('show');
+            };
+            reminderDaysInput.addEventListener('focus', openDaysMenu);
+            reminderDaysInput.addEventListener('click', function (evt) {
+                evt.stopPropagation();
+                openDaysMenu();
+            });
+            attachCharFilter(reminderDaysInput, /^\d$/, /\D+/g, false);
+            reminderDaysInput.addEventListener('blur', function () {
+                reminderDaysInput.value = String(parseReminderDaysInput(reminderDaysInput.value));
+            });
+            reminderDaysMenu.addEventListener('click', function (evt) {
+                const btn = evt.target.closest('button[data-days]');
+                if (!btn) return;
+                reminderDaysInput.value = btn.getAttribute('data-days') || '1';
+                reminderDaysMenu.classList.remove('show');
+            });
+        }
+
+        document.addEventListener('click', function (evt) {
+            if (!evt.target.closest('.iv-combo-wrap')) {
+                closeComboMenus();
+            }
+        });
+
+        // Chặn ký tự không hợp lệ ở keydown (kể cả khi bật Unikey/IME qua evt.code), beforeinput, input và compositionend
+        function attachCharFilter(el, allowedCharRegex, stripDisallowedRegex, allowPhoneSymbols) {
+            if (!el) return;
+            let lastValid = el.value || '';
+            const disallowedCodeRegex = allowPhoneSymbols
+                ? /^(Key[A-Z]|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|NumpadDecimal|NumpadMultiply|NumpadDivide)$/
+                : /^(Key[A-Z]|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|Space|NumpadDecimal|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide)$/;
+
+            function sanitize(evt) {
+                const clean = el.value.replace(stripDisallowedRegex, '');
+                if (el.value !== clean) {
+                    const isDelete = evt && evt.inputType && evt.inputType.indexOf('delete') === 0;
+                    if (clean === '' && lastValid !== '' && !isDelete) {
+                        el.value = lastValid;
+                    } else {
+                        el.value = clean;
+                    }
+                }
+                lastValid = el.value;
+            }
+
+            el.addEventListener('focus', function () {
+                lastValid = el.value || '';
+            });
+            el.addEventListener('keydown', function (evt) {
+                if (evt.ctrlKey || evt.metaKey || evt.altKey) return;
+                if (evt.code && disallowedCodeRegex.test(evt.code)) {
+                    evt.preventDefault();
+                    return;
+                }
+                if (evt.key && evt.key.length === 1 && !allowedCharRegex.test(evt.key)) {
+                    evt.preventDefault();
+                }
+            });
+            el.addEventListener('beforeinput', function (evt) {
+                if (evt.data && evt.inputType && evt.inputType.indexOf('insert') === 0) {
+                    const filteredData = evt.data.replace(stripDisallowedRegex, '');
+                    if (filteredData !== evt.data) {
+                        evt.preventDefault();
+                    }
+                }
+            });
+            el.addEventListener('input', sanitize);
+            el.addEventListener('compositionend', sanitize);
+        }
+
+        function bindNumericOnlyInput(id, minVal, maxVal, fallbackVal) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            attachCharFilter(el, /^\d$/, /\D+/g, false);
+            el.addEventListener('blur', function () {
+                const n = parseInt(el.value, 10);
+                if (isNaN(n)) {
+                    el.value = String(fallbackVal);
+                } else {
+                    el.value = String(Math.min(maxVal, Math.max(minVal, n)));
+                }
+            });
+        }
+        bindNumericOnlyInput('ivEventRound', 1, 20, 1);
+        bindNumericOnlyInput('ivEventDuration', 15, 480, 60);
+
+        attachCharFilter(document.getElementById('ivEventContactPhone'), /^[0-9+\-\s().]$/, /[^0-9+\-\s().]/g, true);
+        ensureDateTimePicker();
+
+        // Giãn chiều cao ô ghi chú tối đa 3 lần khi nhập nội dung dài
+        const prepNotesEl = document.getElementById('ivEventPrepNotes');
+        if (prepNotesEl) {
+            prepNotesEl.addEventListener('input', function () {
+                resizePrepNotesTextarea(prepNotesEl);
+            });
         }
 
         const eventForm = document.getElementById('interviewEventForm');

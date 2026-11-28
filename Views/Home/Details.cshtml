@@ -169,13 +169,14 @@
     }
 
     .info-item-icon {
-        width: 42px;
-        height: 42px;
-        border-radius: 0.75rem;
+        width: 34px;
+        height: 34px;
+        border-radius: 0.6rem;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.1rem;
+        font-size: 0.95rem;
+        flex-shrink: 0;
     }
 
     .bg-success-light { background: #d1fae5; }
@@ -756,110 +757,133 @@
         <!-- Cột Phải (Sidebar Hành động / 30% width) -->
         <div class="col-lg-4">
             <div class="job-sidebar-sticky">
-                <!-- Hộp thao tác nộp đơn (ĐƯỢC ĐẶT LÊN HÀNG ĐẦU TIÊN) -->
-                <div class="card job-sidebar-card border-0 shadow-sm p-4 mb-4 text-center">
-                    <h5 class="fw-bold mb-3 text-dark">Hồ sơ ứng tuyển</h5>
-                    <p class="text-secondary small mb-4">Nhấp vào nút bên dưới để gửi hồ sơ trực tuyến trực tiếp đến nhà tuyển dụng.</p>
-                    <form id="detailsSaveJobTokenForm" class="d-none">
-                        @Html.AntiForgeryToken()
-                    </form>
-                    
-                    <div class="d-grid gap-3">
-                        @if (User.Identity?.IsAuthenticated == true && User.IsInRole("User"))
-                        {
-                            <button type="button" class="btn btn-apply-premium py-3 rounded-4 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2" data-bs-toggle="modal" data-bs-target="#applyModal">
-                                <i class="fas fa-paper-plane"></i> Ứng tuyển nhanh 1-Click
-                            </button>
-                        }
-                        else if (!User.Identity.IsAuthenticated)
-                        {
-                            <a href="/Account/Login?returnUrl=/Home/Details/@Model.job_id" class="btn btn-login-premium py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2">
-                                <i class="fas fa-sign-in-alt"></i> Đăng nhập để ứng tuyển
-                            </a>
-                        }
-
-                        @if (User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")))
-                        {
-                            bool isJobSaved = ViewBag.IsJobSaved == true;
-                            <button type="button"
-                                    id="btnToggleSaveJobDetail"
-                                    data-job-id="@Model.job_id"
-                                    data-saved="@(isJobSaved ? "true" : "false")"
-                                    class="btn @(isJobSaved ? "btn-warning text-dark shadow-sm" : "btn-outline-warning") py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2">
-                                <i class='bx @(isJobSaved ? "bxs-bookmark-star" : "bx-bookmark") fs-5'></i>
-                                <span>@(isJobSaved ? "Đã lưu quan tâm (Kanban)" : "Lưu quan tâm vào Kanban")</span>
-                            </button>
-                            <div id="detailsKanbanQuickLink" class="text-center @(isJobSaved ? "" : "d-none")">
-                                <a href="/Account/Applications" class="small fw-semibold text-decoration-none text-primary">
-                                    <i class="fas fa-columns me-1"></i>Mở Bảng Kanban theo dõi →
-                                </a>
-                            </div>
-                        }
-
-                        @if (!string.IsNullOrEmpty(Model.job_apply_link) && Model.job_apply_link != "#")
-                        {
-                            <a href="@Model.job_apply_link" target="_blank" class="btn btn-outline-premium py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2">
-                                Website Công ty <i class="fas fa-external-link-alt small"></i>
-                            </a>
-                        }
-
-                        <a href="/Interview/Practice?jobId=@Model.job_id" class="btn btn-outline-primary py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2 shadow-2xs">
-                            <i class='bx bx-brain fs-5'></i> Luyện phỏng vấn theo JD này
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Bảng tổng hợp thông tin nhanh -->
-                <div class="card job-sidebar-card border-0 shadow-sm p-4 mb-4">
-                    <h5 class="fw-bold mb-4 text-dark d-flex align-items-center gap-2">
+                <!-- Bảng tổng hợp thông tin chung (Thu gọn, gồm cả Website Công ty) -->
+                <div class="card job-sidebar-card border-0 shadow-sm p-3 mb-3">
+                    <h6 class="fw-bold mb-2 pb-1 text-dark d-flex align-items-center gap-2">
                         <i class='bx bx-info-circle text-indigo fs-5'></i> Thông tin chung
-                    </h5>
-                    
-                    <div class="info-items-list d-flex flex-column gap-3">
+                    </h6>
+
+                    <div class="info-items-list d-flex flex-column gap-2">
                         <!-- Mức lương -->
-                        <div class="info-item d-flex align-items-center gap-3 p-3 rounded-4">
+                        <div class="info-item d-flex align-items-center gap-2 p-2 px-3 rounded-3">
                             <div class="info-item-icon bg-success-light text-success">
                                 <i class="fas fa-money-bill-wave"></i>
                             </div>
-                            <div>
-                                <span class="info-item-label text-secondary d-block">Mức lương</span>
-                                <span class="info-item-value fw-bold text-success">@(string.IsNullOrEmpty(Model.job_salary) ? "Thỏa thuận" : Model.job_salary)</span>
+                            <div class="min-w-0">
+                                <span class="info-item-label text-secondary d-block" style="font-size: 0.75rem;">Mức lương</span>
+                                <span class="info-item-value fw-bold text-success small">@(string.IsNullOrEmpty(Model.job_salary) ? "Thỏa thuận" : Model.job_salary)</span>
                             </div>
                         </div>
 
                         <!-- Địa điểm -->
-                        <div class="info-item d-flex align-items-center gap-3 p-3 rounded-4">
+                        <div class="info-item d-flex align-items-center gap-2 p-2 px-3 rounded-3">
                             <div class="info-item-icon bg-primary-light text-primary">
                                 <i class="fas fa-map-marker-alt"></i>
                             </div>
-                            <div>
-                                <span class="info-item-label text-secondary d-block">Khu vực</span>
-                                <span class="info-item-value fw-bold text-dark text-truncate" style="max-width: 180px;">@Model.job_city</span>
+                            <div class="min-w-0">
+                                <span class="info-item-label text-secondary d-block" style="font-size: 0.75rem;">Khu vực</span>
+                                <span class="info-item-value fw-bold text-dark small text-truncate d-block" style="max-width: 210px;">@Model.job_city</span>
                             </div>
                         </div>
 
-                        <!-- Hạn nộp -->
-                        <div class="info-item d-flex align-items-center gap-3 p-3 rounded-4">
-                            <div class="info-item-icon bg-danger-light text-danger">
-                                <i class="far fa-calendar-alt"></i>
+                        <!-- Hạn nộp & Ngày đăng trên cùng 1 hàng -->
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <div class="info-item d-flex align-items-center gap-2 p-2 rounded-3 h-100">
+                                    <div class="info-item-icon bg-danger-light text-danger">
+                                        <i class="far fa-calendar-alt"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <span class="info-item-label text-secondary d-block" style="font-size: 0.72rem;">Hạn nộp</span>
+                                        <span class="info-item-value fw-bold text-danger" style="font-size: 0.82rem;">@(Model.job_deadline?.ToString("dd/MM/yyyy") ?? "Liên tục")</span>
+                                    </div>
+                                </div>
                             </div>
-                            <div>
-                                <span class="info-item-label text-secondary d-block">Hạn nộp hồ sơ</span>
-                                <span class="info-item-value fw-bold text-danger">@(Model.job_deadline?.ToString("dd/MM/yyyy") ?? "Liên tục")</span>
+                            <div class="col-6">
+                                <div class="info-item d-flex align-items-center gap-2 p-2 rounded-3 h-100">
+                                    <div class="info-item-icon bg-indigo-light text-indigo">
+                                        <i class="far fa-clock"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <span class="info-item-label text-secondary d-block" style="font-size: 0.72rem;">Ngày đăng</span>
+                                        <span class="info-item-value fw-bold text-dark" style="font-size: 0.82rem;">@Model.job_created_at.ToString("dd/MM/yyyy")</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- Ngày đăng -->
-                        <div class="info-item d-flex align-items-center gap-3 p-3 rounded-4">
-                            <div class="info-item-icon bg-indigo-light text-indigo">
-                                <i class="far fa-clock"></i>
+                        @if (!string.IsNullOrEmpty(Model.job_apply_link) && Model.job_apply_link != "#")
+                        {
+                            <!-- Website Công ty -->
+                            <div class="info-item d-flex align-items-center gap-2 p-2 px-3 rounded-3">
+                                <div class="info-item-icon bg-primary-light text-primary">
+                                    <i class="fas fa-globe"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="info-item-label text-secondary d-block" style="font-size: 0.75rem;">Website Công ty</span>
+                                    <a href="@Model.job_apply_link" target="_blank" rel="noopener noreferrer" class="info-item-value fw-bold text-primary small text-decoration-none d-inline-flex align-items-center gap-1">
+                                        <span>Xem trang tuyển dụng</span>
+                                        <i class="fas fa-external-link-alt" style="font-size: 0.7rem;"></i>
+                                    </a>
+                                </div>
                             </div>
-                            <div>
-                                <span class="info-item-label text-secondary d-block">Ngày đăng</span>
-                                <span class="info-item-value fw-bold text-dark">@Model.job_created_at.ToString("dd/MM/yyyy")</span>
+                        }
+                    </div>
+                </div>
+
+                <!-- Hộp thao tác nhanh bên dưới Thông tin chung -->
+                <div class="card job-sidebar-card border-0 shadow-sm p-3 mb-4">
+                    <form id="detailsSaveJobTokenForm" class="d-none">
+                        @Html.AntiForgeryToken()
+                    </form>
+
+                    @if (User.Identity?.IsAuthenticated == true && User.IsInRole("User"))
+                    {
+                        <button type="button" class="btn btn-apply-premium w-100 py-2.5 rounded-3 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 mb-2" data-bs-toggle="modal" data-bs-target="#applyModal">
+                            <i class="fas fa-paper-plane"></i> Ứng tuyển nhanh 1-Click
+                        </button>
+                    }
+                    else if (User.Identity?.IsAuthenticated != true)
+                    {
+                        <a href="/Account/Login?returnUrl=/Home/Details/@Model.job_id" class="btn btn-login-premium w-100 py-2.5 rounded-3 fw-bold d-flex align-items-center justify-content-center gap-2 mb-2">
+                            <i class="fas fa-sign-in-alt"></i> Đăng nhập để ứng tuyển
+                        </a>
+                    }
+
+                    <!-- 2 nút nhỏ gọn nằm trên 1 hàng ngang: Lưu việc làm & Luyện phỏng vấn -->
+                    <div class="row g-2 align-items-stretch">
+                        @if (User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")))
+                        {
+                            bool isJobSaved = ViewBag.IsJobSaved == true;
+                            <div class="col-6">
+                                <button type="button"
+                                        id="btnToggleSaveJobDetail"
+                                        data-job-id="@Model.job_id"
+                                        data-saved="@(isJobSaved ? "true" : "false")"
+                                        class="btn btn-sm w-100 h-100 @(isJobSaved ? "btn-warning text-dark shadow-sm" : "btn-outline-warning") py-2 px-2 rounded-3 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                                    <i class='bx @(isJobSaved ? "bxs-bookmark-star" : "bx-bookmark")'></i>
+                                    <span>@(isJobSaved ? "Đã lưu" : "Lưu việc làm")</span>
+                                </button>
                             </div>
+                        }
+
+                        <div class="@(User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")) ? "col-6" : "col-12")">
+                            <a href="/Interview/Practice?jobId=@Model.job_id" class="btn btn-sm btn-outline-primary w-100 h-100 py-2 px-2 rounded-3 fw-semibold d-flex align-items-center justify-content-center gap-1">
+                                <i class='bx bx-brain'></i>
+                                <span>Luyện phỏng vấn</span>
+                            </a>
                         </div>
                     </div>
+
+                    @if (User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")))
+                    {
+                        bool isJobSaved = ViewBag.IsJobSaved == true;
+                        <div id="detailsKanbanQuickLink" class="text-center mt-2 @(isJobSaved ? "" : "d-none")">
+                            <a href="/Account/Applications" class="small fw-semibold text-decoration-none text-primary">
+                                <i class="fas fa-columns me-1"></i>Mở Theo dõi ứng tuyển →
+                            </a>
+                        </div>
+                    }
                 </div>
             </div>
         </div>
@@ -1100,13 +1124,13 @@
                 if (result.success) {
                     const saved = Boolean(result.isSaved);
                     saveBtn.setAttribute('data-saved', saved ? 'true' : 'false');
-                    saveBtn.className = 'btn ' + (saved ? 'btn-warning text-dark shadow-sm' : 'btn-outline-warning') +
-                        ' py-3 rounded-4 fw-bold d-flex align-items-center justify-content-center gap-2';
+                    saveBtn.className = 'btn btn-sm w-100 h-100 ' + (saved ? 'btn-warning text-dark shadow-sm' : 'btn-outline-warning') +
+                        ' py-2 px-2 rounded-3 fw-semibold d-flex align-items-center justify-content-center gap-1';
 
                     const icon = saveBtn.querySelector('i');
                     const label = saveBtn.querySelector('span');
-                    if (icon) icon.className = 'bx ' + (saved ? 'bxs-bookmark-star' : 'bx-bookmark') + ' fs-5';
-                    if (label) label.textContent = saved ? 'Đã lưu quan tâm (Kanban)' : 'Lưu quan tâm vào Kanban';
+                    if (icon) icon.className = 'bx ' + (saved ? 'bxs-bookmark-star' : 'bx-bookmark');
+                    if (label) label.textContent = saved ? 'Đã lưu' : 'Lưu việc làm';
 
                     const quickLink = document.getElementById('detailsKanbanQuickLink');
                     if (quickLink) quickLink.classList.toggle('d-none', !saved);
@@ -1116,7 +1140,7 @@
                             toast: true,
                             position: 'top-end',
                             icon: 'success',
-                            title: saved ? 'Đã lưu vào cột Đang quan tâm trên Kanban!' : 'Đã bỏ lưu quan tâm việc làm.',
+                            title: saved ? 'Đã lưu vào Theo dõi ứng tuyển!' : 'Đã bỏ lưu việc làm.',
                             showConfirmButton: false,
                             timer: 2500
                         });

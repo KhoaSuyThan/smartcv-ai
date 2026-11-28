@@ -14,12 +14,14 @@ namespace DoAnCS.Models.Dtos
     public class InterviewEventDto
     {
         public int EventId { get; set; }
-        public int TrackerId { get; set; }
+        public int? TrackerId { get; set; }
         public int? SourceScheduleId { get; set; }
         public string SourceType { get; set; } = "Personal";
         public int JobId { get; set; }
         public string JobTitle { get; set; } = string.Empty;
         public string CompanyName { get; set; } = string.Empty;
+        public string? CustomJobTitle { get; set; }
+        public string? CustomCompanyName { get; set; }
         public string? CompanyLogoUrl { get; set; }
         public int? ResumeId { get; set; }
         public string? ResumeTitle { get; set; }
@@ -34,6 +36,7 @@ namespace DoAnCS.Models.Dtos
         public string TimeZoneOffsetLabel { get; set; } = "UTC+07:00";
         public string LocationType { get; set; } = "Online";
         public string? Location { get; set; }
+        public string? ContactPhone { get; set; }
         public string? InterviewerName { get; set; }
         public string? PreparationNotes { get; set; }
         public string Status { get; set; } = "Scheduled";
@@ -50,8 +53,13 @@ namespace DoAnCS.Models.Dtos
 
     public class CreateInterviewEventRequestDto
     {
-        [Range(1, int.MaxValue)]
-        public int TrackerId { get; set; }
+        public int? TrackerId { get; set; }
+
+        [MaxLength(200)]
+        public string? CustomJobTitle { get; set; }
+
+        [MaxLength(200)]
+        public string? CustomCompanyName { get; set; }
 
         [Required]
         [MaxLength(200)]
@@ -78,6 +86,10 @@ namespace DoAnCS.Models.Dtos
         [MaxLength(500)]
         public string? Location { get; set; }
 
+        [Required(ErrorMessage = "Vui lòng nhập số điện thoại liên hệ.")]
+        [MaxLength(30)]
+        public string ContactPhone { get; set; } = string.Empty;
+
         [MaxLength(150)]
         public string? InterviewerName { get; set; }
 
@@ -86,7 +98,8 @@ namespace DoAnCS.Models.Dtos
 
         public bool ReminderEnabled { get; set; } = true;
 
-        public int ReminderMinutesBefore { get; set; } = 60;
+        [Range(5, 43200)]
+        public int ReminderMinutesBefore { get; set; } = 1440;
 
         [MaxLength(20)]
         public string ExternalReminderChannel { get; set; } = "None";
@@ -96,6 +109,12 @@ namespace DoAnCS.Models.Dtos
 
     public class UpdateInterviewEventRequestDto
     {
+        [MaxLength(200)]
+        public string? CustomJobTitle { get; set; }
+
+        [MaxLength(200)]
+        public string? CustomCompanyName { get; set; }
+
         [MaxLength(200)]
         public string? Title { get; set; }
 
@@ -117,6 +136,9 @@ namespace DoAnCS.Models.Dtos
         [MaxLength(500)]
         public string? Location { get; set; }
 
+        [MaxLength(30)]
+        public string? ContactPhone { get; set; }
+
         [MaxLength(150)]
         public string? InterviewerName { get; set; }
 
@@ -128,7 +150,8 @@ namespace DoAnCS.Models.Dtos
 
         public bool ReminderEnabled { get; set; } = true;
 
-        public int ReminderMinutesBefore { get; set; } = 60;
+        [Range(5, 43200)]
+        public int ReminderMinutesBefore { get; set; } = 1440;
 
         [MaxLength(20)]
         public string ExternalReminderChannel { get; set; } = "None";

@@ -73,7 +73,7 @@ namespace DoAnCS.Services
         {
             var utcNow = DateTime.UtcNow;
             var windowStart = utcNow.AddHours(-2);
-            var windowEnd = utcNow.AddMinutes(1445);
+            var windowEnd = utcNow.AddDays(31);
 
             using var scope = _scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -105,8 +105,8 @@ namespace DoAnCS.Services
 
                 var tz = InterviewScheduleService.ResolveTimeZone(ev.TimeZoneId);
                 var localTime = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ev.ScheduledAtUtc, DateTimeKind.Utc), tz);
-                string companyName = ev.Tracker?.Job?.Company?.Name ?? "Doanh nghiệp";
-                string jobTitle = ev.Tracker?.Job?.Title ?? ev.Title;
+                string companyName = ev.Tracker?.Job?.Company?.Name ?? ev.CustomCompanyName ?? "Doanh nghiệp";
+                string jobTitle = ev.Tracker?.Job?.Title ?? ev.CustomJobTitle ?? ev.Title;
 
                 await NotificationController.CreateNotification(
                     context,

@@ -20,11 +20,16 @@ namespace DoAnCS.Models
         [ForeignKey("UserID")]
         public virtual User User { get; set; } = null!;
 
-        [Required]
-        public int TrackerID { get; set; }
+        public int? TrackerID { get; set; }
 
         [ForeignKey("TrackerID")]
-        public virtual ApplicationTracker Tracker { get; set; } = null!;
+        public virtual ApplicationTracker? Tracker { get; set; }
+
+        [MaxLength(200)]
+        public string? CustomJobTitle { get; set; }
+
+        [MaxLength(200)]
+        public string? CustomCompanyName { get; set; }
 
         public int? SourceScheduleID { get; set; }
 
@@ -63,6 +68,9 @@ namespace DoAnCS.Models
         [MaxLength(500)]
         public string? Location { get; set; }
 
+        [MaxLength(30)]
+        public string? ContactPhone { get; set; }
+
         [MaxLength(150)]
         public string? InterviewerName { get; set; }
 
@@ -78,9 +86,9 @@ namespace DoAnCS.Models
         public bool ReminderEnabled { get; set; } = true;
 
         /// <summary>
-        /// Mốc nhắc trước tính bằng phút (15 | 30 | 60 | 1440)
+        /// Mốc nhắc trước tính bằng phút (mặc định 1440 = 1 ngày; hỗ trợ 60, 1440, 4320, 10080 hoặc tùy chọn)
         /// </summary>
-        public int ReminderMinutesBefore { get; set; } = 60;
+        public int ReminderMinutesBefore { get; set; } = 1440;
 
         public DateTime? ReminderSentAtUtc { get; set; }
 
