@@ -1,0 +1,148 @@
+{
+  "title": "SmartCV NCKH — Manifest Biểu đồ Chuẩn Xuất bản 300 DPI & Truy xuất Nguồn gốc",
+  "generated_at_utc": "2026-11-28T06:10:57.617896+00:00",
+  "dpi": 300,
+  "scientific_integrity_policy": "100% giá trị vẽ được đọc trực tiếp từ 9 tệp JSON kết quả thực nghiệm đã khóa; không nội suy, không làm đẹp giả tạo và giữ nguyên cả các kết quả âm/không có ý nghĩa thống kê.",
+  "raw_sources_sha256": {
+    "tests/results_rq1_ranking_v2.json": "cdea66ba5815389c89384991a92e088975f25590081b35c87b75411169bdbce6",
+    "tests/results_rq1_ablation.json": "89b9724c32fc5b7c3b7fa12162e7d5179eb515eef012c7d48004c98a838e869f",
+    "Data/nckh/ranking_dataset_v2_600.json": "9788bc6436f0c844551e8ef49acd12ec0a62b2ddbf5146b325b26af7dae1a27f",
+    "tests/results_rq2_ats.json": "0b89730a4a855481fd9e63a1a1e95dca25dfc1e4df92ed735af0b70dd5cf6072",
+    "tests/qlora_training_metrics.json": "1645593fa49bda77e3e67c8082861d4fbce1a6b283de86783871dba6e2dceadb",
+    "Data/nckh/ats_test_60_gold.json": "62e8ccc835fc8d787c3014721254b3d47029031c21589fec42d7a66d3e56163f",
+    "tests/results_rq3_star.json": "62b5941a6e1353372d4d606fb9b614e788d98bc9615ef9183990c19c474a0ca8",
+    "tests/results_rq3_voice.json": "6ec9c5173db43cffdbde2b541d988f953daea38eab886bf85098143aad45c81e",
+    "tests/results_rq4_e2e.json": "353eecb7b3e00a033f63a9d74ee0e68caa1d589b1c9ff1229676235233a096d4"
+  },
+  "total_figures": 9,
+  "figures": [
+    {
+      "figure_id": "Fig. 1",
+      "rq": "RQ1",
+      "filename": "fig1_rq1_ranking_8methods.png",
+      "title": "Đối chứng 8 phương pháp xếp hạng CV–JD và kiểm định ý nghĩa thống kê ΔNDCG@3",
+      "sources": [
+        "tests/results_rq1_ranking_v2.json",
+        "Data/nckh/ranking_dataset_v2_600.json"
+      ],
+      "dimensions_px": [
+        4538,
+        1875
+      ],
+      "sha256": "9b91e05cad4f3804360d750777669eb3ed035d09ec8ff16b23690aca13293b1a"
+    },
+    {
+      "figure_id": "Fig. 2",
+      "rq": "RQ1",
+      "filename": "fig2_rq1_ablation_study.png",
+      "title": "Nghiên cứu thành phần (Ablation Study) của Semantic Hybrid Matcher v2.1",
+      "sources": [
+        "tests/results_rq1_ablation.json"
+      ],
+      "dimensions_px": [
+        4541,
+        1757
+      ],
+      "sha256": "9828f821ddf96129515b594d623d232a7a9f410a56067c16c54dbc0d4281688e"
+    },
+    {
+      "figure_id": "Fig. 3",
+      "rq": "RQ2",
+      "filename": "fig3_rq2_qlora_loss_curve.png",
+      "title": "Đường cong hội tụ Train/Validation Loss khi huấn luyện QLoRA 4-bit SmartCV-ATS-3B",
+      "sources": [
+        "tests/qlora_training_metrics.json"
+      ],
+      "dimensions_px": [
+        3179,
+        1682
+      ],
+      "sha256": "4863ac01c125b5900eb198db0cd118efcd824443f4b20ca1c3773bd58cc5acf3"
+    },
+    {
+      "figure_id": "Fig. 4",
+      "rq": "RQ2",
+      "filename": "fig4_rq2_ats_schema_hallucination.png",
+      "title": "So sánh độ tuân thủ JSON Schema và tỷ lệ ảo giác kỹ năng trên 6 cấu hình ATS (C1–C6)",
+      "sources": [
+        "tests/results_rq2_ats.json"
+      ],
+      "dimensions_px": [
+        4399,
+        1816
+      ],
+      "sha256": "f7a9e2e2f27b9d3ba8754685b89245af01e92ae7aa7378d8bddfdd4879e99eac"
+    },
+    {
+      "figure_id": "Fig. 5",
+      "rq": "RQ2",
+      "filename": "fig5_rq2_ats_human_alignment.png",
+      "title": "Đối chiếu chuẩn vàng con người (Pearson r, Spearman ρ, MAE 95% CI) và kiểm định Wilcoxon trên 6 cấu hình ATS",
+      "sources": [
+        "tests/results_rq2_ats.json",
+        "Data/nckh/ats_test_60_gold.json"
+      ],
+      "dimensions_px": [
+        4399,
+        1816
+      ],
+      "sha256": "ee3dcf5ec087b8b2817d284dc2cb6b78a37d679c484fe1d4996b2be1172ec849"
+    },
+    {
+      "figure_id": "Fig. 6",
+      "rq": "RQ2",
+      "filename": "fig6_rq2_latency_cost_pareto.png",
+      "title": "Biểu đồ đánh đổi Pareto giữa độ trễ CPU, tương quan chuẩn vàng, chi phí API và bảo mật dữ liệu",
+      "sources": [
+        "tests/results_rq2_ats.json"
+      ],
+      "dimensions_px": [
+        3389,
+        1857
+      ],
+      "sha256": "b85fcffa845a3a96f5cc9f8446bcefbac34a0ba58f0e4685d7a0050528a36f6a"
+    },
+    {
+      "figure_id": "Fig. 7",
+      "rq": "RQ3",
+      "filename": "fig7_rq3_star_interview.png",
+      "title": "Phân tầng điểm STAR (4 nhóm kịch bản) và chỉ số Schema, Metric F1, HMIR trên 4 cấu hình S1–S4",
+      "sources": [
+        "tests/results_rq3_star.json"
+      ],
+      "dimensions_px": [
+        4526,
+        1846
+      ],
+      "sha256": "9d1b0c8e24165257ec1c749538041ed6863af7b5e3f14f86060e4b3a017c7860"
+    },
+    {
+      "figure_id": "Fig. 8",
+      "rq": "RQ3",
+      "filename": "fig8_rq3_voice_wer_tts.png",
+      "title": "Tỷ lệ lỗi từ (WER) của Faster-Whisper theo nhóm ngôn ngữ và tốc độ bộ nhớ đệm Edge-TTS SHA-256",
+      "sources": [
+        "tests/results_rq3_voice.json"
+      ],
+      "dimensions_px": [
+        4322,
+        1757
+      ],
+      "sha256": "7b419362fd38b364fa4f095c3cd38d5e86dd0b957ca0e1b9237656d8f10fe7c9"
+    },
+    {
+      "figure_id": "Fig. 9",
+      "rq": "RQ4",
+      "filename": "fig9_rq4_e2e_ram_concurrency.png",
+      "title": "Hiệu năng HTTP End-to-End: Cold vs Warm Cache, Concurrency N=1..20 và phân bổ RSS RAM tiến trình",
+      "sources": [
+        "tests/results_rq4_e2e.json"
+      ],
+      "dimensions_px": [
+        4870,
+        1698
+      ],
+      "sha256": "a0122a73989bc1c4354df8c48a0a9ed8347e585fb5bf88e93727c5c5f2cf87a5"
+    }
+  ]
+}
