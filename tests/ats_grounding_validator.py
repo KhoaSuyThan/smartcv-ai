@@ -269,33 +269,38 @@ def validate_ats_grounding(payload: dict, cv_text: str) -> dict:
 
 
 def validate_ats_sample(raw_output: Any, cv_text: str, allow_fence_strip: bool = True) -> dict:
-    """Kiểm định tổng hợp 1 mẫu ATS: JSON Schema + Evidence Grounding."""
+    """Kiểm định tổng hợp 1 mẫu ATS: JSON Schema + Evidence Grounding (luôn đo Grounding nếu parse được dict)."""
     schema_res = validate_ats_json_schema(raw_output, allow_fence_strip=allow_fence_strip)
-    if not schema_res["schema_valid"] or schema_res["parsed_payload"] is None:
+    parsed = schema_res["parsed_payload"]
+    if parsed is None:
         return {
             "overall_passed": False,
             "strict_raw_json_valid": schema_res["strict_raw_json_valid"],
             "schema_valid": False,
             "grounding_passed": False,
+            "total_claims": 0,
+            "grounded_claims": 0,
+            "hallucinated_claims": 0,
             "hallucination_rate_pct": 100.0,
             "schema_errors": schema_res["errors"],
             "ungrounded_details": [],
-            "parsed_payload": schema_res["parsed_payload"],
+            "parsed_payload": None,
         }
 
-    ground_res = validate_ats_grounding(schema_res["parsed_payload"], cv_text)
+    ground_res = validate_ats_grounding(parsed, cv_text)
+    schema_ok = bool(schema_res["schema_valid"])
     return {
-        "overall_passed": bool(schema_res["schema_valid"] and ground_res["grounding_passed"]),
+        "overall_passed": bool(schema_ok and ground_res["grounding_passed"]),
         "strict_raw_json_valid": schema_res["strict_raw_json_valid"],
-        "schema_valid": True,
+        "schema_valid": schema_ok,
         "grounding_passed": ground_res["grounding_passed"],
         "total_claims": ground_res["total_claims"],
         "grounded_claims": ground_res["grounded_claims"],
         "hallucinated_claims": ground_res["hallucinated_claims"],
         "hallucination_rate_pct": ground_res["hallucination_rate_pct"],
-        "schema_errors": [],
+        "schema_errors": schema_res["errors"],
         "ungrounded_details": ground_res["ungrounded_details"],
-        "parsed_payload": schema_res["parsed_payload"],
+        "parsed_payload": parsed,
     }
 
 

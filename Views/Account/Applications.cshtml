@@ -30,6 +30,10 @@
                 <button type="button" id="btnViewKanban" class="btn active" aria-pressed="true">
                     <i class="fas fa-th-large me-1"></i>Kanban
                 </button>
+                <button type="button" id="btnViewCalendar" class="btn" aria-pressed="false">
+                    <i class="fas fa-calendar-check me-1"></i>Lịch phỏng vấn
+                    <span id="calendarUpcomingBadge" class="badge bg-primary rounded-pill ms-1 d-none">0</span>
+                </button>
                 <button type="button" id="btnViewList" class="btn" aria-pressed="false">
                     <i class="fas fa-list me-1"></i>Danh sách
                 </button>
@@ -72,6 +76,26 @@
 
         <!-- Vùng render 5 cột Kanban tự động -->
         <div id="kanbanBoardRoot" class="kanban-board-grid"></div>
+    </section>
+
+    <!-- ================= CHẾ ĐỘ XEM LỊCH PHỎNG VẤN & NHẮC HẸN (SMARTCV-21) ================= -->
+    <section id="interviewCalendarView" class="d-none" aria-label="Lịch phỏng vấn và nhắc hẹn">
+        <div class="kanban-filter-row">
+            <div class="kanban-search-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" id="ivFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm tiêu đề buổi PV, công ty, người phỏng vấn..." aria-label="Tìm kiếm lịch phỏng vấn" />
+            </div>
+            <select id="ivFilterStatus" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo trạng thái buổi phỏng vấn">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="Scheduled">Đã lên lịch</option>
+                <option value="Completed">Đã hoàn thành</option>
+                <option value="Cancelled">Đã hủy</option>
+            </select>
+            <button type="button" id="btnAddInterviewEvent" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                <i class="fas fa-plus me-1"></i>Thêm lịch phỏng vấn
+            </button>
+        </div>
+        <div id="interviewCalendarRoot"></div>
     </section>
 
     <!-- ================= CHẾ ĐỘ XEM DANH SÁCH CŨ (GIỮ ĐẦY ĐỦ CHỨC NĂNG) ================= -->
@@ -217,34 +241,113 @@
                             <span class="badge rounded-pill" id="detailOfficialStatus">--</span>
                         </div>
                     </div>
-                    <a id="detailJobExternalLink" href="/Home/Jobs" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
-                        <i class="fas fa-external-link-alt me-1"></i>Xem tin tuyển dụng
-                    </a>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a id="detailPracticeLink" href="/Interview/Practice" class="btn btn-sm btn-primary rounded-pill fw-bold">
+                            <i class="fas fa-robot me-1"></i>Luyện PV theo Job &amp; CV
+                        </a>
+                        <a id="detailJobExternalLink" href="/Home/Jobs" class="btn btn-sm btn-outline-primary rounded-pill fw-bold">
+                            <i class="fas fa-external-link-alt me-1"></i>Xem tin tuyển dụng
+                        </a>
+                    </div>
                 </div>
 
-                <div class="row g-3 mb-4">
-                    <div class="col-md-6">
-                        <label for="detailResumeSelect" class="form-label small fw-bold">CV liên kết</label>
-                        <select id="detailResumeSelect" class="form-select form-select-sm"></select>
-                        <div id="detailResumeLockHint" class="form-text text-warning small d-none">
-                            <i class="fas fa-lock me-1"></i>Đơn đã nộp chính thức nên không thể thay đổi CV.
+                <ul class="nav nav-pills nav-fill gap-2 mb-3 iv-detail-tabs" id="kanbanDetailTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold small" id="tabBtnOverview" data-bs-toggle="pill" data-bs-target="#tabDetailOverview" type="button" role="tab">
+                            <i class="fas fa-history me-1"></i>Tổng quan &amp; Lịch sử
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold small" id="tabBtnInterviews" data-bs-toggle="pill" data-bs-target="#tabDetailInterviews" type="button" role="tab">
+                            <i class="fas fa-calendar-check me-1"></i>Lịch phỏng vấn
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold small" id="tabBtnNotes" data-bs-toggle="pill" data-bs-target="#tabDetailNotes" type="button" role="tab">
+                            <i class="fas fa-sticky-note me-1"></i>Ghi chú tuyển dụng
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="tabDetailOverview" role="tabpanel">
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-6">
+                                <label for="detailResumeSelect" class="form-label small fw-bold">CV liên kết</label>
+                                <select id="detailResumeSelect" class="form-select form-select-sm"></select>
+                                <div id="detailResumeLockHint" class="form-text text-warning small d-none">
+                                    <i class="fas fa-lock me-1"></i>Đơn đã nộp chính thức nên không thể thay đổi CV.
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="detailNotesInput" class="form-label small fw-bold">Ghi chú nhanh trên thẻ</label>
+                                <textarea id="detailNotesInput" class="form-control form-control-sm" rows="2" placeholder="Nhập tóm tắt ngắn hiển thị ngoài thẻ Kanban..."></textarea>
+                                <div class="text-end mt-2">
+                                    <button type="button" id="btnDetailSaveNote" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                                        <i class="fas fa-save me-1"></i>Lưu tóm tắt
+                                    </button>
+                                </div>
+                            </div>
                         </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0"><i class="fas fa-history text-primary me-2"></i>Lịch sử cập nhật trạng thái tự động</h6>
+                        </div>
+                        <div id="detailHistoryTimeline" class="p-3 bg-light-subtle border rounded-3"></div>
                     </div>
-                    <div class="col-md-6">
-                        <label for="detailNotesInput" class="form-label small fw-bold">Ghi chú cá nhân</label>
-                        <textarea id="detailNotesInput" class="form-control form-control-sm" rows="2" placeholder="Nhập ghi chú phỏng vấn, người liên hệ, mức lương kỳ vọng..."></textarea>
-                        <div class="text-end mt-2">
-                            <button type="button" id="btnDetailSaveNote" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
-                                <i class="fas fa-save me-1"></i>Lưu ghi chú
+
+                    <div class="tab-pane fade" id="tabDetailInterviews" role="tabpanel">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="fw-bold mb-0"><i class="fas fa-calendar-alt text-primary me-2"></i>Các vòng phỏng vấn &amp; nhắc hẹn</h6>
+                            <button type="button" id="btnDetailAddInterview" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">
+                                <i class="fas fa-plus me-1"></i>Thêm vòng PV
                             </button>
                         </div>
+                        <div id="detailInterviewsList"></div>
+                    </div>
+
+                    <div class="tab-pane fade" id="tabDetailNotes" role="tabpanel">
+                        <form id="recruitmentNoteForm" class="p-3 border rounded-3 bg-light-subtle mb-3">
+                            <div class="row g-2 mb-2">
+                                <div class="col-sm-6">
+                                    <label for="rnNoteCategory" class="form-label small fw-bold mb-1">Phân loại</label>
+                                    <select id="rnNoteCategory" class="form-select form-select-sm">
+                                        <option value="General">Ghi chú chung</option>
+                                        <option value="Preparation">Chuẩn bị kiến thức</option>
+                                        <option value="Questions">Câu hỏi cho NTD</option>
+                                        <option value="Feedback">Đánh giá sau PV</option>
+                                        <option value="Salary">Mức lương &amp; Phúc lợi</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="rnNoteEventId" class="form-label small fw-bold mb-1">Gắn buổi phỏng vấn (tùy chọn)</label>
+                                    <select id="rnNoteEventId" class="form-select form-select-sm">
+                                        <option value="">-- Chung cho vị trí này --</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <input type="text" id="rnNoteTitle" class="form-control form-control-sm" maxlength="200" placeholder="Tiêu đề ghi chú (VD: Câu hỏi vòng Technical)..." required />
+                            </div>
+                            <div class="mb-2">
+                                <textarea id="rnNoteContent" class="form-control form-control-sm" rows="3" maxlength="5000" placeholder="Nội dung chi tiết riêng tư của bạn..." required></textarea>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="rnNotePinned" />
+                                    <label class="form-check-label small" for="rnNotePinned"><i class="fas fa-thumbtack me-1"></i>Ghim lên đầu</label>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" id="btnCancelEditNote" class="btn btn-sm btn-outline-secondary rounded-pill px-3 d-none">Hủy sửa</button>
+                                    <button type="submit" id="btnSaveRecruitmentNote" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                                        <i class="fas fa-plus me-1"></i>Thêm ghi chú
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                        <div id="detailRecruitmentNotesList" class="d-flex flex-column gap-2"></div>
                     </div>
                 </div>
-
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 class="fw-bold mb-0"><i class="fas fa-history text-primary me-2"></i>Lịch sử cập nhật trạng thái tự động</h6>
-                </div>
-                <div id="detailHistoryTimeline" class="p-3 bg-light-subtle border rounded-3"></div>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
@@ -337,8 +440,141 @@
     </div>
 </div>
 
+<!-- ================= MODAL THÊM / SỬA LỊCH PHỎNG VẤN (SMARTCV-21) ================= -->
+<div class="modal fade" id="interviewEventModal" tabindex="-1" aria-labelledby="interviewEventModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form id="interviewEventForm" class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white py-3 rounded-top-4">
+                <h5 class="modal-title fw-bold mb-0" id="interviewEventModalLabel">Thêm lịch phỏng vấn mới</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="ivRecruiterSourceHint" class="alert alert-info py-2 px-3 small rounded-3 d-none mb-3">
+                    <i class="fas fa-info-circle me-1"></i>Lịch này do nhà tuyển dụng gửi nên ngày giờ &amp; địa điểm gốc được giữ nguyên; bạn có thể đổi múi giờ hiển thị, thêm ghi chú chuẩn bị và cấu hình nhắc hẹn.
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label for="ivEventTrackerId" class="form-label small fw-bold">Vị trí ứng tuyển</label>
+                        <select id="ivEventTrackerId" class="form-select form-select-sm" required></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ivEventRound" class="form-label small fw-bold">Vòng phỏng vấn</label>
+                        <input type="number" id="ivEventRound" class="form-control form-control-sm" min="1" max="20" value="1" required />
+                    </div>
+                    <div class="col-md-8">
+                        <label for="ivEventTitle" class="form-label small fw-bold">Tiêu đề buổi phỏng vấn</label>
+                        <input type="text" id="ivEventTitle" class="form-control form-control-sm" maxlength="200" placeholder="VD: Phỏng vấn Technical Vòng 2..." required />
+                    </div>
+                    <div class="col-md-4" id="ivEventStatusWrap">
+                        <label for="ivEventStatus" class="form-label small fw-bold">Trạng thái</label>
+                        <select id="ivEventStatus" class="form-select form-select-sm">
+                            <option value="Scheduled">Đã lên lịch</option>
+                            <option value="Completed">Đã hoàn thành</option>
+                            <option value="Cancelled">Đã hủy</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label for="ivEventDateTime" class="form-label small fw-bold">Ngày &amp; giờ (theo múi giờ chọn)</label>
+                        <input type="datetime-local" id="ivEventDateTime" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-md-5">
+                        <label for="ivEventTimeZone" class="form-label small fw-bold">Múi giờ</label>
+                        <select id="ivEventTimeZone" class="form-select form-select-sm" required></select>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="ivEventDuration" class="form-label small fw-bold">Phút</label>
+                        <input type="number" id="ivEventDuration" class="form-control form-control-sm" min="15" max="480" value="60" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ivEventLocationType" class="form-label small fw-bold">Hình thức</label>
+                        <select id="ivEventLocationType" class="form-select form-select-sm">
+                            <option value="Online">Trực tuyến (Online)</option>
+                            <option value="Offline">Trực tiếp (Offline)</option>
+                            <option value="Phone">Điện thoại (Phone)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label for="ivEventLocation" class="form-label small fw-bold">Link phòng họp / Địa chỉ / SĐT</label>
+                        <input type="text" id="ivEventLocation" class="form-control form-control-sm" maxlength="500" placeholder="https://meet.google.com/... hoặc địa chỉ văn phòng" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ivEventInterviewer" class="form-label small fw-bold">Người phỏng vấn / HR</label>
+                        <input type="text" id="ivEventInterviewer" class="form-control form-control-sm" maxlength="150" placeholder="VD: Anh Minh - Tech Lead" />
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ivEventReminderMinutes" class="form-label small fw-bold">Nhắc trước buổi phỏng vấn</label>
+                        <select id="ivEventReminderMinutes" class="form-select form-select-sm">
+                            <option value="15">Trước 15 phút</option>
+                            <option value="30">Trước 30 phút</option>
+                            <option value="60" selected>Trước 1 giờ</option>
+                            <option value="1440">Trước 1 ngày (24 giờ)</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label for="ivEventPrepNotes" class="form-label small fw-bold">Ghi chú chuẩn bị nhanh</label>
+                        <textarea id="ivEventPrepNotes" class="form-control form-control-sm" rows="2" maxlength="4000" placeholder="Lưu ý tài liệu mang theo, link test, câu hỏi trọng tâm..."></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="p-3 rounded-3 border bg-light-subtle">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="ivEventReminderEnabled" checked />
+                                <label class="form-check-label fw-bold small" for="ivEventReminderEnabled">Bật nhắc hẹn trong ứng dụng (Thông báo + SignalR)</label>
+                            </div>
+                            <div class="row g-2 align-items-center">
+                                <div class="col-sm-6">
+                                    <label for="ivEventExternalChannel" class="form-label small fw-semibold mb-1">Kênh nhắc ngoài ứng dụng</label>
+                                    <select id="ivEventExternalChannel" class="form-select form-select-sm">
+                                        <option value="None">Không gửi ra ngoài (Mặc định)</option>
+                                        <option value="Email">Email cá nhân</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div id="ivSmtpWarning" class="small text-warning d-none mt-sm-3">
+                                        <i class="fas fa-exclamation-triangle me-1"></i>Kênh Email SMTP chưa được cấu hình trên máy chủ.
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="ivExternalConsentWrap" class="form-check mt-2 d-none">
+                                <input class="form-check-input" type="checkbox" id="ivEventExternalConsent" />
+                                <label class="form-check-label small" for="ivEventExternalConsent">
+                                    Tôi đồng ý cho SmartCV gửi email nhắc lịch phỏng vấn này tới địa chỉ email tài khoản của tôi.
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                <button type="submit" id="btnSaveInterviewEvent" class="btn btn-primary rounded-pill px-4 fw-bold">
+                    <i class="fas fa-save me-1"></i>Lưu lịch phỏng vấn
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL CHI TIẾT LỊCH PHỎNG VẤN (SMARTCV-21) ================= -->
+<div class="modal fade" id="interviewEventDetailModal" tabindex="-1" aria-labelledby="interviewEventDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white py-3 rounded-top-4">
+                <div class="min-w-0">
+                    <h5 class="modal-title fw-bold mb-0 text-truncate" id="interviewEventDetailModalLabel">Chi tiết lịch phỏng vấn</h5>
+                    <small class="text-white-50" id="ivDetailSubtitle">--</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4" id="ivDetailModalBody"></div>
+            <div class="modal-footer border-0 pt-0 d-flex flex-wrap justify-content-between gap-2" id="ivDetailModalFooter"></div>
+        </div>
+    </div>
+</div>
+
 <script src="~/js/kanban-core.js" asp-append-version="true"></script>
 <script src="~/js/application-kanban.js" asp-append-version="true"></script>
+<script src="~/js/interview-schedule-core.js" asp-append-version="true"></script>
+<script src="~/js/interview-schedule.js" asp-append-version="true"></script>
 <script>
     function openCandidateInterviewModal(time, type, location, notes) {
         let formattedTime = time;

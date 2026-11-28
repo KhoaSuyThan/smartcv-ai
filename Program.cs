@@ -48,8 +48,10 @@ builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
 builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
+builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(); // Lịch phỏng vấn & ghi chú tuyển dụng (SMARTCV-21)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddHostedService<ProExpirationService>();
+builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 
 // Đăng ký dịch vụ Health Checks kiểm tra DB và FastAPI Python AI
 builder.Services.AddHealthChecks()
@@ -325,6 +327,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception kanbanDbEx)
     {
         Console.WriteLine("[Kanban Tracker DB Warning] Lỗi đồng bộ CSDL Kanban: " + kanbanDbEx.Message);
+    }
+
+    try
+    {
+        await InterviewScheduleDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Console.WriteLine("[Interview Schedule DB] Schema & lịch phỏng vấn SMARTCV-21 đã đồng bộ thành công.");
+    }
+    catch (Exception interviewDbEx)
+    {
+        Console.WriteLine("[Interview Schedule DB Warning] Lỗi đồng bộ CSDL Lịch phỏng vấn: " + interviewDbEx.Message);
     }
 
     try

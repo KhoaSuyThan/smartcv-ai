@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import httpx  # pyrefly: ignore[missing-import]
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -25,6 +27,9 @@ from tests.ats_grounding_validator import (
 )
 from tests.generate_ats_train_deepseek import (
     assert_no_raw_pii_before_egress,
+    build_retry_feedback,
+    call_teacher_api,
+    clean_jd_text_for_prompt,
     run_generation,
 )
 
@@ -167,6 +172,88 @@ class TestAtsGroundingAndDatasetsV2(unittest.TestCase):
             self.assertEqual(len(lines), 10)
             first_chatml = json.loads(lines[0])
             self.assertEqual([m["role"] for m in first_chatml["messages"]], ["system", "user", "assistant"])
+
+    def test_07_clean_jd_dict_repr_deepseek_thinking_and_retry_failed(self):
+        """Kiểm chứng làm sạch JD dict repr, tắt thinking mặc định trên DeepSeek và cờ --retry-failed."""
+        raw_jd = (
+            "Vị trí: System Admin\n"
+            "Kỹ năng: {'skill_name': 'Windows', 'category': 'OS'}, {'skill_normalized': 'Linux', 'skill_original': 'Linux'}\n"
+            "Yêu cầu:\nQuản trị mạng"
+        )
+        cleaned = clean_jd_text_for_prompt(raw_jd)
+        self.assertIn("Kỹ năng: Windows, Linux", cleaned)
+        self.assertNotIn("{'skill_name'", cleaned)
+
+        # Kiểm chứng call_teacher_api gửi thinking.type=disabled & max_tokens>=2048 cho deepseek-flash (MockTransport, 0 gọi mạng)
+        captured_bodies = []
+
+        def mock_handler(request: httpx.Request) -> httpx.Response:
+            captured_bodies.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(_valid_payload(), ensure_ascii=False)}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 500, "completion_tokens": 220},
+                },
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(mock_handler)) as client:
+            content, pt, ct = call_teacher_api(
+                client,
+                "https://api.deepseek.com/v1/chat/completions",
+                "sk-test",
+                "deepseek-flash",
+                "Test prompt",
+            )
+            self.assertEqual(pt, 500)
+            self.assertEqual(ct, 220)
+            self.assertIn("match_score", content)
+            self.assertEqual(captured_bodies[0]["thinking"], {"type": "disabled"})
+            self.assertGreaterEqual(captured_bodies[0]["max_tokens"], 2048)
+
+        # Kiểm chứng --retry-failed xử lý lại bản ghi fail rỗng trong checkpoint mà không cần xóa file
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            ckpt = tmp_dir / "ckpt.jsonl"
+            out_jsonl = tmp_dir / "train_verified.jsonl"
+            rep = tmp_dir / "report.json"
+
+            first_pair = json.loads(ATS_TRAIN_CANDS.read_text(encoding="utf-8"))[0]
+            failed_rec = {
+                "pair_id": first_pair["pair_id"],
+                "cv_id": first_pair["cv_id"],
+                "jd_id": first_pair["jd_id"],
+                "raw_output": "",
+                "validation": {"overall_passed": False, "schema_valid": False, "grounding_passed": False},
+                "parsed_payload": None,
+            }
+            ckpt.write_text(json.dumps(failed_rec, ensure_ascii=False) + "\n", encoding="utf-8")
+
+            r_skip = run_generation(ATS_TRAIN_CANDS, ckpt, out_jsonl, rep, dry_run=True, limit=1, retry_failed=False)
+            self.assertEqual(r_skip["newly_called_requests"], 0)
+            self.assertEqual(r_skip["verified_train_samples_exported"], 0)
+
+            r_retry = run_generation(ATS_TRAIN_CANDS, ckpt, out_jsonl, rep, dry_run=True, limit=1, retry_failed=True)
+            self.assertEqual(r_retry["newly_called_requests"], 1)
+            self.assertEqual(r_retry["verified_train_samples_exported"], 1)
+
+            # Kiểm chứng build_retry_feedback chỉ đích danh skill sai thay vì báo nhầm quote
+            fb = build_retry_feedback({
+                "schema_errors": [],
+                "ungrounded_details": [
+                    {"skill": "Tiếng Anh", "quote_found_in_cv": True, "skill_found_in_cv": False}
+                ],
+            })
+            self.assertIn("skill='Tiếng Anh'", fb)
+            self.assertIn("nguyên văn trong CV", fb)
+
+            # Kiểm chứng đa luồng workers=3 vẫn xuất đủ & đúng thứ tự
+            ckpt_mt = tmp_dir / "ckpt_mt.jsonl"
+            out_mt = tmp_dir / "out_mt.jsonl"
+            rep_mt = tmp_dir / "rep_mt.json"
+            r_mt = run_generation(ATS_TRAIN_CANDS, ckpt_mt, out_mt, rep_mt, dry_run=True, limit=6, workers=3)
+            self.assertEqual(r_mt["verified_train_samples_exported"], 6)
+            self.assertEqual(len(out_mt.read_text(encoding="utf-8").splitlines()), 6)
 
 
 if __name__ == "__main__":

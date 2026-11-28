@@ -1,0 +1,202 @@
+{
+  "title": "SmartCV NCKH RQ2 — Qwen2.5-3B QLoRA Training Metrics & Loss Curve",
+  "dataset_sha256": "3ed565ac65315b590c330bef83ad27109bda90e500125a676424f4788a253339",
+  "train_samples": 360,
+  "val_samples": 40,
+  "train_seconds": 3032.37,
+  "peak_gpu_vram_gb": 8.7,
+  "final_train_loss": 0.473,
+  "hyperparameters": {
+    "base_model": "unsloth/Qwen2.5-3B-Instruct-bnb-4bit",
+    "quantization": "NF4_4bit_double_quant",
+    "max_seq_length": 3072,
+    "per_device_train_batch_size": 2,
+    "gradient_accumulation_steps": 4,
+    "effective_batch_size": 8,
+    "num_train_epochs": 3,
+    "learning_rate": 0.0002,
+    "lr_scheduler_type": "cosine",
+    "warmup_steps": 7,
+    "packing": false,
+    "weight_decay": 0.01,
+    "optim": "adamw_8bit",
+    "seed": 2026,
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.0,
+    "bias": "none",
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "train_loss_curve": [
+    {
+      "step": 5,
+      "epoch": 0.111,
+      "loss": 0.9987
+    },
+    {
+      "step": 10,
+      "epoch": 0.222,
+      "loss": 0.8117
+    },
+    {
+      "step": 15,
+      "epoch": 0.333,
+      "loss": 0.6837
+    },
+    {
+      "step": 20,
+      "epoch": 0.444,
+      "loss": 0.6828
+    },
+    {
+      "step": 25,
+      "epoch": 0.556,
+      "loss": 0.5918
+    },
+    {
+      "step": 30,
+      "epoch": 0.667,
+      "loss": 0.5484
+    },
+    {
+      "step": 35,
+      "epoch": 0.778,
+      "loss": 0.5544
+    },
+    {
+      "step": 40,
+      "epoch": 0.889,
+      "loss": 0.5244
+    },
+    {
+      "step": 45,
+      "epoch": 1.0,
+      "loss": 0.5421
+    },
+    {
+      "step": 50,
+      "epoch": 1.111,
+      "loss": 0.4534
+    },
+    {
+      "step": 55,
+      "epoch": 1.222,
+      "loss": 0.4308
+    },
+    {
+      "step": 60,
+      "epoch": 1.333,
+      "loss": 0.4452
+    },
+    {
+      "step": 65,
+      "epoch": 1.444,
+      "loss": 0.4354
+    },
+    {
+      "step": 70,
+      "epoch": 1.556,
+      "loss": 0.4521
+    },
+    {
+      "step": 75,
+      "epoch": 1.667,
+      "loss": 0.4254
+    },
+    {
+      "step": 80,
+      "epoch": 1.778,
+      "loss": 0.414
+    },
+    {
+      "step": 85,
+      "epoch": 1.889,
+      "loss": 0.413
+    },
+    {
+      "step": 90,
+      "epoch": 2.0,
+      "loss": 0.3707
+    },
+    {
+      "step": 95,
+      "epoch": 2.111,
+      "loss": 0.3474
+    },
+    {
+      "step": 100,
+      "epoch": 2.222,
+      "loss": 0.3473
+    },
+    {
+      "step": 105,
+      "epoch": 2.333,
+      "loss": 0.3276
+    },
+    {
+      "step": 110,
+      "epoch": 2.444,
+      "loss": 0.3297
+    },
+    {
+      "step": 115,
+      "epoch": 2.556,
+      "loss": 0.3358
+    },
+    {
+      "step": 120,
+      "epoch": 2.667,
+      "loss": 0.3497
+    },
+    {
+      "step": 125,
+      "epoch": 2.778,
+      "loss": 0.3064
+    },
+    {
+      "step": 130,
+      "epoch": 2.889,
+      "loss": 0.3316
+    },
+    {
+      "step": 135,
+      "epoch": 3.0,
+      "loss": 0.3166
+    }
+  ],
+  "eval_loss_curve": [
+    {
+      "step": 30,
+      "epoch": 0.667,
+      "eval_loss": 0.5691
+    },
+    {
+      "step": 60,
+      "epoch": 1.333,
+      "eval_loss": 0.5057
+    },
+    {
+      "step": 90,
+      "epoch": 2.0,
+      "eval_loss": 0.4764
+    },
+    {
+      "step": 120,
+      "epoch": 2.667,
+      "eval_loss": 0.476
+    },
+    {
+      "step": 135,
+      "epoch": 3.0,
+      "eval_loss": 0.4749
+    }
+  ]
+}
