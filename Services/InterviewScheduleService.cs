@@ -267,9 +267,11 @@ namespace DoAnCS.Services
 
             var eventDtos = events.Select(e =>
             {
-                var jobId = e.Tracker.JobID;
-                var resumeId = e.Tracker.ResumeID;
-                int practiceCount = practiceSessions.Count(s => s.JobId == jobId && (!resumeId.HasValue || s.ResumeID == resumeId.Value));
+                var jobId = e.Tracker?.JobID ?? 0;
+                var resumeId = e.Tracker?.ResumeID;
+                int practiceCount = jobId > 0
+                    ? practiceSessions.Count(s => s.JobId == jobId && (!resumeId.HasValue || s.ResumeID == resumeId.Value))
+                    : 0;
                 int noteCount = noteCountByEvent.TryGetValue(e.EventID, out var cnt) ? cnt : 0;
                 return MapToEventDto(e, practiceCount, noteCount);
             }).ToList();
@@ -349,17 +351,29 @@ namespace DoAnCS.Services
 
         public async Task<KanbanOperationResult<InterviewEventDto>> CreateEventAsync(int userId, CreateInterviewEventRequestDto request)
         {
-            var tracker = await _context.ApplicationTrackers
-                .Include(t => t.Job)
-                    .ThenInclude(j => j.Company)
-                .Include(t => t.Resume)
-                .FirstOrDefaultAsync(t => t.TrackerID == request.TrackerId);
+            ApplicationTracker? tracker = null;
+            if (request.TrackerId.HasValue && request.TrackerId.Value > 0)
+            {
+                tracker = await _context.ApplicationTrackers
+                    .Include(t => t.Job)
+                        .ThenInclude(j => j.Company)
+                    .Include(t => t.Resume)
+                    .FirstOrDefaultAsync(t => t.TrackerID == request.TrackerId.Value);
 
-            if (tracker == null)
-                return KanbanOperationResult<InterviewEventDto>.Fail(404, "Không tìm thấy thẻ ứng tuyển để gắn lịch phỏng vấn.");
+                if (tracker == null)
+                    return KanbanOperationResult<InterviewEventDto>.Fail(404, "Không tìm thấy thẻ ứng tuyển để gắn lịch phỏng vấn.");
 
-            if (tracker.UserID != userId)
-                return KanbanOperationResult<InterviewEventDto>.Fail(403, "Bạn không có quyền tạo lịch phỏng vấn cho thẻ của người khác.");
+                if (tracker.UserID != userId)
+                    return KanbanOperationResult<InterviewEventDto>.Fail(403, "Bạn không có quyền tạo lịch phỏng vấn cho thẻ của người khác.");
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(request.CustomJobTitle) || string.IsNullOrWhiteSpace(request.CustomCompanyName))
+                    return KanbanOperationResult<InterviewEventDto>.Fail(400, "Vui lòng chọn hoặc nhập đầy đủ Vị trí ứng tuyển và Tên doanh nghiệp.");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.ContactPhone))
+                return KanbanOperationResult<InterviewEventDto>.Fail(400, "Vui lòng nhập số điện thoại liên hệ.");
 
             if (!TryResolveTimeZone(request.TimeZoneId, out var normalizedTzId, out var tzInfo))
                 return KanbanOperationResult<InterviewEventDto>.Fail(400, "Múi giờ được chọn không hợp lệ.");
@@ -372,12 +386,14 @@ namespace DoAnCS.Services
                 return KanbanOperationResult<InterviewEventDto>.Fail(400, externalValidation.ErrorMessage);
 
             var utcTime = ConvertLocalToUtcSafe(localDt, tzInfo);
-            var reminderMinutes = ValidReminderMinutes.Contains(request.ReminderMinutesBefore) ? request.ReminderMinutesBefore : 60;
+            var reminderMinutes = Math.Clamp(request.ReminderMinutesBefore > 0 ? request.ReminderMinutesBefore : 1440, 5, 43200);
 
             var entity = new CandidateInterviewEvent
             {
                 UserID = userId,
-                TrackerID = tracker.TrackerID,
+                TrackerID = tracker?.TrackerID,
+                CustomJobTitle = string.IsNullOrWhiteSpace(request.CustomJobTitle) ? tracker?.Job?.Title : request.CustomJobTitle.Trim(),
+                CustomCompanyName = string.IsNullOrWhiteSpace(request.CustomCompanyName) ? tracker?.Job?.Company?.Name : request.CustomCompanyName.Trim(),
                 SourceType = "Personal",
                 Title = request.Title.Trim(),
                 RoundNumber = Math.Clamp(request.RoundNumber, 1, 20),
@@ -386,6 +402,7 @@ namespace DoAnCS.Services
                 TimeZoneId = normalizedTzId,
                 LocationType = NormalizeLocationType(request.LocationType),
                 Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim(),
+                ContactPhone = request.ContactPhone.Trim(),
                 InterviewerName = string.IsNullOrWhiteSpace(request.InterviewerName) ? null : request.InterviewerName.Trim(),
                 PreparationNotes = string.IsNullOrWhiteSpace(request.PreparationNotes) ? null : request.PreparationNotes.Trim(),
                 Status = "Scheduled",
@@ -402,7 +419,7 @@ namespace DoAnCS.Services
             await _context.SaveChangesAsync();
 
             entity.Tracker = tracker;
-            var practiceCount = await CountPracticeSessionsAsync(userId, tracker.JobID, tracker.ResumeID);
+            var practiceCount = tracker != null ? await CountPracticeSessionsAsync(userId, tracker.JobID, tracker.ResumeID) : 0;
             return KanbanOperationResult<InterviewEventDto>.Ok(MapToEventDto(entity, practiceCount, 0), "Đã thêm lịch phỏng vấn mới.");
         }
 
@@ -441,6 +458,12 @@ namespace DoAnCS.Services
 
             if (entity.SourceType == "Personal")
             {
+                if (request.CustomJobTitle != null && !string.IsNullOrWhiteSpace(request.CustomJobTitle))
+                    entity.CustomJobTitle = request.CustomJobTitle.Trim();
+
+                if (request.CustomCompanyName != null && !string.IsNullOrWhiteSpace(request.CustomCompanyName))
+                    entity.CustomCompanyName = request.CustomCompanyName.Trim();
+
                 if (!string.IsNullOrWhiteSpace(request.Title))
                     entity.Title = request.Title.Trim();
 
@@ -452,6 +475,13 @@ namespace DoAnCS.Services
 
                 if (request.Location != null)
                     entity.Location = string.IsNullOrWhiteSpace(request.Location) ? null : request.Location.Trim();
+
+                if (request.ContactPhone != null)
+                {
+                    if (string.IsNullOrWhiteSpace(request.ContactPhone))
+                        return KanbanOperationResult<InterviewEventDto>.Fail(400, "Số điện thoại liên hệ không được để trống.");
+                    entity.ContactPhone = request.ContactPhone.Trim();
+                }
 
                 if (!string.IsNullOrWhiteSpace(request.LocalDateTime))
                 {
@@ -490,7 +520,9 @@ namespace DoAnCS.Services
                 entity.Status = normStatus;
             }
 
-            int nextMinutes = ValidReminderMinutes.Contains(request.ReminderMinutesBefore) ? request.ReminderMinutesBefore : entity.ReminderMinutesBefore;
+            int nextMinutes = request.ReminderMinutesBefore > 0
+                ? Math.Clamp(request.ReminderMinutesBefore, 5, 43200)
+                : entity.ReminderMinutesBefore;
             if (entity.ReminderMinutesBefore != nextMinutes || (!entity.ReminderEnabled && request.ReminderEnabled))
             {
                 scheduleTimingChanged = true;
@@ -518,7 +550,9 @@ namespace DoAnCS.Services
             entity.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
-            var practiceCount = await CountPracticeSessionsAsync(userId, entity.Tracker.JobID, entity.Tracker.ResumeID);
+            var practiceCount = entity.Tracker != null
+                ? await CountPracticeSessionsAsync(userId, entity.Tracker.JobID, entity.Tracker.ResumeID)
+                : 0;
             var noteCount = await _context.RecruitmentNotes.CountAsync(n => n.UserID == userId && n.EventID == entity.EventID);
             return KanbanOperationResult<InterviewEventDto>.Ok(MapToEventDto(entity, practiceCount, noteCount), "Đã cập nhật lịch phỏng vấn.");
         }
@@ -559,7 +593,9 @@ namespace DoAnCS.Services
             entity.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
-            var practiceCount = await CountPracticeSessionsAsync(userId, entity.Tracker.JobID, entity.Tracker.ResumeID);
+            var practiceCount = entity.Tracker != null
+                ? await CountPracticeSessionsAsync(userId, entity.Tracker.JobID, entity.Tracker.ResumeID)
+                : 0;
             var noteCount = await _context.RecruitmentNotes.CountAsync(n => n.UserID == userId && n.EventID == entity.EventID);
             string msg = entity.ReminderEnabled ? "Đã bật nhắc hẹn phỏng vấn." : "Đã tắt nhắc hẹn phỏng vấn.";
             return KanbanOperationResult<InterviewEventDto>.Ok(MapToEventDto(entity, practiceCount, noteCount), msg);
@@ -610,8 +646,8 @@ namespace DoAnCS.Services
 
             var startUtc = DateTime.SpecifyKind(ev.ScheduledAtUtc, DateTimeKind.Utc);
             var endUtc = startUtc.AddMinutes(Math.Clamp(ev.DurationMinutes, 15, 480));
-            var company = ev.Tracker.Job?.Company?.Name ?? "Doanh nghiệp";
-            var jobTitle = ev.Tracker.Job?.Title ?? ev.Title;
+            var company = ev.Tracker?.Job?.Company?.Name ?? ev.CustomCompanyName ?? "Doanh nghiệp";
+            var jobTitle = ev.Tracker?.Job?.Title ?? ev.CustomJobTitle ?? ev.Title;
 
             var summary = $"{ev.Title} ({company} - {jobTitle})";
             var descParts = new List<string>
@@ -621,6 +657,8 @@ namespace DoAnCS.Services
                 $"Hình thức: {ev.LocationType}",
                 $"Múi giờ hiển thị: {ev.TimeZoneId}"
             };
+            if (!string.IsNullOrWhiteSpace(ev.ContactPhone))
+                descParts.Add($"SĐT liên hệ: {ev.ContactPhone}");
             if (!string.IsNullOrWhiteSpace(ev.InterviewerName))
                 descParts.Add($"Người phỏng vấn: {ev.InterviewerName}");
             if (!string.IsNullOrWhiteSpace(ev.PreparationNotes))
@@ -900,12 +938,14 @@ namespace DoAnCS.Services
                 SourceScheduleId = e.SourceScheduleID,
                 SourceType = e.SourceType,
                 JobId = jobId,
-                JobTitle = e.Tracker?.Job?.Title ?? $"Tin tuyển dụng #{jobId}",
-                CompanyName = e.Tracker?.Job?.Company?.Name ?? "Doanh nghiệp",
+                JobTitle = e.Tracker?.Job?.Title ?? e.CustomJobTitle ?? $"Phỏng vấn #{e.EventID}",
+                CompanyName = e.Tracker?.Job?.Company?.Name ?? e.CustomCompanyName ?? "Doanh nghiệp",
+                CustomJobTitle = e.CustomJobTitle,
+                CustomCompanyName = e.CustomCompanyName,
                 CompanyLogoUrl = e.Tracker?.Job?.Company?.LogoUrl,
                 ResumeId = resumeId,
                 ResumeTitle = e.Tracker?.Resume?.Title,
-                PracticeUrl = BuildPracticeUrl(jobId, resumeId),
+                PracticeUrl = jobId > 0 ? BuildPracticeUrl(jobId, resumeId) : "/Interview/Practice",
                 PracticeSessionCount = practiceCount,
                 Title = e.Title,
                 RoundNumber = e.RoundNumber,
@@ -916,6 +956,7 @@ namespace DoAnCS.Services
                 TimeZoneOffsetLabel = offsetLabel,
                 LocationType = e.LocationType,
                 Location = e.Location,
+                ContactPhone = e.ContactPhone,
                 InterviewerName = e.InterviewerName,
                 PreparationNotes = e.PreparationNotes,
                 Status = e.Status,

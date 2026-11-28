@@ -1,6 +1,6 @@
 @model IEnumerable<DoAnCS.Models.Application>
 @{
-    ViewData["Title"] = "Bảng Kanban theo dõi ứng tuyển";
+    ViewData["Title"] = "Theo dõi ứng tuyển";
 }
 
 @section Styles {
@@ -28,7 +28,7 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
             <div class="kanban-segmented" role="group" aria-label="Chế độ hiển thị">
                 <button type="button" id="btnViewKanban" class="btn active" aria-pressed="true">
-                    <i class="fas fa-th-large me-1"></i>Kanban
+                    <i class="fas fa-th-large me-1"></i>Bảng tiến độ
                 </button>
                 <button type="button" id="btnViewCalendar" class="btn" aria-pressed="false">
                     <i class="fas fa-calendar-check me-1"></i>Lịch phỏng vấn
@@ -453,19 +453,27 @@
                     <i class="fas fa-info-circle me-1"></i>Lịch này do nhà tuyển dụng gửi nên ngày giờ &amp; địa điểm gốc được giữ nguyên; bạn có thể đổi múi giờ hiển thị, thêm ghi chú chuẩn bị và cấu hình nhắc hẹn.
                 </div>
                 <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="ivEventJobTitle" class="form-label small fw-bold">Vị trí ứng tuyển <span class="text-danger">*</span></label>
+                        <input type="hidden" id="ivEventTrackerId" value="" />
+                        <div class="position-relative iv-combo-wrap">
+                            <input type="text" id="ivEventJobTitle" class="form-control form-control-sm form-select iv-combo-input" maxlength="200" placeholder="Chọn hoặc nhập vị trí..." autocomplete="off" required />
+                            <ul class="dropdown-menu iv-combo-menu w-100" id="ivTrackerJobDropdownMenu"></ul>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="ivEventCompanyName" class="form-label small fw-bold">Tên doanh nghiệp <span class="text-danger">*</span></label>
+                        <input type="text" id="ivEventCompanyName" class="form-control form-control-sm" maxlength="200" placeholder="Nhập tên công ty / doanh nghiệp..." required />
+                    </div>
                     <div class="col-md-8">
-                        <label for="ivEventTrackerId" class="form-label small fw-bold">Vị trí ứng tuyển</label>
-                        <select id="ivEventTrackerId" class="form-select form-select-sm" required></select>
+                        <label for="ivEventTitle" class="form-label small fw-bold">Tiêu đề buổi phỏng vấn <span class="text-danger">*</span></label>
+                        <input type="text" id="ivEventTitle" class="form-control form-control-sm" maxlength="200" placeholder="VD: Phỏng vấn Technical Vòng 2..." required />
                     </div>
                     <div class="col-md-4">
                         <label for="ivEventRound" class="form-label small fw-bold">Vòng phỏng vấn</label>
                         <input type="number" id="ivEventRound" class="form-control form-control-sm" min="1" max="20" value="1" required />
                     </div>
-                    <div class="col-md-8">
-                        <label for="ivEventTitle" class="form-label small fw-bold">Tiêu đề buổi phỏng vấn</label>
-                        <input type="text" id="ivEventTitle" class="form-control form-control-sm" maxlength="200" placeholder="VD: Phỏng vấn Technical Vòng 2..." required />
-                    </div>
-                    <div class="col-md-4" id="ivEventStatusWrap">
+                    <div class="col-md-4 d-none" id="ivEventStatusWrap">
                         <label for="ivEventStatus" class="form-label small fw-bold">Trạng thái</label>
                         <select id="ivEventStatus" class="form-select form-select-sm">
                             <option value="Scheduled">Đã lên lịch</option>
@@ -485,7 +493,7 @@
                         <label for="ivEventDuration" class="form-label small fw-bold">Phút</label>
                         <input type="number" id="ivEventDuration" class="form-control form-control-sm" min="15" max="480" value="60" required />
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label for="ivEventLocationType" class="form-label small fw-bold">Hình thức</label>
                         <select id="ivEventLocationType" class="form-select form-select-sm">
                             <option value="Online">Trực tuyến (Online)</option>
@@ -493,29 +501,35 @@
                             <option value="Phone">Điện thoại (Phone)</option>
                         </select>
                     </div>
-                    <div class="col-md-8">
-                        <label for="ivEventLocation" class="form-label small fw-bold">Link phòng họp / Địa chỉ / SĐT</label>
-                        <input type="text" id="ivEventLocation" class="form-control form-control-sm" maxlength="500" placeholder="https://meet.google.com/... hoặc địa chỉ văn phòng" />
+                    <div class="col-md-5">
+                        <label for="ivEventLocation" class="form-label small fw-bold">Link phòng họp / Địa chỉ</label>
+                        <input type="text" id="ivEventLocation" class="form-control form-control-sm" maxlength="500" placeholder="https://meet.google.com/... hoặc địa chỉ" />
+                    </div>
+                    <div class="col-md-4">
+                        <label for="ivEventContactPhone" class="form-label small fw-bold">SĐT liên hệ <span class="text-danger">*</span></label>
+                        <input type="tel" id="ivEventContactPhone" class="form-control form-control-sm" maxlength="30" placeholder="VD: 0901234567" required />
                     </div>
                     <div class="col-md-6">
                         <label for="ivEventInterviewer" class="form-label small fw-bold">Người phỏng vấn / HR</label>
                         <input type="text" id="ivEventInterviewer" class="form-control form-control-sm" maxlength="150" placeholder="VD: Anh Minh - Tech Lead" />
                     </div>
                     <div class="col-md-6">
-                        <label for="ivEventReminderMinutes" class="form-label small fw-bold">Nhắc trước buổi phỏng vấn</label>
-                        <select id="ivEventReminderMinutes" class="form-select form-select-sm">
-                            <option value="15">Trước 15 phút</option>
-                            <option value="30">Trước 30 phút</option>
-                            <option value="60" selected>Trước 1 giờ</option>
-                            <option value="1440">Trước 1 ngày (24 giờ)</option>
-                        </select>
+                        <label for="ivEventReminderDays" class="form-label small fw-bold">Nhắc trước buổi phỏng vấn (ngày)</label>
+                        <div class="position-relative iv-combo-wrap">
+                            <input type="text" inputmode="numeric" id="ivEventReminderDays" class="form-control form-control-sm form-select iv-combo-input" value="1" placeholder="Nhập số ngày (1–30)..." autocomplete="off" required />
+                            <ul class="dropdown-menu iv-combo-menu w-100" id="ivReminderDaysMenu">
+                                <li><button type="button" class="dropdown-item small" data-days="1">1 ngày (Mặc định)</button></li>
+                                <li><button type="button" class="dropdown-item small" data-days="3">3 ngày</button></li>
+                                <li><button type="button" class="dropdown-item small" data-days="7">7 ngày</button></li>
+                            </ul>
+                        </div>
                     </div>
                     <div class="col-12">
                         <label for="ivEventPrepNotes" class="form-label small fw-bold">Ghi chú chuẩn bị nhanh</label>
-                        <textarea id="ivEventPrepNotes" class="form-control form-control-sm" rows="2" maxlength="4000" placeholder="Lưu ý tài liệu mang theo, link test, câu hỏi trọng tâm..."></textarea>
+                        <textarea id="ivEventPrepNotes" class="form-control form-control-sm iv-auto-grow-notes" rows="2" maxlength="4000" placeholder="Lưu ý tài liệu mang theo, link test, câu hỏi trọng tâm..."></textarea>
                     </div>
                     <div class="col-12">
-                        <div class="p-3 rounded-3 border bg-light-subtle">
+                        <div class="p-3 rounded-3 border iv-reminder-box">
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" id="ivEventReminderEnabled" checked />
                                 <label class="form-check-label fw-bold small" for="ivEventReminderEnabled">Bật nhắc hẹn trong ứng dụng (Thông báo + SignalR)</label>
