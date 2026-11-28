@@ -18,11 +18,14 @@ Hỗ trợ đầy đủ:
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import copy
 import hashlib
 import json
 import math
 import os
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,8 +43,10 @@ if str(REPO_ROOT) not in sys.path:
 
 from AiMatchService.ats_scorer import score_ats_candidate
 from tests.ats_grounding_validator import (
+    SUB_SCORE_BOUNDS,
     VALID_RECOMMENDATIONS,
     compute_human_ats_agreement,
+    validate_ats_json_schema,
     validate_ats_sample,
 )
 from tests.generate_ats_train_deepseek import (
@@ -108,13 +113,81 @@ ATS_OLLAMA_JSON_SCHEMA = {
 }
 
 ALL_CONFIG_SPECS = {
-    "rule_based": {"label": "C1_Rule_Based_ATS", "privacy": "Zero-Data-Egress (100% Local)", "cost_per_1m_in": 0.0, "cost_per_1m_out": 0.0},
-    "qwen3b_base": {"label": "C2_Local_Qwen2.5_3B_Base", "ollama_model": "qwen2.5:3b", "use_schema": False, "privacy": "Zero-Data-Egress (100% Local)", "cost_per_1m_in": 0.0, "cost_per_1m_out": 0.0},
-    "qwen3b_schema": {"label": "C3_Local_Qwen2.5_3B_Schema_Guard", "ollama_model": "qwen2.5:3b", "use_schema": True, "privacy": "Zero-Data-Egress (100% Local)", "cost_per_1m_in": 0.0, "cost_per_1m_out": 0.0},
-    "qwen3b_qlora": {"label": "C4_Local_SmartCV_ATS_3B_QLoRA", "ollama_model": "smartcv-ats-3b", "use_schema": True, "privacy": "Zero-Data-Egress (100% Local)", "cost_per_1m_in": 0.0, "cost_per_1m_out": 0.0},
-    "llama8b_local": {"label": "C5_Local_Llama3.1_8B_Schema", "ollama_model": "llama3.1:8b", "use_schema": True, "privacy": "Zero-Data-Egress (100% Local)", "cost_per_1m_in": 0.0, "cost_per_1m_out": 0.0},
-    "cloud_sota": {"label": "C6_Cloud_DeepSeek_SOTA", "privacy": "Cloud API (PII-v2 Sanitized)", "cost_per_1m_in": 0.27, "cost_per_1m_out": 1.10},
+    "rule_based": {
+        "label": "C1_Rule_Based_ATS",
+        "schema_mode": "rule_json",
+        "privacy": "Zero-Data-Egress (100% Local)",
+        "cost_per_1m_in": 0.0,
+        "cost_per_1m_out": 0.0,
+    },
+    "qwen3b_base": {
+        "label": "C2_Local_Qwen2.5_3B_Base",
+        "ollama_model": "qwen2.5:3b",
+        "schema_mode": "none",
+        "timeout_sec": 180.0,
+        "privacy": "Zero-Data-Egress (100% Local)",
+        "cost_per_1m_in": 0.0,
+        "cost_per_1m_out": 0.0,
+    },
+    "qwen3b_schema": {
+        "label": "C3_Local_Qwen2.5_3B_Schema_Guard",
+        "ollama_model": "qwen2.5:3b",
+        "schema_mode": "gbnf_schema",
+        "timeout_sec": 180.0,
+        "privacy": "Zero-Data-Egress (100% Local)",
+        "cost_per_1m_in": 0.0,
+        "cost_per_1m_out": 0.0,
+    },
+    "qwen3b_qlora": {
+        "label": "C4_Local_SmartCV_ATS_3B_QLoRA",
+        "ollama_model": "smartcv-ats-3b",
+        "schema_mode": "json_object",  # Dùng format="json" để giữ đúng thứ tự sub_scores -> match_score đã học từ QLoRA
+        "timeout_sec": 180.0,
+        "privacy": "Zero-Data-Egress (100% Local)",
+        "cost_per_1m_in": 0.0,
+        "cost_per_1m_out": 0.0,
+    },
+    "llama8b_local": {
+        "label": "C5_Local_Llama3.1_8B_Schema",
+        "ollama_model": "llama3.1:8b",
+        "schema_mode": "json_object",
+        "timeout_sec": 240.0,
+        "privacy": "Zero-Data-Egress (100% Local)",
+        "cost_per_1m_in": 0.0,
+        "cost_per_1m_out": 0.0,
+    },
+    "cloud_sota": {
+        "label": "C6_Cloud_DeepSeek_SOTA",
+        "schema_mode": "json_object",
+        "privacy": "Cloud API (PII-v2 Sanitized)",
+        "cost_per_1m_in": 0.27,
+        "cost_per_1m_out": 1.10,
+    },
 }
+
+
+def apply_post_guardrails(parsed_payload: Optional[dict]) -> Optional[dict]:
+    """Tầng hậu xử lý nhẹ chuẩn Production: đồng bộ toán học match_score = sum(sub_scores) & recommendation theo ngưỡng."""
+    if not isinstance(parsed_payload, dict):
+        return None
+    sub = parsed_payload.get("sub_scores")
+    if not isinstance(sub, dict):
+        return parsed_payload
+
+    fixed = copy.deepcopy(parsed_payload)
+    sub_vals: List[int] = []
+    for k, (lo, hi) in SUB_SCORE_BOUNDS.items():
+        v = sub.get(k)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return fixed
+        clamped = int(max(lo, min(hi, round(float(v)))))
+        fixed["sub_scores"][k] = clamped
+        sub_vals.append(clamped)
+
+    total = sum(sub_vals)
+    fixed["match_score"] = total
+    fixed["recommendation"] = "Strong Fit" if total >= 75 else ("Potential Fit" if total >= 45 else "Weak Fit")
+    return fixed
 
 
 def load_eval_pairs(dataset_path: Path, limit: Optional[int] = None) -> Tuple[List[dict], bool, str]:
@@ -219,9 +292,10 @@ def call_ollama_ats(
     ollama_url: str,
     model_name: str,
     user_prompt: str,
-    use_schema: bool,
+    schema_mode: str = "none",
+    timeout_sec: float = 180.0,
 ) -> Tuple[str, float, int, int]:
-    """Gọi Ollama `/api/chat` cục bộ (tắt stream để đo chính xác tổng thời gian & token)."""
+    """Gọi Ollama `/api/chat` cục bộ (tắt stream để đo chính xác tổng thời gian & token, retry 1 lần nếu timeout)."""
     body: Dict[str, object] = {
         "model": model_name,
         "stream": False,
@@ -231,18 +305,31 @@ def call_ollama_ats(
             {"role": "user", "content": user_prompt},
         ],
     }
-    if use_schema:
+    if schema_mode == "gbnf_schema":
         body["format"] = ATS_OLLAMA_JSON_SCHEMA
+    elif schema_mode == "json_object":
+        body["format"] = "json"
 
-    t0 = time.perf_counter()
-    resp = client.post(f"{ollama_url}/api/chat", json=body, timeout=180.0)
-    latency_ms = (time.perf_counter() - t0) * 1000.0
-    resp.raise_for_status()
-    data = resp.json()
-    content = (data.get("message") or {}).get("content", "")
-    p_tok = int(data.get("prompt_eval_count") or 0)
-    c_tok = int(data.get("eval_count") or 0)
-    return content, latency_ms, p_tok, c_tok
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            t0 = time.perf_counter()
+            resp = client.post(f"{ollama_url}/api/chat", json=body, timeout=timeout_sec)
+            latency_ms = (time.perf_counter() - t0) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+            content = (data.get("message") or {}).get("content", "")
+            p_tok = int(data.get("prompt_eval_count") or 0)
+            c_tok = int(data.get("eval_count") or 0)
+            return content, latency_ms, p_tok, c_tok
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_exc = exc
+            if attempt == 0:
+                print(f"   ⏳ Ollama gặp {exc.__class__.__name__}, thử lại sau 2s...", file=sys.stderr, flush=True)
+                time.sleep(2.0)
+                continue
+            raise
+    raise RuntimeError(f"Ollama không phản hồi sau khi thử lại: {last_exc}")
 
 
 def load_eval_checkpoint(path: Path) -> Dict[Tuple[str, str], dict]:
@@ -268,6 +355,17 @@ def summarize_config_records(
     n = max(len(records), 1)
     strict_ok = sum(1 for r in records if r["validation"]["strict_raw_json_valid"])
     schema_ok = sum(1 for r in records if r["validation"]["schema_valid"])
+    post_guard_ok = 0
+    for r in records:
+        pg_flag = r["validation"].get("post_guard_schema_valid")
+        if pg_flag is None:
+            if r["validation"]["schema_valid"]:
+                pg_flag = True
+            else:
+                fixed = apply_post_guardrails(r.get("parsed_payload"))
+                pg_flag = bool(fixed is not None and validate_ats_json_schema(fixed)["schema_valid"])
+        if pg_flag:
+            post_guard_ok += 1
     ground_ok = sum(1 for r in records if r["validation"]["grounding_passed"])
 
     total_claims = sum(int(r["validation"].get("total_claims", 0)) for r in records)
@@ -324,6 +422,7 @@ def summarize_config_records(
         "json_schema_compliance": {
             "strict_raw_json_valid_pct": round((strict_ok / n) * 100.0, 2),
             "schema_valid_pct": round((schema_ok / n) * 100.0, 2),
+            "post_guard_schema_valid_pct": round((post_guard_ok / n) * 100.0, 2),
         },
         "grounding_and_hallucination": {
             "sample_level_grounding_pass_pct": round((ground_ok / n) * 100.0, 2),
@@ -383,6 +482,9 @@ def run_benchmark(
     cloud_base_url: str = DEFAULT_BASE_URL,
     cloud_model: str = DEFAULT_MODEL,
     cloud_api_key_env: str = "DEEPSEEK_API_KEY",
+    cloud_workers: int = 4,
+    rerun_configs: Optional[List[str]] = None,
+    report_all_completed: bool = False,
     seed: int = 2026,
 ) -> dict:
     pairs, has_gold, dataset_sha = load_eval_pairs(dataset_path, limit=limit)
@@ -390,6 +492,7 @@ def run_benchmark(
 
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     existing = load_eval_checkpoint(checkpoint_path)
+    rerun_set = set(rerun_configs or [])
 
     minilm_model = None
     precomputed_cosines: Dict[str, float] = {}
@@ -410,72 +513,137 @@ def run_benchmark(
         if not cloud_key:
             raise EnvironmentError(f"Cấu hình `cloud_sota` yêu cầu biến môi trường `{cloud_api_key_env}`.")
 
-    with httpx.Client() as client, checkpoint_path.open("a", encoding="utf-8", newline="\n") as ckpt_f:
+    def _build_record(cfg: str, pair: dict, raw_out: str, lat_ms: float, pt: int, ct: int) -> dict:
+        val = validate_ats_sample(raw_out, pair["cv_text"])
+        fixed_pl = apply_post_guardrails(val["parsed_payload"])
+        pg_valid = bool(fixed_pl is not None and validate_ats_json_schema(fixed_pl)["schema_valid"])
+        return {
+            "config_name": cfg,
+            "schema_mode": ALL_CONFIG_SPECS[cfg]["schema_mode"],
+            "pair_id": pair["pair_id"],
+            "cv_id": pair["cv_id"],
+            "jd_id": pair["jd_id"],
+            "latency_ms": round(lat_ms, 2),
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "validation": {
+                "overall_passed": val["overall_passed"],
+                "strict_raw_json_valid": val["strict_raw_json_valid"],
+                "schema_valid": val["schema_valid"],
+                "post_guard_schema_valid": pg_valid,
+                "grounding_passed": val["grounding_passed"],
+                "total_claims": val.get("total_claims", 0),
+                "grounded_claims": val.get("grounded_claims", 0),
+                "hallucinated_claims": val.get("hallucinated_claims", 0),
+                "hallucination_rate_pct": val["hallucination_rate_pct"],
+                "schema_errors": val["schema_errors"],
+            },
+            "parsed_payload": val["parsed_payload"],
+        }
+
+    eff_cloud_workers = max(1, int(cloud_workers))
+    limits = httpx.Limits(max_connections=eff_cloud_workers + 4, max_keepalive_connections=eff_cloud_workers + 2)
+    write_lock = threading.Lock()
+
+    with httpx.Client(limits=limits) as client, checkpoint_path.open("a", encoding="utf-8", newline="\n") as ckpt_f:
         for cfg in configs:
             spec = ALL_CONFIG_SPECS[cfg]
-            print(f"\n>> Đang chạy cấu hình [{cfg}] ({spec['label']}) trên {len(pairs)} cặp...")
-            for idx, pair in enumerate(pairs, start=1):
-                pid = pair["pair_id"]
-                if (cfg, pid) in existing:
-                    continue
+            pending = [
+                (idx, pair)
+                for idx, pair in enumerate(pairs, start=1)
+                if (cfg in rerun_set) or ((cfg, pair["pair_id"]) not in existing)
+            ]
+            print(
+                f"\n>> Cấu hình [{cfg}] ({spec['label']}, mode={spec['schema_mode']}): "
+                f"cần chạy {len(pending)}/{len(pairs)} cặp (đã có {len(pairs) - len(pending)} trong checkpoint)...",
+                flush=True,
+            )
+            if not pending:
+                continue
 
-                user_prompt = build_user_prompt(pair["cv_text"], pair["jd_text"])
-                if cfg == "rule_based":
-                    raw_out, lat_ms, pt, ct = run_rule_based_ats(pair, minilm_model, precomputed_cosines)
-                elif cfg == "cloud_sota":
-                    assert_no_raw_pii_before_egress(pair["cv_text"], pid)
+            cfg_t0 = time.perf_counter()
+            done_in_cfg = 0
+
+            def _commit_record(idx: int, rec: dict) -> None:
+                nonlocal done_in_cfg
+                with write_lock:
+                    ckpt_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    ckpt_f.flush()
+                    existing[(cfg, rec["pair_id"])] = rec
+                    done_in_cfg += 1
+                    elapsed_s = time.perf_counter() - cfg_t0
+                    eta_s = (elapsed_s / done_in_cfg) * max(len(pending) - done_in_cfg, 0)
+                    eta_str = f"{eta_s / 60.0:.1f}p" if eta_s >= 60.0 else f"{eta_s:.0f}s"
+                    v = rec["validation"]
+                    print(
+                        f"   [{cfg}] {idx}/{len(pairs)} {rec['pair_id']}: "
+                        f"raw_schema={v['schema_valid']}, pg_schema={v['post_guard_schema_valid']}, "
+                        f"hall={v['hallucination_rate_pct']}%, score={(rec['parsed_payload'] or {}).get('match_score')}, "
+                        f"{round(rec['latency_ms'])}ms | ETA ~{eta_str}",
+                        flush=True,
+                    )
+
+            if cfg == "cloud_sota" and eff_cloud_workers > 1:
+                def _run_cloud_one(item: Tuple[int, dict]) -> Tuple[int, dict]:
+                    idx, pair = item
+                    assert_no_raw_pii_before_egress(pair["cv_text"], pair["pair_id"])
+                    user_prompt = build_user_prompt(pair["cv_text"], pair["jd_text"])
                     t0 = time.perf_counter()
                     raw_out, pt, ct = call_teacher_api(client, cloud_base_url, cloud_key, cloud_model, user_prompt)
                     lat_ms = (time.perf_counter() - t0) * 1000.0
-                else:
-                    raw_out, lat_ms, pt, ct = call_ollama_ats(
-                        client, ollama_url, str(spec["ollama_model"]), user_prompt, bool(spec["use_schema"])
-                    )
+                    return idx, _build_record(cfg, pair, raw_out, lat_ms, pt, ct)
 
-                val = validate_ats_sample(raw_out, pair["cv_text"])
-                rec = {
-                    "config_name": cfg,
-                    "pair_id": pid,
-                    "cv_id": pair["cv_id"],
-                    "jd_id": pair["jd_id"],
-                    "latency_ms": round(lat_ms, 2),
-                    "prompt_tokens": pt,
-                    "completion_tokens": ct,
-                    "validation": {
-                        "overall_passed": val["overall_passed"],
-                        "strict_raw_json_valid": val["strict_raw_json_valid"],
-                        "schema_valid": val["schema_valid"],
-                        "grounding_passed": val["grounding_passed"],
-                        "total_claims": val.get("total_claims", 0),
-                        "grounded_claims": val.get("grounded_claims", 0),
-                        "hallucinated_claims": val.get("hallucinated_claims", 0),
-                        "hallucination_rate_pct": val["hallucination_rate_pct"],
-                        "schema_errors": val["schema_errors"],
-                    },
-                    "parsed_payload": val["parsed_payload"],
-                }
-                ckpt_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                ckpt_f.flush()
-                existing[(cfg, pid)] = rec
-                print(
-                    f"   [{cfg}] {idx}/{len(pairs)} {pid}: schema={val['schema_valid']}, "
-                    f"hall={val['hallucination_rate_pct']}%, score={(val['parsed_payload'] or {}).get('match_score')}, {round(lat_ms)}ms"
-                )
+                with ThreadPoolExecutor(max_workers=eff_cloud_workers) as pool:
+                    futures = [pool.submit(_run_cloud_one, item) for item in pending]
+                    for fut in as_completed(futures):
+                        idx, rec = fut.result()
+                        _commit_record(idx, rec)
+            else:
+                for idx, pair in pending:
+                    user_prompt = build_user_prompt(pair["cv_text"], pair["jd_text"])
+                    if cfg == "rule_based":
+                        raw_out, lat_ms, pt, ct = run_rule_based_ats(pair, minilm_model, precomputed_cosines)
+                    elif cfg == "cloud_sota":
+                        assert_no_raw_pii_before_egress(pair["cv_text"], pair["pair_id"])
+                        t0 = time.perf_counter()
+                        raw_out, pt, ct = call_teacher_api(client, cloud_base_url, cloud_key, cloud_model, user_prompt)
+                        lat_ms = (time.perf_counter() - t0) * 1000.0
+                    else:
+                        raw_out, lat_ms, pt, ct = call_ollama_ats(
+                            client,
+                            ollama_url,
+                            str(spec["ollama_model"]),
+                            user_prompt,
+                            schema_mode=str(spec["schema_mode"]),
+                            timeout_sec=float(spec.get("timeout_sec", 180.0)),
+                        )
+                    _commit_record(idx, _build_record(cfg, pair, raw_out, lat_ms, pt, ct))
+
+    # Xác định danh sách cấu hình đưa vào báo cáo tổng hợp
+    if report_all_completed:
+        report_configs = [
+            c for c in ALL_CONFIG_SPECS.keys()
+            if (c in configs) or all((c, p["pair_id"]) in existing for p in pairs)
+        ]
+    else:
+        report_configs = list(configs)
 
     # Tổng hợp kết quả
     summaries = {}
     err_maps: Dict[str, Dict[str, float]] = {}
-    for cfg in configs:
+    for cfg in report_configs:
         recs = [existing[(cfg, p["pair_id"])] for p in pairs if (cfg, p["pair_id"]) in existing]
+        if not recs:
+            continue
         s = summarize_config_records(cfg, recs, gold_by_pair, seed=seed)
         err_maps[cfg] = s.pop("_abs_errors_by_pair")
         summaries[cfg] = s
 
     # Kiểm định thống kê MAE nếu có nhãn vàng và có cấu hình tham chiếu (ưu tiên qwen3b_qlora -> qwen3b_schema)
     sig_tests = {}
-    ref_cfg = "qwen3b_qlora" if "qwen3b_qlora" in configs else ("qwen3b_schema" if "qwen3b_schema" in configs else configs[0])
-    if has_gold and err_maps.get(ref_cfg):
-        for cfg in configs:
+    ref_cfg = "qwen3b_qlora" if "qwen3b_qlora" in summaries else ("qwen3b_schema" if "qwen3b_schema" in summaries else next(iter(summaries), ""))
+    if has_gold and ref_cfg and err_maps.get(ref_cfg):
+        for cfg in summaries:
             if cfg == ref_cfg:
                 continue
             res_sig = compute_mae_significance(err_maps[ref_cfg], err_maps.get(cfg, {}))
@@ -490,9 +658,11 @@ def run_benchmark(
             "dataset_sha256": dataset_sha,
             "has_human_gold_labels": has_gold,
             "num_pairs_evaluated": len(pairs),
-            "configs_evaluated": configs,
+            "configs_evaluated": list(summaries.keys()),
+            "schema_modes": {c: ALL_CONFIG_SPECS[c]["schema_mode"] for c in summaries},
             "ollama_url": ollama_url,
-            "cloud_model": cloud_model if "cloud_sota" in configs else None,
+            "cloud_model": cloud_model if "cloud_sota" in summaries else None,
+            "cloud_cost_note": "Cost/10k tính bảo thủ theo giá niêm yết API ($0.27/1M in, $1.10/1M out); thực đo trên deepseek-flash có Context Caching thấp hơn (~$0.27 cho 1.45M tokens).",
         },
         "configs_summary": summaries,
         "mae_significance_tests": sig_tests,
@@ -513,6 +683,9 @@ def main():
     parser.add_argument("--cloud-base-url", type=str, default=DEFAULT_BASE_URL)
     parser.add_argument("--cloud-model", type=str, default=DEFAULT_MODEL)
     parser.add_argument("--cloud-api-key-env", type=str, default="DEEPSEEK_API_KEY")
+    parser.add_argument("--cloud-workers", type=int, default=4, help="Số luồng song song cho cấu hình cloud_sota (mặc định 4)")
+    parser.add_argument("--rerun-configs", type=str, default="", help="Danh sách cấu hình buộc chạy lại (bỏ qua checkpoint cũ, cách nhau bằng dấu phẩy)")
+    parser.add_argument("--report-all-completed", action="store_true", help="Tổng hợp vào báo cáo mọi cấu hình đã có đủ cặp trong checkpoint")
     args = parser.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -522,6 +695,11 @@ def main():
     for c in cfg_list:
         if c not in ALL_CONFIG_SPECS:
             raise ValueError(f"Cấu hình không hợp lệ: '{c}'. Hỗ trợ: {list(ALL_CONFIG_SPECS.keys())}")
+
+    rerun_list = [c.strip() for c in args.rerun_configs.split(",") if c.strip()]
+    for c in rerun_list:
+        if c not in ALL_CONFIG_SPECS:
+            raise ValueError(f"Cấu hình trong --rerun-configs không hợp lệ: '{c}'.")
 
     if args.dataset is None:
         ds_path = DEFAULT_GOLD_PATH if DEFAULT_GOLD_PATH.exists() else DEFAULT_BLIND_PATH
@@ -539,12 +717,17 @@ def main():
         cloud_base_url=args.cloud_base_url,
         cloud_model=args.cloud_model,
         cloud_api_key_env=args.cloud_api_key_env,
+        cloud_workers=args.cloud_workers,
+        rerun_configs=rerun_list,
+        report_all_completed=args.report_all_completed,
     )
 
     print("\n=== TỔNG HỢP KẾT QUẢ RQ2 ATS ===")
     for k, s in report["configs_summary"].items():
+        jc = s["json_schema_compliance"]
         print(
-            f"  {s['label']:<34} | Schema={s['json_schema_compliance']['schema_valid_pct']:>6.1f}% | "
+            f"  {s['label']:<34} | RawSchema={jc['schema_valid_pct']:>6.1f}% | "
+            f"GuardSchema={jc['post_guard_schema_valid_pct']:>6.1f}% | "
             f"Hall={s['grounding_and_hallucination']['claim_level_hallucination_rate_pct']:>5.1f}% | "
             f"P50={s['latency_ms']['p50_ms']:>7.1f}ms | Cost/10k=${s['economics']['estimated_cost_per_10k_cvs_usd']}"
         )
