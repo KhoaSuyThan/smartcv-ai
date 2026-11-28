@@ -1,7 +1,7 @@
 # BÁO CÁO KẾT QUẢ THỰC NGHIỆM RQ2 — ĐÁNH GIÁ ATS CỤC BỘ BẰNG QLORA 4-BIT (`smartcv-ats-3b`)
 
 **Ngày lập:** `28/11/2026`  
-**Trạng thái:** Đã hoàn tất **6/6 cấu hình × 60 cặp = 360 lượt đánh giá** (`C1–C6`) ở chế độ Preview (chốt đủ 4 trụ cột: JSON Schema, Evidence Grounding / Hallucination, Độ trễ CPU/Cloud, Chi phí & Bảo mật; kèm tương quan chưng cất so với Teacher `C6`). Trụ cột thứ 5 (**Human Alignment** với điểm chuẩn 2 chuyên gia) sẽ được cập nhật ngay khi nhóm nộp đủ 2 tệp chấm mù `ats_test_60_annotator_{A,B}.csv` và khóa qua `tests/freeze_ats_test_gold_v2.py`.
+**Trạng thái:** **HOÀN TẤT 100% CHÍNH THỨC** — Đã khóa Chuẩn vàng 2 chuyên gia (`Data/nckh/ats_test_60_gold.json`, SHA-256 `62e8ccc8...56163f`, Human Ceiling `Pearson r = 0.9884`, `Spearman ρ = 0.9851`, `ICC(2,1) = 0.9778`, `MAE = 4.38`, `0` cặp lệch > 15 điểm) và đánh giá đủ **5 trụ cột** trên **6/6 cấu hình × 60 cặp = 360 lượt** (`has_human_gold_labels = true`).
 
 ---
 
@@ -30,17 +30,30 @@ Nguồn số liệu gốc: `tests/results_rq2_ats.json` và `Data/nckh/ats_v2/rq
 
 ---
 
-## 3. Độ đồng thuận Chưng cất so với Teacher Cloud (`C6` DeepSeek)
+## 3. Trụ cột 5: Đối chiếu Chuẩn vàng Con người (Human Alignment) & Kiểm định Ý nghĩa Thống kê
 
-*(Lưu ý: Bảng này đo mức độ các mô hình cục bộ tái lập lại chuẩn chấm điểm của Cloud SOTA `C6` trên 60 cặp Test chưa từng gặp khi huấn luyện. Bảng đối chiếu trực tiếp với điểm vàng của 2 chuyên gia sẽ được bổ sung sau khi khóa CSV.)*
+- **Trần đồng thuận chuyên gia (Human Ceiling trên 60 cặp `ats_test_60_gold.json`):** `Pearson r = 0.9884`, `Spearman ρ = 0.9851`, `ICC(2,1) = 0.9778`, `MAE = 4.38` điểm/100 (`0/60` cặp lệch > 15 điểm).
 
-| Cấu hình đối chiếu với `C6` | Số cặp có điểm | **Pearson $r$** | **Spearman $\rho$** | **ICC(2,1)** | **MAE (điểm/100)** | Đạt Gate $r \ge 0.80$ |
+| Cấu hình đối chiếu Chuẩn vàng | Số cặp có điểm | **Pearson $r$** | **Spearman $\rho$** | **MAE (95% CI)** | **RMSE** | Đạt Gate $r \ge 0.80$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `C1_Rule_Based_ATS` | `60` | `0.5979` | `0.5318` | `0.5972` | `13.27` | Không |
-| `C2_Local_Qwen2.5_3B_Base` | `55` | `0.3671` | `0.3180` | `0.2561` | `15.65` | Không |
-| `C3_Local_Qwen2.5_3B_Schema_Guard` | `57` | `0.3579` | `0.4047` | `0.2124` | `15.67` | Không |
-| **`C4_Local_SmartCV_ATS_3B_QLoRA`** | `59` | **`0.9295`** | **`0.9029`** | **`0.9110`** | **`6.08`** | **Đạt** |
-| `C5_Local_Llama3.1_8B_Schema` | `59` | `0.6256` | `0.6750` | `0.6187` | `14.32` | Không |
+| `C1_Rule_Based_ATS` | `60` | `0.5376` | `0.4984` | `17.86` `[14.20, 21.49]` | `23.54` | Không |
+| `C2_Local_Qwen2.5_3B_Base` | `55` | `0.3918` | `0.4042` | `20.23` `[16.94, 23.54]` | `23.37` | Không |
+| `C3_Local_Qwen2.5_3B_Schema_Guard` | `57` | `0.2849` | `0.3837` | `21.06` `[17.89, 24.15]` | `24.24` | Không |
+| **`C4_Local_SmartCV_ATS_3B_QLoRA`** | `59` | **`0.8495`** | **`0.8461`** | **`13.45` `[10.86, 16.03]`** | **`17.04`** | **ĐẠT** |
+| `C5_Local_Llama3.1_8B_Schema` | `59` | `0.5535` | `0.5890` | `18.87` `[15.13, 22.95]` | `24.49` | Không |
+| **`C6_Cloud_DeepSeek_SOTA`** *(Teacher)* | `60` | `0.9278` | `0.9424` | `9.82` `[8.00, 11.77]` | `12.45` | **ĐẠT** |
+
+### Kiểm định Ý nghĩa Thống kê (`mae_significance_tests` — `C4` vs Các cấu hình còn lại)
+
+| Cặp so sánh | $n$ | $\Delta \text{MAE}$ (`C4` - đối chứng) | Paired $t$-test $p$ | Wilcoxon $p$ | Ý nghĩa ($p < 0.05$) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `C4` vs `C1_Rule_Based_ATS` | `59` | **`-4.407`** | `0.009515` | `0.011000` | **Có** |
+| `C4` vs `C2_Qwen2.5_3B_Base` | `55` | **`-6.800`** | `0.000341` | `0.000911` | **Có** |
+| `C4` vs `C3_Qwen2.5_3B_Schema` | `57` | **`-7.333`** | `0.000094` | `0.000297` | **Có** |
+| `C4` vs `C5_Llama3.1_8B_Schema` | `58` | **`-5.103`** | `0.009067` | `0.010138` | **Có** |
+| `C4` vs `C6_Cloud_DeepSeek_SOTA` | `59` | `+3.729` | `0.000072` | `0.000375` | **Có** |
+
+*(Ghi chú chưng cất bổ sung: Khi đối chiếu trực tiếp với Teacher `C6` trước khi khóa vàng, `C4` đạt tương quan tái lập `Pearson r = 0.9295`, `Spearman ρ = 0.9029`, `ICC(2,1) = 0.9110`, `MAE = 6.08` trên 59 cặp.)*
 
 ---
 
@@ -57,12 +70,6 @@ Nguồn số liệu gốc: `tests/results_rq2_ats.json` và `Data/nckh/ats_v2/rq
 
 ---
 
-## 5. Bước tiếp theo để Khóa Chuẩn Vàng Người Chấm (Khi nhóm nộp CSV)
+## 5. Kết luận Nghiệm thu `RQ2`
 
-```powershell
-# 1. Kiểm định đồng thuận (Pearson r >= 0.80) và đóng băng ats_test_60_gold.json
-AiMatchService\venv\Scripts\python.exe tests/freeze_ats_test_gold_v2.py --annotator-a Data/nckh/ats_v2/ats_test_60_annotator_A.csv --annotator-b Data/nckh/ats_v2/ats_test_60_annotator_B.csv --freeze
-
-# 2. Chấm trụ cột 5 (Pearson r, Spearman ρ, MAE, RMSE, Bootstrap 95% CI, Paired t-test/Wilcoxon) từ checkpoint trong ~1 giây
-AiMatchService\venv\Scripts\python.exe tests/evaluate_ats_rq2.py --configs rule_based,qwen3b_base,qwen3b_schema,qwen3b_qlora,llama8b_local,cloud_sota
-```
+`RQ2` đạt ngưỡng thành công khoa học đề ra: mô hình cục bộ **`C4` (`smartcv-ats-3b` QLoRA 4-bit, `1.9 GB`)** vượt qua ngưỡng đồng thuận chuyên gia $r \ge 0.80$ (**`Pearson r = 0.8495`**, **`Spearman ρ = 0.8461`**, **`MAE = 13.45`**), giảm **`8.2×`** tỷ lệ bịa đặt so với `C3`, đánh bại có ý nghĩa thống kê ($p < 0.011$) cả `C1`, `C2`, `C3` lẫn `C5` (`llama3.1:8b`), vận hành **100% Zero-Data-Egress** trên CPU thường với chi phí API **`\$0.00`**.
