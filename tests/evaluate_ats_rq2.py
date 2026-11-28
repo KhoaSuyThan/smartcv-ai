@@ -509,9 +509,11 @@ def run_benchmark(
 
     cloud_key = ""
     if "cloud_sota" in configs:
-        cloud_key = os.environ.get(cloud_api_key_env, "").strip()
-        if not cloud_key:
-            raise EnvironmentError(f"Cấu hình `cloud_sota` yêu cầu biến môi trường `{cloud_api_key_env}`.")
+        cloud_needs_call = any(("cloud_sota" in rerun_set) or (("cloud_sota", p["pair_id"]) not in existing) for p in pairs)
+        if cloud_needs_call:
+            cloud_key = os.environ.get(cloud_api_key_env, "").strip()
+            if not cloud_key:
+                raise EnvironmentError(f"Cấu hình `cloud_sota` yêu cầu biến môi trường `{cloud_api_key_env}`.")
 
     def _build_record(cfg: str, pair: dict, raw_out: str, lat_ms: float, pt: int, ct: int) -> dict:
         val = validate_ats_sample(raw_out, pair["cv_text"])
