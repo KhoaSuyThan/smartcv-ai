@@ -877,6 +877,13 @@ html[data-bs-theme="dark"] .iv-reminder-box {
     z-index: 1065;
 }
 
+.dropup .iv-combo-menu {
+    top: auto !important;
+    bottom: 100% !important;
+    margin-top: 0 !important;
+    margin-bottom: 4px !important;
+}
+
 html[data-bs-theme="dark"] #interviewEventModal .input-group-text,
 html[data-bs-theme="dark"] #interviewEventModal .btn-outline-secondary {
     background-color: #334155;

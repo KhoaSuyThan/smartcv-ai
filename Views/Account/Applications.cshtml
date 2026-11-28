@@ -91,7 +91,7 @@
                 <option value="Completed">Đã hoàn thành</option>
                 <option value="Cancelled">Đã hủy</option>
             </select>
-            <button type="button" id="btnAddInterviewEvent" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+            <button type="button" id="btnAddInterviewEvent" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm d-none">
                 <i class="fas fa-plus me-1"></i>Thêm lịch phỏng vấn
             </button>
         </div>
@@ -471,7 +471,7 @@
                     </div>
                     <div class="col-md-4">
                         <label for="ivEventRound" class="form-label small fw-bold">Vòng phỏng vấn</label>
-                        <input type="number" id="ivEventRound" class="form-control form-control-sm" min="1" max="20" value="1" required />
+                        <input type="text" inputmode="numeric" id="ivEventRound" class="form-control form-control-sm" maxlength="2" value="1" required />
                     </div>
                     <div class="col-md-4 d-none" id="ivEventStatusWrap">
                         <label for="ivEventStatus" class="form-label small fw-bold">Trạng thái</label>
@@ -483,7 +483,7 @@
                     </div>
                     <div class="col-md-5">
                         <label for="ivEventDateTime" class="form-label small fw-bold">Ngày &amp; giờ (theo múi giờ chọn)</label>
-                        <input type="datetime-local" id="ivEventDateTime" class="form-control form-control-sm" required />
+                        <input type="text" id="ivEventDateTime" class="form-control form-control-sm" placeholder="Chọn ngày &amp; giờ..." autocomplete="off" required />
                     </div>
                     <div class="col-md-5">
                         <label for="ivEventTimeZone" class="form-label small fw-bold">Múi giờ</label>
@@ -491,7 +491,7 @@
                     </div>
                     <div class="col-md-2">
                         <label for="ivEventDuration" class="form-label small fw-bold">Phút</label>
-                        <input type="number" id="ivEventDuration" class="form-control form-control-sm" min="15" max="480" value="60" required />
+                        <input type="text" inputmode="numeric" id="ivEventDuration" class="form-control form-control-sm" maxlength="3" value="60" required />
                     </div>
                     <div class="col-md-3">
                         <label for="ivEventLocationType" class="form-label small fw-bold">Hình thức</label>
@@ -507,7 +507,7 @@
                     </div>
                     <div class="col-md-4">
                         <label for="ivEventContactPhone" class="form-label small fw-bold">SĐT liên hệ <span class="text-danger">*</span></label>
-                        <input type="tel" id="ivEventContactPhone" class="form-control form-control-sm" maxlength="30" placeholder="VD: 0901234567" required />
+                        <input type="tel" inputmode="tel" id="ivEventContactPhone" class="form-control form-control-sm" maxlength="20" placeholder="VD: 0901234567" required />
                     </div>
                     <div class="col-md-6">
                         <label for="ivEventInterviewer" class="form-label small fw-bold">Người phỏng vấn / HR</label>
@@ -534,18 +534,29 @@
                                 <input class="form-check-input" type="checkbox" id="ivEventReminderEnabled" checked />
                                 <label class="form-check-label fw-bold small" for="ivEventReminderEnabled">Bật nhắc hẹn trong ứng dụng (Thông báo + SignalR)</label>
                             </div>
-                            <div class="row g-2 align-items-center">
-                                <div class="col-sm-6">
-                                    <label for="ivEventExternalChannel" class="form-label small fw-semibold mb-1">Kênh nhắc ngoài ứng dụng</label>
-                                    <select id="ivEventExternalChannel" class="form-select form-select-sm">
-                                        <option value="None">Không gửi ra ngoài (Mặc định)</option>
-                                        <option value="Email">Email cá nhân</option>
-                                    </select>
-                                </div>
-                                <div class="col-sm-6">
-                                    <div id="ivSmtpWarning" class="small text-warning d-none mt-sm-3">
-                                        <i class="fas fa-exclamation-triangle me-1"></i>Kênh Email SMTP chưa được cấu hình trên máy chủ.
+                            <div class="mb-1">
+                                <label for="btnExternalOptionsDropdown" class="form-label small fw-semibold mb-1">Nhắc &amp; lịch ngoài ứng dụng</label>
+                                <div class="dropdown">
+                                    <button type="button" id="btnExternalOptionsDropdown" class="form-select form-select-sm text-start text-truncate" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                        Chỉ lưu trên SmartCV
+                                    </button>
+                                    <div class="dropdown-menu w-100 p-2 iv-combo-menu" id="ivExternalOptionsMenu">
+                                        <label class="dropdown-item rounded-2 d-flex align-items-center gap-2 py-1.5 px-2 small cursor-pointer">
+                                            <input type="checkbox" class="form-check-input m-0" id="ivOptEmail" />
+                                            <span>Gửi Email nhắc lịch</span>
+                                        </label>
+                                        <label class="dropdown-item rounded-2 d-flex align-items-center gap-2 py-1.5 px-2 small cursor-pointer">
+                                            <input type="checkbox" class="form-check-input m-0" id="ivOptGoogleCal" />
+                                            <span>Mở Google Calendar khi lưu</span>
+                                        </label>
+                                        <label class="dropdown-item rounded-2 d-flex align-items-center gap-2 py-1.5 px-2 small cursor-pointer">
+                                            <input type="checkbox" class="form-check-input m-0" id="ivOptIcs" />
+                                            <span>Tải file .ics (Outlook/Apple)</span>
+                                        </label>
                                     </div>
+                                </div>
+                                <div id="ivSmtpWarning" class="small text-warning d-none mt-2">
+                                    <i class="fas fa-exclamation-triangle me-1"></i>Email SMTP chưa cấu hình trên máy chủ.
                                 </div>
                             </div>
                             <div id="ivExternalConsentWrap" class="form-check mt-2 d-none">
@@ -585,6 +596,9 @@
     </div>
 </div>
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/vn.js"></script>
 <script src="~/js/kanban-core.js" asp-append-version="true"></script>
 <script src="~/js/application-kanban.js" asp-append-version="true"></script>
 <script src="~/js/interview-schedule-core.js" asp-append-version="true"></script>
@@ -749,5 +763,193 @@
         background-color: #0d6efd !important;
         color: white !important;
         border-color: #0d6efd !important;
+    }
+
+    /* Flatpickr đồng bộ Light/Dark mode của SmartCV */
+    .flatpickr-calendar {
+        font-family: inherit !important;
+        border-radius: 12px !important;
+        z-index: 1080 !important;
+        overflow: hidden;
+    }
+    .flatpickr-day {
+        border-radius: 8px !important;
+        color: #0f172a !important;
+    }
+    .flatpickr-day.prevMonthDay,
+    .flatpickr-day.nextMonthDay {
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+    .flatpickr-day.flatpickr-disabled,
+    .flatpickr-day.flatpickr-disabled:hover {
+        color: #cbd5e1 !important;
+        background: transparent !important;
+        border-color: transparent !important;
+        cursor: not-allowed !important;
+    }
+    .flatpickr-day.today {
+        border-color: #2563eb !important;
+        color: #2563eb !important;
+    }
+    .flatpickr-day.selected,
+    .flatpickr-day.selected:hover {
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+    }
+    .flatpickr-time {
+        border-top: 1px solid #e2e8f0 !important;
+        background: #f8fafc !important;
+    }
+    .flatpickr-time .numInputWrapper,
+    .flatpickr-time input,
+    .flatpickr-time .flatpickr-time-separator {
+        background: transparent !important;
+        color: #0f172a !important;
+        font-weight: 600 !important;
+    }
+    .flatpickr-time input:hover,
+    .flatpickr-time input:focus {
+        background: #e2e8f0 !important;
+    }
+    .flatpickr-months .flatpickr-month {
+        height: 38px !important;
+    }
+    .flatpickr-current-month {
+        font-size: 0.95rem !important;
+        padding-top: 6px !important;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        width: 80% !important;
+        left: 10% !important;
+    }
+    .flatpickr-current-month .flatpickr-monthDropdown-months {
+        font-weight: 600 !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        border-radius: 6px !important;
+        padding: 2px 6px !important;
+    }
+    .flatpickr-current-month .numInputWrapper {
+        width: 78px !important;
+        flex-shrink: 0;
+    }
+    .flatpickr-current-month input.cur-year {
+        width: 100% !important;
+        font-weight: 600 !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        border-radius: 6px !important;
+        padding: 2px 22px 2px 8px !important;
+        text-align: left !important;
+    }
+
+    html[data-bs-theme="dark"] .flatpickr-calendar {
+        background: #0f172a !important;
+        border: 1px solid #334155 !important;
+        box-shadow: 0 14px 36px rgba(2, 6, 23, 0.78) !important;
+        color: #e2e8f0 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-months,
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-month,
+    html[data-bs-theme="dark"] .flatpickr-weekdays,
+    html[data-bs-theme="dark"] span.flatpickr-weekday {
+        background: #0f172a !important;
+        color: #94a3b8 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-prev-month,
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-next-month {
+        color: #cbd5e1 !important;
+        fill: #cbd5e1 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-prev-month svg,
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-next-month svg {
+        fill: #cbd5e1 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-prev-month:hover svg,
+    html[data-bs-theme="dark"] .flatpickr-months .flatpickr-next-month:hover svg {
+        fill: #ffffff !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-current-month .flatpickr-monthDropdown-months,
+    html[data-bs-theme="dark"] .flatpickr-current-month input.cur-year {
+        background: transparent !important;
+        color: #f8fafc !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-current-month .flatpickr-monthDropdown-months:hover,
+    html[data-bs-theme="dark"] .flatpickr-current-month input.cur-year:hover {
+        background: #1e293b !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-current-month .flatpickr-monthDropdown-months option {
+        background: #0f172a !important;
+        color: #f8fafc !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day {
+        color: #f1f5f9 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day:hover,
+    html[data-bs-theme="dark"] .flatpickr-day:focus {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #ffffff !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day.prevMonthDay,
+    html[data-bs-theme="dark"] .flatpickr-day.nextMonthDay {
+        color: #64748b !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day.flatpickr-disabled,
+    html[data-bs-theme="dark"] .flatpickr-day.flatpickr-disabled:hover {
+        color: #475569 !important;
+        background: transparent !important;
+        border-color: transparent !important;
+        cursor: not-allowed !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day.today {
+        border-color: #3b82f6 !important;
+        color: #93c5fd !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-day.selected,
+    html[data-bs-theme="dark"] .flatpickr-day.selected:hover {
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time {
+        border-top: 1px solid #1e293b !important;
+        background: #0b1220 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time .numInputWrapper,
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time input.flatpickr-hour,
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time input.flatpickr-minute,
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time .flatpickr-time-separator {
+        background: #0b1220 !important;
+        background-color: #0b1220 !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #f8fafc !important;
+        font-weight: 600 !important;
+    }
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time input:hover,
+    html[data-bs-theme="dark"] .flatpickr-calendar .flatpickr-time input:focus {
+        background: #1e293b !important;
+        background-color: #1e293b !important;
+    }
+    html[data-bs-theme="dark"] .numInputWrapper span {
+        border-color: #334155 !important;
+    }
+    html[data-bs-theme="dark"] .numInputWrapper span:hover {
+        background: #1e293b !important;
+    }
+    html[data-bs-theme="dark"] .numInputWrapper span.arrowUp:after {
+        border-bottom-color: #cbd5e1 !important;
+    }
+    html[data-bs-theme="dark"] .numInputWrapper span.arrowDown:after {
+        border-top-color: #cbd5e1 !important;
     }
 </style>

@@ -375,6 +375,11 @@ namespace DoAnCS.Services
             if (string.IsNullOrWhiteSpace(request.ContactPhone))
                 return KanbanOperationResult<InterviewEventDto>.Fail(400, "Vui lòng nhập số điện thoại liên hệ.");
 
+            string normalizedPhone = request.ContactPhone.Trim();
+            int digitCount = normalizedPhone.Count(char.IsDigit);
+            if (digitCount < 8 || digitCount > 15 || !System.Text.RegularExpressions.Regex.IsMatch(normalizedPhone, @"^[0-9+\-\s().]{8,30}$"))
+                return KanbanOperationResult<InterviewEventDto>.Fail(400, "Số điện thoại liên hệ không hợp lệ (cần 8–15 chữ số).");
+
             if (!TryResolveTimeZone(request.TimeZoneId, out var normalizedTzId, out var tzInfo))
                 return KanbanOperationResult<InterviewEventDto>.Fail(400, "Múi giờ được chọn không hợp lệ.");
 
@@ -480,7 +485,11 @@ namespace DoAnCS.Services
                 {
                     if (string.IsNullOrWhiteSpace(request.ContactPhone))
                         return KanbanOperationResult<InterviewEventDto>.Fail(400, "Số điện thoại liên hệ không được để trống.");
-                    entity.ContactPhone = request.ContactPhone.Trim();
+                    string normPhone = request.ContactPhone.Trim();
+                    int dCount = normPhone.Count(char.IsDigit);
+                    if (dCount < 8 || dCount > 15 || !System.Text.RegularExpressions.Regex.IsMatch(normPhone, @"^[0-9+\-\s().]{8,30}$"))
+                        return KanbanOperationResult<InterviewEventDto>.Fail(400, "Số điện thoại liên hệ không hợp lệ (cần 8–15 chữ số).");
+                    entity.ContactPhone = normPhone;
                 }
 
                 if (!string.IsNullOrWhiteSpace(request.LocalDateTime))
