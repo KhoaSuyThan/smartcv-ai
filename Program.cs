@@ -49,6 +49,7 @@ builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trí
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
 builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
 builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(); // Lịch phỏng vấn & ghi chú tuyển dụng (SMARTCV-21)
+builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
