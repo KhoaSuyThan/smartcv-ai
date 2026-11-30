@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-11-30]
+
+- **Triển khai `SMARTCV-25` — Phân tích từ ngập ngừng trên transcript phỏng vấn (`Models/Dtos/FillerWordAnalysisDtos.cs`, `Services/FillerWordAnalysisService.cs`, `wwwroot/js/filler-word-analyzer.js`, `Controllers/InterviewController.cs`, `Views/Interview/PracticeChat.cshtml`, `Program.cs`):**
+  - Đếm từ đệm song ngữ Việt/Anh trên transcript cuối bằng thuật toán tokenize ranh giới Unicode (`[\p{L}\p{N}]+`), hỗ trợ chuẩn hóa biến thể kéo dài (`ừmmm`, `ààà`, `ummm`, `uhhh`), ưu tiên khớp cụm từ dài nhất (`nói chung là`, `về cơ bản thì`, `you know`, `at the end of the day`), phân biệt ngữ cảnh kỹ thuật/động từ (`kiểu dữ liệu`, `theo kiểu`, `would like`, `ER diagram`) và gộp lặp liên tiếp hoặc lặp cụm restart do STT (`SttDuplicatesCollapsed`).
+  - Cho phép ứng viên xem vùng tô sáng từ đệm, chỉnh sửa transcript ngay trước khi gửi hoặc chỉnh sửa lại câu trả lời đã lưu qua `POST /Interview/UpdateAnswerTranscript` (tự động tính lại số liệu câu trả lời và tổng hợp toàn phiên, không làm đổi schema CSDL).
+  - Hiển thị thống kê theo phiên ở Header, Modal chi tiết, Cột đánh giá chung cuộc kèm cảnh báo rõ ràng về sai số nhận dạng giọng nói STT; bổ sung `tests/filler_word_analyzer.test.mjs`.
+
 ## [2026-11-28]
 
 - **Nâng cấp bộ chọn Ngày & giờ Flatpickr và ràng buộc nhập liệu trực tiếp Form Lịch phỏng vấn (`Views/Account/Applications.cshtml`, `wwwroot/js/interview-schedule.js`):**
