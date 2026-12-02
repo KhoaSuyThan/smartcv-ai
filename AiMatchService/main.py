@@ -479,13 +479,22 @@ async def api_transcribe_audio(
             vad_parameters=dict(min_silence_duration_ms=500)
         )
 
-        transcript_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
-        transcript = " ".join(transcript_parts)
+        segment_list = [
+            {
+                "start": round(float(seg.start), 3),
+                "end": round(float(seg.end), 3),
+                "text": seg.text.strip(),
+            }
+            for seg in segments
+            if seg.text and seg.text.strip()
+        ]
+        transcript = " ".join(s["text"] for s in segment_list)
         elapsed = round(time.time() - t0, 2)
 
         return {
             "success": True,
             "transcript": transcript,
+            "segments": segment_list,
             "duration_seconds": round(duration, 2),
             "latency_seconds": elapsed,
             "detected_language": info.language if info else language,

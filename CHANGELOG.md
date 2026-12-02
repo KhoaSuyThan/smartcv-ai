@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-02]
+
+- **Triển khai `SMARTCV-24` — Đo tốc độ nói (WPM) & tối ưu giao diện Voice Analytics phòng phỏng vấn (`Models/InterviewMessage.cs`, `Models/Dtos/SpeechWpmDtos.cs`, `Services/SpeechWpmService.cs`, `Services/VoiceMetricsDatabaseInitializer.cs`, `DtbDoAnCS/SMARTCV_24_Voice_Wpm_Schema.sql`, `DtbDoAnCS/CreateTables.sql`, `AiMatchService/main.py`, `Controllers/InterviewController.cs`, `wwwroot/js/speech-wpm-analyzer.js`, `Views/Interview/PracticeChat.cshtml`, `appsettings.json`, `Program.cs`):**
+  - **Đồng bộ CSDL & FastAPI STT:** Bổ sung cột nullable `SpeechMetricsJson` vào `InterviewMessages` (kèm SQL script và tự động đồng bộ khi chạy `Program.cs`); nâng cấp `/api/speech/transcribe` giữ lại mảng `segments` (`start`, `end`) từ `faster-whisper` để tính thời lượng nói thực tế và loại khoảng dừng dài (`>= 1.5s`).
+  - **Logic đo WPM minh bạch & xử lý ngoại lệ:** Phân biệt rõ **Đo âm học (`acoustic_vad`)** vs **Ước lượng (`estimated_client_vad` / `estimated_timer` dùng Web Audio RMS VAD)**; xử lý an toàn transcript rỗng, dữ liệu quá ngắn (`< 5` từ hoặc `< 2s`) và lỗi STT (`wpm = null`, không hiện `0 WPM` giả); hỗ trợ cấu hình ngưỡng chậm/vừa/nhanh VI/EN và ngưỡng dừng dài qua `appsettings.json` (`VoiceWpm`) + Modal UI; tự tính lại WPM khi chỉnh sửa transcript qua `UpdateAnswerTranscript`.
+  - **Tối ưu giao diện Voice Analytics (`PracticeChat.cshtml`):** Gộp thanh Header, khung xem trước `#transcriptReviewPanel` (tích hợp thước 3 vùng nhịp độ WPM Pace Gauge + highlight từ đệm), badge dưới từng câu trả lời và card tổng quan cột Đánh giá chung cuộc; ghi rõ nhãn *Gợi ý luyện tập*; bổ sung `tests/speech_wpm_analyzer.test.mjs`.
+
 ## [2026-11-30]
 
 - **Triển khai `SMARTCV-25` — Phân tích từ ngập ngừng trên transcript phỏng vấn (`Models/Dtos/FillerWordAnalysisDtos.cs`, `Services/FillerWordAnalysisService.cs`, `wwwroot/js/filler-word-analyzer.js`, `Controllers/InterviewController.cs`, `Views/Interview/PracticeChat.cshtml`, `Program.cs`):**

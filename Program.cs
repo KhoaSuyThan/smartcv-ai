@@ -50,6 +50,8 @@ builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // D�
 builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
 builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(); // Lịch phỏng vấn & ghi chú tuyển dụng (SMARTCV-21)
 builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)
+builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configuration.GetSection("VoiceWpm"));
+builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
@@ -348,6 +350,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception aiDbEx)
     {
         Console.WriteLine("[Multi-Provider AI DB Warning] Lỗi đồng bộ CSDL AI Config: " + aiDbEx.Message);
+    }
+
+    try
+    {
+        await VoiceMetricsDatabaseInitializer.EnsureSchemaAsync(context);
+        Console.WriteLine("[Voice Metrics DB] Schema SpeechMetricsJson SMARTCV-24 đã đồng bộ thành công.");
+    }
+    catch (Exception voiceDbEx)
+    {
+        Console.WriteLine("[Voice Metrics DB Warning] Lỗi đồng bộ CSDL SpeechMetricsJson: " + voiceDbEx.Message);
     }
 }
 
