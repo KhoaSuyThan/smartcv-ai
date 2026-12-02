@@ -21,17 +21,20 @@ namespace DoAnCS.Controllers
         private readonly IAIService _aiService;
         private readonly IOllamaService _ollamaService;
         private readonly IFillerWordAnalysisService _fillerAnalysisService;
+        private readonly ISpeechWpmService _speechWpmService;
 
         public InterviewController(
             AppDbContext context,
             IAIService aiService,
             IOllamaService ollamaService,
-            IFillerWordAnalysisService fillerAnalysisService)
+            IFillerWordAnalysisService fillerAnalysisService,
+            ISpeechWpmService speechWpmService)
         {
             _context = context;
             _aiService = aiService;
             _ollamaService = ollamaService;
             _fillerAnalysisService = fillerAnalysisService;
+            _speechWpmService = speechWpmService;
         }
 
         /// <summary>
@@ -678,8 +681,10 @@ Yêu cầu bắt buộc:
             // Sắp xếp các tin nhắn theo thời gian gửi tăng dần
             session.Messages = session.Messages.OrderBy(m => m.CreatedAt).ToList();
 
-            // Tổng hợp số liệu phân tích từ ngập ngừng trên các câu trả lời đã lưu (SMARTCV-25)
+            // Tổng hợp số liệu phân tích từ ngập ngừng & tốc độ nói WPM trên các câu trả lời đã lưu (SMARTCV-25, SMARTCV-24)
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
+            ViewBag.SessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
+            ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
 
             // Cơ chế Pre-warm / Pre-load Model:
             // Ngay khi người dùng truy cập vào phòng phỏng vấn, nạp trước model Qwen 2.5 vào GPU VRAM (nền ngầm)
@@ -711,7 +716,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer)
+        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null)
         {
             int userId = CurrentUserId;
             var session = await _context.InterviewSessions
@@ -748,12 +753,14 @@ Yêu cầu bắt buộc:
                 return RedirectToAction(nameof(PracticeChat), new { sessionId = sessionId });
             }
 
-            // 1. Lưu câu trả lời của ứng viên
+            // 1. Lưu câu trả lời của ứng viên (kèm chỉ số tốc độ nói WPM nếu trả lời bằng giọng nói)
+            string trimmedAnswer = answer.Trim();
             var candidateMsg = new InterviewMessage
             {
                 SessionID = sessionId,
                 Role = "candidate",
-                Content = answer.Trim(),
+                Content = trimmedAnswer,
+                SpeechMetricsJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson),
                 CreatedAt = DateTime.Now
             };
             _context.InterviewMessages.Add(candidateMsg);
@@ -1311,7 +1318,24 @@ Yêu cầu bắt buộc:
                 double duration = root.TryGetProperty("duration_seconds", out var durProp) ? durProp.GetDouble() : 0.0;
                 double latency = root.TryGetProperty("latency_seconds", out var latProp) ? latProp.GetDouble() : 0.0;
                 string cleanedTranscript = transcript.Trim();
+
+                var speechSegments = new List<SpeechTimingSegmentDto>();
+                if (root.TryGetProperty("segments", out var segArr) && segArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var seg in segArr.EnumerateArray())
+                    {
+                        double start = seg.TryGetProperty("start", out var stProp) && stProp.TryGetDouble(out var sv) ? sv : 0;
+                        double end = seg.TryGetProperty("end", out var enProp) && enProp.TryGetDouble(out var ev) ? ev : 0;
+                        string? segText = seg.TryGetProperty("text", out var txProp) ? txProp.GetString() : null;
+                        if (end > start)
+                        {
+                            speechSegments.Add(new SpeechTimingSegmentDto { Start = start, End = end, Text = segText });
+                        }
+                    }
+                }
+
                 var fillerAnalysis = _fillerAnalysisService.AnalyzeText(cleanedTranscript);
+                var wpmMetrics = _speechWpmService.ComputeFromAcousticSegments(cleanedTranscript, duration, speechSegments, targetLang);
 
                 return Json(new
                 {
@@ -1320,25 +1344,26 @@ Yêu cầu bắt buộc:
                     durationSeconds = duration,
                     latencySeconds = latency,
                     language = targetLang,
-                    fillerAnalysis = fillerAnalysis
+                    fillerAnalysis = fillerAnalysis,
+                    wpmMetrics = wpmMetrics
                 });
             }
             catch (TaskCanceledException)
             {
-                return Json(new { success = false, error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
+                return Json(new { success = false, wpmStatus = "stt_error", error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
             }
             catch (HttpRequestException)
             {
-                return Json(new { success = false, error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
+                return Json(new { success = false, wpmStatus = "stt_error", error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, error = $"Lỗi xử lý âm thanh: {ex.Message}" });
+                return Json(new { success = false, wpmStatus = "stt_error", error = $"Lỗi xử lý âm thanh: {ex.Message}" });
             }
         }
 
         /// <summary>
-        /// Cho phép ứng viên xem và chỉnh sửa transcript của câu trả lời đã lưu, sau đó tính lại số liệu từ ngập ngừng cho câu đó và cả phiên.
+        /// Cho phép ứng viên xem và chỉnh sửa transcript của câu trả lời đã lưu, sau đó tính lại số liệu từ ngập ngừng & WPM cho câu đó và cả phiên.
         /// </summary>
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
@@ -1381,10 +1406,16 @@ Yêu cầu bắt buộc:
             }
 
             targetMsg.Content = cleanedTranscript;
+            if (!string.IsNullOrWhiteSpace(targetMsg.SpeechMetricsJson))
+            {
+                targetMsg.SpeechMetricsJson = _speechWpmService.RecalculateForEditedTranscript(cleanedTranscript, targetMsg.SpeechMetricsJson);
+            }
             await _context.SaveChangesAsync();
 
             var answerAnalysis = _fillerAnalysisService.AnalyzeText(targetMsg.Content);
             var sessionSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
+            var answerWpm = _speechWpmService.ParseStoredMetrics(targetMsg.SpeechMetricsJson);
+            var sessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
 
             return Json(new
             {
@@ -1392,7 +1423,9 @@ Yêu cầu bắt buộc:
                 messageId = targetMsg.MessageID,
                 transcript = targetMsg.Content,
                 answerAnalysis = answerAnalysis,
-                sessionSummary = sessionSummary
+                sessionSummary = sessionSummary,
+                answerWpm = answerWpm,
+                sessionWpmSummary = sessionWpmSummary
             });
         }
 

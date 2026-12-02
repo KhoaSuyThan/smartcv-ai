@@ -402,6 +402,7 @@ CREATE TABLE InterviewMessages (
     StarResultScore INT NULL, -- Điểm tiêu chí Result (0-20)
     EnglishFeedback NVARCHAR(MAX) NULL, -- Nhận xét ngữ pháp và gợi ý viết lại tiếng Anh
     AiProvider VARCHAR(50) NULL DEFAULT 'local_qwen', -- 'local_qwen_3b' hoặc 'cloud_gemini'
+    SpeechMetricsJson NVARCHAR(MAX) NULL, -- JSON chỉ số tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_InterviewMessages_Sessions FOREIGN KEY (SessionID) REFERENCES InterviewSessions(SessionID) ON DELETE CASCADE
 );
