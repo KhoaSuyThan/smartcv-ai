@@ -6,6 +6,7 @@ using DoAnCS.Models;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
+using System.Collections.Concurrent;
 using System.Net;
 using X.PagedList;
 using X.PagedList.Extensions;
@@ -14,6 +15,10 @@ namespace DoAnCS.Controllers
 {
     public class JobsController : BaseController
     {
+        // BIZ-04: Khóa đồng bộ theo cặp (userId:jobId) chống tạo đơn trùng khi bấm đúp ApplyOneClick
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> _applyOneClickLocks = new();
+        private static readonly string[] InactiveApplicationStatuses = { "Rejected", "Withdrawn", "DeclinedOffer" };
+
         private readonly AppDbContext _context;
         private readonly IHubContext<UserSessionHub> _hubContext;
         private readonly IEmailService _emailService;
@@ -910,7 +915,7 @@ namespace DoAnCS.Controllers
                 _context, _hubContext, recruiterId, "Application",
                 $"Phản hồi Offer từ ứng viên",
                 feedbackMsg,
-                $"/Jobs/Candidates?jobId={offer.Application.JobID}");
+                $"/Jobs/Candidates/{offer.Application.JobID}");
 
             // Gửi Email thông báo cho Nhà tuyển dụng (chạy ngầm)
             var recruiter = await _context.Users.FindAsync(recruiterId);
@@ -995,98 +1000,114 @@ namespace DoAnCS.Controllers
         {
             try
             {
+                if (request == null || request.JobId <= 0 || request.ResumeId <= 0)
+                    return Json(new { success = false, message = "Thông tin ứng tuyển không hợp lệ." });
+
                 var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (!int.TryParse(userIdClaim, out int userId))
                     return Json(new { success = false, message = "Bạn phải đăng nhập để ứng tuyển." });
 
-                // Validate Resume
-                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == request.ResumeId && r.UserID == userId);
-                if (resume == null) return Json(new { success = false, message = "Lỗi: Không tìm thấy CV hoặc CV không thuộc về bạn." });
-
-                // Validate Job
-                var job = await _context.Jobs.FindAsync(request.JobId);
-                if (job == null) return Json(new { success = false, message = "Lỗi: Tin tuyển dụng không tồn tại hoặc đã bị xóa." });
-
-                // Check Multiple Apply
-                bool alreadyApplied = await _context.Applications
-                    .Include(a => a.Resume)
-                    .AnyAsync(a => a.JobID == request.JobId && a.Resume.UserID == userId && (a.Status == "Pending" || a.Status == "Reviewing"));
-
-                if (alreadyApplied)
-                    return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
-
-                // Register Application
-                var application = new Application
+                // BIZ-04: Khóa tuần tự theo cặp (userId:jobId) chống race condition khi double-click
+                string lockKey = $"{userId}:{request.JobId}";
+                var keyLock = _applyOneClickLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+                await keyLock.WaitAsync();
+                try
                 {
-                    JobID = request.JobId,
-                    ResumeID = request.ResumeId,
-                    AppliedAt = DateTime.Now,
-                    Status = "Pending"
-                };
+                    // Validate Resume
+                    var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == request.ResumeId && r.UserID == userId);
+                    if (resume == null) return Json(new { success = false, message = "Lỗi: Không tìm thấy CV hoặc CV không thuộc về bạn." });
 
-                _context.Applications.Add(application);
-                await _context.SaveChangesAsync();
+                    // Validate Job
+                    var job = await _context.Jobs.FindAsync(request.JobId);
+                    if (job == null) return Json(new { success = false, message = "Lỗi: Tin tuyển dụng không tồn tại hoặc đã bị xóa." });
 
-                // Đồng bộ ngay thẻ theo dõi Kanban của ứng viên sang cột "Đã nộp" (Applied)
-                var existingTracker = await _context.ApplicationTrackers
-                    .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == request.JobId);
-                if (existingTracker == null)
-                {
-                    var newTracker = new ApplicationTracker
+                    // Kiểm tra đơn đang hoạt động (chặn mọi trạng thái trừ Rejected / Withdrawn / DeclinedOffer)
+                    bool alreadyApplied = await _context.Applications
+                        .Include(a => a.Resume)
+                        .AnyAsync(a => a.JobID == request.JobId
+                                    && a.Resume.UserID == userId
+                                    && !InactiveApplicationStatuses.Contains(a.Status));
+
+                    if (alreadyApplied)
+                        return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
+
+                    // Register Application
+                    var application = new Application
                     {
-                        UserID = userId,
                         JobID = request.JobId,
                         ResumeID = request.ResumeId,
-                        ApplicationID = application.ApplicationID,
-                        KanbanStatus = "Applied",
-                        LastSyncedOfficialStatus = application.Status,
-                        SortOrder = 0,
-                        CreatedAt = application.AppliedAt,
-                        UpdatedAt = application.AppliedAt
+                        AppliedAt = DateTime.Now,
+                        Status = "Pending"
                     };
-                    newTracker.StatusHistories.Add(new ApplicationStatusHistory
+
+                    _context.Applications.Add(application);
+                    await _context.SaveChangesAsync();
+
+                    // Đồng bộ ngay thẻ theo dõi Kanban của ứng viên sang cột "Đã nộp" (Applied)
+                    var existingTracker = await _context.ApplicationTrackers
+                        .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == request.JobId);
+                    if (existingTracker == null)
                     {
-                        UserID = userId,
-                        FromStatus = null,
-                        ToStatus = "Applied",
-                        ChangeSource = "SystemSync",
-                        Note = "Ứng tuyển trực tuyến qua SmartCV",
-                        ChangedAt = application.AppliedAt
-                    });
-                    _context.ApplicationTrackers.Add(newTracker);
-                }
-                else
-                {
-                    string prevKanbanStatus = existingTracker.KanbanStatus;
-                    existingTracker.ApplicationID = application.ApplicationID;
-                    existingTracker.ResumeID = request.ResumeId;
-                    existingTracker.LastSyncedOfficialStatus = application.Status;
-                    if (prevKanbanStatus != "Applied")
-                    {
-                        existingTracker.KanbanStatus = "Applied";
-                        _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                        var newTracker = new ApplicationTracker
                         {
-                            TrackerID = existingTracker.TrackerID,
                             UserID = userId,
-                            FromStatus = prevKanbanStatus,
+                            JobID = request.JobId,
+                            ResumeID = request.ResumeId,
+                            ApplicationID = application.ApplicationID,
+                            KanbanStatus = "Applied",
+                            LastSyncedOfficialStatus = application.Status,
+                            SortOrder = 0,
+                            CreatedAt = application.AppliedAt,
+                            UpdatedAt = application.AppliedAt
+                        };
+                        newTracker.StatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            UserID = userId,
+                            FromStatus = null,
                             ToStatus = "Applied",
                             ChangeSource = "SystemSync",
-                            Note = "Đã nộp hồ sơ ứng tuyển chính thức",
-                            ChangedAt = DateTime.Now
+                            Note = "Ứng tuyển trực tuyến qua SmartCV",
+                            ChangedAt = application.AppliedAt
                         });
+                        _context.ApplicationTrackers.Add(newTracker);
                     }
-                    existingTracker.UpdatedAt = DateTime.Now;
+                    else
+                    {
+                        string prevKanbanStatus = existingTracker.KanbanStatus;
+                        existingTracker.ApplicationID = application.ApplicationID;
+                        existingTracker.ResumeID = request.ResumeId;
+                        existingTracker.LastSyncedOfficialStatus = application.Status;
+                        if (prevKanbanStatus != "Applied")
+                        {
+                            existingTracker.KanbanStatus = "Applied";
+                            _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                            {
+                                TrackerID = existingTracker.TrackerID,
+                                UserID = userId,
+                                FromStatus = prevKanbanStatus,
+                                ToStatus = "Applied",
+                                ChangeSource = "SystemSync",
+                                Note = "Đã nộp hồ sơ ứng tuyển chính thức",
+                                ChangedAt = DateTime.Now
+                            });
+                        }
+                        existingTracker.UpdatedAt = DateTime.Now;
+                    }
+                    await _context.SaveChangesAsync();
+
+                    // Tạo thông báo cho ứng viên khi ứng tuyển thành công
+                    await NotificationController.CreateNotification(
+                        _context, _hubContext, userId, "Application",
+                        $"Ứng tuyển thành công",
+                        $"Bạn đã nộp đơn ứng tuyển vị trí \"{job.Title}\". Hãy chờ nhà tuyển dụng phản hồi.",
+                        "/Account/Applications");
+
+                    return Json(new { success = true, message = "Ứng tuyển thành công!" });
                 }
-                await _context.SaveChangesAsync();
-
-                // Tạo thông báo cho ứng viên khi ứng tuyển thành công
-                await NotificationController.CreateNotification(
-                    _context, _hubContext, userId, "Application",
-                    $"Ứng tuyển thành công",
-                    $"Bạn đã nộp đơn ứng tuyển vị trí \"{job.Title}\". Hãy chờ nhà tuyển dụng phản hồi.",
-                    "/Account/Applications");
-
-                return Json(new { success = true, message = "Ứng tuyển thành công!" });
+                finally
+                {
+                    keyLock.Release();
+                }
             }
             catch (Exception ex)
             {

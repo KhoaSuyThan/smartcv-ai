@@ -546,7 +546,21 @@
                 </button>
             </div>
         </div>
-        <div class="text-muted small mt-2"><i class="fas fa-info-circle me-1"></i>AI sẽ so khớp tất cả CV công khai với mô tả công việc đã chọn</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top" style="border-color: var(--sm-border) !important; @(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
+            <div class="btn-group" role="group" aria-label="Nguồn dữ liệu SmartMatch">
+                <input type="radio" class="btn-check" name="matchSource" id="srcLive" value="live" checked onchange="onSourceChange()">
+                <label class="btn btn-sm btn-outline-primary rounded-start-pill px-3 fw-semibold" for="srcLive">
+                    <i class="fas fa-users me-1"></i>Ứng viên thực tế (DB)
+                </label>
+                <input type="radio" class="btn-check" name="matchSource" id="srcBenchmark" value="benchmark" onchange="onSourceChange()">
+                <label class="btn btn-sm btn-outline-secondary rounded-end-pill px-3 fw-semibold" for="srcBenchmark">
+                    <i class="fas fa-database me-1"></i>Kho mẫu 3.320 CV (Demo / NCKH)
+                </label>
+            </div>
+            <div class="text-muted small" id="sourceHintText">
+                <i class="fas fa-info-circle me-1"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này
+            </div>
+        </div>
     </div>
 
     <!-- Stats -->
@@ -647,6 +661,23 @@
     // Quản lý danh sách ID ứng viên được chọn để so sánh (tối đa 3)
     let selectedCompareIds = new Set();
 
+    function getSelectedSource() {
+        const checked = document.querySelector('input[name="matchSource"]:checked');
+        return checked ? checked.value : 'live';
+    }
+
+    function onSourceChange() {
+        const source = getSelectedSource();
+        const hint = document.getElementById('sourceHintText');
+        if (hint) {
+            hint.innerHTML = source === 'live'
+                ? '<i class="fas fa-info-circle me-1"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này'
+                : '<i class="fas fa-flask me-1"></i>Chế độ Demo/NCKH: quét kho mẫu tĩnh 3.320 CV đã ẩn danh PII';
+        }
+        clearCompareSelection();
+        if (jobSelect.value) loadExistingResults(jobSelect.value);
+    }
+
     jobSelect.addEventListener('change', function() {
         btnAnalyze.disabled = !this.value;
         clearCompareSelection();
@@ -656,9 +687,10 @@
     function startAnalysis() {
         const jobId = jobSelect.value;
         if (!jobId) return;
+        const source = getSelectedSource();
         btnAnalyze.disabled = true;
         clearCompareSelection();
-        showLoading(true);
+        showLoading(true, source);
 
         // Xóa kết quả cũ trên màn hình trước khi phân tích
         document.getElementById('resultsSection').innerHTML = '';
@@ -670,13 +702,13 @@
         fetch('/SmartMatch/AnalyzeJob', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-            body: 'jobId=' + jobId,
+            body: 'jobId=' + encodeURIComponent(jobId) + '&source=' + encodeURIComponent(source),
             signal: controller.signal
         })
         .then(r => r.json())
         .then(data => {
             clearTimeout(timeout);
-            showLoading(false);
+            showLoading(false, source);
             btnAnalyze.disabled = false;
             if (data.success && data.candidates && data.candidates.length > 0) {
                 renderResults(data);
@@ -687,7 +719,7 @@
         })
         .catch(err => {
             clearTimeout(timeout);
-            showLoading(false);
+            showLoading(false, source);
             btnAnalyze.disabled = false;
             loadExistingResults(jobId);
             if (err.name === 'AbortError') {
@@ -697,7 +729,8 @@
     }
 
     function loadExistingResults(jobId) {
-        fetch('/SmartMatch/GetResults?jobId=' + jobId)
+        const source = getSelectedSource();
+        fetch('/SmartMatch/GetResults?jobId=' + encodeURIComponent(jobId) + '&source=' + encodeURIComponent(source))
         .then(r => r.json())
         .then(data => {
             if (data.success) {
@@ -710,14 +743,16 @@
         });
     }
 
-    function showLoading(show) {
+    function showLoading(show, source) {
         const overlay = document.getElementById('loadingOverlay');
         const progress = document.getElementById('loadingProgress');
         const loadingText = document.getElementById('loadingText');
         if (show) {
             overlay.classList.add('show');
             let w = 0, seconds = 0;
-            loadingText.textContent = 'Đang quét 3.320 CV qua Vector Cache và chấm điểm ATS Scorer...';
+            loadingText.textContent = source === 'benchmark'
+                ? 'Đang quét 3.320 CV mẫu qua Vector Cache và chấm điểm ATS Scorer...'
+                : 'Đang quét CV người dùng thực tế trong CSDL và chấm điểm ATS Scorer...';
             const interval = setInterval(() => {
                 w += Math.random() * 15;
                 if (w > 90) w = 90;
@@ -748,20 +783,25 @@
         document.getElementById('statStrong').textContent = strong;
         document.getElementById('statPartial').textContent = partial;
 
-        // Latency Badge
+        // Latency Badge hiển thị đúng số CV thực quét
+        const scannedCount = Number(data.totalScanned || data.totalCandidates || 0).toLocaleString('vi-VN');
+        const currentSource = data.source || getSelectedSource();
+        const sourceTag = currentSource === 'live'
+            ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-2">Ứng viên thực tế</span>'
+            : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill ms-2">Kho mẫu 3.320 CV</span>';
         let latencyBadge = '';
         if (data.latency) {
             latencyBadge = `<div class="sm-latency-badge ms-auto">
                 <i class="fas fa-bolt text-warning"></i>
-                <span>Vòng 1 (Vector 3.320 CVs): <strong>${data.latency.v1_vector_cache_ms}ms</strong> | Vòng 2 (ATS Scorer): <strong>${data.latency.v2_ats_scoring_ms}ms</strong> | Tổng: <strong>${data.latency.total_latency_ms}ms</strong></span>
+                <span>Vòng 1 (Vector ${scannedCount} CVs): <strong>${data.latency.v1_vector_cache_ms}ms</strong> | Vòng 2 (ATS Scorer): <strong>${data.latency.v2_ats_scoring_ms}ms</strong> | Tổng: <strong>${data.latency.total_latency_ms}ms</strong></span>
             </div>`;
         }
 
         // Header
         let html = `<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mt-4 gap-2">
             <div>
-                <h4 class="fw-bold mb-1" style="color: var(--sm-text);"><i class="fas fa-trophy text-warning me-2"></i>Bảng Xếp Hạng Ứng Viên</h4>
-                <span class="text-muted small">${data.jobTitle} — ${data.companyName || ''}</span>
+                <h4 class="fw-bold mb-1" style="color: var(--sm-text);"><i class="fas fa-trophy text-warning me-2"></i>Bảng Xếp Hạng Ứng Viên ${sourceTag}</h4>
+                <span class="text-muted small">${escapeHtml(data.jobTitle || '')} — ${escapeHtml(data.companyName || '')}</span>
             </div>
             ${latencyBadge}
         </div>`;
@@ -796,10 +836,20 @@
             const circumference = 2 * Math.PI * 24;
             const offset = circumference - (c.matchScore / 100) * circumference;
 
-            // Nút xem PDF gốc nếu là hồ sơ benchmark
-            const pdfBtn = c.hasPdf
-                ? `<a href="/SmartMatch/ViewCandidatePdf?id=${c.resumeId}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill ms-2" title="Mở file PDF gốc trong tab mới"><i class="fas fa-file-pdf me-1"></i>Xem PDF</a>`
-                : '';
+            // Nút xem hồ sơ: ưu tiên link CV thật nếu là ứng viên thực tế, hoặc PDF gốc với kho mẫu
+            const safeViewUrl = sanitizeUrl(c.viewCvUrl);
+            const pdfBtn = safeViewUrl
+                ? `<a href="${safeViewUrl}" target="_blank" class="btn btn-sm btn-outline-info rounded-pill ms-2" title="Mở hồ sơ ứng viên trong tab mới"><i class="fas fa-id-card me-1"></i>Xem CV</a>`
+                : (c.hasPdf
+                    ? `<a href="/SmartMatch/ViewCandidatePdf?id=${c.resumeId}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill ms-2" title="Mở file PDF gốc trong tab mới"><i class="fas fa-file-pdf me-1"></i>Xem PDF</a>`
+                    : '');
+
+            // Nhãn phân biệt nguồn hồ sơ
+            const candidateOriginBadge = (c.source === 'live' || currentSource === 'live')
+                ? (c.isApplied
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-2" style="font-size:0.7rem"><i class="fas fa-paper-plane me-1"></i>Đã ứng tuyển</span>`
+                    : `<span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill ms-2" style="font-size:0.7rem"><i class="fas fa-globe me-1"></i>CV Công khai</span>`)
+                : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill ms-2" style="font-size:0.7rem">Hồ sơ mẫu</span>`;
 
             // Checkbox chọn so sánh với aria-label an toàn tuyệt đối
             const isChecked = selectedCompareIds.has(c.resumeId) ? 'checked' : '';
@@ -816,7 +866,7 @@
                 <div class="sm-rank-badge ${rankClass}">${medal}</div>
                 <img src="${safeAvatarUrl}" class="sm-avatar-sm" alt="${safeFullNameAttr}" onerror="this.src='https://ui-avatars.com/api/?name=UV&background=random'">
                 <div class="sm-candidate-info">
-                    <div class="sm-candidate-name">${safeFullName}</div>
+                    <div class="sm-candidate-name d-flex align-items-center flex-wrap">${safeFullName}${candidateOriginBadge}</div>
                     <div class="sm-candidate-role"><i class="fas fa-briefcase me-1"></i>${safeJobTitle}</div>
                 </div>
                 <div class="sm-score-ring">
@@ -1080,7 +1130,8 @@
             },
             body: JSON.stringify({
                 jobId: parseInt(jobId),
-                resumeIds: Array.from(selectedCompareIds)
+                resumeIds: Array.from(selectedCompareIds),
+                source: getSelectedSource()
             })
         })
         .then(response => response.json())

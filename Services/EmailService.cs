@@ -16,7 +16,12 @@ namespace DoAnCS.Services
             _env = env;
         }
 
-        public async Task SendEmailAsync(string email, string subject, string message)
+        public Task SendEmailAsync(string email, string subject, string message)
+        {
+            return SendEmailAsync(email, subject, message, replyTo: null, attachment: null);
+        }
+
+        public async Task SendEmailAsync(string email, string subject, string message, string? replyTo, EmailAttachmentPayload? attachment = null)
         {
             // Bảo mật & Tiết kiệm tài nguyên: Chỉ bỏ qua gửi email thực cho test_e2e_ ở môi trường Development
             if (string.IsNullOrEmpty(email) || (_env.IsDevelopment() && email.StartsWith("test_e2e_")))
@@ -38,22 +43,51 @@ namespace DoAnCS.Services
             var senderEmail = emailSettings["SenderEmail"];
             var senderPassword = emailSettings["SenderPassword"];
 
+            if (string.IsNullOrWhiteSpace(smtpServer) || string.IsNullOrWhiteSpace(senderEmail))
+            {
+                Console.WriteLine($"[Email Warning] Thiếu cấu hình EmailSettings (SmtpServer/SenderEmail), bỏ qua gửi email '{subject}'.");
+                return;
+            }
+
             using var client = new SmtpClient(smtpServer, smtpPort)
             {
                 Credentials = new NetworkCredential(senderEmail, senderPassword),
                 EnableSsl = true
             };
 
-            var mailMessage = new MailMessage
+            using var mailMessage = new MailMessage
             {
-                From = new MailAddress(senderEmail!, senderName),
+                From = new MailAddress(senderEmail, senderName),
                 Subject = subject,
                 Body = message,
                 IsBodyHtml = true
             };
             mailMessage.To.Add(email);
 
-            await client.SendMailAsync(mailMessage);
+            if (!string.IsNullOrWhiteSpace(replyTo))
+            {
+                try
+                {
+                    mailMessage.ReplyToList.Add(new MailAddress(replyTo.Trim()));
+                }
+                catch { /* Bỏ qua nếu định dạng Reply-To không hợp lệ */ }
+            }
+
+            MemoryStream? attachmentStream = null;
+            try
+            {
+                if (attachment != null && attachment.ContentBytes.Length > 0 && !string.IsNullOrWhiteSpace(attachment.FileName))
+                {
+                    attachmentStream = new MemoryStream(attachment.ContentBytes);
+                    mailMessage.Attachments.Add(new Attachment(attachmentStream, attachment.FileName, attachment.ContentType));
+                }
+
+                await client.SendMailAsync(mailMessage);
+            }
+            finally
+            {
+                attachmentStream?.Dispose();
+            }
         }
 
         /// <summary>

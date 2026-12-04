@@ -370,18 +370,121 @@ namespace DoAnCS.Controllers
             return View(job);
         }
 
-        // [POST] Xóa việc làm
+        // [POST] Xóa việc làm an toàn trong Transaction, gỡ toàn bộ ràng buộc khóa ngoại (BIZ-04)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteJob(int id)
         {
             var job = await _context.Jobs.FindAsync(id);
-            if (job != null)
+            if (job == null) return Ok();
+
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
             {
-                _context.Jobs.Remove(job);
+                await DeleteJobsSafelyInTxAsync(new List<int> { id });
                 await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+                return Ok();
             }
-            return Ok(); // Trả về Ok để xử lý AJAX cho mượt
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                Console.WriteLine($"[Admin DeleteJob Error] JobID={id}: {ex.Message}");
+                return StatusCode(500, new { success = false, message = "Không thể xóa tin tuyển dụng do lỗi ràng buộc dữ liệu." });
+            }
+        }
+
+        /// <summary>
+        /// BIZ-04: Xóa danh sách Jobs an toàn trong Transaction hiện tại:
+        /// - Đặt NULL các tham chiếu trên dữ liệu cá nhân của ứng viên (Resumes, CoverLetters, InterviewSessions, CandidateInterviewEvents).
+        /// - Xóa các bản ghi phụ thuộc trực tiếp vào Job (JobOffers, InterviewSchedules, Applications, Trackers, SavedJobs, CVMatchResults...).
+        /// </summary>
+        private async Task DeleteJobsSafelyInTxAsync(List<int> jobIds)
+        {
+            if (jobIds == null || jobIds.Count == 0) return;
+
+            var applicationIds = await _context.Applications
+                .Where(a => jobIds.Contains(a.JobID))
+                .Select(a => a.ApplicationID)
+                .ToListAsync();
+
+            var trackerIds = await _context.ApplicationTrackers
+                .Where(t => jobIds.Contains(t.JobID) || (t.ApplicationID.HasValue && applicationIds.Contains(t.ApplicationID.Value)))
+                .Select(t => t.TrackerID)
+                .ToListAsync();
+
+            var scheduleIds = applicationIds.Count > 0
+                ? await _context.InterviewSchedules
+                    .Where(s => applicationIds.Contains(s.ApplicationID))
+                    .Select(s => s.ScheduleID)
+                    .ToListAsync()
+                : new List<int>();
+
+            // 1. Gỡ tham chiếu (= NULL) trên dữ liệu cá nhân của ứng viên để không mất dữ liệu của họ
+            var linkedResumes = await _context.Resumes
+                .Where(r => r.TargetJobID.HasValue && jobIds.Contains(r.TargetJobID.Value))
+                .ToListAsync();
+            foreach (var r in linkedResumes) r.TargetJobID = null;
+
+            var linkedCoverLetters = await _context.CoverLetters
+                .Where(cl => cl.JobId.HasValue && jobIds.Contains(cl.JobId.Value))
+                .ToListAsync();
+            foreach (var cl in linkedCoverLetters) cl.JobId = null;
+
+            var linkedSessions = await _context.InterviewSessions
+                .Where(s => s.JobID.HasValue && jobIds.Contains(s.JobID.Value))
+                .ToListAsync();
+            foreach (var s in linkedSessions) s.JobID = null;
+
+            if (trackerIds.Count > 0 || scheduleIds.Count > 0)
+            {
+                var linkedEvents = await _context.CandidateInterviewEvents
+                    .Where(e => (e.TrackerID.HasValue && trackerIds.Contains(e.TrackerID.Value))
+                             || (e.SourceScheduleID.HasValue && scheduleIds.Contains(e.SourceScheduleID.Value)))
+                    .ToListAsync();
+                foreach (var ev in linkedEvents)
+                {
+                    if (ev.TrackerID.HasValue && trackerIds.Contains(ev.TrackerID.Value)) ev.TrackerID = null;
+                    if (ev.SourceScheduleID.HasValue && scheduleIds.Contains(ev.SourceScheduleID.Value)) ev.SourceScheduleID = null;
+                }
+            }
+
+            // 2. Xóa các bản ghi phụ thuộc trực tiếp theo thứ tự từ lá lên gốc
+            if (trackerIds.Count > 0)
+            {
+                var notes = await _context.RecruitmentNotes.Where(n => trackerIds.Contains(n.TrackerID)).ToListAsync();
+                if (notes.Count > 0) _context.RecruitmentNotes.RemoveRange(notes);
+
+                var histories = await _context.ApplicationStatusHistories.Where(h => trackerIds.Contains(h.TrackerID)).ToListAsync();
+                if (histories.Count > 0) _context.ApplicationStatusHistories.RemoveRange(histories);
+
+                var trackers = await _context.ApplicationTrackers.Where(t => trackerIds.Contains(t.TrackerID)).ToListAsync();
+                if (trackers.Count > 0) _context.ApplicationTrackers.RemoveRange(trackers);
+            }
+
+            if (applicationIds.Count > 0)
+            {
+                var offers = await _context.JobOffers.Where(o => applicationIds.Contains(o.ApplicationID)).ToListAsync();
+                if (offers.Count > 0) _context.JobOffers.RemoveRange(offers);
+
+                var schedules = await _context.InterviewSchedules.Where(s => applicationIds.Contains(s.ApplicationID)).ToListAsync();
+                if (schedules.Count > 0) _context.InterviewSchedules.RemoveRange(schedules);
+
+                var apps = await _context.Applications.Where(a => applicationIds.Contains(a.ApplicationID)).ToListAsync();
+                if (apps.Count > 0) _context.Applications.RemoveRange(apps);
+            }
+
+            var savedJobs = await _context.SavedJobs.Where(s => jobIds.Contains(s.JobId)).ToListAsync();
+            if (savedJobs.Count > 0) _context.SavedJobs.RemoveRange(savedJobs);
+
+            var matchResults = await _context.CVMatchResults.Where(m => jobIds.Contains(m.JobID)).ToListAsync();
+            if (matchResults.Count > 0) _context.CVMatchResults.RemoveRange(matchResults);
+
+            var preps = await _context.RecruiterInterviewPreps.Where(p => jobIds.Contains(p.JobID)).ToListAsync();
+            if (preps.Count > 0) _context.RecruiterInterviewPreps.RemoveRange(preps);
+
+            var jobs = await _context.Jobs.Where(j => jobIds.Contains(j.JobID)).ToListAsync();
+            if (jobs.Count > 0) _context.Jobs.RemoveRange(jobs);
         }
         
         // 1. Trang quản lý Jobs
@@ -699,37 +802,81 @@ namespace DoAnCS.Controllers
             return RedirectToAction(nameof(Companies));
         }
 
-        // 3. Sửa công ty (POST)
+        // 3. Sửa công ty (POST) — BIZ-04: Dùng DTO whitelist chống Over-posting (giữ nguyên OwnerUserID)
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditCompany(Company company)
+        public async Task<IActionResult> EditCompany(AdminEditCompanyDto dto)
         {
-            if (ModelState.IsValid)
+            if (dto == null || dto.CompanyID <= 0 || string.IsNullOrWhiteSpace(dto.Name))
             {
-                _context.Update(company);
-                await _context.SaveChangesAsync();
-                TempData["Success"] = "Cập nhật thông tin thành công!";
+                TempData["Error"] = "Thông tin công ty không hợp lệ.";
+                return RedirectToAction(nameof(Companies));
             }
+
+            var existing = await _context.Companies.FindAsync(dto.CompanyID);
+            if (existing == null)
+            {
+                TempData["Error"] = "Không tìm thấy công ty cần cập nhật.";
+                return RedirectToAction(nameof(Companies));
+            }
+
+            existing.Name = dto.Name.Trim();
+            existing.Website = string.IsNullOrWhiteSpace(dto.Website) ? null : dto.Website.Trim();
+            existing.LogoUrl = string.IsNullOrWhiteSpace(dto.LogoUrl) ? null : dto.LogoUrl.Trim();
+            existing.Address = string.IsNullOrWhiteSpace(dto.Address) ? null : dto.Address.Trim();
+            existing.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+
+            await _context.SaveChangesAsync();
+            TempData["Success"] = "Cập nhật thông tin thành công!";
             return RedirectToAction(nameof(Companies));
         }
 
-        // 4. Xóa công ty và tất cả Jobs liên quan
+        // 4. Xóa công ty và gỡ toàn bộ khóa ngoại an toàn trong Transaction (BIZ-04)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteCompany(int id)
         {
             var company = await _context.Companies.FindAsync(id);
-            if (company != null)
+            if (company == null)
             {
-                // Tìm và xóa tất cả Jobs thuộc về công ty này
-                var relatedJobs = _context.Jobs.Where(j => j.CompanyID == id);
-                _context.Jobs.RemoveRange(relatedJobs);
+                return RedirectToAction(nameof(Companies));
+            }
 
-                // Sau đó xóa công ty
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                // 1. Xóa an toàn tất cả Jobs và bản ghi phụ thuộc thuộc công ty này
+                var companyJobIds = await _context.Jobs
+                    .Where(j => j.CompanyID == id)
+                    .Select(j => j.JobID)
+                    .ToListAsync();
+                await DeleteJobsSafelyInTxAsync(companyJobIds);
+
+                // 2. Gỡ CompanyID khỏi tất cả User đang gắn với công ty (giữ nguyên tài khoản)
+                var companyUsers = await _context.Users.Where(u => u.CompanyID == id).ToListAsync();
+                foreach (var u in companyUsers)
+                {
+                    u.CompanyID = null;
+                }
+
+                // 3. Xóa các yêu cầu gia nhập công ty thuộc công ty này
+                var joinReqs = await _context.CompanyJoinRequests.Where(r => r.CompanyID == id).ToListAsync();
+                if (joinReqs.Count > 0) _context.CompanyJoinRequests.RemoveRange(joinReqs);
+
+                // 4. Xóa công ty
                 _context.Companies.Remove(company);
                 await _context.SaveChangesAsync();
-                TempData["Success"] = "Đã xóa công ty và các tin tuyển dụng liên quan!";
+                await tx.CommitAsync();
+
+                TempData["Success"] = "Đã xóa công ty và gỡ liên kết toàn bộ dữ liệu liên quan!";
             }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                Console.WriteLine($"[Admin DeleteCompany Error] CompanyID={id}: {ex.Message}");
+                TempData["Error"] = "Không thể xóa công ty do lỗi ràng buộc dữ liệu.";
+            }
+
             return RedirectToAction(nameof(Companies));
         }
 
@@ -1016,6 +1163,11 @@ namespace DoAnCS.Controllers
                 if (request.User != null)
                 {
                     request.User.IsPro = true;
+                    // BIZ-04: Cộng dồn 1 tháng thời hạn Pro (giống PayOS) để ProExpirationService theo dõi chính xác
+                    var baseDate = (request.User.ProExpirationDate.HasValue && request.User.ProExpirationDate.Value > DateTime.Now)
+                        ? request.User.ProExpirationDate.Value
+                        : DateTime.Now;
+                    request.User.ProExpirationDate = baseDate.AddMonths(1);
                 }
 
                 await _context.SaveChangesAsync();
@@ -1537,5 +1689,18 @@ namespace DoAnCS.Controllers
                 Console.WriteLine($"[AdminController] Không thể đồng bộ metadata mẫu '{tpl.TemplateKey}': {ex.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// DTO cập nhật thông tin Công ty cho Admin (BIZ-04: chống Over-posting ghi đè OwnerUserID).
+    /// </summary>
+    public class AdminEditCompanyDto
+    {
+        public int CompanyID { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Website { get; set; }
+        public string? LogoUrl { get; set; }
+        public string? Address { get; set; }
+        public string? Description { get; set; }
     }
 }
