@@ -372,6 +372,7 @@ namespace DoAnCS.Controllers
 
         // [POST] Xóa việc làm
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteJob(int id)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -490,11 +491,18 @@ namespace DoAnCS.Controllers
 
                     if (uploadImage != null && uploadImage.Length > 0)
                     {
+                        var imgCheck = FileSecurityHelper.ValidateImage(uploadImage, 2 * 1024 * 1024);
+                        if (!imgCheck.IsValid)
+                        {
+                            TempData["Error"] = imgCheck.ErrorMessage;
+                            return RedirectToAction(nameof(VueTemplates));
+                        }
+
                         var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
                         string folder = Path.Combine(baseUploadsFolder, "images", "templates");
                         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
 
-                        string fileName = "vue_" + Guid.NewGuid().ToString().Substring(0, 8) + Path.GetExtension(uploadImage.FileName);
+                        string fileName = "vue_" + Guid.NewGuid().ToString("N").Substring(0, 8) + imgCheck.SafeExtension;
                         string filePath = Path.Combine(folder, fileName);
 
                         using (var stream = new FileStream(filePath, FileMode.Create))
@@ -523,6 +531,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleVueTemplateStatus(int id)
         {
             var template = await _context.VueTemplates.FindAsync(id);
@@ -596,11 +605,18 @@ namespace DoAnCS.Controllers
 
                     if (uploadImage != null && uploadImage.Length > 0)
                     {
+                        var imgCheck = FileSecurityHelper.ValidateImage(uploadImage, 2 * 1024 * 1024);
+                        if (!imgCheck.IsValid)
+                        {
+                            ModelState.AddModelError("", imgCheck.ErrorMessage ?? "Ảnh thumbnail không hợp lệ.");
+                            return View(template);
+                        }
+
                         var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
                         string folder = Path.Combine(baseUploadsFolder, "images", "templates");
                         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
 
-                        string fileName = "vue_" + Guid.NewGuid().ToString().Substring(0, 8) + Path.GetExtension(uploadImage.FileName);
+                        string fileName = "vue_" + Guid.NewGuid().ToString("N").Substring(0, 8) + imgCheck.SafeExtension;
                         string filePath = Path.Combine(folder, fileName);
 
                         using (var stream = new FileStream(filePath, FileMode.Create))
@@ -657,6 +673,14 @@ namespace DoAnCS.Controllers
                 TotalJobs = await _context.Jobs.CountAsync(),
                 TotalResumes = await _context.Resumes.CountAsync()
             };
+
+            // Nạp thêm danh sách yêu cầu HR gia nhập công ty đang chờ duyệt (SEC-02)
+            ViewBag.PendingCompanyJoinRequests = await _context.CompanyJoinRequests
+                .Include(r => r.User)
+                .Include(r => r.Company)
+                .Where(r => r.Status == 0)
+                .OrderByDescending(r => r.CreatedAt)
+                .ToListAsync();
 
             return View(vm);
         }
@@ -898,6 +922,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> TestGemini([FromBody] System.Text.Json.JsonElement payload)
         {
             try 
@@ -1029,6 +1054,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint chạy Suite Hệ thống
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunSystemTestSuite()
         {
             try
@@ -1055,6 +1081,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint chạy Suite E2E Playwright
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunE2ETestSuite()
         {
             try
@@ -1071,6 +1098,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint chạy một kịch bản E2E đơn lẻ
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunSingleE2ETest(string scenarioName)
         {
             try
@@ -1087,6 +1115,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint lưu kết quả toàn bộ lượt chạy E2E vào database
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveE2ETestRun([FromBody] TestSuiteResult suiteResult)
         {
             try
@@ -1146,6 +1175,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint xóa một bản ghi kiểm thử
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteTestRun(int id)
         {
             try
@@ -1179,6 +1209,7 @@ namespace DoAnCS.Controllers
 
         // API Endpoint lưu danh sách các bước kịch bản đã chỉnh sửa
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveTestSteps([FromBody] List<TestStep> steps)
         {
             try

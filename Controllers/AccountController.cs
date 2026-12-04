@@ -11,6 +11,9 @@ using DoAnCS.Services;
 using PayOS;
 using PayOS.Models.V2.PaymentRequests;
 using PayOS.Models.Webhooks;
+using System.Net;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.RateLimiting;
 
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.SignalR;
@@ -96,7 +99,7 @@ namespace DoAnCS.Controllers
                                     <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cảm ơn bạn đã lựa chọn CVBuilder Pro</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{model.Register.FullName}</strong>,</p>
+                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(model.Register.FullName)}</strong>,</p>
                                     <p>Bạn đang thực hiện đăng ký tài khoản trên hệ thống <strong>CVBuilder Pro</strong>. Vui lòng sử dụng mã OTP dưới đây để xác thực địa chỉ email:</p>
                                     
                                     <div style='text-align: center; margin: 30px 0;'>
@@ -159,7 +162,8 @@ namespace DoAnCS.Controllers
                 return View();
             }
 
-            if (sessionOtp != otp && !(email != null && email.StartsWith("test_e2e_") && otp == "123456"))
+            bool isDevE2eBypass = _webHostEnvironment.IsDevelopment() && email != null && email.StartsWith("test_e2e_") && otp == "123456";
+            if (sessionOtp != otp && !isDevE2eBypass)
             {
                 ViewBag.Error = "Mã OTP không chính xác. Vui lòng kiểm tra lại.";
                 return View();
@@ -183,43 +187,72 @@ namespace DoAnCS.Controllers
                     return View();
                 }
 
-                var user = new User
-                {
-                    FullName = registerModel.FullName,
-                    Email = registerModel.Email,
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerModel.Password),
-                    Role = registerModel.Role,
-                    CreatedAt = DateTime.Now
-                };
+                Company? matchedExistingCompany = null;
+                Company? createdNewCompany = null;
+                string desiredRole = registerModel.Role == "Recruiter" ? "Recruiter" : "User";
 
-                if (user.Role == "Recruiter")
+                if (desiredRole == "Recruiter")
                 {
-                    if (string.IsNullOrEmpty(registerModel.CompanyName) || string.IsNullOrEmpty(registerModel.TaxCode))
+                    if (string.IsNullOrWhiteSpace(registerModel.CompanyName) || string.IsNullOrWhiteSpace(registerModel.TaxCode))
                     {
                         ViewBag.Error = "Thông tin công ty hoặc mã số thuế không hợp lệ.";
                         return View();
                     }
 
                     string inputCompanyName = registerModel.CompanyName.Trim();
-                    var company = await _context.Companies
-                        .FirstOrDefaultAsync(c => c.Name.ToLower() == inputCompanyName.ToLower());
+                    string inputTaxCode = registerModel.TaxCode.Trim();
+                    matchedExistingCompany = await _context.Companies
+                        .FirstOrDefaultAsync(c =>
+                            c.Name.ToLower() == inputCompanyName.ToLower() ||
+                            (!string.IsNullOrEmpty(c.TaxCode) && c.TaxCode.ToLower() == inputTaxCode.ToLower()));
 
-                    if (company == null)
+                    if (matchedExistingCompany == null)
                     {
-                        company = new Company
+                        createdNewCompany = new Company
                         {
                             Name = inputCompanyName,
-                            TaxCode = registerModel.TaxCode,
+                            TaxCode = inputTaxCode,
                             CreatedAt = DateTime.Now
                         };
-                        _context.Companies.Add(company);
+                        _context.Companies.Add(createdNewCompany);
                         await _context.SaveChangesAsync();
                     }
-                    user.CompanyID = company.CompanyID;
                 }
+
+                // SEC-02: Nếu trùng doanh nghiệp đã tồn tại, tạm cấp Role = "User" (chưa gán CompanyID) và tạo yêu cầu chờ duyệt
+                var user = new User
+                {
+                    FullName = registerModel.FullName,
+                    Email = registerModel.Email,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(registerModel.Password),
+                    Role = (desiredRole == "Recruiter" && matchedExistingCompany == null) ? "Recruiter" : "User",
+                    CompanyID = createdNewCompany?.CompanyID,
+                    CreatedAt = DateTime.Now
+                };
 
                 _context.Users.Add(user);
                 await _context.SaveChangesAsync();
+
+                if (createdNewCompany != null)
+                {
+                    // Gán tài khoản tạo doanh nghiệp làm chủ sở hữu ban đầu (OwnerUserID)
+                    createdNewCompany.OwnerUserID = user.UserID;
+                    await _context.SaveChangesAsync();
+                }
+                else if (matchedExistingCompany != null)
+                {
+                    var joinReq = new CompanyJoinRequest
+                    {
+                        UserID = user.UserID,
+                        CompanyID = matchedExistingCompany.CompanyID,
+                        Status = 0,
+                        Note = $"Đăng ký mới với MST: {registerModel.TaxCode?.Trim()}",
+                        CreatedAt = DateTime.Now
+                    };
+                    _context.CompanyJoinRequests.Add(joinReq);
+                    await _context.SaveChangesAsync();
+                    await NotifyCompanyJoinRequestAsync(matchedExistingCompany, user);
+                }
 
                 // Gửi thư chào mừng đăng ký thành công (chạy ngầm)
                 var scheme = Request.Scheme;
@@ -237,7 +270,7 @@ namespace DoAnCS.Controllers
                                     <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Tài khoản của bạn đã được kích hoạt thành công</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{user.FullName}</strong>,</p>
+                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong>,</p>
                                     <p>Cảm ơn bạn đã xác thực và lựa chọn hệ thống <strong>CVBuilder Pro</strong>. Tài khoản của bạn đã được đăng ký thành công với các thông tin chi tiết sau:</p>
                                     
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
@@ -279,7 +312,9 @@ namespace DoAnCS.Controllers
                 HttpContext.Session.Remove("PendingRegister");
 
                 // Thêm thông báo thành công cho màn hình đăng nhập
-                TempData["SuccessMessage"] = "Đăng ký tài khoản và xác thực email thành công! Vui lòng đăng nhập.";
+                TempData["SuccessMessage"] = matchedExistingCompany != null
+                    ? $"Đăng ký tài khoản thành công! Do doanh nghiệp \"{matchedExistingCompany.Name}\" đã tồn tại, yêu cầu gia nhập vai trò Nhà tuyển dụng của bạn đã được gửi tới Chủ doanh nghiệp/Quản trị viên để duyệt."
+                    : "Đăng ký tài khoản và xác thực email thành công! Vui lòng đăng nhập.";
                 return RedirectToAction("Login");
             }
             catch (Exception ex)
@@ -384,12 +419,12 @@ namespace DoAnCS.Controllers
                                 string subject = "Cảnh báo bảo mật: Phát hiện thiết bị đăng nhập mới trên CVBuilder";
                                 string body = $@"
                                     <h3>Phát hiện đăng nhập mới từ thiết bị hoặc địa chỉ IP lạ</h3>
-                                    <p>Chào <b>{user.FullName}</b>,</p>
+                                    <p>Chào <b>{WebUtility.HtmlEncode(user.FullName)}</b>,</p>
                                     <p>Tài khoản của bạn vừa được đăng nhập thành công từ một thiết bị hoặc địa điểm mới:</p>
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin: 15px 0;'>
-                                        <p style='margin: 4px 0;'><b>Địa chỉ IP:</b> {currentIP}</p>
-                                        <p style='margin: 4px 0;'><b>Thiết bị/Trình duyệt:</b> {currentDevice}</p>
-                                        <p style='margin: 4px 0;'><b>Vị trí tương đối:</b> {currentLocation}</p>
+                                        <p style='margin: 4px 0;'><b>Địa chỉ IP:</b> {WebUtility.HtmlEncode(currentIP)}</p>
+                                        <p style='margin: 4px 0;'><b>Thiết bị/Trình duyệt:</b> {WebUtility.HtmlEncode(currentDevice)}</p>
+                                        <p style='margin: 4px 0;'><b>Vị trí tương đối:</b> {WebUtility.HtmlEncode(currentLocation)}</p>
                                         <p style='margin: 4px 0;'><b>Thời gian đăng nhập:</b> {DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")}</p>
                                     </div>
                                     <p>Phiên đăng nhập cũ trước đó (khởi tạo lúc {prevLoginTime.ToString("dd/MM/yyyy HH:mm:ss")}) trên thiết bị khác sẽ bị đăng xuất tự động.</p>
@@ -454,6 +489,8 @@ namespace DoAnCS.Controllers
         // ==========================================
         // ĐĂNG XUẤT (LOGOUT)
         // ==========================================
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -466,6 +503,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [AllowAnonymous]
+        [ValidateAntiForgeryToken]
         public IActionResult ExternalLogin(string provider, string returnUrl = null)
         {
             // Yêu cầu chuyển hướng đến trang đăng nhập của bên thứ 3 (Google, Facebook...)
@@ -579,15 +617,35 @@ namespace DoAnCS.Controllers
                              .FirstOrDefaultAsync(u => u.UserID == userId);
             if (user == null) return NotFound();
 
-            // Nếu là nhà tuyển dụng, lấy thêm số lượng tin tuyển dụng của công ty
+            // Nếu là nhà tuyển dụng, lấy thêm số lượng tin tuyển dụng & quyền chủ công ty
             if (user.Role == "Recruiter" && user.CompanyID != null)
             {
                 ViewBag.JobCount = await _context.Jobs.CountAsync(j => j.CompanyID == user.CompanyID);
+                bool isOwner = user.Company != null && user.Company.OwnerUserID == user.UserID;
+                ViewBag.IsCompanyOwner = isOwner;
+                if (isOwner)
+                {
+                    ViewBag.PendingCompanyJoinRequests = await _context.CompanyJoinRequests
+                        .Include(r => r.User)
+                        .Where(r => r.CompanyID == user.CompanyID && r.Status == 0)
+                        .OrderByDescending(r => r.CreatedAt)
+                        .ToListAsync();
+                }
             }
             // Nếu là admin, lấy tổng số lượng người dùng trong hệ thống
             else if (user.Role == "Admin")
             {
                 ViewBag.TotalUsers = await _context.Users.CountAsync();
+                ViewBag.IsCompanyOwner = true;
+            }
+            else
+            {
+                ViewBag.IsCompanyOwner = false;
+                ViewBag.MyPendingCompanyJoinRequest = await _context.CompanyJoinRequests
+                    .Include(r => r.Company)
+                    .Where(r => r.UserID == user.UserID && r.Status == 0)
+                    .OrderByDescending(r => r.CreatedAt)
+                    .FirstOrDefaultAsync();
             }
 
             return View(user);
@@ -630,34 +688,45 @@ namespace DoAnCS.Controllers
                 {
                     if (!string.IsNullOrEmpty(user.AvatarUrl))
                     {
-                        // Xóa file vật lý trong wwwroot/avt
                         var uploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                        string oldFilePath = Path.Combine(uploadsFolder, user.AvatarUrl.TrimStart('/'));
-                        if (System.IO.File.Exists(oldFilePath)) System.IO.File.Delete(oldFilePath);
-                        
+                        var avtDir = Path.Combine(uploadsFolder, "avt");
+                        var oldFileName = Path.GetFileName(user.AvatarUrl);
+                        if (FileSecurityHelper.TryResolveSafePath(avtDir, oldFileName, out var oldFilePath) && System.IO.File.Exists(oldFilePath))
+                        {
+                            System.IO.File.Delete(oldFilePath);
+                        }
                         user.AvatarUrl = null; // Reset về null
                     }
-                    if (user.Role == "Recruiter" && user.Company != null)
+                    if (user.Role == "Recruiter" && user.Company != null && user.Company.OwnerUserID == user.UserID)
                     {
                         user.Company.LogoUrl = null;
                     }
                 }
-                // TRƯỜNG HỢP 2: NGƯỜI DÙNG TẢI ẢNH MỚI
+                // TRƯỜNG HỢP 2: NGƯỜI DÙNG TẢI ẢNH MỚI (SEC-04: whitelist + magic bytes + giới hạn 2MB)
                 else if (avatarFile != null && avatarFile.Length > 0)
                 {
+                    var imgCheck = FileSecurityHelper.ValidateImage(avatarFile, 2 * 1024 * 1024);
+                    if (!imgCheck.IsValid)
+                    {
+                        TempData["ErrorMessage"] = imgCheck.ErrorMessage;
+                        return RedirectToAction("Profile", new { t = "info" });
+                    }
+
                     string folder = "avt/";
-                    string fileName = Guid.NewGuid().ToString() + Path.GetExtension(avatarFile.FileName);
+                    string fileName = Guid.NewGuid().ToString("N") + imgCheck.SafeExtension;
                     var uploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
                     string serverFolder = Path.Combine(uploadsFolder, folder);
 
                     if (!Directory.Exists(serverFolder)) Directory.CreateDirectory(serverFolder);
 
-                    // Xóa ảnh cũ trước khi thay ảnh mới
+                    // Xóa ảnh cũ an toàn trong thư mục /avt
                     if (!string.IsNullOrEmpty(user.AvatarUrl))
                     {
-                        var uploadsFolder2 = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
-                        string oldPath = Path.Combine(uploadsFolder2, user.AvatarUrl.TrimStart('/'));
-                        if (System.IO.File.Exists(oldPath)) System.IO.File.Delete(oldPath);
+                        var oldFileName = Path.GetFileName(user.AvatarUrl);
+                        if (FileSecurityHelper.TryResolveSafePath(serverFolder, oldFileName, out var oldPath) && System.IO.File.Exists(oldPath))
+                        {
+                            System.IO.File.Delete(oldPath);
+                        }
                     }
 
                     string filePath = Path.Combine(serverFolder, fileName);
@@ -683,49 +752,80 @@ namespace DoAnCS.Controllers
                     user.ExpectedSalary = model.ExpectedSalary;
                 }
 
-                // --- XỬ LÝ THÔNG TIN CÔNG TY CHO NHÀ TUYỂN DỤNG ---
+                // --- XỬ LÝ THÔNG TIN CÔNG TY CHO NHÀ TUYỂN DỤNG (SEC-02: chỉ Chủ công ty hoặc Admin được sửa thông tin gốc) ---
                 if (user.Role == "Recruiter")
                 {
                     if (user.Company != null)
                     {
-                        // Cập nhật công ty đã có
-                        if (!string.IsNullOrEmpty(companyName)) user.Company.Name = companyName;
-                        if (companyAddress != null) user.Company.Address = companyAddress;
-                        if (taxCode != null) user.Company.TaxCode = taxCode;
-                        if (companyWebsite != null) user.Company.Website = companyWebsite;
-                        if (companyIndustry != null) user.Company.Industry = companyIndustry;
-                        
-                        // Đối với nhà tuyển dụng, ảnh đại diện là logo công ty luôn, mô tả là giới thiệu công ty luôn
-                        user.Company.LogoUrl = user.AvatarUrl;
-                        user.Company.Description = user.Summary;
+                        bool canEditCompany = user.Company.OwnerUserID == user.UserID || User.IsInRole("Admin");
+                        if (canEditCompany)
+                        {
+                            string? trimmedName = string.IsNullOrWhiteSpace(companyName) ? null : companyName.Trim();
+                            string? trimmedTax = string.IsNullOrWhiteSpace(taxCode) ? null : taxCode.Trim();
+
+                            // Kiểm tra không cho đổi Tên/MST trùng với công ty khác
+                            bool isDuplicateOther = await _context.Companies.AnyAsync(c =>
+                                c.CompanyID != user.Company.CompanyID &&
+                                ((trimmedName != null && c.Name.ToLower() == trimmedName.ToLower()) ||
+                                 (trimmedTax != null && !string.IsNullOrEmpty(c.TaxCode) && c.TaxCode.ToLower() == trimmedTax.ToLower())));
+
+                            if (isDuplicateOther)
+                            {
+                                TempData["ErrorMessage"] = "Tên doanh nghiệp hoặc mã số thuế trùng với một doanh nghiệp khác trên hệ thống.";
+                                return RedirectToAction("Profile", new { t = "info" });
+                            }
+
+                            if (trimmedName != null) user.Company.Name = trimmedName;
+                            if (companyAddress != null) user.Company.Address = companyAddress;
+                            if (taxCode != null) user.Company.TaxCode = trimmedTax;
+                            if (companyWebsite != null) user.Company.Website = companyWebsite;
+                            if (companyIndustry != null) user.Company.Industry = companyIndustry;
+
+                            user.Company.LogoUrl = user.AvatarUrl;
+                            user.Company.Description = user.Summary;
+                        }
                     }
-                    else if (!string.IsNullOrEmpty(companyName) || !string.IsNullOrEmpty(companyAddress) || !string.IsNullOrEmpty(taxCode) || !string.IsNullOrEmpty(companyWebsite) || !string.IsNullOrEmpty(companyIndustry))
+                    else if (!string.IsNullOrWhiteSpace(companyName))
                     {
-                        string inputCompName = (companyName ?? "Chưa cập nhật").Trim();
-                        var existingComp = await _context.Companies.FirstOrDefaultAsync(c => c.Name.ToLower() == inputCompName.ToLower());
-                        
+                        string inputCompName = companyName.Trim();
+                        string? inputTax = string.IsNullOrWhiteSpace(taxCode) ? null : taxCode.Trim();
+                        var existingComp = await _context.Companies.FirstOrDefaultAsync(c =>
+                            c.Name.ToLower() == inputCompName.ToLower() ||
+                            (inputTax != null && !string.IsNullOrEmpty(c.TaxCode) && c.TaxCode.ToLower() == inputTax.ToLower()));
+
                         if (existingComp != null)
                         {
-                            user.CompanyID = existingComp.CompanyID;
-                            existingComp.Address = companyAddress;
-                            existingComp.TaxCode = taxCode;
-                            existingComp.Website = companyWebsite;
-                            existingComp.Industry = companyIndustry;
-                            existingComp.LogoUrl = user.AvatarUrl;
-                            existingComp.Description = user.Summary;
+                            // Không cho tự gắn/ghi đè công ty có sẵn -> tạo yêu cầu gia nhập chờ duyệt
+                            bool hasPending = await _context.CompanyJoinRequests.AnyAsync(r =>
+                                r.UserID == user.UserID && r.CompanyID == existingComp.CompanyID && r.Status == 0);
+                            if (!hasPending)
+                            {
+                                _context.CompanyJoinRequests.Add(new CompanyJoinRequest
+                                {
+                                    UserID = user.UserID,
+                                    CompanyID = existingComp.CompanyID,
+                                    Status = 0,
+                                    Note = $"Yêu cầu gia nhập từ hồ sơ (MST: {inputTax ?? "N/A"})",
+                                    CreatedAt = DateTime.Now
+                                });
+                                await _context.SaveChangesAsync();
+                                await NotifyCompanyJoinRequestAsync(existingComp, user);
+                            }
+                            TempData["WarningMessage"] = $"Doanh nghiệp \"{existingComp.Name}\" đã tồn tại. Yêu cầu gia nhập của bạn đã được gửi tới Chủ doanh nghiệp/Quản trị viên để duyệt.";
                         }
                         else
                         {
-                            // Tạo mới công ty nếu chưa có
+                            // Tạo mới công ty và gán user làm chủ sở hữu
                             var newCompany = new Company
                             {
                                 Name = inputCompName,
                                 Address = companyAddress,
-                                TaxCode = taxCode,
+                                TaxCode = inputTax,
                                 Website = companyWebsite,
                                 Industry = companyIndustry,
                                 LogoUrl = user.AvatarUrl,
                                 Description = user.Summary,
+                                OwnerUserID = user.UserID,
                                 CreatedAt = DateTime.Now
                             };
                             _context.Companies.Add(newCompany);
@@ -907,8 +1007,9 @@ namespace DoAnCS.Controllers
                 return View();
             }
 
-            // Thực hiện đổi mật khẩu chính thức
+            // Thực hiện đổi mật khẩu chính thức & thu hồi mọi phiên đăng nhập cũ (SEC-05)
             user.PasswordHash = user.PendingPasswordHash;
+            user.LastLoginTime = DateTime.UtcNow.Ticks;
             
             // Xóa thông tin tạm
             user.PasswordChangeToken = null;
@@ -916,13 +1017,14 @@ namespace DoAnCS.Controllers
             user.PendingPasswordHash = null;
 
             await _context.SaveChangesAsync();
+            DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, user.LastLoginTime.Value);
 
             // GỬI EMAIL THÔNG BÁO THÀNH CÔNG
             string subject = "Thông báo: Thay đổi mật khẩu thành công";
             string message = $@"
                 <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;'>
                     <h2 style='color: #28a745; text-align: center;'>Mật khẩu đã được thay đổi</h2>
-                    <p>Chào <strong>{user.FullName}</strong>,</p>
+                    <p>Chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong>,</p>
                     <p>Mật khẩu tài khoản của bạn đã được thay đổi thành công vào lúc {DateTime.Now.ToString("HH:mm dd/MM/yyyy")}.</p>
                     <p>Nếu bạn không thực hiện thay đổi này, hãy liên hệ ngay với chúng tôi để bảo mật tài khoản.</p>
                     <hr style='border: 0; border-top: 1px solid #eeeeee;'>
@@ -966,41 +1068,237 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Profile");
             }
 
-            // Tìm xem công ty đã có chưa
+            // SEC-02: Kiểm tra trùng công ty theo Tên hoặc MST
             string inputCompName = companyName.Trim();
-            var existingComp = await _context.Companies.FirstOrDefaultAsync(c => c.Name.ToLower() == inputCompName.ToLower());
-            
-            int compId;
+            string inputTaxCode = taxCode.Trim();
+            var existingComp = await _context.Companies.FirstOrDefaultAsync(c =>
+                c.Name.ToLower() == inputCompName.ToLower() ||
+                (!string.IsNullOrEmpty(c.TaxCode) && c.TaxCode.ToLower() == inputTaxCode.ToLower()));
+
             if (existingComp != null)
             {
-                compId = existingComp.CompanyID;
-            }
-            else
-            {
-                // Tạo mới công ty
-                var newCompany = new Company
+                // Không tự gán CompanyID -> tạo yêu cầu gia nhập chờ Chủ công ty / Admin duyệt
+                bool hasPending = await _context.CompanyJoinRequests.AnyAsync(r =>
+                    r.UserID == user.UserID && r.CompanyID == existingComp.CompanyID && r.Status == 0);
+                if (!hasPending)
                 {
-                    Name = inputCompName,
-                    Address = string.IsNullOrEmpty(companyAddress) ? null : companyAddress,
-                    TaxCode = string.IsNullOrEmpty(taxCode) ? null : taxCode,
-                    CreatedAt = DateTime.Now
-                };
-                
-                _context.Companies.Add(newCompany);
-                await _context.SaveChangesAsync();
-                compId = newCompany.CompanyID;
+                    _context.CompanyJoinRequests.Add(new CompanyJoinRequest
+                    {
+                        UserID = user.UserID,
+                        CompanyID = existingComp.CompanyID,
+                        Status = 0,
+                        Note = $"Yêu cầu nâng cấp Nhà tuyển dụng (MST: {inputTaxCode}, Địa chỉ: {companyAddress?.Trim()})",
+                        CreatedAt = DateTime.Now
+                    });
+                    await _context.SaveChangesAsync();
+                    await NotifyCompanyJoinRequestAsync(existingComp, user);
+                }
+
+                TempData["SuccessMessage"] = $"Doanh nghiệp \"{existingComp.Name}\" đã tồn tại trên hệ thống. Yêu cầu gia nhập của bạn đã được gửi tới Chủ doanh nghiệp và Quản trị viên để xét duyệt!";
+                return RedirectToAction("Profile", new { t = "employer" });
             }
+
+            // Tạo mới công ty và gán user làm chủ sở hữu (OwnerUserID)
+            var newCompany = new Company
+            {
+                Name = inputCompName,
+                Address = string.IsNullOrWhiteSpace(companyAddress) ? null : companyAddress.Trim(),
+                TaxCode = inputTaxCode,
+                OwnerUserID = user.UserID,
+                CreatedAt = DateTime.Now
+            };
+
+            _context.Companies.Add(newCompany);
+            await _context.SaveChangesAsync();
 
             // Cập nhật User
             user.Role = "Recruiter";
-            user.CompanyID = compId;
+            user.CompanyID = newCompany.CompanyID;
             // Hủy trạng thái Candidate Pro khi nâng cấp lên Recruiter
             user.IsPro = false;
             user.ProExpirationDate = null;
-            
+
             await _context.SaveChangesAsync();
 
-            // Cập nhật lại Claims để phiên đăng nhập nhận Role mới ngay lập tức
+            // SEC-07: Cấp lại Cookie giữ nguyên cơ chế Single-Session (LoginTime + SessionId)
+            await ReissueAuthCookiePreservingSessionAsync(user);
+
+            TempData["SuccessMessage"] = "Chúc mừng! Bạn đã trở thành Nhà Tuyển Dụng (Chủ doanh nghiệp). Hãy bắt đầu đăng tin tuyển dụng nhé.";
+            return RedirectToAction("Profile", new { t = "info" });
+        }
+
+        // ==========================================
+        // DUYỆT / TỪ CHỐI / HỦY YÊU CẦU GIA NHẬP CÔNG TY (SEC-02)
+        // ==========================================
+        [HttpPost]
+        [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ApproveCompanyJoinRequest(int requestId, string? returnUrl = null)
+        {
+            var userIdClaim = User.FindFirst("UserID")?.Value;
+            if (!int.TryParse(userIdClaim, out int reviewerId)) return RedirectToAction("Login");
+
+            var joinReq = await _context.CompanyJoinRequests
+                .Include(r => r.Company)
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.RequestID == requestId && r.Status == 0);
+
+            if (joinReq == null || joinReq.Company == null || joinReq.User == null)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy yêu cầu gia nhập hợp lệ hoặc đã được xử lý.";
+                return RedirectAfterJoinDecision(returnUrl);
+            }
+
+            bool isAdmin = User.IsInRole("Admin");
+            bool isCompanyOwner = joinReq.Company.OwnerUserID == reviewerId;
+            if (!isAdmin && !isCompanyOwner)
+            {
+                return Forbid();
+            }
+
+            joinReq.Status = 1; // Approved
+            joinReq.ReviewedByUserID = reviewerId;
+            joinReq.ReviewedAt = DateTime.Now;
+            joinReq.DecisionNote = isAdmin ? "Được duyệt bởi Quản trị viên" : "Được duyệt bởi Chủ doanh nghiệp";
+
+            // Gán tài khoản thành HR thành viên của doanh nghiệp (không đổi OwnerUserID)
+            joinReq.User.Role = "Recruiter";
+            joinReq.User.CompanyID = joinReq.CompanyID;
+            joinReq.User.IsPro = false;
+            joinReq.User.ProExpirationDate = null;
+
+            await _context.SaveChangesAsync();
+
+            await NotificationController.CreateNotification(
+                _context, _hubContext, joinReq.UserID, "System",
+                "Yêu cầu gia nhập doanh nghiệp đã được duyệt",
+                $"Bạn đã được chấp thuận trở thành Nhà tuyển dụng thuộc {joinReq.Company.Name}. Vui lòng đăng nhập lại để cập nhật quyền.",
+                "/Account/Profile");
+
+            TempData["SuccessMessage"] = $"Đã duyệt {joinReq.User.FullName} gia nhập {joinReq.Company.Name}.";
+            return RedirectAfterJoinDecision(returnUrl);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RejectCompanyJoinRequest(int requestId, string? reason = null, string? returnUrl = null)
+        {
+            var userIdClaim = User.FindFirst("UserID")?.Value;
+            if (!int.TryParse(userIdClaim, out int reviewerId)) return RedirectToAction("Login");
+
+            var joinReq = await _context.CompanyJoinRequests
+                .Include(r => r.Company)
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.RequestID == requestId && r.Status == 0);
+
+            if (joinReq == null || joinReq.Company == null)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy yêu cầu gia nhập hợp lệ.";
+                return RedirectAfterJoinDecision(returnUrl);
+            }
+
+            bool isAdmin = User.IsInRole("Admin");
+            bool isCompanyOwner = joinReq.Company.OwnerUserID == reviewerId;
+            if (!isAdmin && !isCompanyOwner)
+            {
+                return Forbid();
+            }
+
+            joinReq.Status = 2; // Rejected
+            joinReq.ReviewedByUserID = reviewerId;
+            joinReq.ReviewedAt = DateTime.Now;
+            joinReq.DecisionNote = string.IsNullOrWhiteSpace(reason) ? "Không được chấp thuận" : reason.Trim();
+
+            await _context.SaveChangesAsync();
+
+            await NotificationController.CreateNotification(
+                _context, _hubContext, joinReq.UserID, "System",
+                "Yêu cầu gia nhập doanh nghiệp bị từ chối",
+                $"Yêu cầu gia nhập {joinReq.Company.Name} chưa được chấp thuận. Lý do: {joinReq.DecisionNote}",
+                "/Account/Profile?t=employer");
+
+            TempData["SuccessMessage"] = "Đã từ chối yêu cầu gia nhập doanh nghiệp.";
+            return RedirectAfterJoinDecision(returnUrl);
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CancelCompanyJoinRequest(int requestId)
+        {
+            var userIdClaim = User.FindFirst("UserID")?.Value;
+            if (!int.TryParse(userIdClaim, out int userId)) return RedirectToAction("Login");
+
+            var joinReq = await _context.CompanyJoinRequests
+                .FirstOrDefaultAsync(r => r.RequestID == requestId && r.UserID == userId && r.Status == 0);
+            if (joinReq != null)
+            {
+                joinReq.Status = 3; // Cancelled
+                joinReq.ReviewedAt = DateTime.Now;
+                await _context.SaveChangesAsync();
+                TempData["SuccessMessage"] = "Đã hủy yêu cầu gia nhập doanh nghiệp.";
+            }
+            return RedirectToAction("Profile", new { t = "employer" });
+        }
+
+        private IActionResult RedirectAfterJoinDecision(string? returnUrl)
+        {
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return LocalRedirect(returnUrl);
+            if (User.IsInRole("Admin"))
+                return RedirectToAction("Companies", "Admin");
+            return RedirectToAction("Profile", new { t = "info" });
+        }
+
+        private async Task NotifyCompanyJoinRequestAsync(Company company, User requester)
+        {
+            try
+            {
+                if (company.OwnerUserID.HasValue)
+                {
+                    await NotificationController.CreateNotification(
+                        _context, _hubContext, company.OwnerUserID.Value, "System",
+                        "Có HR mới xin gia nhập doanh nghiệp",
+                        $"{requester.FullName} ({requester.Email}) vừa gửi yêu cầu gia nhập {company.Name}.",
+                        "/Account/Profile?t=info");
+                }
+
+                var adminIds = await _context.Users
+                    .Where(u => u.Role == "Admin")
+                    .Select(u => u.UserID)
+                    .ToListAsync();
+                foreach (var adminId in adminIds)
+                {
+                    if (company.OwnerUserID.HasValue && adminId == company.OwnerUserID.Value) continue;
+                    await NotificationController.CreateNotification(
+                        _context, _hubContext, adminId, "System",
+                        "Yêu cầu HR gia nhập doanh nghiệp",
+                        $"{requester.FullName} ({requester.Email}) xin gia nhập {company.Name}.",
+                        "/Admin/Companies");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("[NotifyCompanyJoinRequest] " + ex.Message);
+            }
+        }
+
+        private async Task ReissueAuthCookiePreservingSessionAsync(User user)
+        {
+            var existingLoginTime = User.FindFirst("LoginTime")?.Value;
+            long loginTimeTicks = long.TryParse(existingLoginTime, out var parsed)
+                ? parsed
+                : (user.LastLoginTime ?? DateTime.UtcNow.Ticks);
+
+            if (!user.LastLoginTime.HasValue || user.LastLoginTime.Value == 0)
+            {
+                user.LastLoginTime = loginTimeTicks;
+                await _context.SaveChangesAsync();
+            }
+            DoAnCS.Services.SessionTracker.RefreshCache(user.UserID, loginTimeTicks);
+
+            var sessionId = User.FindFirst("SessionId")?.Value ?? Guid.NewGuid().ToString();
             var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.Name, user.FullName),
@@ -1008,8 +1306,10 @@ namespace DoAnCS.Controllers
                 new Claim("UserID", user.UserID.ToString()),
                 new Claim("AvatarUrl", user.AvatarUrl ?? "/images/default-avatar.png"),
                 new Claim("IsPro", user.IsPro.ToString()),
-                new Claim(ClaimTypes.Role, user.Role), // Quan trọng: đã thành Recruiter
-                new Claim("CompanyID", user.CompanyID?.ToString() ?? "")
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim("CompanyID", user.CompanyID?.ToString() ?? ""),
+                new Claim("SessionId", sessionId),
+                new Claim("LoginTime", loginTimeTicks.ToString())
             };
 
             var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -1017,9 +1317,6 @@ namespace DoAnCS.Controllers
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new ClaimsPrincipal(claimsIdentity),
                 new AuthenticationProperties { IsPersistent = true });
-
-            TempData["SuccessMessage"] = "Chúc mừng! Bạn đã trở thành Nhà Tuyển Dụng. Hãy bắt đầu đăng tin tuyển dụng nhé.";
-            return RedirectToAction("Profile", new { t = "info" });
         }
 
         // ==========================================
@@ -1048,23 +1345,8 @@ namespace DoAnCS.Controllers
             
             await _context.SaveChangesAsync();
 
-            // Cập nhật lại Claims để phiên đăng nhập nhận Role mới ngay lập tức
-            var claims = new List<Claim>
-            {
-                new Claim(ClaimTypes.Name, user.FullName),
-                new Claim(ClaimTypes.Email, user.Email),
-                new Claim("UserID", user.UserID.ToString()),
-                new Claim("AvatarUrl", user.AvatarUrl ?? "/images/default-avatar.png"),
-                new Claim("IsPro", user.IsPro.ToString()),
-                new Claim(ClaimTypes.Role, user.Role), // Quan trọng: đã trở về User
-                new Claim("CompanyID", "")
-            };
-
-            var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                new ClaimsPrincipal(claimsIdentity),
-                new AuthenticationProperties { IsPersistent = true });
+            // SEC-07: Giữ nguyên LoginTime & SessionId để Single-Session tiếp tục hoạt động
+            await ReissueAuthCookiePreservingSessionAsync(user);
 
             TempData["SuccessMessage"] = "Bạn đã hủy tư cách Nhà tuyển dụng và trở về vai trò Ứng viên thành công.";
             return RedirectToAction("Profile", new { t = "info" });
@@ -1100,6 +1382,27 @@ namespace DoAnCS.Controllers
             return View();
         }
 
+        private static (string PackageType, int ExpectedAmount) ResolvePayOSPackage(string? requestedPackage, string userRole)
+        {
+            // SEC-01: Khóa cứng giá gói theo đúng Role của tài khoản, chống thao túng packageType từ Client
+            if (string.Equals(userRole, "Recruiter", StringComparison.OrdinalIgnoreCase))
+            {
+                return ("RecruiterPro", 100000);
+            }
+            return ("CandidatePro", 20000);
+        }
+
+        private static int ResolveExpectedAmountFromRequest(UpgradeRequest req)
+        {
+            if (req.ExpectedAmount.HasValue && req.ExpectedAmount.Value > 0)
+                return req.ExpectedAmount.Value;
+            if (!string.IsNullOrEmpty(req.PackageType))
+                return string.Equals(req.PackageType, "RecruiterPro", StringComparison.OrdinalIgnoreCase) ? 100000 : 20000;
+            if (!string.IsNullOrEmpty(req.Notes) && req.Notes.Contains("RecruiterPro", StringComparison.OrdinalIgnoreCase))
+                return 100000;
+            return 20000;
+        }
+
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
@@ -1107,6 +1410,11 @@ namespace DoAnCS.Controllers
         {
             var userIdClaim = User.FindFirst("UserID")?.Value;
             if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out int userId)) return RedirectToAction("Login");
+
+            var currentUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == userId);
+            if (currentUser == null) return RedirectToAction("Login");
+
+            var (resolvedPackage, expectedAmount) = ResolvePayOSPackage(packageType, currentUser.Role);
 
             var existingRequest = await _context.UpgradeRequests.FirstOrDefaultAsync(r => r.UserID == userId && r.Status == 0);
             if (existingRequest != null)
@@ -1120,7 +1428,9 @@ namespace DoAnCS.Controllers
                 UserID = userId,
                 RequestDate = DateTime.Now,
                 Status = 0,
-                Notes = $"Thanh toán PayOS - {packageType}"
+                PackageType = resolvedPackage,
+                ExpectedAmount = expectedAmount,
+                Notes = $"Thanh toán PayOS - {resolvedPackage}"
             };
 
             _context.UpgradeRequests.Add(request);
@@ -1129,29 +1439,30 @@ namespace DoAnCS.Controllers
             // Tạo OrderCode bằng số (kiểu long) < 9007199254740991
             long orderCode = long.Parse(DateTime.Now.ToString("yyMMddHHmmss") + (request.Id % 100).ToString("D2"));
 
-            // Lưu orderCode vào Notes để khi webhook gọi về còn biết id của bảng UpgradeRequests
-            request.Notes = $"Thanh toán PayOS - {packageType} - OrderCode: {orderCode}";
+            // Lưu chuẩn hóa vào cột OrderCode + giữ Notes tương thích ngược
+            request.OrderCode = orderCode;
+            request.Notes = $"Thanh toán PayOS - {resolvedPackage} - OrderCode: {orderCode}";
             await _context.SaveChangesAsync();
 
             try
             {
-                int amount = packageType == "RecruiterPro" ? 100000 : 20000;
-                string description = packageType == "RecruiterPro" ? $"Recruiter Pro {userId}" : $"CVBuilder Pro {userId}";
+                string description = resolvedPackage == "RecruiterPro" ? $"Recruiter Pro {userId}" : $"CVBuilder Pro {userId}";
 
                 string baseUrl = $"{Request.Scheme}://{Request.Host}";
                 string returnUrl = $"{baseUrl}/Account/PaymentCallback";
                 string cancelUrl = $"{baseUrl}/Account/PaymentCallback?cancel=true";
 
-                var requestData = new CreatePaymentLinkRequest {
+                var requestData = new CreatePaymentLinkRequest
+                {
                     OrderCode = orderCode,
-                    Amount = amount,
+                    Amount = expectedAmount,
                     Description = description,
                     CancelUrl = cancelUrl,
                     ReturnUrl = returnUrl
                 };
 
                 CreatePaymentLinkResponse createPayment = await _payOS.PaymentRequests.CreateAsync(requestData);
-                
+
                 return Json(new { success = true, checkoutUrl = createPayment.CheckoutUrl, orderCode = orderCode });
             }
             catch (Exception ex)
@@ -1165,52 +1476,72 @@ namespace DoAnCS.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> PaymentCallback(string code, string status, bool cancel, long orderCode)
         {
-            if (code == "00" && status == "PAID" && !cancel)
+            if (cancel || orderCode <= 0)
             {
-                // CƠ CHẾ DỰ PHÒNG: Tự động cập nhật trạng thái Pro ngay tại Callback
-                // Rất cần thiết cho môi trường Localhost vì Webhook của PayOS không thể gọi về localhost.
-                var upgradeRequest = await _context.UpgradeRequests
-                    .FirstOrDefaultAsync(u => u.Notes.Contains($"OrderCode: {orderCode}") && u.Status == 0);
+                ViewBag.ErrorMessage = "Thanh toán đã bị hủy hoặc mã đơn hàng không hợp lệ.";
+                return View("PaymentResult");
+            }
 
-                if (upgradeRequest != null)
+            try
+            {
+                // SEC-01: Bắt buộc xác minh trực tiếp trạng thái giao dịch & số tiền từ máy chủ PayOS
+                var paymentInfo = await _payOS.PaymentRequests.GetAsync(orderCode);
+                if (paymentInfo == null || paymentInfo.Status != PaymentLinkStatus.Paid)
+                {
+                    ViewBag.ErrorMessage = "Giao dịch chưa được xác nhận thanh toán thành công trên hệ thống PayOS.";
+                    return View("PaymentResult");
+                }
+
+                var upgradeRequest = await _context.UpgradeRequests
+                    .FirstOrDefaultAsync(u => u.OrderCode == orderCode ||
+                                              (u.OrderCode == null && u.Notes != null && u.Notes.Contains($"OrderCode: {orderCode}")));
+
+                if (upgradeRequest == null)
+                {
+                    ViewBag.ErrorMessage = "Không tìm thấy yêu cầu nâng cấp khớp với mã đơn hàng.";
+                    return View("PaymentResult");
+                }
+
+                int expectedAmount = ResolveExpectedAmountFromRequest(upgradeRequest);
+                if (paymentInfo.AmountPaid < expectedAmount)
+                {
+                    ViewBag.ErrorMessage = "Số tiền thanh toán thực tế không khớp với giá trị gói dịch vụ.";
+                    return View("PaymentResult");
+                }
+
+                if (upgradeRequest.Status == 0)
                 {
                     upgradeRequest.Status = 1; // Đã thanh toán
                     upgradeRequest.DecisionDate = DateTime.Now;
+                    upgradeRequest.TransactionId = paymentInfo.Id;
 
                     var user = await _context.Users.FirstOrDefaultAsync(u => u.UserID == upgradeRequest.UserID);
                     if (user != null)
                     {
                         user.IsPro = true;
                         user.ProExpirationDate = DateTime.Now.AddMonths(1);
+                        await _context.SaveChangesAsync();
 
-                        // Cập nhật lại Cookie ngay lập tức để Navbar ẩn nút Nâng cấp
+                        // Cập nhật lại Cookie ngay lập tức nếu chính user đang đăng nhập (giữ nguyên Single-Session)
                         if (User.Identity != null && User.Identity.IsAuthenticated && User.FindFirst("UserID")?.Value == user.UserID.ToString())
                         {
-                            var identity = (System.Security.Claims.ClaimsIdentity)User.Identity;
-                            var oldClaim = identity.FindFirst("IsPro");
-                            if (oldClaim != null)
-                            {
-                                identity.RemoveClaim(oldClaim);
-                            }
-                            identity.AddClaim(new System.Security.Claims.Claim("IsPro", "True"));
-
-                            await HttpContext.SignInAsync(
-                                Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme,
-                                new System.Security.Claims.ClaimsPrincipal(identity),
-                                new Microsoft.AspNetCore.Authentication.AuthenticationProperties { IsPersistent = true }
-                            );
+                            await ReissueAuthCookiePreservingSessionAsync(user);
                         }
                     }
-
-                    await _context.SaveChangesAsync();
+                    else
+                    {
+                        await _context.SaveChangesAsync();
+                    }
                 }
 
                 ViewBag.SuccessMessage = "Thanh toán thành công! Gói Pro của bạn đã được kích hoạt ngay lập tức.";
             }
-            else
+            catch (Exception ex)
             {
-                ViewBag.ErrorMessage = $"Thanh toán thất bại hoặc bị hủy.";
+                Console.WriteLine("Lỗi xác minh PaymentCallback với PayOS: " + ex.Message);
+                ViewBag.ErrorMessage = "Không thể xác minh giao dịch thanh toán với PayOS. Nếu bạn đã chuyển khoản, hệ thống sẽ tự kích hoạt qua Webhook hoặc hãy liên hệ hỗ trợ.";
             }
+
             return View("PaymentResult");
         }
 
@@ -1221,18 +1552,25 @@ namespace DoAnCS.Controllers
             try
             {
                 WebhookData webhookData = await _payOS.Webhooks.VerifyAsync(request);
-                
+
                 if (webhookData.Code == "00") // Thanh toán thành công
                 {
-                    // Lấy OrderCode từ webhookData
                     long orderCode = webhookData.OrderCode;
 
-                    // Tìm UpgradeRequest tương ứng dựa vào orderCode đã lưu trong Notes
                     var upgradeRequest = await _context.UpgradeRequests
-                        .FirstOrDefaultAsync(u => u.Notes.Contains($"OrderCode: {orderCode}") && u.Status == 0);
+                        .FirstOrDefaultAsync(u => (u.OrderCode == orderCode ||
+                                                   (u.OrderCode == null && u.Notes != null && u.Notes.Contains($"OrderCode: {orderCode}")))
+                                                  && u.Status == 0);
 
                     if (upgradeRequest != null)
                     {
+                        int expectedAmount = ResolveExpectedAmountFromRequest(upgradeRequest);
+                        if (webhookData.Amount < expectedAmount)
+                        {
+                            Console.WriteLine($"[PayOSWebhook Warning] OrderCode={orderCode} số tiền không khớp: nhận {webhookData.Amount}, cần {expectedAmount}");
+                            return BadRequest("Amount mismatch");
+                        }
+
                         upgradeRequest.Status = 1; // Đã thanh toán
                         upgradeRequest.DecisionDate = DateTime.Now;
                         upgradeRequest.TransactionId = webhookData.TransactionDateTime;
@@ -1272,25 +1610,29 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("ForgotPasswordLimiter")]
         public async Task<IActionResult> ForgotPassword(string email)
         {
-            if (string.IsNullOrEmpty(email))
+            if (string.IsNullOrWhiteSpace(email))
             {
                 ViewBag.Error = "Vui lòng nhập Email.";
                 return View();
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
+            string normalizedEmail = email.Trim();
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+
+            // SEC-05: Luôn lưu Session & chuyển sang VerifyOTP với thông báo trung lập chuẩn OWASP (chống User Enumeration)
+            HttpContext.Session.SetString("ResetEmail", normalizedEmail);
+            TempData["InfoMessage"] = "Nếu địa chỉ email tồn tại trong hệ thống, mã OTP xác thực đã được gửi tới hộp thư của bạn.";
+
             if (user == null)
             {
-                // Để bảo mật, không nên cho biết email có tồn tại hay không
-                // Nhưng ở đây ta báo lỗi để người dùng biết nhập sai
-                ViewBag.Error = "Email này không tồn tại trong hệ thống.";
-                return View();
+                return RedirectToAction("VerifyOTP");
             }
 
-            // Sinh mã OTP 6 số
-            string otp = new Random().Next(100000, 999999).ToString();
+            // Sinh mã OTP 6 số bằng Cryptographic RNG
+            string otp = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
             user.PasswordResetOTP = otp;
             user.OTPExpires = DateTime.Now.AddMinutes(3); // Hiệu lực 3 phút
             user.OTPFailCount = 0; // Reset số lần sai
@@ -1302,7 +1644,7 @@ namespace DoAnCS.Controllers
             string message = $@"
                 <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;'>
                     <h2 style='color: #007bff; text-align: center;'>Mã xác thực OTP</h2>
-                    <p>Chào <strong>{user.FullName}</strong>,</p>
+                    <p>Chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong>,</p>
                     <p>Bạn đã yêu cầu khôi phục mật khẩu. Vui lòng sử dụng mã OTP dưới đây để xác thực:</p>
                     <div style='text-align: center; margin: 30px 0;'>
                         <span style='font-size: 32px; font-weight: bold; letter-spacing: 10px; color: #007bff; background: #f8f9fa; padding: 15px 30px; border-radius: 5px; border: 1px dashed #007bff;'>{otp}</span>
@@ -1348,7 +1690,12 @@ namespace DoAnCS.Controllers
             if (string.IsNullOrEmpty(email)) return RedirectToAction("ForgotPassword");
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
-            if (user == null) return RedirectToAction("ForgotPassword");
+            if (user == null)
+            {
+                ViewBag.Email = email;
+                ViewBag.Error = "Mã OTP không chính xác hoặc đã hết hạn.";
+                return View();
+            }
 
             if ((user.OTPFailCount ?? 0) >= 5)
             {
@@ -1395,6 +1742,13 @@ namespace DoAnCS.Controllers
 
             if (verified != "true" || string.IsNullOrEmpty(email)) return RedirectToAction("ForgotPassword");
 
+            if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 8 ||
+                !newPassword.Any(char.IsLetter) || !newPassword.Any(char.IsDigit))
+            {
+                ViewBag.Error = "Mật khẩu mới phải có tối thiểu 8 ký tự, bao gồm cả chữ cái và chữ số.";
+                return View();
+            }
+
             if (newPassword != confirmPassword)
             {
                 ViewBag.Error = "Mật khẩu xác nhận không khớp.";
@@ -1404,21 +1758,25 @@ namespace DoAnCS.Controllers
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
             if (user != null)
             {
-                // Kiểm tra mật khẩu mới có trùng mật khẩu cũ không
-                if (BCrypt.Net.BCrypt.Verify(newPassword, user.PasswordHash))
+                // Chỉ gọi BCrypt.Verify với mật khẩu hash chuẩn BCrypt ($2...) để tránh crash SaltParseException ở tài khoản OAuth
+                bool isBcryptHash = !string.IsNullOrEmpty(user.PasswordHash) && user.PasswordHash.StartsWith("$2", StringComparison.Ordinal);
+                if (isBcryptHash && BCrypt.Net.BCrypt.Verify(newPassword, user.PasswordHash))
                 {
                     ViewBag.Error = "Mật khẩu mới không được trùng với mật khẩu cũ.";
                     return View();
                 }
 
                 user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
-                
+                // Thu hồi toàn bộ phiên đăng nhập cũ (SEC-05)
+                user.LastLoginTime = DateTime.UtcNow.Ticks;
+
                 // Xóa OTP
                 user.PasswordResetOTP = null;
                 user.OTPExpires = null;
                 user.OTPFailCount = 0;
 
                 await _context.SaveChangesAsync();
+                DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, user.LastLoginTime.Value);
 
                 // Xóa session
                 HttpContext.Session.Remove("ResetEmail");
@@ -1442,15 +1800,8 @@ namespace DoAnCS.Controllers
 
         private string GetClientIPAddress()
         {
-            string ip = HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            if (string.IsNullOrEmpty(ip))
-            {
-                ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-            }
-            if (!string.IsNullOrEmpty(ip) && ip.Contains(","))
-            {
-                ip = ip.Split(',')[0].Trim();
-            }
+            // SEC-06: Tin cậy IP đã qua ForwardedHeadersMiddleware (không đọc thô header X-Forwarded-For dễ bị giả mạo)
+            string? ip = HttpContext.Connection.RemoteIpAddress?.ToString();
             if (ip == "::1")
             {
                 ip = "127.0.0.1";

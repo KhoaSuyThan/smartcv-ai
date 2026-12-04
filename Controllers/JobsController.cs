@@ -6,6 +6,7 @@ using DoAnCS.Models;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
+using System.Net;
 using X.PagedList;
 using X.PagedList.Extensions;
 
@@ -16,12 +17,14 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IHubContext<UserSessionHub> _hubContext;
         private readonly IEmailService _emailService;
+        private readonly IWebHostEnvironment _env;
 
-        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService)
+        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService, IWebHostEnvironment env)
         {
             _context = context;
             _hubContext = hubContext;
             _emailService = emailService;
+            _env = env;
         }
 
         // ==========================================
@@ -231,7 +234,7 @@ namespace DoAnCS.Controllers
             if (User.IsInRole("Recruiter"))
             {
                 var user = await _context.Users.Include(u => u.Company).FirstOrDefaultAsync(u => u.UserID == CurrentUserId);
-                if (user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
+                if (_env.IsDevelopment() && user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
                 {
                     // Cho phép qua thẳng
                 }
@@ -267,7 +270,7 @@ namespace DoAnCS.Controllers
             if (User.IsInRole("Recruiter"))
             {
                 var user = await _context.Users.Include(u => u.Company).FirstOrDefaultAsync(u => u.UserID == CurrentUserId);
-                if (user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
+                if (_env.IsDevelopment() && user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
                 {
                     // Cho phép qua thẳng
                 }
@@ -440,6 +443,7 @@ namespace DoAnCS.Controllers
         // ==========================================
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -469,7 +473,9 @@ namespace DoAnCS.Controllers
         // ==========================================
 
 
+        [HttpPost]
         [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Approve(int id, string returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -481,12 +487,14 @@ namespace DoAnCS.Controllers
             }
 
             // Nếu có địa chỉ quay lại (từ Admin Dashboard) thì về đó, không thì về Manage
-            if (!string.IsNullOrEmpty(returnUrl)) return LocalRedirect(returnUrl);
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             if (User.IsInRole("Admin")) return RedirectToAction("Jobs", "Admin");
             return RedirectToAction(nameof(Manage));
         }
 
+        [HttpPost]
         [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Reject(int id, string returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -497,7 +505,7 @@ namespace DoAnCS.Controllers
                 TempData["Error"] = "Đã từ chối bài!";
             }
 
-            if (!string.IsNullOrEmpty(returnUrl)) return LocalRedirect(returnUrl);
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             if (User.IsInRole("Admin")) return RedirectToAction("Jobs", "Admin");
             return RedirectToAction(nameof(Manage));
         }
@@ -540,6 +548,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateApplicationStatus(int applicationId, string status)
         {
             var application = await _context.Applications.Include(a => a.Job).FirstOrDefaultAsync(a => a.ApplicationID == applicationId);
@@ -585,6 +594,7 @@ namespace DoAnCS.Controllers
         // API đặt lịch phỏng vấn cho ứng viên
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ScheduleInterview(int applicationId, DateTime interviewTime, string locationType, string location, string? notes)
         {
             var application = await _context.Applications
@@ -695,17 +705,17 @@ namespace DoAnCS.Controllers
                             <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
                                 <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
                                     <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>{(isRescheduled ? "Cập Nhật Lịch Phỏng Vấn 📅" : "Thư Mời Phỏng Vấn 📅")}</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {application.Job.Company.Name}</p>
+                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {WebUtility.HtmlEncode(application.Job.Company.Name)}</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{applicant.FullName}</strong>,</p>
-                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{application.Job.Title}</strong>. Đại diện công ty <strong>{application.Job.Company.Name}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
+                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
                                     
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
                                         <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
                                         <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(normalizedLocationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> <a href='{(normalizedLocation.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? normalizedLocation : "#")}' style='color: #0d6efd; text-decoration: underline;'>{normalizedLocation}</a></div>
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{notes}</i></div>" : "")}
+                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> {(FileSecurityHelper.SanitizeHttpUrl(normalizedLocation) is string safeHref ? $"<a href='{WebUtility.HtmlEncode(safeHref)}' style='color: #0d6efd; text-decoration: underline;'>{WebUtility.HtmlEncode(normalizedLocation)}</a>" : $"<span>{WebUtility.HtmlEncode(normalizedLocation)}</span>")}</div>
+                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
                                     </div>
                                     
                                     <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem lại lịch phỏng vấn và chuẩn bị tốt nhất cho buổi trao đổi.</p>
@@ -736,6 +746,7 @@ namespace DoAnCS.Controllers
         // API gửi Offer nhận việc trực tiếp cho ứng viên
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SendJobOffer(int applicationId, string salary, DateTime startDate, string? notes, string? workLocation)
         {
             var application = await _context.Applications
@@ -804,15 +815,15 @@ namespace DoAnCS.Controllers
                                     <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Chúc mừng bạn đã xuất sắc vượt qua quy trình tuyển dụng!</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{applicant.FullName}</strong>,</p>
-                                    <p>Đại diện công ty <strong>{application.Job.Company.Name}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{application.Job.Title}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
+                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                                    <p>Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
                                     
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{application.Job.Title}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{salary}</span></div>
+                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(application.Job.Title)}</span></div>
+                                        <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(salary)}</span></div>
                                         <div style='margin-bottom: 8px;'><strong>Ngày bắt đầu làm việc:</strong> <span style='color: #198754;'>{startDate:dd/MM/yyyy}</span></div>
-                                        {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{workLocation}</span></div>" : "")}
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{notes}</i></div>" : "")}
+                                        {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{WebUtility.HtmlEncode(workLocation)}</span></div>" : "")}
+                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
                                     </div>
                                     
                                     <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem chi tiết offer và nhấn <strong>Đồng ý nhận việc</strong> hoặc <strong>Từ chối</strong> trước thời hạn.</p>
@@ -838,6 +849,7 @@ namespace DoAnCS.Controllers
         // API phản hồi Offer từ ứng viên
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RespondToOffer(int applicationId, string response)
         {
             var offer = await _context.JobOffers
@@ -913,15 +925,15 @@ namespace DoAnCS.Controllers
                             <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
                                 <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
                                     <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Phản Hồi Thư Mời Nhận Việc 📧</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {offer.Application.Job.Company.Name}</p>
+                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {WebUtility.HtmlEncode(offer.Application.Job.Company.Name)}</p>
                                 </div>
                                 <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{recruiter.FullName}</strong>,</p>
-                                    <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{offer.Application.Job.Title}</strong>:</p>
+                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(recruiter.FullName)}</strong>,</p>
+                                    <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</strong>:</p>
                                     
                                     <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{User.Identity.Name}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{offer.Application.Job.Title}</span></div>
+                                        <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{WebUtility.HtmlEncode(User.Identity?.Name)}</span></div>
+                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</span></div>
                                         <div style='margin-bottom: 8px;'><strong>Kết quả phản hồi:</strong> <span style='color: {(response == "Accepted" ? "#198754" : "#dc3545")}; font-weight: bold;'>{(response == "Accepted" ? "ĐỒNG Ý NHẬN VIỆC" : "TỪ CHỐI NHẬN VIỆC")}</span></div>
                                     </div>
                                     
@@ -978,7 +990,7 @@ namespace DoAnCS.Controllers
         // ==========================================
         [HttpPost]
         [Authorize(Roles = "User,Admin,Recruiter")]
-        [IgnoreAntiforgeryToken] // Tạm thời Ignore token đối với body JSON nếu front-end chưa gửi kèm cookie, hoặc nên dùng [FromBody] cẩn thận
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ApplyOneClick([FromBody] ApplyOneClickRequest request)
         {
             try
@@ -1085,6 +1097,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> WithdrawApplication(int applicationId)
         {
             try

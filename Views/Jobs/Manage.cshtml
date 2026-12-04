@@ -299,14 +299,18 @@
                                             </button>
                                         </form>
 
-                                        @* Nút Duyệt dành cho Admin *@
+                                        @* Nút Duyệt dành cho Admin (POST + AntiForgeryToken) *@
                                         @if (User.IsInRole("Admin") && item.Status == 0)
                                         {
                                             <div class="ms-2 ps-2 border-start d-flex gap-1">
-                                                <a asp-action="Approve" asp-route-id="@item.JobID" 
-                                                   class="btn btn-success btn-sm fw-bold px-3 rounded-pill shadow-sm">Duyệt</a>
-                                                <a asp-action="Reject" asp-route-id="@item.JobID" 
-                                                   class="btn btn-danger btn-sm fw-bold px-3 rounded-pill shadow-sm">Từ chối</a>
+                                                <form asp-action="Approve" asp-route-id="@item.JobID" method="post" class="m-0">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit" class="btn btn-success btn-sm fw-bold px-3 rounded-pill shadow-sm">Duyệt</button>
+                                                </form>
+                                                <form asp-action="Reject" asp-route-id="@item.JobID" method="post" class="m-0">
+                                                    @Html.AntiForgeryToken()
+                                                    <button type="submit" class="btn btn-danger btn-sm fw-bold px-3 rounded-pill shadow-sm">Từ chối</button>
+                                                </form>
                                             </div>
                                         }
                                     </div>

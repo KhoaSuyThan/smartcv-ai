@@ -2029,9 +2029,32 @@ Yêu cầu bắt buộc:
 
         #region 3. CHỨC NĂNG DÀNH CHO NHÀ TUYỂN DỤNG (RECRUITER)
 
+        // SEC-03: Các hàm kiểm tra quyền sở hữu Recruiter chống IDOR
+        private bool CanRecruiterManageJob(Job job)
+        {
+            if (User.IsInRole("Admin")) return true;
+            return CurrentCompanyId.HasValue && CurrentCompanyId.Value > 0 && job.CompanyID == CurrentCompanyId.Value;
+        }
+
+        private async Task<bool> CanRecruiterAccessResumeForJobAsync(int jobId, Resume resume)
+        {
+            if (User.IsInRole("Admin") || resume.IsPublic) return true;
+            return await _context.Applications.AnyAsync(a => a.JobID == jobId && a.ResumeID == resume.ResumeID);
+        }
+
+        private bool CanRecruiterAccessInterviewSession(InterviewSession session)
+        {
+            if (User.IsInRole("Admin")) return true;
+            if (session.InterviewType != 2) return false; // Không cho xem phiên luyện tập cá nhân của ứng viên
+            if (session.AssignedByRecruiterID.HasValue && session.AssignedByRecruiterID.Value == CurrentUserId) return true;
+            if (session.Job != null && CurrentCompanyId.HasValue && session.Job.CompanyID == CurrentCompanyId.Value) return true;
+            return false;
+        }
+
         // API gọi AI sinh câu hỏi phỏng vấn gợi ý (CV vs JD)
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> GetAiSuggestedQuestions(int jobId, int resumeId, int count = 3, string? customPrompt = null)
         {
             var job = await _context.Jobs.FindAsync(jobId);
@@ -2040,6 +2063,11 @@ Yêu cầu bắt buộc:
             if (job == null || resume == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy thông tin Job hoặc CV." });
+            }
+
+            if (!CanRecruiterManageJob(job) || !await CanRecruiterAccessResumeForJobAsync(jobId, resume))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền truy cập tin tuyển dụng hoặc hồ sơ này." });
             }
 
             string cvSummary = $"Vị trí ứng tuyển trong CV: {resume.JobTitle}. Giới thiệu: {resume.Summary}.";
@@ -2133,6 +2161,11 @@ Tóm tắt CV của Ứng viên:
                 return RedirectToAction("Candidates", "Jobs", new { id = jobId });
             }
 
+            if (!CanRecruiterManageJob(job) || !await CanRecruiterAccessResumeForJobAsync(jobId, resume))
+            {
+                return Forbid();
+            }
+
             // Tạo hoặc cập nhật bộ câu hỏi lưu trữ cho Recruiter
             var prep = await _context.RecruiterInterviewPreps
                 .FirstOrDefaultAsync(p => p.JobID == jobId && p.ResumeID == resumeId);
@@ -2218,6 +2251,7 @@ Tóm tắt CV của Ứng viên:
         public async Task<IActionResult> GetCandidateInterviewResult(int sessionId)
         {
             var session = await _context.InterviewSessions
+                .Include(s => s.Job)
                 .Include(s => s.Resume)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId);
@@ -2225,6 +2259,11 @@ Tóm tắt CV của Ứng viên:
             if (session == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy phiên phỏng vấn." });
+            }
+
+            if (!CanRecruiterAccessInterviewSession(session))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền xem phiên phỏng vấn này." });
             }
 
             // Sắp xếp tin nhắn phỏng vấn
@@ -2254,12 +2293,21 @@ Tóm tắt CV của Ứng viên:
         // API chấm điểm nháp tự luận bằng AI dựa trên đáp án gợi ý
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> GetAiFeedbackForAnswer(int messageId)
         {
-            var candidateMsg = await _context.InterviewMessages.FindAsync(messageId);
-            if (candidateMsg == null || candidateMsg.Role != "candidate")
+            var candidateMsg = await _context.InterviewMessages
+                .Include(m => m.Session)
+                    .ThenInclude(s => s.Job)
+                .FirstOrDefaultAsync(m => m.MessageID == messageId);
+            if (candidateMsg == null || candidateMsg.Role != "candidate" || candidateMsg.Session == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy câu trả lời hợp lệ." });
+            }
+
+            if (!CanRecruiterAccessInterviewSession(candidateMsg.Session))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền chấm điểm câu trả lời này." });
             }
 
             // Tìm câu hỏi tương ứng (câu hỏi có nội dung khớp với ChoicesJson của câu trả lời)
@@ -2348,6 +2396,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             int overallScore)
         {
             var session = await _context.InterviewSessions
+                .Include(s => s.Job)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId);
 
@@ -2355,6 +2404,11 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             {
                 TempData["ErrorMessage"] = "Không tìm thấy phiên phỏng vấn.";
                 return RedirectToAction("Manage", "Jobs");
+            }
+
+            if (!CanRecruiterAccessInterviewSession(session))
+            {
+                return Forbid();
             }
 
             // Cập nhật điểm và nhận xét cho từng câu trả lời của ứng viên

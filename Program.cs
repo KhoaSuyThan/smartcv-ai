@@ -87,6 +87,12 @@ builder.Services.AddAuthentication(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.ExpireTimeSpan = TimeSpan.FromHours(24);
     options.Cookie.Name = "CVBuilder_Auth"; // Đặt tên riêng cho Cookie
+    // SEC-07: Cấu hình tường minh thuộc tính bảo mật cho Cookie Auth
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
     
     // BẢO MẬT: Bắt buộc xác thực một thiết bị mỗi lần Request (Server-side)
     options.Events = new CookieAuthenticationEvents
@@ -223,6 +229,18 @@ builder.Services.AddRateLimiter(options =>
         opt.PermitLimit = 3; // Tối đa 3 tin nhắn
         opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         opt.QueueLimit = 0;
+    });
+
+    // SEC-05: Giới hạn tần suất yêu cầu OTP quên mật khẩu theo IP (chống spam mail/dò tài khoản)
+    options.AddPolicy("ForgotPasswordLimiter", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(15),
+            PermitLimit = 5,
+            QueueLimit = 0
+        });
     });
     
     // Thêm Policy cho các API Trí Tuệ Nhân Tạo (AI Endpoints) để giới hạn theo địa chỉ IP
@@ -361,14 +379,35 @@ using (var scope = app.Services.CreateScope())
     {
         Console.WriteLine("[Voice Metrics DB Warning] Lỗi đồng bộ CSDL SpeechMetricsJson: " + voiceDbEx.Message);
     }
+
+    try
+    {
+        await SecuritySchemaDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Console.WriteLine("[Security DB] Schema CompanyJoinRequests, Companies.OwnerUserID & UpgradeRequests đã đồng bộ thành công.");
+    }
+    catch (Exception secDbEx)
+    {
+        Console.WriteLine("[Security DB Warning] Lỗi đồng bộ CSDL Bảo mật: " + secDbEx.Message);
+    }
 }
 
+// SEC-06: Chỉ tin cậy Forwarded Headers từ Reverse Proxy được khai báo (mặc định loopback)
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = 2
 };
-forwardedHeadersOptions.KnownNetworks.Clear();
-forwardedHeadersOptions.KnownProxies.Clear();
+var knownProxies = builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>();
+if (knownProxies != null && knownProxies.Length > 0)
+{
+    foreach (var proxyIp in knownProxies)
+    {
+        if (System.Net.IPAddress.TryParse(proxyIp?.Trim(), out var parsedIp))
+        {
+            forwardedHeadersOptions.KnownProxies.Add(parsedIp);
+        }
+    }
+}
 app.UseForwardedHeaders(forwardedHeadersOptions);
 // --- 4. CẤU HÌNH PIPELINE (MIDDLEWARE) ---
 app.UseSerilogRequestLogging();

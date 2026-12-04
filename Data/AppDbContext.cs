@@ -45,6 +45,7 @@ namespace DoAnCS.Data
         public DbSet<UserKanbanConfig> UserKanbanConfigs { get; set; } // Cấu hình luồng chuyển trạng thái Kanban theo User
         public DbSet<CandidateInterviewEvent> CandidateInterviewEvents { get; set; } // Lịch phỏng vấn & nhắc hẹn cá nhân (SMARTCV-21)
         public DbSet<RecruitmentNote> RecruitmentNotes { get; set; } // Ghi chú tuyển dụng có cấu trúc (SMARTCV-21)
+        public DbSet<CompanyJoinRequest> CompanyJoinRequests { get; set; } // Yêu cầu HR gia nhập doanh nghiệp (SEC-02)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -352,6 +353,43 @@ namespace DoAnCS.Data
                       .WithMany(e => e.LinkedNotes)
                       .HasForeignKey(n => n.EventID)
                       .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            // Cấu hình CSDL cho Bảo mật Doanh nghiệp (SEC-02) & Đối soát PayOS (SEC-01)
+            modelBuilder.Entity<Company>(entity =>
+            {
+                entity.HasIndex(c => c.OwnerUserID);
+
+                entity.HasOne(c => c.OwnerUser)
+                      .WithMany()
+                      .HasForeignKey(c => c.OwnerUserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<CompanyJoinRequest>(entity =>
+            {
+                entity.HasIndex(r => new { r.CompanyID, r.Status });
+                entity.HasIndex(r => new { r.UserID, r.Status });
+
+                entity.HasOne(r => r.User)
+                      .WithMany()
+                      .HasForeignKey(r => r.UserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.Company)
+                      .WithMany(c => c.JoinRequests)
+                      .HasForeignKey(r => r.CompanyID)
+                      .OnDelete(DeleteBehavior.NoAction);
+
+                entity.HasOne(r => r.ReviewedByUser)
+                      .WithMany()
+                      .HasForeignKey(r => r.ReviewedByUserID)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            modelBuilder.Entity<UpgradeRequest>(entity =>
+            {
+                entity.HasIndex(u => u.OrderCode);
             });
         }
     }

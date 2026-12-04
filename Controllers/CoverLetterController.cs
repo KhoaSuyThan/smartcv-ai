@@ -111,6 +111,7 @@ namespace DoAnCS.Controllers
         /// API sinh Cover Letter theo CV, JD và phong cách văn phong
         /// </summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Generate([FromBody] GenerateCoverLetterDto req)
         {
             if (CurrentUserId <= 0)
@@ -335,6 +336,7 @@ YÊU CẦU BẮT BUỘC:
         /// API lưu hoặc cập nhật Cover Letter vào CSDL
         /// </summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Save([FromBody] SaveCoverLetterDto req)
         {
             if (CurrentUserId <= 0)
@@ -504,6 +506,7 @@ YÊU CẦU BẮT BUỘC:
         /// API xóa Cover Letter
         /// </summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
             if (CurrentUserId <= 0)
