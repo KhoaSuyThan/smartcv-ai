@@ -402,6 +402,7 @@ CREATE TABLE InterviewMessages (
     StarResultScore INT NULL, -- Điểm tiêu chí Result (0-20)
     EnglishFeedback NVARCHAR(MAX) NULL, -- Nhận xét ngữ pháp và gợi ý viết lại tiếng Anh
     AiProvider VARCHAR(50) NULL DEFAULT 'local_qwen', -- 'local_qwen_3b' hoặc 'cloud_gemini'
+    SpeechMetricsJson NVARCHAR(MAX) NULL, -- JSON chỉ số tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_InterviewMessages_Sessions FOREIGN KEY (SessionID) REFERENCES InterviewSessions(SessionID) ON DELETE CASCADE
 );
@@ -612,7 +613,9 @@ CREATE TABLE UserKanbanConfigs (
 CREATE TABLE CandidateInterviewEvents (
     EventID INT PRIMARY KEY IDENTITY(1,1),
     UserID INT NOT NULL,
-    TrackerID INT NOT NULL,
+    TrackerID INT NULL,
+    CustomJobTitle NVARCHAR(200) NULL,
+    CustomCompanyName NVARCHAR(200) NULL,
     SourceScheduleID INT NULL,
     SourceType NVARCHAR(20) NOT NULL DEFAULT 'Personal',
     Title NVARCHAR(200) NOT NULL,
@@ -622,11 +625,12 @@ CREATE TABLE CandidateInterviewEvents (
     TimeZoneId NVARCHAR(100) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
     LocationType NVARCHAR(20) NOT NULL DEFAULT 'Online',
     Location NVARCHAR(500) NULL,
+    ContactPhone NVARCHAR(30) NULL,
     InterviewerName NVARCHAR(150) NULL,
     PreparationNotes NVARCHAR(MAX) NULL,
     Status NVARCHAR(20) NOT NULL DEFAULT 'Scheduled',
     ReminderEnabled BIT NOT NULL DEFAULT 1,
-    ReminderMinutesBefore INT NOT NULL DEFAULT 60,
+    ReminderMinutesBefore INT NOT NULL DEFAULT 1440,
     ReminderSentAtUtc DATETIME2 NULL,
     ExternalReminderChannel NVARCHAR(20) NOT NULL DEFAULT 'None',
     ExternalReminderConsent BIT NOT NULL DEFAULT 0,

@@ -1,0 +1,312 @@
+{
+  "metadata": {
+    "title": "SmartCV NCKH RQ3 — STAR Technical Interview AI Evaluation Report",
+    "timestamp": "2026-11-28T04:37:47.518751+00:00",
+    "mode": "LIVE",
+    "scenarios_file": "tests/rq3_star_scenarios_30.json",
+    "scenarios_sha256": "97f0e6341b851ec7bc3aeecd2c5d61540ea51034338ef0432bb91b892b23525b",
+    "num_scenarios": 30,
+    "configs_evaluated": [
+      "qwen3b_free",
+      "qwen3b_json",
+      "llama8b_json",
+      "cloud_sota"
+    ],
+    "cloud_model": "deepseek-flash"
+  },
+  "configs_summary": {
+    "qwen3b_free": {
+      "config_key": "qwen3b_free",
+      "label": "S1_Local_Qwen2.5_3B_Free",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_scenarios": 30,
+      "json_consistency": {
+        "strict_raw_json_valid_pct": 96.67,
+        "schema_valid_pct": 96.67,
+        "arithmetic_match_pct": 96.67
+      },
+      "metric_verification": {
+        "accuracy_pct": 86.67,
+        "precision_pct": 87.5,
+        "recall_pct": 70.0,
+        "f1_pct": 77.78,
+        "tp": 7,
+        "fp": 1,
+        "tn": 19,
+        "fn": 3,
+        "missing_bool_count": 1
+      },
+      "discriminative_power": {
+        "expected_range_accuracy_pct": 46.67,
+        "group_score_stats": {
+          "A_Excellent_Quantified": {
+            "n": 10,
+            "mean": 70.0,
+            "sd": 0.0
+          },
+          "B_Medium_No_Metrics": {
+            "n": 7,
+            "mean": 70.0,
+            "sd": 0.0
+          },
+          "C_Weak_Minimal": {
+            "n": 6,
+            "mean": 35.0,
+            "sd": 32.09
+          },
+          "D_OffTopic_Invalid": {
+            "n": 6,
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "separation_A_minus_D": 70.0,
+        "kruskal_wallis_H": 24.7919,
+        "kruskal_wallis_p_value": 1.7067640860598663e-05,
+        "significant_group_separation_p_lt_0_001": true
+      },
+      "english_polishing": {
+        "length_compliance_35_130_words_pct": 83.33,
+        "no_metric_scenarios_checked": 20,
+        "hallucinated_metric_injections": 0,
+        "hallucinated_metric_injection_rate_pct": 0.0
+      },
+      "alignment_vs_cloud_sota": {
+        "n_pairs": 29,
+        "pearson_r": 0.8837,
+        "spearman_rho": 0.8495,
+        "icc_2_1": 0.8684,
+        "mae": 13.28,
+        "gate_passed_pearson_ge_0_80": true
+      },
+      "latency_ms": {
+        "p50_ms": 6482.34,
+        "p95_ms": 8744.42,
+        "mean_ms": 6886.24
+      },
+      "economics": {
+        "avg_prompt_tokens": 1094.7,
+        "avg_completion_tokens": 468.7,
+        "estimated_cost_per_1k_sessions_5q_usd": 0.0
+      }
+    },
+    "qwen3b_json": {
+      "config_key": "qwen3b_json",
+      "label": "S2_Local_Qwen2.5_3B_JSON",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_scenarios": 30,
+      "json_consistency": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0,
+        "arithmetic_match_pct": 100.0
+      },
+      "metric_verification": {
+        "accuracy_pct": 90.0,
+        "precision_pct": 100.0,
+        "recall_pct": 70.0,
+        "f1_pct": 82.35,
+        "tp": 7,
+        "fp": 0,
+        "tn": 20,
+        "fn": 3,
+        "missing_bool_count": 0
+      },
+      "discriminative_power": {
+        "expected_range_accuracy_pct": 50.0,
+        "group_score_stats": {
+          "A_Excellent_Quantified": {
+            "n": 10,
+            "mean": 70.0,
+            "sd": 0.0
+          },
+          "B_Medium_No_Metrics": {
+            "n": 8,
+            "mean": 68.75,
+            "sd": 3.54
+          },
+          "C_Weak_Minimal": {
+            "n": 6,
+            "mean": 35.0,
+            "sd": 32.09
+          },
+          "D_OffTopic_Invalid": {
+            "n": 6,
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "separation_A_minus_D": 70.0,
+        "kruskal_wallis_H": 24.0765,
+        "kruskal_wallis_p_value": 2.4077788881496088e-05,
+        "significant_group_separation_p_lt_0_001": true
+      },
+      "english_polishing": {
+        "length_compliance_35_130_words_pct": 83.33,
+        "no_metric_scenarios_checked": 20,
+        "hallucinated_metric_injections": 0,
+        "hallucinated_metric_injection_rate_pct": 0.0
+      },
+      "alignment_vs_cloud_sota": {
+        "n_pairs": 30,
+        "pearson_r": 0.8841,
+        "spearman_rho": 0.8319,
+        "icc_2_1": 0.8667,
+        "mae": 13.33,
+        "gate_passed_pearson_ge_0_80": true
+      },
+      "latency_ms": {
+        "p50_ms": 6318.14,
+        "p95_ms": 8410.86,
+        "mean_ms": 6376.06
+      },
+      "economics": {
+        "avg_prompt_tokens": 1094.7,
+        "avg_completion_tokens": 470.1,
+        "estimated_cost_per_1k_sessions_5q_usd": 0.0
+      }
+    },
+    "llama8b_json": {
+      "config_key": "llama8b_json",
+      "label": "S3_Local_Llama3.1_8B_JSON",
+      "privacy_mode": "Zero-Data-Egress (100% Local)",
+      "total_scenarios": 30,
+      "json_consistency": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0,
+        "arithmetic_match_pct": 100.0
+      },
+      "metric_verification": {
+        "accuracy_pct": 96.67,
+        "precision_pct": 100.0,
+        "recall_pct": 90.0,
+        "f1_pct": 94.74,
+        "tp": 9,
+        "fp": 0,
+        "tn": 20,
+        "fn": 1,
+        "missing_bool_count": 0
+      },
+      "discriminative_power": {
+        "expected_range_accuracy_pct": 63.33,
+        "group_score_stats": {
+          "A_Excellent_Quantified": {
+            "n": 10,
+            "mean": 84.3,
+            "sd": 4.14
+          },
+          "B_Medium_No_Metrics": {
+            "n": 8,
+            "mean": 77.5,
+            "sd": 5.35
+          },
+          "C_Weak_Minimal": {
+            "n": 6,
+            "mean": 19.17,
+            "sd": 20.6
+          },
+          "D_OffTopic_Invalid": {
+            "n": 6,
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "separation_A_minus_D": 84.3,
+        "kruskal_wallis_H": 25.23,
+        "kruskal_wallis_p_value": 1.3821779563580927e-05,
+        "significant_group_separation_p_lt_0_001": true
+      },
+      "english_polishing": {
+        "length_compliance_35_130_words_pct": 90.0,
+        "no_metric_scenarios_checked": 20,
+        "hallucinated_metric_injections": 0,
+        "hallucinated_metric_injection_rate_pct": 0.0
+      },
+      "alignment_vs_cloud_sota": {
+        "n_pairs": 30,
+        "pearson_r": 0.9488,
+        "spearman_rho": 0.9301,
+        "icc_2_1": 0.9485,
+        "mae": 8.4,
+        "gate_passed_pearson_ge_0_80": true
+      },
+      "latency_ms": {
+        "p50_ms": 75990.64,
+        "p95_ms": 101049.95,
+        "mean_ms": 77381.22
+      },
+      "economics": {
+        "avg_prompt_tokens": 1042.7,
+        "avg_completion_tokens": 424.7,
+        "estimated_cost_per_1k_sessions_5q_usd": 0.0
+      }
+    },
+    "cloud_sota": {
+      "config_key": "cloud_sota",
+      "label": "S4_Cloud_DeepSeek_SOTA",
+      "privacy_mode": "Cloud API (DeepSeek)",
+      "total_scenarios": 30,
+      "json_consistency": {
+        "strict_raw_json_valid_pct": 100.0,
+        "schema_valid_pct": 100.0,
+        "arithmetic_match_pct": 100.0
+      },
+      "metric_verification": {
+        "accuracy_pct": 100.0,
+        "precision_pct": 100.0,
+        "recall_pct": 100.0,
+        "f1_pct": 100.0,
+        "tp": 10,
+        "fp": 0,
+        "tn": 20,
+        "fn": 0,
+        "missing_bool_count": 0
+      },
+      "discriminative_power": {
+        "expected_range_accuracy_pct": 90.0,
+        "group_score_stats": {
+          "A_Excellent_Quantified": {
+            "n": 10,
+            "mean": 90.5,
+            "sd": 1.9
+          },
+          "B_Medium_No_Metrics": {
+            "n": 8,
+            "mean": 70.0,
+            "sd": 6.09
+          },
+          "C_Weak_Minimal": {
+            "n": 6,
+            "mean": 27.83,
+            "sd": 6.08
+          },
+          "D_OffTopic_Invalid": {
+            "n": 6,
+            "mean": 0.0,
+            "sd": 0.0
+          }
+        },
+        "separation_A_minus_D": 90.5,
+        "kruskal_wallis_H": 27.2573,
+        "kruskal_wallis_p_value": 5.199711375153499e-06,
+        "significant_group_separation_p_lt_0_001": true
+      },
+      "english_polishing": {
+        "length_compliance_35_130_words_pct": 100.0,
+        "no_metric_scenarios_checked": 20,
+        "hallucinated_metric_injections": 3,
+        "hallucinated_metric_injection_rate_pct": 15.0
+      },
+      "alignment_vs_cloud_sota": null,
+      "latency_ms": {
+        "p50_ms": 3268.86,
+        "p95_ms": 4259.91,
+        "mean_ms": 3373.76
+      },
+      "economics": {
+        "avg_prompt_tokens": 1391.6,
+        "avg_completion_tokens": 686.5,
+        "estimated_cost_per_1k_sessions_5q_usd": 5.6545
+      }
+    }
+  }
+}
