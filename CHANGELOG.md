@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-04]
+
+- **Bổ sung chế độ Webcam Mock Interview tùy chọn, ưu tiên quyền riêng tư & xử lý trên thiết bị (`wwwroot/js/interview-webcam.js`, `Views/Interview/_WebcamInterviewWidget.cshtml`, `Views/Interview/PracticeChat.cshtml`, `Views/Interview/Practice.cshtml`, `tests/interview_webcam.test.mjs`):**
+  - Camera **mặc định tắt**; chỉ kích hoạt sau khi người dùng mở Modal Consent, tích xác nhận đồng ý và bấm cho phép.
+  - Xử lý 100% cục bộ trên trình duyệt (`FaceDetector` API hoặc Canvas 2D YCbCr heuristic ~2.5 FPS), không lưu và không gửi video/hình ảnh lên máy chủ.
+  - Hiển thị rõ các chỉ số hiện diện & hướng nhìn là **tín hiệu gần đúng**, không suy luận tính cách hay sự trung thực.
+  - Hỗ trợ đầy đủ luồng luyện tập không camera khi người dùng từ chối hoặc trình duyệt chặn quyền, kèm nút **Tắt Camera** và **Dừng & Xóa dữ liệu phiên**; kiểm chứng `dotnet build` (`0 Error(s)`) và `5/5` unit tests (`tests/interview_webcam.test.mjs`).
 ## [2026-12-02]
 
 - **Triển khai `SMARTCV-24` — Đo tốc độ nói (WPM) & tối ưu giao diện Voice Analytics phòng phỏng vấn (`Models/InterviewMessage.cs`, `Models/Dtos/SpeechWpmDtos.cs`, `Services/SpeechWpmService.cs`, `Services/VoiceMetricsDatabaseInitializer.cs`, `DtbDoAnCS/SMARTCV_24_Voice_Wpm_Schema.sql`, `DtbDoAnCS/CreateTables.sql`, `AiMatchService/main.py`, `Controllers/InterviewController.cs`, `wwwroot/js/speech-wpm-analyzer.js`, `Views/Interview/PracticeChat.cshtml`, `appsettings.json`, `Program.cs`):**
