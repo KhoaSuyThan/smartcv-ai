@@ -5,6 +5,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-04]
+
+- **Bổ sung chế độ Webcam Mock Interview tùy chọn, ưu tiên quyền riêng tư & xử lý trên thiết bị (`wwwroot/js/interview-webcam.js`, `Views/Interview/_WebcamInterviewWidget.cshtml`, `Views/Interview/PracticeChat.cshtml`, `Views/Interview/Practice.cshtml`, `tests/interview_webcam.test.mjs`):**
+  - Camera **mặc định tắt**; chỉ kích hoạt sau khi người dùng mở Modal Consent, tích xác nhận đồng ý và bấm cho phép.
+  - Xử lý 100% cục bộ trên trình duyệt (`FaceDetector` API hoặc Canvas 2D YCbCr heuristic ~2.5 FPS), không lưu và không gửi video/hình ảnh lên máy chủ.
+  - Hiển thị rõ các chỉ số hiện diện & hướng nhìn là **tín hiệu gần đúng**, không suy luận tính cách hay sự trung thực.
+  - Hỗ trợ đầy đủ luồng luyện tập không camera khi người dùng từ chối hoặc trình duyệt chặn quyền, kèm nút **Tắt Camera** và **Dừng & Xóa dữ liệu phiên**; kiểm chứng `dotnet build` (`0 Error(s)`) và `5/5` unit tests (`tests/interview_webcam.test.mjs`).
+
 ## [2026-11-28]
 
 - **Hoàn thành trọn bộ `6/6` cấu hình (`360/360` lượt) Benchmark `RQ2` trên `60` cặp Test thật (`tests/results_rq2_ats.json`, `docs/reports/NCKH_RQ2_ATS_BENCHMARK_REPORT.md`):**

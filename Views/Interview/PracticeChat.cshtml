@@ -519,14 +519,20 @@
                 </div>
 
                 <!-- Khung nhập tin nhắn: Cố định 100% bề ngang chân card, không bao giờ bị co lại -->
-                <div class="p-3 bg-light border-top flex-shrink-0 w-100" style="z-index: 10;">
+                <div class="p-3 bg-light border-top flex-shrink-0 w-100">
                     @if (Model.Status == 0)
                     {
+                        @await Html.PartialAsync("_WebcamInterviewWidget")
                         <form asp-controller="Interview" asp-action="SubmitChatAnswer" asp-route-sessionId="@Model.SessionID" method="post" id="chatForm" class="w-100 m-0">
                             @Html.AntiForgeryToken()
-                            <!-- Thanh trạng thái Voice (STT) & điều khiển ngôn ngữ giọng nói -->
-                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between px-1 mb-2">
-                                <div class="d-flex align-items-center gap-2">
+                            <!-- Thanh trạng thái Voice (STT) & điều khiển Webcam tùy chọn -->
+                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-1 mb-2">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <!-- Nút bật Webcam luyện tập (Tùy chọn, mặc định Tắt) -->
+                                    <button type="button" id="webcamToggleBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs" style="font-size: 0.74rem;" title="Bật Webcam tự luyện trên thiết bị (Tùy chọn, mặc định tắt)">
+                                        <i class="fas fa-video"></i>
+                                        <span id="webcamToggleBtnText">Bật Webcam (Tùy chọn)</span>
+                                    </button>
                                     <!-- Badge trạng thái trực quan khi đang thu âm -->
                                     <span id="voiceLiveIndicator" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 d-none align-items-center gap-1.5 shadow-2xs">
                                         <span class="voice-pulse-dot"></span>
@@ -2080,6 +2086,7 @@
 </style>
 
 @section Scripts {
+    <script src="~/js/interview-webcam.js" asp-append-version="true"></script>
     <script>
         // Cờ khóa chống gửi đúp (Double Submission)
         // Cờ khóa chống gửi đúp (Double Submission)
