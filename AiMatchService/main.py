@@ -406,6 +406,145 @@ async def hybrid_match(req: HybridMatchRequest):
         "top_candidates": final_top
     }
 
+
+class LiveCandidateItem(BaseModel):
+    id: int
+    raw_text: str
+    embedding: Optional[List[float]] = None
+
+
+class LiveHybridMatchRequest(BaseModel):
+    jd_text: str
+    hard_skills: Optional[List[str]] = []
+    experience_years_required: Optional[float] = 2.0
+    level: Optional[str] = "Middle"
+    title: Optional[str] = "Software Engineer"
+    filter_top_k: Optional[int] = 25
+    final_top_k: Optional[int] = 10
+    candidates: List[LiveCandidateItem] = []
+
+
+@app.post("/api/match/hybrid-match-live")
+async def hybrid_match_live(req: LiveHybridMatchRequest):
+    """
+    BIZ-01: Động cơ Hybrid 2 vòng cho tập CV người dùng thật từ SQL Server (Resumes + CVEmbeddings).
+    - Tự động mã hóa on-demand các CV chưa có vector hoặc sai chiều, trả kèm generated_embeddings để .NET lưu cache.
+    - Vòng 1: Cosine Similarity trên ma trận vector chuẩn hóa L2.
+    - Vòng 2: Chấm điểm ATS chuyên sâu (score_ats_candidate) & tái xếp hạng.
+    """
+    if not req.candidates:
+        return {
+            "success": True,
+            "dataset_version": "live_db",
+            "total_scanned": 0,
+            "v1_passed_count": 0,
+            "final_count": 0,
+            "latency": {
+                "v1_vector_cache_ms": 0.0,
+                "v2_ats_scoring_ms": 0.0,
+                "total_latency_ms": 0.0
+            },
+            "top_candidates": [],
+            "generated_embeddings": []
+        }
+
+    t0 = time.time()
+
+    # Mã hóa JD thành vector chuẩn hóa L2
+    jd_vector = model.encode(req.jd_text, normalize_embeddings=True)
+    expected_dim = int(jd_vector.shape[0])
+
+    # Xác định các CV chưa có embedding hợp lệ để mã hóa theo lô (batch encode)
+    vectors: List[Optional[np.ndarray]] = [None] * len(req.candidates)
+    missing_indices: List[int] = []
+    missing_texts: List[str] = []
+
+    for idx, cand in enumerate(req.candidates):
+        emb = cand.embedding
+        if emb and len(emb) == expected_dim:
+            vec = np.asarray(emb, dtype=np.float32)
+            norm = float(np.linalg.norm(vec))
+            if norm > 0:
+                vectors[idx] = vec / norm
+                continue
+        missing_indices.append(idx)
+        missing_texts.append((cand.raw_text or "").strip()[:6000])
+
+    generated_embeddings = []
+    if missing_indices:
+        encoded_batch = model.encode(missing_texts, normalize_embeddings=True)
+        for batch_pos, cand_idx in enumerate(missing_indices):
+            vec = np.asarray(encoded_batch[batch_pos], dtype=np.float32)
+            vectors[cand_idx] = vec
+            generated_embeddings.append({
+                "id": req.candidates[cand_idx].id,
+                "vector": [round(float(x), 6) for x in vec.tolist()]
+            })
+
+    # --- BƯỚC 1: VÒNG 1 FAST FILTER ---
+    candidate_matrix = np.vstack([v for v in vectors if v is not None])
+    scores = np.dot(candidate_matrix, jd_vector)
+    k1 = min(max(1, req.filter_top_k or 25), len(req.candidates))
+    top_indices = np.argsort(scores)[::-1][:k1]
+    v1_latency_ms = round((time.time() - t0) * 1000, 2)
+
+    # --- BƯỚC 2: VÒNG 2 DEEP ATS SCORING ---
+    t_v2 = time.time()
+    jd_dict = {
+        "title": req.title,
+        "hard_skills": req.hard_skills or [],
+        "experience_years_required": req.experience_years_required or 2.0,
+        "level": req.level or "Middle"
+    }
+
+    v2_candidates = []
+    for row_idx in top_indices:
+        cand = req.candidates[int(row_idx)]
+        semantic_sim = float(scores[row_idx])
+        ats_eval = score_ats_candidate(cand.raw_text or "", jd_dict, semantic_sim)
+
+        v2_candidates.append({
+            "matrix_row": int(row_idx),
+            "id": cand.id,
+            "filename": "",
+            "language": "live",
+            "semantic_score": round(semantic_sim, 4),
+            "ats_score": ats_eval["match_score"],
+            "matched_skills": ats_eval["matched_skills"],
+            "missing_skills": ats_eval["missing_skills"],
+            "proven_skills": ats_eval["proven_skills"],
+            "unverified_skills": ats_eval["unverified_skills"],
+            "knockout_passed": ats_eval["knockout_passed"],
+            "experience_eval": ats_eval["experience_eval"],
+            "seniority_fit": ats_eval["seniority_fit"],
+            "strengths": ats_eval["strengths"],
+            "suggestions": ats_eval["suggestions"],
+            "summary": ats_eval["summary"],
+            "recommendation": ats_eval["recommendation"]
+        })
+
+    v2_candidates.sort(key=lambda x: (x["knockout_passed"], x["ats_score"]), reverse=True)
+    k2 = min(max(1, req.final_top_k or 10), len(v2_candidates))
+    final_top = v2_candidates[:k2]
+
+    v2_latency_ms = round((time.time() - t_v2) * 1000, 2)
+    total_latency_ms = round((time.time() - t0) * 1000, 2)
+
+    return {
+        "success": True,
+        "dataset_version": "live_db",
+        "total_scanned": len(req.candidates),
+        "v1_passed_count": len(top_indices),
+        "final_count": len(final_top),
+        "latency": {
+            "v1_vector_cache_ms": v1_latency_ms,
+            "v2_ats_scoring_ms": v2_latency_ms,
+            "total_latency_ms": total_latency_ms
+        },
+        "top_candidates": final_top,
+        "generated_embeddings": generated_embeddings
+    }
+
 # =========================================================================
 # ENDPOINT MỚI: SO KHỚP CV ỨNG VIÊN VỚI DANH SÁCH TIN TUYỂN DỤNG (CANDIDATE -> JOBS)
 # =========================================================================

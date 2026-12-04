@@ -14,7 +14,7 @@
 | Mã nhóm | Tên nhóm | Số hạng mục | Mức ưu tiên chính | Trạng thái |
 | :--- | :--- | :---: | :---: | :---: |
 | **G1 (`SEC`)** | Bảo mật (Security) | 7 | `P0` / `P1` | `[x]` Hoàn thành (7/7) |
-| **G2 (`BIZ`)** | Nghiệp vụ (Business Logic) | 5 | `P1` | `[ ]` Chưa lập plan chi tiết |
+| **G2 (`BIZ`)** | Nghiệp vụ (Business Logic) | 5 | `P1` | `[x]` Hoàn thành (5/5) |
 | **G3 (`AI`)** | AI & Kiểm soát chi phí (AI Cost & Quota) | 2 | `P0` | `[ ]` Chưa lập plan chi tiết |
 | **G4 (`PERF`)** | Hiệu năng & Đa người dùng (Performance & Concurrency) | 5 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
 | **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
@@ -52,18 +52,18 @@
 
 ## NHÓM 2 — NGHIỆP VỤ (`BIZ`)
 
-- [ ] **`BIZ-01` `[P1]` Chuyển SmartMatch sang quét CV người dùng thật:**
+- [x] **`BIZ-01` `[P1]` Chuyển SmartMatch sang quét CV người dùng thật:**
   - `Controllers/SmartMatchController.cs` (`L132-L226`): Hiện `AnalyzeJob` chỉ quét tập tĩnh 3.320 CV (`Clean_CVs_PII_v2.json`), cần tích hợp quét các CV công khai thật từ bảng `Resumes` / `CVEmbeddings`.
-- [ ] **`BIZ-02` `[P1]` Sửa lỗi lọc tin tuyển dụng đang mở trong ResumeController:**
+- [x] **`BIZ-02` `[P1]` Sửa lỗi lọc tin tuyển dụng đang mở trong ResumeController:**
   - `Controllers/ResumeController.cs` (`L784`): `GetAvailableJobs()` đang lọc nhầm `j.Status == 0` thay vì `j.Status == 1` như toàn hệ thống.
-- [ ] **`BIZ-03` `[P1]` Đồng bộ cờ tính năng & phân quyền Canvas Studio:**
+- [x] **`BIZ-03` `[P1]` Đồng bộ cờ tính năng & phân quyền Canvas Studio:**
   - `appsettings.json` (`L64-L67`), `Controllers/ResumeController.cs` (`L857-L926`, `L1202-L1223`), `Controllers/CanvasStudioApiController.cs` (`L280, L403, L667, L989, L1191`): Thống nhất kiểm tra `CanvasStudio:Enabled` & `AccessMode` giữa View và API.
-- [ ] **`BIZ-04` `[P1]` Sửa các lỗi nghiệp vụ rải rác trên Resume, Jobs & Admin:**
+- [x] **`BIZ-04` `[P1]` Sửa các lỗi nghiệp vụ rải rác trên Resume, Jobs & Admin:**
   - `Controllers/ResumeController.cs` (`L247-L275`): `LogExport` phải kiểm tra `r.UserID == userId` trước khi ghi `ResumeExport`.
   - `Controllers/AdminController.cs` (`L981-L1001`): `ApproveUpgrade` cần gán `ProExpirationDate`.
   - `Controllers/AdminController.cs` (`L375, L681, L695`): `EditCompany` dùng DTO chống Over-posting; `DeleteCompany`/`DeleteJob` xử lý gỡ khóa ngoại `ApplicationTrackers`/`Users.CompanyID` trước khi xóa.
   - `Controllers/JobsController.cs` (`L901`, `L999-L1016`): Sửa link thông báo Offer sai param (`?jobId=` -> `id`); chống tạo đơn trùng khi double-click tại `ApplyOneClick`.
-- [ ] **`BIZ-05` `[P1]` Chuẩn hóa gửi Email Liên hệ qua `IEmailService`:**
+- [x] **`BIZ-05` `[P1]` Chuẩn hóa gửi Email Liên hệ qua `IEmailService`:**
   - `Controllers/SupportController.cs` (`L82-L101`): Thay `SmtpClient` hardcode `smtp.gmail.com:587` & email cá nhân bằng `IEmailService`.
 
 ---

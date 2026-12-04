@@ -785,7 +785,7 @@ namespace DoAnCS.Controllers
             {
                 var jobs = await _context.Jobs
                     .Include(j => j.Company)
-                    .Where(j => j.Status == 0) // Công việc đang mở
+                    .Where(j => j.Status == 1 && (!j.Deadline.HasValue || j.Deadline.Value >= DateTime.Today)) // BIZ-02: Chỉ lấy tin đã duyệt, đang mở & còn hạn
                     .OrderByDescending(j => j.CreatedAt)
                     .Take(30)
                     .Select(j => new
@@ -851,28 +851,17 @@ namespace DoAnCS.Controllers
             return View();
         }
 
-        // Helper đọc cấu hình kích hoạt Canvas Studio (hỗ trợ fallback cờ lịch sử)
+        // Helper đọc cấu hình kích hoạt & phân quyền Canvas Studio thống nhất qua CanvasStudioAccessHelper (BIZ-03)
         private bool IsCanvasStudioEnabled()
         {
-            return _config.GetValue<bool?>("CanvasStudio:Enabled")
-                ?? _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            return CanvasStudioAccessHelper.IsEnabled(_config);
         }
 
         private bool CanCurrentUserAccessCanvasStudio(Resume? cv = null)
         {
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-            string accessMode = _config.GetValue<string>("CanvasStudio:AccessMode") ?? "AdminOnly";
-
-            if (string.Equals(accessMode, "Public", StringComparison.OrdinalIgnoreCase))
-            {
-                if (cv == null) return currentUserId > 0 || isAdmin;
-                return cv.UserID == currentUserId || isAdmin;
-            }
-
-            // Mặc định giai đoạn hiện tại: AdminOnly
-            if (!isAdmin) return false;
-            return cv == null || cv.UserID == currentUserId || isAdmin;
+            return cv == null
+                ? CanvasStudioAccessHelper.CanAccessFeature(_config, User)
+                : CanvasStudioAccessHelper.CanAccessResume(_config, User, cv);
         }
 
         // ==========================================
@@ -927,7 +916,7 @@ namespace DoAnCS.Controllers
         // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
         // ==========================================
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CloneToCanvas(int id)
         {
@@ -1203,12 +1192,17 @@ namespace DoAnCS.Controllers
         // KHO MẪU SMARTCV CANVAS STUDIO
         // ==========================================
         [HttpGet]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         public async Task<IActionResult> CanvasTemplates()
         {
             if (!IsCanvasStudioEnabled())
             {
                 return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
+            }
+
+            if (!CanCurrentUserAccessCanvasStudio())
+            {
+                return Forbid();
             }
 
             var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
@@ -1224,7 +1218,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateCanvas([FromForm] string templateKey)
         {
@@ -1233,6 +1227,11 @@ namespace DoAnCS.Controllers
             if (!IsCanvasStudioEnabled())
             {
                 return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
+            }
+
+            if (!CanCurrentUserAccessCanvasStudio())
+            {
+                return Forbid();
             }
 
             var dbTemplate = await CanvasTemplateService.GetDbTemplateByKeyAsync(_context, templateKey);
