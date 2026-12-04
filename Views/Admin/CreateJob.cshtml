@@ -69,18 +69,24 @@
                 <div class="mt-5 border-top pt-4 text-end">
                     <a asp-controller="Admin" asp-action="Index" class="btn btn-light rounded-pill px-4 me-2">Hủy bỏ</a>
 
-                    @* Nút Duyệt/Từ chối dành riêng cho Admin khi tin đang chờ duyệt (Status = 0) *@
+                    @* Nút Duyệt/Từ chối dành riêng cho Admin khi tin đang chờ duyệt (Status = 0) — dùng POST chống CSRF *@
                     @if (User.IsInRole("Admin") && Model?.Status == 0 && Model?.JobID > 0)
                     {
-                        <a asp-action="Approve" asp-route-id="@Model.JobID" 
-                           class="btn btn-success rounded-pill px-4 me-2 shadow-sm fw-bold">
+                        <button type="submit"
+                                formaction="@Url.Action("Approve", "Jobs", new { id = Model.JobID })"
+                                formmethod="post"
+                                formnovalidate
+                                class="btn btn-success rounded-pill px-4 me-2 shadow-sm fw-bold">
                             <i class='bx bx-check'></i> Duyệt bài
-                        </a>
+                        </button>
                         
-                        <a asp-action="Reject" asp-route-id="@Model.JobID" 
-                           class="btn btn-danger rounded-pill px-4 me-2 shadow-sm fw-bold">
+                        <button type="submit"
+                                formaction="@Url.Action("Reject", "Jobs", new { id = Model.JobID })"
+                                formmethod="post"
+                                formnovalidate
+                                class="btn btn-danger rounded-pill px-4 me-2 shadow-sm fw-bold">
                             <i class='bx bx-x'></i> Từ chối
-                        </a>
+                        </button>
                     }
 
                     <button type="submit" class="btn btn-primary rounded-pill px-5 shadow fw-bold">

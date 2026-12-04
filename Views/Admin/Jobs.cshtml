@@ -109,19 +109,21 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="d-flex justify-content-center gap-2">
-                                        @* Nếu đang chờ duyệt: Hiện nút Duyệt/Từ chối *@
+                                        @* Nếu đang chờ duyệt: Hiện nút Duyệt/Từ chối (POST + AntiForgeryToken chống CSRF) *@
                                         @if (job.Status == 0)
                                         {
-                                            <a asp-controller="Jobs" asp-action="Approve" asp-route-id="@job.JobID" 
-                                               asp-route-returnUrl="@Context.Request.Path"
-                                               class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-sm">
-                                                Duyệt
-                                            </a>
-                                            <a asp-controller="Jobs" asp-action="Reject" asp-route-id="@job.JobID" 
-                                               asp-route-returnUrl="@Context.Request.Path"
-                                               class="btn btn-sm btn-outline-danger rounded-pill px-2">
-                                                <i class='bx bx-x'></i>
-                                            </a>
+                                            <form asp-controller="Jobs" asp-action="Approve" asp-route-id="@job.JobID" asp-route-returnUrl="@Context.Request.Path" method="post" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-sm">
+                                                    Duyệt
+                                                </button>
+                                            </form>
+                                            <form asp-controller="Jobs" asp-action="Reject" asp-route-id="@job.JobID" asp-route-returnUrl="@Context.Request.Path" method="post" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Từ chối">
+                                                    <i class='bx bx-x'></i>
+                                                </button>
+                                            </form>
                                         }
                                         
                                         @* Nút Sửa *@

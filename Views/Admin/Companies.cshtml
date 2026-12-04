@@ -23,14 +23,91 @@
     </div>
 
     @* --- THÔNG BÁO --- *@
-    @if (TempData["Success"] != null)
+    @if (TempData["Success"] != null || TempData["SuccessMessage"] != null)
     {
         <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
             <div class="d-flex align-items-center">
                 <i class='bx bxs-check-circle fs-4 me-2'></i>
-                <span>@TempData["Success"]</span>
+                <span>@(TempData["Success"] ?? TempData["SuccessMessage"])</span>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
+            <div class="d-flex align-items-center">
+                <i class='bx bxs-error-circle fs-4 me-2'></i>
+                <span>@TempData["ErrorMessage"]</span>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @* --- YÊU CẦU HR XIN GIA NHẬP DOANH NGHIỆP (SEC-02) --- *@
+    @{
+        var pendingJoinRequests = ViewBag.PendingCompanyJoinRequests as List<DoAnCS.Models.CompanyJoinRequest>;
+    }
+    @if (pendingJoinRequests != null && pendingJoinRequests.Any())
+    {
+        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+            <div class="card-header bg-warning bg-opacity-10 border-0 py-3 px-4 d-flex align-items-center justify-content-between">
+                <div class="fw-bold text-dark">
+                    <i class='bx bxs-user-check text-warning me-2 fs-5 align-middle'></i>
+                    Yêu cầu HR xin gia nhập doanh nghiệp chờ duyệt (@pendingJoinRequests.Count)
+                </div>
+                <span class="badge bg-warning text-dark rounded-pill">Chống chiếm quyền doanh nghiệp</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="bg-light text-muted small text-uppercase">
+                        <tr>
+                            <th class="ps-4">Người yêu cầu</th>
+                            <th>Doanh nghiệp xin gia nhập</th>
+                            <th>Ghi chú xác minh</th>
+                            <th>Thời gian</th>
+                            <th class="text-center">Xử lý</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var req in pendingJoinRequests)
+                        {
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="fw-bold text-dark">@req.User?.FullName</div>
+                                    <div class="small text-muted">@req.User?.Email</div>
+                                </td>
+                                <td>
+                                    <div class="fw-bold text-primary">@req.Company?.Name</div>
+                                    <div class="small text-muted">MST: @(req.Company?.TaxCode ?? "N/A")</div>
+                                </td>
+                                <td class="small text-muted">@(string.IsNullOrEmpty(req.Note) ? "—" : req.Note)</td>
+                                <td class="small text-muted">@req.CreatedAt.ToString("HH:mm dd/MM/yyyy")</td>
+                                <td class="text-center">
+                                    <div class="d-flex justify-content-center gap-2">
+                                        <form asp-controller="Account" asp-action="ApproveCompanyJoinRequest" method="post" class="m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="requestId" value="@req.RequestID" />
+                                            <input type="hidden" name="returnUrl" value="/Admin/Companies" />
+                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
+                                                <i class='bx bx-check me-1'></i>Duyệt
+                                            </button>
+                                        </form>
+                                        <form asp-controller="Account" asp-action="RejectCompanyJoinRequest" method="post" class="m-0" onsubmit="return confirm('Từ chối yêu cầu gia nhập này?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="requestId" value="@req.RequestID" />
+                                            <input type="hidden" name="returnUrl" value="/Admin/Companies" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                                <i class='bx bx-x me-1'></i>Từ chối
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 

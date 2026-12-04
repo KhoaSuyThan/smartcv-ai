@@ -18,8 +18,8 @@ namespace DoAnCS.Services
 
         public async Task SendEmailAsync(string email, string subject, string message)
         {
-            // Bảo mật & Tiết kiệm tài nguyên: Bỏ qua gửi email thực đối với tài khoản kiểm thử E2E
-            if (string.IsNullOrEmpty(email) || email.StartsWith("test_e2e_"))
+            // Bảo mật & Tiết kiệm tài nguyên: Chỉ bỏ qua gửi email thực cho test_e2e_ ở môi trường Development
+            if (string.IsNullOrEmpty(email) || (_env.IsDevelopment() && email.StartsWith("test_e2e_")))
             {
                 return;
             }

@@ -1,6 +1,8 @@
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment env
 @inject DoAnCS.Data.AppDbContext _context
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
+    var smartCvCsrfToken = Antiforgery.GetAndStoreTokens(Context).RequestToken ?? "";
     double avgRating = 0;
     int totalFeedbacks = 0;
     try {
@@ -20,6 +22,59 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f172a" />
+    <meta name="csrf-token" content="@smartCvCsrfToken" />
+    <script>
+        // Helper lấy CSRF token dùng chung toàn site & tự động gắn header cho mọi POST/PUT/DELETE cùng origin (SEC-06)
+        window.getSmartCvCsrfToken = function () {
+            var meta = document.querySelector('meta[name="csrf-token"]');
+            if (meta && meta.content) return meta.content;
+            var inp = document.querySelector('input[name="__RequestVerificationToken"]');
+            return inp ? inp.value : '';
+        };
+        (function () {
+            function isSameOrigin(url) {
+                if (!url) return true;
+                try {
+                    var parsed = new URL(url, window.location.origin);
+                    return parsed.origin === window.location.origin;
+                } catch (e) {
+                    return true;
+                }
+            }
+            var origFetch = window.fetch;
+            if (typeof origFetch === 'function') {
+                window.fetch = function (input, init) {
+                    var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                    var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+                    if (isSameOrigin(url) && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                        var token = window.getSmartCvCsrfToken();
+                        if (token) {
+                            init = Object.assign({}, init || {});
+                            var headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                            if (!headers.has('RequestVerificationToken')) {
+                                headers.set('RequestVerificationToken', token);
+                            }
+                            init.headers = headers;
+                        }
+                    }
+                    return origFetch.call(this, input, init);
+                };
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.jQuery && typeof window.jQuery.ajaxPrefilter === 'function') {
+                    window.jQuery.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+                        var method = (options.type || options.method || 'GET').toUpperCase();
+                        if (isSameOrigin(options.url) && method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+                            var token = window.getSmartCvCsrfToken();
+                            if (token) {
+                                jqXHR.setRequestHeader('RequestVerificationToken', token);
+                            }
+                        }
+                    });
+                }
+            });
+        })();
+    </script>
     <title>@ViewData["Title"] - CVBuilder Pro</title>
 
     <!-- Open Graph / Meta Tags for Social Media Sharing -->
@@ -798,9 +853,12 @@
                                     }
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
-                                        <a class="dropdown-item py-2 text-danger" asp-controller="Account" asp-action="Logout">
-                                            <i class="fas fa-sign-out-alt me-2"></i> Đăng xuất
-                                        </a>
+                                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="dropdown-item py-2 text-danger border-0 bg-transparent w-100 text-start">
+                                                <i class="fas fa-sign-out-alt me-2"></i> Đăng xuất
+                                            </button>
+                                        </form>
                                     </li>
                                 </ul>
 
@@ -1837,9 +1895,12 @@
                 <p style="color: #475569; font-size: 0.95rem; margin-bottom: 32px; line-height: 1.6; font-weight: 400;">
                     Tài khoản của bạn đã được đăng nhập từ một thiết bị hoặc trình duyệt khác. Nếu không phải bạn, hãy xác minh tài khoản bằng cách đổi mật khẩu ngay để tránh mất mát thông tin.
                 </p>
-                <a href="/Account/Logout" class="btn btn-danger btn-lg w-100 fw-semibold py-3 rounded-2" style="background: #dc2626; border: none; font-size: 1rem; border-radius: 12px; transition: all 0.2s ease-in-out; box-shadow: 0 4px 6px -1px rgba(220, 38, 38, 0.2), 0 2px 4px -1px rgba(220, 38, 38, 0.1);" onmouseover="this.style.background='#b91c1c'; this.style.transform='translateY(-1px)';" onmouseout="this.style.background='#dc2626'; this.style.transform='translateY(0)';">
-                    Đăng xuất
-                </a>
+                <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-danger btn-lg w-100 fw-semibold py-3 rounded-2" style="background: #dc2626; border: none; font-size: 1rem; border-radius: 12px; transition: all 0.2s ease-in-out; box-shadow: 0 4px 6px -1px rgba(220, 38, 38, 0.2), 0 2px 4px -1px rgba(220, 38, 38, 0.1);" onmouseover="this.style.background='#b91c1c'; this.style.transform='translateY(-1px)';" onmouseout="this.style.background='#dc2626'; this.style.transform='translateY(0)';">
+                        Đăng xuất
+                    </button>
+                </form>
             </div>
         </div>
 

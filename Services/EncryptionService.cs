@@ -3,35 +3,90 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace DoAnCS.Services
 {
     public interface IEncryptionService
     {
-        // Mã hóa chuỗi văn bản sang định dạng Base64 kèm tiền tố ENC:
+        // Mã hóa chuỗi văn bản sang chuẩn mới ENC2: (AES-256-CBC + IV ngẫu nhiên 16 byte)
         string Encrypt(string plainText);
-        // Giải mã chuỗi văn bản nếu có tiền tố ENC:, ngược lại trả về chuỗi gốc
+        // Giải mã chuỗi văn bản (hỗ trợ cả ENC2: mới và ENC: cũ để tương thích ngược)
         string Decrypt(string cipherText);
     }
 
     public class EncryptionService : IEncryptionService
     {
         private readonly byte[] _key;
-        private readonly byte[] _iv;
-        private const string Prefix = "ENC:";
+        private readonly byte[] _legacyKey;
+        private readonly byte[] _legacyIv;
+        private const string LegacyPrefix = "ENC:";
+        private const string V2Prefix = "ENC2:";
 
-        public EncryptionService(IConfiguration configuration)
+        public EncryptionService(
+            IConfiguration configuration,
+            IHostEnvironment? environment = null,
+            ILogger<EncryptionService>? logger = null)
         {
-            // Lấy khóa cấu hình từ appsettings.json, nếu không có sẽ tự động dùng khóa mặc định an toàn
-            string configKey = configuration["Encryption:Key"] ?? "SmartCV_AI_SecretKey_2026_Secure";
-            string configIv = configuration["Encryption:IV"] ?? "SmartCV_Init_Vect";
+            // Khóa legacy chỉ dùng để giải mã tương thích ngược các API key cũ có tiền tố ENC:
+            _legacyKey = GetFixedBytes("SmartCV_AI_SecretKey_2026_Secure", 32);
+            _legacyIv = GetFixedBytes("SmartCV_Init_Vect", 16);
 
-            // Đảm bảo độ dài Key là 32 bytes (AES-256) và IV là 16 bytes (AES-128 block size)
-            _key = GetBytes(configKey, 32);
-            _iv = GetBytes(configIv, 16);
+            string? configKey = configuration["Encryption:Key"];
+            if (!string.IsNullOrWhiteSpace(configKey))
+            {
+                _key = DeriveKey32(configKey);
+            }
+            else if (environment == null || environment.IsDevelopment())
+            {
+                // Môi trường Development cho phép fallback khóa dev để không cản trở chạy local
+                _key = _legacyKey;
+            }
+            else
+            {
+                // Môi trường Production thiếu Encryption:Key: cảnh báo đỏ và dùng file key ngẫu nhiên ngoài repo
+                // để đảm bảo khởi động lại server vẫn giải mã được các khóa đã lưu trong CSDL.
+                logger?.LogError("[SECURITY WARNING] Chưa cấu hình biến môi trường Encryption:Key ở Production! Hệ thống đang dùng khóa tự sinh cục bộ ngoài repo. Hãy thiết lập Encryption__Key càng sớm càng tốt.");
+                _key = LoadOrCreateLocalKeyFile(configuration, logger);
+            }
         }
 
-        private byte[] GetBytes(string input, int length)
+        private static byte[] LoadOrCreateLocalKeyFile(IConfiguration configuration, ILogger<EncryptionService>? logger)
+        {
+            try
+            {
+                var uploadsFolder = configuration["StorageSettings:UploadsFolder"]
+                                    ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var keyDir = Path.Combine(uploadsFolder, ".keys");
+                if (!Directory.Exists(keyDir)) Directory.CreateDirectory(keyDir);
+
+                var keyFile = Path.Combine(keyDir, "smartcv_encryption.key");
+                if (File.Exists(keyFile))
+                {
+                    var existing = File.ReadAllText(keyFile).Trim();
+                    var decoded = Convert.FromBase64String(existing);
+                    if (decoded.Length == 32) return decoded;
+                }
+
+                var generated = RandomNumberGenerator.GetBytes(32);
+                File.WriteAllText(keyFile, Convert.ToBase64String(generated));
+                return generated;
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError(ex, "[SECURITY WARNING] Không thể tạo/đọc file khóa mã hóa cục bộ, dùng fallback tạm thời.");
+                return RandomNumberGenerator.GetBytes(32);
+            }
+        }
+
+        private static byte[] DeriveKey32(string rawKey)
+        {
+            // Dùng SHA-256 băm khóa cấu hình để luôn thu đủ 32 byte đồng đều cho AES-256
+            return SHA256.HashData(Encoding.UTF8.GetBytes(rawKey));
+        }
+
+        private static byte[] GetFixedBytes(string input, int length)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(input);
             byte[] result = new byte[length];
@@ -42,66 +97,90 @@ namespace DoAnCS.Services
         public string Encrypt(string plainText)
         {
             if (string.IsNullOrWhiteSpace(plainText)) return plainText;
-            if (plainText.StartsWith(Prefix)) return plainText; // Đã được mã hóa từ trước
-
-            using (Aes aes = Aes.Create())
+            if (plainText.StartsWith(V2Prefix, StringComparison.Ordinal) ||
+                plainText.StartsWith(LegacyPrefix, StringComparison.Ordinal))
             {
-                aes.Key = _key;
-                aes.IV = _iv;
-
-                ICryptoTransform encryptor = aes.CreateEncryptor(aes.Key, aes.IV);
-
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    using (CryptoStream cs = new CryptoStream(ms, encryptor, CryptoStreamMode.Write))
-                    {
-                        using (StreamWriter sw = new StreamWriter(cs))
-                        {
-                            sw.Write(plainText);
-                        }
-                    }
-                    return Prefix + Convert.ToBase64String(ms.ToArray());
-                }
+                return plainText;
             }
+
+            // Sinh IV ngẫu nhiên 16 byte cho mỗi lần mã hóa chống lộ mẫu dữ liệu
+            byte[] iv = RandomNumberGenerator.GetBytes(16);
+
+            using Aes aes = Aes.Create();
+            aes.Key = _key;
+            aes.IV = iv;
+            aes.Mode = CipherMode.CBC;
+            aes.Padding = PaddingMode.PKCS7;
+
+            using var ms = new MemoryStream();
+            ms.Write(iv, 0, iv.Length);
+
+            using (var cs = new CryptoStream(ms, aes.CreateEncryptor(), CryptoStreamMode.Write))
+            using (var sw = new StreamWriter(cs, Encoding.UTF8))
+            {
+                sw.Write(plainText);
+            }
+
+            return V2Prefix + Convert.ToBase64String(ms.ToArray());
         }
 
         public string Decrypt(string cipherText)
         {
             if (string.IsNullOrWhiteSpace(cipherText)) return cipherText;
 
-            // Nếu không có tiền tố ENC:, coi như đây là Plain Text cũ chưa được mã hóa (hỗ trợ chuyển đổi tự động)
-            if (!cipherText.StartsWith(Prefix)) return cipherText;
-
-            string encryptedData = cipherText.Substring(Prefix.Length);
-
-            try
+            if (cipherText.StartsWith(V2Prefix, StringComparison.Ordinal))
             {
-                byte[] buffer = Convert.FromBase64String(encryptedData);
-
-                using (Aes aes = Aes.Create())
+                try
                 {
+                    byte[] payload = Convert.FromBase64String(cipherText.Substring(V2Prefix.Length));
+                    if (payload.Length <= 16) return cipherText;
+
+                    byte[] iv = new byte[16];
+                    Buffer.BlockCopy(payload, 0, iv, 0, 16);
+                    int cipherLen = payload.Length - 16;
+
+                    using Aes aes = Aes.Create();
                     aes.Key = _key;
-                    aes.IV = _iv;
+                    aes.IV = iv;
+                    aes.Mode = CipherMode.CBC;
+                    aes.Padding = PaddingMode.PKCS7;
 
-                    ICryptoTransform decryptor = aes.CreateDecryptor(aes.Key, aes.IV);
-
-                    using (MemoryStream ms = new MemoryStream(buffer))
-                    {
-                        using (CryptoStream cs = new CryptoStream(ms, decryptor, CryptoStreamMode.Read))
-                        {
-                            using (StreamReader sr = new StreamReader(cs))
-                            {
-                                return sr.ReadToEnd();
-                            }
-                        }
-                    }
+                    using var ms = new MemoryStream(payload, 16, cipherLen);
+                    using var cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Read);
+                    using var sr = new StreamReader(cs, Encoding.UTF8);
+                    return sr.ReadToEnd();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[EncryptionError] Không thể giải mã API Key (ENC2): {ex.Message}");
+                    return cipherText;
                 }
             }
-            catch (Exception ex)
+
+            // Tương thích ngược giải mã các bản ghi ENC: cũ
+            if (cipherText.StartsWith(LegacyPrefix, StringComparison.Ordinal))
             {
-                Console.WriteLine($"[EncryptionError] Không thể giải mã API Key: {ex.Message}");
-                return cipherText; // Fallback trả về nguyên bản để hệ thống không bị crash
+                string encryptedData = cipherText.Substring(LegacyPrefix.Length);
+                try
+                {
+                    byte[] buffer = Convert.FromBase64String(encryptedData);
+                    using Aes aes = Aes.Create();
+                    aes.Key = _legacyKey;
+                    aes.IV = _legacyIv;
+
+                    using var ms = new MemoryStream(buffer);
+                    using var cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Read);
+                    using var sr = new StreamReader(cs, Encoding.UTF8);
+                    return sr.ReadToEnd();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[EncryptionError] Không thể giải mã API Key (ENC): {ex.Message}");
+                    return cipherText;
+                }
             }
+
+            return cipherText;
         }
     }
 }

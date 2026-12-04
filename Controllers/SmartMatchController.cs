@@ -97,6 +97,7 @@ namespace DoAnCS.Controllers
         /// Vòng 2: Chấm điểm ATS Scorer chuyên sâu 4 trụ cột & chống nhồi kỹ năng.
         /// </summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> AnalyzeJob(int jobId)
         {
             var isProClaim = User.FindFirst("IsPro")?.Value;
@@ -281,6 +282,17 @@ namespace DoAnCS.Controllers
             if (!isPro)
             {
                 return Json(new { success = false, message = "Vui lòng nâng cấp tài khoản Pro để sử dụng tính năng Smart Match." });
+            }
+
+            // SEC-03: Kiểm tra quyền sở hữu Job theo CompanyID để chống IDOR giữa các Recruiter
+            var targetJob = await _context.Jobs.FindAsync(jobId);
+            if (targetJob == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy tin tuyển dụng." });
+            }
+            if (!User.IsInRole("Admin") && (!CurrentCompanyId.HasValue || targetJob.CompanyID != CurrentCompanyId.Value))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền xem kết quả Smart Match của tin tuyển dụng này." });
             }
 
             int recruiterId = CurrentUserId;
@@ -529,6 +541,7 @@ namespace DoAnCS.Controllers
 
         /// <summary>Lưu hoặc bỏ lưu ứng viên (Hỗ trợ cả ứng viên trong DB lẫn ứng viên Benchmark 3.320 CV)</summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleSaveCandidate(int resumeId, string? fullName, string? jobTitle, int? matchScore)
         {
             int recruiterId = CurrentUserId;

@@ -606,6 +606,57 @@
                                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                             </div>
                         }
+                        @if (TempData["WarningMessage"] != null)
+                        {
+                            <div class="alert alert-warning alert-dismissible fade show border-0 shadow-sm mb-4 rounded-4 p-3" role="alert">
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-shield-exclamation me-3 fs-3"></i>
+                                    <div>@TempData["WarningMessage"]</div>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        }
+
+                        @{
+                            bool isCompanyOwner = ViewBag.IsCompanyOwner is bool ownerFlag && ownerFlag;
+                            var ownerPendingJoinReqs = ViewBag.PendingCompanyJoinRequests as List<DoAnCS.Models.CompanyJoinRequest>;
+                        }
+                        @if (isRecruiter && isCompanyOwner && ownerPendingJoinReqs != null && ownerPendingJoinReqs.Any())
+                        {
+                            <div class="card border border-warning rounded-4 shadow-sm mb-4 overflow-hidden">
+                                <div class="card-header bg-warning bg-opacity-10 py-3 px-4 fw-bold d-flex justify-content-between align-items-center">
+                                    <span><i class="bi bi-person-plus-fill text-warning me-2"></i>Yêu cầu HR xin gia nhập doanh nghiệp (@ownerPendingJoinReqs.Count)</span>
+                                    <span class="badge bg-warning text-dark">Quyền Chủ doanh nghiệp</span>
+                                </div>
+                                <div class="list-group list-group-flush">
+                                    @foreach (var jr in ownerPendingJoinReqs)
+                                    {
+                                        <div class="list-group-item px-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                            <div>
+                                                <div class="fw-bold">@jr.User?.FullName <span class="text-muted fw-normal small">(@jr.User?.Email)</span></div>
+                                                <div class="small text-muted">@(string.IsNullOrEmpty(jr.Note) ? "Yêu cầu tham gia đội ngũ tuyển dụng" : jr.Note) · @jr.CreatedAt.ToString("HH:mm dd/MM/yyyy")</div>
+                                            </div>
+                                            <div class="d-flex gap-2">
+                                                <form asp-controller="Account" asp-action="ApproveCompanyJoinRequest" method="post" class="m-0">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="requestId" value="@jr.RequestID" />
+                                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
+                                                        <i class="bi bi-check-lg me-1"></i>Duyệt
+                                                    </button>
+                                                </form>
+                                                <form asp-controller="Account" asp-action="RejectCompanyJoinRequest" method="post" class="m-0" onsubmit="return confirm('Từ chối yêu cầu gia nhập này?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="requestId" value="@jr.RequestID" />
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
+                                                        <i class="bi bi-x-lg me-1"></i>Từ chối
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
 
                         <form id="profileForm" asp-controller="Account" asp-action="Profile" method="post" enctype="multipart/form-data" onsubmit="prepareProfileSubmit()">
                             <input type="hidden" asp-for="UserID" />
@@ -813,29 +864,36 @@
                             <div class="edit-mode-input d-none w-100">
                                 @if (isRecruiter)
                                 {
+                                    bool canEditCompanyRoot = Model.Company == null || (ViewBag.IsCompanyOwner == true);
                                     <div class="profile-section-title"><i class="bi bi-building me-2"></i>Thông tin đơn vị tuyển dụng</div>
+                                    @if (!canEditCompanyRoot)
+                                    {
+                                        <div class="alert alert-info py-2 px-3 small rounded-3 mb-3">
+                                            <i class="bi bi-shield-lock me-1"></i>Bạn là <strong>HR thành viên</strong>. Chỉ Chủ sở hữu doanh nghiệp hoặc Quản trị viên mới được chỉnh sửa thông tin gốc công ty.
+                                        </div>
+                                    }
                                     <div class="profile-info-row">
                                         <div class="profile-info-label">Đơn vị tuyển dụng</div>
                                         <div class="profile-info-value">
-                                            <input type="text" name="companyName" id="CompanyName" value="@(Model.Company?.Name)" class="form-control form-control-sm" placeholder="Nhập tên công ty" />
+                                            <input type="text" name="companyName" id="CompanyName" value="@(Model.Company?.Name)" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" placeholder="Nhập tên công ty" @(canEditCompanyRoot ? "" : "readonly") />
                                         </div>
                                     </div>
                                     <div class="profile-info-row">
                                         <div class="profile-info-label">Lĩnh vực hoạt động</div>
                                         <div class="profile-info-value">
-                                            <input type="text" name="companyIndustry" id="CompanyIndustry" value="@(Model.Company?.Industry)" class="form-control form-control-sm" placeholder="Nhập lĩnh vực hoạt động (VD: Công nghệ thông tin)" />
+                                            <input type="text" name="companyIndustry" id="CompanyIndustry" value="@(Model.Company?.Industry)" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" placeholder="Nhập lĩnh vực hoạt động (VD: Công nghệ thông tin)" @(canEditCompanyRoot ? "" : "readonly") />
                                         </div>
                                     </div>
                                     <div class="profile-info-row">
                                         <div class="profile-info-label">Mã số thuế</div>
                                         <div class="profile-info-value">
-                                            <input type="text" name="taxCode" id="TaxCode" value="@(Model.Company?.TaxCode)" class="form-control form-control-sm" placeholder="Nhập mã số thuế" />
+                                            <input type="text" name="taxCode" id="TaxCode" value="@(Model.Company?.TaxCode)" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" placeholder="Nhập mã số thuế" @(canEditCompanyRoot ? "" : "readonly") />
                                         </div>
                                     </div>
                                     <div class="profile-info-row">
                                         <div class="profile-info-label">Địa chỉ văn phòng</div>
                                         <div class="profile-info-value">
-                                            <input type="text" name="companyAddress" id="CompanyAddress" value="@(Model.Company?.Address)" class="form-control form-control-sm" placeholder="Nhập địa chỉ công ty" />
+                                            <input type="text" name="companyAddress" id="CompanyAddress" value="@(Model.Company?.Address)" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" placeholder="Nhập địa chỉ công ty" @(canEditCompanyRoot ? "" : "readonly") />
                                         </div>
                                     </div>
 
@@ -861,13 +919,13 @@
                                     <div class="profile-info-row">
                                         <div class="profile-info-label">Website công ty</div>
                                         <div class="profile-info-value">
-                                            <input type="text" name="companyWebsite" id="CompanyWebsite" value="@(Model.Company?.Website)" class="form-control form-control-sm" placeholder="Nhập website công ty (VD: https://company.com)" />
+                                            <input type="text" name="companyWebsite" id="CompanyWebsite" value="@(Model.Company?.Website)" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" placeholder="Nhập website công ty (VD: https://company.com)" @(canEditCompanyRoot ? "" : "readonly") />
                                         </div>
                                     </div>
                                     <div class="profile-info-row" style="align-items: flex-start;">
                                         <div class="profile-info-label pt-2">Giới thiệu công ty</div>
                                         <div class="profile-info-value">
-                                            <textarea asp-for="Summary" id="Summary" class="form-control form-control-sm" rows="4" placeholder="Giới thiệu về công ty..."></textarea>
+                                            <textarea asp-for="Summary" id="Summary" class="form-control form-control-sm @(canEditCompanyRoot ? "" : "bg-light")" rows="4" placeholder="Giới thiệu về công ty..." readonly="@(!canEditCompanyRoot)"></textarea>
                                         </div>
                                     </div>
                                 }
@@ -1246,6 +1304,26 @@
                                         <div><strong>Lỗi!</strong> @TempData["EmployerErrorMessage"]</div>
                                     </div>
                                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                                </div>
+                            }
+
+                            @{
+                                var myPendingJoin = ViewBag.MyPendingCompanyJoinRequest as DoAnCS.Models.CompanyJoinRequest;
+                            }
+                            @if (myPendingJoin != null)
+                            {
+                                <div class="alert alert-info border-0 shadow-sm mb-4 rounded-4 p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                    <div>
+                                        <div class="fw-bold"><i class="bi bi-hourglass-split me-2"></i>Đang chờ duyệt gia nhập doanh nghiệp</div>
+                                        <div class="small mt-1">
+                                            Doanh nghiệp: <strong>@myPendingJoin.Company?.Name</strong> (gửi lúc @myPendingJoin.CreatedAt.ToString("HH:mm dd/MM/yyyy")). Chủ doanh nghiệp hoặc Quản trị viên sẽ xem xét và cấp quyền Nhà tuyển dụng cho bạn.
+                                        </div>
+                                    </div>
+                                    <form asp-controller="Account" asp-action="CancelCompanyJoinRequest" method="post" class="m-0" onsubmit="return confirm('Hủy yêu cầu gia nhập doanh nghiệp này?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="requestId" value="@myPendingJoin.RequestID" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Hủy yêu cầu</button>
+                                    </form>
                                 </div>
                             }
 

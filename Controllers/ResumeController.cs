@@ -65,15 +65,10 @@ namespace DoAnCS.Controllers
             if (pdfFile == null || pdfFile.Length == 0)
                 return RedirectToAction("Profile", "Account", new { t = "cv" });
 
-            if (pdfFile.ContentType != "application/pdf")
+            var pdfCheck = FileSecurityHelper.ValidatePdf(pdfFile, 5 * 1024 * 1024);
+            if (!pdfCheck.IsValid)
             {
-                TempData["ErrorMessage"] = "Chỉ chấp nhận file định dạng PDF.";
-                return RedirectToAction("Profile", "Account", new { t = "cv" });
-            }
-
-            if (pdfFile.Length > 5 * 1024 * 1024) // Giới hạn 5MB
-            {
-                TempData["ErrorMessage"] = "Kích thước file PDF không được vượt quá 5MB.";
+                TempData["ErrorMessage"] = pdfCheck.ErrorMessage;
                 return RedirectToAction("Profile", "Account", new { t = "cv" });
             }
 
@@ -81,7 +76,7 @@ namespace DoAnCS.Controllers
             var uploadsFolder = Path.Combine(baseUploadsFolder, "uploads", "cvs");
             if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
 
-            var uniqueFileName = Guid.NewGuid().ToString() + "_" + Path.GetFileName(pdfFile.FileName);
+            var uniqueFileName = Guid.NewGuid().ToString("N") + ".pdf";
             var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
             using (var fileStream = new FileStream(filePath, FileMode.Create))
@@ -244,25 +239,30 @@ namespace DoAnCS.Controllers
 
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> LogExport(int resumeId)
         {
             try
             {
                 int userId = GetCurrentUserId();
-                // Ghi lại lịch sử xuất file
+                // Kiểm tra quyền sở hữu CV trước khi ghi nhận lịch sử xuất PDF
+                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == userId);
+                if (resume == null && !User.IsInRole("Admin"))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Không có quyền ghi nhận xuất file cho CV này." });
+                }
+
                 var exportLog = new ResumeExport
                 {
                     ResumeID = resumeId,
                     ExportDate = DateTime.Now,
-                    FileUrl = "Local Download" // Bạn có thể lưu tên file hoặc link nếu có
+                    FileUrl = "Local Download"
                 };
 
                 _context.ResumeExports.Add(exportLog);
-                // 2. CẬP NHẬT TRẠNG THÁI CV: Đã xuất PDF -> Không còn là bản nháp
-                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == userId);
                 if (resume != null)
                 {
-                    resume.IsDraft = false; 
+                    resume.IsDraft = false;
                 }
                 await _context.SaveChangesAsync();
 
@@ -369,6 +369,7 @@ namespace DoAnCS.Controllers
 
         // 6. Đổi tên CV
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateName(int id, string newName)
         {
             if (string.IsNullOrWhiteSpace(newName))
@@ -402,6 +403,7 @@ namespace DoAnCS.Controllers
 
         // Cập nhật Vị trí (Job Title) của CV
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateJobTitle(int id, string jobTitle)
         {
             int userId = GetCurrentUserId();
@@ -436,6 +438,7 @@ namespace DoAnCS.Controllers
 
         // 2. Chức năng xóa bản nháp CV (SMARTCV-7: Kiểm tra quyền xóa an toàn & ràng buộc ứng tuyển)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
             int userId = GetCurrentUserId();
@@ -512,6 +515,7 @@ namespace DoAnCS.Controllers
 
         // Chức năng xóa tất cả CV của người dùng hiện tại (SMARTCV-7: Bảo vệ CV đã ứng tuyển)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteAll()
         {
             int userId = GetCurrentUserId();
@@ -1699,6 +1703,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> TogglePublic([FromBody] TogglePublicRequest model)
         {
             int userId = GetCurrentUserId();
