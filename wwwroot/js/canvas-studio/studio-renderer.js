@@ -302,9 +302,9 @@
       headerBar.appendChild(actionsGroup);
       pageWrapper.appendChild(headerBar);
 
-      // 3. Mặt giấy A4 chứa nội dung
+      // 3. Mặt giấy A4 chứa nội dung (gắn force-light-card để site.css Dark Mode không biến contenteditable trên giấy trắng thành nền đen)
       const surface = document.createElement('div');
-      surface.className = `a4-page-surface${appState.showGrid ? ' show-grid' : ''}`;
+      surface.className = `a4-page-surface force-light-card${appState.showGrid ? ' show-grid' : ''}`;
       surface.id = `surface_${page.id}`;
       surface.style.backgroundColor = page.background || '#ffffff';
 

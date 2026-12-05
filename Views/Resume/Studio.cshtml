@@ -42,6 +42,13 @@
             font-size: 1.05rem !important;
             color: #444 !important;
         }
+        [data-bs-theme="dark"] header .navbar-nav .nav-link {
+            color: #e2e8f0 !important;
+        }
+        [data-bs-theme="dark"] header .navbar-nav .nav-link:hover,
+        [data-bs-theme="dark"] header .navbar-nav .nav-link.active {
+            color: #60a5fa !important;
+        }
         header .navbar-nav .nav-link.fw-bold {
             font-weight: 700 !important;
         }
@@ -330,10 +337,10 @@
                         <div class="sb-group">
                             <label class="sb-label">Màu nền trang CV</label>
                             <div class="sb-bg-presets">
-                                <button type="button" class="bg-preset-box active" data-bg="#ffffff" style="background: #ffffff;" title="Trắng tinh khiết"></button>
-                                <button type="button" class="bg-preset-box" data-bg="#f8fafc" style="background: #f8fafc;" title="Xám ngọc trai"></button>
-                                <button type="button" class="bg-preset-box" data-bg="#f0fdf4" style="background: #f0fdf4;" title="Xanh bạc hà nhẹ"></button>
-                                <button type="button" class="bg-preset-box" data-bg="#fefce8" style="background: #fefce8;" title="Vàng kem cổ điển"></button>
+                                <button type="button" class="bg-preset-box active" data-bg="#ffffff" style="background-color: #ffffff !important;" title="Trắng tinh khiết (#ffffff)"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#e2e8f0" style="background-color: #e2e8f0 !important;" title="Xám ngọc trai (#e2e8f0)"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#dcfce7" style="background-color: #dcfce7 !important;" title="Xanh bạc hà (#dcfce7)"></button>
+                                <button type="button" class="bg-preset-box" data-bg="#fef3c7" style="background-color: #fef3c7 !important;" title="Vàng kem cổ điển (#fef3c7)"></button>
                             </div>
                         </div>
                     </div>
@@ -793,7 +800,7 @@
 
                     <div class="toolbar-v-divider"></div>
 
-                    <!-- Nút AI SCAN & VI | EN (Chuẩn Tạo CV gốc) -->
+                    <!-- Nút AI SCAN, VI | EN & Chế độ Nội dung mẫu / Trống -->
                     <div class="toolbar-btn-group">
                         <button type="button" class="tb-badge-btn btn-ai-scan" id="btnAiScanToolbar" title="AI Scan & Tối ưu hóa hồ sơ">
                             <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -803,6 +810,16 @@
                             <i class="fa-solid fa-language"></i>
                             <span id="textLangSwitchVal">VI | EN</span>
                         </button>
+                        <div class="tb-segmented-switch" id="dataModeSwitch" role="group" aria-label="Chế độ dữ liệu CV">
+                            <button type="button" class="tb-seg-btn active" id="btnDataModeSample" data-mode="sample" title="Hiển thị đầy đủ nội dung mẫu gợi ý theo đúng mẫu CV đang chọn">
+                                <i class="fa-solid fa-wand-sparkles"></i>
+                                <span>Nội dung mẫu</span>
+                            </button>
+                            <button type="button" class="tb-seg-btn" id="btnDataModeBlank" data-mode="blank" title="Chuyển về khung trống có gợi ý mờ để tự nhập từ đầu (tự giữ bản nháp phiên)">
+                                <i class="fa-regular fa-file"></i>
+                                <span>Trống</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1221,6 +1238,7 @@
     <script src="~/js/canvas-math-core.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-mini-preview.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-layout-linter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/vue-to-canvas-converter.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-state.js" asp-append-version="true"></script>

@@ -48,7 +48,13 @@
             "role": "Senior Business Development Executive",
             "company": "Tập đoàn Giải pháp Số NovaCorp",
             "time": "03/2023 - Hiện tại",
-            "desc": "• Tìm kiếm, đàm phán và ký kết hợp đồng cung cấp giải pháp phần mềm cho nhóm khách hàng doanh nghiệp vừa và lớn.\n• Phối hợp chặt chẽ cùng bộ phận kỹ thuật theo dõi tiến độ triển khai và duy trì tỷ lệ gia hạn dịch vụ."
+            "desc": "• Tìm kiếm, đàm phán và ký kết hợp đồng giải pháp phần mềm B2B đạt 135% chỉ tiêu doanh thu năm.\n• Phối hợp đội kỹ thuật triển khai dự án và duy trì tỷ lệ gia hạn khách hàng trọng điểm đạt 92%."
+          },
+          {
+            "role": "Business Development Executive",
+            "company": "Công ty Truyền thông & Thương mại Á Đông",
+            "time": "07/2021 - 02/2023",
+            "desc": "• Phát triển mới hơn 45 đối tác doanh nghiệp vừa và nhỏ khu vực TP.HCM và các tỉnh phía Nam.\n• Xây dựng kịch bản tư vấn và chuẩn hóa quy trình quản trị phễu bán hàng trên HubSpot CRM."
           }
         ]
       },
@@ -60,7 +66,7 @@
             "school": "Đại học Kinh tế TP. Hồ Chí Minh (UEH)",
             "major": "Quản trị Kinh doanh",
             "time": "2019 - 2023",
-            "desc": "Cử nhân Quản trị Kinh doanh • GPA: 3.45 / 4.0"
+            "desc": "Cử nhân Quản trị Kinh doanh • GPA: 3.45 / 4.0 • Học bổng khuyến khích 4 kỳ"
           }
         ]
       },
@@ -68,10 +74,12 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "Đàm phán thương mại" },
-          { "name": "Quản trị CRM" },
+          { "name": "Đàm phán thương mại B2B" },
+          { "name": "Quản trị HubSpot CRM" },
           { "name": "Phân tích thị trường" },
-          { "name": "Tiếng Anh thương mại" }
+          { "name": "Tiếng Anh thương mại" },
+          { "name": "Lập kế hoạch doanh thu" },
+          { "name": "Thuyết trình & Chốt Deal" }
         ]
       }
     }

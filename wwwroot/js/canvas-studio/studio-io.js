@@ -409,6 +409,9 @@
               if (typeof Studio.renderSidebarTemplates === 'function') {
                 Studio.renderSidebarTemplates();
               }
+              if (typeof Studio.syncDataModeSwitchUi === 'function') {
+                Studio.syncDataModeSwitchUi();
+              }
               setActivePage(appState.activePageId);
               updatePageCounter();
 

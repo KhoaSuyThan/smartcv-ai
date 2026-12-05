@@ -44,10 +44,16 @@
         "isVisible": true,
         "items": [
           {
-            "role": "Backend Software Engineer",
+            "role": "Backend Software Engineer (.NET)",
             "company": "Công ty Công nghệ VietMind",
             "time": "01/2024 - Hiện tại",
-            "desc": "• Xây dựng và tối ưu hệ thống RESTful API phục vụ quản lý hồ sơ và tuyển dụng trực tuyến.\n• Tái cấu trúc truy vấn SQL Server và bổ sung chỉ mục giúp giảm thời gian phản hồi."
+            "desc": "• Xây dựng và tối ưu hệ thống RESTful API trên ASP.NET Core 8 phục vụ hơn 25.000 hồ sơ ứng viên.\n• Tái cấu trúc truy vấn SQL Server, bổ sung chỉ mục và Redis Cache giúp giảm 42% thời gian phản hồi."
+          },
+          {
+            "role": "Junior .NET Developer",
+            "company": "Giải pháp Phần mềm Sao Việt",
+            "time": "06/2022 - 12/2023",
+            "desc": "• Phát triển phân hệ quản lý đơn hàng, phân quyền RBAC và tích hợp cổng thanh toán trực tuyến.\n• Viết bộ kiểm thử tự động xUnit đạt 82% độ phủ nghiệp vụ cốt lõi và triển khai CI/CD với Docker."
           }
         ]
       },
@@ -56,10 +62,10 @@
         "isVisible": true,
         "items": [
           {
-            "school": "Đại học Công nghệ Thông tin",
+            "school": "Đại học Công nghệ Thông tin (UIT)",
             "major": "Kỹ thuật Phần mềm",
             "time": "2020 - 2024",
-            "desc": "Tốt nghiệp loại Giỏi • GPA: 3.52 / 4.0"
+            "desc": "Tốt nghiệp loại Giỏi • GPA: 3.52 / 4.0 • Chứng chỉ TOEIC 780"
           }
         ]
       },
@@ -68,9 +74,13 @@
         "isVisible": true,
         "items": [
           { "name": "C# / ASP.NET Core" },
-          { "name": "SQL Server" },
-          { "name": "RESTful API" },
-          { "name": "Docker" }
+          { "name": "SQL Server & EF Core" },
+          { "name": "RESTful API & SignalR" },
+          { "name": "Docker & CI/CD" },
+          { "name": "Redis Caching" },
+          { "name": "Git & Clean Arch" },
+          { "name": "Python FastAPI" },
+          { "name": "xUnit Testing" }
         ]
       }
     }

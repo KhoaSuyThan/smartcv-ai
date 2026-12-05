@@ -48,7 +48,13 @@
             "role": "UI/UX Product Designer",
             "company": "Studio Sáng tạo PixelFlow",
             "time": "06/2023 - Hiện tại",
-            "desc": "• Thiết kế luồng trải nghiệm người dùng và thư viện component dùng chung trên Figma cho sản phẩm SaaS.\n• Thực hiện kiểm thử khả dụng (Usability Testing) định kỳ để tinh chỉnh giao diện trực quan."
+            "desc": "• Thiết kế luồng trải nghiệm người dùng và thư viện Design System trên Figma cho sản phẩm SaaS.\n• Triển khai kiểm thử khả dụng định kỳ giúp tăng 28% tỷ lệ hoàn thành quy trình đăng ký."
+          },
+          {
+            "role": "Product Design Intern / Fresher",
+            "company": "Công ty Công nghệ FinTech Spark",
+            "time": "09/2022 - 05/2023",
+            "desc": "• Phối hợp nhóm Product nghiên cứu hành vi người dùng, xây dựng wireframe và prototype tương tác.\n• Chuẩn hóa bộ icon và tài liệu bàn giao giao diện (Design Handoff) cho đội ngũ Frontend."
           }
         ]
       },
@@ -60,7 +66,7 @@
             "school": "Đại học Kiến trúc Hà Nội",
             "major": "Thiết kế Đồ họa & Đa phương tiện",
             "time": "2019 - 2023",
-            "desc": "Tốt nghiệp loại Giỏi • Đồ án tốt nghiệp xuất sắc"
+            "desc": "Tốt nghiệp loại Giỏi • Đồ án tốt nghiệp xuất sắc (9.4/10)"
           }
         ]
       },
@@ -70,8 +76,12 @@
         "items": [
           { "name": "Figma / Design System" },
           { "name": "User Research" },
-          { "name": "Wireframing & Prototyping" },
-          { "name": "HTML / CSS cơ bản" }
+          { "name": "Prototyping" },
+          { "name": "HTML / CSS" },
+          { "name": "Usability Testing" },
+          { "name": "Motion UI" },
+          { "name": "Adobe Illustrator" },
+          { "name": "Product Thinking" }
         ]
       }
     }

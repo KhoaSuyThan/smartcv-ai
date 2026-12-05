@@ -78,13 +78,10 @@
     grid.innerHTML = templates.map(t => {
       const isSelected = t.key === appState.selectedTemplateKey;
       const isCurrent = t.key === currentKey;
-      const thumbHtml = t.thumbnailUrl
-        ? `<img src="${t.thumbnailUrl}" alt="${t.name}" style="width:136px;height:192px;object-fit:cover;object-position:top center;border-radius:4px;border:1px solid #334155;background:#ffffff;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;">${t.thumbnailSvg || ''}</div>`
-        : (t.thumbnailSvg || '');
       return `
-        <div class="template-card-item" data-template-key="${t.key}" style="background:#0f172a;border:2px solid ${isSelected ? '#3b82f6' : '#334155'};border-radius:8px;padding:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:all 0.2s ease;">
-          <div style="width:100%;display:flex;justify-content:center;margin-bottom:10px;">
-            ${thumbHtml}
+        <div class="template-card-item" data-template-key="${t.key}" style="background:#0f172a;border:2px solid ${isSelected ? '#3b82f6' : '#334155'};border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;transition:all 0.2s ease;">
+          <div style="width:100%;margin-bottom:10px;">
+            <div class="sb-template-a4-frame" data-a4-preview-key="${t.key}"></div>
           </div>
           <div style="font-weight:600;font-size:13.5px;color:#f8fafc;margin-bottom:4px;text-align:center;">
             ${t.name}
@@ -96,6 +93,11 @@
         </div>
       `;
     }).join('');
+
+    // Dựng Live Mini A4 thật chuẩn tỷ lệ 210:297 cho toàn bộ mẫu trong modal
+    if (window.CanvasMiniPreview && typeof window.CanvasMiniPreview.renderAll === 'function') {
+      requestAnimationFrame(() => window.CanvasMiniPreview.renderAll(templates, grid));
+    }
 
     // Bắt sự kiện chọn card
     grid.querySelectorAll('.template-card-item').forEach(card => {
@@ -186,6 +188,7 @@
       Studio.measureAndReflowAllPages();
     }
     renderSidebarTemplates();
+    syncDataModeSwitchUi();
     setActivePage(appState.documentData.pages[0]?.id || 'page-1');
     updatePageCounter();
     window.cycleMockSaveState('dirty');
@@ -1927,7 +1930,7 @@
     if (btnSbDown) btnSbDown.addEventListener('click', () => { if (appState.selectedElementId) moveLayer(appState.selectedElementId, 'down'); });
   }
 
-  // Render các mẫu thu nhỏ vào Tab Đổi mẫu CV trên Sidebar
+  // Render các mẫu thu nhỏ dạng Live Mini A4 thật vào Tab Đổi mẫu CV trên Sidebar
   function renderSidebarTemplates() {
     const container = document.getElementById('sbTemplateCardsList');
     if (!container) return;
@@ -1939,18 +1942,19 @@
 
     container.innerHTML = templates.map(t => {
       const isCurrent = t.key === currentKey;
-      const previewContent = t.thumbnailUrl
-        ? `<img src="${t.thumbnailUrl}" alt="${t.name}" style="width:100%;height:100%;object-fit:contain;object-position:top center;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><div style="display:none;transform:scale(0.48);transform-origin:center center;pointer-events:none;">${t.thumbnailSvg || ''}</div>`
-        : `<div style="transform: scale(0.48); transform-origin: center center; pointer-events: none;">${t.thumbnailSvg || ''}</div>`;
       return `
         <div class="sb-template-item ${isCurrent ? 'active' : ''}" data-template-key="${t.key}" title="${t.name}">
-          <div style="height: 128px; overflow: hidden; background: #f8fafc; display: flex; align-items: center; justify-content: center; padding: 6px;">
-            ${previewContent}
+          <div class="sb-template-a4-wrap">
+            <div class="sb-template-a4-frame" data-a4-preview-key="${t.key}"></div>
           </div>
           <div class="sb-template-name">${t.name}</div>
         </div>
       `;
     }).join('');
+
+    if (window.CanvasMiniPreview && typeof window.CanvasMiniPreview.renderAll === 'function') {
+      requestAnimationFrame(() => window.CanvasMiniPreview.renderAll(templates, container));
+    }
 
     container.querySelectorAll('.sb-template-item').forEach(card => {
       card.addEventListener('click', () => {
@@ -1958,6 +1962,164 @@
         openChangeTemplateModal();
       });
     });
+  }
+
+  // ========================================================
+  // CHẾ ĐỘ CHUYỂN ĐỔI [NỘI DUNG MẪU | TRỐNG] TRÊN TOOLBAR STUDIO
+  // ========================================================
+  function isCurrentDataBlank() {
+    const g = appState.generalData || {};
+    const hasGeneralText = Object.values(g).some(v => typeof v === 'string' && v.trim().length > 0);
+    if (hasGeneralText) return false;
+
+    const secs = Array.isArray(appState.sectionsData) ? appState.sectionsData : [];
+    for (const s of secs) {
+      if (!s || !Array.isArray(s.items)) continue;
+      for (const item of s.items) {
+        if (item && typeof item === 'object' && Object.values(item).some(v => typeof v === 'string' && v.trim().length > 0)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function syncDataModeSwitchUi() {
+    const btnSample = document.getElementById('btnDataModeSample');
+    const btnBlank = document.getElementById('btnDataModeBlank');
+    if (!btnSample || !btnBlank) return;
+
+    const isBlank = isCurrentDataBlank();
+    btnSample.classList.toggle('active', !isBlank);
+    btnBlank.classList.toggle('active', isBlank);
+  }
+
+  function buildBlankStructureForTemplate(targetTpl) {
+    const blankGeneral = {
+      fullName: '',
+      jobTitle: '',
+      email: '',
+      phone: '',
+      address: '',
+      summary: ''
+    };
+
+    // Giữ đúng danh sách section của mẫu với 1 item rỗng mỗi mục để hiện khung Placeholder A4 chuẩn
+    const sampleSectionsRaw = targetTpl?.sampleData?.sections;
+    const normalizedSample = window.CanvasDataAdapter?.normalizeSectionsInput
+      ? window.CanvasDataAdapter.normalizeSectionsInput(sampleSectionsRaw)
+      : (Array.isArray(appState.sectionsData) ? appState.sectionsData : []);
+
+    const blankSections = normalizedSample.map(sec => {
+      const firstItem = Array.isArray(sec.items) && sec.items.length > 0 ? sec.items[0] : null;
+      const emptyItem = {};
+      if (firstItem && typeof firstItem === 'object') {
+        Object.keys(firstItem).forEach(k => { emptyItem[k] = ''; });
+      }
+      return {
+        id: sec.id,
+        type: sec.type || sec.id,
+        title: sec.title || sec.id,
+        isVisible: sec.isVisible !== false,
+        items: Object.keys(emptyItem).length > 0 ? [emptyItem] : []
+      };
+    });
+
+    return { general: blankGeneral, sections: blankSections };
+  }
+
+  function switchCvDataMode(mode) {
+    const registry = window.CanvasTemplatesRegistry;
+    if (!registry) return;
+
+    const currentKey = appState.metadata?.templateKey || 'modern-minimalist';
+    const targetTpl = registry.getTemplate(currentKey) || registry.getTemplate('modern-minimalist');
+    if (!targetTpl) return;
+
+    const currentlyBlank = isCurrentDataBlank();
+    if (mode === 'blank' && currentlyBlank) {
+      syncDataModeSwitchUi();
+      return;
+    }
+
+    // Lưu lịch sử Undo để người dùng có thể Ctrl+Z ngay lập tức
+    pushUndoSnapshot();
+
+    if (mode === 'blank') {
+      // Bảo toàn bản nháp hiện tại trong bộ nhớ phiên phòng trường hợp bấm nhầm
+      appState.sessionContentBackup = {
+        general: JSON.parse(JSON.stringify(appState.generalData || {})),
+        sections: JSON.parse(JSON.stringify(appState.sectionsData || []))
+      };
+
+      const blank = buildBlankStructureForTemplate(targetTpl);
+      appState.generalData = blank.general;
+      appState.sectionsData = blank.sections;
+      appState.metadata = appState.metadata || {};
+      appState.metadata.isSampleContent = false;
+    } else {
+      // Chế độ "Nội dung mẫu": nạp đầy đủ 100% sampleData của chính mẫu hiện tại
+      if (targetTpl.sampleData && targetTpl.sampleData.general) {
+        appState.generalData = JSON.parse(JSON.stringify(targetTpl.sampleData.general));
+        appState.sectionsData = window.CanvasDataAdapter?.normalizeSectionsInput
+          ? window.CanvasDataAdapter.normalizeSectionsInput(targetTpl.sampleData.sections)
+          : [];
+      } else if (appState.sessionContentBackup) {
+        appState.generalData = JSON.parse(JSON.stringify(appState.sessionContentBackup.general || {}));
+        appState.sectionsData = JSON.parse(JSON.stringify(appState.sessionContentBackup.sections || []));
+      }
+      appState.metadata = appState.metadata || {};
+      appState.metadata.isSampleContent = true;
+    }
+
+    const layout = targetTpl.generateLayout(appState.generalData, appState.sectionsData, 3, appState.theme);
+    if (layout && Array.isArray(layout.pages)) {
+      const runtimeFromTpl = window.CanvasDataAdapter?.toRuntimeState
+        ? window.CanvasDataAdapter.toRuntimeState({
+            general: appState.generalData,
+            sections: appState.sectionsData,
+            metadata: appState.metadata,
+            theme: appState.theme,
+            designDocument: {
+              width: 794,
+              height: 1123,
+              pages: layout.pages
+            }
+          })
+        : null;
+
+      appState.documentData = (runtimeFromTpl && runtimeFromTpl.documentData)
+        ? runtimeFromTpl.documentData
+        : {
+            pageSize: { widthMm: 210, heightMm: 297, widthPx: 794, heightPx: 1123 },
+            width: 794,
+            height: 1123,
+            unit: 'px',
+            pages: layout.pages
+          };
+    }
+
+    clearSelection();
+    renderA4Pages();
+    if (typeof Studio.measureAndReflowAllPages === 'function') {
+      Studio.measureAndReflowAllPages();
+    }
+    setActivePage(appState.documentData?.pages?.[0]?.id || 'page-1');
+    updatePageCounter();
+    syncDataModeSwitchUi();
+    setSaveStatus('dirty', mode === 'blank' ? 'Đã chuyển về khung trống' : 'Đã nạp nội dung mẫu');
+  }
+
+  function bindDataModeSwitch() {
+    const btnSample = document.getElementById('btnDataModeSample');
+    const btnBlank = document.getElementById('btnDataModeBlank');
+    if (btnSample) {
+      btnSample.addEventListener('click', () => switchCvDataMode('sample'));
+    }
+    if (btnBlank) {
+      btnBlank.addEventListener('click', () => switchCvDataMode('blank'));
+    }
+    syncDataModeSwitchUi();
   }
 
   // Render nội dung các tab Blocks, Text, Elements
@@ -2749,6 +2911,9 @@
     bindRightResourcePanel,
     bindSidebarLeft,
     renderSidebarTemplates,
+    bindDataModeSwitch,
+    syncDataModeSwitchUi,
+    switchCvDataMode,
     renderRightPanelContent,
     renderLayersTree,
     moveLayer,

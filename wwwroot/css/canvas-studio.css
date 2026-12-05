@@ -2061,24 +2061,25 @@
   color: #2563eb;
 }
 
-/* Drawer danh sách trang thu nhỏ */
+/* Drawer danh sách trang thu nhỏ nằm gọn 100% trong khung live preview CV bên phải (không đè lên Sidebar trái) */
 .bottom-pages-drawer {
-  position: fixed;
-  bottom: 36px;
-  left: 0;
-  right: 320px;
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  flex-shrink: 0;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
-  z-index: 1200;
+  z-index: 40;
   display: flex;
   flex-direction: column;
   height: 200px;
-  transition: right 0.25s ease, transform 0.2s ease;
 }
 
 body.right-panel-collapsed .bottom-pages-drawer {
-  right: 48px;
+  right: auto;
 }
 
 .thumbnails-drawer-header {
@@ -3160,6 +3161,650 @@ body.right-panel-collapsed .bottom-pages-drawer {
   border-radius: 9999px;
   margin-left: 2px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* ========================================================
+   4B. NÚT CHUYỂN CHẾ ĐỘ [NỘI DUNG MẪU | TRỐNG] & LIVE A4 MINI CARD
+   ======================================================== */
+.tb-segmented-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  gap: 2px;
+  margin-left: 4px;
+}
+
+.tb-seg-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: all 0.18s ease;
+}
+
+.tb-seg-btn:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.tb-seg-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.35);
+}
+
+/* Khung A4 chuẩn tỷ lệ 210:297 cho tab Đổi mẫu trong Sidebar */
+.sb-template-a4-wrap {
+  width: 100%;
+  padding: 6px;
+  background: #e2e8f0;
+  border-radius: 8px;
+  margin-bottom: 6px;
+}
+
+.sb-template-a4-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  border-radius: 4px;
+  background: #ffffff;
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+/* ========================================================
+   4C. DARK MODE TOÀN DIỆN CHO VỎ CANVAS STUDIO (BẢO TOÀN GIẤY A4)
+   ======================================================== */
+[data-bs-theme="dark"] {
+  --surface-ribbon: #0f172a;
+  --surface-canvas-bg: #0b1120;
+  --surface-panel: #111827;
+  --surface-footer: #0f172a;
+  --border-light: #1e293b;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+}
+
+[data-bs-theme="dark"] .designer-app,
+[data-bs-theme="dark"] .designer-body,
+[data-bs-theme="dark"] .main-work-area,
+[data-bs-theme="dark"] .workspace-body,
+[data-bs-theme="dark"] .canvas-viewport {
+  background-color: #0b1120 !important;
+  color: #f1f5f9;
+}
+
+/* 1. Sidebar trái (Icon Rail + Panel nội dung) */
+[data-bs-theme="dark"] .sidebar-left {
+  background: #0f172a;
+  border-right-color: #1e293b;
+  box-shadow: 2px 0 16px rgba(0, 0, 0, 0.45);
+}
+
+[data-bs-theme="dark"] .sidebar-rail {
+  background: #0b1220;
+  border-right-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .rail-brand-btn {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .rail-brand-btn:hover {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .rail-divider {
+  background: #1e293b;
+}
+
+[data-bs-theme="dark"] .rail-btn {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .rail-btn:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .rail-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .rail-btn.active i {
+  color: #38bdf8;
+}
+
+[data-bs-theme="dark"] .sidebar-panel,
+[data-bs-theme="dark"] .sidebar-panel-header {
+  background: #111827;
+  border-bottom-color: #1f2937;
+}
+
+[data-bs-theme="dark"] .sidebar-panel-title,
+[data-bs-theme="dark"] .sb-label,
+[data-bs-theme="dark"] .sb-section-title,
+[data-bs-theme="dark"] .block-card-title,
+[data-bs-theme="dark"] .block-compact-title,
+[data-bs-theme="dark"] .ai-tool-name,
+[data-bs-theme="dark"] .sb-template-name,
+[data-bs-theme="dark"] .layer-item-label,
+[data-bs-theme="dark"] .inspector-field label,
+[data-bs-theme="dark"] .sub-popover-title,
+[data-bs-theme="dark"] .drawer-title {
+  color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .btn-sidebar-toggle {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .btn-sidebar-toggle:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+/* Controls trong Sidebar */
+[data-bs-theme="dark"] .sb-lang-toggle,
+[data-bs-theme="dark"] .layers-subtabs-nav,
+[data-bs-theme="dark"] .sb-val-badge {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .btn-lang-item,
+[data-bs-theme="dark"] .btn-layers-subtab {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .btn-lang-item.active,
+[data-bs-theme="dark"] .btn-layers-subtab.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+}
+
+[data-bs-theme="dark"] .sb-select,
+[data-bs-theme="dark"] .canva-number-box,
+[data-bs-theme="dark"] .inspector-field input,
+[data-bs-theme="dark"] .panel-search-box input,
+[data-bs-theme="dark"] .canva-hex-pill,
+[data-bs-theme="dark"] .canva-hex-field {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .canva-range-slider,
+[data-bs-theme="dark"] .sb-slider {
+  background: #334155;
+}
+
+[data-bs-theme="dark"] .btn-canva-picker-round,
+[data-bs-theme="dark"] .btn-eyedropper-canva {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .theme-color-popover,
+[data-bs-theme="dark"] .canva-sub-popover,
+[data-bs-theme="dark"] .shapes-popover,
+[data-bs-theme="dark"] .lines-popover {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+[data-bs-theme="dark"] .canva-pop-tab {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .canva-pop-tab.active {
+  color: #60a5fa;
+}
+
+[data-bs-theme="dark"] .block-card-item,
+[data-bs-theme="dark"] .block-card-compact,
+[data-bs-theme="dark"] .btn-element-card,
+[data-bs-theme="dark"] .element-mini-card,
+[data-bs-theme="dark"] .text-preset-item,
+[data-bs-theme="dark"] .btn-sb-action,
+[data-bs-theme="dark"] .btn-sb-full,
+[data-bs-theme="dark"] .btn-ai-tool-card,
+[data-bs-theme="dark"] .sb-info-card,
+[data-bs-theme="dark"] .sb-tip-item,
+[data-bs-theme="dark"] .sb-template-item,
+[data-bs-theme="dark"] .btn-shape-icon-choice,
+[data-bs-theme="dark"] .btn-line-item-choice,
+[data-bs-theme="dark"] .layer-item-row,
+[data-bs-theme="dark"] .btn-layer-mini,
+[data-bs-theme="dark"] .inspector-empty-state {
+  background: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .block-card-item:hover,
+[data-bs-theme="dark"] .block-card-compact:hover,
+[data-bs-theme="dark"] .btn-element-card:hover,
+[data-bs-theme="dark"] .element-mini-card:hover,
+[data-bs-theme="dark"] .text-preset-item:hover,
+[data-bs-theme="dark"] .btn-sb-action:hover,
+[data-bs-theme="dark"] .btn-sb-full:hover,
+[data-bs-theme="dark"] .btn-ai-tool-card:hover,
+[data-bs-theme="dark"] .sb-tip-item:hover,
+[data-bs-theme="dark"] .sb-template-item:hover,
+[data-bs-theme="dark"] .layer-item-row:hover,
+[data-bs-theme="dark"] .btn-layer-mini:hover,
+[data-bs-theme="dark"] .btn-shape-icon-choice:hover,
+[data-bs-theme="dark"] .btn-line-item-choice:hover {
+  background: #273549;
+  border-color: #475569;
+  color: #ffffff;
+}
+
+/* Ô tìm kiếm khối CV, icon khối, popover chọn cỡ chữ / đường kẻ / hình dạng */
+[data-bs-theme="dark"] .panel-search-box {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .panel-search-box i {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .panel-search-box input {
+  background: transparent !important;
+  border: none !important;
+  color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .block-compact-icon {
+  background: rgba(59, 130, 246, 0.18) !important;
+  color: #60a5fa !important;
+  border: 1px solid rgba(96, 165, 250, 0.25);
+}
+
+[data-bs-theme="dark"] .btn-sub-item {
+  color: #e2e8f0;
+  background: transparent;
+}
+
+[data-bs-theme="dark"] .btn-sub-item:hover {
+  background: #273549;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .h-badge {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+[data-bs-theme="dark"] .btn-line-item-choice span {
+  color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .btn-line-item-choice:hover span {
+  color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-popover-x {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .btn-popover-x:hover {
+  background: #334155;
+  color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .ribbon-info-badge {
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .sb-tip-item.done {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #d1fae5;
+}
+
+[data-bs-theme="dark"] .layer-item-icon,
+[data-bs-theme="dark"] .layer-item-drag-handle,
+[data-bs-theme="dark"] .btn-layer-action,
+[data-bs-theme="dark"] .opacity-slider-row span {
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .btn-layer-action:hover {
+  background: #334155;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .bg-preset-box {
+  border-color: #475569;
+}
+
+[data-bs-theme="dark"] .bg-preset-box.active {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
+}
+
+/* Thanh cuộn tối mượt cho Sidebar, Popover và Workspace */
+[data-bs-theme="dark"] .custom-scrollbar,
+[data-bs-theme="dark"] .sidebar-panel-body,
+[data-bs-theme="dark"] .layers-tree-list,
+[data-bs-theme="dark"] .canvas-viewport,
+[data-bs-theme="dark"] .canva-sub-popover {
+  scrollbar-color: #334155 #0f172a;
+  scrollbar-width: thin;
+}
+
+[data-bs-theme="dark"] .custom-scrollbar::-webkit-scrollbar,
+[data-bs-theme="dark"] .sidebar-panel-body::-webkit-scrollbar,
+[data-bs-theme="dark"] .layers-tree-list::-webkit-scrollbar,
+[data-bs-theme="dark"] .canvas-viewport::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+[data-bs-theme="dark"] .custom-scrollbar::-webkit-scrollbar-track,
+[data-bs-theme="dark"] .sidebar-panel-body::-webkit-scrollbar-track,
+[data-bs-theme="dark"] .layers-tree-list::-webkit-scrollbar-track,
+[data-bs-theme="dark"] .canvas-viewport::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+[data-bs-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb,
+[data-bs-theme="dark"] .sidebar-panel-body::-webkit-scrollbar-thumb,
+[data-bs-theme="dark"] .layers-tree-list::-webkit-scrollbar-thumb,
+[data-bs-theme="dark"] .canvas-viewport::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 999px;
+}
+
+[data-bs-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+[data-bs-theme="dark"] .sidebar-panel-body::-webkit-scrollbar-thumb:hover,
+[data-bs-theme="dark"] .layers-tree-list::-webkit-scrollbar-thumb:hover,
+[data-bs-theme="dark"] .canvas-viewport::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+[data-bs-theme="dark"] .sb-template-item.active,
+[data-bs-theme="dark"] .layer-item-row.active,
+[data-bs-theme="dark"] .layer-item-row.selected {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: #3b82f6;
+}
+
+[data-bs-theme="dark"] .sb-template-a4-wrap {
+  background: #0f172a;
+}
+
+[data-bs-theme="dark"] .block-card-desc,
+[data-bs-theme="dark"] .ai-tool-desc,
+[data-bs-theme="dark"] .sb-slider-ticks,
+[data-bs-theme="dark"] .layers-header-controls {
+  color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .sb-toggle-row {
+  background: #1e293b !important;
+  border: 1px solid #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .sb-toggle-row span {
+  color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .btn-switch {
+  background: #334155;
+}
+
+[data-bs-theme="dark"] .btn-switch.active {
+  background: #2563eb;
+}
+
+/* 2. Thanh Toolbar soạn thảo trên cùng */
+[data-bs-theme="dark"] .top-editor-toolbar {
+  background: #0f172a !important;
+  border-bottom-color: #1e293b !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+[data-bs-theme="dark"] .doc-title-box {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-bs-theme="dark"] .doc-title-input-field {
+  background: transparent !important;
+  color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .toolbar-v-divider {
+  background: #334155;
+}
+
+[data-bs-theme="dark"] .tb-btn,
+[data-bs-theme="dark"] .tb-color-picker-btn {
+  background: transparent;
+  color: #cbd5e1;
+  border-color: transparent;
+}
+
+[data-bs-theme="dark"] .tb-btn:hover:not(:disabled),
+[data-bs-theme="dark"] .tb-color-picker-btn:hover {
+  background: #1e293b;
+  color: #ffffff;
+  border-color: #334155;
+}
+
+[data-bs-theme="dark"] .tb-btn.active {
+  background: rgba(59, 130, 246, 0.26) !important;
+  color: #93c5fd !important;
+  border-color: #3b82f6 !important;
+}
+
+[data-bs-theme="dark"] .tb-select {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .btn-tb-secondary,
+[data-bs-theme="dark"] .btn-tb-back-builder {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .btn-tb-secondary:hover,
+[data-bs-theme="dark"] .btn-tb-back-builder:hover {
+  background: #334155 !important;
+  border-color: #475569 !important;
+  color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-ai-scan {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .btn-lang-switch {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #7dd3fc;
+}
+
+[data-bs-theme="dark"] .tb-segmented-switch {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-bs-theme="dark"] .tb-seg-btn {
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .tb-seg-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-bs-theme="dark"] .tb-seg-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .status-badge.status-saved {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+[data-bs-theme="dark"] .status-badge.status-dirty,
+[data-bs-theme="dark"] .status-badge.status-saving {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+}
+
+[data-bs-theme="dark"] .status-badge.status-error {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+/* 3. Workspace xung quanh trang giấy A4, Floating Dock, Drawer & Footer */
+[data-bs-theme="dark"] .a4-page-title-label,
+[data-bs-theme="dark"] .a4-page-title-label .page-num-text {
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .a4-page-actions-group {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-bs-theme="dark"] .btn-page-action {
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .btn-page-action:hover:not(:disabled) {
+  background: #334155;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .btn-insert-page {
+  background: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .btn-insert-page:hover {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+[data-bs-theme="dark"] .floating-zoom-pill {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f1f5f9;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-bs-theme="dark"] .btn-float-zoom,
+[data-bs-theme="dark"] .float-zoom-val {
+  color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .btn-float-zoom:hover {
+  background: #334155;
+}
+
+[data-bs-theme="dark"] .bottom-status-bar,
+[data-bs-theme="dark"] .bottom-pages-drawer,
+[data-bs-theme="dark"] .thumbnails-drawer-header {
+  background: #0f172a !important;
+  border-top-color: #1e293b !important;
+  border-bottom-color: #1e293b !important;
+  color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .thumbnails-cards-container {
+  background: #0b1220 !important;
+}
+
+[data-bs-theme="dark"] .drawer-count-badge {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #93c5fd !important;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+[data-bs-theme="dark"] .btn-icon-footer,
+[data-bs-theme="dark"] .btn-toggle-thumbnails,
+[data-bs-theme="dark"] .btn-drawer-add,
+[data-bs-theme="dark"] .btn-drawer-close {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .btn-drawer-add:hover,
+[data-bs-theme="dark"] .btn-drawer-close:hover,
+[data-bs-theme="dark"] .btn-toggle-thumbnails:hover {
+  background: #334155 !important;
+  color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .thumb-page-card {
+  background: #ffffff !important;
+  border: 2px solid #334155 !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+[data-bs-theme="dark"] .thumb-page-card.active {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+}
+
+[data-bs-theme="dark"] .thumb-page-badge {
+  background: rgba(15, 23, 42, 0.88) !important;
+  color: #f8fafc !important;
+}
+
+/* 4. Bảo toàn tuyệt đối WYSIWYG cho mặt giấy A4 (luôn hiển thị đúng màu giấy thật) */
+[data-bs-theme="dark"] .a4-page-card {
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+[data-bs-theme="dark"] .a4-page-surface {
+  color: #0f172a;
+  color-scheme: light;
 }
 
 /* ========================================================
