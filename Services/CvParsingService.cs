@@ -43,6 +43,7 @@ namespace DoAnCS.Services
             {
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(30);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
 
                 using var formData = new MultipartFormDataContent();
                 using var streamContent = new StreamContent(pdfStream);

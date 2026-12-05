@@ -15,7 +15,7 @@
 | :--- | :--- | :---: | :---: | :---: |
 | **G1 (`SEC`)** | Bảo mật (Security) | 7 | `P0` / `P1` | `[x]` Hoàn thành (7/7) |
 | **G2 (`BIZ`)** | Nghiệp vụ (Business Logic) | 5 | `P1` | `[x]` Hoàn thành (5/5) |
-| **G3 (`AI`)** | AI & Kiểm soát chi phí (AI Cost & Quota) | 2 | `P0` | `[ ]` Chưa lập plan chi tiết |
+| **G3 (`AI`)** | AI & Kiểm soát chi phí (AI Cost & Quota) | 2 | `P0` | `[x]` Hoàn thành (2/2) |
 | **G4 (`PERF`)** | Hiệu năng & Đa người dùng (Performance & Concurrency) | 5 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
 | **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
 
@@ -70,9 +70,9 @@
 
 ## NHÓM 3 — AI & KIỂM SOÁT CHI PHÍ (`AI`)
 
-- [ ] **`AI-01` `[P0]` Bảo vệ cổng FastAPI nội bộ (`8000`) & chống OOM upload:**
+- [x] **`AI-01` `[P0]` Bảo vệ cổng FastAPI nội bộ (`8000`) & chống OOM upload:**
   - `AiMatchService/main.py` (`L131-L179`, `L435-L444`, `L661`): Bổ sung xác thực API Key nội bộ (`X-Internal-Api-Key`) giữa .NET và FastAPI; giới hạn dung lượng file upload trước khi đọc vào RAM.
-- [ ] **`AI-02` `[P0]` Gắn Rate Limit, Quota ngày & phân tách Model Free/Pro:**
+- [x] **`AI-02` `[P0]` Gắn Rate Limit, Quota ngày & phân tách Model Free/Pro:**
   - Gắn `[EnableRateLimiting("AiApiPolicy")]` và kiểm tra quota ngày cho `CoverLetterController.Generate` (`L114-L332`), `CanvasStudioApiController.Translate/RewriteBullet` (`L988-L1305`), các endpoint AI/STT/TTS trong `InterviewController`, và `ResumeController.ParseCvPdf` (`L1530-L1592`).
   - `Controllers/AIController.cs`: Sửa `TranslateCV` (`L222`) không truyền cứng `isPro: true` cho User Free; khóa `test_playground` (`L628-L629`) chỉ cho `Admin`; loại bỏ fallback `userId = 1` (`L321-L330`).
 

@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using DoAnCS.Data;
@@ -24,6 +25,7 @@ namespace DoAnCS.Controllers
         private readonly IOllamaService _ollamaService;
         private readonly IAIService _aiService;
         private readonly IResumeDataExtractor _dataExtractor;
+        private readonly IAiQuotaService _aiQuotaService;
         private readonly ILogger<CoverLetterController> _logger;
 
         public CoverLetterController(
@@ -31,12 +33,14 @@ namespace DoAnCS.Controllers
             IOllamaService ollamaService,
             IAIService aiService,
             IResumeDataExtractor dataExtractor,
+            IAiQuotaService aiQuotaService,
             ILogger<CoverLetterController> logger)
         {
             _context = context;
             _ollamaService = ollamaService;
             _aiService = aiService;
             _dataExtractor = dataExtractor;
+            _aiQuotaService = aiQuotaService;
             _logger = logger;
         }
 
@@ -112,6 +116,7 @@ namespace DoAnCS.Controllers
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> Generate([FromBody] GenerateCoverLetterDto req)
         {
             if (CurrentUserId <= 0)
@@ -120,6 +125,17 @@ namespace DoAnCS.Controllers
                 {
                     Success = false,
                     Message = "Vui lòng đăng nhập để sử dụng tính năng sinh Thư xin việc bằng AI."
+                });
+            }
+
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày trước khi gọi Ollama/Cloud
+            var quota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!quota.Allowed)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new CoverLetterResponseDto
+                {
+                    Success = false,
+                    Message = quota.Message ?? "Bạn đã đạt hạn mức sử dụng AI trong ngày."
                 });
             }
 
@@ -288,7 +304,7 @@ YÊU CẦU BẮT BUỘC:
 
                     generatedContent = await _aiService.GenerateContent(
                         prompt: cloudPrompt,
-                        isPro: false,
+                        isPro: quota.IsPro,
                         systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung bức thư tiếng Việt sạch sẽ, bắt đầu từ lời chào kính gửi.",
                         temperature: 0.35);
 
@@ -312,6 +328,16 @@ YÊU CẦU BẮT BUỘC:
 
                 // Loại bỏ bọc markdown ```markdown ... ``` nếu model vô tình sinh ra
                 generatedContent = CleanMarkdownWrapper(generatedContent);
+
+                // AI-02: Ghi nhận lượt dùng AI thành công vào AILogs
+                int estTokens = (resumeContext.Length + (jobDescription?.Length ?? 0) + generatedContent.Length) / 4 + 120;
+                await _aiQuotaService.RecordUsageAsync(
+                    CurrentUserId,
+                    "cover_letter",
+                    $"CoverLetter ({req.Tone ?? "professional"}) | Job: {targetJobTitle ?? "Custom"}",
+                    generatedContent,
+                    estTokens,
+                    engineUsed);
 
                 return Ok(new CoverLetterResponseDto
                 {

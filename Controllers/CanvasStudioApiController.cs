@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -35,6 +36,7 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IAIService? _aiService;
         private readonly IOllamaService? _ollamaService;
+        private readonly IAiQuotaService? _aiQuotaService;
 
         public CanvasStudioApiController(
             AppDbContext context,
@@ -42,7 +44,8 @@ namespace DoAnCS.Controllers
             IWebHostEnvironment env,
             IConfiguration config,
             IAIService? aiService = null,
-            IOllamaService? ollamaService = null)
+            IOllamaService? ollamaService = null,
+            IAiQuotaService? aiQuotaService = null)
         {
             _context = context;
             _cache = cache;
@@ -50,6 +53,7 @@ namespace DoAnCS.Controllers
             _config = config;
             _aiService = aiService;
             _ollamaService = ollamaService;
+            _aiQuotaService = aiQuotaService;
         }
 
         private IActionResult CanvasDisabledResult() =>
@@ -1006,6 +1010,7 @@ namespace DoAnCS.Controllers
         [HttpPost("translate/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> Translate(int id, [FromBody] CanvasTranslateRequest request)
         {
             if (!CanvasStudioAccessHelper.IsEnabled(_config))
@@ -1034,6 +1039,18 @@ namespace DoAnCS.Controllers
             if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền dịch hồ sơ này." });
+            }
+
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày
+            bool isProTranslate = false;
+            if (_aiQuotaService != null)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProTranslate = quota.IsPro;
             }
 
             bool isCanvas = string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
@@ -1075,7 +1092,7 @@ namespace DoAnCS.Controllers
                 {
                     string prompt = CanvasTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
                     string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
-                    string aiResponse = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.2, true);
+                    string aiResponse = await _aiService.GenerateContent(prompt, isProTranslate, systemInstruction, 0.2, true);
 
                     aiResponse = aiResponse.Trim();
                     if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
@@ -1210,6 +1227,7 @@ namespace DoAnCS.Controllers
         [HttpPost("ai/rewrite-bullet/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> RewriteBullet(int id, [FromBody] CanvasRewriteBulletRequest request)
         {
             if (!CanvasStudioAccessHelper.IsEnabled(_config))
@@ -1235,6 +1253,18 @@ namespace DoAnCS.Controllers
             if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền chỉnh sửa hồ sơ này." });
+            }
+
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày
+            bool isProRewrite = false;
+            if (_aiQuotaService != null)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProRewrite = quota.IsPro;
             }
 
             if (_aiService == null)
@@ -1285,7 +1315,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 
                 if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
                 {
-                    suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
+                    suggested = await _aiService.GenerateContent(prompt, isProRewrite, systemInstruction, 0.3, false);
                     suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
                     apiProvider = "Gemini";
                 }

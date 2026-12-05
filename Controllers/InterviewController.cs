@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
@@ -22,19 +23,22 @@ namespace DoAnCS.Controllers
         private readonly IOllamaService _ollamaService;
         private readonly IFillerWordAnalysisService _fillerAnalysisService;
         private readonly ISpeechWpmService _speechWpmService;
+        private readonly IAiQuotaService _aiQuotaService;
 
         public InterviewController(
             AppDbContext context,
             IAIService aiService,
             IOllamaService ollamaService,
             IFillerWordAnalysisService fillerAnalysisService,
-            ISpeechWpmService speechWpmService)
+            ISpeechWpmService speechWpmService,
+            IAiQuotaService aiQuotaService)
         {
             _context = context;
             _aiService = aiService;
             _ollamaService = ollamaService;
             _fillerAnalysisService = fillerAnalysisService;
             _speechWpmService = speechWpmService;
+            _aiQuotaService = aiQuotaService;
         }
 
         /// <summary>
@@ -337,9 +341,18 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = false)
         {
             int userId = CurrentUserId;
+
+            // AI-02: Kiểm tra hạn mức gọi AI hằng ngày dùng chung
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!aiQuota.Allowed)
+            {
+                TempData["ErrorMessage"] = aiQuota.Message;
+                return RedirectToAction(nameof(Practice));
+            }
 
             // 1. Kiểm tra giới hạn lượt phỏng vấn hàng ngày (Free tối đa 3 lần/ngày, Pro 5 lần/ngày)
             var user = await _context.Users.FindAsync(userId);
@@ -716,9 +729,20 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null)
         {
             int userId = CurrentUserId;
+
+            // AI-02: Kiểm tra hạn mức gọi AI hằng ngày
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!aiQuota.Allowed)
+            {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+                TempData["ErrorMessage"] = aiQuota.Message;
+                return RedirectToAction(nameof(PracticeChat), new { sessionId });
+            }
             var session = await _context.InterviewSessions
                 .Include(s => s.Resume)
                 .Include(s => s.Job)
@@ -1248,6 +1272,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> TranscribeAudio(int sessionId, IFormFile audioFile, string? lang = "vi")
         {
             int userId = CurrentUserId;
@@ -1287,6 +1312,7 @@ Yêu cầu bắt buộc:
             try
             {
                 using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
+                PythonAiAuthHelper.ApplyInternalApiKey(httpClient, config);
                 using var content = new MultipartFormDataContent();
 
                 await using var stream = audioFile.OpenReadStream();
@@ -1459,6 +1485,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> SynthesizeSpeech(int sessionId, [FromBody] TtsSynthesizeRequestDto request)
         {
             int userId = CurrentUserId;
@@ -1520,13 +1547,17 @@ Yêu cầu bắt buộc:
                     rate = requestedRate
                 };
 
-                using var jsonContent = new StringContent(
-                    JsonSerializer.Serialize(payload),
-                    System.Text.Encoding.UTF8,
-                    "application/json"
-                );
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, serviceUrl)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(payload),
+                        System.Text.Encoding.UTF8,
+                        "application/json"
+                    )
+                };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
 
-                var response = await httpClient.PostAsync(serviceUrl, jsonContent);
+                var response = await httpClient.SendAsync(reqMsg);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -2055,8 +2086,14 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> GetAiSuggestedQuestions(int jobId, int resumeId, int count = 3, string? customPrompt = null)
         {
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!aiQuota.Allowed)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+            }
             var job = await _context.Jobs.FindAsync(jobId);
             var resume = await _context.Resumes.FindAsync(resumeId);
 
@@ -2294,8 +2331,14 @@ Tóm tắt CV của Ứng viên:
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> GetAiFeedbackForAnswer(int messageId)
         {
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!aiQuota.Allowed)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+            }
             var candidateMsg = await _context.InterviewMessages
                 .Include(m => m.Session)
                     .ThenInclude(s => s.Job)

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using DoAnCS.Models;
 using DoAnCS.Data; 
@@ -24,6 +25,7 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly ICvParsingService _cvParsingService;
+        private readonly IAiQuotaService _aiQuotaService;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -31,12 +33,14 @@ namespace DoAnCS.Controllers
             IConfiguration config,
             IWebHostEnvironment env,
             ICvParsingService cvParsingService,
+            IAiQuotaService aiQuotaService,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
             _config = config;
             _env = env;
             _cvParsingService = cvParsingService;
+            _aiQuotaService = aiQuotaService;
             _logger = logger;
         }
 
@@ -99,6 +103,7 @@ namespace DoAnCS.Controllers
                 using (var client = new HttpClient())
                 {
                     client.Timeout = TimeSpan.FromSeconds(30);
+                    PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                     using var formData = new MultipartFormDataContent();
                     using var pdfStreamForAi = pdfFile.OpenReadStream();
                     using var streamContent = new StreamContent(pdfStreamForAi);
@@ -1530,21 +1535,21 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> ParseCvPdf(IFormFile cvPdf)
         {
-            if (cvPdf == null || cvPdf.Length == 0)
+            var pdfCheck = FileSecurityHelper.ValidatePdf(cvPdf, 5 * 1024 * 1024);
+            if (!pdfCheck.IsValid)
             {
-                return Json(new { success = false, message = "Vui lòng chọn file PDF CV để tải lên." });
+                return Json(new { success = false, message = pdfCheck.ErrorMessage ?? "Tệp PDF không hợp lệ." });
             }
 
-            if (!cvPdf.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && cvPdf.ContentType != "application/pdf")
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày trước khi trích xuất & phân tích CV bằng AI
+            int userId = GetCurrentUserId();
+            var quota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!quota.Allowed)
             {
-                return Json(new { success = false, message = "Chỉ chấp nhận file tài liệu định dạng PDF." });
-            }
-
-            if (cvPdf.Length > 5 * 1024 * 1024)
-            {
-                return Json(new { success = false, message = "Kích thước file PDF không được vượt quá 5MB." });
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
             }
 
             try
@@ -1579,6 +1584,14 @@ namespace DoAnCS.Controllers
                             : "AI không thể nhận diện được cấu trúc thông tin từ file CV này. Vui lòng kiểm tra lại định dạng file hoặc nhập trực tiếp."
                     });
                 }
+
+                await _aiQuotaService.RecordUsageAsync(
+                    userId,
+                    "parse_cv_pdf",
+                    $"ParseCvPdf: {Path.GetFileName(cvPdf.FileName)} ({wordCount} words)",
+                    "Successfully parsed CV PDF to structured JSON.",
+                    Math.Max(200, wordCount * 2),
+                    "CVParser");
 
                 return Json(new {
                     success = true,

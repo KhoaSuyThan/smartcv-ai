@@ -1,4 +1,5 @@
-from fastapi import FastAPI, UploadFile, File, Response, HTTPException
+from fastapi import FastAPI, UploadFile, File, Response, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from sentence_transformers import SentenceTransformer, util
@@ -11,6 +12,7 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import time
 import re
 import io
+import hmac
 import hashlib
 from pathlib import Path
 import soundfile as sf
@@ -25,6 +27,63 @@ from candidate_job_matcher import (
 )
 
 app = FastAPI()
+
+# =========================================================================
+# AI-01: BẢO VỆ CỔNG FASTAPI NỘI BỘ (X-Internal-Api-Key) & CHỐNG OOM UPLOAD
+# =========================================================================
+SMARTCV_ENV = os.getenv("SMARTCV_ENV", "development").strip().lower()
+DEFAULT_DEV_INTERNAL_KEY = "smartcv-dev-internal-key-2026"
+INTERNAL_API_KEY = os.getenv("SMARTCV_INTERNAL_API_KEY", "").strip()
+if not INTERNAL_API_KEY and SMARTCV_ENV != "production":
+    INTERNAL_API_KEY = DEFAULT_DEV_INTERNAL_KEY
+
+MAX_PDF_UPLOAD_BYTES = int(os.getenv("SMARTCV_MAX_PDF_BYTES", str(5 * 1024 * 1024)))      # 5 MB
+MAX_AUDIO_UPLOAD_BYTES = int(os.getenv("SMARTCV_MAX_AUDIO_BYTES", str(10 * 1024 * 1024))) # 10 MB
+UPLOAD_CHUNK_SIZE = 64 * 1024  # Đọc luồng từng khối 64KB tránh nạp file quá lớn vào RAM
+
+
+@app.middleware("http")
+async def verify_internal_api_key(request: Request, call_next):
+    """Chỉ cho phép request nội bộ từ ASP.NET Core gọi các endpoint /api/* khi có đúng X-Internal-Api-Key."""
+    if request.url.path.startswith("/api/"):
+        if SMARTCV_ENV == "production" and not INTERNAL_API_KEY:
+            print("❌ [AI-01 SECURITY] Thiếu biến môi trường SMARTCV_INTERNAL_API_KEY ở môi trường Production!")
+            return JSONResponse(
+                status_code=503,
+                content={"success": False, "detail": "Internal API key is not configured on production."}
+            )
+        provided_key = (request.headers.get("X-Internal-Api-Key") or "").strip()
+        if not provided_key or not hmac.compare_digest(provided_key, INTERNAL_API_KEY):
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "detail": "Unauthorized internal API key."}
+            )
+    return await call_next(request)
+
+
+async def read_upload_limited(upload_file: UploadFile, max_bytes: int, label: str) -> bytes:
+    """Đọc tệp tải lên theo từng chunk 64KB và chặn sớm bằng HTTP 413 khi vượt giới hạn dung lượng."""
+    chunks: List[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload_file.read(UPLOAD_CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            max_mb = round(max_bytes / (1024 * 1024), 1)
+            raise HTTPException(
+                status_code=413,
+                detail=f"Dung lượng tệp {label} vượt quá giới hạn cho phép ({max_mb}MB)."
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+@app.get("/health")
+async def health_check():
+    """Endpoint kiểm tra sức khỏe siêu nhẹ cho ASP.NET Core PythonAiHealthCheck."""
+    return {"status": "ok", "service": "SmartCV AI Match"}
 
 # Tải model AI Đa Ngôn Ngữ (Hỗ trợ cực tốt Tiếng Việt)
 print("Đang khởi động AI Model (Có thể tốn 1-2 phút để tải model Multilingual)...")
@@ -138,7 +197,7 @@ async def extract_and_anonymize_pdf(
     và sinh vector embedding 384 chiều phục vụ tìm kiếm SmartMatch.
     """
     try:
-        pdf_bytes = await file.read()
+        pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
         raw_text = extract_text_adaptive(pdf_bytes)
         clean_result = anonymize_text(raw_text)
 
@@ -155,6 +214,8 @@ async def extract_and_anonymize_pdf(
             "word_count": clean_result["word_count"],
             "vector": vector
         }
+    except HTTPException:
+        raise
     except Exception as e:
         return {
             "success": False,
@@ -176,7 +237,7 @@ async def extract_raw_text(
     Kiểm tra chất lượng text để phát hiện PDF scan hoặc file rỗng.
     """
     try:
-        pdf_bytes = await file.read()
+        pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
         raw_text = extract_text_adaptive(pdf_bytes)
 
         # Chuẩn hóa khoảng trắng dư thừa
@@ -197,6 +258,8 @@ async def extract_raw_text(
             "is_scanned_or_empty": is_scanned_or_empty,
             "message": "Cảnh báo: Tệp PDF có quá ít văn bản nhận diện được (< 20 từ), có thể là ảnh scan chưa qua OCR. Vui lòng tải lên tệp PDF xuất trực tiếp từ Word, Canva hoặc LinkedIn." if is_scanned_or_empty else "Thành công"
         }
+    except HTTPException:
+        raise
     except Exception as e:
         return {
             "success": False,
@@ -580,7 +643,7 @@ async def api_transcribe_audio(
     sử dụng mô hình faster-whisper (CTranslate2 int8) đa luồng để trích xuất văn bản tiếng Việt.
     """
     try:
-        contents = await file.read()
+        contents = await read_upload_limited(file, MAX_AUDIO_UPLOAD_BYTES, "âm thanh")
         if not contents or len(contents) == 0:
             return {
                 "success": False,
@@ -639,6 +702,8 @@ async def api_transcribe_audio(
             "detected_language": info.language if info else language,
             "language_probability": round(info.language_probability, 2) if info else 1.0
         }
+    except HTTPException:
+        raise
     except Exception as ex:
         return {
             "success": False,
@@ -806,6 +871,8 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
         )
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    ai_host = os.getenv("SMARTCV_AI_HOST", "127.0.0.1")
+    ai_port = int(os.getenv("SMARTCV_AI_PORT", "8000"))
+    uvicorn.run(app, host=ai_host, port=ai_port)
 
 

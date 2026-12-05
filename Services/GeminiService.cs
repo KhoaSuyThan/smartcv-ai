@@ -20,16 +20,18 @@ namespace DoAnCS.Services
         private readonly AppDbContext _context;
         private readonly HttpClient _httpClient;
         private readonly IEncryptionService _encryptionService;
+        private readonly IConfiguration? _configuration;
 
         private const string OllamaBaseUrl = "http://127.0.0.1:11434";
         private const string FastApiBaseUrl = "http://127.0.0.1:8000";
 
-        public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService)
+        public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService, IConfiguration? configuration = null)
         {
             _context = context;
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(120);
             _encryptionService = encryptionService;
+            _configuration = configuration;
         }
 
         public async Task<string> GenerateContent(string prompt, bool isPro = false, string? systemInstruction = null, double? temperature = null, bool responseJson = false)
@@ -648,10 +650,15 @@ namespace DoAnCS.Services
         {
             try
             {
+                var fastApiBase = (_configuration?["PythonAI:BaseUrl"] ?? FastApiBaseUrl).TrimEnd('/');
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var payload = JsonConvert.SerializeObject(new { text });
-                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-                using var response = await _httpClient.PostAsync($"{FastApiBaseUrl}/api/embed-cv", content, cts.Token);
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, $"{fastApiBase}/api/embed-cv")
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, _configuration);
+                using var response = await _httpClient.SendAsync(reqMsg, cts.Token);
                 if (!response.IsSuccessStatusCode) return Array.Empty<float>();
 
                 var obj = JObject.Parse(await response.Content.ReadAsStringAsync());
