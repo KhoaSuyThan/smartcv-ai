@@ -126,7 +126,7 @@ namespace DoAnCS.Services
             catch (Exception ex)
             {
                 // Không chặn luồng nghiệp vụ chính khi ghi log gặp lỗi
-                Console.WriteLine($"[AiQuotaService Log Warning] {ex.Message}");
+                Serilog.Log.Warning(ex, "[AiQuotaService Log Warning] Lỗi ghi AILogs");
             }
         }
     }

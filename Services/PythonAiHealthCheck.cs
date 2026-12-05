@@ -20,7 +20,7 @@ namespace DoAnCS.Services
         {
             try
             {
-                var pythonBaseUrl = (_config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000").TrimEnd('/');
+                var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(3); // Chờ tối đa 3 giây
 

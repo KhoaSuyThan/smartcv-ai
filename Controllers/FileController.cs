@@ -21,7 +21,7 @@ namespace DoAnCS.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> DownloadCv(string filename)
         {
-            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config);
             var cvsDir = Path.Combine(baseUploadsFolder, "uploads", "cvs");
 
             // SEC-04: Chống Path Traversal ngay trước khi truy vấn/đọc file
@@ -79,7 +79,7 @@ namespace DoAnCS.Controllers
         [Authorize(Roles = "Admin")]
         public IActionResult DownloadSupportAttachment(string filename)
         {
-            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config);
             var uploadsDir = Path.Combine(baseUploadsFolder, "uploads");
 
             // SEC-04: Chống Path Traversal tuyệt đối

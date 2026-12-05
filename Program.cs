@@ -21,13 +21,15 @@ Log.Logger = new LoggerConfiguration()
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
+// OPS-01: Khởi tạo thông tin môi trường & ContentRootPath tập trung (không dùng Directory.GetCurrentDirectory)
+AppRuntimeHelper.Initialize(builder.Environment);
 
 var onlineConnectionString = builder.Configuration.GetConnectionString("OnlineConnection");
 var localConnectionString = builder.Configuration.GetConnectionString("LocalConnection");
 
 string activeConnectionString = !string.IsNullOrEmpty(onlineConnectionString) ? onlineConnectionString : localConnectionString;
-
-Console.WriteLine($"Using Connection String: {activeConnectionString}");
+// OPS-01: Không in Connection String ra console/log để tránh lộ thông tin xác thực CSDL
+Log.Information("Database connection target: {Target}", !string.IsNullOrEmpty(onlineConnectionString) ? "OnlineConnection" : "LocalConnection");
 // --- 1. ĐĂNG KÝ SERVICES ---
 builder.Services.AddControllersWithViews();
 builder.Services.AddMemoryCache();
@@ -44,7 +46,9 @@ builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
-builder.Services.AddScoped<IEmailService, EmailService>(); 
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddSingleton<IBackgroundEmailQueue, BackgroundEmailQueue>();
+builder.Services.AddHostedService<BackgroundEmailWorker>();
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
@@ -105,67 +109,62 @@ builder.Services.AddAuthentication(options =>
 
             if (int.TryParse(userIdClaim, out int userId) && long.TryParse(loginTimeClaim, out long loginTime))
             {
-                // === BƯỚC 1: Kiểm tra cache trước (không tốn DB query) ===
-                var cacheResult = DoAnCS.Services.SessionTracker.IsValidSessionFromCache(userId, loginTime);
-
-                if (cacheResult.HasValue)
+                // === BƯỚC 1: Kiểm tra Session & IsPro từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
+                bool? resolvedIsPro = null;
+                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro))
                 {
-                    // Cache còn hợp lệ → dùng kết quả từ cache
-                    if (!cacheResult.Value)
+                    if (loginTime < cachedLoginTime)
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                         return;
                     }
+                    resolvedIsPro = cachedIsPro;
                 }
-                else
+
+                // === BƯỚC 2: Chỉ truy vấn DB 1 lần duy nhất khi cache hết hạn hoặc chưa có trạng thái IsPro ===
+                if (!resolvedIsPro.HasValue)
                 {
-                    // === BƯỚC 2: Cache hết hạn → query DB lấy LastLoginTime ===
                     var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                    var dbLoginTime = await dbContext.Users
+                    var userState = await dbContext.Users
+                        .AsNoTracking()
                         .Where(u => u.UserID == userId)
-                        .Select(u => u.LastLoginTime)
+                        .Select(u => new { u.LastLoginTime, u.IsPro })
                         .FirstOrDefaultAsync();
 
-                    if (dbLoginTime.HasValue)
+                    if (userState != null)
                     {
-                        // Refresh cache với giá trị mới từ DB
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, dbLoginTime.Value);
+                        long effectiveLoginTime = userState.LastLoginTime ?? loginTime;
+                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro);
 
-                        if (loginTime < dbLoginTime.Value)
+                        if (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value)
                         {
-                            // Cookie cũ hơn DB → phiên không hợp lệ (đăng nhập thiết bị khác sau)
                             context.RejectPrincipal();
                             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                             return;
                         }
-                    }
-                    else
-                    {
-                        // LastLoginTime chưa có trong DB (user cũ chưa đăng nhập lại lần nào)
-                        // → Chấp nhận và ghi lại để bảo vệ từ lần sau
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, loginTime);
+                        resolvedIsPro = userState.IsPro;
                     }
                 }
 
-                // === BƯỚC 3: Tự động làm mới quyền Pro ngầm ===
-                var isProClaim = context.Principal.HasClaim("IsPro", "True");
-                var dbCtx = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                var userInDb = await dbCtx.Users.FindAsync(userId);
-
-                if (userInDb != null && userInDb.IsPro != isProClaim)
+                // === BƯỚC 3: Đồng bộ claim IsPro từ trạng thái đã cache (không gọi Users.FindAsync mỗi request) ===
+                if (resolvedIsPro.HasValue)
                 {
-                    var identity = context.Principal.Identity as System.Security.Claims.ClaimsIdentity;
-                    if (identity != null)
+                    var isProClaim = context.Principal.HasClaim("IsPro", "True");
+                    if (resolvedIsPro.Value != isProClaim)
                     {
-                        var oldClaim = identity.FindFirst("IsPro");
-                        if (oldClaim != null) identity.RemoveClaim(oldClaim);
+                        var identity = context.Principal.Identity as System.Security.Claims.ClaimsIdentity;
+                        if (identity != null)
+                        {
+                            var oldClaim = identity.FindFirst("IsPro");
+                            if (oldClaim != null) identity.RemoveClaim(oldClaim);
 
-                        if (userInDb.IsPro == true)
-                            identity.AddClaim(new System.Security.Claims.Claim("IsPro", "True"));
+                            if (resolvedIsPro.Value)
+                                identity.AddClaim(new System.Security.Claims.Claim("IsPro", "True"));
 
-                        context.ReplacePrincipal(context.Principal);
-                        context.ShouldRenew = true;
+                            context.ReplacePrincipal(context.Principal);
+                            context.ShouldRenew = true;
+                        }
                     }
                 }
             }
@@ -330,71 +329,71 @@ using (var scope = app.Services.CreateScope())
     try
     {
         context.Database.Migrate();
-        Console.WriteLine("EF Core Database Migration: OK");
+        Log.Information("EF Core Database Migration: OK");
     }
     catch (Exception migrateEx)
     {
-        Console.WriteLine("Lưu ý: EF Core Migration gặp lỗi: " + migrateEx.Message);
+        Log.Warning(migrateEx, "EF Core Migration gặp lỗi");
     }
 
     try
     {
         await CanvasDatabaseInitializer.EnsureSchemaAndSeedAsync(context, app.Environment);
-        Console.WriteLine("[Canvas Studio DB] Schema & JSON Templates đã đồng bộ thành công.");
+        Log.Information("[Canvas Studio DB] Schema & JSON Templates đã đồng bộ thành công.");
     }
     catch (Exception canvasDbEx)
     {
-        Console.WriteLine("[Canvas Studio DB Warning] Lỗi đồng bộ CSDL Canvas Studio: " + canvasDbEx.Message);
+        Log.Warning(canvasDbEx, "[Canvas Studio DB Warning] Lỗi đồng bộ CSDL Canvas Studio");
     }
 
     try
     {
         await KanbanDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
-        Console.WriteLine("[Kanban Tracker DB] Schema & dữ liệu Kanban đã đồng bộ thành công.");
+        Log.Information("[Kanban Tracker DB] Schema & dữ liệu Kanban đã đồng bộ thành công.");
     }
     catch (Exception kanbanDbEx)
     {
-        Console.WriteLine("[Kanban Tracker DB Warning] Lỗi đồng bộ CSDL Kanban: " + kanbanDbEx.Message);
+        Log.Warning(kanbanDbEx, "[Kanban Tracker DB Warning] Lỗi đồng bộ CSDL Kanban");
     }
 
     try
     {
         await InterviewScheduleDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
-        Console.WriteLine("[Interview Schedule DB] Schema & lịch phỏng vấn SMARTCV-21 đã đồng bộ thành công.");
+        Log.Information("[Interview Schedule DB] Schema & lịch phỏng vấn SMARTCV-21 đã đồng bộ thành công.");
     }
     catch (Exception interviewDbEx)
     {
-        Console.WriteLine("[Interview Schedule DB Warning] Lỗi đồng bộ CSDL Lịch phỏng vấn: " + interviewDbEx.Message);
+        Log.Warning(interviewDbEx, "[Interview Schedule DB Warning] Lỗi đồng bộ CSDL Lịch phỏng vấn");
     }
 
     try
     {
         await AiConfigDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
-        Console.WriteLine("[Multi-Provider AI DB] Schema GeminiConfigs đã đồng bộ thành công.");
+        Log.Information("[Multi-Provider AI DB] Schema GeminiConfigs đã đồng bộ thành công.");
     }
     catch (Exception aiDbEx)
     {
-        Console.WriteLine("[Multi-Provider AI DB Warning] Lỗi đồng bộ CSDL AI Config: " + aiDbEx.Message);
+        Log.Warning(aiDbEx, "[Multi-Provider AI DB Warning] Lỗi đồng bộ CSDL AI Config");
     }
 
     try
     {
         await VoiceMetricsDatabaseInitializer.EnsureSchemaAsync(context);
-        Console.WriteLine("[Voice Metrics DB] Schema SpeechMetricsJson SMARTCV-24 đã đồng bộ thành công.");
+        Log.Information("[Voice Metrics DB] Schema SpeechMetricsJson SMARTCV-24 đã đồng bộ thành công.");
     }
     catch (Exception voiceDbEx)
     {
-        Console.WriteLine("[Voice Metrics DB Warning] Lỗi đồng bộ CSDL SpeechMetricsJson: " + voiceDbEx.Message);
+        Log.Warning(voiceDbEx, "[Voice Metrics DB Warning] Lỗi đồng bộ CSDL SpeechMetricsJson");
     }
 
     try
     {
         await SecuritySchemaDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
-        Console.WriteLine("[Security DB] Schema CompanyJoinRequests, Companies.OwnerUserID & UpgradeRequests đã đồng bộ thành công.");
+        Log.Information("[Security DB] Schema CompanyJoinRequests, Companies.OwnerUserID & UpgradeRequests đã đồng bộ thành công.");
     }
     catch (Exception secDbEx)
     {
-        Console.WriteLine("[Security DB Warning] Lỗi đồng bộ CSDL Bảo mật: " + secDbEx.Message);
+        Log.Warning(secDbEx, "[Security DB Warning] Lỗi đồng bộ CSDL Bảo mật");
     }
 }
 
@@ -443,11 +442,17 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = setStaticCacheHeaders
 });
 
-// --- BẮT ĐẦU: CẤU HÌNH THƯ MỤC LƯU TRỮ NGOÀI CHO FILE UPLOAD ---
-var uploadsFolder = builder.Configuration["StorageSettings:UploadsFolder"] 
-                    ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+// --- BẮT ĐẦU: CẤU HÌNH THƯ MỤC LƯU TRỮ NGOÀI CHO FILE UPLOAD (OPS-01 & OPS-03) ---
+var uploadsFolder = AppRuntimeHelper.GetUploadsFolder(builder.Configuration, builder.Environment.ContentRootPath);
 
 if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
+
+// OPS-03: Không áp Cache-Control immutable 1 năm cho /avt để ảnh đại diện đổi xong hiển thị ngay
+Action<Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext> setAvatarCacheHeaders = ctx =>
+{
+    ctx.Context.Response.Headers[Microsoft.Net.Http.Headers.HeaderNames.CacheControl] =
+        "public, max-age=3600, must-revalidate";
+};
 
 // Map /avt
 var avtFolder = Path.Combine(uploadsFolder, "avt");
@@ -456,7 +461,7 @@ app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(avtFolder),
     RequestPath = "/avt",
-    OnPrepareResponse = setStaticCacheHeaders
+    OnPrepareResponse = setAvatarCacheHeaders
 });
 
 // Cấu hình thư mục uploads chứa file mật (sẽ được kiểm soát qua FileController)
@@ -487,12 +492,24 @@ app.UseAuthorization();
 // Đăng ký API Controllers (attribute routing - dùng cho [ApiController] + [Route(...)])
 app.MapControllers();
 
-// Đăng ký Health Check Endpoint trả về thông tin chi tiết dạng JSON
+// OPS-01: Bảo vệ /health 2 tầng — Production chỉ trả status tối giản cho client ngoài, giữ chi tiết cho Dev / Admin / Loopback
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     ResponseWriter = async (context, report) =>
     {
         context.Response.ContentType = "application/json; charset=utf-8";
+        var remoteIp = context.Connection.RemoteIpAddress;
+        bool isLoopback = remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp);
+        bool showDetails = app.Environment.IsDevelopment()
+            || (context.User?.IsInRole("Admin") == true)
+            || isLoopback;
+
+        if (!showDetails)
+        {
+            await context.Response.WriteAsJsonAsync(new { status = report.Status.ToString() });
+            return;
+        }
+
         var responseObj = new
         {
             status = report.Status.ToString(),
@@ -514,20 +531,23 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// Tải trước trình duyệt Playwright Chromium trong nền để tránh timeout khi chạy test E2E lần đầu
-_ = Task.Run(() =>
+// OPS-02: Chỉ tải trước trình duyệt Playwright Chromium trong môi trường Development
+if (app.Environment.IsDevelopment())
 {
-    try
+    _ = Task.Run(() =>
     {
-        Console.WriteLine("[Playwright Startup] Đang tải/kiểm tra trình duyệt Chromium trong nền...");
-        var exitCode = Microsoft.Playwright.Program.Main(new[] { "install", "chromium" });
-        Console.WriteLine($"[Playwright Startup] Hoàn tất kiểm tra Chromium với mã thoát: {exitCode}");
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine($"[Playwright Startup] Lỗi tải Chromium trong nền: {ex.Message}");
-    }
-});
+        try
+        {
+            Log.Information("[Playwright Startup] Đang tải/kiểm tra trình duyệt Chromium trong nền...");
+            var exitCode = Microsoft.Playwright.Program.Main(new[] { "install", "chromium" });
+            Log.Information("[Playwright Startup] Hoàn tất kiểm tra Chromium với mã thoát: {ExitCode}", exitCode);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[Playwright Startup] Lỗi tải Chromium trong nền");
+        }
+    });
+}
 
 // --- SEEDING DỮ LIỆU THỰC TẾ 325 VIỆC LÀM & ĐỐI TÁC DOANH NGHIỆP (SMARTCV) ---
 // Chế độ: Người dùng tự kích hoạt khi khởi chạy với đối số '--seed-jobs' (Mặc định: không tự chạy)
@@ -542,7 +562,7 @@ if (enableAutoSeedJobs)
             string seedSqlPath = Path.Combine(app.Environment.ContentRootPath, "DtbDoAnCS", "Seed_325_Real_Jobs_Companies.sql");
             if (File.Exists(seedSqlPath))
             {
-                Console.WriteLine("[Database Seeding] Bắt đầu nạp 325 việc làm và đối tác doanh nghiệp thực tế từ SQL...");
+                Log.Information("[Database Seeding] Bắt đầu nạp 325 việc làm và đối tác doanh nghiệp thực tế từ SQL...");
                 var sqlContent = File.ReadAllText(seedSqlPath);
                 // Phân tách từng batch ngăn cách bởi GO để EF Core ExecuteSqlRaw thực thi an toàn
                 var commands = System.Text.RegularExpressions.Regex.Split(sqlContent, @"^\s*GO\s*$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -553,16 +573,16 @@ if (enableAutoSeedJobs)
                         dbContext.Database.ExecuteSqlRaw(cmd);
                     }
                 }
-                Console.WriteLine("[Database Seeding] Hoàn tất nạp 325 việc làm thực tế thành công!");
+                Log.Information("[Database Seeding] Hoàn tất nạp 325 việc làm thực tế thành công!");
             }
             else
             {
-                Console.WriteLine($"[Database Seeding Warning] Không tìm thấy file script SQL tại {seedSqlPath}");
+                Log.Warning("[Database Seeding Warning] Không tìm thấy file script SQL tại {SeedSqlPath}", seedSqlPath);
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Database Seeding Error] Lỗi thực thi nạp dữ liệu: {ex.Message}");
+            Log.Error(ex, "[Database Seeding Error] Lỗi thực thi nạp dữ liệu");
         }
     }
 }

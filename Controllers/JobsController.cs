@@ -22,27 +22,44 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IHubContext<UserSessionHub> _hubContext;
         private readonly IEmailService _emailService;
+        private readonly IBackgroundEmailQueue _emailQueue;
         private readonly IWebHostEnvironment _env;
 
-        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService, IWebHostEnvironment env)
+        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService, IBackgroundEmailQueue emailQueue, IWebHostEnvironment env)
         {
             _context = context;
             _hubContext = hubContext;
             _emailService = emailService;
+            _emailQueue = emailQueue;
             _env = env;
         }
 
         // ==========================================
-        // 1. DÀNH CHO TẤT CẢ (Ứng viên xem tin)
+        // 1. DÀNH CHO TẤT CẢ (Ứng viên xem tin — PERF-05: Phân trang SQL)
         // ==========================================
         [AllowAnonymous] // Cho phép khách xem danh sách việc làm
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
         {
-            var jobs = await _context.Jobs
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 50);
+
+            var query = _context.Jobs
+                .AsNoTracking()
                 .Include(j => j.Company)
                 .Where(j => j.Status == 1)
-                .OrderByDescending(j => j.CreatedAt)
+                .OrderByDescending(j => j.CreatedAt);
+
+            int totalCount = await query.CountAsync();
+            var jobs = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            ViewBag.CurrentPage = page;
+            ViewBag.PageSize = pageSize;
+            ViewBag.TotalPages = Math.Max(1, (int)Math.Ceiling((double)totalCount / pageSize));
+            ViewBag.TotalJobs = totalCount;
+
             return View(jobs);
         }
 
@@ -643,7 +660,8 @@ namespace DoAnCS.Controllers
                     .FirstOrDefaultAsync(e => e.SourceScheduleID == existingSchedule.ScheduleID);
                 if (linkedEvent != null)
                 {
-                    var vnTimeZone = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+                    // OPS-01: Dùng ResolveTimeZone tương thích cả Windows (SE Asia Standard Time) lẫn Linux (Asia/Ho_Chi_Minh)
+                    var vnTimeZone = InterviewScheduleService.ResolveTimeZone("Asia/Ho_Chi_Minh");
                     var localUnspecified = DateTime.SpecifyKind(interviewTime, DateTimeKind.Unspecified);
                     linkedEvent.ScheduledAtUtc = TimeZoneInfo.ConvertTimeToUtc(localUnspecified, vnTimeZone);
                     linkedEvent.LocationType = normalizedLocationType;
@@ -698,46 +716,35 @@ namespace DoAnCS.Controllers
                     notifMessage,
                     "/Account/Applications?view=calendar");
 
-                // 2. Gửi Email thông báo (chạy ngầm)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = isRescheduled
-                            ? $"[SmartCV] Cập nhật lịch phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}"
-                            : $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>{(isRescheduled ? "Cập Nhật Lịch Phỏng Vấn 📅" : "Thư Mời Phỏng Vấn 📅")}</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {WebUtility.HtmlEncode(application.Job.Company.Name)}</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
-                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(normalizedLocationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> {(FileSecurityHelper.SanitizeHttpUrl(normalizedLocation) is string safeHref ? $"<a href='{WebUtility.HtmlEncode(safeHref)}' style='color: #0d6efd; text-decoration: underline;'>{WebUtility.HtmlEncode(normalizedLocation)}</a>" : $"<span>{WebUtility.HtmlEncode(normalizedLocation)}</span>")}</div>
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem lại lịch phỏng vấn và chuẩn bị tốt nhất cho buổi trao đổi.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(applicant.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email mời phỏng vấn: " + ex.Message);
-                    }
-                });
+                // 2. PERF-04: Đẩy email mời phỏng vấn sang BackgroundEmailQueue (an toàn Scoped DI)
+                string interviewSubject = isRescheduled
+                    ? $"[SmartCV] Cập nhật lịch phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}"
+                    : $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
+                string interviewBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>{(isRescheduled ? "Cập Nhật Lịch Phỏng Vấn 📅" : "Thư Mời Phỏng Vấn 📅")}</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {WebUtility.HtmlEncode(application.Job.Company.Name)}</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                            <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(normalizedLocationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> {(FileSecurityHelper.SanitizeHttpUrl(normalizedLocation) is string safeHref ? $"<a href='{WebUtility.HtmlEncode(safeHref)}' style='color: #0d6efd; text-decoration: underline;'>{WebUtility.HtmlEncode(normalizedLocation)}</a>" : $"<span>{WebUtility.HtmlEncode(normalizedLocation)}</span>")}</div>
+                                {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem lại lịch phỏng vấn và chuẩn bị tốt nhất cho buổi trao đổi.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(applicant.Email, interviewSubject, interviewBody);
             }
 
             string successMessage = isRescheduled
@@ -807,45 +814,34 @@ namespace DoAnCS.Controllers
                     $"Công ty \"{application.Job.Company.Name}\" đã gửi thư mời làm việc cho bạn với mức lương {salary}.",
                     "/Account/Applications");
 
-                // 2. Gửi Email thông báo (chạy ngầm)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = $"[SmartCV] Thư mời nhận việc (Job Offer) vị trí {application.Job.Title} - {application.Job.Company.Name}";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #198754, #146c43); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Nhận Việc 🎉</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Chúc mừng bạn đã xuất sắc vượt qua quy trình tuyển dụng!</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
-                                    <p>Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(application.Job.Title)}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(salary)}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Ngày bắt đầu làm việc:</strong> <span style='color: #198754;'>{startDate:dd/MM/yyyy}</span></div>
-                                        {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{WebUtility.HtmlEncode(workLocation)}</span></div>" : "")}
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem chi tiết offer và nhấn <strong>Đồng ý nhận việc</strong> hoặc <strong>Từ chối</strong> trước thời hạn.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(applicant.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email Job Offer: " + ex.Message);
-                    }
-                });
+                // 2. PERF-04: Đẩy email Job Offer sang BackgroundEmailQueue
+                string offerSubject = $"[SmartCV] Thư mời nhận việc (Job Offer) vị trí {application.Job.Title} - {application.Job.Company.Name}";
+                string offerBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #198754, #146c43); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Nhận Việc 🎉</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Chúc mừng bạn đã xuất sắc vượt qua quy trình tuyển dụng!</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                            <p>Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(application.Job.Title)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(salary)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Ngày bắt đầu làm việc:</strong> <span style='color: #198754;'>{startDate:dd/MM/yyyy}</span></div>
+                                {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{WebUtility.HtmlEncode(workLocation)}</span></div>" : "")}
+                                {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem chi tiết offer và nhấn <strong>Đồng ý nhận việc</strong> hoặc <strong>Từ chối</strong> trước thời hạn.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(applicant.Email, offerSubject, offerBody);
             }
 
             return Json(new { success = true, message = "Gửi Offer thành công!" });
@@ -917,46 +913,35 @@ namespace DoAnCS.Controllers
                 feedbackMsg,
                 $"/Jobs/Candidates/{offer.Application.JobID}");
 
-            // Gửi Email thông báo cho Nhà tuyển dụng (chạy ngầm)
+            // PERF-04: Đẩy email phản hồi Offer cho Nhà tuyển dụng sang BackgroundEmailQueue
             var recruiter = await _context.Users.FindAsync(recruiterId);
             if (recruiter != null)
             {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = $"[SmartCV] Phản hồi Job Offer vị trí {offer.Application.Job.Title} từ ứng viên";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Phản Hồi Thư Mời Nhận Việc 📧</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {WebUtility.HtmlEncode(offer.Application.Job.Company.Name)}</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(recruiter.FullName)}</strong>,</p>
-                                    <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</strong>:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{WebUtility.HtmlEncode(User.Identity?.Name)}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Kết quả phản hồi:</strong> <span style='color: {(response == "Accepted" ? "#198754" : "#dc3545")}; font-weight: bold;'>{(response == "Accepted" ? "ĐỒNG Ý NHẬN VIỆC" : "TỪ CHỐI NHẬN VIỆC")}</span></div>
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập hệ thống để tiếp tục quy trình tuyển dụng và chuẩn bị các thủ tục Onboarding tiếp theo cho ứng viên nếu cần.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(recruiter.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email phản hồi offer tới recruiter: " + ex.Message);
-                    }
-                });
+                string respSubject = $"[SmartCV] Phản hồi Job Offer vị trí {offer.Application.Job.Title} từ ứng viên";
+                string respBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Phản Hồi Thư Mời Nhận Việc 📧</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {WebUtility.HtmlEncode(offer.Application.Job.Company.Name)}</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(recruiter.FullName)}</strong>,</p>
+                            <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</strong>:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{WebUtility.HtmlEncode(User.Identity?.Name)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Kết quả phản hồi:</strong> <span style='color: {(response == "Accepted" ? "#198754" : "#dc3545")}; font-weight: bold;'>{(response == "Accepted" ? "ĐỒNG Ý NHẬN VIỆC" : "TỪ CHỐI NHẬN VIỆC")}</span></div>
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập hệ thống để tiếp tục quy trình tuyển dụng và chuẩn bị các thủ tục Onboarding tiếp theo cho ứng viên nếu cần.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(recruiter.Email, respSubject, respBody);
             }
 
             return Json(new { success = true, message = "Phản hồi Offer thành công!" });

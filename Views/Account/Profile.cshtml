@@ -1525,8 +1525,19 @@
         let isRecruiter = @(isRecruiter ? "true" : "false");
 
         let cropper;
-        const myModal = new bootstrap.Modal(document.getElementById('cropperModal'));
+        let myModal = null;
         const imageElement = document.getElementById('imageToCrop');
+
+        // Khởi tạo lazy modal cắt ảnh để tránh lỗi khi Bootstrap chưa kịp sẵn sàng ở thời điểm parse
+        function getCropperModal() {
+            if (!myModal) {
+                const modalEl = document.getElementById('cropperModal');
+                if (modalEl && typeof bootstrap !== 'undefined') {
+                    myModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                }
+            }
+            return myModal;
+        }
 
         let provincesData = [];
         
@@ -1884,9 +1895,15 @@
             if (input.files && input.files[0]) {
                 const reader = new FileReader();
                 reader.onload = function(e) {
-                    imageElement.src = e.target.result;
-                    myModal.show();
-                }
+                    const imgEl = imageElement || document.getElementById('imageToCrop');
+                    if (imgEl) {
+                        imgEl.src = e.target.result;
+                    }
+                    const modal = getCropperModal();
+                    if (modal) {
+                        modal.show();
+                    }
+                };
                 reader.readAsDataURL(input.files[0]);
             }
         }
@@ -1938,35 +1955,50 @@
                 height: 400,
                 imageSmoothingQuality: 'high'
             });
+            if (!canvas) {
+                alert("Không thể xử lý ảnh vừa chọn. Vui lòng thử lại.");
+                return;
+            }
 
             // Chuyển canvas thành Blob (file)
             canvas.toBlob(function(blob) {
-                const formData = new FormData();
-                formData.append('UserID', document.querySelector('input[name="UserID"]').value);
-                formData.append('avatarFile', blob, 'avatar.jpg');
-                formData.append('FullName', document.getElementById('FullName').value);
-                formData.append('Phone', document.getElementById('Phone').value);
-                if (isRecruiter) {
-                    formData.append('companyName', document.getElementById('CompanyName').value);
-                    formData.append('companyAddress', document.getElementById('CompanyAddress').value);
-                    formData.append('taxCode', document.getElementById('TaxCode').value);
-                    formData.append('companyWebsite', document.getElementById('CompanyWebsite').value);
-                    formData.append('companyIndustry', document.getElementById('CompanyIndustry').value);
+                if (!blob) {
+                    alert("Không thể tạo tệp ảnh đại diện. Vui lòng thử lại.");
+                    return;
                 }
-                
+
+                // Khởi tạo FormData từ toàn bộ #profileForm để bảo toàn các trường hồ sơ (Skills, Summary, Address...) khi chỉ đổi ảnh
+                const profileForm = document.getElementById('profileForm');
+                const formData = profileForm ? new FormData(profileForm) : new FormData();
+                if (profileForm) {
+                    // Bổ sung cả các trường đang bị disabled (ví dụ sau khi bấm Hủy chỉnh sửa) để không bị ghi đè null
+                    profileForm.querySelectorAll('input[name], textarea[name], select[name]').forEach(el => {
+                        if (el.disabled && el.type !== 'file' && !formData.has(el.name)) {
+                            formData.set(el.name, el.value ?? '');
+                        }
+                    });
+                }
+                formData.set('avatarFile', blob, 'avatar.jpg');
+                formData.set('isDeleteAvatar', 'false');
+
+                const tokenEl = document.querySelector('#profileForm input[name="__RequestVerificationToken"]')
+                    || document.querySelector('input[name="__RequestVerificationToken"]');
+                const csrfToken = (tokenEl && tokenEl.value)
+                    || (typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '');
+
                 // Gửi request bằng Fetch API
                 fetch('@Url.Action("Profile", "Account")', {
                     method: 'POST',
                     body: formData,
-                    headers: {
-                        'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]').value
-                    }
+                    headers: csrfToken ? { 'RequestVerificationToken': csrfToken } : {}
                 }).then(response => {
                     if (response.ok) {
                         window.location.reload();
                     } else {
-                        alert("Lỗi khi cập nhật ảnh đại diện.");
+                        alert("Lỗi khi cập nhật ảnh đại diện (Mã: " + response.status + ").");
                     }
+                }).catch(() => {
+                    alert("Không thể kết nối đến máy chủ để cập nhật ảnh đại diện.");
                 });
             }, 'image/jpeg', 0.9);
         }

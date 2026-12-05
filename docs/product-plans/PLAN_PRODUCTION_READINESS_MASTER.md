@@ -16,8 +16,8 @@
 | **G1 (`SEC`)** | Bảo mật (Security) | 7 | `P0` / `P1` | `[x]` Hoàn thành (7/7) |
 | **G2 (`BIZ`)** | Nghiệp vụ (Business Logic) | 5 | `P1` | `[x]` Hoàn thành (5/5) |
 | **G3 (`AI`)** | AI & Kiểm soát chi phí (AI Cost & Quota) | 2 | `P0` | `[x]` Hoàn thành (2/2) |
-| **G4 (`PERF`)** | Hiệu năng & Đa người dùng (Performance & Concurrency) | 5 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
-| **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
+| **G4 (`PERF`)** | Hiệu năng & Đa người dùng (Performance & Concurrency) | 5 | `P1` / `P2` | `[x]` Hoàn thành (5/5) |
+| **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[x]` Hoàn thành (3/3) |
 
 ---
 
@@ -80,30 +80,30 @@
 
 ## NHÓM 4 — HIỆU NĂNG & ĐA NGƯỜI DÙNG (`PERF`)
 
-- [ ] **`PERF-01` `[P1]` Loại bỏ truy vấn DB trên mọi HTTP Request:**
+- [x] **`PERF-01` `[P1]` Loại bỏ truy vấn DB trên mọi HTTP Request:**
   - `Program.cs` (`L142-L160`): `OnValidatePrincipal` gọi `dbCtx.Users.FindAsync(userId)` ở mọi request để đồng bộ `IsPro` -> chuyển sang cache ngắn hạn hoặc invalidation khi nâng/hạ gói Pro.
-- [ ] **`PERF-02` `[P1]` Chống block Event Loop & Race Condition trong FastAPI:**
+- [x] **`PERF-02` `[P1]` Chống block Event Loop & Race Condition trong FastAPI:**
   - `AiMatchService/main.py` (`L50-L444`): Chuyển các endpoint nặng CPU (`embed`, `extract-pdf`, `fast-filter`, `hybrid-match`, `transcribe`) từ `async def` chạy đồng bộ sang `def` / `run_in_threadpool`; thêm `threading.Lock` cho `load_vector_assets` và `get_whisper_model`.
-- [ ] **`PERF-03` `[P1]` Không xả VRAM Ollama toàn cục theo từng phiên người dùng:**
+- [x] **`PERF-03` `[P1]` Không xả VRAM Ollama toàn cục theo từng phiên người dùng:**
   - `Controllers/InterviewController.cs` (`L684, L694-L698, L1035`): Gỡ gọi `_ollamaService.UnloadModelAsync()` khi 1 người rời phòng phỏng vấn để không làm gián đoạn phiên của người dùng khác.
-- [ ] **`PERF-04` `[P1]` Sửa lỗi Concurrency, Scoped Task, HttpClient & Background Service:**
+- [x] **`PERF-04` `[P1]` Sửa lỗi Concurrency, Scoped Task, HttpClient & Background Service:**
   - Thay `_ = Task.Run(() => _emailService...)` với service `Scoped` (`AccountController`, `JobsController`, `ProExpirationService`) bằng Background Queue dùng `IServiceScopeFactory`.
   - Thay `new HttpClient()` trực tiếp (`SmartMatchController`, `ResumeController`, `InterviewController`) bằng `IHttpClientFactory`.
   - Tối ưu thời gian retry trong `Services/GeminiService.cs` (`L75-L132`) tránh treo request 75–120s.
   - Ghi file cache atomic/lock tại `Controllers/SmartMatchController.cs` (`L910`); lưu trạng thái từng bản ghi & hỗ trợ đa instance tại `Services/InterviewReminderBackgroundService.cs` (`L72-L169`).
-- [ ] **`PERF-05` `[P2]` Tối ưu truy vấn, bộ nhớ & đăng nhập:**
+- [x] **`PERF-05` `[P2]` Tối ưu truy vấn, bộ nhớ & đăng nhập:**
   - Phân trang `JobsController.Index` (`L31-L39`); thống kê bằng SQL `Count/GroupBy` thay vì `ToListAsync()` tại `AdminController.cs` (`L143`); cache static `TikToken.EncodingForModel("gpt-4")` tại `AIController.cs` (`L801`); chuyển `GetLocationFromIPAsync` (`AccountController.cs:L1483-L1522`) sang chạy nền hoặc bỏ chặn đăng nhập.
 
 ---
 
 ## NHÓM 5 — TRIỂN KHAI & VẬN HÀNH (`OPS`)
 
-- [ ] **`OPS-01` `[P1]` Gỡ lộ thông tin nhạy cảm & cấu hình cứng môi trường Dev:**
+- [x] **`OPS-01` `[P1]` Gỡ lộ thông tin nhạy cảm & cấu hình cứng môi trường Dev:**
   - Xóa `Console.WriteLine($"Using Connection String: ...")` (`Program.cs:L30`); ẩn `ex.Message` nội bộ trước khi trả về client; giới hạn truy cập `/health` (`Program.cs:L432`).
   - Thống nhất cấu hình URL `127.0.0.1:8000` (`PythonAI:BaseUrl` vs `AiMatchService:BaseUrl`), `127.0.0.1:11434`, `UploadsFolder` (`C:\Uploads\DoAnWeb`); đổi `Directory.GetCurrentDirectory()` sang `IWebHostEnvironment.ContentRootPath`; xử lý TimeZone tương thích Linux/Windows (`JobsController.cs:L631`).
-- [ ] **`OPS-02` `[P1]` Chặn Playwright tự cài đặt & chạy E2E trên Production:**
+- [x] **`OPS-02` `[P1]` Chặn Playwright tự cài đặt & chạy E2E trên Production:**
   - `Program.cs` (`L458-L471`) và `Controllers/AdminController.cs` (`L1031-L1182`): Chỉ kích hoạt tải Chromium nền và các endpoint chạy Playwright E2E khi `app.Environment.IsDevelopment()`.
-- [ ] **`OPS-03` `[P2]` Dọn dẹp Caching, Logging, Mail & Dead Code:**
+- [x] **`OPS-03` `[P2]` Dọn dẹp Caching, Logging, Mail & Dead Code:**
   - Không áp `Cache-Control: immutable` 1 năm cho `/avt` (`Program.cs:L375-L401`).
   - Chuẩn hóa `Console.WriteLine` sang `ILogger` (Serilog); nâng cấp `Services/EmailService.cs` sang MailKit; chuyển `Services/ProExpirationService.cs` sang `DateTime.UtcNow` + async; xử lý/dọn dead code `Services/MomoService.cs`.
 

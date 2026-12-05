@@ -353,7 +353,7 @@ YÊU CẦU BẮT BUỘC:
                 return StatusCode(500, new CoverLetterResponseDto
                 {
                     Success = false,
-                    Message = $"Đã xảy ra lỗi trong quá trình tạo thư: {ex.Message}"
+                    Message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi trong quá trình tạo thư xin việc.", ex, "CoverLetter.Generate")
                 });
             }
         }
@@ -454,7 +454,7 @@ YÊU CẦU BẮT BUỘC:
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[CoverLetter] Lỗi lưu thư xin việc");
-                return StatusCode(500, new { success = false, message = $"Lỗi lưu dữ liệu: {ex.Message}" });
+                return StatusCode(500, new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu thư xin việc.", ex, "CoverLetter.Save") });
             }
         }
 

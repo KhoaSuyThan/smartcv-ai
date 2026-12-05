@@ -55,7 +55,7 @@ public class SupportController : Controller
                         return View(model);
                     }
 
-                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config);
                     string uploadsFolder = Path.Combine(baseUploadsFolder, "uploads");
                     if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
 

@@ -38,7 +38,7 @@ namespace DoAnCS.Services
         // 1. Trích xuất text nguyên bản (giữ nguyên email, phone) qua Python AI FastAPI (cổng 8000)
         public async Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, string? ErrorMessage)> ExtractRawTextFromPdfAsync(Stream pdfStream, string fileName)
         {
-            var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
+            var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
             try
             {
                 var client = _httpClientFactory.CreateClient();

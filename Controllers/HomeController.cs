@@ -771,7 +771,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Đã xảy ra lỗi: " + ex.Message });
+                return Json(new { success = false, message = DoAnCS.Services.AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu.", ex, "HomeController") });
             }
         }
 

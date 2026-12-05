@@ -56,8 +56,7 @@ namespace DoAnCS.Services
         {
             try
             {
-                var uploadsFolder = configuration["StorageSettings:UploadsFolder"]
-                                    ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var uploadsFolder = AppRuntimeHelper.GetUploadsFolder(configuration);
                 var keyDir = Path.Combine(uploadsFolder, ".keys");
                 if (!Directory.Exists(keyDir)) Directory.CreateDirectory(keyDir);
 
@@ -152,7 +151,7 @@ namespace DoAnCS.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[EncryptionError] Không thể giải mã API Key (ENC2): {ex.Message}");
+                    Serilog.Log.Warning(ex, "[EncryptionError] Không thể giải mã API Key (ENC2)");
                     return cipherText;
                 }
             }
@@ -175,7 +174,7 @@ namespace DoAnCS.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[EncryptionError] Không thể giải mã API Key (ENC): {ex.Message}");
+                    Serilog.Log.Warning(ex, "[EncryptionError] Không thể giải mã API Key (ENC)");
                     return cipherText;
                 }
             }

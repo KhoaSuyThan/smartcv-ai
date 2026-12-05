@@ -1,19 +1,30 @@
-using System.Net;
-using System.Net.Mail;
+using System;
+using System.Threading.Tasks;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MimeKit;
 
 namespace DoAnCS.Services
 {
+    /// <summary>
+    /// Dịch vụ gửi Email chuẩn hóa bằng MailKit/MimeKit (OPS-03), hỗ trợ STARTTLS, Reply-To, Attachment
+    /// và bộ lọc an toàn cho môi trường Development (localhost).
+    /// </summary>
     public class EmailService : IEmailService
     {
         private readonly IConfiguration _configuration;
         private readonly IWebHostEnvironment _env;
+        private readonly ILogger<EmailService>? _logger;
 
-        public EmailService(IConfiguration configuration, IWebHostEnvironment env)
+        public EmailService(IConfiguration configuration, IWebHostEnvironment env, ILogger<EmailService>? logger = null)
         {
             _configuration = configuration;
             _env = env;
+            _logger = logger;
         }
 
         public Task SendEmailAsync(string email, string subject, string message)
@@ -32,62 +43,61 @@ namespace DoAnCS.Services
             // Ở môi trường localhost (Development), chỉ gửi các email xác thực (OTP), Offer, Lịch phỏng vấn.
             if (_env.IsDevelopment() && !ShouldSendEmailOnLocal(subject, message))
             {
-                Console.WriteLine($"[Email Filter] Đã chặn gửi email phụ ở localhost: Subject = '{subject}' gửi tới '{email}'");
+                _logger?.LogInformation("[Email Filter] Đã chặn gửi email phụ ở localhost: Subject = '{Subject}' gửi tới '{Email}'", subject, email);
                 return;
             }
 
             var emailSettings = _configuration.GetSection("EmailSettings");
             var smtpServer = emailSettings["SmtpServer"];
-            var smtpPort = int.Parse(emailSettings["SmtpPort"] ?? "587");
-            var senderName = emailSettings["SenderName"];
+            var smtpPort = int.TryParse(emailSettings["SmtpPort"], out var parsedPort) ? parsedPort : 587;
+            var senderName = emailSettings["SenderName"] ?? "SmartCV";
             var senderEmail = emailSettings["SenderEmail"];
             var senderPassword = emailSettings["SenderPassword"];
 
             if (string.IsNullOrWhiteSpace(smtpServer) || string.IsNullOrWhiteSpace(senderEmail))
             {
-                Console.WriteLine($"[Email Warning] Thiếu cấu hình EmailSettings (SmtpServer/SenderEmail), bỏ qua gửi email '{subject}'.");
+                _logger?.LogWarning("[Email Warning] Thiếu cấu hình EmailSettings (SmtpServer/SenderEmail), bỏ qua gửi email '{Subject}'.", subject);
                 return;
             }
 
-            using var client = new SmtpClient(smtpServer, smtpPort)
+            var mimeMessage = new MimeMessage();
+            mimeMessage.From.Add(new MailboxAddress(senderName, senderEmail));
+            mimeMessage.To.Add(MailboxAddress.Parse(email.Trim()));
+            mimeMessage.Subject = subject ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(replyTo) && MailboxAddress.TryParse(replyTo.Trim(), out var replyAddr))
             {
-                Credentials = new NetworkCredential(senderEmail, senderPassword),
-                EnableSsl = true
+                mimeMessage.ReplyTo.Add(replyAddr);
+            }
+
+            var bodyBuilder = new BodyBuilder
+            {
+                HtmlBody = message ?? string.Empty
             };
 
-            using var mailMessage = new MailMessage
+            if (attachment != null && attachment.ContentBytes.Length > 0 && !string.IsNullOrWhiteSpace(attachment.FileName))
             {
-                From = new MailAddress(senderEmail, senderName),
-                Subject = subject,
-                Body = message,
-                IsBodyHtml = true
-            };
-            mailMessage.To.Add(email);
-
-            if (!string.IsNullOrWhiteSpace(replyTo))
-            {
-                try
-                {
-                    mailMessage.ReplyToList.Add(new MailAddress(replyTo.Trim()));
-                }
-                catch { /* Bỏ qua nếu định dạng Reply-To không hợp lệ */ }
+                var contentType = ContentType.TryParse(attachment.ContentType, out var parsedType)
+                    ? parsedType
+                    : new ContentType("application", "octet-stream");
+                bodyBuilder.Attachments.Add(attachment.FileName, attachment.ContentBytes, contentType);
             }
 
-            MemoryStream? attachmentStream = null;
-            try
-            {
-                if (attachment != null && attachment.ContentBytes.Length > 0 && !string.IsNullOrWhiteSpace(attachment.FileName))
-                {
-                    attachmentStream = new MemoryStream(attachment.ContentBytes);
-                    mailMessage.Attachments.Add(new Attachment(attachmentStream, attachment.FileName, attachment.ContentType));
-                }
+            mimeMessage.Body = bodyBuilder.ToMessageBody();
 
-                await client.SendMailAsync(mailMessage);
-            }
-            finally
+            using var client = new SmtpClient();
+            client.Timeout = 15000;
+            var socketOption = smtpPort == 465
+                ? SecureSocketOptions.SslOnConnect
+                : SecureSocketOptions.StartTlsWhenAvailable;
+
+            await client.ConnectAsync(smtpServer, smtpPort, socketOption);
+            if (!string.IsNullOrWhiteSpace(senderPassword))
             {
-                attachmentStream?.Dispose();
+                await client.AuthenticateAsync(senderEmail, senderPassword);
             }
+            await client.SendAsync(mimeMessage);
+            await client.DisconnectAsync(true);
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, Response, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from sentence_transformers import SentenceTransformer, util
@@ -14,6 +15,7 @@ import re
 import io
 import hmac
 import hashlib
+import threading
 from pathlib import Path
 import soundfile as sf
 import edge_tts
@@ -106,7 +108,7 @@ class EmbedResponse(BaseModel):
     vector: List[float]
 
 @app.post("/api/embed-cv", response_model=EmbedResponse)
-async def embed_cv(req: EmbedRequest):
+def embed_cv(req: EmbedRequest):
     """Encode một đoạn text CV thành vector 384 chiều để lưu cache."""
     embedding = model.encode(req.text, convert_to_tensor=False)
     return {"vector": embedding.tolist()}
@@ -121,7 +123,7 @@ class SimilarityRequest(BaseModel):
     cached_cvs: List[CachedCV]
 
 @app.post("/api/similarity-from-vectors")
-async def similarity_from_vectors(req: SimilarityRequest):
+def similarity_from_vectors(req: SimilarityRequest):
     """Tính cosine similarity giữa JD và các CV đã được vector hóa sẵn.
     Bỏ qua bước encode CV → nhanh hơn đáng kể khi cache tồn tại."""
     if not req.cached_cvs:
@@ -181,7 +183,7 @@ class AnonymizeTextResponse(BaseModel):
     word_count: int
 
 @app.post("/api/pii/anonymize-text", response_model=AnonymizeTextResponse)
-async def api_anonymize_text(req: AnonymizeTextRequest):
+def api_anonymize_text(req: AnonymizeTextRequest):
     """Ẩn danh thông tin định danh cá nhân (PII) từ chuỗi văn bản."""
     return anonymize_text(req.text)
 
@@ -198,13 +200,18 @@ async def extract_and_anonymize_pdf(
     """
     try:
         pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
-        raw_text = extract_text_adaptive(pdf_bytes)
-        clean_result = anonymize_text(raw_text)
 
-        vector = None
-        if include_vector and clean_result["clean_text"]:
-            embedding = model.encode(clean_result["clean_text"], convert_to_tensor=False)
-            vector = embedding.tolist()
+        def _process_pdf_pii():
+            raw_text = extract_text_adaptive(pdf_bytes)
+            clean_result = anonymize_text(raw_text)
+            vector = None
+            if include_vector and clean_result["clean_text"]:
+                embedding = model.encode(clean_result["clean_text"], convert_to_tensor=False)
+                vector = embedding.tolist()
+            return clean_result, vector
+
+        # PERF-02: Chạy xử lý PDF & embedding nặng CPU trên threadpool tránh block event loop
+        clean_result, vector = await run_in_threadpool(_process_pdf_pii)
 
         return {
             "success": True,
@@ -238,7 +245,7 @@ async def extract_raw_text(
     """
     try:
         pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
-        raw_text = extract_text_adaptive(pdf_bytes)
+        raw_text = await run_in_threadpool(extract_text_adaptive, pdf_bytes)
 
         # Chuẩn hóa khoảng trắng dư thừa
         normalized_text = re.sub(r'[ \t]+', ' ', raw_text)
@@ -300,34 +307,42 @@ NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION = resolve_vector_asset_path
 cached_matrix = None
 cached_index = None
 cached_cv_texts = None
+_vector_assets_lock = threading.Lock()
 
 
 def load_vector_assets(load_texts: bool = False):
-    """Tải trước Vector Cache vào RAM (ưu tiên PII v2). Văn bản CV lớn chỉ tải khi cần (Lazy-load)."""
+    """Tải trước Vector Cache vào RAM (ưu tiên PII v2) an toàn đa luồng với threading.Lock (PERF-02)."""
     global NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION
     global cached_matrix, cached_index, cached_cv_texts
 
-    # Cập nhật đường dẫn hoạt động trước lần nạp đầu tiên
-    if cached_matrix is None and cached_cv_texts is None:
-        NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION = resolve_vector_asset_paths()
+    need_matrix = cached_matrix is None
+    need_texts = load_texts and cached_cv_texts is None
+    if not need_matrix and not need_texts:
+        return
 
-    if cached_matrix is None and os.path.exists(NPY_PATH) and os.path.exists(IDX_PATH):
-        try:
-            cached_matrix = np.load(NPY_PATH)
-            with open(IDX_PATH, "r", encoding="utf-8") as f:
-                cached_index = json.load(f)
-            print(f"✅ Đã nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {cached_matrix.shape} ({len(cached_index)} CVs)")
-        except Exception as e:
-            print(f"⚠️ Lỗi nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {e}")
+    with _vector_assets_lock:
+        if cached_matrix is None and cached_cv_texts is None:
+            NPY_PATH, IDX_PATH, CVS_PATH, ACTIVE_DATASET_VERSION = resolve_vector_asset_paths()
 
-    if load_texts and cached_cv_texts is None and os.path.exists(CVS_PATH):
-        try:
-            with open(CVS_PATH, "r", encoding="utf-8") as f:
-                cvs = json.load(f)
-            cached_cv_texts = [c.get("raw_clean_text", "") for c in cvs]
-            print(f"✅ Đã nạp bộ văn bản sạch [{ACTIVE_DATASET_VERSION}] ({len(cached_cv_texts)} CVs) cho Vòng 2")
-        except Exception as e:
-            print(f"⚠️ Lỗi nạp văn bản CV [{ACTIVE_DATASET_VERSION}]: {e}")
+        if cached_matrix is None and os.path.exists(NPY_PATH) and os.path.exists(IDX_PATH):
+            try:
+                matrix_loaded = np.load(NPY_PATH)
+                with open(IDX_PATH, "r", encoding="utf-8") as f:
+                    index_loaded = json.load(f)
+                cached_index = index_loaded
+                cached_matrix = matrix_loaded
+                print(f"✅ Đã nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {cached_matrix.shape} ({len(cached_index)} CVs)")
+            except Exception as e:
+                print(f"⚠️ Lỗi nạp Vector Cache [{ACTIVE_DATASET_VERSION}]: {e}")
+
+        if load_texts and cached_cv_texts is None and os.path.exists(CVS_PATH):
+            try:
+                with open(CVS_PATH, "r", encoding="utf-8") as f:
+                    cvs = json.load(f)
+                cached_cv_texts = [c.get("raw_clean_text", "") for c in cvs]
+                print(f"✅ Đã nạp bộ văn bản sạch [{ACTIVE_DATASET_VERSION}] ({len(cached_cv_texts)} CVs) cho Vòng 2")
+            except Exception as e:
+                print(f"⚠️ Lỗi nạp văn bản CV [{ACTIVE_DATASET_VERSION}]: {e}")
 
 
 # Tự động nạp vector matrix lúc startup (cực nhanh, không nghẽn)
@@ -340,7 +355,7 @@ class FastFilterRequest(BaseModel):
 
 
 @app.post("/api/match/fast-filter")
-async def fast_filter(req: FastFilterRequest):
+def fast_filter(req: FastFilterRequest):
     """
     VÒNG 1: Phễu lọc Cosine Similarity siêu tốc trên Vector Cache 3.320 CV (< 0.05 giây).
     """
@@ -391,7 +406,7 @@ class HybridMatchRequest(BaseModel):
 
 
 @app.post("/api/match/hybrid-match")
-async def hybrid_match(req: HybridMatchRequest):
+def hybrid_match(req: HybridMatchRequest):
     """
     ĐỘNG CƠ HYBRID TOÀN DIỆN:
     - Vòng 1: Quét 3.320 CV bằng Vector Cache -> Lấy Top 25 ứng viên tiềm năng nhất (< 0.05s).
@@ -488,7 +503,7 @@ class LiveHybridMatchRequest(BaseModel):
 
 
 @app.post("/api/match/hybrid-match-live")
-async def hybrid_match_live(req: LiveHybridMatchRequest):
+def hybrid_match_live(req: LiveHybridMatchRequest):
     """
     BIZ-01: Động cơ Hybrid 2 vòng cho tập CV người dùng thật từ SQL Server (Resumes + CVEmbeddings).
     - Tự động mã hóa on-demand các CV chưa có vector hoặc sai chiều, trả kèm generated_embeddings để .NET lưu cache.
@@ -612,7 +627,7 @@ async def hybrid_match_live(req: LiveHybridMatchRequest):
 # ENDPOINT MỚI: SO KHỚP CV ỨNG VIÊN VỚI DANH SÁCH TIN TUYỂN DỤNG (CANDIDATE -> JOBS)
 # =========================================================================
 @app.post("/api/match/candidate-jobs", response_model=CandidateJobMatchResponse)
-async def api_match_candidate_jobs(req: CandidateJobMatchRequest):
+def api_match_candidate_jobs(req: CandidateJobMatchRequest):
     """
     So khớp ngữ nghĩa (Semantic Relevance) và độ phủ bằng chứng (Evidence Coverage)
     giữa 1 hồ sơ CV ứng viên với danh sách tin tuyển dụng trên trang /Home/Jobs.
@@ -623,14 +638,17 @@ async def api_match_candidate_jobs(req: CandidateJobMatchRequest):
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)
 # =========================================================================
 whisper_model = None
+_whisper_model_lock = threading.Lock()
 
 def get_whisper_model():
-    """Khởi tạo lười (Lazy load) mô hình faster-whisper tối ưu hóa CPU 8-threads int8."""
+    """Khởi tạo lười (Lazy load) mô hình faster-whisper an toàn đa luồng với threading.Lock (PERF-02)."""
     global whisper_model
     if whisper_model is None:
-        print("Đang khởi tạo faster-whisper base (int8 CPU)...")
-        whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=8)
-        print("✅ faster-whisper base đã sẵn sàng phục vụ STT!")
+        with _whisper_model_lock:
+            if whisper_model is None:
+                print("Đang khởi tạo faster-whisper base (int8 CPU)...")
+                whisper_model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=8)
+                print("✅ faster-whisper base đã sẵn sàng phục vụ STT!")
     return whisper_model
 
 @app.post("/api/speech/transcribe")
@@ -640,7 +658,7 @@ async def api_transcribe_audio(
 ):
     """
     Tiếp nhận tệp âm thanh (WAV PCM 16kHz) từ Web Client hoặc ASP.NET Backend,
-    sử dụng mô hình faster-whisper (CTranslate2 int8) đa luồng để trích xuất văn bản tiếng Việt.
+    sử dụng mô hình faster-whisper (CTranslate2 int8) trên threadpool tránh block event loop.
     """
     try:
         contents = await read_upload_limited(file, MAX_AUDIO_UPLOAD_BYTES, "âm thanh")
@@ -651,57 +669,55 @@ async def api_transcribe_audio(
                 "transcript": ""
             }
 
-        # Đọc dữ liệu sóng âm từ buffer qua soundfile
-        try:
-            data, samplerate = sf.read(io.BytesIO(contents))
-        except Exception as sf_err:
+        def _transcribe_sync():
+            try:
+                data, samplerate = sf.read(io.BytesIO(contents))
+            except Exception as sf_err:
+                return {
+                    "success": False,
+                    "error": f"Không thể giải mã tệp âm thanh WAV: {str(sf_err)}",
+                    "transcript": ""
+                }
+
+            if len(data.shape) > 1:
+                data = data.mean(axis=1)
+
+            duration = len(data) / samplerate if samplerate > 0 else 0
+            t0 = time.time()
+            w_model = get_whisper_model()
+            lang_param = language if language in ["vi", "en"] else None
+
+            segments, info = w_model.transcribe(
+                data.astype(np.float32),
+                language=lang_param,
+                beam_size=5,
+                vad_filter=True,
+                vad_parameters=dict(min_silence_duration_ms=500)
+            )
+
+            segment_list = [
+                {
+                    "start": round(float(seg.start), 3),
+                    "end": round(float(seg.end), 3),
+                    "text": seg.text.strip(),
+                }
+                for seg in segments
+                if seg.text and seg.text.strip()
+            ]
+            transcript = " ".join(s["text"] for s in segment_list)
+            elapsed = round(time.time() - t0, 2)
+
             return {
-                "success": False,
-                "error": f"Không thể giải mã tệp âm thanh WAV: {str(sf_err)}",
-                "transcript": ""
+                "success": True,
+                "transcript": transcript,
+                "segments": segment_list,
+                "duration_seconds": round(duration, 2),
+                "latency_seconds": elapsed,
+                "detected_language": info.language if info else language,
+                "language_probability": round(info.language_probability, 2) if info else 1.0
             }
 
-        # Nếu có nhiều kênh (stereo), chuyển sang mono 1 kênh
-        if len(data.shape) > 1:
-            data = data.mean(axis=1)
-
-        duration = len(data) / samplerate if samplerate > 0 else 0
-        t0 = time.time()
-        w_model = get_whisper_model()
-
-        # Xác định ngôn ngữ: 'vi' hoặc 'en', nếu None thì tự nhận diện
-        lang_param = language if language in ["vi", "en"] else None
-
-        # Transcribe mảng numpy float32 với VAD lọc tiếng ồn nền
-        segments, info = w_model.transcribe(
-            data.astype(np.float32),
-            language=lang_param,
-            beam_size=5,
-            vad_filter=True,
-            vad_parameters=dict(min_silence_duration_ms=500)
-        )
-
-        segment_list = [
-            {
-                "start": round(float(seg.start), 3),
-                "end": round(float(seg.end), 3),
-                "text": seg.text.strip(),
-            }
-            for seg in segments
-            if seg.text and seg.text.strip()
-        ]
-        transcript = " ".join(s["text"] for s in segment_list)
-        elapsed = round(time.time() - t0, 2)
-
-        return {
-            "success": True,
-            "transcript": transcript,
-            "segments": segment_list,
-            "duration_seconds": round(duration, 2),
-            "latency_seconds": elapsed,
-            "detected_language": info.language if info else language,
-            "language_probability": round(info.language_probability, 2) if info else 1.0
-        }
+        return await run_in_threadpool(_transcribe_sync)
     except HTTPException:
         raise
     except Exception as ex:

@@ -23,13 +23,16 @@ namespace DoAnCS.Services
     {
         private readonly ILogger<InterviewReminderBackgroundService> _logger;
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IBackgroundEmailQueue _emailQueue;
 
         public InterviewReminderBackgroundService(
             ILogger<InterviewReminderBackgroundService> logger,
-            IServiceScopeFactory scopeFactory)
+            IServiceScopeFactory scopeFactory,
+            IBackgroundEmailQueue emailQueue)
         {
             _logger = logger;
             _scopeFactory = scopeFactory;
+            _emailQueue = emailQueue;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -79,9 +82,9 @@ namespace DoAnCS.Services
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var hubContext = scope.ServiceProvider.GetRequiredService<IHubContext<UserSessionHub>>();
             var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
-            var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
 
             var candidates = await context.CandidateInterviewEvents
+                .AsNoTracking()
                 .Include(e => e.Tracker)
                     .ThenInclude(t => t.Job)
                         .ThenInclude(j => j.Company)
@@ -96,32 +99,47 @@ namespace DoAnCS.Services
             if (!candidates.Any()) return;
 
             bool smtpConfigured = InterviewScheduleService.IsExternalEmailConfigured(configuration);
-            bool hasChanges = false;
 
             foreach (var ev in candidates)
             {
                 var triggerUtc = ev.ScheduledAtUtc.AddMinutes(-Math.Max(5, ev.ReminderMinutesBefore));
                 if (utcNow < triggerUtc) continue;
 
+                // PERF-04: Atomic Claim từng bản ghi trực tiếp trên SQL Server (an toàn đa instance, tránh gửi trùng)
+                int claimed = await context.CandidateInterviewEvents
+                    .Where(x => x.EventID == ev.EventID && x.ReminderSentAtUtc == null)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(x => x.ReminderSentAtUtc, utcNow)
+                        .SetProperty(x => x.UpdatedAt, utcNow), stoppingToken);
+
+                if (claimed == 0)
+                {
+                    // Instance khác đã nhận xử lý bản ghi này
+                    continue;
+                }
+
                 var tz = InterviewScheduleService.ResolveTimeZone(ev.TimeZoneId);
                 var localTime = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ev.ScheduledAtUtc, DateTimeKind.Utc), tz);
                 string companyName = ev.Tracker?.Job?.Company?.Name ?? ev.CustomCompanyName ?? "Doanh nghiệp";
                 string jobTitle = ev.Tracker?.Job?.Title ?? ev.CustomJobTitle ?? ev.Title;
 
-                await NotificationController.CreateNotification(
-                    context,
-                    hubContext,
-                    ev.UserID,
-                    "Interview",
-                    "Nhắc hẹn phỏng vấn sắp tới",
-                    $"Bạn có lịch \"{ev.Title}\" ({jobTitle} - {companyName}) lúc {localTime:HH:mm dd/MM/yyyy} ({ev.TimeZoneId}).",
-                    "/Account/Applications?view=calendar");
+                try
+                {
+                    await NotificationController.CreateNotification(
+                        context,
+                        hubContext,
+                        ev.UserID,
+                        "Interview",
+                        "Nhắc hẹn phỏng vấn sắp tới",
+                        $"Bạn có lịch \"{ev.Title}\" ({jobTitle} - {companyName}) lúc {localTime:HH:mm dd/MM/yyyy} ({ev.TimeZoneId}).",
+                        "/Account/Applications?view=calendar");
+                }
+                catch (Exception notifEx)
+                {
+                    _logger.LogWarning(notifEx, "Không thể tạo thông báo trong ứng dụng cho EventID={EventId}", ev.EventID);
+                }
 
-                ev.ReminderSentAtUtc = utcNow;
-                ev.UpdatedAt = utcNow;
-                hasChanges = true;
-
-                // Chỉ gửi kênh ngoài khi: chọn Email + có consent rõ ràng + SMTP đã cấu hình
+                // Chỉ gửi kênh ngoài khi: chọn Email + có consent rõ ràng + SMTP đã cấu hình + claim thành công
                 if (ev.ExternalReminderChannel.Equals("Email", StringComparison.OrdinalIgnoreCase)
                     && ev.ExternalReminderConsent
                     && ev.ExternalReminderSentAtUtc == null
@@ -129,7 +147,13 @@ namespace DoAnCS.Services
                     && ev.User != null
                     && !string.IsNullOrWhiteSpace(ev.User.Email))
                 {
-                    try
+                    int claimedEmail = await context.CandidateInterviewEvents
+                        .Where(x => x.EventID == ev.EventID && x.ExternalReminderSentAtUtc == null)
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(x => x.ExternalReminderSentAtUtc, utcNow)
+                            .SetProperty(x => x.UpdatedAt, utcNow), stoppingToken);
+
+                    if (claimedEmail > 0)
                     {
                         string safeName = WebUtility.HtmlEncode(ev.User.FullName ?? "Ứng viên");
                         string safeTitle = WebUtility.HtmlEncode(ev.Title);
@@ -152,19 +176,9 @@ namespace DoAnCS.Services
                                 <p style='color: #64748b; font-size: 12px;'>Bạn nhận email này vì đã xác nhận đồng ý nhắc hẹn qua Email trên SmartCV.</p>
                             </div>";
 
-                        await emailService.SendEmailAsync(ev.User.Email, subject, body);
-                        ev.ExternalReminderSentAtUtc = utcNow;
-                    }
-                    catch (Exception emailEx)
-                    {
-                        _logger.LogWarning(emailEx, "Không thể gửi email nhắc hẹn cho EventID={EventId}", ev.EventID);
+                        _emailQueue.EnqueueEmail(ev.User.Email, subject, body);
                     }
                 }
-            }
-
-            if (hasChanges)
-            {
-                await context.SaveChangesAsync(stoppingToken);
             }
         }
     }
