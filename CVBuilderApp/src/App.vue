@@ -1939,7 +1939,11 @@ const exportToPDF = async () => {
 
     try {
       const id = window.CURRENT_RESUME_ID || 0;
-      if (id) await fetch('/Resume/LogExport?resumeId=' + id, { method: 'POST' });
+      const csrfToken = typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '';
+      if (id) await fetch('/Resume/LogExport?resumeId=' + id, {
+        method: 'POST',
+        headers: csrfToken ? { 'RequestVerificationToken': csrfToken } : {}
+      });
     } catch (e) { /* ignore */ }
 
   } catch (error) {
@@ -2210,9 +2214,10 @@ watch(resumeData, () => {
        if (resumeId === 0) return;
         isSaving.value = true;
         try {
+          const csrfToken = typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '';
           await fetch(`/api/cvbuilder/save/${resumeId}`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: Object.assign({ 'Content-Type': 'application/json' }, csrfToken ? { 'RequestVerificationToken': csrfToken } : {}),
               body: JSON.stringify({ jsonContent: JSON.stringify(resumeData.value) })
           });
           lastSavedTime.value = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -2878,9 +2883,10 @@ const openCoverLetterWorkspace = () => {
         if (typeof saveTimeout !== 'undefined' && saveTimeout) {
             clearTimeout(saveTimeout);
         }
+        const csrfToken = typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '';
         fetch(`/api/cvbuilder/save/${resumeId}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: Object.assign({ 'Content-Type': 'application/json' }, csrfToken ? { 'RequestVerificationToken': csrfToken } : {}),
             body: JSON.stringify({ jsonContent: JSON.stringify(resumeData.value) })
         }).catch(err => {
             console.warn('Sync CV ngầm khi mở CoverLetter:', err);

@@ -113,9 +113,9 @@
     .sm-results-container { margin-top: 2rem; }
     .sm-candidate-row {
         background: var(--sm-card); border: 1px solid var(--sm-border);
-        border-radius: 1.25rem; padding: 1.5rem;
+        border-radius: 1.25rem; padding: 1.25rem 1.5rem;
         margin-bottom: 1rem; transition: all 0.3s;
-        display: flex; align-items: center; gap: 1.5rem;
+        display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem;
     }
     .sm-candidate-row:hover {
         transform: translateX(6px);
@@ -123,21 +123,52 @@
         border-color: var(--sm-primary-light);
     }
     .sm-rank-badge {
-        width: 50px; height: 50px; border-radius: 1rem;
+        width: 48px; height: 48px; border-radius: 1rem;
         display: flex; align-items: center; justify-content: center;
-        font-weight: 900; font-size: 1.25rem; flex-shrink: 0;
+        font-weight: 900; font-size: 1.2rem; flex-shrink: 0;
     }
     .sm-rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #78350f; box-shadow: 0 4px 15px rgba(245,158,11,0.3); }
     .sm-rank-2 { background: linear-gradient(135deg, #d1d5db, #9ca3af); color: #374151; }
     .sm-rank-3 { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; }
     .sm-rank-other { background: var(--sm-bg); color: var(--sm-muted); }
     .sm-avatar-sm {
-        width: 52px; height: 52px; border-radius: 0.85rem;
+        width: 50px; height: 50px; border-radius: 0.85rem;
         object-fit: cover; border: 2px solid #e2e8f0; flex-shrink: 0;
     }
-    .sm-candidate-info { flex: 1; min-width: 0; }
-    .sm-candidate-name { font-weight: 700; font-size: 1.05rem; color: var(--sm-text); }
-    .sm-candidate-role { font-size: 0.85rem; color: var(--sm-primary); font-weight: 600; }
+    .sm-candidate-info {
+        flex: 1 1 260px; min-width: 240px;
+    }
+    .sm-candidate-name { font-weight: 700; font-size: 1.05rem; color: var(--sm-text); line-height: 1.35; }
+    .sm-candidate-role { font-size: 0.85rem; color: var(--sm-primary); font-weight: 600; margin-top: 0.15rem; }
+    .sm-row-actions {
+        display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
+        flex-shrink: 0; margin-left: auto;
+    }
+    .sm-row-actions .btn,
+    .sm-row-actions .sm-rec-badge {
+        white-space: nowrap; flex-shrink: 0;
+    }
+    .sm-btn-qlora {
+        border: 1px solid #6366f1;
+        color: #4f46e5;
+        background: rgba(99, 102, 241, 0.08);
+        font-weight: 600;
+    }
+    .sm-btn-qlora:hover {
+        background: #4f46e5;
+        color: #ffffff;
+        border-color: #4f46e5;
+    }
+    [data-bs-theme="dark"] .sm-btn-qlora {
+        border-color: rgba(129, 140, 248, 0.7);
+        color: #c7d2fe;
+        background: rgba(99, 102, 241, 0.18);
+    }
+    [data-bs-theme="dark"] .sm-btn-qlora:hover {
+        background: #6366f1;
+        color: #ffffff;
+        border-color: #6366f1;
+    }
     .sm-score-ring {
         width: 65px; height: 65px; position: relative; flex-shrink: 0;
     }
@@ -503,16 +534,24 @@
     <!-- Hero -->
     <div class="sm-hero">
         <div class="text-center position-relative" style="z-index:1">
-            <div class="sm-hero-badge"><i class="fas fa-brain"></i> Powered by Gemini AI</div>
+            <div class="sm-hero-badge"><i class="fas fa-brain"></i> Local Multi-Model AI · Vector 384d + QLoRA smartcv-ats-3b</div>
             <h1 class="sm-hero-title mb-3">Smart CV <span style="background:linear-gradient(to right,var(--sm-primary-light),#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Matcher</span></h1>
             <p class="text-white-50 fs-5 mb-0 mx-auto" style="max-width:650px">
                 AI tự động phân tích và xếp hạng ứng viên phù hợp nhất với từng vị trí tuyển dụng. Nhanh chóng, chính xác, minh bạch.
             </p>
+            @if (User.IsInRole("Admin"))
+            {
+                <div class="mt-3">
+                    <a href="/SmartMatch/AiShowcase" class="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold" style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.28);">
+                        <i class="fas fa-microchip me-1 text-info"></i>Kiến trúc Local AI &amp; Kiểm chứng Benchmark (RQ1–RQ4)
+                    </a>
+                </div>
+            }
         </div>
     </div>
 
     <!-- Control Panel -->
-    <div class="sm-control-panel mx-auto position-relative" style="max-width:900px">
+    <div class="sm-control-panel mx-auto position-relative" style="max-width:1440px">
 
         @if (ViewBag.IsPro == false)
         {
@@ -546,11 +585,25 @@
                 </button>
             </div>
         </div>
-        <div class="text-muted small mt-2"><i class="fas fa-info-circle me-1"></i>AI sẽ so khớp tất cả CV công khai với mô tả công việc đã chọn</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top" style="border-color: var(--sm-border) !important; @(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
+            <div class="btn-group" role="group" aria-label="Nguồn dữ liệu SmartMatch">
+                <input type="radio" class="btn-check" name="matchSource" id="srcLive" value="live" checked onchange="onSourceChange()">
+                <label class="btn btn-sm btn-outline-primary rounded-start-pill px-3 fw-semibold" for="srcLive">
+                    <i class="fas fa-users me-1"></i>Ứng viên thực tế (DB)
+                </label>
+                <input type="radio" class="btn-check" name="matchSource" id="srcBenchmark" value="benchmark" onchange="onSourceChange()">
+                <label class="btn btn-sm btn-outline-secondary rounded-end-pill px-3 fw-semibold" for="srcBenchmark">
+                    <i class="fas fa-database me-1"></i>Kho mẫu 3.320 CV (Demo / NCKH)
+                </label>
+            </div>
+            <div class="text-muted small" id="sourceHintText">
+                <i class="fas fa-info-circle me-1"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này
+            </div>
+        </div>
     </div>
 
     <!-- Stats -->
-    <div id="statsSection" class="mx-auto mt-4" style="max-width:900px;display:none">
+    <div id="statsSection" class="mx-auto mt-4" style="max-width:1440px;display:none">
         <div class="sm-stats-row">
             <div class="sm-stat-card">
                 <div class="sm-stat-value" id="statTotal">0</div>
@@ -572,7 +625,45 @@
     </div>
 
     <!-- Results -->
-    <div id="resultsSection" class="sm-results-container mx-auto" style="max-width:900px"></div>
+    <div id="resultsSection" class="sm-results-container mx-auto" style="max-width:1440px"></div>
+</div>
+
+<!-- Modal Thẩm định sâu Vòng 3 (Local QLoRA smartcv-ats-3b + Grounding Guardrail) -->
+<div class="modal fade" id="deepVerifyModal" tabindex="-1" aria-labelledby="deepVerifyModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(94vw, 1280px);">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 1.25rem; background: var(--sm-card); color: var(--sm-text);">
+            <div class="modal-header border-0 text-white" style="background: linear-gradient(135deg, #0f172a, #312e81); border-radius: 1.25rem 1.25rem 0 0;">
+                <div>
+                    <span class="badge bg-info-subtle text-info rounded-pill mb-1" style="font-size:0.72rem;">
+                        <i class="fas fa-shield-alt me-1"></i>Stage 3 — Explainable Local LLM ATS &amp; Grounding Guardrail
+                    </span>
+                    <h5 class="modal-title fw-bold mb-0" id="deepVerifyModalTitle">Thẩm định sâu bằng Local QLoRA</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4" id="deepVerifyModalBody">
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <h6 class="fw-bold mb-1">Đang suy luận cục bộ với mô hình QLoRA (smartcv-ats-3b)...</h6>
+                    <p class="text-muted small mb-0">Hệ thống đang chấm điểm Rubric 4 tiêu chí &amp; đối chiếu trích dẫn nguyên văn chống ảo giác (Chi phí $0 · Zero-Data-Egress)</p>
+                </div>
+            </div>
+            <div class="modal-footer border-top d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color: var(--sm-border) !important;">
+                @if (User.IsInRole("Admin"))
+                {
+                    <a href="/SmartMatch/AiShowcase" target="_blank" class="small text-decoration-none fw-semibold">
+                        <i class="fas fa-chart-bar me-1"></i>Xem đối chứng khoa học RQ2 (smartcv-ats-3b vs Cloud)
+                    </a>
+                }
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnReRunDeepVerify" style="display:none;" onclick="reRunActiveDeepVerify()">
+                        <i class="fas fa-sync-alt me-1"></i>Thẩm định lại
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <!-- Loading Overlay -->
@@ -647,6 +738,23 @@
     // Quản lý danh sách ID ứng viên được chọn để so sánh (tối đa 3)
     let selectedCompareIds = new Set();
 
+    function getSelectedSource() {
+        const checked = document.querySelector('input[name="matchSource"]:checked');
+        return checked ? checked.value : 'live';
+    }
+
+    function onSourceChange() {
+        const source = getSelectedSource();
+        const hint = document.getElementById('sourceHintText');
+        if (hint) {
+            hint.innerHTML = source === 'live'
+                ? '<i class="fas fa-info-circle me-1"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này'
+                : '<i class="fas fa-flask me-1"></i>Chế độ Demo/NCKH: quét kho mẫu tĩnh 3.320 CV đã ẩn danh PII';
+        }
+        clearCompareSelection();
+        if (jobSelect.value) loadExistingResults(jobSelect.value);
+    }
+
     jobSelect.addEventListener('change', function() {
         btnAnalyze.disabled = !this.value;
         clearCompareSelection();
@@ -656,9 +764,10 @@
     function startAnalysis() {
         const jobId = jobSelect.value;
         if (!jobId) return;
+        const source = getSelectedSource();
         btnAnalyze.disabled = true;
         clearCompareSelection();
-        showLoading(true);
+        showLoading(true, source);
 
         // Xóa kết quả cũ trên màn hình trước khi phân tích
         document.getElementById('resultsSection').innerHTML = '';
@@ -670,13 +779,13 @@
         fetch('/SmartMatch/AnalyzeJob', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-            body: 'jobId=' + jobId,
+            body: 'jobId=' + encodeURIComponent(jobId) + '&source=' + encodeURIComponent(source),
             signal: controller.signal
         })
         .then(r => r.json())
         .then(data => {
             clearTimeout(timeout);
-            showLoading(false);
+            showLoading(false, source);
             btnAnalyze.disabled = false;
             if (data.success && data.candidates && data.candidates.length > 0) {
                 renderResults(data);
@@ -687,7 +796,7 @@
         })
         .catch(err => {
             clearTimeout(timeout);
-            showLoading(false);
+            showLoading(false, source);
             btnAnalyze.disabled = false;
             loadExistingResults(jobId);
             if (err.name === 'AbortError') {
@@ -697,7 +806,8 @@
     }
 
     function loadExistingResults(jobId) {
-        fetch('/SmartMatch/GetResults?jobId=' + jobId)
+        const source = getSelectedSource();
+        fetch('/SmartMatch/GetResults?jobId=' + encodeURIComponent(jobId) + '&source=' + encodeURIComponent(source))
         .then(r => r.json())
         .then(data => {
             if (data.success) {
@@ -710,14 +820,16 @@
         });
     }
 
-    function showLoading(show) {
+    function showLoading(show, source) {
         const overlay = document.getElementById('loadingOverlay');
         const progress = document.getElementById('loadingProgress');
         const loadingText = document.getElementById('loadingText');
         if (show) {
             overlay.classList.add('show');
             let w = 0, seconds = 0;
-            loadingText.textContent = 'Đang quét 3.320 CV qua Vector Cache và chấm điểm ATS Scorer...';
+            loadingText.textContent = source === 'benchmark'
+                ? 'Đang quét 3.320 CV mẫu qua Vector Cache và chấm điểm ATS Scorer...'
+                : 'Đang quét CV người dùng thực tế trong CSDL và chấm điểm ATS Scorer...';
             const interval = setInterval(() => {
                 w += Math.random() * 15;
                 if (w > 90) w = 90;
@@ -748,20 +860,25 @@
         document.getElementById('statStrong').textContent = strong;
         document.getElementById('statPartial').textContent = partial;
 
-        // Latency Badge
+        // Latency Badge hiển thị đúng số CV thực quét
+        const scannedCount = Number(data.totalScanned || data.totalCandidates || 0).toLocaleString('vi-VN');
+        const currentSource = data.source || getSelectedSource();
+        const sourceTag = currentSource === 'live'
+            ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill ms-2">Ứng viên thực tế</span>'
+            : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill ms-2">Kho mẫu 3.320 CV</span>';
         let latencyBadge = '';
         if (data.latency) {
             latencyBadge = `<div class="sm-latency-badge ms-auto">
                 <i class="fas fa-bolt text-warning"></i>
-                <span>Vòng 1 (Vector 3.320 CVs): <strong>${data.latency.v1_vector_cache_ms}ms</strong> | Vòng 2 (ATS Scorer): <strong>${data.latency.v2_ats_scoring_ms}ms</strong> | Tổng: <strong>${data.latency.total_latency_ms}ms</strong></span>
+                <span>Vòng 1 (Vector ${scannedCount} CVs): <strong>${data.latency.v1_vector_cache_ms}ms</strong> | Vòng 2 (ATS Scorer): <strong>${data.latency.v2_ats_scoring_ms}ms</strong> | Tổng: <strong>${data.latency.total_latency_ms}ms</strong></span>
             </div>`;
         }
 
         // Header
         let html = `<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mt-4 gap-2">
             <div>
-                <h4 class="fw-bold mb-1" style="color: var(--sm-text);"><i class="fas fa-trophy text-warning me-2"></i>Bảng Xếp Hạng Ứng Viên</h4>
-                <span class="text-muted small">${data.jobTitle} — ${data.companyName || ''}</span>
+                <h4 class="fw-bold mb-1" style="color: var(--sm-text);"><i class="fas fa-trophy text-warning me-2"></i>Bảng Xếp Hạng Ứng Viên ${sourceTag}</h4>
+                <span class="text-muted small">${escapeHtml(data.jobTitle || '')} — ${escapeHtml(data.companyName || '')}</span>
             </div>
             ${latencyBadge}
         </div>`;
@@ -796,10 +913,20 @@
             const circumference = 2 * Math.PI * 24;
             const offset = circumference - (c.matchScore / 100) * circumference;
 
-            // Nút xem PDF gốc nếu là hồ sơ benchmark
-            const pdfBtn = c.hasPdf
-                ? `<a href="/SmartMatch/ViewCandidatePdf?id=${c.resumeId}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill ms-2" title="Mở file PDF gốc trong tab mới"><i class="fas fa-file-pdf me-1"></i>Xem PDF</a>`
-                : '';
+            // Nút xem hồ sơ: ưu tiên link CV thật nếu là ứng viên thực tế, hoặc PDF gốc với kho mẫu
+            const safeViewUrl = sanitizeUrl(c.viewCvUrl);
+            const pdfBtn = safeViewUrl
+                ? `<a href="${safeViewUrl}" target="_blank" class="btn btn-sm btn-outline-info rounded-pill" title="Mở hồ sơ ứng viên trong tab mới"><i class="fas fa-id-card me-1"></i>Xem CV</a>`
+                : (c.hasPdf
+                    ? `<a href="/SmartMatch/ViewCandidatePdf?id=${c.resumeId}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill" title="Mở file PDF gốc trong tab mới"><i class="fas fa-file-pdf me-1"></i>Xem PDF</a>`
+                    : '');
+
+            // Nhãn phân biệt nguồn hồ sơ
+            const candidateOriginBadge = (c.source === 'live' || currentSource === 'live')
+                ? (c.isApplied
+                    ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-2" style="font-size:0.7rem"><i class="fas fa-paper-plane me-1"></i>Đã ứng tuyển</span>`
+                    : `<span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill ms-2" style="font-size:0.7rem"><i class="fas fa-globe me-1"></i>CV Công khai</span>`)
+                : `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill ms-2" style="font-size:0.7rem">Hồ sơ mẫu</span>`;
 
             // Checkbox chọn so sánh với aria-label an toàn tuyệt đối
             const isChecked = selectedCompareIds.has(c.resumeId) ? 'checked' : '';
@@ -816,30 +943,37 @@
                 <div class="sm-rank-badge ${rankClass}">${medal}</div>
                 <img src="${safeAvatarUrl}" class="sm-avatar-sm" alt="${safeFullNameAttr}" onerror="this.src='https://ui-avatars.com/api/?name=UV&background=random'">
                 <div class="sm-candidate-info">
-                    <div class="sm-candidate-name">${safeFullName}</div>
+                    <div class="sm-candidate-name d-flex align-items-center flex-wrap gap-1">${safeFullName}${candidateOriginBadge}</div>
                     <div class="sm-candidate-role"><i class="fas fa-briefcase me-1"></i>${safeJobTitle}</div>
                 </div>
-                <div class="sm-score-ring">
-                    <svg width="65" height="65" viewBox="0 0 60 60">
-                        <circle cx="30" cy="30" r="24" fill="none" stroke="#e2e8f0" stroke-width="5"/>
-                        <circle cx="30" cy="30" r="24" fill="none" stroke="${scoreColor}" stroke-width="5" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" stroke-linecap="round"/>
-                    </svg>
-                    <div class="score-text">${c.matchScore}</div>
+                <div class="sm-row-actions">
+                    <div class="sm-score-ring">
+                        <svg width="65" height="65" viewBox="0 0 60 60">
+                            <circle cx="30" cy="30" r="24" fill="none" stroke="#e2e8f0" stroke-width="5"/>
+                            <circle cx="30" cy="30" r="24" fill="none" stroke="${scoreColor}" stroke-width="5" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" stroke-linecap="round"/>
+                        </svg>
+                        <div class="score-text">${c.matchScore}</div>
+                    </div>
+                    <span class="sm-rec-badge ${recClass}">${recText}</span>
+                    ${pdfBtn}
+                    <button class="btn btn-sm sm-btn-qlora rounded-pill"
+                            onclick="runDeepLocalVerify(${c.resumeId}, '${escapeHtmlAttr(c.fullName || 'Ứng viên #' + c.resumeId)}')"
+                            title="Vòng 3: Chấm Rubric 4 tiêu chí & trích dẫn nguyên văn chống ảo giác bằng Local QLoRA (smartcv-ats-3b)">
+                        <i class="fas fa-microchip me-1"></i>QLoRA ATS
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary rounded-pill" id="btn-detail-${c.resumeId}" onclick="toggleDetail(${c.resumeId})">
+                        <i class="fas fa-chevron-down"></i> Chi tiết
+                    </button>
+                    <button class="btn btn-sm ${c.isSaved ? 'btn-success' : 'btn-outline-success'} rounded-pill sm-btn-save-action"
+                            data-resume-id="${c.resumeId}"
+                            data-fullname="${safeFullNameAttr}"
+                            data-jobtitle="${safeJobTitleAttr}"
+                            data-score="${c.matchScore || 0}"
+                            onclick="handleSaveCandidateBtnClick(this)"
+                            title="${c.isSaved ? 'Bỏ lưu ứng viên' : 'Lưu ứng viên'}">
+                        <i class="${c.isSaved ? 'fas fa-bookmark' : 'far fa-bookmark'}"></i> ${c.isSaved ? 'Đã lưu' : 'Lưu'}
+                    </button>
                 </div>
-                <span class="sm-rec-badge ${recClass}">${recText}</span>
-                ${pdfBtn}
-                <button class="btn btn-sm btn-outline-primary rounded-pill ms-2" onclick="toggleDetail(${c.resumeId})">
-                    <i class="fas fa-chevron-down"></i> Chi tiết
-                </button>
-                <button class="btn btn-sm ${c.isSaved ? 'btn-success' : 'btn-outline-success'} rounded-pill ms-2 sm-btn-save-action"
-                        data-resume-id="${c.resumeId}"
-                        data-fullname="${safeFullNameAttr}"
-                        data-jobtitle="${safeJobTitleAttr}"
-                        data-score="${c.matchScore || 0}"
-                        onclick="handleSaveCandidateBtnClick(this)"
-                        title="${c.isSaved ? 'Bỏ lưu ứng viên' : 'Lưu ứng viên'}">
-                    <i class="${c.isSaved ? 'fas fa-bookmark' : 'far fa-bookmark'}"></i> ${c.isSaved ? 'Đã lưu' : 'Lưu'}
-                </button>
             </div>
             <div class="sm-detail-panel" id="detail-${c.resumeId}">
                 <div class="row g-3">
@@ -900,9 +1034,219 @@
     function toggleDetail(resumeId) {
         const panel = document.getElementById('detail-' + resumeId);
         panel.classList.toggle('show');
-        const btn = document.querySelector(`#row-${resumeId} button i`);
+        const btn = document.querySelector(`#btn-detail-${resumeId} i`);
         if (btn) btn.classList.toggle('fa-chevron-up');
         if (btn) btn.classList.toggle('fa-chevron-down');
+    }
+
+    // Cache nhanh trên RAM trình duyệt (kết hợp cache đĩa bền vững ở Server) cho Vòng 3 QLoRA ATS
+    const deepVerifyClientCache = new Map();
+    let activeDeepVerifyTarget = null;
+
+    function reRunActiveDeepVerify() {
+        if (!activeDeepVerifyTarget) return;
+        runDeepLocalVerify(activeDeepVerifyTarget.resumeId, activeDeepVerifyTarget.candidateName, true);
+    }
+
+    // VÒNG 3: Thẩm định sâu bằng Local QLoRA smartcv-ats-3b + Hậu kiểm Grounding nguyên văn CV
+    async function runDeepLocalVerify(resumeId, candidateName, forceRefresh = false) {
+        const jobId = document.getElementById('jobSelect')?.value;
+        if (!jobId) {
+            alert('Vui lòng chọn tin tuyển dụng trước khi thẩm định.');
+            return;
+        }
+
+        const source = typeof getSelectedSource === 'function' ? getSelectedSource() : 'live';
+        const cacheKey = `${jobId}|${source}|${resumeId}`;
+        activeDeepVerifyTarget = { jobId, source, resumeId, candidateName };
+
+        const modalEl = document.getElementById('deepVerifyModal');
+        const titleEl = document.getElementById('deepVerifyModalTitle');
+        const bodyEl = document.getElementById('deepVerifyModalBody');
+        const rerunBtn = document.getElementById('btnReRunDeepVerify');
+        titleEl.textContent = `Thẩm định sâu AI Local — ${candidateName}`;
+
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalInstance.show();
+
+        // Nếu đã có sẵn trong RAM phiên hiện tại và không yêu cầu chạy lại -> mở tức thì 0ms
+        if (!forceRefresh && deepVerifyClientCache.has(cacheKey)) {
+            const cachedData = { ...deepVerifyClientCache.get(cacheKey), fromCache: true };
+            if (rerunBtn) rerunBtn.style.display = 'inline-block';
+            renderDeepVerifyResult(cachedData, bodyEl);
+            return;
+        }
+
+        if (rerunBtn) rerunBtn.style.display = 'none';
+        bodyEl.innerHTML = `
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary mb-3" role="status"></div>
+                <h6 class="fw-bold mb-1">${forceRefresh ? 'Đang chạy thẩm định mới' : 'Đang kiểm tra bộ nhớ đệm & suy luận cục bộ'} với QLoRA (smartcv-ats-3b)...</h6>
+                <p class="text-muted small mb-0">Đang ẩn danh PII, chấm điểm Rubric 4 tiêu chí (40/30/20/10) và hậu kiểm trích dẫn nguyên văn CV (0đ phí Cloud API).</p>
+            </div>`;
+
+        try {
+            const csrfToken = document.querySelector('#antiForgeryForm input[name="__RequestVerificationToken"]')?.value
+                || (typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '');
+            const formData = new URLSearchParams();
+            formData.append('jobId', jobId);
+            formData.append('resumeId', resumeId);
+            formData.append('source', source);
+            if (forceRefresh) formData.append('forceRefresh', 'true');
+            if (csrfToken) formData.append('__RequestVerificationToken', csrfToken);
+
+            const res = await fetch('/SmartMatch/DeepVerifyCandidate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken ? { 'RequestVerificationToken': csrfToken } : {})
+                },
+                body: formData.toString()
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                bodyEl.innerHTML = `
+                    <div class="alert alert-warning border-0 rounded-4 mb-0">
+                        <h6 class="fw-bold mb-1"><i class="fas fa-exclamation-triangle me-2"></i>Không thể thực hiện thẩm định sâu AI Local</h6>
+                        <p class="small mb-0">${escapeHtml(data.message || 'Vui lòng kiểm tra Ollama cổng 11434 đang hoạt động.')}</p>
+                    </div>`;
+                return;
+            }
+
+            deepVerifyClientCache.set(cacheKey, data);
+            if (rerunBtn) rerunBtn.style.display = 'inline-block';
+            renderDeepVerifyResult(data, bodyEl);
+        } catch (err) {
+            bodyEl.innerHTML = `
+                <div class="alert alert-danger border-0 rounded-4 mb-0">
+                    <h6 class="fw-bold mb-1"><i class="fas fa-times-circle me-2"></i>Lỗi kết nối máy chủ</h6>
+                    <p class="small mb-0">${escapeHtml(err?.message || 'Không thể gửi yêu cầu thẩm định AI.')}</p>
+                </div>`;
+        }
+    }
+
+    function renderDeepVerifyResult(data, container) {
+        const sub = data.subScores || {};
+        const gs = data.groundingSummary || {};
+        const tel = data.telemetry || {};
+
+        const recBadgeClass = data.recommendation === 'Strong Fit'
+            ? 'bg-success'
+            : (data.recommendation === 'Potential Fit' ? 'bg-warning text-dark' : 'bg-danger');
+
+        const groundingBadgeClass = (gs.hallucinatedClaims || 0) === 0
+            ? 'bg-success-subtle text-success border border-success-subtle'
+            : 'bg-warning-subtle text-warning border border-warning-subtle';
+
+        const modelBadge = tel.isFineTunedQlora
+            ? `<span class="badge bg-primary rounded-pill"><i class="fas fa-star me-1"></i>QLoRA Fine-tuned: ${escapeHtml(tel.modelUsed)}</span>`
+            : `<span class="badge bg-secondary rounded-pill"><i class="fas fa-cube me-1"></i>Fallback Local: ${escapeHtml(tel.modelUsed || 'local')}</span>`;
+
+        const cacheBadge = data.fromCache
+            ? `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill" title="Đọc tức thì từ bộ nhớ đệm, không tốn quota AI">
+                    <i class="fas fa-bolt me-1 text-warning"></i>Đã lưu cache${data.cachedAt ? ' · ' + escapeHtml(data.cachedAt) : ''}
+               </span>`
+            : '';
+
+        const rubricBar = (label, score, max, color) => {
+            const pct = Math.min(100, Math.round(((score || 0) / max) * 100));
+            return `
+                <div class="mb-2">
+                    <div class="d-flex justify-content-between small fw-semibold mb-1">
+                        <span>${label}</span>
+                        <span><strong>${score || 0}</strong> / ${max}</span>
+                    </div>
+                    <div class="progress" style="height: 8px; border-radius: 99px;">
+                        <div class="progress-bar ${color}" style="width: ${pct}%"></div>
+                    </div>
+                </div>`;
+        };
+
+        const matchedRows = (data.matchedSkills || []).length > 0
+            ? `<div class="row g-2">
+                ${data.matchedSkills.map(item => `
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 border h-100" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                <span class="fw-bold text-primary"><i class="fas fa-code me-1"></i>${escapeHtml(item.skill)}</span>
+                                ${item.isFullyGrounded
+                                    ? '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"><i class="fas fa-check-circle me-1"></i>Verified Grounding ✓</span>'
+                                    : '<span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill"><i class="fas fa-exclamation-triangle me-1"></i>Chưa khớp nguyên văn CV</span>'}
+                            </div>
+                            <blockquote class="mb-0 ps-2 small text-muted fst-italic" style="border-left: 3px solid ${item.isQuoteVerified ? '#10b981' : '#f59e0b'};">
+                                "${escapeHtml(item.evidenceQuote || 'Không có trích dẫn đi kèm')}"
+                            </blockquote>
+                        </div>
+                    </div>`).join('')}
+               </div>`
+            : '<div class="text-muted small fst-italic">Mô hình không tìm thấy kỹ năng nào có bằng chứng khớp rõ ràng trong CV.</div>';
+
+        const warningsHtml = (gs.warnings || []).length > 0
+            ? `<div class="alert alert-info py-2 px-3 small rounded-3 mt-3 mb-0">
+                    <i class="fas fa-info-circle me-1"></i>${gs.warnings.map(w => escapeHtml(w)).join(' • ')}
+               </div>`
+            : '';
+
+        container.innerHTML = `
+            <!-- Telemetry Bar minh bạch cho BGK -->
+            <div class="d-flex flex-wrap align-items-center gap-2 p-3 rounded-4 mb-3 border" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
+                ${modelBadge}
+                <span class="badge ${groundingBadgeClass} rounded-pill">
+                    <i class="fas fa-shield-alt me-1"></i>Grounding: ${gs.groundingRatePct ?? 100}% (${gs.verifiedSkillClaims ?? 0}/${gs.totalSkillClaims ?? 0})
+                </span>
+                <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill">
+                    <i class="fas fa-stopwatch me-1"></i>${((tel.latencyMs || 0) / 1000).toFixed(2)}s
+                </span>
+                ${cacheBadge}
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-auto">
+                    <i class="fas fa-lock me-1"></i>${escapeHtml(tel.privacyMode || '100% Local')} · Chi phí $0
+                </span>
+            </div>
+
+            <!-- Tổng điểm & 4 Sub-scores Rubric -->
+            <div class="row g-3 align-items-center mb-4">
+                <div class="col-md-3 text-center">
+                    <div class="p-3 rounded-4 border" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
+                        <div class="small text-muted fw-semibold mb-1">Điểm ATS Rubric</div>
+                        <div class="display-5 fw-black text-primary mb-1">${data.matchScore}<span class="fs-5 text-muted">/100</span></div>
+                        <span class="badge ${recBadgeClass} rounded-pill px-3 py-1">${escapeHtml(data.recommendation)}</span>
+                    </div>
+                </div>
+                <div class="col-md-9">
+                    ${rubricBar('Kỹ năng kỹ thuật cốt lõi (Hard Skills)', sub.hardSkills40, 40, 'bg-primary')}
+                    ${rubricBar('Kinh nghiệm & Dự án thực tế (Experience & Projects)', sub.experienceProjects30, 30, 'bg-success')}
+                    ${rubricBar('Tương thích vai trò & cấp bậc (Role & Seniority)', sub.roleSeniorityFit20, 20, 'bg-info')}
+                    ${rubricBar('Trình bày & Bằng chứng số liệu (Evidence)', sub.presentationEvidence10, 10, 'bg-warning')}
+                </div>
+            </div>
+
+            <!-- Bằng chứng trích dẫn nguyên văn từ CV (2 cột) -->
+            <div class="mb-3">
+                <h6 class="fw-bold mb-2"><i class="fas fa-quote-left text-success me-2"></i>Kỹ năng khớp kèm Bằng chứng nguyên văn từ CV (Anti-Hallucination)</h6>
+                ${matchedRows}
+            </div>
+
+            <!-- Kỹ năng thiếu & Gợi ý -->
+            <div class="row g-3 mt-1">
+                <div class="col-md-5">
+                    <h6 class="fw-bold text-danger small mb-2"><i class="fas fa-times-circle me-1"></i>Kỹ năng còn thiếu</h6>
+                    <div>
+                        ${(data.missingSkills || []).length > 0
+                            ? data.missingSkills.map(s => `<span class="sm-skill-tag sm-skill-miss">${escapeHtml(s)}</span>`).join('')
+                            : '<span class="text-muted small fst-italic">Không phát hiện thiếu hụt lớn</span>'}
+                    </div>
+                </div>
+                <div class="col-md-7">
+                    <h6 class="fw-bold text-primary small mb-2"><i class="fas fa-star me-1"></i>Điểm mạnh &amp; Khuyến nghị</h6>
+                    <ul class="small text-muted ps-3 mb-0">
+                        ${(data.strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('')}
+                        ${(data.gapsAndSuggestions || []).map(s => `<li class="text-warning-emphasis">${escapeHtml(s)}</li>`).join('')}
+                    </ul>
+                </div>
+            </div>
+            ${warningsHtml}`;
     }
 
     function renderEmpty(msg) {
@@ -1080,7 +1424,8 @@
             },
             body: JSON.stringify({
                 jobId: parseInt(jobId),
-                resumeIds: Array.from(selectedCompareIds)
+                resumeIds: Array.from(selectedCompareIds),
+                source: getSelectedSource()
             })
         })
         .then(response => response.json())

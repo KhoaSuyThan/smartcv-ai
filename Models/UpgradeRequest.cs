@@ -27,6 +27,14 @@ namespace DoAnCS.Models
         
         public DateTime? DecisionDate { get; set; } // Ngày Admin xử lý
 
-        public string? TransactionId { get; set; } // Mã giao dịch MoMo
+        public string? TransactionId { get; set; } // Mã giao dịch thanh toán
+
+        // Chuẩn hóa thông tin đối soát PayOS (SEC-01)
+        public long? OrderCode { get; set; }
+
+        [MaxLength(50)]
+        public string? PackageType { get; set; }
+
+        public int? ExpectedAmount { get; set; }
     }
 }

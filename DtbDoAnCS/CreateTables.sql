@@ -402,6 +402,7 @@ CREATE TABLE InterviewMessages (
     StarResultScore INT NULL, -- Điểm tiêu chí Result (0-20)
     EnglishFeedback NVARCHAR(MAX) NULL, -- Nhận xét ngữ pháp và gợi ý viết lại tiếng Anh
     AiProvider VARCHAR(50) NULL DEFAULT 'local_qwen', -- 'local_qwen_3b' hoặc 'cloud_gemini'
+    SpeechMetricsJson NVARCHAR(MAX) NULL, -- JSON chỉ số tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
     CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_InterviewMessages_Sessions FOREIGN KEY (SessionID) REFERENCES InterviewSessions(SessionID) ON DELETE CASCADE
 );
@@ -612,7 +613,9 @@ CREATE TABLE UserKanbanConfigs (
 CREATE TABLE CandidateInterviewEvents (
     EventID INT PRIMARY KEY IDENTITY(1,1),
     UserID INT NOT NULL,
-    TrackerID INT NOT NULL,
+    TrackerID INT NULL,
+    CustomJobTitle NVARCHAR(200) NULL,
+    CustomCompanyName NVARCHAR(200) NULL,
     SourceScheduleID INT NULL,
     SourceType NVARCHAR(20) NOT NULL DEFAULT 'Personal',
     Title NVARCHAR(200) NOT NULL,
@@ -622,11 +625,12 @@ CREATE TABLE CandidateInterviewEvents (
     TimeZoneId NVARCHAR(100) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
     LocationType NVARCHAR(20) NOT NULL DEFAULT 'Online',
     Location NVARCHAR(500) NULL,
+    ContactPhone NVARCHAR(30) NULL,
     InterviewerName NVARCHAR(150) NULL,
     PreparationNotes NVARCHAR(MAX) NULL,
     Status NVARCHAR(20) NOT NULL DEFAULT 'Scheduled',
     ReminderEnabled BIT NOT NULL DEFAULT 1,
-    ReminderMinutesBefore INT NOT NULL DEFAULT 60,
+    ReminderMinutesBefore INT NOT NULL DEFAULT 1440,
     ReminderSentAtUtc DATETIME2 NULL,
     ExternalReminderChannel NVARCHAR(20) NOT NULL DEFAULT 'None',
     ExternalReminderConsent BIT NOT NULL DEFAULT 0,
@@ -663,6 +667,41 @@ CREATE TABLE RecruitmentNotes (
 );
 
 CREATE INDEX IX_RecruitmentNotes_User_Tracker ON RecruitmentNotes(UserID, TrackerID, IsPinned DESC, UpdatedAt DESC);
+
+-- 41. Bảng Yêu cầu HR gia nhập doanh nghiệp (SEC-02) & mở rộng đối soát PayOS (SEC-01)
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Companies') AND name = 'OwnerUserID')
+    ALTER TABLE Companies ADD OwnerUserID INT NULL;
+IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_Companies_Users_OwnerUserID')
+    ALTER TABLE Companies ADD CONSTRAINT FK_Companies_Users_OwnerUserID FOREIGN KEY (OwnerUserID) REFERENCES Users(UserID) ON DELETE NO ACTION;
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Companies_OwnerUserID' AND object_id = OBJECT_ID('Companies'))
+    CREATE INDEX IX_Companies_OwnerUserID ON Companies(OwnerUserID);
+
+CREATE TABLE CompanyJoinRequests (
+    RequestID INT PRIMARY KEY IDENTITY(1,1),
+    UserID INT NOT NULL,
+    CompanyID INT NOT NULL,
+    Status INT NOT NULL DEFAULT 0, -- 0: Pending, 1: Approved, 2: Rejected, 3: Cancelled
+    Note NVARCHAR(500) NULL,
+    ReviewedByUserID INT NULL,
+    DecisionNote NVARCHAR(500) NULL,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
+    ReviewedAt DATETIME2 NULL,
+    CONSTRAINT FK_CompanyJoinRequests_Users_UserID FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION,
+    CONSTRAINT FK_CompanyJoinRequests_Companies_CompanyID FOREIGN KEY (CompanyID) REFERENCES Companies(CompanyID) ON DELETE NO ACTION,
+    CONSTRAINT FK_CompanyJoinRequests_Users_ReviewedBy FOREIGN KEY (ReviewedByUserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+);
+CREATE INDEX IX_CompanyJoinRequests_CompanyID_Status ON CompanyJoinRequests(CompanyID, Status);
+CREATE INDEX IX_CompanyJoinRequests_UserID_Status ON CompanyJoinRequests(UserID, Status);
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('UpgradeRequests') AND name = 'OrderCode')
+    ALTER TABLE UpgradeRequests ADD OrderCode BIGINT NULL;
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('UpgradeRequests') AND name = 'PackageType')
+    ALTER TABLE UpgradeRequests ADD PackageType NVARCHAR(50) NULL;
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('UpgradeRequests') AND name = 'ExpectedAmount')
+    ALTER TABLE UpgradeRequests ADD ExpectedAmount INT NULL;
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UpgradeRequests_OrderCode' AND object_id = OBJECT_ID('UpgradeRequests'))
+    CREATE INDEX IX_UpgradeRequests_OrderCode ON UpgradeRequests(OrderCode);
+
 
 
 

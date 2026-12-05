@@ -165,7 +165,14 @@
             <i class='bx bxs-shield-check'></i>
         </div>
         <h1>Xác thực OTP</h1>
-        <p>Mã OTP gồm 6 chữ số đã được gửi tới:<br><strong>@ViewBag.Email</strong></p>
+        @if (TempData["InfoMessage"] != null)
+        {
+            <p>@TempData["InfoMessage"]<br><strong>@ViewBag.Email</strong></p>
+        }
+        else
+        {
+            <p>Nếu email tồn tại trong hệ thống, mã OTP 6 chữ số đã được gửi tới:<br><strong>@ViewBag.Email</strong></p>
+        }
 
         @if (ViewBag.Error != null)
         {

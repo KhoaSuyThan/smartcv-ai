@@ -20,12 +20,16 @@ namespace DoAnCS.Services
         {
             try
             {
-                var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
+                var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(3); // Chờ tối đa 3 giây
 
-                // Gửi thử GET request kiểm tra Swagger docs của FastAPI
-                var response = await client.GetAsync(pythonBaseUrl + "/docs", cancellationToken);
+                // Gửi GET /health siêu nhẹ (AI-01), fallback /docs nếu server cũ chưa restart
+                var response = await client.GetAsync(pythonBaseUrl + "/health", cancellationToken);
+                if (!response.IsSuccessStatusCode && response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    response = await client.GetAsync(pythonBaseUrl + "/docs", cancellationToken);
+                }
                 if (response.IsSuccessStatusCode)
                 {
                     return HealthCheckResult.Healthy("Dịch vụ Python AI hoạt động bình thường.");

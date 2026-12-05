@@ -5,6 +5,7 @@ using DoAnCS.Data;
 using DoAnCS.Models;
 using DoAnCS.Services;
 using Newtonsoft.Json;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using TiktokenSharp;
@@ -19,12 +20,33 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IAIService _aiService;
         private readonly IConfiguration _config;
+        private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IOllamaService _ollamaService;
+        private readonly IAtsGroundingService _atsGroundingService;
+        private readonly IAiQuotaService _aiQuotaService;
+        private readonly IAiBenchmarkSnapshotService _benchmarkSnapshotService;
+        private static readonly ConcurrentDictionary<string, object> _cacheWriteLocks = new();
+        private static Dictionary<int, string>? _benchmarkCvTextCache = null;
+        private static readonly object _benchmarkCvTextLock = new();
 
-        public SmartMatchController(AppDbContext context, IAIService aiService, IConfiguration config)
+        public SmartMatchController(
+            AppDbContext context,
+            IAIService aiService,
+            IConfiguration config,
+            IHttpClientFactory httpClientFactory,
+            IOllamaService ollamaService,
+            IAtsGroundingService atsGroundingService,
+            IAiQuotaService aiQuotaService,
+            IAiBenchmarkSnapshotService benchmarkSnapshotService)
         {
             _context = context;
             _aiService = aiService;
             _config = config; // Dùng để đọc URL Python service từ biến môi trường
+            _httpClientFactory = httpClientFactory;
+            _ollamaService = ollamaService;
+            _atsGroundingService = atsGroundingService;
+            _aiQuotaService = aiQuotaService;
+            _benchmarkSnapshotService = benchmarkSnapshotService;
         }
 
         /// <summary>
@@ -57,6 +79,370 @@ namespace DoAnCS.Controllers
             return View();
         }
 
+        /// <summary>
+        /// Trang kiểm chứng kiến trúc Local Multi-Model AI & số liệu Benchmark RQ1–RQ4 (chỉ dành cho Admin).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [DisableRateLimiting]
+        [HttpGet]
+        public IActionResult AiShowcase()
+        {
+            var snapshot = _benchmarkSnapshotService.GetSnapshot();
+            return View(snapshot);
+        }
+
+        /// <summary>
+        /// API kiểm tra trực tiếp trạng thái sống của 4 động cơ Local AI (chỉ dành cho Admin).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet]
+        public async Task<IActionResult> AiLiveTelemetry()
+        {
+            var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
+
+            // Chạy song song kiểm tra FastAPI và Ollama để giảm độ trễ xuống tối đa ~2s ngay cả khi 1 service đang tắt
+            var fastApiTask = Task.Run(async () =>
+            {
+                bool online = false;
+                string serviceName = "SmartCV AI Match";
+                long pingMs = 0;
+                try
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var client = _httpClientFactory.CreateClient();
+                    client.Timeout = TimeSpan.FromSeconds(2);
+                    var res = await client.GetAsync($"{pythonBaseUrl.TrimEnd('/')}/health");
+                    sw.Stop();
+                    pingMs = sw.ElapsedMilliseconds;
+                    if (res.IsSuccessStatusCode)
+                    {
+                        online = true;
+                        string body = await res.Content.ReadAsStringAsync();
+                        var jo = Newtonsoft.Json.Linq.JObject.Parse(body);
+                        serviceName = jo["service"]?.ToString() ?? serviceName;
+                    }
+                }
+                catch
+                {
+                    online = false;
+                }
+                return (online, serviceName, pingMs);
+            });
+
+            var ollamaTask = Task.Run(async () =>
+            {
+                bool online = await _ollamaService.IsAvailableAsync();
+                if (!online)
+                {
+                    return (online, new List<string>(), new List<string>());
+                }
+                var installedTask = _ollamaService.GetInstalledModelsAsync();
+                var loadedTask = _ollamaService.GetLoadedModelsAsync();
+                await Task.WhenAll(installedTask, loadedTask);
+                return (online, installedTask.Result, loadedTask.Result);
+            });
+
+            await Task.WhenAll(fastApiTask, ollamaTask);
+            var (fastApiOnline, fastApiServiceName, fastApiPingMs) = fastApiTask.Result;
+            var (ollamaOnline, installedModels, loadedModels) = ollamaTask.Result;
+
+            bool hasSmartCvQlora = installedModels.Any(m => m.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase));
+            bool hasQwenBase = installedModels.Any(m => m.StartsWith("qwen2.5:3b", StringComparison.OrdinalIgnoreCase));
+
+            // Đếm số lượng vector cache và file Edge-TTS cache cục bộ
+            string ggufPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "models", "smartcv-ats-3b-q4_k_m.gguf");
+            bool ggufFilePresent = System.IO.File.Exists(ggufPath);
+            string ttsCacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "AiMatchService", "cache", "tts");
+            int ttsCachedCount = Directory.Exists(ttsCacheDir) ? Directory.GetFiles(ttsCacheDir, "*.mp3").Length : 0;
+            string v2VectorPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "CV_Vector_Cache_384d_v2.npy");
+            bool vectorV2Ready = System.IO.File.Exists(v2VectorPath);
+
+            return Json(new
+            {
+                success = true,
+                checkedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                privacyMode = "Zero-Data-Egress (100% Local AI)",
+                estimatedCloudCostUsd = 0,
+                fastApi = new
+                {
+                    online = fastApiOnline,
+                    service = fastApiServiceName,
+                    pingMs = fastApiPingMs,
+                    vectorCacheV2Ready = vectorV2Ready,
+                    ttsCachedAudioFiles = ttsCachedCount
+                },
+                ollama = new
+                {
+                    online = ollamaOnline,
+                    hasSmartCvQlora = hasSmartCvQlora,
+                    hasQwenBase = hasQwenBase,
+                    ggufArtifactPresent = ggufFilePresent,
+                    installedModels = installedModels,
+                    loadedInMemoryModels = loadedModels
+                }
+            });
+        }
+
+        /// <summary>
+        /// VÒNG 3 (Explainable Local LLM ATS): Thẩm định sâu 1 ứng viên bằng mô hình QLoRA tự huấn luyện smartcv-ats-3b
+        /// (tự động fallback sang qwen2.5:3b nếu máy chưa nạp GGUF) kèm hậu kiểm chống ảo giác AtsGroundingService.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeepVerifyCandidate(int jobId, int resumeId, string source = "live", bool forceRefresh = false)
+        {
+            var isProClaim = User.FindFirst("IsPro")?.Value;
+            bool isPro = (isProClaim == "True") || User.IsInRole("Admin");
+            if (!isPro)
+            {
+                return Json(new { success = false, message = "Vui lòng nâng cấp tài khoản Pro để sử dụng Thẩm định sâu AI Local." });
+            }
+
+            var job = await _context.Jobs.Include(j => j.Company).FirstOrDefaultAsync(j => j.JobID == jobId);
+            if (job == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy tin tuyển dụng." });
+            }
+
+            // SEC-03: Chống IDOR giữa các Recruiter theo CompanyID
+            if (User.IsInRole("Recruiter"))
+            {
+                if (!CurrentCompanyId.HasValue || job.CompanyID != CurrentCompanyId.Value)
+                {
+                    return StatusCode(403, new { success = false, message = "Bạn không có quyền thẩm định hồ sơ cho tin tuyển dụng này." });
+                }
+            }
+
+            string normalizedSource = NormalizeSource(source);
+            string cvTextForLlm = string.Empty;
+            string candidateLabel = $"Ứng viên #{resumeId}";
+
+            if (normalizedSource == "live")
+            {
+                var resume = await _context.Resumes
+                    .AsNoTracking()
+                    .Include(r => r.User)
+                    .Include(r => r.ResumeSections)
+                    .FirstOrDefaultAsync(r => r.ResumeID == resumeId);
+
+                if (resume == null)
+                {
+                    return Json(new { success = false, message = "Không tìm thấy hồ sơ CV trong hệ thống." });
+                }
+
+                // SEC-03: Chỉ cho phép đọc CV công khai hoặc CV đã ứng tuyển vào đúng Job này
+                bool hasAppliedToJob = await _context.Applications
+                    .AsNoTracking()
+                    .AnyAsync(a => a.JobID == jobId && a.ResumeID == resumeId);
+
+                if (!User.IsInRole("Admin") && !(resume.IsPublic && !resume.IsDraft) && !hasAppliedToJob)
+                {
+                    return StatusCode(403, new { success = false, message = "Hồ sơ ứng viên đang ở chế độ riêng tư và chưa ứng tuyển vào vị trí này." });
+                }
+
+                candidateLabel = !string.IsNullOrWhiteSpace(resume.User?.FullName)
+                    ? resume.User!.FullName
+                    : (!string.IsNullOrWhiteSpace(resume.FullName) ? resume.FullName! : candidateLabel);
+
+                var skillNames = await _context.ResumeSkills
+                    .AsNoTracking()
+                    .Include(rs => rs.Skill)
+                    .Where(rs => rs.ResumeID == resumeId)
+                    .Select(rs => rs.Skill != null ? rs.Skill.SkillName : null)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Cast<string>()
+                    .Distinct()
+                    .ToListAsync();
+
+                string rawLiveText = BuildCleanResumeText(resume, skillNames);
+                if (string.IsNullOrWhiteSpace(rawLiveText) || rawLiveText.Length < 15)
+                {
+                    return Json(new { success = false, message = "Hồ sơ ứng viên chưa đủ nội dung văn bản để thẩm định sâu." });
+                }
+
+                // Ẩn danh PII trước khi đưa vào LLM (ưu tiên Python PII Sanitizer v2, fallback Regex nội bộ)
+                cvTextForLlm = await AnonymizeCvTextBestEffortAsync(rawLiveText);
+            }
+            else
+            {
+                cvTextForLlm = GetBenchmarkCvText(resumeId);
+                if (string.IsNullOrWhiteSpace(cvTextForLlm))
+                {
+                    return Json(new { success = false, message = $"Không tìm thấy văn bản hồ sơ mẫu #{resumeId} trong kho dữ liệu PII v2." });
+                }
+            }
+
+            // Cắt đúng chiều dài phân phối huấn luyện QLoRA (CV <= 2800, JD <= 1800 ký tự khớp generate_ats_train_deepseek.py)
+            if (cvTextForLlm.Length > 2800)
+            {
+                cvTextForLlm = cvTextForLlm.Substring(0, 2800);
+            }
+
+            string cleanDesc = StripHTML(job.Description ?? "");
+            string cleanReq = StripHTML(job.Requirements ?? "");
+            string jdPromptText = $"Vị trí: {job.Title}\nCông ty: {job.Company?.Name ?? "N/A"}\nMô tả: {cleanDesc}\nYêu cầu: {cleanReq}";
+            if (jdPromptText.Length > 1800)
+            {
+                jdPromptText = jdPromptText.Substring(0, 1800);
+            }
+
+            // Kiểm tra bộ nhớ đệm đĩa bền vững theo (JobID, Source, ResumeID) + hash nội dung JD/CV (v2 ChatML prompt)
+            string contentHash = ComputeContentHash($"v2_chatml|{cvTextForLlm}|{jdPromptText}");
+            if (!forceRefresh)
+            {
+                var cachedPayload = TryLoadDeepVerifyCache(jobId, normalizedSource, resumeId, contentHash);
+                if (cachedPayload != null)
+                {
+                    cachedPayload["fromCache"] = true;
+                    return Content(cachedPayload.ToString(Formatting.None), "application/json");
+                }
+            }
+
+            // Chỉ kiểm tra & trừ Quota AI khi thực sự cần suy luận mới (Cache MISS hoặc bấm Thẩm định lại)
+            var quota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!quota.Allowed)
+            {
+                return StatusCode(429, new { success = false, message = quota.Message });
+            }
+
+            // Đồng bộ 100% SYSTEM_PROMPT_ATS & build_user_prompt (CV trước, JD sau) đã dùng khi huấn luyện QLoRA smartcv-ats-3b
+            const string atsSystemPrompt = @"Bạn là hệ thống đánh giá mức độ phù hợp hồ sơ ATS (Applicant Tracking System) chuẩn khoa học của SmartCV.
+Hãy chấm điểm cặp CV ứng viên (đã ẩn danh PII) và Tin tuyển dụng (JD) theo đúng Rubric 4 tiêu chí (tổng 100 điểm):
+- hard_skills_40 (0..40): Mức độ đáp ứng kỹ năng kỹ thuật cốt lõi bắt buộc trong JD.
+- experience_projects_30 (0..30): Mức độ chứng minh kỹ năng qua dự án thực tế / kinh nghiệm làm việc.
+- role_seniority_fit_20 (0..20): Độ tương thích vai trò (Frontend/Backend/Mobile/AI/QA/DevOps/BA) và số năm kinh nghiệm.
+- presentation_evidence_10 (0..10): Mức độ rõ ràng, có số liệu/bằng chứng cụ thể trong CV.
+
+QUY TẮC BẮT BUỘC:
+1. Chỉ trả về DUY NHẤT 1 JSON hợp lệ, KHÔNG kèm chữ giải thích hay Markdown fence bên ngoài.
+2. Tổng 4 tiêu chí trong sub_scores PHẢI bằng match_score (sai số tối đa 0-1 điểm).
+3. Với mỗi mục trong `matched_skills`:
+   - Trường `evidence_quote` PHẢI là trích đoạn NGUYÊN VĂN (exact substring) sao chép trực tiếp từ văn bản CV được cung cấp — TUYỆT ĐỐI KHÔNG tự viết lại hay chép từ JD.
+   - Trường `skill` PHẢI là TÊN KỸ NĂNG NGẮN GỌN xuất hiện NGUYÊN VĂN trong CV (giữ đúng ngôn ngữ gốc như trong CV, vd: CV ghi ""English""/""communication""/""Git""/""SQL""/""JavaScript"" thì điền đúng ""English""/""communication""/""Git""/""SQL""/""JavaScript""; KHÔNG dịch ngược Anh↔Việt, KHÔNG gộp 2 kỹ năng bằng dấu ""/"", KHÔNG thêm ngoặc chú thích như ""(cơ bản)"", và KHÔNG suy diễn kỹ năng không có chữ trong CV như suy ""hệ điều hành"" -> ""Linux"" hay ""website"" -> ""RESTful API"").
+   - Nếu CV thật sự không có kỹ năng nào xuất hiện rõ ràng khớp JD, hãy để `""matched_skills"": []` thay vì gán ghép.
+4. `recommendation` chỉ được nhận 1 trong 3 giá trị: ""Strong Fit"" (>=75), ""Potential Fit"" (45-74), ""Weak Fit"" (<45).
+
+Định dạng JSON bắt buộc (chấm từng tiêu chí trong sub_scores TRƯỚC rồi cộng tổng vào match_score; các con số bên dưới chỉ là minh họa kiểu số nguyên, PHẢI tự chấm lại theo CV/JD thực tế):
+{
+  ""sub_scores"": {
+    ""hard_skills_40"": 25,
+    ""experience_projects_30"": 18,
+    ""role_seniority_fit_20"": 12,
+    ""presentation_evidence_10"": 7
+  },
+  ""match_score"": 62,
+  ""matched_skills"": [
+    {""skill"": ""Tên kỹ năng"", ""evidence_quote"": ""trích nguyên văn từ CV (KHÔNG chép từ JD)""}
+  ],
+  ""missing_skills"": [""Kỹ năng JD yêu cầu nhưng CV thiếu""],
+  ""strengths"": [""Điểm mạnh bám sát bằng chứng trong CV""],
+  ""gaps_and_suggestions"": [""Điểm thiếu hụt và gợi ý cải thiện cụ thể""],
+  ""recommendation"": ""Strong Fit | Potential Fit | Weak Fit""
+}";
+
+            string userPrompt = "Hãy đánh giá cặp CV và JD dưới đây và trả về đúng JSON Schema yêu cầu.\n\n"
+                + $"=== HỒ SƠ ỨNG VIÊN (CV ĐÃ ẨN DANH PII) ===\n{cvTextForLlm}\n\n"
+                + $"=== TIN TUYỂN DỤNG (JD) ===\n{jdPromptText}";
+
+            try
+            {
+                // Ưu tiên gọi đúng mô hình QLoRA tự huấn luyện smartcv-ats-3b, tự fallback sang qwen2.5:3b nếu máy chưa tạo model
+                var genResult = await _ollamaService.GenerateJsonWithPreferredModelAsync(
+                    new[] { "smartcv-ats-3b", "qwen2.5:3b", "qwen2.5:1.5b" },
+                    userPrompt,
+                    systemInstruction: atsSystemPrompt,
+                    temperature: 0.1,
+                    timeoutSeconds: 95);
+
+                var verified = _atsGroundingService.ValidateAndVerify(genResult.RawResponse, cvTextForLlm);
+                if (!verified.Success)
+                {
+                    return Json(new
+                    {
+                        success = false,
+                        message = verified.ErrorMessage ?? "Không thể hậu kiểm kết quả từ mô hình Local AI."
+                    });
+                }
+
+                bool isFineTunedQlora = genResult.ModelUsed.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase);
+
+                await _aiQuotaService.RecordUsageAsync(
+                    CurrentUserId,
+                    "deep_ats_qlora_verify",
+                    $"Job #{jobId} | Resume #{resumeId} | Source: {normalizedSource}",
+                    $"Model: {genResult.ModelUsed} | Score: {verified.MatchScore} | Grounding: {verified.GroundingSummary.GroundingRatePct}% | Latency: {genResult.LatencyMs}ms",
+                    0,
+                    $"Ollama Local ({genResult.ModelUsed})");
+
+                var responsePayload = new
+                {
+                    success = true,
+                    fromCache = false,
+                    cachedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm"),
+                    contentHash = contentHash,
+                    candidateName = candidateLabel,
+                    jobTitle = job.Title,
+                    source = normalizedSource,
+                    matchScore = verified.MatchScore,
+                    recommendation = verified.Recommendation,
+                    subScores = new
+                    {
+                        hardSkills40 = verified.SubScores.HardSkills40,
+                        experienceProjects30 = verified.SubScores.ExperienceProjects30,
+                        roleSeniorityFit20 = verified.SubScores.RoleSeniorityFit20,
+                        presentationEvidence10 = verified.SubScores.PresentationEvidence10,
+                        computedTotal = verified.SubScores.ComputedTotal
+                    },
+                    matchedSkills = verified.MatchedSkills.Select(s => new
+                    {
+                        skill = s.Skill,
+                        evidenceQuote = s.EvidenceQuote,
+                        isQuoteVerified = s.IsQuoteVerified,
+                        isSkillVerified = s.IsSkillVerified,
+                        isFullyGrounded = s.IsFullyGrounded
+                    }).ToList(),
+                    missingSkills = verified.MissingSkills,
+                    strengths = verified.Strengths,
+                    gapsAndSuggestions = verified.GapsAndSuggestions,
+                    groundingSummary = new
+                    {
+                        strictRawJsonValid = verified.GroundingSummary.StrictRawJsonValid,
+                        schemaValid = verified.GroundingSummary.SchemaValid,
+                        totalSkillClaims = verified.GroundingSummary.TotalSkillClaims,
+                        verifiedSkillClaims = verified.GroundingSummary.VerifiedSkillClaims,
+                        hallucinatedClaims = verified.GroundingSummary.HallucinatedClaims,
+                        groundingRatePct = verified.GroundingSummary.GroundingRatePct,
+                        scoreAdjustedToSubScores = verified.GroundingSummary.ScoreAdjustedToSubScores,
+                        warnings = verified.GroundingSummary.Warnings
+                    },
+                    telemetry = new
+                    {
+                        modelUsed = genResult.ModelUsed,
+                        isFineTunedQlora = isFineTunedQlora,
+                        latencyMs = genResult.LatencyMs,
+                        privacyMode = "Zero-Data-Egress (100% Local AI)",
+                        estimatedApiCostUsd = 0
+                    }
+                };
+
+                // Lưu kết quả Vòng 3 vào cache đĩa atomic để lần sau mở tức thì không phải chạy lại từ đầu
+                SaveDeepVerifyCache(jobId, normalizedSource, resumeId, responsePayload);
+
+                return Json(responsePayload);
+            }
+            catch (Exception ex)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = AppRuntimeHelper.FormatClientError(
+                        "Không thể kết nối Ollama Local AI (cổng 11434). Hãy kiểm tra dịch vụ Ollama đã khởi chạy và nạp mô hình smartcv-ats-3b hoặc qwen2.5:3b.",
+                        ex,
+                        "SmartMatch.DeepVerifyCandidate")
+                });
+            }
+        }
+
         // Cache bộ nhớ cho danh sách file PDF trong CV_Vector_Index.json để truy xuất cực nhanh
         private static Dictionary<int, string>? _pdfFilenameCache = null;
         private static readonly object _pdfCacheLock = new object();
@@ -80,7 +466,7 @@ namespace DoAnCS.Controllers
                 return NotFound($"Không tìm thấy tệp hồ sơ ứng viên #{id} trong chỉ mục hệ thống.");
             }
 
-            string pdfPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "Raw_PDFs", filename);
+            string pdfPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "Raw_PDFs", filename);
             if (!System.IO.File.Exists(pdfPath))
             {
                 return NotFound($"Tệp PDF gốc không tồn tại trên hệ thống lưu trữ: {filename}");
@@ -92,12 +478,14 @@ namespace DoAnCS.Controllers
         }
 
         /// <summary>
-        /// API: Phân tích 2-Stage Hybrid Matching Engine (Level 3 AI Maturity):
-        /// Vòng 1: Quét 3.320 CV qua Vector Cache chuẩn hóa (< 0.05s).
-        /// Vòng 2: Chấm điểm ATS Scorer chuyên sâu 4 trụ cột & chống nhồi kỹ năng.
+        /// API: Phân tích 2-Stage Hybrid Matching Engine (BIZ-01):
+        /// - source = "live" (mặc định): Quét CV công khai thật từ DB (Resumes + CVEmbeddings)
+        ///   kèm CV ứng viên đã nộp vào chính Job đó.
+        /// - source = "benchmark": Quét tập mẫu 3.320 CV tĩnh phục vụ demo / bảo vệ NCKH.
         /// </summary>
         [HttpPost]
-        public async Task<IActionResult> AnalyzeJob(int jobId)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AnalyzeJob(int jobId, string source = "live")
         {
             var isProClaim = User.FindFirst("IsPro")?.Value;
             bool isPro = (isProClaim == "True") || User.IsInRole("Admin");
@@ -117,6 +505,8 @@ namespace DoAnCS.Controllers
                     return Json(new { success = false, message = "Bạn không có quyền phân tích tin này." });
             }
 
+            string normalizedSource = NormalizeSource(source);
+
             // Chuẩn bị thông tin JD
             string cleanDesc = StripHTML(job.Description ?? "");
             string cleanReq = StripHTML(job.Requirements ?? "");
@@ -126,42 +516,164 @@ namespace DoAnCS.Controllers
             var (hardSkills, expYears, level) = ExtractJobMetadata(job.Title, cleanDesc, cleanReq);
 
             var configData = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
-            var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
+            var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
             int finalTopK = (configData?.TopCandidatesCount >= 10) ? configData.TopCandidatesCount : 10;
-
-            Console.WriteLine($"[SmartMatch Hybrid] Bắt đầu phân tích Job #{jobId} ({job.Title}) với 3.320 CVs...");
 
             try
             {
-                using (var client = new HttpClient())
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(45);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                 {
-                    client.Timeout = TimeSpan.FromSeconds(30);
 
-                    // Payload gửi sang Python FastAPI Hybrid Matcher
-                    var hybridPayload = new
-                    {
-                        jd_text = jdText,
-                        hard_skills = hardSkills,
-                        experience_years_required = expYears,
-                        level = level,
-                        title = job.Title,
-                        filter_top_k = 25,
-                        final_top_k = finalTopK
-                    };
+                    HybridMatchResponse? matchResponse;
+                    Dictionary<int, Resume> liveResumeLookup = new();
+                    Dictionary<int, int> appliedResumeToAppId = new();
 
-                    var response = await client.PostAsJsonAsync($"{pythonBaseUrl}/api/match/hybrid-match", hybridPayload);
-                    if (!response.IsSuccessStatusCode)
+                    if (normalizedSource == "live")
                     {
-                        string errText = await response.Content.ReadAsStringAsync();
-                        Console.WriteLine($"[SmartMatch Error] Python AI trả về mã lỗi {response.StatusCode}: {errText}");
-                        return Json(new { success = false, message = "Dịch vụ Python AI phản hồi không thành công. Kiểm tra lại server Python cổng 8000." });
+                        // Lấy danh sách ứng viên đã nộp đơn vào chính Job này (được phép quét kể cả khi CV để riêng tư)
+                        var jobApps = await _context.Applications
+                            .AsNoTracking()
+                            .Where(a => a.JobID == jobId)
+                            .Select(a => new { a.ResumeID, a.ApplicationID })
+                            .ToListAsync();
+
+                        foreach (var a in jobApps)
+                        {
+                            if (!appliedResumeToAppId.ContainsKey(a.ResumeID))
+                                appliedResumeToAppId[a.ResumeID] = a.ApplicationID;
+                        }
+
+                        var appliedIds = appliedResumeToAppId.Keys.ToList();
+
+                        // Quét CV công khai thật (không phải bản nháp) + CV đã ứng tuyển vào Job này
+                        var dbResumes = await _context.Resumes
+                            .AsNoTracking()
+                            .Include(r => r.User)
+                            .Include(r => r.ResumeSections)
+                            .Where(r => (r.IsPublic && !r.IsDraft) || appliedIds.Contains(r.ResumeID))
+                            .ToListAsync();
+
+                        var resumeIds = dbResumes.Select(r => r.ResumeID).ToList();
+
+                        // Nạp danh sách kỹ năng theo ResumeID từ bảng trung gian ResumeSkills
+                        var skillMap = await _context.ResumeSkills
+                            .AsNoTracking()
+                            .Include(rs => rs.Skill)
+                            .Where(rs => resumeIds.Contains(rs.ResumeID))
+                            .GroupBy(rs => rs.ResumeID)
+                            .ToDictionaryAsync(
+                                g => g.Key,
+                                g => g.Select(x => x.Skill?.SkillName).Where(n => !string.IsNullOrWhiteSpace(n)).Cast<string>().Distinct().ToList());
+
+                        var existingEmbeddings = await _context.CVEmbeddings
+                            .AsNoTracking()
+                            .Where(e => resumeIds.Contains(e.ResumeID))
+                            .ToDictionaryAsync(e => e.ResumeID, e => e);
+
+                        var liveItems = new List<object>();
+                        foreach (var r in dbResumes)
+                        {
+                            skillMap.TryGetValue(r.ResumeID, out var rSkills);
+                            string cleanText = BuildCleanResumeText(r, rSkills);
+                            if (string.IsNullOrWhiteSpace(cleanText) || cleanText.Length < 10)
+                                continue;
+
+                            List<float>? cachedVec = null;
+                            if (existingEmbeddings.TryGetValue(r.ResumeID, out var emb) &&
+                                emb.UpdatedAt >= r.UpdatedAt &&
+                                !string.IsNullOrWhiteSpace(emb.VectorJson))
+                            {
+                                try
+                                {
+                                    var parsed = JsonConvert.DeserializeObject<List<float>>(emb.VectorJson);
+                                    if (parsed != null && parsed.Count > 0)
+                                        cachedVec = parsed;
+                                }
+                                catch { /* Bỏ qua vector lỗi để FastAPI tự sinh lại */ }
+                            }
+
+                            liveResumeLookup[r.ResumeID] = r;
+                            liveItems.Add(new
+                            {
+                                id = r.ResumeID,
+                                raw_text = cleanText,
+                                embedding = cachedVec
+                            });
+                        }
+
+                        if (!liveItems.Any())
+                        {
+                            return Json(new
+                            {
+                                success = false,
+                                source = "live",
+                                message = "Hiện chưa có CV công khai hoặc đơn ứng tuyển nào có nội dung trong hệ thống. Bạn có thể chuyển sang 'Kho mẫu 3.320 CV' để xem bản demo."
+                            });
+                        }
+
+                        Console.WriteLine($"[SmartMatch Live] Bắt đầu phân tích Job #{jobId} ({job.Title}) với {liveItems.Count} CV người dùng thật...");
+
+                        var livePayload = new
+                        {
+                            jd_text = jdText,
+                            hard_skills = hardSkills,
+                            experience_years_required = expYears,
+                            level = level,
+                            title = job.Title,
+                            filter_top_k = 25,
+                            final_top_k = finalTopK,
+                            candidates = liveItems
+                        };
+
+                        var response = await client.PostAsJsonAsync($"{pythonBaseUrl}/api/match/hybrid-match-live", livePayload);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            string errText = await response.Content.ReadAsStringAsync();
+                            Console.WriteLine($"[SmartMatch Live Error] Python AI trả về mã lỗi {response.StatusCode}: {errText}");
+                            return Json(new { success = false, message = "Dịch vụ Python AI phản hồi không thành công. Kiểm tra lại server Python cổng 8000." });
+                        }
+
+                        string rawJson = await response.Content.ReadAsStringAsync();
+                        matchResponse = JsonConvert.DeserializeObject<HybridMatchResponse>(rawJson);
+
+                        // Lưu cache lại các vector mới được FastAPI sinh on-demand vào bảng CVEmbeddings
+                        if (matchResponse?.generated_embeddings != null && matchResponse.generated_embeddings.Any())
+                        {
+                            await UpsertResumeEmbeddingsAsync(matchResponse.generated_embeddings);
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[SmartMatch Benchmark] Bắt đầu phân tích Job #{jobId} ({job.Title}) với Kho mẫu 3.320 CVs...");
+
+                        var hybridPayload = new
+                        {
+                            jd_text = jdText,
+                            hard_skills = hardSkills,
+                            experience_years_required = expYears,
+                            level = level,
+                            title = job.Title,
+                            filter_top_k = 25,
+                            final_top_k = finalTopK
+                        };
+
+                        var response = await client.PostAsJsonAsync($"{pythonBaseUrl}/api/match/hybrid-match", hybridPayload);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            string errText = await response.Content.ReadAsStringAsync();
+                            Console.WriteLine($"[SmartMatch Error] Python AI trả về mã lỗi {response.StatusCode}: {errText}");
+                            return Json(new { success = false, message = "Dịch vụ Python AI phản hồi không thành công. Kiểm tra lại server Python cổng 8000." });
+                        }
+
+                        string rawJson = await response.Content.ReadAsStringAsync();
+                        matchResponse = JsonConvert.DeserializeObject<HybridMatchResponse>(rawJson);
                     }
 
-                    string rawJson = await response.Content.ReadAsStringAsync();
-                    var matchResponse = JsonConvert.DeserializeObject<HybridMatchResponse>(rawJson);
                     if (matchResponse == null || matchResponse.top_candidates == null || !matchResponse.top_candidates.Any())
                     {
-                        return Json(new { success = false, message = "Không tìm thấy ứng viên phù hợp trong cơ sở dữ liệu." });
+                        return Json(new { success = false, source = normalizedSource, message = "Không tìm thấy ứng viên phù hợp trong cơ sở dữ liệu." });
                     }
 
                     int recruiterId = CurrentUserId;
@@ -174,10 +686,9 @@ namespace DoAnCS.Controllers
                     var allSavedIds = new HashSet<int>(savedResumeIds);
                     allSavedIds.UnionWith(savedBenchmarkIds);
 
-                    // Chuẩn hóa danh sách kết quả gửi về UI
+                    // Chuẩn hóa danh sách kết quả gửi về UI (phân biệt rõ ứng viên thật vs kho mẫu)
                     var candidates = matchResponse.top_candidates.Select((c, idx) =>
                     {
-                        // Parse số năm kinh nghiệm từ chuỗi experience_eval
                         float detectedYears = 0;
                         if (!string.IsNullOrEmpty(c.experience_eval))
                         {
@@ -185,28 +696,58 @@ namespace DoAnCS.Controllers
                             if (m.Success) float.TryParse(m.Groups[1].Value, out detectedYears);
                         }
 
-                        // Parse strengths thành list
-                        var strengthList = new List<string>();
-                        if (!string.IsNullOrWhiteSpace(c.strengths))
-                        {
-                            strengthList = c.strengths.Split(new[] { "; ", ";" }, StringSplitOptions.RemoveEmptyEntries).ToList();
-                        }
+                        var strengthList = !string.IsNullOrWhiteSpace(c.strengths)
+                            ? c.strengths.Split(new[] { "; ", ";" }, StringSplitOptions.RemoveEmptyEntries).ToList()
+                            : new List<string>();
 
-                        // Parse suggestions thành list
-                        var suggestionList = new List<string>();
-                        if (!string.IsNullOrWhiteSpace(c.suggestions))
+                        var suggestionList = !string.IsNullOrWhiteSpace(c.suggestions)
+                            ? c.suggestions.Split(new[] { "; ", ";" }, StringSplitOptions.RemoveEmptyEntries).ToList()
+                            : new List<string>();
+
+                        bool isLive = normalizedSource == "live" && liveResumeLookup.TryGetValue(c.id, out _);
+                        Resume? liveResume = isLive ? liveResumeLookup[c.id] : null;
+                        bool isApplied = isLive && appliedResumeToAppId.TryGetValue(c.id, out int appId);
+                        int? applicationId = isApplied ? appliedResumeToAppId[c.id] : null;
+
+                        string displayName = isLive
+                            ? (!string.IsNullOrWhiteSpace(liveResume?.User?.FullName) ? liveResume!.User!.FullName
+                                : (!string.IsNullOrWhiteSpace(liveResume?.FullName) ? liveResume!.FullName! : $"Ứng viên #{c.id}"))
+                            : $"Ứng viên #{c.id}";
+
+                        string displayRole = isLive
+                            ? (!string.IsNullOrWhiteSpace(liveResume?.JobTitle) ? liveResume!.JobTitle!
+                                : (!string.IsNullOrWhiteSpace(liveResume?.Title) ? liveResume!.Title : job.Title))
+                            : job.Title;
+
+                        string? displayAvatar = isLive
+                            ? (!string.IsNullOrWhiteSpace(liveResume?.AvatarUrl) ? liveResume!.AvatarUrl
+                                : (!string.IsNullOrWhiteSpace(liveResume?.User?.AvatarUrl) ? liveResume!.User!.AvatarUrl : null))
+                            : null;
+
+                        string? viewCvUrl = null;
+                        if (isLive && liveResume != null)
                         {
-                            suggestionList = c.suggestions.Split(new[] { "; ", ";" }, StringSplitOptions.RemoveEmptyEntries).ToList();
+                            if (applicationId.HasValue)
+                                viewCvUrl = $"/Jobs/PreviewCV?applicationId={applicationId.Value}";
+                            else if (!string.IsNullOrWhiteSpace(liveResume.FileUploadUrl))
+                                viewCvUrl = liveResume.FileUploadUrl;
+                            else
+                                viewCvUrl = $"/Talent/Details/{liveResume.UserID}";
                         }
 
                         return new
                         {
                             rank = idx + 1,
                             resumeId = c.id,
-                            fullName = $"Ứng viên #{c.id}",
-                            jobTitle = job.Title,
-                            avatarUrl = (string?)null,
-                            hasPdf = true,
+                            userId = liveResume?.UserID,
+                            source = normalizedSource,
+                            isApplied = isApplied,
+                            applicationId = applicationId,
+                            fullName = displayName,
+                            jobTitle = displayRole,
+                            avatarUrl = displayAvatar,
+                            hasPdf = !isLive,
+                            viewCvUrl = viewCvUrl,
                             matchScore = (int)Math.Round(c.ats_score),
                             semanticScore = Math.Round(c.semantic_score * 100, 1),
                             matchedSkills = c.matched_skills ?? new List<string>(),
@@ -231,8 +772,8 @@ namespace DoAnCS.Controllers
                         var log = new AILog
                         {
                             UserID = CurrentUserId,
-                            RequestType = "hybrid_smart_match",
-                            InputText = $"Job #{jobId} ({job.Title}) | Exp: {expYears}y | Level: {level}",
+                            RequestType = normalizedSource == "live" ? "hybrid_smart_match_live" : "hybrid_smart_match",
+                            InputText = $"Job #{jobId} ({job.Title}) | Source: {normalizedSource} | Exp: {expYears}y | Level: {level}",
                             OutputText = $"Quét: {matchResponse.total_scanned} CVs | Top: {candidates.Count} | Total Latency: {matchResponse.latency?.total_latency_ms}ms",
                             UsedTokens = 1500,
                             ApiProvider = "Local MiniLM + ATS Scorer",
@@ -246,13 +787,15 @@ namespace DoAnCS.Controllers
                         Console.WriteLine($"[SmartMatch Log Error] {logEx.Message}");
                     }
 
-                    // Lưu cache kết quả vào tệp JSON đệm theo JobID
-                    SaveJobMatchResultsCache(jobId, job.Title, job.Company?.Name ?? "N/A", candidates, matchResponse.latency, matchResponse.total_scanned);
+                    // Lưu cache kết quả riêng theo (JobID, Source)
+                    SaveJobMatchResultsCache(jobId, normalizedSource, job.Title, job.Company?.Name ?? "N/A", candidates, matchResponse.latency, matchResponse.total_scanned);
 
+                    string sourceLabel = normalizedSource == "live" ? "CV người dùng thực tế" : "kho mẫu benchmark";
                     return Json(new
                     {
                         success = true,
-                        message = $"Phân tích Hybrid AI hoàn tất: Đã quét {matchResponse.total_scanned:N0} CV trong kho dữ liệu và chọn lọc Top {candidates.Count} ứng viên sáng giá nhất.",
+                        source = normalizedSource,
+                        message = $"Phân tích Hybrid AI hoàn tất: Đã quét {matchResponse.total_scanned:N0} {sourceLabel} và chọn lọc Top {candidates.Count} ứng viên phù hợp nhất.",
                         jobTitle = job.Title,
                         companyName = job.Company?.Name,
                         totalCandidates = candidates.Count,
@@ -266,7 +809,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine($"[SmartMatch Exception] Lỗi kết nối dịch vụ Python AI: {ex.Message}");
-                return Json(new { success = false, message = $"Không thể kết nối đến Dịch vụ Python AI (FastAPI tại cổng 8000): {ex.Message}" });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể kết nối đến Dịch vụ Python AI.", ex, "SmartMatch.AnalyzeJob") });
             }
         }
 
@@ -274,7 +817,7 @@ namespace DoAnCS.Controllers
         /// API: Lấy kết quả xếp hạng cho 1 Job (Ưu tiên đọc cache tệp JSON nhanh, fallback DB)
         /// </summary>
         [HttpGet]
-        public async Task<IActionResult> GetResults(int jobId)
+        public async Task<IActionResult> GetResults(int jobId, string source = "live")
         {
             var isProClaim = User.FindFirst("IsPro")?.Value;
             bool isPro = (isProClaim == "True") || User.IsInRole("Admin");
@@ -282,6 +825,19 @@ namespace DoAnCS.Controllers
             {
                 return Json(new { success = false, message = "Vui lòng nâng cấp tài khoản Pro để sử dụng tính năng Smart Match." });
             }
+
+            // SEC-03: Kiểm tra quyền sở hữu Job theo CompanyID để chống IDOR giữa các Recruiter
+            var targetJob = await _context.Jobs.FindAsync(jobId);
+            if (targetJob == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy tin tuyển dụng." });
+            }
+            if (!User.IsInRole("Admin") && (!CurrentCompanyId.HasValue || targetJob.CompanyID != CurrentCompanyId.Value))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền xem kết quả Smart Match của tin tuyển dụng này." });
+            }
+
+            string normalizedSource = NormalizeSource(source);
 
             int recruiterId = CurrentUserId;
             var savedResumeIds = await _context.SavedCandidates
@@ -293,9 +849,9 @@ namespace DoAnCS.Controllers
             var allSavedIds = new HashSet<int>(savedResumeIds);
             allSavedIds.UnionWith(savedBenchmarkIds);
 
-            // 1. Kiểm tra cache kết quả từ tệp JSON đệm theo JobID
-            string cachePath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{jobId}.json");
-            if (System.IO.File.Exists(cachePath))
+            // 1. Kiểm tra cache kết quả từ tệp JSON đệm theo (JobID, Source)
+            string cachePath = ResolveExistingCachePath(jobId, normalizedSource);
+            if (!string.IsNullOrEmpty(cachePath) && System.IO.File.Exists(cachePath))
             {
                 try
                 {
@@ -303,15 +859,14 @@ namespace DoAnCS.Controllers
                     var cachedData = JsonConvert.DeserializeObject<dynamic>(jsonStr);
                     if (cachedData != null && cachedData.candidates != null)
                     {
-                        // Cập nhật trạng thái isSaved cho recruiter hiện tại
                         foreach (var c in cachedData.candidates)
                         {
                             int resId = (int)(c.resumeId ?? 0);
                             c.isSaved = allSavedIds.Contains(resId);
                         }
                         cachedData.success = true;
+                        cachedData.source = normalizedSource;
 
-                        // Dùng Newtonsoft.Json serialize chuỗi JSON chuẩn và trả thẳng cho client
                         string cleanJson = JsonConvert.SerializeObject(cachedData);
                         return Content(cleanJson, "application/json");
                     }
@@ -322,7 +877,10 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 2. Fallback: Đọc từ bảng CVMatchResults trong SQL Server (nếu có dữ liệu cũ)
+            // 2. Fallback: Chỉ đọc bảng CVMatchResults trong SQL Server cho chế độ live
+            if (normalizedSource != "live")
+                return Json(new { success = false, source = normalizedSource, message = "Chưa có kết quả phân tích Kho mẫu 3.320 CV cho tin tuyển dụng này. Nhấn 'Phân tích AI' để bắt đầu." });
+
             var results = await _context.CVMatchResults
                 .Include(r => r.Resume)
                     .ThenInclude(r => r.User)
@@ -414,9 +972,10 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 1. Kiểm tra cache tệp JSON
-            string cachePath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{request.JobId}.json");
-            if (System.IO.File.Exists(cachePath))
+            // 1. Kiểm tra cache tệp JSON theo nguồn dữ liệu (live | benchmark)
+            string normalizedSource = NormalizeSource(request.Source);
+            string cachePath = ResolveExistingCachePath(request.JobId, normalizedSource);
+            if (!string.IsNullOrEmpty(cachePath) && System.IO.File.Exists(cachePath))
             {
                 try
                 {
@@ -529,6 +1088,7 @@ namespace DoAnCS.Controllers
 
         /// <summary>Lưu hoặc bỏ lưu ứng viên (Hỗ trợ cả ứng viên trong DB lẫn ứng viên Benchmark 3.320 CV)</summary>
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleSaveCandidate(int resumeId, string? fullName, string? jobTitle, int? matchScore)
         {
             int recruiterId = CurrentUserId;
@@ -879,27 +1439,196 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
             return dotProduct / (Math.Sqrt(normA) * Math.Sqrt(normB));
         }
 
-        /// <summary>Lưu bộ nhớ đệm kết quả phân tích theo JobID vào tệp JSON</summary>
-        private void SaveJobMatchResultsCache(int jobId, string jobTitle, string companyName, object candidates, LatencyDto? latency, int totalScanned)
+        private static string NormalizeSource(string? source)
+        {
+            return string.Equals(source?.Trim(), "benchmark", StringComparison.OrdinalIgnoreCase)
+                ? "benchmark"
+                : "live";
+        }
+
+        private static string GetJobMatchCachePath(int jobId, string source)
+        {
+            string cacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults");
+            return Path.Combine(cacheDir, $"{jobId}_{NormalizeSource(source)}.json");
+        }
+
+        private static string ResolveExistingCachePath(int jobId, string source)
+        {
+            string normalized = NormalizeSource(source);
+            string primary = GetJobMatchCachePath(jobId, normalized);
+            if (System.IO.File.Exists(primary)) return primary;
+
+            // Tương thích ngược với tệp cache cũ {jobId}.json dành cho benchmark
+            if (normalized == "benchmark")
+            {
+                string legacy = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults", $"{jobId}.json");
+                if (System.IO.File.Exists(legacy)) return legacy;
+            }
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// BIZ-01: Trích xuất nội dung văn bản sạch từ bản ghi Resume thật (Title, JobTitle, Sections, Skills, JsonContent).
+        /// </summary>
+        private string BuildCleanResumeText(Resume resume, List<string>? skillNames = null)
+        {
+            var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(resume.FullName)) sb.AppendLine($"Họ tên: {resume.FullName}");
+            if (!string.IsNullOrWhiteSpace(resume.JobTitle)) sb.AppendLine($"Vị trí ứng tuyển: {resume.JobTitle}");
+            if (!string.IsNullOrWhiteSpace(resume.Title)) sb.AppendLine($"Tiêu đề CV: {resume.Title}");
+
+            if (skillNames != null && skillNames.Any())
+            {
+                sb.AppendLine("Kỹ năng: " + string.Join(", ", skillNames));
+            }
+
+            if (resume.ResumeSections != null && resume.ResumeSections.Any())
+            {
+                foreach (var sec in resume.ResumeSections.OrderBy(s => s.SortOrder))
+                {
+                    if (string.IsNullOrWhiteSpace(sec.ContentJSON)) continue;
+                    try
+                    {
+                        var secToken = Newtonsoft.Json.Linq.JToken.Parse(sec.ContentJSON);
+                        var secParts = new List<string>();
+                        ExtractTextFromJToken(secToken, secParts, 0);
+                        if (secParts.Any())
+                            sb.AppendLine($"{sec.SectionType}: {string.Join(" ", secParts.Distinct())}");
+                    }
+                    catch
+                    {
+                        string cleanContent = StripHTML(sec.ContentJSON);
+                        if (!string.IsNullOrWhiteSpace(cleanContent))
+                            sb.AppendLine($"{sec.SectionType}: {cleanContent}");
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+            {
+                try
+                {
+                    var token = Newtonsoft.Json.Linq.JToken.Parse(resume.JsonContent);
+                    var jsonParts = new List<string>();
+                    ExtractTextFromJToken(token, jsonParts, 0);
+                    if (jsonParts.Any())
+                        sb.AppendLine(string.Join("\n", jsonParts.Distinct()));
+                }
+                catch
+                {
+                    // Fallback nếu JsonContent chứa văn bản thô không phải JSON
+                    string plain = StripHTML(resume.JsonContent);
+                    if (!string.IsNullOrWhiteSpace(plain)) sb.AppendLine(plain);
+                }
+            }
+
+            return Regex.Replace(sb.ToString(), @"[ \t]+", " ").Trim();
+        }
+
+        private static readonly HashSet<string> IgnoredResumeJsonKeys = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "id", "key", "type", "editor", "schemaVersion", "template", "templateKey", "theme",
+            "color", "backgroundColor", "textColor", "borderColor", "font", "fontFamily", "fontSize",
+            "fontWeight", "textAlign", "lineHeight", "x", "y", "width", "height", "rotation", "opacity",
+            "zIndex", "padding", "margin", "radius", "borderRadius", "avatar", "avatarUrl", "photo",
+            "image", "imageUrl", "src", "icon", "layout", "style", "styles", "css", "className"
+        };
+
+        private void ExtractTextFromJToken(Newtonsoft.Json.Linq.JToken? token, List<string> output, int depth)
+        {
+            if (token == null || depth > 12 || output.Count > 400) return;
+
+            switch (token.Type)
+            {
+                case Newtonsoft.Json.Linq.JTokenType.Object:
+                    foreach (var prop in ((Newtonsoft.Json.Linq.JObject)token).Properties())
+                    {
+                        if (IgnoredResumeJsonKeys.Contains(prop.Name)) continue;
+                        ExtractTextFromJToken(prop.Value, output, depth + 1);
+                    }
+                    break;
+                case Newtonsoft.Json.Linq.JTokenType.Array:
+                    foreach (var item in (Newtonsoft.Json.Linq.JArray)token)
+                    {
+                        ExtractTextFromJToken(item, output, depth + 1);
+                    }
+                    break;
+                case Newtonsoft.Json.Linq.JTokenType.String:
+                    var raw = (string?)token;
+                    if (string.IsNullOrWhiteSpace(raw)) return;
+                    if (raw.StartsWith("data:image", StringComparison.OrdinalIgnoreCase) ||
+                        raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                        raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                        raw.StartsWith("#") && raw.Length <= 9)
+                        return;
+                    string clean = StripHTML(raw).Trim();
+                    if (clean.Length >= 2) output.Add(clean);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Upsert các vector embedding mới sinh từ FastAPI vào bảng CVEmbeddings để tái sử dụng cho lần quét sau.
+        /// </summary>
+        private async Task UpsertResumeEmbeddingsAsync(List<GeneratedEmbeddingDto> generated)
         {
             try
             {
-                string cacheDir = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults");
+                var ids = generated.Select(g => g.id).Distinct().ToList();
+                var existing = await _context.CVEmbeddings
+                    .Where(e => ids.Contains(e.ResumeID))
+                    .ToDictionaryAsync(e => e.ResumeID, e => e);
+
+                foreach (var item in generated)
+                {
+                    if (item.vector == null || item.vector.Count == 0) continue;
+                    string vecJson = JsonConvert.SerializeObject(item.vector);
+                    if (existing.TryGetValue(item.id, out var entity))
+                    {
+                        entity.VectorJson = vecJson;
+                        entity.UpdatedAt = DateTime.Now;
+                    }
+                    else
+                    {
+                        _context.CVEmbeddings.Add(new CVEmbedding
+                        {
+                            ResumeID = item.id,
+                            VectorJson = vecJson,
+                            UpdatedAt = DateTime.Now
+                        });
+                    }
+                }
+                await _context.SaveChangesAsync();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[SmartMatch Embedding Cache Warning] {ex.Message}");
+            }
+        }
+
+        /// <summary>Lưu bộ nhớ đệm kết quả phân tích theo (JobID, Source) vào tệp JSON</summary>
+        private void SaveJobMatchResultsCache(int jobId, string source, string jobTitle, string companyName, object candidates, LatencyDto? latency, int totalScanned)
+        {
+            try
+            {
+                string cacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults");
                 if (!Directory.Exists(cacheDir))
                 {
                     Directory.CreateDirectory(cacheDir);
                 }
 
-                string cachePath = Path.Combine(cacheDir, $"{jobId}.json");
+                string normalizedSource = NormalizeSource(source);
+                string cachePath = GetJobMatchCachePath(jobId, normalizedSource);
                 var cachePayload = new
                 {
                     success = true,
                     jobId = jobId,
+                    source = normalizedSource,
                     jobTitle = jobTitle,
                     companyName = companyName,
                     totalScanned = totalScanned,
                     totalCandidates = ((System.Collections.IList)candidates).Count,
-                    avgScore = ((System.Collections.IEnumerable)candidates).Cast<dynamic>().Any() 
+                    avgScore = ((System.Collections.IEnumerable)candidates).Cast<dynamic>().Any()
                         ? Math.Round(((System.Collections.IEnumerable)candidates).Cast<dynamic>().Average(x => (double)x.matchScore), 1) : 0,
                     latency = latency,
                     analyzedAt = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
@@ -907,11 +1636,156 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                 };
 
                 string jsonStr = JsonConvert.SerializeObject(cachePayload, Formatting.Indented);
-                System.IO.File.WriteAllText(cachePath, jsonStr, Encoding.UTF8);
+                // PERF-04: Ghi file cache atomic (tệp tạm -> File.Move) kết hợp khóa theo đường dẫn chống corrupt JSON
+                var pathLock = _cacheWriteLocks.GetOrAdd(cachePath, _ => new object());
+                lock (pathLock)
+                {
+                    string tempPath = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+                    System.IO.File.WriteAllText(tempPath, jsonStr, Encoding.UTF8);
+                    System.IO.File.Move(tempPath, cachePath, overwrite: true);
+                }
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[SmartMatch Cache Save Error] {ex.Message}");
+            }
+        }
+
+        /// <summary>Tính mã băm SHA-256 rút gọn của cặp nội dung JD|CV để vô hiệu hóa cache nếu hồ sơ/tin tuyển dụng thay đổi</summary>
+        private static string ComputeContentHash(string input)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input ?? string.Empty));
+            return Convert.ToHexString(bytes).Substring(0, 16);
+        }
+
+        private static string GetDeepVerifyCachePath(int jobId, string normalizedSource, int resumeId)
+        {
+            string cacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults");
+            if (!Directory.Exists(cacheDir))
+            {
+                Directory.CreateDirectory(cacheDir);
+            }
+            return Path.Combine(cacheDir, $"deep_job_{jobId}_{normalizedSource}_resume_{resumeId}.json");
+        }
+
+        private Newtonsoft.Json.Linq.JObject? TryLoadDeepVerifyCache(int jobId, string normalizedSource, int resumeId, string expectedHash)
+        {
+            try
+            {
+                string path = GetDeepVerifyCachePath(jobId, normalizedSource, resumeId);
+                if (!System.IO.File.Exists(path)) return null;
+                string json = System.IO.File.ReadAllText(path, Encoding.UTF8);
+                var obj = Newtonsoft.Json.Linq.JObject.Parse(json);
+                string savedHash = obj["contentHash"]?.ToString() ?? string.Empty;
+                if (!string.Equals(savedHash, expectedHash, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+                return obj;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private void SaveDeepVerifyCache(int jobId, string normalizedSource, int resumeId, object payload)
+        {
+            try
+            {
+                string path = GetDeepVerifyCachePath(jobId, normalizedSource, resumeId);
+                string jsonStr = JsonConvert.SerializeObject(payload, Formatting.Indented);
+                var pathLock = _cacheWriteLocks.GetOrAdd(path, _ => new object());
+                lock (pathLock)
+                {
+                    string tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+                    System.IO.File.WriteAllText(tempPath, jsonStr, Encoding.UTF8);
+                    System.IO.File.Move(tempPath, path, overwrite: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[SmartMatch DeepVerify Cache Save Warning] {ex.Message}");
+            }
+        }
+
+        /// <summary>Ẩn danh PII cho văn bản CV live (ưu tiên Python PII Sanitizer v2, fallback Regex nội bộ)</summary>
+        private async Task<string> AnonymizeCvTextBestEffortAsync(string rawText)
+        {
+            if (string.IsNullOrWhiteSpace(rawText)) return string.Empty;
+            try
+            {
+                var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(5);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
+                var res = await client.PostAsJsonAsync($"{pythonBaseUrl.TrimEnd('/')}/api/pii/anonymize-text", new { text = rawText });
+                if (res.IsSuccessStatusCode)
+                {
+                    string body = await res.Content.ReadAsStringAsync();
+                    var jo = Newtonsoft.Json.Linq.JObject.Parse(body);
+                    string? cleaned = jo["clean_text"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(cleaned))
+                    {
+                        return cleaned;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback sang ẩn danh Regex cục bộ nếu Python server chưa bật
+            }
+
+            string masked = Regex.Replace(rawText, @"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "[EMAIL]");
+            masked = Regex.Replace(masked, @"(?:\+84|0)(?:[\s.\-]?\d){8,10}", "[PHONE_NUMBER]");
+            return masked;
+        }
+
+        /// <summary>Đọc văn bản CV đã ẩn danh PII của kho mẫu benchmark theo resumeId (ánh xạ 1-1 qua chỉ mục vector)</summary>
+        private string GetBenchmarkCvText(int candidateId)
+        {
+            lock (_benchmarkCvTextLock)
+            {
+                if (_benchmarkCvTextCache == null)
+                {
+                    _benchmarkCvTextCache = new Dictionary<int, string>();
+                    try
+                    {
+                        string v2Idx = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "CV_Vector_Index_v2.json");
+                        string v2Cvs = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "Clean_CVs_PII_v2.json");
+                        string v1Idx = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "CV_Vector_Index.json");
+                        string v1Cvs = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "Clean_Anonymized_CVs.json");
+
+                        bool useV2 = System.IO.File.Exists(v2Idx) && System.IO.File.Exists(v2Cvs);
+                        string idxPath = useV2 ? v2Idx : v1Idx;
+                        string cvsPath = useV2 ? v2Cvs : v1Cvs;
+
+                        if (System.IO.File.Exists(idxPath) && System.IO.File.Exists(cvsPath))
+                        {
+                            var idxList = JsonConvert.DeserializeObject<List<IndexEntryDto>>(System.IO.File.ReadAllText(idxPath));
+                            var cvArr = Newtonsoft.Json.Linq.JArray.Parse(System.IO.File.ReadAllText(cvsPath));
+                            if (idxList != null)
+                            {
+                                int count = Math.Min(idxList.Count, cvArr.Count);
+                                for (int i = 0; i < count; i++)
+                                {
+                                    string text = cvArr[i]?["raw_clean_text"]?.ToString() ?? string.Empty;
+                                    if (!string.IsNullOrWhiteSpace(text))
+                                    {
+                                        _benchmarkCvTextCache[idxList[i].id] = text;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[SmartMatch Benchmark CV Text Cache Error] {ex.Message}");
+                    }
+                }
+
+                return _benchmarkCvTextCache.TryGetValue(candidateId, out var result) ? result : string.Empty;
             }
         }
 
@@ -925,8 +1799,8 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                     _pdfFilenameCache = new Dictionary<int, string>();
                     try
                     {
-                        string v2IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "nckh", "CV_Vector_Index_v2.json");
-                        string v1IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "CV_Vector_Index.json");
+                        string v2IndexPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "CV_Vector_Index_v2.json");
+                        string v1IndexPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "CV_Vector_Index.json");
                         string indexPath = System.IO.File.Exists(v2IndexPath) ? v2IndexPath : v1IndexPath;
                         if (System.IO.File.Exists(indexPath))
                         {
@@ -1031,6 +1905,13 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
             public int final_count { get; set; }
             public LatencyDto? latency { get; set; }
             public List<HybridCandidateDto>? top_candidates { get; set; }
+            public List<GeneratedEmbeddingDto>? generated_embeddings { get; set; }
+        }
+
+        public class GeneratedEmbeddingDto
+        {
+            public int id { get; set; }
+            public List<float>? vector { get; set; }
         }
 
         public class LatencyDto
@@ -1107,7 +1988,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
 
         private static string GetBenchmarkSavedFilePath(int recruiterId)
         {
-            string dir = Path.Combine(Directory.GetCurrentDirectory(), "Data", "SavedBenchmark");
+            string dir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "SavedBenchmark");
             if (!Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
@@ -1173,6 +2054,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         {
             public int JobId { get; set; }
             public List<int>? ResumeIds { get; set; }
+            public string? Source { get; set; }
         }
 
         public class CandidateComparisonItemDto

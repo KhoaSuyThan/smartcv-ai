@@ -20,16 +20,18 @@ namespace DoAnCS.Services
         private readonly AppDbContext _context;
         private readonly HttpClient _httpClient;
         private readonly IEncryptionService _encryptionService;
+        private readonly IConfiguration? _configuration;
 
-        private const string OllamaBaseUrl = "http://127.0.0.1:11434";
-        private const string FastApiBaseUrl = "http://127.0.0.1:8000";
+        private string OllamaBaseUrl => AppRuntimeHelper.GetOllamaBaseUrl(_configuration);
+        private string GetFastApiBaseUrl() => AppRuntimeHelper.GetPythonAiBaseUrl(_configuration);
 
-        public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService)
+        public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService, IConfiguration? configuration = null)
         {
             _context = context;
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(120);
             _encryptionService = encryptionService;
+            _configuration = configuration;
         }
 
         public async Task<string> GenerateContent(string prompt, bool isPro = false, string? systemInstruction = null, double? temperature = null, bool responseJson = false)
@@ -72,8 +74,9 @@ namespace DoAnCS.Services
             // Chuẩn hóa giới hạn maxTokens an toàn theo từng hãng
             selectedMaxTokens = AdjustMaxTokensForProvider(selection.Provider, selectedMaxTokens);
 
-            int maxRetries = 5;
-            int delayMs = 5000;
+            // PERF-04: Giảm số lần retry & backoff ngắn (1s -> 2s, trần Retry-After <= 5s) tránh treo HTTP request 75-120s
+            int maxRetries = 3;
+            int delayMs = 1000;
 
             for (int i = 0; i < maxRetries; i++)
             {
@@ -105,12 +108,12 @@ namespace DoAnCS.Services
                         response.StatusCode == HttpStatusCode.ServiceUnavailable ||
                         (int)response.StatusCode == 529)
                     {
-                        int exactDelayMs = ExtractRetryDelayMs(response, responseString, delayMs);
+                        int exactDelayMs = Math.Clamp(ExtractRetryDelayMs(response, responseString, delayMs), 500, 5000);
                         Console.WriteLine($"[{AiProviderCatalog.GetDisplayName(selection.Provider)} Error] {response.StatusCode}. Thử lại {i + 1}/{maxRetries} sau {exactDelayMs}ms...");
                         if (i < maxRetries - 1)
                         {
                             await Task.Delay(exactDelayMs);
-                            delayMs = exactDelayMs > 0 ? exactDelayMs : delayMs * 2;
+                            delayMs = Math.Min(delayMs * 2, 5000);
                             continue;
                         }
                     }
@@ -123,8 +126,8 @@ namespace DoAnCS.Services
                     Console.WriteLine($"[{AiProviderCatalog.GetDisplayName(selection.Provider)} Exception]: {ex.Message}");
                     if (i < maxRetries - 1)
                     {
-                        await Task.Delay(delayMs);
-                        delayMs *= 2;
+                        await Task.Delay(Math.Min(delayMs, 5000));
+                        delayMs = Math.Min(delayMs * 2, 5000);
                         continue;
                     }
                     return $"Lỗi kết nối hệ thống AI ({AiProviderCatalog.GetDisplayName(selection.Provider)})!";
@@ -648,10 +651,15 @@ namespace DoAnCS.Services
         {
             try
             {
+                var fastApiBase = GetFastApiBaseUrl();
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var payload = JsonConvert.SerializeObject(new { text });
-                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-                using var response = await _httpClient.PostAsync($"{FastApiBaseUrl}/api/embed-cv", content, cts.Token);
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, $"{fastApiBase}/api/embed-cv")
+                {
+                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
+                };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, _configuration);
+                using var response = await _httpClient.SendAsync(reqMsg, cts.Token);
                 if (!response.IsSuccessStatusCode) return Array.Empty<float>();
 
                 var obj = JObject.Parse(await response.Content.ReadAsStringAsync());
@@ -671,7 +679,7 @@ namespace DoAnCS.Services
                 if (response.Headers.TryGetValues("Retry-After", out var values) &&
                     int.TryParse(values.FirstOrDefault(), out int retryAfterSecs))
                 {
-                    return (retryAfterSecs * 1000) + 1000;
+                    return Math.Clamp(retryAfterSecs * 1000, 500, 5000);
                 }
 
                 var errorJson = JObject.Parse(responseString);
@@ -685,7 +693,7 @@ namespace DoAnCS.Services
                             string delayStr = detail["retryDelay"]!.ToString().Replace("s", "");
                             if (double.TryParse(delayStr, CultureInfo.InvariantCulture, out double secs))
                             {
-                                return (int)(secs * 1000) + 2000;
+                                return Math.Clamp((int)(secs * 1000), 500, 5000);
                             }
                         }
                     }

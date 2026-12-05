@@ -6,9 +6,11 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
@@ -19,12 +21,24 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IAIService _aiService;
         private readonly IOllamaService _ollamaService;
+        private readonly IFillerWordAnalysisService _fillerAnalysisService;
+        private readonly ISpeechWpmService _speechWpmService;
+        private readonly IAiQuotaService _aiQuotaService;
 
-        public InterviewController(AppDbContext context, IAIService aiService, IOllamaService ollamaService)
+        public InterviewController(
+            AppDbContext context,
+            IAIService aiService,
+            IOllamaService ollamaService,
+            IFillerWordAnalysisService fillerAnalysisService,
+            ISpeechWpmService speechWpmService,
+            IAiQuotaService aiQuotaService)
         {
             _context = context;
             _aiService = aiService;
             _ollamaService = ollamaService;
+            _fillerAnalysisService = fillerAnalysisService;
+            _speechWpmService = speechWpmService;
+            _aiQuotaService = aiQuotaService;
         }
 
         /// <summary>
@@ -43,7 +57,7 @@ namespace DoAnCS.Controllers
             {
                 try
                 {
-                    string cachePath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{jobId.Value}.json");
+                    string cachePath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults", $"{jobId.Value}.json");
                     if (System.IO.File.Exists(cachePath))
                     {
                         string jsonContent = await System.IO.File.ReadAllTextAsync(cachePath);
@@ -327,9 +341,18 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = false)
         {
             int userId = CurrentUserId;
+
+            // AI-02: Kiểm tra hạn mức gọi AI hằng ngày dùng chung
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!aiQuota.Allowed)
+            {
+                TempData["ErrorMessage"] = aiQuota.Message;
+                return RedirectToAction(nameof(Practice));
+            }
 
             // 1. Kiểm tra giới hạn lượt phỏng vấn hàng ngày (Free tối đa 3 lần/ngày, Pro 5 lần/ngày)
             var user = await _context.Users.FindAsync(userId);
@@ -647,7 +670,7 @@ Yêu cầu bắt buộc:
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-                TempData["ErrorMessage"] = "Không thể khởi tạo phiên phỏng vấn lúc này: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể khởi tạo phiên phỏng vấn lúc này.", ex, "Interview.StartPractice") ;
                 return RedirectToAction(nameof(Practice));
             }
         }
@@ -671,39 +694,49 @@ Yêu cầu bắt buộc:
             // Sắp xếp các tin nhắn theo thời gian gửi tăng dần
             session.Messages = session.Messages.OrderBy(m => m.CreatedAt).ToList();
 
+            // Tổng hợp số liệu phân tích từ ngập ngừng & tốc độ nói WPM trên các câu trả lời đã lưu (SMARTCV-25, SMARTCV-24)
+            ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
+            ViewBag.SessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
+            ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
+
             // Cơ chế Pre-warm / Pre-load Model:
-            // Ngay khi người dùng truy cập vào phòng phỏng vấn, nạp trước model Qwen 2.5 vào GPU VRAM (nền ngầm)
-            // Giữ model trong 5 phút để khi người dùng nhấn Gửi, AI phản hồi ngay lập tức không bị trễ nạp model
+            // Giữ model trong 5 phút để khi người dùng nhấn Gửi, AI phản hồi nhanh hơn.
+            // PERF-03: Không gọi UnloadModelAsync() khi 1 phiên kết thúc để tránh xả VRAM của các phiên đồng thời khác.
             if (session.Status == 0)
             {
                 _ = Task.Run(async () => await _ollamaService.PreloadModelAsync("5m"));
-            }
-            else
-            {
-                // Nếu phiên đã hoàn thành, giải phóng model khỏi GPU VRAM để tiết kiệm tài nguyên
-                _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
             }
 
             return View(session);
         }
 
-        // Endpoint giải phóng AI khi người dùng thoát ra khỏi link phòng phỏng vấn
+        // Endpoint giữ tương thích sendBeacon khi rời phòng phỏng vấn (PERF-03: không xả VRAM toàn cục)
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [IgnoreAntiforgeryToken]
-        public async Task<IActionResult> ReleaseInterviewAi()
+        public IActionResult ReleaseInterviewAi()
         {
-            _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
-            return Json(new { success = true });
+            return Json(new { success = true, unloaded = false });
         }
 
         // Gửi câu trả lời trong chat tự luận 1-1
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer)
+        [EnableRateLimiting("AiApiPolicy")]
+        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null)
         {
             int userId = CurrentUserId;
+
+            // AI-02: Kiểm tra hạn mức gọi AI hằng ngày
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!aiQuota.Allowed)
+            {
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+                TempData["ErrorMessage"] = aiQuota.Message;
+                return RedirectToAction(nameof(PracticeChat), new { sessionId });
+            }
             var session = await _context.InterviewSessions
                 .Include(s => s.Resume)
                 .Include(s => s.Job)
@@ -738,12 +771,14 @@ Yêu cầu bắt buộc:
                 return RedirectToAction(nameof(PracticeChat), new { sessionId = sessionId });
             }
 
-            // 1. Lưu câu trả lời của ứng viên
+            // 1. Lưu câu trả lời của ứng viên (kèm chỉ số tốc độ nói WPM nếu trả lời bằng giọng nói)
+            string trimmedAnswer = answer.Trim();
             var candidateMsg = new InterviewMessage
             {
                 SessionID = sessionId,
                 Role = "candidate",
-                Content = answer.Trim(),
+                Content = trimmedAnswer,
+                SpeechMetricsJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson),
                 CreatedAt = DateTime.Now
             };
             _context.InterviewMessages.Add(candidateMsg);
@@ -799,16 +834,22 @@ TIÊU CHÍ CHẤM ĐIỂM ĐỊNH LƯỢNG STAR (Tổng 100 điểm):
 3. Action (Hành động kỹ thuật thực chiến) [0 - 40 điểm]: Kiến trúc, thuật toán, cách viết code/cấu hình cụ thể và xử lý lỗi (TRỌNG SỐ QUAN TRỌNG NHẤT).
 4. Result (Kết quả & Đo lường) [0 - 20 điểm]: Hiệu năng đạt được, số liệu đo lường cụ thể (ms, %, RPS, dung lượng) và bài học kinh nghiệm.
 
+THANG NEO PHÂN HÓA ĐIỂM SỐ (SCORING ANCHORS — BẮT BUỘC PHÂN HÓA RÕ, KHÔNG NEO MẶC ĐỊNH MỐC 70):
+- 85 - 100 điểm (Xuất sắc): Đủ cả 4 trụ cột S-T-A-R, hành động kỹ thuật sâu (nêu rõ cơ chế/kiến trúc/trade-off) VÀ có số liệu đo lường định lượng thực tế (hasQuantifiedMetrics = true).
+- 65 - 84 điểm (Khá / Tốt): Có bối cảnh và hành động kỹ thuật hợp lý nhưng thiếu số liệu đo lường cụ thể hoặc chưa đào sâu phương án xử lý sự cố.
+- 35 - 64 điểm (Trung bình / Yếu): Trả lời sơ sài, chung chung, thiếu từ 1 đến 2 trụ cột STAR.
+- 0 - 34 điểm (Lạc đề / Không đạt): Trả lời quá ngắn, né tránh câu hỏi, hoặc hoàn toàn sai lệch kỹ thuật.
+
 YÊU CẦU KIỂM TRA SỐ LIỆU (Metric Verification):
 - Kiểm tra xem câu trả lời có chứa con số đo lường định lượng thực tế hay không (ví dụ: giảm 40% latency, tăng 2x RPS, giảm 30% RAM). Nếu có số liệu cụ thể đặt hasQuantifiedMetrics = true, nếu chỉ nói chung chung đặt hasQuantifiedMetrics = false.
 
-YÊU CẦU ENGLISH POLISHING:
+YÊU CẦU ENGLISH POLISHING (CHỐNG BỊA SỐ LIỆU — HMIR = 0%):
 - Dù ứng viên trả lời bằng Tiếng Việt hay Tiếng Anh, hãy viết lại câu trả lời thành 2 - 3 câu TIẾNG ANH KỸ THUẬT CHUYÊN NGHIỆP CẤP ĐỘ SENIOR cô đọng, súc tích (khoảng 60 - 90 từ).
+- TUYỆT ĐỐI KHÔNG tự bịa thêm con số, tỷ lệ phần trăm hay mốc thời gian mà ứng viên không hề nói trong câu trả lời gốc. Nếu ứng viên chưa nêu số liệu, hãy dùng diễn đạt định tính trung thực (ví dụ: ""significantly reduced latency"").
 - Trích xuất 2 - 4 cụm từ tiếng Anh kỹ thuật đắt giá (powerPhrases) kèm giải nghĩa tiếng Việt.
 
 QUY TẮC BẮT BUỘC:
-- TUYỆT ĐỐI KHÔNG sao chép số 84 hay các văn bản mẫu trong schema dưới đây.
-- Bắt buộc phải đọc kỹ câu trả lời của ứng viên, tự tính toán điểm số chính xác theo từng trụ cột và viết nhận xét phân tích mới 100% dựa trên câu trả lời thực tế.
+- TUYỆT ĐỐI KHÔNG sao chép điểm mẫu hoặc neo cố định 70 điểm; phải tính totalScore = situationScore + taskScore + actionScore + resultScore dựa đúng vào chất lượng câu trả lời thực tế.
 - Mỗi mục nhận xét trong breakdownFeedback viết ngắn gọn 1 - 2 câu súc tích đi thẳng vào bản chất kỹ thuật.
 
 BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA CẤU TRÚC SAU:
@@ -1031,8 +1072,7 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                 session.AiEvaluation = finalEvaluation;
                 await _context.SaveChangesAsync();
 
-                // Giải phóng GPU VRAM ngay lập tức vì buổi phỏng vấn đã hoàn tất
-                _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
+                // PERF-03: Không xả VRAM Ollama toàn cục tại đây; Ollama tự quản lý keep_alive cho nhiều phiên đồng thời
 
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
@@ -1231,6 +1271,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> TranscribeAudio(int sessionId, IFormFile audioFile, string? lang = "vi")
         {
             int userId = CurrentUserId;
@@ -1266,10 +1307,12 @@ Yêu cầu bắt buộc:
             string serviceUrl = config.GetValue<string>("VoiceStt:ServiceUrl") ?? "http://127.0.0.1:8000/api/speech/transcribe";
             int timeoutSec = config.GetValue<int>("VoiceStt:TimeoutSeconds", 25);
 
-            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service
+            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service qua IHttpClientFactory (PERF-04)
             try
             {
-                using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
+                var clientFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                var httpClient = clientFactory.CreateClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(timeoutSec);
                 using var content = new MultipartFormDataContent();
 
                 await using var stream = audioFile.OpenReadStream();
@@ -1280,7 +1323,10 @@ Yêu cầu bắt buộc:
                 string targetLang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
                 content.Add(new StringContent(targetLang), "language");
 
-                var response = await httpClient.PostAsync(serviceUrl, content);
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, serviceUrl) { Content = content };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
+
+                var response = await httpClient.SendAsync(reqMsg);
                 if (!response.IsSuccessStatusCode)
                 {
                     return Json(new { success = false, error = "Dịch vụ AI nhận dạng giọng nói đang bận hoặc phản hồi lỗi. Vui lòng thử lại hoặc gõ bàn phím." });
@@ -1300,28 +1346,140 @@ Yêu cầu bắt buộc:
                 string transcript = root.TryGetProperty("transcript", out var trProp) ? (trProp.GetString() ?? "") : "";
                 double duration = root.TryGetProperty("duration_seconds", out var durProp) ? durProp.GetDouble() : 0.0;
                 double latency = root.TryGetProperty("latency_seconds", out var latProp) ? latProp.GetDouble() : 0.0;
+                string cleanedTranscript = transcript.Trim();
+
+                var speechSegments = new List<SpeechTimingSegmentDto>();
+                if (root.TryGetProperty("segments", out var segArr) && segArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var seg in segArr.EnumerateArray())
+                    {
+                        double start = seg.TryGetProperty("start", out var stProp) && stProp.TryGetDouble(out var sv) ? sv : 0;
+                        double end = seg.TryGetProperty("end", out var enProp) && enProp.TryGetDouble(out var ev) ? ev : 0;
+                        string? segText = seg.TryGetProperty("text", out var txProp) ? txProp.GetString() : null;
+                        if (end > start)
+                        {
+                            speechSegments.Add(new SpeechTimingSegmentDto { Start = start, End = end, Text = segText });
+                        }
+                    }
+                }
+
+                // Đọc mốc thời gian cấp từng từ (word_timestamps) từ Faster-Whisper cho SMARTCV-24 & SMARTCV-25
+                var speechWords = new List<SpeechWordTimingDto>();
+                if (root.TryGetProperty("words", out var wordsArr) && wordsArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var w in wordsArr.EnumerateArray())
+                    {
+                        double start = w.TryGetProperty("start", out var wsProp) && wsProp.TryGetDouble(out var wsv) ? wsv : 0;
+                        double end = w.TryGetProperty("end", out var weProp) && weProp.TryGetDouble(out var wev) ? wev : 0;
+                        string wordText = w.TryGetProperty("word", out var wtProp) ? (wtProp.GetString() ?? "") : "";
+                        double prob = w.TryGetProperty("probability", out var wpProp) && wpProp.TryGetDouble(out var wpv) ? wpv : 1.0;
+                        if (!string.IsNullOrWhiteSpace(wordText) && end >= start)
+                        {
+                            speechWords.Add(new SpeechWordTimingDto
+                            {
+                                Start = start,
+                                End = end,
+                                Word = wordText.Trim(),
+                                Probability = prob
+                            });
+                        }
+                    }
+                }
+
+                var fillerAnalysis = _fillerAnalysisService.AnalyzeText(cleanedTranscript, speechWords);
+                var wpmMetrics = _speechWpmService.ComputeFromAcousticSegments(cleanedTranscript, duration, speechSegments, targetLang, null, speechWords);
 
                 return Json(new
                 {
                     success = true,
-                    transcript = transcript.Trim(),
+                    transcript = cleanedTranscript,
                     durationSeconds = duration,
                     latencySeconds = latency,
-                    language = targetLang
+                    language = targetLang,
+                    words = speechWords,
+                    fillerAnalysis = fillerAnalysis,
+                    wpmMetrics = wpmMetrics
                 });
             }
             catch (TaskCanceledException)
             {
-                return Json(new { success = false, error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
+                return Json(new { success = false, wpmStatus = "stt_error", error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
             }
             catch (HttpRequestException)
             {
-                return Json(new { success = false, error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
+                return Json(new { success = false, wpmStatus = "stt_error", error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, error = $"Lỗi xử lý âm thanh: {ex.Message}" });
+                return Json(new { success = false, wpmStatus = "stt_error", error = AppRuntimeHelper.FormatClientError("Lỗi xử lý tệp âm thanh.", ex, "Interview.TranscribeAudio") });
             }
+        }
+
+        /// <summary>
+        /// Cho phép ứng viên xem và chỉnh sửa transcript của câu trả lời đã lưu, sau đó tính lại số liệu từ ngập ngừng & WPM cho câu đó và cả phiên.
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateAnswerTranscript([FromBody] UpdateTranscriptRequestDto request)
+        {
+            if (request == null || request.SessionId <= 0 || request.MessageId <= 0)
+            {
+                return BadRequest(new { success = false, error = "Thông tin cập nhật transcript không hợp lệ." });
+            }
+
+            string cleanedTranscript = (request.Transcript ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cleanedTranscript))
+            {
+                return BadRequest(new { success = false, error = "Nội dung transcript không được để trống." });
+            }
+
+            if (cleanedTranscript.Length > 10000)
+            {
+                return BadRequest(new { success = false, error = "Transcript vượt quá độ dài tối đa 10.000 ký tự." });
+            }
+
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == request.SessionId && s.UserID == userId);
+
+            if (session == null)
+            {
+                return NotFound(new { success = false, error = "Không tìm thấy phiên phỏng vấn hoặc bạn không có quyền chỉnh sửa." });
+            }
+
+            var targetMsg = session.Messages.FirstOrDefault(m =>
+                m.MessageID == request.MessageId &&
+                string.Equals(m.Role, "candidate", StringComparison.OrdinalIgnoreCase));
+
+            if (targetMsg == null)
+            {
+                return NotFound(new { success = false, error = "Không tìm thấy câu trả lời của ứng viên cần cập nhật." });
+            }
+
+            targetMsg.Content = cleanedTranscript;
+            if (!string.IsNullOrWhiteSpace(targetMsg.SpeechMetricsJson))
+            {
+                targetMsg.SpeechMetricsJson = _speechWpmService.RecalculateForEditedTranscript(cleanedTranscript, targetMsg.SpeechMetricsJson);
+            }
+            await _context.SaveChangesAsync();
+
+            var answerAnalysis = _fillerAnalysisService.AnalyzeText(targetMsg.Content);
+            var sessionSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
+            var answerWpm = _speechWpmService.ParseStoredMetrics(targetMsg.SpeechMetricsJson);
+            var sessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
+
+            return Json(new
+            {
+                success = true,
+                messageId = targetMsg.MessageID,
+                transcript = targetMsg.Content,
+                answerAnalysis = answerAnalysis,
+                sessionSummary = sessionSummary,
+                answerWpm = answerWpm,
+                sessionWpmSummary = sessionWpmSummary
+            });
         }
 
         /// <summary>
@@ -1354,6 +1512,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> SynthesizeSpeech(int sessionId, [FromBody] TtsSynthesizeRequestDto request)
         {
             int userId = CurrentUserId;
@@ -1415,13 +1574,17 @@ Yêu cầu bắt buộc:
                     rate = requestedRate
                 };
 
-                using var jsonContent = new StringContent(
-                    JsonSerializer.Serialize(payload),
-                    System.Text.Encoding.UTF8,
-                    "application/json"
-                );
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, serviceUrl)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(payload),
+                        System.Text.Encoding.UTF8,
+                        "application/json"
+                    )
+                };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
 
-                var response = await httpClient.PostAsync(serviceUrl, jsonContent);
+                var response = await httpClient.SendAsync(reqMsg);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -1833,7 +1996,7 @@ Yêu cầu bắt buộc:
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-                TempData["ErrorMessage"] = "Không thể ghi nhận kết quả bài thi lúc này: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể ghi nhận kết quả bài thi lúc này.", ex, "Interview.SubmitQuiz");
                 return RedirectToAction(nameof(PracticeQuiz), new { sessionId = sessionId });
             }
         }
@@ -1924,17 +2087,51 @@ Yêu cầu bắt buộc:
 
         #region 3. CHỨC NĂNG DÀNH CHO NHÀ TUYỂN DỤNG (RECRUITER)
 
+        // SEC-03: Các hàm kiểm tra quyền sở hữu Recruiter chống IDOR
+        private bool CanRecruiterManageJob(Job job)
+        {
+            if (User.IsInRole("Admin")) return true;
+            return CurrentCompanyId.HasValue && CurrentCompanyId.Value > 0 && job.CompanyID == CurrentCompanyId.Value;
+        }
+
+        private async Task<bool> CanRecruiterAccessResumeForJobAsync(int jobId, Resume resume)
+        {
+            if (User.IsInRole("Admin") || resume.IsPublic) return true;
+            return await _context.Applications.AnyAsync(a => a.JobID == jobId && a.ResumeID == resume.ResumeID);
+        }
+
+        private bool CanRecruiterAccessInterviewSession(InterviewSession session)
+        {
+            if (User.IsInRole("Admin")) return true;
+            if (session.InterviewType != 2) return false; // Không cho xem phiên luyện tập cá nhân của ứng viên
+            if (session.AssignedByRecruiterID.HasValue && session.AssignedByRecruiterID.Value == CurrentUserId) return true;
+            if (session.Job != null && CurrentCompanyId.HasValue && session.Job.CompanyID == CurrentCompanyId.Value) return true;
+            return false;
+        }
+
         // API gọi AI sinh câu hỏi phỏng vấn gợi ý (CV vs JD)
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> GetAiSuggestedQuestions(int jobId, int resumeId, int count = 3, string? customPrompt = null)
         {
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!aiQuota.Allowed)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+            }
             var job = await _context.Jobs.FindAsync(jobId);
             var resume = await _context.Resumes.FindAsync(resumeId);
 
             if (job == null || resume == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy thông tin Job hoặc CV." });
+            }
+
+            if (!CanRecruiterManageJob(job) || !await CanRecruiterAccessResumeForJobAsync(jobId, resume))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền truy cập tin tuyển dụng hoặc hồ sơ này." });
             }
 
             string cvSummary = $"Vị trí ứng tuyển trong CV: {resume.JobTitle}. Giới thiệu: {resume.Summary}.";
@@ -2009,7 +2206,7 @@ Tóm tắt CV của Ứng viên:
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Lỗi sinh câu hỏi AI: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi sinh câu hỏi phỏng vấn bằng AI.", ex, "Interview.SuggestedQuestions") });
             }
         }
 
@@ -2026,6 +2223,11 @@ Tóm tắt CV của Ứng viên:
             {
                 TempData["ErrorMessage"] = "Không tìm thấy Job hoặc CV.";
                 return RedirectToAction("Candidates", "Jobs", new { id = jobId });
+            }
+
+            if (!CanRecruiterManageJob(job) || !await CanRecruiterAccessResumeForJobAsync(jobId, resume))
+            {
+                return Forbid();
             }
 
             // Tạo hoặc cập nhật bộ câu hỏi lưu trữ cho Recruiter
@@ -2090,7 +2292,7 @@ Tóm tắt CV của Ứng viên:
             }
             catch (Exception ex)
             {
-                TempData["ErrorMessage"] = "Không thể phân tách danh sách câu hỏi. Chi tiết: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể phân tách danh sách câu hỏi.", ex, "Interview.Assign");
                 return RedirectToAction("Candidates", "Jobs", new { id = jobId });
             }
 
@@ -2113,6 +2315,7 @@ Tóm tắt CV của Ứng viên:
         public async Task<IActionResult> GetCandidateInterviewResult(int sessionId)
         {
             var session = await _context.InterviewSessions
+                .Include(s => s.Job)
                 .Include(s => s.Resume)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId);
@@ -2120,6 +2323,11 @@ Tóm tắt CV của Ứng viên:
             if (session == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy phiên phỏng vấn." });
+            }
+
+            if (!CanRecruiterAccessInterviewSession(session))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền xem phiên phỏng vấn này." });
             }
 
             // Sắp xếp tin nhắn phỏng vấn
@@ -2149,12 +2357,27 @@ Tóm tắt CV của Ứng viên:
         // API chấm điểm nháp tự luận bằng AI dựa trên đáp án gợi ý
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> GetAiFeedbackForAnswer(int messageId)
         {
-            var candidateMsg = await _context.InterviewMessages.FindAsync(messageId);
-            if (candidateMsg == null || candidateMsg.Role != "candidate")
+            var aiQuota = await _aiQuotaService.CheckQuotaAsync(CurrentUserId, User);
+            if (!aiQuota.Allowed)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = aiQuota.Message });
+            }
+            var candidateMsg = await _context.InterviewMessages
+                .Include(m => m.Session)
+                    .ThenInclude(s => s.Job)
+                .FirstOrDefaultAsync(m => m.MessageID == messageId);
+            if (candidateMsg == null || candidateMsg.Role != "candidate" || candidateMsg.Session == null)
             {
                 return Json(new { success = false, message = "Không tìm thấy câu trả lời hợp lệ." });
+            }
+
+            if (!CanRecruiterAccessInterviewSession(candidateMsg.Session))
+            {
+                return StatusCode(403, new { success = false, message = "Bạn không có quyền chấm điểm câu trả lời này." });
             }
 
             // Tìm câu hỏi tương ứng (câu hỏi có nội dung khớp với ChoicesJson của câu trả lời)
@@ -2227,7 +2450,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Lỗi AI chấm điểm: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi AI chấm điểm câu trả lời.", ex, "Interview.AiFeedback") });
             }
         }
 
@@ -2243,6 +2466,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             int overallScore)
         {
             var session = await _context.InterviewSessions
+                .Include(s => s.Job)
                 .Include(s => s.Messages)
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId);
 
@@ -2250,6 +2474,11 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             {
                 TempData["ErrorMessage"] = "Không tìm thấy phiên phỏng vấn.";
                 return RedirectToAction("Manage", "Jobs");
+            }
+
+            if (!CanRecruiterAccessInterviewSession(session))
+            {
+                return Forbid();
             }
 
             // Cập nhật điểm và nhận xét cho từng câu trả lời của ứng viên

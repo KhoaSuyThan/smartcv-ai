@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using DoAnCS.Models;
 using DoAnCS.Data; 
@@ -24,6 +25,8 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly ICvParsingService _cvParsingService;
+        private readonly IAiQuotaService _aiQuotaService;
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -31,12 +34,16 @@ namespace DoAnCS.Controllers
             IConfiguration config,
             IWebHostEnvironment env,
             ICvParsingService cvParsingService,
+            IAiQuotaService aiQuotaService,
+            IHttpClientFactory httpClientFactory,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
             _config = config;
             _env = env;
             _cvParsingService = cvParsingService;
+            _aiQuotaService = aiQuotaService;
+            _httpClientFactory = httpClientFactory;
             _logger = logger;
         }
 
@@ -65,23 +72,18 @@ namespace DoAnCS.Controllers
             if (pdfFile == null || pdfFile.Length == 0)
                 return RedirectToAction("Profile", "Account", new { t = "cv" });
 
-            if (pdfFile.ContentType != "application/pdf")
+            var pdfCheck = FileSecurityHelper.ValidatePdf(pdfFile, 5 * 1024 * 1024);
+            if (!pdfCheck.IsValid)
             {
-                TempData["ErrorMessage"] = "Chỉ chấp nhận file định dạng PDF.";
+                TempData["ErrorMessage"] = pdfCheck.ErrorMessage;
                 return RedirectToAction("Profile", "Account", new { t = "cv" });
             }
 
-            if (pdfFile.Length > 5 * 1024 * 1024) // Giới hạn 5MB
-            {
-                TempData["ErrorMessage"] = "Kích thước file PDF không được vượt quá 5MB.";
-                return RedirectToAction("Profile", "Account", new { t = "cv" });
-            }
-
-            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
             var uploadsFolder = Path.Combine(baseUploadsFolder, "uploads", "cvs");
             if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
 
-            var uniqueFileName = Guid.NewGuid().ToString() + "_" + Path.GetFileName(pdfFile.FileName);
+            var uniqueFileName = Guid.NewGuid().ToString("N") + ".pdf";
             var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
             using (var fileStream = new FileStream(filePath, FileMode.Create))
@@ -100,10 +102,11 @@ namespace DoAnCS.Controllers
 
             try
             {
-                var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
-                using (var client = new HttpClient())
+                var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(30);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                 {
-                    client.Timeout = TimeSpan.FromSeconds(30);
                     using var formData = new MultipartFormDataContent();
                     using var pdfStreamForAi = pdfFile.OpenReadStream();
                     using var streamContent = new StreamContent(pdfStreamForAi);
@@ -202,7 +205,7 @@ namespace DoAnCS.Controllers
             // 1. Xóa file vật lý nếu có
             if (!string.IsNullOrEmpty(resume.FileUploadUrl))
             {
-                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                 var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
                 if (System.IO.File.Exists(filePath))
                 {
@@ -244,25 +247,30 @@ namespace DoAnCS.Controllers
 
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> LogExport(int resumeId)
         {
             try
             {
                 int userId = GetCurrentUserId();
-                // Ghi lại lịch sử xuất file
+                // Kiểm tra quyền sở hữu CV trước khi ghi nhận lịch sử xuất PDF
+                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == userId);
+                if (resume == null && !User.IsInRole("Admin"))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Không có quyền ghi nhận xuất file cho CV này." });
+                }
+
                 var exportLog = new ResumeExport
                 {
                     ResumeID = resumeId,
                     ExportDate = DateTime.Now,
-                    FileUrl = "Local Download" // Bạn có thể lưu tên file hoặc link nếu có
+                    FileUrl = "Local Download"
                 };
 
                 _context.ResumeExports.Add(exportLog);
-                // 2. CẬP NHẬT TRẠNG THÁI CV: Đã xuất PDF -> Không còn là bản nháp
-                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == userId);
                 if (resume != null)
                 {
-                    resume.IsDraft = false; 
+                    resume.IsDraft = false;
                 }
                 await _context.SaveChangesAsync();
 
@@ -369,6 +377,7 @@ namespace DoAnCS.Controllers
 
         // 6. Đổi tên CV
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateName(int id, string newName)
         {
             if (string.IsNullOrWhiteSpace(newName))
@@ -402,6 +411,7 @@ namespace DoAnCS.Controllers
 
         // Cập nhật Vị trí (Job Title) của CV
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateJobTitle(int id, string jobTitle)
         {
             int userId = GetCurrentUserId();
@@ -436,6 +446,7 @@ namespace DoAnCS.Controllers
 
         // 2. Chức năng xóa bản nháp CV (SMARTCV-7: Kiểm tra quyền xóa an toàn & ràng buộc ứng tuyển)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
             int userId = GetCurrentUserId();
@@ -470,7 +481,7 @@ namespace DoAnCS.Controllers
                 // Xóa file PDF đính kèm nếu có
                 if (!string.IsNullOrEmpty(resume.FileUploadUrl))
                 {
-                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                     var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
                     if (System.IO.File.Exists(filePath))
                     {
@@ -506,12 +517,13 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi Delete CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống khi xóa CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi xóa CV.", ex, "Resume.Delete") });
             }
         }
 
         // Chức năng xóa tất cả CV của người dùng hiện tại (SMARTCV-7: Bảo vệ CV đã ứng tuyển)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteAll()
         {
             int userId = GetCurrentUserId();
@@ -556,7 +568,7 @@ namespace DoAnCS.Controllers
                 }
 
                 // Xóa file vật lý của các CV tải lên và tài nguyên ảnh Canvas nếu có
-                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                 foreach (var resume in deletableResumes)
                 {
                     if (!string.IsNullOrEmpty(resume.FileUploadUrl))
@@ -767,7 +779,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi CreateJobVersion: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi máy chủ khi tạo bản sao CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi máy chủ khi tạo bản sao CV.", ex, "Resume.CreateJobVersion") });
             }
         }
 
@@ -781,7 +793,7 @@ namespace DoAnCS.Controllers
             {
                 var jobs = await _context.Jobs
                     .Include(j => j.Company)
-                    .Where(j => j.Status == 0) // Công việc đang mở
+                    .Where(j => j.Status == 1 && (!j.Deadline.HasValue || j.Deadline.Value >= DateTime.Today)) // BIZ-02: Chỉ lấy tin đã duyệt, đang mở & còn hạn
                     .OrderByDescending(j => j.CreatedAt)
                     .Take(30)
                     .Select(j => new
@@ -798,7 +810,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể tải danh sách việc làm.", ex, "Resume.GetAvailableJobs") });
             }
         }
 
@@ -847,28 +859,17 @@ namespace DoAnCS.Controllers
             return View();
         }
 
-        // Helper đọc cấu hình kích hoạt Canvas Studio (hỗ trợ fallback cờ lịch sử)
+        // Helper đọc cấu hình kích hoạt & phân quyền Canvas Studio thống nhất qua CanvasStudioAccessHelper (BIZ-03)
         private bool IsCanvasStudioEnabled()
         {
-            return _config.GetValue<bool?>("CanvasStudio:Enabled")
-                ?? _config.GetValue<bool>("FeatureFlags:EnableBetaDesigner", false);
+            return CanvasStudioAccessHelper.IsEnabled(_config);
         }
 
         private bool CanCurrentUserAccessCanvasStudio(Resume? cv = null)
         {
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-            string accessMode = _config.GetValue<string>("CanvasStudio:AccessMode") ?? "AdminOnly";
-
-            if (string.Equals(accessMode, "Public", StringComparison.OrdinalIgnoreCase))
-            {
-                if (cv == null) return currentUserId > 0 || isAdmin;
-                return cv.UserID == currentUserId || isAdmin;
-            }
-
-            // Mặc định giai đoạn hiện tại: AdminOnly
-            if (!isAdmin) return false;
-            return cv == null || cv.UserID == currentUserId || isAdmin;
+            return cv == null
+                ? CanvasStudioAccessHelper.CanAccessFeature(_config, User)
+                : CanvasStudioAccessHelper.CanAccessResume(_config, User, cv);
         }
 
         // ==========================================
@@ -923,7 +924,7 @@ namespace DoAnCS.Controllers
         // Nhân bản một CV Vue thành bản ghi Resume mới độc lập, không ghi đè bản gốc
         // ==========================================
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CloneToCanvas(int id)
         {
@@ -1190,7 +1191,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Studio: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Lỗi trong quá trình tạo bản sao Canvas Studio.", ex, "Resume.CloneToCanvas");
                 return RedirectToAction("Index");
             }
         }
@@ -1199,12 +1200,17 @@ namespace DoAnCS.Controllers
         // KHO MẪU SMARTCV CANVAS STUDIO
         // ==========================================
         [HttpGet]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         public async Task<IActionResult> CanvasTemplates()
         {
             if (!IsCanvasStudioEnabled())
             {
                 return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
+            }
+
+            if (!CanCurrentUserAccessCanvasStudio())
+            {
+                return Forbid();
             }
 
             var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
@@ -1220,7 +1226,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateCanvas([FromForm] string templateKey)
         {
@@ -1229,6 +1235,11 @@ namespace DoAnCS.Controllers
             if (!IsCanvasStudioEnabled())
             {
                 return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
+            }
+
+            if (!CanCurrentUserAccessCanvasStudio())
+            {
+                return Forbid();
             }
 
             var dbTemplate = await CanvasTemplateService.GetDbTemplateByKeyAsync(_context, templateKey);
@@ -1439,7 +1450,7 @@ namespace DoAnCS.Controllers
                 await tx.RollbackAsync();
                 sw.Stop();
                 _logger?.LogError(ex, "CanvasStudio Telemetry: Lỗi tạo CV Canvas từ mẫu {TemplateKey}", templateKey);
-                TempData["ErrorMessage"] = "Có lỗi xảy ra khi tạo CV Canvas: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Có lỗi xảy ra khi tạo CV Canvas.", ex, "Resume.CreateCanvas");
                 return RedirectToAction("CanvasTemplates");
             }
         }
@@ -1527,21 +1538,21 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> ParseCvPdf(IFormFile cvPdf)
         {
-            if (cvPdf == null || cvPdf.Length == 0)
+            var pdfCheck = FileSecurityHelper.ValidatePdf(cvPdf, 5 * 1024 * 1024);
+            if (!pdfCheck.IsValid)
             {
-                return Json(new { success = false, message = "Vui lòng chọn file PDF CV để tải lên." });
+                return Json(new { success = false, message = pdfCheck.ErrorMessage ?? "Tệp PDF không hợp lệ." });
             }
 
-            if (!cvPdf.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && cvPdf.ContentType != "application/pdf")
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày trước khi trích xuất & phân tích CV bằng AI
+            int userId = GetCurrentUserId();
+            var quota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!quota.Allowed)
             {
-                return Json(new { success = false, message = "Chỉ chấp nhận file tài liệu định dạng PDF." });
-            }
-
-            if (cvPdf.Length > 5 * 1024 * 1024)
-            {
-                return Json(new { success = false, message = "Kích thước file PDF không được vượt quá 5MB." });
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
             }
 
             try
@@ -1577,6 +1588,14 @@ namespace DoAnCS.Controllers
                     });
                 }
 
+                await _aiQuotaService.RecordUsageAsync(
+                    userId,
+                    "parse_cv_pdf",
+                    $"ParseCvPdf: {Path.GetFileName(cvPdf.FileName)} ({wordCount} words)",
+                    "Successfully parsed CV PDF to structured JSON.",
+                    Math.Max(200, wordCount * 2),
+                    "CVParser");
+
                 return Json(new {
                     success = true,
                     data = parsedDto,
@@ -1587,7 +1606,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("[ResumeController] Lỗi ParseCvPdf: " + ex.Message);
-                return Json(new { success = false, message = "Có lỗi xảy ra trong quá trình phân tích CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Có lỗi xảy ra trong quá trình phân tích CV.", ex, "Resume.ParseCvPdf") });
             }
         }
 
@@ -1663,7 +1682,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("[ResumeController] Lỗi ConfirmImportCv: " + ex.Message);
-                return Json(new { success = false, message = "Không thể tạo bản ghi CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể tạo bản ghi CV.", ex, "Resume.ConfirmParsedCv") });
             }
         }
 
@@ -1699,6 +1718,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> TogglePublic([FromBody] TogglePublicRequest model)
         {
             int userId = GetCurrentUserId();

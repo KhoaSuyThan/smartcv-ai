@@ -6,6 +6,8 @@ using DoAnCS.Models;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
+using System.Collections.Concurrent;
+using System.Net;
 using X.PagedList;
 using X.PagedList.Extensions;
 
@@ -13,28 +15,51 @@ namespace DoAnCS.Controllers
 {
     public class JobsController : BaseController
     {
+        // BIZ-04: Khóa đồng bộ theo cặp (userId:jobId) chống tạo đơn trùng khi bấm đúp ApplyOneClick
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> _applyOneClickLocks = new();
+        private static readonly string[] InactiveApplicationStatuses = { "Rejected", "Withdrawn", "DeclinedOffer" };
+
         private readonly AppDbContext _context;
         private readonly IHubContext<UserSessionHub> _hubContext;
         private readonly IEmailService _emailService;
+        private readonly IBackgroundEmailQueue _emailQueue;
+        private readonly IWebHostEnvironment _env;
 
-        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService)
+        public JobsController(AppDbContext context, IHubContext<UserSessionHub> hubContext, IEmailService emailService, IBackgroundEmailQueue emailQueue, IWebHostEnvironment env)
         {
             _context = context;
             _hubContext = hubContext;
             _emailService = emailService;
+            _emailQueue = emailQueue;
+            _env = env;
         }
 
         // ==========================================
-        // 1. DÀNH CHO TẤT CẢ (Ứng viên xem tin)
+        // 1. DÀNH CHO TẤT CẢ (Ứng viên xem tin — PERF-05: Phân trang SQL)
         // ==========================================
         [AllowAnonymous] // Cho phép khách xem danh sách việc làm
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
         {
-            var jobs = await _context.Jobs
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 50);
+
+            var query = _context.Jobs
+                .AsNoTracking()
                 .Include(j => j.Company)
                 .Where(j => j.Status == 1)
-                .OrderByDescending(j => j.CreatedAt)
+                .OrderByDescending(j => j.CreatedAt);
+
+            int totalCount = await query.CountAsync();
+            var jobs = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            ViewBag.CurrentPage = page;
+            ViewBag.PageSize = pageSize;
+            ViewBag.TotalPages = Math.Max(1, (int)Math.Ceiling((double)totalCount / pageSize));
+            ViewBag.TotalJobs = totalCount;
+
             return View(jobs);
         }
 
@@ -231,7 +256,7 @@ namespace DoAnCS.Controllers
             if (User.IsInRole("Recruiter"))
             {
                 var user = await _context.Users.Include(u => u.Company).FirstOrDefaultAsync(u => u.UserID == CurrentUserId);
-                if (user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
+                if (_env.IsDevelopment() && user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
                 {
                     // Cho phép qua thẳng
                 }
@@ -267,7 +292,7 @@ namespace DoAnCS.Controllers
             if (User.IsInRole("Recruiter"))
             {
                 var user = await _context.Users.Include(u => u.Company).FirstOrDefaultAsync(u => u.UserID == CurrentUserId);
-                if (user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
+                if (_env.IsDevelopment() && user != null && user.Email != null && (user.Email.StartsWith("test_e2e_") || user.Email.Contains("validation")))
                 {
                     // Cho phép qua thẳng
                 }
@@ -440,6 +465,7 @@ namespace DoAnCS.Controllers
         // ==========================================
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -469,7 +495,9 @@ namespace DoAnCS.Controllers
         // ==========================================
 
 
+        [HttpPost]
         [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Approve(int id, string returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -481,12 +509,14 @@ namespace DoAnCS.Controllers
             }
 
             // Nếu có địa chỉ quay lại (từ Admin Dashboard) thì về đó, không thì về Manage
-            if (!string.IsNullOrEmpty(returnUrl)) return LocalRedirect(returnUrl);
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             if (User.IsInRole("Admin")) return RedirectToAction("Jobs", "Admin");
             return RedirectToAction(nameof(Manage));
         }
 
+        [HttpPost]
         [Authorize(Roles = "Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Reject(int id, string returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
@@ -497,7 +527,7 @@ namespace DoAnCS.Controllers
                 TempData["Error"] = "Đã từ chối bài!";
             }
 
-            if (!string.IsNullOrEmpty(returnUrl)) return LocalRedirect(returnUrl);
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             if (User.IsInRole("Admin")) return RedirectToAction("Jobs", "Admin");
             return RedirectToAction(nameof(Manage));
         }
@@ -540,6 +570,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UpdateApplicationStatus(int applicationId, string status)
         {
             var application = await _context.Applications.Include(a => a.Job).FirstOrDefaultAsync(a => a.ApplicationID == applicationId);
@@ -585,6 +616,7 @@ namespace DoAnCS.Controllers
         // API đặt lịch phỏng vấn cho ứng viên
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ScheduleInterview(int applicationId, DateTime interviewTime, string locationType, string location, string? notes)
         {
             var application = await _context.Applications
@@ -601,20 +633,57 @@ namespace DoAnCS.Controllers
             if (interviewTime <= DateTime.Now)
                 return Json(new { success = false, message = "Thời gian phỏng vấn phải lớn hơn thời gian hiện tại." });
 
+            if (string.IsNullOrWhiteSpace(location))
+                return Json(new { success = false, message = "Vui lòng nhập địa điểm hoặc liên kết phỏng vấn." });
+
+            string normalizedLocation = location.Trim();
+            string normalizedLocationType = string.IsNullOrWhiteSpace(locationType) ? "Online" : locationType.Trim();
+
             // Cập nhật trạng thái đơn ứng tuyển sang Interviewing
             application.Status = "Interviewing";
 
-            // Tạo bản ghi lịch phỏng vấn mới
-            var schedule = new InterviewSchedule
+            // Kiểm tra đã có lịch phỏng vấn cho đơn này chưa để cập nhật thay vì tạo bản ghi trùng lặp
+            var existingSchedule = await _context.InterviewSchedules
+                .OrderByDescending(s => s.ScheduleID)
+                .FirstOrDefaultAsync(s => s.ApplicationID == applicationId);
+
+            bool isRescheduled = existingSchedule != null;
+            if (existingSchedule != null)
             {
-                ApplicationID = applicationId,
-                InterviewTime = interviewTime,
-                LocationType = locationType,
-                Location = location,
-                Notes = notes,
-                CreatedAt = DateTime.Now
-            };
-            _context.InterviewSchedules.Add(schedule);
+                existingSchedule.InterviewTime = interviewTime;
+                existingSchedule.LocationType = normalizedLocationType;
+                existingSchedule.Location = normalizedLocation;
+                existingSchedule.Notes = notes;
+
+                // Đồng bộ ngay sang CandidateInterviewEvents (SMARTCV-21) nếu đã tồn tại
+                var linkedEvent = await _context.CandidateInterviewEvents
+                    .FirstOrDefaultAsync(e => e.SourceScheduleID == existingSchedule.ScheduleID);
+                if (linkedEvent != null)
+                {
+                    // OPS-01: Dùng ResolveTimeZone tương thích cả Windows (SE Asia Standard Time) lẫn Linux (Asia/Ho_Chi_Minh)
+                    var vnTimeZone = InterviewScheduleService.ResolveTimeZone("Asia/Ho_Chi_Minh");
+                    var localUnspecified = DateTime.SpecifyKind(interviewTime, DateTimeKind.Unspecified);
+                    linkedEvent.ScheduledAtUtc = TimeZoneInfo.ConvertTimeToUtc(localUnspecified, vnTimeZone);
+                    linkedEvent.LocationType = normalizedLocationType;
+                    linkedEvent.Location = normalizedLocation;
+                    linkedEvent.PreparationNotes = notes;
+                    linkedEvent.Status = "Scheduled";
+                    linkedEvent.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+            else
+            {
+                var schedule = new InterviewSchedule
+                {
+                    ApplicationID = applicationId,
+                    InterviewTime = interviewTime,
+                    LocationType = normalizedLocationType,
+                    Location = normalizedLocation,
+                    Notes = notes,
+                    CreatedAt = DateTime.Now
+                };
+                _context.InterviewSchedules.Add(schedule);
+            }
 
             // Lấy thông tin ứng viên để đồng bộ Kanban, gửi email và notification
             var applicant = await _context.Resumes
@@ -625,7 +694,10 @@ namespace DoAnCS.Controllers
 
             if (applicant != null)
             {
-                await SyncTrackerForApplicationAsync(application, applicant.UserID, $"Đã lên lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})");
+                string syncNote = isRescheduled
+                    ? $"Đã cập nhật lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})"
+                    : $"Đã lên lịch phỏng vấn ({interviewTime:HH:mm dd/MM/yyyy})";
+                await SyncTrackerForApplicationAsync(application, applicant.UserID, syncNote);
             }
 
             await _context.SaveChangesAsync();
@@ -633,53 +705,51 @@ namespace DoAnCS.Controllers
             if (applicant != null)
             {
                 // 1. Tạo thông báo trên hệ thống
+                string notifTitle = isRescheduled ? "Cập nhật lịch phỏng vấn" : "Lời mời phỏng vấn mới";
+                string notifMessage = isRescheduled
+                    ? $"Lịch phỏng vấn vị trí \"{application.Job.Title}\" đã được cập nhật sang lúc {interviewTime:HH:mm dd/MM/yyyy}."
+                    : $"Bạn có lịch phỏng vấn cho vị trí \"{application.Job.Title}\" vào lúc {interviewTime:HH:mm dd/MM/yyyy}.";
+
                 await NotificationController.CreateNotification(
                     _context, _hubContext, applicant.UserID, "Interview",
-                    "Lời mời phỏng vấn mới",
-                    $"Bạn có lịch phỏng vấn cho vị trí \"{application.Job.Title}\" vào lúc {interviewTime:HH:mm dd/MM/yyyy}.",
-                    "/Account/Applications");
+                    notifTitle,
+                    notifMessage,
+                    "/Account/Applications?view=calendar");
 
-                // 2. Gửi Email thông báo (chạy ngầm)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Phỏng Vấn 📅</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {application.Job.Company.Name}</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{applicant.FullName}</strong>,</p>
-                                    <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{application.Job.Title}</strong>. Đại diện công ty <strong>{application.Job.Company.Name}</strong> trân trọng mời bạn tham dự buổi phỏng vấn với thông tin chi tiết như sau:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(locationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> <a href='{(location.StartsWith("http") ? location : "#")}' style='color: #0d6efd; text-decoration: underline;'>{location}</a></div>
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{notes}</i></div>" : "")}
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem lại lịch phỏng vấn và chuẩn bị tốt nhất cho buổi trao đổi.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(applicant.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email mời phỏng vấn: " + ex.Message);
-                    }
-                });
+                // 2. PERF-04: Đẩy email mời phỏng vấn sang BackgroundEmailQueue (an toàn Scoped DI)
+                string interviewSubject = isRescheduled
+                    ? $"[SmartCV] Cập nhật lịch phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}"
+                    : $"[SmartCV] Thư mời phỏng vấn vị trí {application.Job.Title} - {application.Job.Company.Name}";
+                string interviewBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>{(isRescheduled ? "Cập Nhật Lịch Phỏng Vấn 📅" : "Thư Mời Phỏng Vấn 📅")}</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cơ hội nghề nghiệp của bạn tại {WebUtility.HtmlEncode(application.Job.Company.Name)}</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                            <p>Cảm ơn bạn đã quan tâm và nộp hồ sơ ứng tuyển vào vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> {(isRescheduled ? "trân trọng thông báo cập nhật lịch phỏng vấn" : "trân trọng mời bạn tham dự buổi phỏng vấn")} với thông tin chi tiết như sau:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Thời gian:</strong> <span style='color: #0d6efd; font-weight: bold;'>{interviewTime:HH:mm - dd/MM/yyyy}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Hình thức:</strong> <span style='color: #0d6efd;'>{(normalizedLocationType == "Online" ? "Phỏng vấn trực tuyến (Online)" : "Phỏng vấn trực tiếp tại văn phòng (Offline)")}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Địa điểm / Link họp:</strong> {(FileSecurityHelper.SanitizeHttpUrl(normalizedLocation) is string safeHref ? $"<a href='{WebUtility.HtmlEncode(safeHref)}' style='color: #0d6efd; text-decoration: underline;'>{WebUtility.HtmlEncode(normalizedLocation)}</a>" : $"<span>{WebUtility.HtmlEncode(normalizedLocation)}</span>")}</div>
+                                {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Ghi chú bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem lại lịch phỏng vấn và chuẩn bị tốt nhất cho buổi trao đổi.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(applicant.Email, interviewSubject, interviewBody);
             }
 
-            const string successMessage = "Lên lịch phỏng vấn và gửi thông báo thành công!";
+            string successMessage = isRescheduled
+                ? "Cập nhật lịch phỏng vấn và gửi thông báo thành công!"
+                : "Lên lịch phỏng vấn và gửi thông báo thành công!";
             // Giữ thông báo cho lần tải lại danh sách của đúng tin tuyển dụng.
             TempData[$"InterviewScheduleSuccess:{application.JobID}"] = successMessage;
             return Json(new { success = true, message = successMessage });
@@ -688,6 +758,7 @@ namespace DoAnCS.Controllers
         // API gửi Offer nhận việc trực tiếp cho ứng viên
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SendJobOffer(int applicationId, string salary, DateTime startDate, string? notes, string? workLocation)
         {
             var application = await _context.Applications
@@ -743,45 +814,34 @@ namespace DoAnCS.Controllers
                     $"Công ty \"{application.Job.Company.Name}\" đã gửi thư mời làm việc cho bạn với mức lương {salary}.",
                     "/Account/Applications");
 
-                // 2. Gửi Email thông báo (chạy ngầm)
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = $"[SmartCV] Thư mời nhận việc (Job Offer) vị trí {application.Job.Title} - {application.Job.Company.Name}";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #198754, #146c43); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Nhận Việc 🎉</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Chúc mừng bạn đã xuất sắc vượt qua quy trình tuyển dụng!</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{applicant.FullName}</strong>,</p>
-                                    <p>Đại diện công ty <strong>{application.Job.Company.Name}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{application.Job.Title}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{application.Job.Title}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{salary}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Ngày bắt đầu làm việc:</strong> <span style='color: #198754;'>{startDate:dd/MM/yyyy}</span></div>
-                                        {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{workLocation}</span></div>" : "")}
-                                        {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{notes}</i></div>" : "")}
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem chi tiết offer và nhấn <strong>Đồng ý nhận việc</strong> hoặc <strong>Từ chối</strong> trước thời hạn.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(applicant.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email Job Offer: " + ex.Message);
-                    }
-                });
+                // 2. PERF-04: Đẩy email Job Offer sang BackgroundEmailQueue
+                string offerSubject = $"[SmartCV] Thư mời nhận việc (Job Offer) vị trí {application.Job.Title} - {application.Job.Company.Name}";
+                string offerBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #198754, #146c43); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Thư Mời Nhận Việc 🎉</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Chúc mừng bạn đã xuất sắc vượt qua quy trình tuyển dụng!</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(applicant.FullName)}</strong>,</p>
+                            <p>Đại diện công ty <strong>{WebUtility.HtmlEncode(application.Job.Company.Name)}</strong> trân trọng gửi tới bạn lời mời nhận việc cho vị trí <strong>{WebUtility.HtmlEncode(application.Job.Title)}</strong>. Thông tin chi tiết về lời mời nhận việc:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(application.Job.Title)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Mức lương đề xuất:</strong> <span style='color: #198754; font-weight: bold;'>{WebUtility.HtmlEncode(salary)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Ngày bắt đầu làm việc:</strong> <span style='color: #198754;'>{startDate:dd/MM/yyyy}</span></div>
+                                {(!string.IsNullOrEmpty(workLocation) ? $"<div style='margin-bottom: 8px;'><strong>Địa điểm làm việc:</strong> <span style='color: #198754;'>{WebUtility.HtmlEncode(workLocation)}</span></div>" : "")}
+                                {(!string.IsNullOrEmpty(notes) ? $"<div><strong>Điều khoản bổ sung:</strong> <i>{WebUtility.HtmlEncode(notes)}</i></div>" : "")}
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập vào tài khoản SmartCV để xem chi tiết offer và nhấn <strong>Đồng ý nhận việc</strong> hoặc <strong>Từ chối</strong> trước thời hạn.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(applicant.Email, offerSubject, offerBody);
             }
 
             return Json(new { success = true, message = "Gửi Offer thành công!" });
@@ -790,6 +850,7 @@ namespace DoAnCS.Controllers
         // API phản hồi Offer từ ứng viên
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> RespondToOffer(int applicationId, string response)
         {
             var offer = await _context.JobOffers
@@ -850,48 +911,37 @@ namespace DoAnCS.Controllers
                 _context, _hubContext, recruiterId, "Application",
                 $"Phản hồi Offer từ ứng viên",
                 feedbackMsg,
-                $"/Jobs/Candidates?jobId={offer.Application.JobID}");
+                $"/Jobs/Candidates/{offer.Application.JobID}");
 
-            // Gửi Email thông báo cho Nhà tuyển dụng (chạy ngầm)
+            // PERF-04: Đẩy email phản hồi Offer cho Nhà tuyển dụng sang BackgroundEmailQueue
             var recruiter = await _context.Users.FindAsync(recruiterId);
             if (recruiter != null)
             {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = $"[SmartCV] Phản hồi Job Offer vị trí {offer.Application.Job.Title} từ ứng viên";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Phản Hồi Thư Mời Nhận Việc 📧</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {offer.Application.Job.Company.Name}</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{recruiter.FullName}</strong>,</p>
-                                    <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{offer.Application.Job.Title}</strong>:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{User.Identity.Name}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{offer.Application.Job.Title}</span></div>
-                                        <div style='margin-bottom: 8px;'><strong>Kết quả phản hồi:</strong> <span style='color: {(response == "Accepted" ? "#198754" : "#dc3545")}; font-weight: bold;'>{(response == "Accepted" ? "ĐỒNG Ý NHẬN VIỆC" : "TỪ CHỐI NHẬN VIỆC")}</span></div>
-                                    </div>
-                                    
-                                    <p>Vui lòng đăng nhập hệ thống để tiếp tục quy trình tuyển dụng và chuẩn bị các thủ tục Onboarding tiếp theo cho ứng viên nếu cần.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(recruiter.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email phản hồi offer tới recruiter: " + ex.Message);
-                    }
-                });
+                string respSubject = $"[SmartCV] Phản hồi Job Offer vị trí {offer.Application.Job.Title} từ ứng viên";
+                string respBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #0a58ca); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Phản Hồi Thư Mời Nhận Việc 📧</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Kết quả phản hồi của ứng viên tại {WebUtility.HtmlEncode(offer.Application.Job.Company.Name)}</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(recruiter.FullName)}</strong>,</p>
+                            <p>Hệ thống SmartCV xin thông báo kết quả phản hồi của ứng viên cho vị trí <strong>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</strong>:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Ứng viên:</strong> <span>{WebUtility.HtmlEncode(User.Identity?.Name)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Vị trí:</strong> <span>{WebUtility.HtmlEncode(offer.Application.Job.Title)}</span></div>
+                                <div style='margin-bottom: 8px;'><strong>Kết quả phản hồi:</strong> <span style='color: {(response == "Accepted" ? "#198754" : "#dc3545")}; font-weight: bold;'>{(response == "Accepted" ? "ĐỒNG Ý NHẬN VIỆC" : "TỪ CHỐI NHẬN VIỆC")}</span></div>
+                            </div>
+                            
+                            <p>Vui lòng đăng nhập hệ thống để tiếp tục quy trình tuyển dụng và chuẩn bị các thủ tục Onboarding tiếp theo cho ứng viên nếu cần.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống SmartCV. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} SmartCV. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(recruiter.Email, respSubject, respBody);
             }
 
             return Json(new { success = true, message = "Phản hồi Offer thành công!" });
@@ -930,103 +980,119 @@ namespace DoAnCS.Controllers
         // ==========================================
         [HttpPost]
         [Authorize(Roles = "User,Admin,Recruiter")]
-        [IgnoreAntiforgeryToken] // Tạm thời Ignore token đối với body JSON nếu front-end chưa gửi kèm cookie, hoặc nên dùng [FromBody] cẩn thận
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ApplyOneClick([FromBody] ApplyOneClickRequest request)
         {
             try
             {
+                if (request == null || request.JobId <= 0 || request.ResumeId <= 0)
+                    return Json(new { success = false, message = "Thông tin ứng tuyển không hợp lệ." });
+
                 var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (!int.TryParse(userIdClaim, out int userId))
                     return Json(new { success = false, message = "Bạn phải đăng nhập để ứng tuyển." });
 
-                // Validate Resume
-                var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == request.ResumeId && r.UserID == userId);
-                if (resume == null) return Json(new { success = false, message = "Lỗi: Không tìm thấy CV hoặc CV không thuộc về bạn." });
-
-                // Validate Job
-                var job = await _context.Jobs.FindAsync(request.JobId);
-                if (job == null) return Json(new { success = false, message = "Lỗi: Tin tuyển dụng không tồn tại hoặc đã bị xóa." });
-
-                // Check Multiple Apply
-                bool alreadyApplied = await _context.Applications
-                    .Include(a => a.Resume)
-                    .AnyAsync(a => a.JobID == request.JobId && a.Resume.UserID == userId && (a.Status == "Pending" || a.Status == "Reviewing"));
-
-                if (alreadyApplied)
-                    return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
-
-                // Register Application
-                var application = new Application
+                // BIZ-04: Khóa tuần tự theo cặp (userId:jobId) chống race condition khi double-click
+                string lockKey = $"{userId}:{request.JobId}";
+                var keyLock = _applyOneClickLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+                await keyLock.WaitAsync();
+                try
                 {
-                    JobID = request.JobId,
-                    ResumeID = request.ResumeId,
-                    AppliedAt = DateTime.Now,
-                    Status = "Pending"
-                };
+                    // Validate Resume
+                    var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == request.ResumeId && r.UserID == userId);
+                    if (resume == null) return Json(new { success = false, message = "Lỗi: Không tìm thấy CV hoặc CV không thuộc về bạn." });
 
-                _context.Applications.Add(application);
-                await _context.SaveChangesAsync();
+                    // Validate Job
+                    var job = await _context.Jobs.FindAsync(request.JobId);
+                    if (job == null) return Json(new { success = false, message = "Lỗi: Tin tuyển dụng không tồn tại hoặc đã bị xóa." });
 
-                // Đồng bộ ngay thẻ theo dõi Kanban của ứng viên sang cột "Đã nộp" (Applied)
-                var existingTracker = await _context.ApplicationTrackers
-                    .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == request.JobId);
-                if (existingTracker == null)
-                {
-                    var newTracker = new ApplicationTracker
+                    // Kiểm tra đơn đang hoạt động (chặn mọi trạng thái trừ Rejected / Withdrawn / DeclinedOffer)
+                    bool alreadyApplied = await _context.Applications
+                        .Include(a => a.Resume)
+                        .AnyAsync(a => a.JobID == request.JobId
+                                    && a.Resume.UserID == userId
+                                    && !InactiveApplicationStatuses.Contains(a.Status));
+
+                    if (alreadyApplied)
+                        return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
+
+                    // Register Application
+                    var application = new Application
                     {
-                        UserID = userId,
                         JobID = request.JobId,
                         ResumeID = request.ResumeId,
-                        ApplicationID = application.ApplicationID,
-                        KanbanStatus = "Applied",
-                        LastSyncedOfficialStatus = application.Status,
-                        SortOrder = 0,
-                        CreatedAt = application.AppliedAt,
-                        UpdatedAt = application.AppliedAt
+                        AppliedAt = DateTime.Now,
+                        Status = "Pending"
                     };
-                    newTracker.StatusHistories.Add(new ApplicationStatusHistory
+
+                    _context.Applications.Add(application);
+                    await _context.SaveChangesAsync();
+
+                    // Đồng bộ ngay thẻ theo dõi Kanban của ứng viên sang cột "Đã nộp" (Applied)
+                    var existingTracker = await _context.ApplicationTrackers
+                        .FirstOrDefaultAsync(t => t.UserID == userId && t.JobID == request.JobId);
+                    if (existingTracker == null)
                     {
-                        UserID = userId,
-                        FromStatus = null,
-                        ToStatus = "Applied",
-                        ChangeSource = "SystemSync",
-                        Note = "Ứng tuyển trực tuyến qua SmartCV",
-                        ChangedAt = application.AppliedAt
-                    });
-                    _context.ApplicationTrackers.Add(newTracker);
-                }
-                else
-                {
-                    string prevKanbanStatus = existingTracker.KanbanStatus;
-                    existingTracker.ApplicationID = application.ApplicationID;
-                    existingTracker.ResumeID = request.ResumeId;
-                    existingTracker.LastSyncedOfficialStatus = application.Status;
-                    if (prevKanbanStatus != "Applied")
-                    {
-                        existingTracker.KanbanStatus = "Applied";
-                        _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                        var newTracker = new ApplicationTracker
                         {
-                            TrackerID = existingTracker.TrackerID,
                             UserID = userId,
-                            FromStatus = prevKanbanStatus,
+                            JobID = request.JobId,
+                            ResumeID = request.ResumeId,
+                            ApplicationID = application.ApplicationID,
+                            KanbanStatus = "Applied",
+                            LastSyncedOfficialStatus = application.Status,
+                            SortOrder = 0,
+                            CreatedAt = application.AppliedAt,
+                            UpdatedAt = application.AppliedAt
+                        };
+                        newTracker.StatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            UserID = userId,
+                            FromStatus = null,
                             ToStatus = "Applied",
                             ChangeSource = "SystemSync",
-                            Note = "Đã nộp hồ sơ ứng tuyển chính thức",
-                            ChangedAt = DateTime.Now
+                            Note = "Ứng tuyển trực tuyến qua SmartCV",
+                            ChangedAt = application.AppliedAt
                         });
+                        _context.ApplicationTrackers.Add(newTracker);
                     }
-                    existingTracker.UpdatedAt = DateTime.Now;
+                    else
+                    {
+                        string prevKanbanStatus = existingTracker.KanbanStatus;
+                        existingTracker.ApplicationID = application.ApplicationID;
+                        existingTracker.ResumeID = request.ResumeId;
+                        existingTracker.LastSyncedOfficialStatus = application.Status;
+                        if (prevKanbanStatus != "Applied")
+                        {
+                            existingTracker.KanbanStatus = "Applied";
+                            _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                            {
+                                TrackerID = existingTracker.TrackerID,
+                                UserID = userId,
+                                FromStatus = prevKanbanStatus,
+                                ToStatus = "Applied",
+                                ChangeSource = "SystemSync",
+                                Note = "Đã nộp hồ sơ ứng tuyển chính thức",
+                                ChangedAt = DateTime.Now
+                            });
+                        }
+                        existingTracker.UpdatedAt = DateTime.Now;
+                    }
+                    await _context.SaveChangesAsync();
+
+                    // Tạo thông báo cho ứng viên khi ứng tuyển thành công
+                    await NotificationController.CreateNotification(
+                        _context, _hubContext, userId, "Application",
+                        $"Ứng tuyển thành công",
+                        $"Bạn đã nộp đơn ứng tuyển vị trí \"{job.Title}\". Hãy chờ nhà tuyển dụng phản hồi.",
+                        "/Account/Applications");
+
+                    return Json(new { success = true, message = "Ứng tuyển thành công!" });
                 }
-                await _context.SaveChangesAsync();
-
-                // Tạo thông báo cho ứng viên khi ứng tuyển thành công
-                await NotificationController.CreateNotification(
-                    _context, _hubContext, userId, "Application",
-                    $"Ứng tuyển thành công",
-                    $"Bạn đã nộp đơn ứng tuyển vị trí \"{job.Title}\". Hãy chờ nhà tuyển dụng phản hồi.",
-                    "/Account/Applications");
-
-                return Json(new { success = true, message = "Ứng tuyển thành công!" });
+                finally
+                {
+                    keyLock.Release();
+                }
             }
             catch (Exception ex)
             {
@@ -1037,6 +1103,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> WithdrawApplication(int applicationId)
         {
             try

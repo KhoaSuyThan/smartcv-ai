@@ -47,6 +47,7 @@ namespace DoAnCS.Models
 
         public string? EnglishFeedback { get; set; } // Nhận xét ngữ pháp & bản viết lại tiếng Anh
         public string? AiProvider { get; set; }      // 'local_qwen_3b' hoặc 'cloud_gemini'
+        public string? SpeechMetricsJson { get; set; } // JSON chỉ số tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
 
         // Thời gian gửi tin nhắn
         public DateTime CreatedAt { get; set; } = DateTime.Now;

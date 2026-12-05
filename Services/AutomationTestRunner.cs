@@ -127,13 +127,13 @@ namespace DoAnCS.Services
             suite.TestCases.Add(dbTest);
 
             // Ca kiểm thử FastAPI Python AI
-            var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
+            var pythonBaseUrl = (_config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000").TrimEnd('/');
             var pythonTest = new TestCaseResult 
             { 
                 Name = "Dịch vụ Python FastAPI AI", 
                 Method = "GET", 
-                Url = pythonBaseUrl + "/docs",
-                Expected = "HTTP 200 OK từ tài liệu API docs của server FastAPI."
+                Url = pythonBaseUrl + "/health",
+                Expected = "HTTP 200 OK từ endpoint kiểm tra sức khỏe /health của server FastAPI."
             };
             sw.Restart();
             try

@@ -1,6 +1,8 @@
 @model DoAnCS.Models.InterviewSession
 @using System.Text.Json
 @using System.Text.RegularExpressions
+@using DoAnCS.Models.Dtos
+@using DoAnCS.Services
 @functions {
     // Helper parse English feedback an toàn tuyệt đối, không làm crash HTML
     public static (string improved, List<(string phrase, string meaning)> phrases) ParseEnglishData(string? json)
@@ -67,6 +69,26 @@
     ViewData["Title"] = "Hội thoại phỏng vấn AI";
     var interviewMsgs = Model.Messages.OrderBy(m => m.CreatedAt).ToList();
     int currentAnswerCount = interviewMsgs.Count(m => m.Role == "candidate");
+    var sessionFillerSummary = ViewBag.SessionFillerSummary as SessionFillerSummaryDto
+        ?? new SessionFillerSummaryDto { Disclaimer = FillerWordAnalysisService.DefaultRecognitionDisclaimer };
+    var fillerByMsgId = sessionFillerSummary.Answers.ToDictionary(a => a.MessageId, a => a);
+    var sessionFillerJson = JsonSerializer.Serialize(sessionFillerSummary, new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    });
+
+    var sessionWpmSummary = ViewBag.SessionWpmSummary as SessionWpmSummaryDto
+        ?? new SessionWpmSummaryDto { Disclaimer = SpeechWpmService.DefaultWpmDisclaimer };
+    var wpmByMsgId = sessionWpmSummary.Answers.ToDictionary(a => a.MessageId, a => a.Metrics);
+    var sessionWpmJson = JsonSerializer.Serialize(sessionWpmSummary, new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    });
+    var voiceWpmConfig = ViewBag.VoiceWpmConfig as VoiceWpmOptions ?? new VoiceWpmOptions();
+    var voiceWpmConfigJson = JsonSerializer.Serialize(voiceWpmConfig, new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    });
 
     // Tính điểm trung bình các trụ cột STAR cho cột Đánh giá chung cuộc & Biểu đồ Radar
     var candidateMsgs = interviewMsgs.Where(m => m.Role == "candidate").ToList();
@@ -185,7 +207,20 @@
                             </div>
                         </div>
                     </div>
-                    <div class="text-end flex-shrink-0 ms-2">
+                    <div class="text-end flex-shrink-0 ms-2 d-flex align-items-center gap-2 flex-wrap justify-content-end">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold shadow-2xs d-inline-flex align-items-center gap-1.5"
+                                id="btnOpenSessionFillerModal"
+                                onclick="window.FillerReviewUI && window.FillerReviewUI.openSessionFillerModal()"
+                                title="Xem thống kê Tốc độ nói (WPM) & Từ ngập ngừng theo phiên">
+                            <i class="fas fa-wave-square"></i>
+                            <span>
+                                <strong id="headerVoiceWpmLabel">@(sessionWpmSummary.AverageWpm.HasValue ? $"{sessionWpmSummary.AverageWpm.Value:F0} WPM" : "-- WPM")</strong>
+                                <span class="opacity-75 mx-1">&middot;</span>
+                                <strong id="headerSessionFillerCount">@sessionFillerSummary.TotalFillerCount</strong> từ đệm
+                                (<span id="headerSessionFillerRate">@sessionFillerSummary.FillerRatePercent.ToString("F1")</span>%)
+                            </span>
+                        </button>
                         @if (Model.Status == 0)
                         {
                             <span class="badge bg-secondary px-3 py-2 rounded-pill fw-bold shadow-2xs">
@@ -306,12 +341,53 @@
                                 <div class="w-100 d-flex flex-column align-items-end mb-2">
                                     <div class="d-flex align-items-start gap-2 max-w-85 justify-content-end">
                                         <div class="p-3 rounded-4 text-white shadow-sm bg-primary" style="border-top-right-radius: 0 !important;">
-                                            <p class="mb-0 small" style="line-height: 1.6; white-space: pre-line;">@m.Content</p>
+                                            <p id="candidate-msg-content-@m.MessageID" class="mb-0 small" style="line-height: 1.6; white-space: pre-line;">@m.Content</p>
                                             <span class="text-white-50 d-block text-end mt-1" style="font-size: 0.65rem;">@m.CreatedAt.ToString("HH:mm")</span>
                                         </div>
                                         <div class="bg-secondary text-white rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 34px; height: 34px; font-size: 0.85rem; background-color: #64748b !important;">
                                             <i class="fas fa-user"></i>
                                         </div>
+                                    </div>
+                                    @{
+                                        fillerByMsgId.TryGetValue(m.MessageID, out var ansFiller);
+                                        wpmByMsgId.TryGetValue(m.MessageID, out var ansWpm);
+                                    }
+                                    <div class="d-flex align-items-center gap-1.5 mt-1 me-5 flex-wrap justify-content-end">
+                                        @if (ansWpm != null)
+                                        {
+                                            string wpmBadgeCls = ansWpm.Status == "ok"
+                                                ? (ansWpm.PaceCategory == "optimal"
+                                                    ? "bg-success-subtle text-success-emphasis border-success-subtle"
+                                                    : (ansWpm.PaceCategory == "fast" ? "bg-danger-subtle text-danger-emphasis border-danger-subtle" : "bg-info-subtle text-info-emphasis border-info-subtle"))
+                                                : "bg-secondary-subtle text-secondary-emphasis border-secondary-subtle";
+                                            string wpmSourceTag = ansWpm.IsAcousticMeasured ? "Đo âm học" : "Ước lượng";
+                                            string wpmDisplayText = ansWpm.Status == "ok" && ansWpm.Wpm.HasValue
+                                                ? $"{ansWpm.Wpm.Value:F0} WPM · {ansWpm.PaceLabel} ({wpmSourceTag})"
+                                                : $"{ansWpm.PaceLabel}";
+                                            <span id="msg-wpm-badge-@m.MessageID"
+                                                  class="badge rounded-pill px-2.5 py-1 border @wpmBadgeCls"
+                                                  style="font-size: 0.7rem;"
+                                                  title="@ansWpm.MeasurementLabel | @ansWpm.EffectiveSpeakingSeconds.ToString("F1")s nói thực">
+                                                <i class="fas fa-tachometer-alt me-1"></i>@wpmDisplayText
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span id="msg-wpm-badge-@m.MessageID" class="d-none"></span>
+                                        }
+                                        <span id="msg-filler-badge-@m.MessageID"
+                                              class="badge rounded-pill px-2.5 py-1 border @(ansFiller != null && ansFiller.FillerCount > 0 ? "bg-warning-subtle text-warning-emphasis border-warning-subtle" : "bg-light text-secondary border-secondary-subtle")"
+                                              style="font-size: 0.7rem;"
+                                              title="Phân tích từ ngập ngừng của câu trả lời này">
+                                            <i class="fas fa-wave-square me-1"></i>@(ansFiller != null ? $"{ansFiller.FillerCount} từ đệm ({ansFiller.FillerRatePercent:F1}%)" : "0 từ đệm (0.0%)")
+                                        </span>
+                                        <button type="button"
+                                                class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-primary"
+                                                style="font-size: 0.72rem;"
+                                                onclick="window.FillerReviewUI && window.FillerReviewUI.openEditTranscriptModal(@m.MessageID)"
+                                                title="Xem highlight từ đệm và chỉnh sửa transcript nếu STT nhận nhầm">
+                                            <i class="fas fa-edit me-1"></i>Xem / Sửa transcript
+                                        </button>
                                     </div>
                                 </div>
 
@@ -519,19 +595,50 @@
                 </div>
 
                 <!-- Khung nhập tin nhắn: Cố định 100% bề ngang chân card, không bao giờ bị co lại -->
-                <div class="p-3 bg-light border-top flex-shrink-0 w-100" style="z-index: 10;">
+                <div class="p-3 bg-light border-top flex-shrink-0 w-100">
                     @if (Model.Status == 0)
                     {
+                        @await Html.PartialAsync("_WebcamInterviewWidget")
                         <form asp-controller="Interview" asp-action="SubmitChatAnswer" asp-route-sessionId="@Model.SessionID" method="post" id="chatForm" class="w-100 m-0">
                             @Html.AntiForgeryToken()
+                            <!-- Thanh trạng thái Voice (STT) & điều khiển Webcam tùy chọn -->
+                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-1 mb-2">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <!-- Nút bật Webcam luyện tập (Tùy chọn, mặc định Tắt) -->
+                                    <button type="button" id="webcamToggleBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs" style="font-size: 0.74rem;" title="Bật Webcam tự luyện trên thiết bị (Tùy chọn, mặc định tắt)">
+                                        <i class="fas fa-video"></i>
+                                        <span id="webcamToggleBtnText">Bật Webcam (Tùy chọn)</span>
+                                    </button>
+                            <input type="hidden" name="speechMetricsJson" id="speechMetricsJsonInput" value="" />
                             <!-- Thanh trạng thái Voice (STT) & điều khiển ngôn ngữ giọng nói -->
-                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between px-1 mb-2">
-                                <div class="d-flex align-items-center gap-2">
+                            <div id="voiceControlBar" class="d-flex align-items-center justify-content-between px-1 mb-2 flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-1.5 flex-wrap">
                                     <!-- Badge trạng thái trực quan khi đang thu âm -->
                                     <span id="voiceLiveIndicator" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 d-none align-items-center gap-1.5 shadow-2xs">
                                         <span class="voice-pulse-dot"></span>
                                         <span id="voiceLiveText" class="fw-semibold" style="font-size: 0.72rem;">Đang nghe giọng nói...</span>
                                     </span>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                                            id="btnToggleFillerReview"
+                                            onclick="window.FillerReviewUI && window.FillerReviewUI.togglePanel()"
+                                            style="font-size: 0.74rem;"
+                                            title="Mở bảng phân tích Tốc độ nói (WPM), highlight từ ngập ngừng và chỉnh sửa transcript trước khi gửi">
+                                        <i class="fas fa-tachometer-alt text-primary"></i>
+                                        <span>
+                                            <strong id="liveWpmQuickLabel">-- WPM</strong>
+                                            <span class="opacity-50 mx-0.5">&middot;</span>
+                                            <strong id="liveFillerQuickCount">0</strong> từ đệm (<span id="liveFillerQuickRate">0.0</span>%)
+                                        </span>
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center"
+                                            id="btnOpenWpmConfigModal"
+                                            onclick="window.FillerReviewUI && window.FillerReviewUI.openWpmConfigModal()"
+                                            style="width: 26px; height: 26px; font-size: 0.72rem;"
+                                            title="Cấu hình ngưỡng WPM (Chậm / Vừa / Nhanh) và quy tắc khoảng dừng dài">
+                                        <i class="fas fa-sliders-h"></i>
+                                    </button>
                                     <!-- Dòng thông báo trợ năng a11y cho screen reader -->
                                     <span id="voiceStatusSr" class="visually-hidden" aria-live="polite">Chế độ nhập giọng nói đang tắt.</span>
                                 </div>
@@ -543,6 +650,60 @@
                                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold active" id="btnVoiceLangVi" title="Tiếng Việt (vi-VN)">VI</button>
                                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold" id="btnVoiceLangEn" title="English (en-US)">EN</button>
                                     </div>
+                                </div>
+                            </div>
+
+                            <!-- Khung kiểm tra Tốc độ nói WPM, Transcript & Từ ngập ngừng trước khi gửi -->
+                            <div id="transcriptReviewPanel" class="filler-review-panel rounded-3 border p-2.5 mb-2 d-none">
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                    <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                                        <span class="fw-bold small text-body"><i class="fas fa-wave-square text-primary me-1"></i>Phân tích Giọng nói & Transcript</span>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" id="reviewFillerBadge">0 từ đệm (0.0%)</span>
+                                        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-pill d-none" id="reviewAcousticHesitationBadge" title="Từ đệm đi kèm khoảng lặng âm học >= 0.4s hoặc độ tin cậy phát âm thấp">0 ngập ngừng âm học</span>
+                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill d-none" id="reviewSttDupBadge">Đã gộp 0 lặp STT</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1.5">
+                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 d-none" id="btnRestoreRawStt" onclick="window.FillerReviewUI && window.FillerReviewUI.restoreOriginalStt()" title="Khôi phục nguyên văn transcript do STT vừa nhận dạng">
+                                            <i class="fas fa-undo me-1"></i>Khôi phục STT gốc
+                                        </button>
+                                        <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" onclick="window.FillerReviewUI && window.FillerReviewUI.togglePanel(false)" title="Thu gọn bảng kiểm tra">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Khối đo tốc độ nói WPM + thước 3 vùng nhịp độ -->
+                                <div id="reviewWpmBlock" class="wpm-review-box rounded-3 border p-2.5 mb-2">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span class="fs-5 fw-extrabold text-primary lh-1" id="reviewWpmNumber">-- WPM</span>
+                                            <span class="badge rounded-pill border bg-secondary-subtle text-secondary-emphasis" id="reviewWpmPaceBadge">Chưa thu âm</span>
+                                            <span class="badge rounded-pill border d-none" id="reviewWpmModeBadge"></span>
+                                            <span class="badge rounded-pill border bg-primary-subtle text-primary-emphasis border-primary-subtle d-none" id="reviewWpmStabilityBadge"></span>
+                                            <span class="badge rounded-pill border bg-info-subtle text-info-emphasis border-info-subtle d-none" id="reviewWpmLangMixBadge"></span>
+                                        </div>
+                                        <small class="text-muted" id="reviewWpmTimingDetail">Bấm biểu tượng Micro để đo tốc độ nói thực (loại khoảng dừng dài).</small>
+                                    </div>
+                                    <div id="reviewWpmGaugeWrap" class="mt-2 d-none">
+                                        <div class="wpm-gauge-track position-relative">
+                                            <div class="wpm-gauge-zone wpm-zone-slow"></div>
+                                            <div class="wpm-gauge-zone wpm-zone-optimal"></div>
+                                            <div class="wpm-gauge-zone wpm-zone-fast"></div>
+                                            <div class="wpm-gauge-marker" id="reviewWpmMarker" style="left: 50%;"></div>
+                                        </div>
+                                        <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.66rem;">
+                                            <span id="reviewGaugeSlowLabel">Chậm (&lt;110)</span>
+                                            <span id="reviewGaugeOptimalLabel">Vừa (gợi ý 110–160)</span>
+                                            <span id="reviewGaugeFastLabel">Nhanh (&gt;160)</span>
+                                        </div>
+                                    </div>
+                                    <div class="small text-secondary mt-1.5 d-none" id="reviewWpmGuidanceText"></div>
+                                </div>
+
+                                <div id="transcriptHighlightPreview" class="filler-highlight-box p-2 rounded-2 border small mb-2"></div>
+                                <div id="reviewTopFillersWrap" class="d-flex flex-wrap gap-1 mb-2"></div>
+                                <div class="filler-disclaimer-box rounded-2 px-2.5 py-1.5 small" id="reviewSttDisclaimer">
+                                    <i class="fas fa-info-circle me-1 text-warning"></i><span id="reviewCombinedRuleDisclaimer">Gợi ý luyện tập (không phải đánh giá tuyệt đối). Hệ thống loại khoảng dừng dài &gt;= @voiceWpmConfig.LongPauseThresholdSeconds.ToString("F1")s khi đo WPM; sai số nhận dạng giọng nói STT có thể ảnh hưởng WPM và số từ đệm — vui lòng kiểm tra/chỉnh sửa transcript trước khi gửi.</span>
                                 </div>
                             </div>
                             <div class="input-group w-100 rounded-4 overflow-hidden border shadow-sm bg-white p-2 align-items-end">
@@ -802,6 +963,71 @@
                                         <div class="small text-muted" style="font-size: 0.68rem;">* Biểu đồ quy đổi điểm các trụ cột lên thang chuẩn hóa 100% để đối soát cân bằng.</div>
                                     }
                                 </div>
+                            </div>
+                        </div>
+
+                        <!-- Thống kê Tổng Hợp Giọng Nói & Từ Ngập Ngừng Toàn Phiên (SMARTCV-24 & SMARTCV-25) -->
+                        <div class="bg-white rounded-4 p-3 mb-3 border shadow-sm flex-shrink-0" id="sessionFillerSummaryCard">
+                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                <span class="fw-bold text-dark small" style="font-size: 0.82rem;">
+                                    <i class="fas fa-microphone-alt text-primary me-1"></i> Nhịp độ nói (WPM) & Từ ngập ngừng
+                                </span>
+                                <div class="d-flex align-items-center gap-1.5">
+                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" onclick="window.FillerReviewUI && window.FillerReviewUI.openWpmConfigModal()" title="Cấu hình ngưỡng WPM">
+                                        <i class="fas fa-sliders-h"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold" onclick="window.FillerReviewUI && window.FillerReviewUI.openSessionFillerModal()">
+                                        Chi tiết & Sửa transcript
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="row g-2 text-center mb-2">
+                                <div class="col-3">
+                                    <div class="p-1.5 rounded-3 bg-light border">
+                                        <div class="fw-bold text-primary small" id="overallSessionWpm">@(sessionWpmSummary.AverageWpm.HasValue ? $"{sessionWpmSummary.AverageWpm.Value:F0} WPM" : "--")</div>
+                                        <div class="text-muted" style="font-size: 0.64rem;" id="overallSessionWpmPace">@(sessionWpmSummary.AverageWpm.HasValue ? sessionWpmSummary.PaceLabel : "Chưa đo Voice")</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1.5 rounded-3 bg-light border">
+                                        <div class="fw-bold text-success small" id="overallSessionSpeakSec">@($"{sessionWpmSummary.TotalEffectiveSpeakingSeconds:F1}s")</div>
+                                        <div class="text-muted" style="font-size: 0.64rem;" title="Đã loại @sessionWpmSummary.TotalLongPauseSeconds.ToString("F1")s dừng dài">Nói thực (-@sessionWpmSummary.TotalLongPauseSeconds.ToString("F1")s)</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1.5 rounded-3 bg-light border">
+                                        <div class="fw-bold text-warning-emphasis small" id="overallFillerCount">@sessionFillerSummary.TotalFillerCount</div>
+                                        <div class="text-muted" style="font-size: 0.64rem;">Từ đệm (<span id="overallFillerRate">@sessionFillerSummary.FillerRatePercent.ToString("F1")%</span>)</div>
+                                    </div>
+                                </div>
+                                <div class="col-3">
+                                    <div class="p-1.5 rounded-3 bg-light border">
+                                        <div class="fw-bold text-info small" id="overallSttCollapsed">@sessionFillerSummary.SttDuplicatesCollapsed</div>
+                                        <div class="text-muted" style="font-size: 0.64rem;">Lặp STT / <span id="overallFillerTotalWords">@sessionFillerSummary.TotalWords</span> từ</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="small text-secondary mb-1" id="overallWpmGuidance">
+                                @sessionWpmSummary.PracticeGuidance
+                                @if (sessionWpmSummary.TotalVoiceAnswers > 0)
+                                {
+                                    <span class="ms-1 text-muted">(@sessionWpmSummary.AcousticAnswersCount đo âm học, @sessionWpmSummary.EstimatedAnswersCount ước lượng)</span>
+                                }
+                            </div>
+                            <div class="small text-secondary mb-1.5" id="overallFillerGuidance">@sessionFillerSummary.GuidanceText</div>
+                            <div class="d-flex flex-wrap gap-1 mb-2" id="overallFillerTopChips">
+                                @if (sessionFillerSummary.TopFillers.Any())
+                                {
+                                    foreach (var tf in sessionFillerSummary.TopFillers.Take(6))
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
+                                            @tf.Canonical (@tf.Language.ToUpper()) ×@tf.Count
+                                        </span>
+                                    }
+                                }
+                            </div>
+                            <div class="filler-disclaimer-box rounded-2 px-2.5 py-1.5" style="font-size: 0.7rem;">
+                                <i class="fas fa-exclamation-circle text-warning me-1"></i>Chỉ số WPM & Từ đệm chỉ mang tính gợi ý luyện tập (không phải đánh giá năng lực tuyệt đối); sai số STT có thể ảnh hưởng kết quả.
                             </div>
                         </div>
 
@@ -1329,6 +1555,169 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Thống Kê Giọng Nói (WPM) & Từ Ngập Ngừng Theo Phiên (SMARTCV-24 & SMARTCV-25) -->
+<div class="modal fade" id="sessionFillerModal" tabindex="-1" aria-labelledby="sessionFillerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom px-4 py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px;">
+                        <i class="fas fa-microphone-alt"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="sessionFillerModalLabel">Phân tích Giọng nói & Giao tiếp theo phiên</h5>
+                        <small class="text-muted">Đo tốc độ nói (WPM, loại dừng dài) & từ đệm Việt/Anh trên transcript</small>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 ms-auto me-2">
+                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1" onclick="window.FillerReviewUI && window.FillerReviewUI.openWpmConfigModal()">
+                        <i class="fas fa-sliders-h me-1"></i>Cấu hình ngưỡng
+                    </button>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3 p-3 rounded-3 border bg-light-subtle" id="modalSessionWpmBlock">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <span class="fw-bold small text-dark"><i class="fas fa-tachometer-alt text-primary me-1"></i>Tổng quan Tốc độ nói (WPM)</span>
+                        <span class="badge rounded-pill border bg-secondary-subtle text-secondary-emphasis" id="modalSessionWpmSourceBadge">--</span>
+                    </div>
+                    <div class="row g-2 text-center mb-2" id="modalSessionWpmKpiRow"></div>
+                    <div class="small text-secondary mb-1" id="modalSessionWpmGuidance"></div>
+                    <div class="small text-muted" id="modalSessionWpmRuleSummary"></div>
+                </div>
+
+                <div class="row g-2 mb-3 text-center" id="modalSessionKpiRow"></div>
+                <div class="alert alert-light border rounded-3 py-2 px-3 small mb-3" id="modalSessionGuidance"></div>
+                <div class="mb-3">
+                    <div class="fw-bold small text-secondary mb-1.5">Từ đệm xuất hiện nhiều trong phiên:</div>
+                    <div class="d-flex flex-wrap gap-1.5" id="modalSessionTopFillers"></div>
+                </div>
+                <div class="mb-3">
+                    <div class="fw-bold small text-secondary mb-2">Chi tiết từng câu trả lời (nhấn Sửa transcript nếu STT nhận sai):</div>
+                    <div class="d-flex flex-column gap-2" id="modalSessionAnswersList"></div>
+                </div>
+                <div class="filler-disclaimer-box rounded-3 p-2.5 small">
+                    <i class="fas fa-exclamation-triangle text-warning me-1"></i><span id="modalSessionDisclaimer">@SpeechWpmService.DefaultWpmDisclaimer</span>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-2.5">
+                <button type="button" class="btn btn-secondary rounded-pill px-4 btn-sm" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cấu Hình Ngưỡng Tốc Độ Nói WPM & Khoảng Dừng Dài (SMARTCV-24) -->
+<div class="modal fade" id="wpmConfigModal" tabindex="-1" aria-labelledby="wpmConfigModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom px-4 py-3">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="wpmConfigModalLabel"><i class="fas fa-sliders-h text-primary me-2"></i>Cấu hình đo tốc độ nói (WPM)</h5>
+                    <small class="text-muted">Các ngưỡng chỉ là gợi ý luyện tập, được lưu trên trình duyệt của bạn</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div id="wpmConfigErrorAlert" class="alert alert-danger py-2 px-3 small rounded-3 d-none mb-3"></div>
+                <div class="mb-3">
+                    <label for="cfgLongPauseSec" class="form-label fw-semibold small">Ngưỡng loại khoảng dừng dài (giây)</label>
+                    <input type="number" step="0.1" min="0.5" max="5.0" class="form-control rounded-3" id="cfgLongPauseSec" />
+                    <div class="form-text">Khoảng dừng liên tiếp giữa các câu &gt;= ngưỡng này sẽ bị loại khỏi thời lượng nói thực.</div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label for="cfgViSlowMax" class="form-label fw-semibold small">Tiếng Việt — Chậm dưới</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" min="50" max="220" class="form-control" id="cfgViSlowMax" />
+                            <span class="input-group-text">WPM</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <label for="cfgViFastMin" class="form-label fw-semibold small">Tiếng Việt — Nhanh trên</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" min="70" max="320" class="form-control" id="cfgViFastMin" />
+                            <span class="input-group-text">WPM</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <label for="cfgEnSlowMax" class="form-label fw-semibold small">Tiếng Anh — Chậm dưới</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" min="50" max="220" class="form-control" id="cfgEnSlowMax" />
+                            <span class="input-group-text">WPM</span>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <label for="cfgEnFastMin" class="form-label fw-semibold small">Tiếng Anh — Nhanh trên</label>
+                        <div class="input-group input-group-sm">
+                            <input type="number" min="70" max="320" class="form-control" id="cfgEnFastMin" />
+                            <span class="input-group-text">WPM</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="filler-disclaimer-box rounded-3 p-2.5 small">
+                    <i class="fas fa-info-circle text-warning me-1"></i>Ngưỡng chậm / vừa / nhanh mang tính gợi ý luyện tập phản xạ, không phải đánh giá năng lực chuyên môn tuyệt đối.
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-2.5 justify-content-between">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3 btn-sm" onclick="window.FillerReviewUI && window.FillerReviewUI.resetWpmConfig()">
+                    <i class="fas fa-undo me-1"></i>Khôi phục mặc định
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4 btn-sm fw-bold" onclick="window.FillerReviewUI && window.FillerReviewUI.saveWpmConfig()">
+                        <i class="fas fa-check me-1"></i>Áp dụng
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Xem & Chỉnh Sửa Transcript (SMARTCV-25 & SMARTCV-24) -->
+<div class="modal fade" id="editTranscriptModal" tabindex="-1" aria-labelledby="editTranscriptModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom px-4 py-3">
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="editTranscriptModalLabel"><i class="fas fa-edit text-primary me-2"></i>Xem & Sửa Transcript Câu Trả Lời</h5>
+                    <small class="text-muted">Số liệu từ ngập ngừng và tốc độ nói WPM sẽ được tính lại theo nội dung đã hiệu chỉnh</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="editTranscriptMessageId" value="" />
+                <div id="editTranscriptStatusAlert" class="alert py-2 px-3 small rounded-3 d-none mb-3" role="alert"></div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <span class="fw-semibold small text-secondary">Xem trước vùng đánh dấu từ đệm:</span>
+                    <div class="d-flex flex-wrap gap-1.5 align-items-center">
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle rounded-pill d-none" id="editTranscriptWpmLiveBadge">-- WPM</span>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" id="editTranscriptLiveStats">0 từ đệm (0.0%)</span>
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill d-none" id="editTranscriptSttDup">Đã gộp 0 lặp STT</span>
+                    </div>
+                </div>
+                <div id="editTranscriptHighlightPreview" class="filler-highlight-box p-3 rounded-3 border small mb-3"></div>
+                <div class="d-flex flex-wrap gap-1 mb-3" id="editTranscriptTopFillers"></div>
+                <div class="mb-3">
+                    <label for="editTranscriptTextarea" class="form-label fw-semibold small">Chỉnh sửa nội dung transcript:</label>
+                    <textarea id="editTranscriptTextarea" class="form-control rounded-3" rows="5" maxlength="10000" placeholder="Nhập hoặc chỉnh sửa lại transcript..."></textarea>
+                </div>
+                <div class="filler-disclaimer-box rounded-3 p-2.5 small">
+                    <i class="fas fa-info-circle text-warning me-1"></i>@FillerWordAnalysisService.DefaultRecognitionDisclaimer
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-2.5">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-3 btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-primary rounded-pill px-4 btn-sm fw-bold" id="btnSaveEditedTranscript" onclick="window.FillerReviewUI && window.FillerReviewUI.saveEditedTranscript()">
+                    <i class="fas fa-save me-1"></i>Lưu transcript & Tính lại
+                </button>
             </div>
         </div>
     </div>
@@ -2077,9 +2466,179 @@
     [data-bs-theme="dark"] #voiceControlBar {
         color: #cbd5e1 !important;
     }
+
+    /* ============================================================ */
+    /* PHÂN TÍCH TỪ NGẬP NGỪNG & TRANSCRIPT REVIEW (SMARTCV-25)     */
+    /* ============================================================ */
+    .btn-xs {
+        font-size: 0.72rem;
+        line-height: 1.25;
+    }
+
+    .filler-review-panel {
+        background-color: #f8fafc;
+        border-color: #e2e8f0 !important;
+    }
+
+    .filler-highlight-box {
+        background-color: #ffffff;
+        border-color: #e2e8f0 !important;
+        max-height: 120px;
+        overflow-y: auto;
+        line-height: 1.65;
+        word-break: break-word;
+    }
+
+    .filler-mark {
+        padding: 0.08rem 0.28rem;
+        border-radius: 0.35rem;
+        font-weight: 600;
+    }
+
+    .filler-mark-vi {
+        background-color: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+
+    .filler-mark-en {
+        background-color: #e0e7ff;
+        color: #3730a3;
+        border: 1px solid #c7d2fe;
+    }
+
+    .filler-mark-stt-dup {
+        background-color: #f1f5f9;
+        color: #64748b;
+        border: 1px dashed #94a3b8;
+        text-decoration: line-through;
+    }
+
+    .filler-mark-acoustic {
+        box-shadow: inset 0 -2px 0 #dc2626;
+        border-color: #ef4444 !important;
+    }
+
+    .filler-disclaimer-box {
+        background-color: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #78350f;
+    }
+
+    [data-bs-theme="dark"] .filler-review-panel {
+        background-color: #0f172a;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] .filler-highlight-box {
+        background-color: #1e293b;
+        border-color: #334155 !important;
+        color: #f1f5f9;
+    }
+
+    [data-bs-theme="dark"] .filler-mark-vi {
+        background-color: rgba(245, 158, 11, 0.22);
+        color: #fcd34d;
+        border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    [data-bs-theme="dark"] .filler-mark-en {
+        background-color: rgba(99, 102, 241, 0.24);
+        color: #a5b4fc;
+        border-color: rgba(99, 102, 241, 0.45);
+    }
+
+    [data-bs-theme="dark"] .filler-mark-stt-dup {
+        background-color: rgba(148, 163, 184, 0.16);
+        color: #94a3b8;
+        border-color: #475569;
+    }
+
+    [data-bs-theme="dark"] .filler-mark-acoustic {
+        box-shadow: inset 0 -2px 0 #f87171;
+        border-color: rgba(248, 113, 113, 0.85) !important;
+    }
+
+    [data-bs-theme="dark"] .filler-disclaimer-box {
+        background-color: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.35);
+        color: #fde68a;
+    }
+
+    /* Tốc độ nói WPM Gauge (SMARTCV-24) */
+    .wpm-review-box {
+        background-color: #ffffff;
+        border-color: #e2e8f0 !important;
+    }
+
+    .wpm-gauge-track {
+        display: flex;
+        height: 8px;
+        border-radius: 999px;
+        overflow: visible;
+        background-color: #e2e8f0;
+    }
+
+    .wpm-gauge-zone {
+        height: 100%;
+    }
+
+    .wpm-zone-slow {
+        width: 33.33%;
+        background: rgba(14, 165, 233, 0.45);
+        border-top-left-radius: 999px;
+        border-bottom-left-radius: 999px;
+    }
+
+    .wpm-zone-optimal {
+        width: 33.34%;
+        background: rgba(16, 185, 129, 0.65);
+    }
+
+    .wpm-zone-fast {
+        width: 33.33%;
+        background: rgba(239, 68, 68, 0.55);
+        border-top-right-radius: 999px;
+        border-bottom-right-radius: 999px;
+    }
+
+    .wpm-gauge-marker {
+        position: absolute;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background-color: #0f172a;
+        border: 2.5px solid #ffffff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+        transform: translate(-50%, -50%);
+        transition: left 0.25s ease;
+        z-index: 2;
+    }
+
+    [data-bs-theme="dark"] .wpm-review-box {
+        background-color: #1e293b;
+        border-color: #334155 !important;
+    }
+
+    [data-bs-theme="dark"] .wpm-gauge-marker {
+        background-color: #f8fafc;
+        border-color: #0f172a;
+    }
+
+    [data-bs-theme="dark"] #sessionFillerModal .bg-light,
+    [data-bs-theme="dark"] #sessionFillerModal .bg-white,
+    [data-bs-theme="dark"] #sessionFillerModal .bg-light-subtle {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+    }
 </style>
 
 @section Scripts {
+    <script src="~/js/interview-webcam.js" asp-append-version="true"></script>
+    <script src="~/js/filler-word-analyzer.js" asp-append-version="true"></script>
+    <script src="~/js/speech-wpm-analyzer.js" asp-append-version="true"></script>
     <script>
         // Cờ khóa chống gửi đúp (Double Submission)
         // Cờ khóa chống gửi đúp (Double Submission)
@@ -2101,6 +2660,7 @@
             var cachedVoices = [];
             var recordingTimer = null;
             var recordingSeconds = 0;
+            var recordingStartedAtMs = 0;
             var MAX_RECORDING_SECONDS = 60; // Giới hạn tối đa 60 giây mỗi lượt nói
 
             // Web Audio API context & nodes (Thu âm WAV 16kHz cho Faster-Whisper)
@@ -2217,6 +2777,34 @@
                 return new Blob([view], { type: 'audio/wav' });
             }
 
+            // Tính snapshot chỉ số WPM phía trình duyệt từ buffer PCM + thời gian thu âm thực
+            function computeClientWpmSnapshot(transcriptText, inSampleRate, elapsedSeconds, langShort) {
+                if (!window.SmartCvWpmAnalyzer) return null;
+                var cfg = window.FillerReviewUI ? window.FillerReviewUI.getWpmConfig() : window.SmartCvWpmAnalyzer.loadSavedConfig();
+                var safeElapsed = Math.max(Number(elapsedSeconds) || 0, recordingStartedAtMs ? ((Date.now() - recordingStartedAtMs) / 1000) : 0);
+                var pcmSegs = [];
+                var measMode = 'estimated_timer';
+                if (recordedLength > 0 && recordedBuffers.length > 0) {
+                    var mergedPreview = new Float32Array(recordedLength);
+                    var offP = 0;
+                    for (var pIdx = 0; pIdx < recordedBuffers.length; pIdx++) {
+                        mergedPreview.set(recordedBuffers[pIdx], offP);
+                        offP += recordedBuffers[pIdx].length;
+                    }
+                    var dsPreview = downsampleBuffer(mergedPreview, inSampleRate || 44100, 16000);
+                    pcmSegs = window.SmartCvWpmAnalyzer.extractSpeechSegmentsFromPcm(dsPreview, 16000);
+                    measMode = pcmSegs.length > 0 ? 'estimated_client_vad' : 'estimated_timer';
+                }
+                return window.SmartCvWpmAnalyzer.computeWpmFromSegments({
+                    transcript: transcriptText,
+                    totalRecordingSeconds: safeElapsed,
+                    segments: pcmSegs,
+                    language: langShort || 'vi',
+                    measurementMode: measMode,
+                    config: cfg
+                });
+            }
+
             // Cập nhật bản nháp trực tiếp vào ô textarea
             function renderAnswerPreview(previewText) {
                 var textarea = document.getElementById('answerInput');
@@ -2228,6 +2816,19 @@
                     textarea.value = baseTextBeforeRecording;
                 }
                 textarea.scrollTop = textarea.scrollHeight;
+                if (window.FillerReviewUI) {
+                    window.FillerReviewUI.refreshLiveAnalysis(false);
+                }
+                if (isRecording && window.SmartCvWpmAnalyzer) {
+                    var liveElapsed = Math.max(recordingSeconds, recordingStartedAtMs ? ((Date.now() - recordingStartedAtMs) / 1000) : 0);
+                    var quickWpmEl = document.getElementById('liveWpmQuickLabel');
+                    if (quickWpmEl && liveElapsed >= 2.0) {
+                        var liveWc = window.SmartCvWpmAnalyzer.countWords(textarea.value || '');
+                        if (liveWc >= 3) {
+                            quickWpmEl.textContent = '~' + Math.round((liveWc * 60) / liveElapsed) + ' WPM';
+                        }
+                    }
+                }
             }
 
             // Dừng instance Web Speech Recognition an toàn
@@ -2355,6 +2956,7 @@
                 recordedBuffers = [];
                 recordedLength = 0;
                 recordingSeconds = 0;
+                recordingStartedAtMs = Date.now();
 
                 navigator.mediaDevices.getUserMedia({
                     audio: {
@@ -2368,6 +2970,9 @@
                     mediaStream = stream;
                     var AudioContextClass = window.AudioContext || window.webkitAudioContext;
                     audioContext = new AudioContextClass();
+                    if (audioContext.state === 'suspended') {
+                        audioContext.resume().catch(function () {});
+                    }
 
                     sourceNode = audioContext.createMediaStreamSource(stream);
                     // BufferSize = 4096, 1 input channel, 1 output channel
@@ -2519,6 +3124,8 @@
                 var cleanPreview = (livePreviewText || '').trim();
                 var sendBtn = document.getElementById('sendBtn');
                 var textarea = document.getElementById('answerInput');
+                var langShort = currentLang === 'en-US' ? 'en' : 'vi';
+                var recSecondsSnapshot = recordingSeconds;
 
                 if (cleanPreview.length > 0) {
                     var finalVal = baseTextBeforeRecording ? (baseTextBeforeRecording + ' ' + cleanPreview) : cleanPreview;
@@ -2530,13 +3137,21 @@
                     }
                     if (sendBtn) sendBtn.disabled = false;
 
+                    // Tính ước lượng WPM bằng Client RMS Energy VAD hoặc đồng hồ thu âm trước khi xóa buffer
+                    var clientWpmMetrics = computeClientWpmSnapshot(finalVal, inSampleRate, recSecondsSnapshot, langShort);
+
                     // Dọn dẹp bộ đệm âm thanh Web Audio
                     recordedBuffers = [];
                     recordedLength = 0;
+                    recordingStartedAtMs = 0;
                     baseTextBeforeRecording = '';
                     livePreviewText = '';
                     webSpeechAccumulatedFinal = '';
                     isProcessing = false;
+
+                    if (window.FillerReviewUI) {
+                        window.FillerReviewUI.onSttTranscriptFinalized(finalVal, null, clientWpmMetrics);
+                    }
 
                     updateMicUI('success', 'Đã ghi nhận giọng nói!');
                     setTimeout(function () { updateMicUI('idle'); }, 2000);
@@ -2550,6 +3165,9 @@
                     renderAnswerPreview(''); // Khôi phục text ban đầu
                     if (sendBtn) sendBtn.disabled = false;
                     if (textarea) textarea.readOnly = false;
+                    if (window.FillerReviewUI) {
+                        window.FillerReviewUI.onSttError('Đoạn ghi âm quá ngắn (< 1s) nên chưa đủ dữ liệu đo WPM.', recSecondsSnapshot, langShort);
+                    }
                     setTimeout(function () { updateMicUI('idle'); }, 2000);
                     return;
                 }
@@ -2581,7 +3199,7 @@
                 // Gửi AJAX POST lên Controller ASP.NET Core
                 var formData = new FormData();
                 formData.append('audioFile', wavBlob, 'interview_answer.wav');
-                formData.append('lang', currentLang === 'en-US' ? 'en' : 'vi');
+                formData.append('lang', langShort);
 
                 // Lấy AntiForgeryToken từ form
                 var tokenInput = document.querySelector('#chatForm input[name="__RequestVerificationToken"]');
@@ -2619,6 +3237,9 @@
                             textarea.scrollTop = textarea.scrollHeight;
                             textarea.focus();
                         }
+                        if (window.FillerReviewUI) {
+                            window.FillerReviewUI.onSttTranscriptFinalized(finalVal, result.fillerAnalysis, result.wpmMetrics || null, result.words || null);
+                        }
                         var latSec = result.latencySeconds ? result.latencySeconds.toFixed(1) + 's' : 'nhanh';
                         updateMicUI('success', 'Đã chốt bản nhận dạng AI (' + latSec + ')');
                         setTimeout(function () { updateMicUI('idle'); }, 2500);
@@ -2630,14 +3251,39 @@
                             textarea.scrollTop = textarea.scrollHeight;
                             textarea.focus();
                         }
+                        var estWpmFallback = null;
+                        if (window.SmartCvWpmAnalyzer) {
+                            var cfgFb = window.FillerReviewUI ? window.FillerReviewUI.getWpmConfig() : window.SmartCvWpmAnalyzer.loadSavedConfig();
+                            var fbSegs = window.SmartCvWpmAnalyzer.extractSpeechSegmentsFromPcm(downsampled, 16000);
+                            estWpmFallback = window.SmartCvWpmAnalyzer.computeWpmFromSegments({
+                                transcript: fallbackVal,
+                                totalRecordingSeconds: recSecondsSnapshot,
+                                segments: fbSegs,
+                                language: langShort,
+                                measurementMode: fbSegs.length > 0 ? 'estimated_client_vad' : 'estimated_timer',
+                                config: cfgFb
+                            });
+                        }
+                        if (window.FillerReviewUI) {
+                            window.FillerReviewUI.onSttTranscriptFinalized(fallbackVal, null, estWpmFallback);
+                        }
                         updateMicUI('success', 'Đã giữ bản nháp trực tiếp');
                         setTimeout(function () { updateMicUI('idle'); }, 2500);
                     } else {
-                        // KỊCH BẢN 3: Không có âm thanh rõ ràng
+                        // KỊCH BẢN 3: Không có âm thanh rõ ràng hoặc lỗi từ Faster-Whisper
                         if (textarea) {
                             textarea.value = baseTextBeforeRecording;
                         }
-                        updateMicUI('error', 'Không nhận diện được giọng nói rõ ràng. Vui lòng nói to hơn.');
+                        if (window.FillerReviewUI) {
+                            if (result && result.wpmStatus === 'stt_error') {
+                                window.FillerReviewUI.onSttError(result.error || 'Lỗi dịch vụ STT.', recSecondsSnapshot, langShort);
+                            } else if (result && result.wpmMetrics) {
+                                window.FillerReviewUI.onSttTranscriptFinalized(baseTextBeforeRecording, null, result.wpmMetrics);
+                            } else {
+                                window.FillerReviewUI.onSttError('Không nhận diện được giọng nói rõ ràng (transcript rỗng).', recSecondsSnapshot, langShort);
+                            }
+                        }
+                        updateMicUI('error', (result && result.error) ? result.error : 'Không nhận diện được giọng nói rõ ràng. Vui lòng nói to hơn.');
                         setTimeout(function () { updateMicUI('idle'); }, 3000);
                     }
 
@@ -2652,10 +3298,30 @@
 
                     // Nếu lỗi mạng server AI nhưng đã có bản nháp từ Web Speech -> Giữ lại bản nháp cho người dùng
                     if (livePreviewText && textarea) {
-                        textarea.value = (baseTextBeforeRecording ? baseTextBeforeRecording + ' ' : '') + livePreviewText;
+                        var keptDraft = (baseTextBeforeRecording ? baseTextBeforeRecording + ' ' : '') + livePreviewText;
+                        textarea.value = keptDraft;
+                        var estErrDraft = null;
+                        if (window.SmartCvWpmAnalyzer) {
+                            var cfgErr = window.FillerReviewUI ? window.FillerReviewUI.getWpmConfig() : window.SmartCvWpmAnalyzer.loadSavedConfig();
+                            var errSegs = window.SmartCvWpmAnalyzer.extractSpeechSegmentsFromPcm(downsampled, 16000);
+                            estErrDraft = window.SmartCvWpmAnalyzer.computeWpmFromSegments({
+                                transcript: keptDraft,
+                                totalRecordingSeconds: recSecondsSnapshot,
+                                segments: errSegs,
+                                language: langShort,
+                                measurementMode: errSegs.length > 0 ? 'estimated_client_vad' : 'estimated_timer',
+                                config: cfgErr
+                            });
+                        }
+                        if (window.FillerReviewUI) {
+                            window.FillerReviewUI.onSttTranscriptFinalized(keptDraft, null, estErrDraft);
+                        }
                         updateMicUI('warning', 'Máy chủ bận - Đã giữ bản nháp trực tiếp.');
                     } else {
                         if (textarea) textarea.value = baseTextBeforeRecording;
+                        if (window.FillerReviewUI) {
+                            window.FillerReviewUI.onSttError('Lỗi kết nối dịch vụ STT (FastAPI port 8000) nên không đo được tốc độ nói.', recSecondsSnapshot, langShort);
+                        }
                         updateMicUI('error', 'Lỗi kết nối máy chủ AI. Vui lòng gõ bàn phím.');
                     }
 
@@ -2952,10 +3618,23 @@
                 });
             }
 
+            // Chốt nhanh chỉ số WPM khi người dùng bấm Gửi ngay lúc micro vẫn đang mở
+            function finalizeRecordingBeforeSubmit(currentText) {
+                if (!isRecording || !currentText || !window.FillerReviewUI) return;
+                var inSr = audioContext ? audioContext.sampleRate : 44100;
+                var langShort = currentLang === 'en-US' ? 'en' : 'vi';
+                var snap = computeClientWpmSnapshot(currentText, inSr, recordingSeconds, langShort);
+                if (snap) {
+                    window.FillerReviewUI.onSttTranscriptFinalized(currentText, null, snap);
+                }
+                recordingStartedAtMs = 0;
+            }
+
             return {
                 init: init,
                 toggleRecording: toggleRecording,
                 stopRecording: stopRecording,
+                finalizeRecordingBeforeSubmit: finalizeRecordingBeforeSubmit,
                 speakQuestion: speakQuestion,
                 stopSpeaking: stopSpeaking,
                 setLanguage: setLanguage,
@@ -2985,17 +3664,24 @@
                 return;
             }
 
-            // Tự động dừng thu âm micro và ngừng phát đọc câu hỏi nếu đang hoạt động
-            if (window.VoiceManager) {
-                window.VoiceManager.stopRecording();
-                window.VoiceManager.stopSpeaking();
-            }
-
             var answerInput = document.getElementById('answerInput');
             if (!answerInput) return;
 
             var text = answerInput.value.trim();
             if (!text) return;
+
+            // Nếu micro đang mở lúc người dùng bấm Gửi / Enter -> chốt snapshot WPM trước khi tắt mic
+            if (window.VoiceManager && window.VoiceManager.isRecording && window.VoiceManager.isRecording()) {
+                if (window.VoiceManager.finalizeRecordingBeforeSubmit) {
+                    window.VoiceManager.finalizeRecordingBeforeSubmit(text);
+                }
+            }
+
+            // Tự động dừng thu âm micro và ngừng phát đọc câu hỏi nếu đang hoạt động
+            if (window.VoiceManager) {
+                window.VoiceManager.stopRecording();
+                window.VoiceManager.stopSpeaking();
+            }
 
             isSubmitting = true;
 
@@ -3072,8 +3758,17 @@
             // 4. GỬI AJAX REQUEST NGẦM LÊN SERVER
             var formElement = document.getElementById('chatForm');
             if (formElement) {
+                var hiddenMetricsInput = document.getElementById('speechMetricsJsonInput');
+                var submittedSpeechMetrics = hiddenMetricsInput ? hiddenMetricsInput.value : '';
                 var formData = new FormData(formElement);
                 formData.set('answer', text);
+                if (submittedSpeechMetrics) {
+                    formData.set('speechMetricsJson', submittedSpeechMetrics);
+                }
+                if (hiddenMetricsInput) hiddenMetricsInput.value = '';
+                if (window.FillerReviewUI && window.FillerReviewUI.clearDraftVoiceState) {
+                    window.FillerReviewUI.clearDraftVoiceState();
+                }
 
                 fetch(formElement.action, {
                     method: 'POST',
@@ -3683,6 +4378,779 @@
             }
         }
 
+        // ============================================================
+        // MODULE PHÂN TÍCH TỪ NGẬP NGỪNG, WPM & XEM/SỬA TRANSCRIPT (SMARTCV-24 & SMARTCV-25)
+        // ============================================================
+        var FillerReviewUI = (function () {
+            var sessionState = @Html.Raw(sessionFillerJson);
+            var sessionWpmState = @Html.Raw(sessionWpmJson);
+            var serverWpmDefaults = @Html.Raw(voiceWpmConfigJson);
+            var wpmConfig = window.SmartCvWpmAnalyzer
+                ? window.SmartCvWpmAnalyzer.loadSavedConfig(serverWpmDefaults)
+                : serverWpmDefaults;
+            var currentDraftWpm = null;
+            var currentDraftWords = null;
+            var lastRawSttTranscript = '';
+            var sessionIdVal = @Model.SessionID;
+
+            // Tải đồng bộ bộ luật từ đệm duy nhất từ /data/filler-word-rules.json (Single Source of Truth)
+            if (typeof fetch === 'function' && window.SmartCvFillerAnalyzer && typeof window.SmartCvFillerAnalyzer.applyRulesConfig === 'function') {
+                fetch('/data/filler-word-rules.json', { cache: 'default' })
+                    .then(function (resp) { return resp.ok ? resp.json() : null; })
+                    .then(function (cfg) {
+                        if (cfg && window.SmartCvFillerAnalyzer.applyRulesConfig(cfg)) {
+                            var inputEl = document.getElementById('answerInput');
+                            if (inputEl && inputEl.value && inputEl.value.trim()) {
+                                refreshLiveAnalysis(false);
+                            }
+                        }
+                    })
+                    .catch(function () { /* Dùng bộ luật dự phòng nhúng sẵn */ });
+            }
+
+            function getAnalyzer() {
+                return window.SmartCvFillerAnalyzer || null;
+            }
+
+            function getWpmAnalyzer() {
+                return window.SmartCvWpmAnalyzer || null;
+            }
+
+            function getWpmConfig() {
+                return wpmConfig;
+            }
+
+            function applyWpmThresholdsForDisplay(metrics) {
+                var wpmApi = getWpmAnalyzer();
+                if (!wpmApi || !metrics || typeof metrics !== 'object') return metrics;
+                if (metrics.status === 'stt_error') return metrics;
+                return wpmApi.recalculateMetricsForTranscript(metrics, undefined !== metrics._overrideText ? metrics._overrideText : null, wpmConfig);
+            }
+
+            function getPaceBadgeClass(paceCategory) {
+                if (paceCategory === 'optimal') return 'bg-success-subtle text-success-emphasis border-success-subtle';
+                if (paceCategory === 'fast') return 'bg-danger-subtle text-danger-emphasis border-danger-subtle';
+                if (paceCategory === 'slow') return 'bg-info-subtle text-info-emphasis border-info-subtle';
+                return 'bg-secondary-subtle text-secondary-emphasis border-secondary-subtle';
+            }
+
+            function renderWpmDraftBlock(text) {
+                var wpmApi = getWpmAnalyzer();
+                var quickWpmEl = document.getElementById('liveWpmQuickLabel');
+                var numEl = document.getElementById('reviewWpmNumber');
+                var paceBadge = document.getElementById('reviewWpmPaceBadge');
+                var modeBadge = document.getElementById('reviewWpmModeBadge');
+                var stabilityBadge = document.getElementById('reviewWpmStabilityBadge');
+                var langMixBadge = document.getElementById('reviewWpmLangMixBadge');
+                var detailEl = document.getElementById('reviewWpmTimingDetail');
+                var gaugeWrap = document.getElementById('reviewWpmGaugeWrap');
+                var markerEl = document.getElementById('reviewWpmMarker');
+                var guideEl = document.getElementById('reviewWpmGuidanceText');
+                var hiddenInput = document.getElementById('speechMetricsJsonInput');
+                var slowLbl = document.getElementById('reviewGaugeSlowLabel');
+                var optLbl = document.getElementById('reviewGaugeOptimalLabel');
+                var fastLbl = document.getElementById('reviewGaugeFastLabel');
+
+                if (!wpmApi || !currentDraftWpm) {
+                    if (quickWpmEl) quickWpmEl.textContent = '-- WPM';
+                    if (numEl) {
+                        numEl.textContent = '-- WPM';
+                        numEl.className = 'fs-5 fw-extrabold text-secondary lh-1';
+                    }
+                    if (paceBadge) {
+                        paceBadge.textContent = 'Chưa thu âm';
+                        paceBadge.className = 'badge rounded-pill border bg-secondary-subtle text-secondary-emphasis';
+                    }
+                    if (modeBadge) modeBadge.classList.add('d-none');
+                    if (stabilityBadge) stabilityBadge.classList.add('d-none');
+                    if (langMixBadge) langMixBadge.classList.add('d-none');
+                    if (gaugeWrap) gaugeWrap.classList.add('d-none');
+                    if (guideEl) guideEl.classList.add('d-none');
+                    if (detailEl) detailEl.textContent = 'Bấm biểu tượng Micro để đo tốc độ nói thực (loại khoảng dừng dài >= ' + Number(wpmConfig.longPauseThresholdSeconds || 1.5).toFixed(1) + 's).';
+                    if (hiddenInput) hiddenInput.value = '';
+                    return;
+                }
+
+                var m = currentDraftWpm.status === 'stt_error'
+                    ? currentDraftWpm
+                    : wpmApi.recalculateMetricsForTranscript(currentDraftWpm, text, wpmConfig);
+
+                if (hiddenInput) {
+                    try { hiddenInput.value = JSON.stringify(m); } catch (e) { hiddenInput.value = ''; }
+                }
+
+                if (slowLbl) slowLbl.textContent = 'Chậm (<' + m.slowMaxWpm + ')';
+                if (optLbl) optLbl.textContent = 'Vừa (gợi ý ' + m.slowMaxWpm + '–' + m.fastMinWpm + ')';
+                if (fastLbl) fastLbl.textContent = 'Nhanh (>' + m.fastMinWpm + ')';
+
+                if (m.status === 'ok' && m.wpm != null) {
+                    var wpmText = Math.round(m.wpm) + ' WPM';
+                    if (quickWpmEl) quickWpmEl.textContent = wpmText;
+                    if (numEl) {
+                        numEl.textContent = wpmText;
+                        numEl.className = 'fs-5 fw-extrabold lh-1 ' + (m.paceCategory === 'optimal' ? 'text-success' : (m.paceCategory === 'fast' ? 'text-danger' : 'text-info'));
+                    }
+                    if (paceBadge) {
+                        paceBadge.textContent = m.paceLabel + ' (Gợi ý)';
+                        paceBadge.className = 'badge rounded-pill border ' + getPaceBadgeClass(m.paceCategory);
+                    }
+                    if (modeBadge) {
+                        modeBadge.classList.remove('d-none');
+                        if (m.wordLevelAligned) {
+                            modeBadge.textContent = 'Đo Word-Level';
+                            modeBadge.className = 'badge rounded-pill border bg-success-subtle text-success-emphasis border-success-subtle';
+                        } else if (m.isAcousticMeasured) {
+                            modeBadge.textContent = 'Đo âm học';
+                            modeBadge.className = 'badge rounded-pill border bg-success-subtle text-success-emphasis border-success-subtle';
+                        } else {
+                            modeBadge.textContent = 'Ước lượng';
+                            modeBadge.className = 'badge rounded-pill border bg-primary-subtle text-primary-emphasis border-primary-subtle';
+                        }
+                        modeBadge.title = m.measurementLabel || '';
+                    }
+                    if (stabilityBadge) {
+                        if (m.pacingStabilityScore != null) {
+                            stabilityBadge.textContent = 'Ổn định: ' + Math.round(m.pacingStabilityScore) + '/100' + (m.pacingStabilityLabel ? ' (' + m.pacingStabilityLabel + ')' : '');
+                            stabilityBadge.classList.remove('d-none');
+                        } else {
+                            stabilityBadge.classList.add('d-none');
+                        }
+                    }
+                    if (langMixBadge) {
+                        if (m.detectedLanguageMix === 'vi-en') {
+                            langMixBadge.textContent = 'VI–EN (' + Math.round(m.englishWordRatioPercent || 0) + '% EN)';
+                            langMixBadge.title = 'Tự động phát hiện xen kẽ thuật ngữ tiếng Anh (code-switching) và hiệu chỉnh ngưỡng WPM gợi ý';
+                            langMixBadge.classList.remove('d-none');
+                        } else {
+                            langMixBadge.classList.add('d-none');
+                        }
+                    }
+                    if (detailEl) {
+                        var intraPauseNote = m.intraSentenceLongPauseCount > 0
+                            ? (' · ' + m.intraSentenceLongPauseCount + ' ngắt nội câu')
+                            : '';
+                        detailEl.textContent = Number(m.effectiveSpeakingSeconds || 0).toFixed(1) + 's nói thực · loại '
+                            + Number(m.longPauseSeconds || 0).toFixed(1) + 's dừng dài (>= ' + Number(m.longPauseThresholdSeconds || 1.5).toFixed(1) + 's)'
+                            + intraPauseNote + ' · ' + (m.wordCount || 0) + ' từ';
+                    }
+                    if (gaugeWrap && markerEl) {
+                        gaugeWrap.classList.remove('d-none');
+                        var pct = 50;
+                        if (m.wpm < m.slowMaxWpm) {
+                            pct = Math.max(4, Math.min(32, (m.wpm / m.slowMaxWpm) * 33.33));
+                        } else if (m.wpm <= m.fastMinWpm) {
+                            pct = 33.33 + ((m.wpm - m.slowMaxWpm) / Math.max(1, m.fastMinWpm - m.slowMaxWpm)) * 33.34;
+                        } else {
+                            pct = Math.min(96, 66.67 + ((m.wpm - m.fastMinWpm) / 60) * 33.33);
+                        }
+                        markerEl.style.left = pct.toFixed(1) + '%';
+                    }
+                } else {
+                    if (quickWpmEl) quickWpmEl.textContent = m.status === 'stt_error' ? 'Lỗi STT' : 'Chưa đủ WPM';
+                    if (numEl) {
+                        numEl.textContent = m.status === 'stt_error' ? 'Lỗi STT' : '-- WPM';
+                        numEl.className = 'fs-5 fw-extrabold lh-1 ' + (m.status === 'stt_error' ? 'text-danger' : 'text-secondary');
+                    }
+                    if (paceBadge) {
+                        paceBadge.textContent = m.paceLabel || 'Chưa đủ dữ liệu';
+                        paceBadge.className = 'badge rounded-pill border ' + (m.status === 'stt_error' ? 'bg-danger-subtle text-danger-emphasis border-danger-subtle' : 'bg-secondary-subtle text-secondary-emphasis');
+                    }
+                    if (modeBadge) modeBadge.classList.add('d-none');
+                    if (stabilityBadge) stabilityBadge.classList.add('d-none');
+                    if (langMixBadge) langMixBadge.classList.add('d-none');
+                    if (gaugeWrap) gaugeWrap.classList.add('d-none');
+                    if (detailEl) {
+                        detailEl.textContent = m.errorMessage || ('Đã thu ' + Number(m.totalRecordingSeconds || 0).toFixed(1) + 's · ' + (m.wordCount || 0) + ' từ');
+                    }
+                }
+
+                if (guideEl) {
+                    guideEl.textContent = m.practiceGuidance || '';
+                    if (m.practiceGuidance) guideEl.classList.remove('d-none');
+                    else guideEl.classList.add('d-none');
+                }
+            }
+
+            function renderTopChipsHtml(topFillers, limit) {
+                var arr = Array.isArray(topFillers) ? topFillers.slice(0, limit || 8) : [];
+                if (arr.length === 0) {
+                    return '<span class="text-muted small">Không có từ đệm nào được phát hiện.</span>';
+                }
+                var esc = getAnalyzer() ? getAnalyzer().escapeHtml : function (s) { return String(s); };
+                return arr.map(function (item) {
+                    var langLabel = (item.language || 'vi').toUpperCase();
+                    var badgeCls = langLabel === 'EN'
+                        ? 'bg-primary-subtle text-primary-emphasis border-primary-subtle'
+                        : 'bg-warning-subtle text-warning-emphasis border-warning-subtle';
+                    return '<span class="badge ' + badgeCls + ' border rounded-pill px-2.5 py-1" style="font-size:0.72rem;">'
+                        + esc(item.canonical) + ' (' + langLabel + ') &times;' + item.count + '</span>';
+                }).join('');
+            }
+
+            function refreshLiveAnalysis(forceOpenPanel) {
+                var analyzer = getAnalyzer();
+                var input = document.getElementById('answerInput');
+                if (!analyzer || !input) return;
+
+                var text = input.value || '';
+                var res = analyzer.analyzeText(text, currentDraftWords);
+
+                var quickCount = document.getElementById('liveFillerQuickCount');
+                var quickRate = document.getElementById('liveFillerQuickRate');
+                if (quickCount) quickCount.textContent = res.fillerCount;
+                if (quickRate) quickRate.textContent = Number(res.fillerRatePercent || 0).toFixed(1);
+
+                var reviewBadge = document.getElementById('reviewFillerBadge');
+                if (reviewBadge) {
+                    reviewBadge.textContent = res.fillerCount + ' từ đệm (' + Number(res.fillerRatePercent || 0).toFixed(1) + '%)';
+                }
+
+                var acousticBadge = document.getElementById('reviewAcousticHesitationBadge');
+                if (acousticBadge) {
+                    if (res.acousticHesitationCount > 0) {
+                        acousticBadge.textContent = res.acousticHesitationCount + ' ngập ngừng âm học';
+                        acousticBadge.classList.remove('d-none');
+                    } else {
+                        acousticBadge.classList.add('d-none');
+                    }
+                }
+
+                var sttDupBadge = document.getElementById('reviewSttDupBadge');
+                if (sttDupBadge) {
+                    if (res.sttDuplicatesCollapsed > 0) {
+                        sttDupBadge.textContent = 'Đã gộp ' + res.sttDuplicatesCollapsed + ' lặp STT';
+                        sttDupBadge.classList.remove('d-none');
+                    } else {
+                        sttDupBadge.classList.add('d-none');
+                    }
+                }
+
+                renderWpmDraftBlock(text);
+
+                var previewBox = document.getElementById('transcriptHighlightPreview');
+                if (previewBox) {
+                    previewBox.innerHTML = text.trim()
+                        ? analyzer.highlightTranscriptHtml(text, res)
+                        : '<span class="text-muted fst-italic">Chưa có nội dung transcript. Hãy nói qua micro hoặc gõ câu trả lời bên dưới...</span>';
+                }
+
+                var topWrap = document.getElementById('reviewTopFillersWrap');
+                if (topWrap) {
+                    topWrap.innerHTML = text.trim() ? renderTopChipsHtml(res.topFillers, 6) : '';
+                }
+
+                var discSpan = document.getElementById('reviewCombinedRuleDisclaimer');
+                if (discSpan) {
+                    discSpan.textContent = 'Gợi ý luyện tập (không phải đánh giá tuyệt đối). Hệ thống loại khoảng dừng dài >= '
+                        + Number(wpmConfig.longPauseThresholdSeconds || 1.5).toFixed(1)
+                        + 's khi đo WPM; sai số nhận dạng giọng nói STT có thể ảnh hưởng WPM và số từ đệm — vui lòng kiểm tra/chỉnh sửa transcript trước khi gửi.';
+                }
+
+                var panel = document.getElementById('transcriptReviewPanel');
+                if (panel && forceOpenPanel === true) {
+                    panel.classList.remove('d-none');
+                }
+            }
+
+            function onSttTranscriptFinalized(finalText, serverFillerAnalysis, wpmMetrics, wordTimings) {
+                lastRawSttTranscript = (finalText || '').trim();
+                currentDraftWords = Array.isArray(wordTimings) && wordTimings.length > 0 ? wordTimings : null;
+                if (wpmMetrics) {
+                    currentDraftWpm = wpmMetrics;
+                }
+                var btnRestore = document.getElementById('btnRestoreRawStt');
+                if (btnRestore) {
+                    if (lastRawSttTranscript) btnRestore.classList.remove('d-none');
+                    else btnRestore.classList.add('d-none');
+                }
+                refreshLiveAnalysis(true);
+            }
+
+            function onSttError(errorMessage, recordingSeconds, language) {
+                currentDraftWords = null;
+                var wpmApi = getWpmAnalyzer();
+                var input = document.getElementById('answerInput');
+                var wordCount = wpmApi && input ? wpmApi.countWords(input.value || '') : 0;
+                if (wpmApi) {
+                    currentDraftWpm = wpmApi.buildErrorResult('stt_error', errorMessage, language || 'vi', wpmConfig, {
+                        measurementMode: 'none',
+                        wordCount: wordCount,
+                        totalRecordingSeconds: recordingSeconds || 0
+                    });
+                }
+                refreshLiveAnalysis(true);
+            }
+
+            function clearDraftVoiceState() {
+                currentDraftWpm = null;
+                currentDraftWords = null;
+                lastRawSttTranscript = '';
+                var btnRestore = document.getElementById('btnRestoreRawStt');
+                if (btnRestore) btnRestore.classList.add('d-none');
+                refreshLiveAnalysis(false);
+            }
+
+            function restoreOriginalStt() {
+                if (!lastRawSttTranscript) return;
+                var input = document.getElementById('answerInput');
+                if (!input) return;
+                input.value = lastRawSttTranscript;
+                input.focus();
+                refreshLiveAnalysis(true);
+            }
+
+            function togglePanel(explicitState) {
+                var panel = document.getElementById('transcriptReviewPanel');
+                if (!panel) return;
+                var shouldOpen = typeof explicitState === 'boolean' ? explicitState : panel.classList.contains('d-none');
+                if (shouldOpen) {
+                    panel.classList.remove('d-none');
+                    refreshLiveAnalysis(true);
+                } else {
+                    panel.classList.add('d-none');
+                }
+            }
+
+            function updateSessionDom(summary, wpmSummary) {
+                if (summary) sessionState = summary;
+                if (wpmSummary) sessionWpmState = wpmSummary;
+
+                var hCount = document.getElementById('headerSessionFillerCount');
+                var hRate = document.getElementById('headerSessionFillerRate');
+                var hWpm = document.getElementById('headerVoiceWpmLabel');
+                if (hCount && sessionState) hCount.textContent = sessionState.totalFillerCount ?? 0;
+                if (hRate && sessionState) hRate.textContent = Number(sessionState.fillerRatePercent || 0).toFixed(1);
+                if (hWpm && sessionWpmState) {
+                    hWpm.textContent = sessionWpmState.averageWpm != null ? Math.round(sessionWpmState.averageWpm) + ' WPM' : '-- WPM';
+                }
+
+                var oWords = document.getElementById('overallFillerTotalWords');
+                var oCount = document.getElementById('overallFillerCount');
+                var oRate = document.getElementById('overallFillerRate');
+                var oStt = document.getElementById('overallSttCollapsed');
+                var oGuide = document.getElementById('overallFillerGuidance');
+                var oChips = document.getElementById('overallFillerTopChips');
+
+                if (sessionState) {
+                    if (oWords) oWords.textContent = sessionState.totalWords ?? 0;
+                    if (oCount) oCount.textContent = sessionState.totalFillerCount ?? 0;
+                    if (oRate) oRate.textContent = Number(sessionState.fillerRatePercent || 0).toFixed(1) + '%';
+                    if (oStt) oStt.textContent = sessionState.sttDuplicatesCollapsed ?? 0;
+                    if (oGuide) oGuide.textContent = sessionState.guidanceText || '';
+                    if (oChips) oChips.innerHTML = renderTopChipsHtml(sessionState.topFillers, 6);
+                }
+
+                if (sessionWpmState) {
+                    var oWpm = document.getElementById('overallSessionWpm');
+                    var oPace = document.getElementById('overallSessionWpmPace');
+                    var oSpeak = document.getElementById('overallSessionSpeakSec');
+                    var oWpmGuide = document.getElementById('overallWpmGuidance');
+                    if (oWpm) oWpm.textContent = sessionWpmState.averageWpm != null ? Math.round(sessionWpmState.averageWpm) + ' WPM' : '--';
+                    if (oPace) oPace.textContent = sessionWpmState.averageWpm != null ? sessionWpmState.paceLabel : 'Chưa đo Voice';
+                    if (oSpeak) oSpeak.textContent = Number(sessionWpmState.totalEffectiveSpeakingSeconds || 0).toFixed(1) + 's';
+                    if (oWpmGuide) oWpmGuide.textContent = sessionWpmState.practiceGuidance || '';
+                }
+            }
+
+            function renderSessionModalBody() {
+                var analyzer = getAnalyzer();
+                var esc = analyzer ? analyzer.escapeHtml : function (s) { return String(s); };
+                var s = sessionState || {};
+                var ws = sessionWpmState || {};
+                var wpmMap = {};
+                if (Array.isArray(ws.answers)) {
+                    ws.answers.forEach(function (aw) {
+                        if (aw && aw.messageId) wpmMap[aw.messageId] = aw.metrics;
+                    });
+                }
+
+                var wpmSourceBadge = document.getElementById('modalSessionWpmSourceBadge');
+                if (wpmSourceBadge) {
+                    wpmSourceBadge.textContent = ws.totalVoiceAnswers > 0
+                        ? (ws.acousticAnswersCount + ' câu đo âm học · ' + ws.estimatedAnswersCount + ' câu ước lượng')
+                        : 'Chưa có câu trả lời thu âm';
+                }
+
+                var wpmKpiRow = document.getElementById('modalSessionWpmKpiRow');
+                if (wpmKpiRow) {
+                    var avgDisplay = ws.averageWpm != null ? Math.round(ws.averageWpm) + ' WPM' : '-- WPM';
+                    wpmKpiRow.innerHTML =
+                        '<div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-white border">'
+                        + '<div class="fw-bold fs-6 text-primary">' + avgDisplay + '</div>'
+                        + '<div class="small text-muted">' + (ws.averageWpm != null ? esc(ws.paceLabel) : 'Chưa đủ dữ liệu') + '</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-white border">'
+                        + '<div class="fw-bold fs-6 text-success">' + Number(ws.totalEffectiveSpeakingSeconds || 0).toFixed(1) + 's</div>'
+                        + '<div class="small text-muted">Thời lượng nói thực</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-white border">'
+                        + '<div class="fw-bold fs-6 text-secondary">' + Number(ws.totalLongPauseSeconds || 0).toFixed(1) + 's</div>'
+                        + '<div class="small text-muted">Loại ' + (ws.totalLongPauseCount || 0) + ' dừng dài</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2 rounded-3 bg-white border">'
+                        + '<div class="fw-bold fs-6 text-dark">' + (ws.totalWordsMeasured || 0) + '</div>'
+                        + '<div class="small text-muted">Tổng từ đo WPM</div></div></div>';
+                }
+
+                var wpmGuideEl = document.getElementById('modalSessionWpmGuidance');
+                if (wpmGuideEl) wpmGuideEl.textContent = ws.practiceGuidance || '';
+                var wpmRuleEl = document.getElementById('modalSessionWpmRuleSummary');
+                if (wpmRuleEl) wpmRuleEl.textContent = ws.ruleSummary || '';
+
+                var kpiRow = document.getElementById('modalSessionKpiRow');
+                if (kpiRow) {
+                    kpiRow.innerHTML =
+                        '<div class="col-6 col-md-3"><div class="p-2.5 rounded-3 bg-light border">'
+                        + '<div class="fw-bold fs-5 text-primary">' + (s.totalWords || 0) + '</div>'
+                        + '<div class="small text-muted">Tổng số từ (' + (s.totalAnswers || 0) + ' câu)</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2.5 rounded-3 bg-light border">'
+                        + '<div class="fw-bold fs-5 text-warning-emphasis">' + (s.totalFillerCount || 0) + '</div>'
+                        + '<div class="small text-muted">Từ ngập ngừng (VI: ' + (s.vietnameseCount || 0) + ' · EN: ' + (s.englishCount || 0) + ')</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2.5 rounded-3 bg-light border">'
+                        + '<div class="fw-bold fs-5 text-dark">' + Number(s.fillerRatePercent || 0).toFixed(1) + '%</div>'
+                        + '<div class="small text-muted">Tỷ lệ từ đệm / tổng từ</div></div></div>'
+                        + '<div class="col-6 col-md-3"><div class="p-2.5 rounded-3 bg-light border">'
+                        + '<div class="fw-bold fs-5 text-info">' + (s.sttDuplicatesCollapsed || 0) + '</div>'
+                        + '<div class="small text-muted">Lặp do STT đã gộp</div></div></div>';
+                }
+
+                var guideEl = document.getElementById('modalSessionGuidance');
+                if (guideEl) {
+                    guideEl.textContent = s.guidanceText || 'Chưa có câu trả lời nào trong phiên.';
+                }
+
+                var topEl = document.getElementById('modalSessionTopFillers');
+                if (topEl) {
+                    topEl.innerHTML = renderTopChipsHtml(s.topFillers, 12);
+                }
+
+                var listEl = document.getElementById('modalSessionAnswersList');
+                if (listEl) {
+                    var answers = Array.isArray(s.answers) ? s.answers : [];
+                    if (answers.length === 0) {
+                        listEl.innerHTML = '<div class="text-muted small fst-italic">Chưa có câu trả lời nào được lưu trong phiên này.</div>';
+                    } else {
+                        listEl.innerHTML = answers.map(function (a) {
+                            var highlighted = analyzer ? analyzer.highlightTranscriptHtml(a.content || '') : esc(a.content || '');
+                            var wm = wpmMap[a.messageId];
+                            var wpmHtml = '';
+                            if (wm) {
+                                var srcText = wm.isAcousticMeasured ? 'Đo âm học' : 'Ước lượng';
+                                if (wm.status === 'ok' && wm.wpm != null) {
+                                    wpmHtml = '<span class="badge rounded-pill border ' + getPaceBadgeClass(wm.paceCategory) + '">'
+                                        + '<i class="fas fa-tachometer-alt me-1"></i>'
+                                        + Math.round(wm.wpm) + ' WPM · ' + esc(wm.paceLabel) + ' (' + srcText + ' · ' + Number(wm.effectiveSpeakingSeconds || 0).toFixed(1) + 's)'
+                                        + '</span>';
+                                } else {
+                                    wpmHtml = '<span class="badge rounded-pill border bg-secondary-subtle text-secondary-emphasis">'
+                                        + esc(wm.paceLabel || 'Chưa đủ dữ liệu WPM')
+                                        + '</span>';
+                                }
+                            } else {
+                                wpmHtml = '<span class="badge rounded-pill border bg-light text-secondary">Nhập bàn phím</span>';
+                            }
+
+                            return '<div class="border rounded-3 p-3 bg-white">'
+                                + '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1.5">'
+                                + '<div class="d-flex align-items-center gap-1.5 flex-wrap">'
+                                + '<span class="fw-bold small">Câu ' + a.questionIndex + '</span>'
+                                + wpmHtml
+                                + '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">'
+                                + a.fillerCount + ' từ đệm (' + Number(a.fillerRatePercent || 0).toFixed(1) + '%)</span>'
+                                + (a.sttDuplicatesCollapsed > 0
+                                    ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Đã gộp ' + a.sttDuplicatesCollapsed + ' lặp STT</span>'
+                                    : '')
+                                + '</div>'
+                                + '<button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-1 fw-semibold" onclick="window.FillerReviewUI.openEditTranscriptModal(' + a.messageId + ')">'
+                                + '<i class="fas fa-edit me-1"></i>Xem / Sửa transcript</button>'
+                                + '</div>'
+                                + '<div class="filler-highlight-box p-2 rounded-2 border small">' + highlighted + '</div>'
+                                + '</div>';
+                        }).join('');
+                    }
+                }
+            }
+
+            function openSessionFillerModal() {
+                renderSessionModalBody();
+                var el = document.getElementById('sessionFillerModal');
+                if (el && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(el).show();
+                }
+            }
+
+            function openWpmConfigModal() {
+                var errAlert = document.getElementById('wpmConfigErrorAlert');
+                if (errAlert) errAlert.classList.add('d-none');
+
+                var c = wpmConfig || {};
+                var elPause = document.getElementById('cfgLongPauseSec');
+                var elViSlow = document.getElementById('cfgViSlowMax');
+                var elViFast = document.getElementById('cfgViFastMin');
+                var elEnSlow = document.getElementById('cfgEnSlowMax');
+                var elEnFast = document.getElementById('cfgEnFastMin');
+                if (elPause) elPause.value = c.longPauseThresholdSeconds ?? 1.5;
+                if (elViSlow) elViSlow.value = c.vietnameseSlowMaxWpm ?? 110;
+                if (elViFast) elViFast.value = c.vietnameseFastMinWpm ?? 160;
+                if (elEnSlow) elEnSlow.value = c.englishSlowMaxWpm ?? 115;
+                if (elEnFast) elEnFast.value = c.englishFastMinWpm ?? 165;
+
+                var sessionModalEl = document.getElementById('sessionFillerModal');
+                if (sessionModalEl && window.bootstrap) {
+                    var sInst = bootstrap.Modal.getInstance(sessionModalEl);
+                    if (sInst) sInst.hide();
+                }
+
+                var el = document.getElementById('wpmConfigModal');
+                if (el && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(el).show();
+                }
+            }
+
+            function saveWpmConfig() {
+                var wpmApi = getWpmAnalyzer();
+                var errAlert = document.getElementById('wpmConfigErrorAlert');
+                if (!wpmApi) return;
+
+                var pause = parseFloat(document.getElementById('cfgLongPauseSec')?.value || '1.5');
+                var viSlow = parseInt(document.getElementById('cfgViSlowMax')?.value || '110', 10);
+                var viFast = parseInt(document.getElementById('cfgViFastMin')?.value || '160', 10);
+                var enSlow = parseInt(document.getElementById('cfgEnSlowMax')?.value || '115', 10);
+                var enFast = parseInt(document.getElementById('cfgEnFastMin')?.value || '165', 10);
+
+                if (!Number.isFinite(pause) || pause < 0.5 || pause > 5.0 ||
+                    viSlow < 50 || viFast < viSlow + 15 || enSlow < 50 || enFast < enSlow + 15) {
+                    if (errAlert) {
+                        errAlert.textContent = 'Ngưỡng không hợp lệ: khoảng dừng dài phải trong 0.5–5.0s và ngưỡng Nhanh phải lớn hơn Chậm ít nhất 15 WPM.';
+                        errAlert.classList.remove('d-none');
+                    }
+                    return;
+                }
+
+                wpmConfig = wpmApi.saveConfig({
+                    longPauseThresholdSeconds: pause,
+                    vietnameseSlowMaxWpm: viSlow,
+                    vietnameseFastMinWpm: viFast,
+                    englishSlowMaxWpm: enSlow,
+                    englishFastMinWpm: enFast
+                }, serverWpmDefaults);
+
+                refreshLiveAnalysis(false);
+                var el = document.getElementById('wpmConfigModal');
+                if (el && window.bootstrap) {
+                    var inst = bootstrap.Modal.getInstance(el);
+                    if (inst) inst.hide();
+                }
+            }
+
+            function resetWpmConfig() {
+                var wpmApi = getWpmAnalyzer();
+                if (!wpmApi) return;
+                wpmConfig = wpmApi.resetSavedConfig(serverWpmDefaults);
+                openWpmConfigModal();
+                refreshLiveAnalysis(false);
+            }
+
+            function refreshEditModalPreview() {
+                var analyzer = getAnalyzer();
+                var wpmApi = getWpmAnalyzer();
+                var ta = document.getElementById('editTranscriptTextarea');
+                var hiddenId = document.getElementById('editTranscriptMessageId');
+                if (!analyzer || !ta) return;
+                var val = ta.value || '';
+                var res = analyzer.analyzeText(val);
+
+                var preview = document.getElementById('editTranscriptHighlightPreview');
+                if (preview) {
+                    preview.innerHTML = val.trim()
+                        ? analyzer.highlightTranscriptHtml(val, res)
+                        : '<span class="text-muted fst-italic">Transcript đang trống.</span>';
+                }
+
+                var statsEl = document.getElementById('editTranscriptLiveStats');
+                if (statsEl) {
+                    statsEl.textContent = res.fillerCount + ' từ đệm (' + Number(res.fillerRatePercent || 0).toFixed(1) + '%)';
+                }
+
+                var sttEl = document.getElementById('editTranscriptSttDup');
+                if (sttEl) {
+                    if (res.sttDuplicatesCollapsed > 0) {
+                        sttEl.textContent = 'Đã gộp ' + res.sttDuplicatesCollapsed + ' lặp STT';
+                        sttEl.classList.remove('d-none');
+                    } else {
+                        sttEl.classList.add('d-none');
+                    }
+                }
+
+                var wpmBadgeEl = document.getElementById('editTranscriptWpmLiveBadge');
+                if (wpmBadgeEl && wpmApi && hiddenId) {
+                    var msgId = parseInt(hiddenId.value, 10);
+                    var wAns = (sessionWpmState && Array.isArray(sessionWpmState.answers))
+                        ? sessionWpmState.answers.find(function (x) { return Number(x.messageId) === msgId; })
+                        : null;
+                    if (wAns && wAns.metrics) {
+                        var recalc = wpmApi.recalculateMetricsForTranscript(wAns.metrics, val, wpmConfig);
+                        wpmBadgeEl.classList.remove('d-none');
+                        if (recalc.status === 'ok' && recalc.wpm != null) {
+                            wpmBadgeEl.textContent = Math.round(recalc.wpm) + ' WPM · ' + recalc.paceLabel;
+                            wpmBadgeEl.className = 'badge rounded-pill border ' + getPaceBadgeClass(recalc.paceCategory);
+                        } else {
+                            wpmBadgeEl.textContent = recalc.paceLabel || 'Chưa đủ dữ liệu';
+                            wpmBadgeEl.className = 'badge rounded-pill border bg-secondary-subtle text-secondary-emphasis';
+                        }
+                    } else {
+                        wpmBadgeEl.classList.add('d-none');
+                    }
+                }
+
+                var chipsEl = document.getElementById('editTranscriptTopFillers');
+                if (chipsEl) {
+                    chipsEl.innerHTML = renderTopChipsHtml(res.topFillers, 10);
+                }
+            }
+
+            function openEditTranscriptModal(messageId) {
+                var answers = (sessionState && Array.isArray(sessionState.answers)) ? sessionState.answers : [];
+                var found = answers.find(function (a) { return Number(a.messageId) === Number(messageId); });
+                var domTextEl = document.getElementById('candidate-msg-content-' + messageId);
+                var currentText = found ? found.content : (domTextEl ? domTextEl.textContent : '');
+
+                var hiddenId = document.getElementById('editTranscriptMessageId');
+                var ta = document.getElementById('editTranscriptTextarea');
+                if (hiddenId) hiddenId.value = messageId;
+                if (ta) ta.value = currentText || '';
+
+                refreshEditModalPreview();
+
+                var sessionModalEl = document.getElementById('sessionFillerModal');
+                if (sessionModalEl && window.bootstrap) {
+                    var inst = bootstrap.Modal.getInstance(sessionModalEl);
+                    if (inst) inst.hide();
+                }
+
+                var modalEl = document.getElementById('editTranscriptModal');
+                if (modalEl && window.bootstrap) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            }
+
+            function saveEditedTranscript() {
+                var hiddenId = document.getElementById('editTranscriptMessageId');
+                var ta = document.getElementById('editTranscriptTextarea');
+                var btn = document.getElementById('btnSaveEditedTranscript');
+                if (!hiddenId || !ta) return;
+
+                var messageId = parseInt(hiddenId.value, 10);
+                var transcript = (ta.value || '').trim();
+                var statusAlert = document.getElementById('editTranscriptStatusAlert');
+                if (!transcript) {
+                    if (statusAlert) {
+                        statusAlert.className = 'alert alert-warning py-2 px-3 small rounded-3 mb-3';
+                        statusAlert.textContent = 'Nội dung transcript không được để trống.';
+                    }
+                    return;
+                }
+
+                var tokenInput = document.querySelector('#editTranscriptModal input[name="__RequestVerificationToken"]')
+                    || document.querySelector('#chatForm input[name="__RequestVerificationToken"]')
+                    || document.querySelector('input[name="__RequestVerificationToken"]');
+                var tokenVal = tokenInput ? tokenInput.value : '';
+                if (statusAlert) {
+                    statusAlert.classList.add('d-none');
+                    statusAlert.textContent = '';
+                }
+
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
+                }
+
+                fetch('/Interview/UpdateAnswerTranscript', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'RequestVerificationToken': tokenVal
+                    },
+                    body: JSON.stringify({
+                        sessionId: sessionIdVal,
+                        messageId: messageId,
+                        transcript: transcript
+                    })
+                })
+                .then(function (res) {
+                    return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+                })
+                .then(function (pack) {
+                    if (!pack.ok || !pack.data || !pack.data.success) {
+                        var errMsg = (pack.data && pack.data.error) ? pack.data.error : 'Không thể cập nhật transcript.';
+                        if (statusAlert) {
+                            statusAlert.className = 'alert alert-danger py-2 px-3 small rounded-3 mb-3';
+                            statusAlert.textContent = errMsg;
+                        }
+                        return;
+                    }
+
+                    var msgContentEl = document.getElementById('candidate-msg-content-' + messageId);
+                    if (msgContentEl) msgContentEl.textContent = pack.data.transcript;
+
+                    var ans = pack.data.answerAnalysis;
+                    var msgBadgeEl = document.getElementById('msg-filler-badge-' + messageId);
+                    if (msgBadgeEl && ans) {
+                        msgBadgeEl.innerHTML = '<i class="fas fa-wave-square me-1"></i>' + ans.fillerCount + ' từ đệm (' + Number(ans.fillerRatePercent || 0).toFixed(1) + '%)';
+                        msgBadgeEl.className = 'badge rounded-pill px-2.5 py-1 border '
+                            + (ans.fillerCount > 0 ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle' : 'bg-light text-secondary border-secondary-subtle');
+                    }
+
+                    var aw = pack.data.answerWpm;
+                    var msgWpmBadgeEl = document.getElementById('msg-wpm-badge-' + messageId);
+                    if (msgWpmBadgeEl && aw) {
+                        var srcTag = aw.isAcousticMeasured ? 'Đo âm học' : 'Ước lượng';
+                        msgWpmBadgeEl.className = 'badge rounded-pill px-2.5 py-1 border ' + getPaceBadgeClass(aw.paceCategory);
+                        msgWpmBadgeEl.innerHTML = '<i class="fas fa-tachometer-alt me-1"></i>'
+                            + (aw.status === 'ok' && aw.wpm != null ? (Math.round(aw.wpm) + ' WPM · ' + aw.paceLabel + ' (' + srcTag + ')') : aw.paceLabel);
+                    }
+
+                    updateSessionDom(pack.data.sessionSummary, pack.data.sessionWpmSummary);
+
+                    var modalEl = document.getElementById('editTranscriptModal');
+                    if (modalEl && window.bootstrap) {
+                        var mInst = bootstrap.Modal.getInstance(modalEl);
+                        if (mInst) mInst.hide();
+                    }
+                })
+                .catch(function (err) {
+                    console.error('Lỗi cập nhật transcript:', err);
+                    if (statusAlert) {
+                        statusAlert.className = 'alert alert-danger py-2 px-3 small rounded-3 mb-3';
+                        statusAlert.textContent = 'Lỗi kết nối khi lưu transcript.';
+                    }
+                })
+                .finally(function () {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-save me-1"></i>Lưu transcript & Tính lại';
+                    }
+                });
+            }
+
+            return {
+                getWpmConfig: getWpmConfig,
+                refreshLiveAnalysis: refreshLiveAnalysis,
+                onSttTranscriptFinalized: onSttTranscriptFinalized,
+                onSttError: onSttError,
+                clearDraftVoiceState: clearDraftVoiceState,
+                restoreOriginalStt: restoreOriginalStt,
+                togglePanel: togglePanel,
+                openSessionFillerModal: openSessionFillerModal,
+                openWpmConfigModal: openWpmConfigModal,
+                saveWpmConfig: saveWpmConfig,
+                resetWpmConfig: resetWpmConfig,
+                openEditTranscriptModal: openEditTranscriptModal,
+                refreshEditModalPreview: refreshEditModalPreview,
+                saveEditedTranscript: saveEditedTranscript
+            };
+        })();
+
+        window.FillerReviewUI = FillerReviewUI;
+
         // Khởi tạo sự kiện DOM khi trang sẵn sàng
         document.addEventListener("DOMContentLoaded", function () {
             // Tự động cuộn xuống dưới cùng khi load trang
@@ -3691,6 +5159,22 @@
             // Khởi tạo Voice Engine (Speech-to-Text & Text-to-Speech)
             if (window.VoiceManager) {
                 window.VoiceManager.init();
+            }
+
+            if (window.FillerReviewUI) {
+                window.FillerReviewUI.refreshLiveAnalysis(false);
+                var answerEl = document.getElementById('answerInput');
+                if (answerEl) {
+                    answerEl.addEventListener('input', function () {
+                        window.FillerReviewUI.refreshLiveAnalysis(false);
+                    });
+                }
+                var editTa = document.getElementById('editTranscriptTextarea');
+                if (editTa) {
+                    editTa.addEventListener('input', function () {
+                        window.FillerReviewUI.refreshEditModalPreview();
+                    });
+                }
             }
 
             // Hiển thị nội dung nhận xét tổng quan bằng Markdown

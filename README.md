@@ -1,141 +1,87 @@
-# SmartCV AI - Hệ Thống Tạo CV & Gợi Ý Việc Làm Thông Minh
+# SmartCV AI — Hệ Thống AI Đa Mô Hình Cục Bộ Cho Tuyển Dụng & Mô Phỏng Phỏng Vấn
 
-**SmartCV AI** là một nền tảng toàn diện tích hợp Trí tuệ Nhân tạo, hỗ trợ ứng viên thiết kế CV chuyên nghiệp, quản lý hồ sơ trực tuyến, đồng thời tự động kết nối và gợi ý các cơ hội việc làm phù hợp nhất từ nhà tuyển dụng dựa trên độ tương thích của kỹ năng và kinh nghiệm. 
+**SmartCV AI** là nền tảng HRTech/EdTech vận hành theo kiến trúc **Khung AI Đa Mô Hình Chạy Cục Bộ (Local Multi-Model AI Framework · Zero-Data-Egress)**, giải quyết trọn vẹn vòng đời tìm việc và sàng lọc hồ sơ: thiết kế CV chuẩn ATS, ẩn danh dữ liệu định danh (PII), so khớp tuyển dụng lai 3 vòng kèm bằng chứng chống ảo giác, và phòng phỏng vấn ảo đa phương thức (Giọng nói Việt–Anh + Webcam xử lý cục bộ trên trình duyệt).
 
-Dự án là sự kết hợp tối ưu giữa mô hình **Monolith** mạnh mẽ (ASP.NET Core) và kiến trúc **Microservices** linh hoạt cho tác vụ xử lý ngôn ngữ tự nhiên (Python FastAPI).
-
----
-
-## ✨ Các Tính Năng Nổi Bật
-
-### 1. Trình Biên Tập CV Tương Tác Trực Quan (Interactive CV Builder)
-*   **Kéo thả linh hoạt:** Sắp xếp thứ tự các mục thông tin (Kinh nghiệm, Học vấn, Kỹ năng, Chứng chỉ...) dễ dàng nhờ thư viện `vuedraggable`.
-*   **Đa dạng giao diện mẫu:** Hơn 30 mẫu CV chuyên nghiệp được tối ưu hóa hiển thị (như mẫu *NguyenYenNhi*, *DinhXuanThao*, *ModernBrownProfessional*, *DaoPhuQuy*...).
-*   **Xuất bản & Chia sẻ:** Hỗ trợ xuất file PDF chất lượng cao, giữ nguyên định dạng in ấn chuyên nghiệp (A4 portrait) và chế độ chia sẻ CV trực tuyến qua đường dẫn Slug bảo mật.
-
-### 2. Gợi Ý Việc Làm Thông Minh (AI Smart Match)
-*   **Xử lý ngôn ngữ tự nhiên:** Sử dụng mô hình AI chuyên dụng `sentence-transformers` viết bằng Python FastAPI để trích xuất từ khóa, phân tích nội dung CV và tin tuyển dụng.
-*   **Chấm điểm tương thích:** Đánh giá mức độ phù hợp giữa ứng viên và công việc theo phần trăm độ khớp của kỹ năng, mức lương mong muốn và vị trí địa lý.
-
-### 3. Phân Quyền & Quản Lý Hệ Thống
-*   **Phân quyền chi tiết (Roles):** Quản lý luồng nghiệp vụ riêng biệt cho Ứng viên (Candidate), Nhà tuyển dụng (Recruiter), và Quản trị viên (Admin).
-*   **Gói hội viên Pro (Premium Services):** Tích hợp dịch vụ nâng cấp tài khoản Pro để mở khóa các mẫu CV cao cấp và tăng giới hạn tính năng.
-
-### 4. Mô Phỏng Phỏng Vấn STAR & Cố Vấn Tiếng Anh (Local AI Interview)
-*   **Phỏng vấn tình huống thích ứng:** Tự động phát hiện lỗ hổng kỹ năng (Skill Gaps) từ CV và Job tuyển dụng, đóng vai Tech Lead đặt câu hỏi đào sâu kỹ thuật bám sát cấu trúc STAR (*Situation, Task, Action, Result*).
-*   **Chấm điểm định lượng & English Polishing:** Đánh giá độc lập 4 trụ cột STAR (thang điểm 100), nhận diện số liệu định lượng và hỗ trợ viết lại câu trả lời sang Tiếng Anh chuyên nghiệp (kèm trích xuất Power Phrases).
-*   **Vận hành cục bộ bảo mật:** Sử dụng mô hình ngôn ngữ lớn chạy cục bộ (Qwen 2.5 qua Ollama) với tốc độ đạt ~80 tokens/s trên GPU cá nhân, tích hợp cơ chế dự phòng 3 tầng (Failover) an toàn tuyệt đối.
+Hệ thống kết hợp **ASP.NET Core (.NET 10)**, **Vue 3 (Vite)** cho trình biên tập CV tương tác, **Python FastAPI** cho dịch vụ Vector/PII/Voice AI và **Ollama Local LLM** cho mô hình tự huấn luyện QLoRA `smartcv-ats-3b` và `qwen2.5:3b` với **chi phí Cloud API = \$0**.
 
 ---
 
-## 🗺️ Lộ Trình Phát Triển Hệ Thống (Development Roadmap)
+## ✨ Điểm Mới & Tính Năng Cốt Lõi
 
-Hệ thống đang được nâng cấp toàn diện theo kiến trúc **Khung AI đa mô hình chạy cục bộ (Local Multi-Model AI Framework)** trong 12 tuần tới. Chi tiết lộ trình xem tại: 📄 **[docs/product-plans/ROADMAP.md](docs/product-plans/ROADMAP.md)**.
+### 1. Động Cơ So Khớp Lai 3 Vòng & Chống Ảo Giác (3-Stage Explainable Local AI)
+*   **Vòng 1 — Lọc Vector Ngữ Nghĩa Siêu Tốc (`MiniLM-L12-v2`, 384d):** Quét `3.320` hồ sơ CV đã ẩn danh PII trong **`39.79 ms` (P50)** / `44.40 ms` (P95) với bộ nhớ đệm vector trên RAM; hỗ trợ chế độ kép (**Ứng viên thực tế từ SQL Server** và **Kho mẫu 3.320 CV Demo/NCKH**).
+*   **Vòng 2 — Chấm Điểm ATS Thực Chiến (`ats_scorer.py`):** Phân biệt kỹ năng đã chứng minh qua dự án (*Proven Skills*) với kỹ năng liệt kê chay (*Unverified Skills*), áp dụng Knockout Rule & đánh giá số năm kinh nghiệm.
+*   **Vòng 3 — Thẩm Định Sâu Bằng QLoRA Tự Huấn Luyện (`smartcv-ats-3b`) + Hậu Kiểm Grounding (`AtsGroundingService`):**
+    *   Chấm điểm theo Rubric 4 tiêu chí (`40/30/20/10`) và trích xuất `evidence_quote` nguyên văn từ CV.
+    *   Bộ hậu kiểm `AtsGroundingService` (C#) kiểm chứng từng trích dẫn trực tiếp trên văn bản CV nguồn, gắn huy hiệu **`Verified Grounding ✓`** để ngăn chặn AI bịa kỹ năng.
+*   **Trang Kiểm Chứng Trực Tiếp (`/SmartMatch/AiShowcase`):** Giám sát live health của 4 động cơ Local AI và đối chiếu số liệu thực nghiệm `RQ1–RQ4`.
 
-* **Trọng tâm 1:** Chuẩn hóa & ẩn danh hóa thông tin cá nhân (PII De-identification) trên tập dữ liệu Resume - JD song ngữ.
-* **Trọng tâm 2:** Tối ưu hóa động cơ lọc CV ngữ nghĩa siêu tốc với Sentence-Transformers và Vector Cache hiệu năng cao.
-* **Trọng tâm 3:** Tinh chỉnh mô hình cục bộ (Local SLM/LLM) chấm điểm và phân tích năng lực chuẩn ATS.
-* **Trọng tâm 4:** Phòng phỏng vấn ảo mô phỏng tình huống STAR và tích hợp trợ lý sửa lỗi tiếng Anh chuyên sâu.
-* **Trọng tâm 5:** Đóng gói toàn bộ cụm microservices AI chạy độc lập 100% offline bằng Docker Compose.
+### 2. Phòng Phỏng Vấn Ảo STAR & Phân Tích Giọng Nói Việt–Anh (Local Voice + On-Device Webcam)
+*   **Phỏng vấn tình huống STAR & English Polishing:** Tự động phát hiện lỗ hổng kỹ năng từ CV/JD, chấm điểm 4 trụ cột STAR kèm thang neo phân hóa điểm rõ ràng và quy tắc chống bịa số liệu (`HMIR = 0%`).
+*   **Voice AI Hybrid (`Faster-Whisper int8` + `Edge-TTS SHA-256 Cache`):**
+    *   Tích hợp `TECH_INITIAL_PROMPT` (`V2`) tối ưu nhận diện tiếng Việt pha thuật ngữ IT (giảm `16.46` điểm % WER code-switching, tăng nhận diện thuật ngữ từ `43.75% → 62.50%`, `RTF ≈ 0.134` thuần CPU).
+    *   **Voice Analytics:** Đo tốc độ nói thực tế (**WPM Pace Gauge** loại khoảng dừng dài), phát hiện và tô sáng **từ ngập ngừng song ngữ Việt–Anh** (cho phép chỉnh sửa transcript và tính lại tức thì).
+*   **Webcam Mock Interview Ưu Tiên Quyền Riêng Tư:** Mặc định tắt, yêu cầu Consent rõ ràng, xử lý **100% trên trình duyệt** (`FaceDetector` / Canvas 2D), không lưu và không gửi video lên máy chủ.
 
----
-
-## 📂 Cấu Trúc Dự Án (Tóm Tắt)
-
-*   `DoAnCS/` (Root): Mã nguồn chính ASP.NET Core MVC (Backend).
-    *   `Controllers/`, `Models/`, `Views/`: Các thành phần điều hướng, thực thể dữ liệu và giao diện người dùng.
-    *   `Services/`: Các dịch vụ xử lý logic nghiệp vụ.
-    *   `wwwroot/`: Tài nguyên tĩnh (CSS, JS, hình ảnh, CV upload...).
-*   `CVBuilderApp/`: Trình biên tập CV trực quan phát triển bằng Vue 3. Khi build sẽ đẩy sản phẩm vào `wwwroot/cvbuilder/`.
-*   `AiMatchService/`: Dịch vụ gợi ý việc làm thông minh dựa trên AI (Python, FastAPI, Sentence-Transformers).
-*   `DtbDoAnCS/` & `SQLDoAnCS.sql`: Các file script và seed dữ liệu khởi tạo cơ sở dữ liệu SQL Server.
-
----
-
-## 🛠️ Yêu Cầu Hệ Thống
-
-Trước khi bắt đầu, hãy đảm bảo máy tính của bạn đã được cài đặt:
-1.  **.NET SDK 10.0** trở lên.
-2.  **Node.js** (khuyên dùng LTS) để cài đặt dependency và build ứng dụng Vue.
-3.  **Python 3.10+** cho dịch vụ AI.
-4.  **SQL Server** làm Hệ quản trị cơ sở dữ liệu.
+### 3. Hệ Sinh Thái Sản Phẩm Hoàn Chỉnh & Sẵn Sàng Vận Hành (22/22 Production Readiness)
+*   **Interactive CV Builder (Vue 3):** Kéo thả mục lục, hơn 30 mẫu CV chuẩn in ấn A4 PDF (Playwright), nhập PDF tự động bóc tách layout 2 cột, chia sẻ link Slug bảo mật và sinh **Thư xin việc Cover Letter AI cục bộ**.
+*   **Theo dõi Ứng tuyển Kanban & Lịch Phỏng Vấn:** 5 cột tiến độ, đặt lịch đa múi giờ (`Asia/Ho_Chi_Minh`), xuất lịch `.ics` (RFC 5545), liên kết Google Calendar 1-click và dịch vụ nhắc hẹn nền có kiểm soát Consent.
+*   **Thương mại hóa & Bảo mật:** Phân quyền 3 vai trò (`Candidate`, `Recruiter`, `Admin`), nâng cấp gói **Pro qua PayOS** (xác minh API/Webhook), kiểm soát hạn mức AI ngày (`IAiQuotaService`), bảo vệ FastAPI bằng `X-Internal-Api-Key`, chống IDOR/CSRF và mã hóa AES-256-CBC (`ENC2:`).
 
 ---
 
-## 🚀 Hướng Dẫn Chạy Dự Án
+## 📊 Tóm Tắt Kết Quả Thực Nghiệm Khoa Học (RQ1–RQ4)
 
-### Bước 1: Khởi Tạo Cơ Sở Dữ Liệu
-1. Mở SQL Server Management Studio (SSMS) hoặc công cụ tương đương.
-2. Tạo database mới với tên: `DoAnWebCS`.
-3. Thực thi file script `SQLDoAnCS.sql` ở thư mục gốc để khởi tạo bảng và dữ liệu mẫu.
-4. (Tùy chọn) Thực thi thêm các script seed trong thư mục `DtbDoAnCS` nếu cần.
-5. Cấu hình lại chuỗi kết nối (Connection String) trong file `appsettings.json` tại mục `DefaultConnection` sao cho khớp với tài khoản SQL Server của bạn.
+| Nghiên cứu | Tập đánh giá | Kết quả chính của SmartCV Local AI |
+| :--- | :--- | :--- |
+| **RQ1 — Xếp hạng Lai** | 600 cặp (50 CV × 12 JD, QWK = `0.8661`) | `Proposed_Hybrid_v2_1` dẫn đầu **MAP = `0.8316`**, **R@5 = `0.5995`**, vượt có ý nghĩa thống kê Keyword/BM25 (`p < 0.05`). |
+| **RQ2 — QLoRA ATS (`smartcv-ats-3b`)** | 60 cặp chuẩn vàng (2 chuyên gia, `r = 0.9884`) | Đạt **Pearson `r = 0.8495`**, **Spearman `ρ = 0.8461`**, giảm **Hallucination `56.19% → 5.13%`** (hơn 10×), chi phí **`$0`**. |
+| **RQ3 — Voice & STAR AI** | 30 kịch bản STAR + 15 mẫu âm thanh 3 nhóm | Faster-Whisper V2 giảm WER Code-switching **`48.66% → 32.20%`**, `RTF = 0.1338`; Edge-TTS Cache tăng tốc **`828.4×`** (`6.3s → 7.6ms`); STAR `HMIR = 0.0%`. |
+| **RQ4 — Hiệu năng HTTP E2E** | 3.320 CV PII v2, tải đồng thời `N = 1..20` | Fast-filter **`39.79 ms` (P50)**, Warm LRU Cache tăng tốc **`5.07×`**, **`0.0%` lỗi** khi tải đồng thời, RAM peak `1,125 MB` thuần CPU. |
 
 ---
 
-### Bước 2: Chạy Backend ASP.NET Core
-Tại thư mục gốc của dự án, mở cửa sổ dòng lệnh (Terminal/Cmd) và chạy:
-```bash
-# Phục hồi các package NuGet và khởi chạy server
+## 📂 Cấu Trúc Dự Án
+
+*   `Controllers/`, `Models/`, `Services/`, `Views/`: Backend & UI ASP.NET Core (.NET 10), bao gồm `AtsGroundingService`, `AiBenchmarkSnapshotService`, `OllamaService`, `AiQuotaService`.
+*   `CVBuilderApp/`: Trình biên tập CV tương tác Vue 3 + Vite (build ra `wwwroot/cvbuilder/`).
+*   `AiMatchService/`: Microservice Python FastAPI (Sentence-Transformers, PII Sanitizer v2, ATS Scorer, Faster-Whisper V2, Edge-TTS Cache).
+*   `Data/nckh/`: Bộ dữ liệu PII v2, Vector Cache 384d và mô hình lượng tử hóa `models/smartcv-ats-3b-q4_k_m.gguf`.
+*   `nckh/`: Báo cáo tổng kết NCKH, bài báo IMRaD, 9 biểu đồ 300 DPI khóa SHA-256 và bộ phản biện.
+*   `docs/it-got-talent-2026/`: Hồ sơ đăng ký và kịch bản Demo 10 phút cho Hội thi IT Got Talent 2026 (Bảng D).
+*   `DtbDoAnCS/`: Các script SQL Server idempotent (tự động đồng bộ khi chạy `Program.cs`).
+
+---
+
+## 🚀 Hướng Dẫn Khởi Chạy Nhanh
+
+### 1. Nạp Mô Hình Local AI Vào Ollama (Cổng `11434`)
+Cài đặt [Ollama](https://ollama.com/), tải mô hình nền và nạp mô hình QLoRA ATS từ tệp GGUF sẵn có:
+```powershell
+# Mô hình tổng quát cho STAR Interview & Cover Letter
+ollama pull qwen2.5:3b
+
+# Nạp mô hình QLoRA ATS tự huấn luyện (từ Data/nckh/models/smartcv-ats-3b-q4_k_m.gguf)
+ollama create smartcv-ats-3b -f Modelfile.smartcv-ats-3b
+```
+
+### 2. Khởi Chạy Dịch Vụ Python AI (Cổng `8000`)
+```powershell
+run_ai_server.bat
+```
+
+### 3. Build Frontend Vue 3 & Khởi Chạy ASP.NET Core
+```powershell
+npm --prefix CVBuilderApp run build
 dotnet run
 ```
-Ứng dụng sẽ chạy ở cổng mặc định: `http://localhost:5170`
+Truy cập trang kiểm chứng kiến trúc & benchmark AI trực tiếp tại: `http://localhost:5168/SmartMatch/AiShowcase`
 
----
-
-### Bước 3: Build & Phát Triển Trình Tạo CV (Vue 3)
-*   **Phát triển cục bộ (Development):**
-    ```bash
-    npm run dev
-    ```
-*   **Biên dịch để chạy thực tế (Production):**
-    Khi có bất kỳ thay đổi nào trong thư mục `CVBuilderApp`, bạn cần biên dịch lại để đẩy file tĩnh vào dự án ASP.NET Core:
-    ```bash
-    npm run build
-    ```
-
----
-
-### Bước 4: Chạy Server AI Gợi Ý Việc Làm (Python)
-Tại thư mục gốc, bạn có thể chạy file khởi chạy nhanh tùy vào loại Terminal đang sử dụng:
-*   **Trên CMD hoặc PowerShell:**
-    ```cmd
-    run_ai_server.bat
-    ```
-*   **Trên Git Bash:**
-    ```bash
-    ./run_ai_server.bat
-    ```
-
-Hoặc có thể chạy thủ công theo các lệnh sau:
-```bash
-cd AiMatchService
-# Tạo môi trường ảo (nếu chưa có)
-python -m venv venv
-
-# Kích hoạt môi trường ảo:
-# - Trên Windows CMD / PowerShell:
-venv\Scripts\activate
-# - Trên Git Bash / Linux / macOS:
-source venv/Scripts/activate
-
-# Cài đặt thư viện cần thiết
-pip install -r requirements.txt
-
-# Chạy server FastAPI
-python main.py
+### 4. Hoặc Chạy Bằng Docker Compose
+```powershell
+docker compose up -d --build
 ```
-Dịch vụ gợi ý việc làm sẽ hoạt động tại địa chỉ: `http://127.0.0.1:8000` hoặc `http://localhost:8000`
-
----
-
-### Bước 5: Chạy Mô Hình Local AI Phỏng Vấn (Ollama)
-Cài đặt [Ollama](https://ollama.com/) và tải mô hình ngôn ngữ lớn để kích hoạt tính năng phỏng vấn ảo STAR và English Polishing cục bộ:
-```bash
-# Tải và chạy mô hình Qwen 2.5 3B (hoặc 1.5B/7B tùy cấu hình VRAM)
-ollama run qwen2.5:3b
-```
-Dịch vụ Ollama sẽ chạy nền tại cổng: `http://localhost:11434`
+*(Ứng dụng lắng nghe tại `http://localhost:8080`, tự kết nối SQL Server, FastAPI nội bộ có xác thực `X-Internal-Api-Key` và Ollama trên máy host qua `host.docker.internal:11434`.)*
 
 ---
 

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -31,12 +33,13 @@ namespace DoAnCS.Services
             "deepseek-r1:7b"
         };
 
-        public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger)
+        public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger, IConfiguration? configuration = null)
         {
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
-            // Dùng 127.0.0.1 thay cho localhost trên Windows để bỏ qua phân giải IPv6 ::1 (giảm độ trễ từ 2.2s xuống 0.09s)
-            _httpClient.BaseAddress = new Uri("http://127.0.0.1:11434/");
+            // OPS-01: Đọc URL Ollama từ cấu hình tập trung (Ollama:BaseUrl, mặc định http://127.0.0.1:11434)
+            var baseUrl = AppRuntimeHelper.GetOllamaBaseUrl(configuration).TrimEnd('/') + "/";
+            _httpClient.BaseAddress = new Uri(baseUrl);
             _logger = logger;
         }
 
@@ -52,6 +55,60 @@ namespace DoAnCS.Services
             {
                 _logger.LogWarning("[OllamaService] Kiểm tra IsAvailableAsync thất bại: {Message}", ex.Message);
                 return false;
+            }
+        }
+
+        public async Task<List<string>> GetInstalledModelsAsync()
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var res = await _httpClient.GetAsync("api/tags", cts.Token);
+                if (!res.IsSuccessStatusCode) return new List<string>();
+
+                string jsonStr = await res.Content.ReadAsStringAsync(cts.Token);
+                var data = JObject.Parse(jsonStr);
+                var modelsArr = data["models"] as JArray;
+                if (modelsArr == null || !modelsArr.Any()) return new List<string>();
+
+                return modelsArr
+                    .Select(m => m["name"]?.ToString())
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Select(n => n!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("[OllamaService] Không thể đọc danh sách model đã cài: {Message}", ex.Message);
+                return new List<string>();
+            }
+        }
+
+        public async Task<List<string>> GetLoadedModelsAsync()
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                var res = await _httpClient.GetAsync("api/ps", cts.Token);
+                if (!res.IsSuccessStatusCode) return new List<string>();
+
+                string jsonStr = await res.Content.ReadAsStringAsync(cts.Token);
+                var data = JObject.Parse(jsonStr);
+                var modelsArr = data["models"] as JArray;
+                if (modelsArr == null || !modelsArr.Any()) return new List<string>();
+
+                return modelsArr
+                    .Select(m => m["name"]?.ToString())
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Select(n => n!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug("[OllamaService] Không thể đọc /api/ps: {Message}", ex.Message);
+                return new List<string>();
             }
         }
 
@@ -141,6 +198,96 @@ namespace DoAnCS.Services
             string responseText = parsed["response"]?.ToString() ?? string.Empty;
 
             return responseText.Trim();
+        }
+
+        /// <summary>
+        /// Sinh phản hồi JSON theo danh sách mô hình ưu tiên (ví dụ smartcv-ats-3b QLoRA -> fallback qwen2.5:3b)
+        /// đồng thời đo chính xác thời gian phản hồi thực tế phục vụ Telemetry minh bạch.
+        /// </summary>
+        public async Task<OllamaGenerationResult> GenerateJsonWithPreferredModelAsync(
+            IEnumerable<string> preferredModels,
+            string prompt,
+            string? systemInstruction = null,
+            double temperature = 0.1,
+            int timeoutSeconds = 90)
+        {
+            var installed = await GetInstalledModelsAsync();
+            if (!installed.Any())
+            {
+                throw new InvalidOperationException("Ollama cục bộ không khả dụng hoặc chưa cài đặt mô hình nào.");
+            }
+
+            string? chosenModel = null;
+            var installedLower = installed.Select(m => new { Original = m, Lower = m.ToLowerInvariant().Trim() }).ToList();
+
+            foreach (var rawPref in preferredModels ?? Array.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(rawPref)) continue;
+                string pref = rawPref.ToLowerInvariant().Trim();
+                var matched = installedLower.FirstOrDefault(m =>
+                    m.Lower == pref ||
+                    m.Lower.StartsWith(pref + ":") ||
+                    m.Lower.StartsWith(pref));
+                if (matched != null)
+                {
+                    chosenModel = matched.Original;
+                    break;
+                }
+            }
+
+            // Fallback sang model mặc định theo PriorityModels nếu không tìm thấy model chỉ định
+            chosenModel ??= await GetActiveModelAsync() ?? installed.First();
+
+            // Đồng bộ chuẩn ChatML (/api/chat) khớp 100% định dạng huấn luyện QLoRA của smartcv-ats-3b (evaluate_ats_rq2.py)
+            var messages = new List<object>();
+            if (!string.IsNullOrWhiteSpace(systemInstruction))
+            {
+                messages.Add(new { role = "system", content = systemInstruction });
+            }
+            messages.Add(new { role = "user", content = prompt });
+
+            var payload = new Dictionary<string, object>
+            {
+                ["model"] = chosenModel,
+                ["messages"] = messages,
+                ["format"] = "json",
+                ["stream"] = false,
+                ["keep_alive"] = "30m",
+                ["options"] = new
+                {
+                    temperature = temperature,
+                    top_p = 0.9,
+                    repeat_penalty = 1.05,
+                    num_ctx = 4096,
+                    num_predict = 1000
+                }
+            };
+
+            var sw = Stopwatch.StartNew();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
+            var res = await _httpClient.PostAsync("api/chat", content, cts.Token);
+            res.EnsureSuccessStatusCode();
+
+            string raw = await res.Content.ReadAsStringAsync(cts.Token);
+            sw.Stop();
+
+            var parsed = JObject.Parse(raw);
+            string responseText = (parsed["message"]?["content"]?.ToString()
+                ?? parsed["response"]?.ToString()
+                ?? string.Empty).Trim();
+
+            _logger.LogInformation(
+                "[OllamaService] Deep JSON ChatML inference hoàn tất với model {Model} trong {LatencyMs}ms",
+                chosenModel,
+                sw.ElapsedMilliseconds);
+
+            return new OllamaGenerationResult
+            {
+                RawResponse = responseText,
+                ModelUsed = chosenModel,
+                LatencyMs = sw.ElapsedMilliseconds
+            };
         }
 
         public async Task<string> GenerateTextAsync(string prompt, string? systemInstruction = null, double temperature = 0.7, int timeoutSeconds = 45)

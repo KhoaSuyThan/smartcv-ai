@@ -156,10 +156,16 @@ namespace DoAnCS.Controllers
                 .OrderByDescending(r => r.UpdatedAt)
                 .ToList();
 
-            ViewBag.PublicResumes = publicResumes;
-
             // Lấy danh sách ID các CV mà nhà tuyển dụng này đã lưu
             int recruiterId = CurrentUserId;
+
+            // SEC-03: Chặn dò quét hồ sơ ứng viên riêng tư khi user chưa có CV công khai nào
+            if (!publicResumes.Any() && user.UserID != recruiterId && !User.IsInRole("Admin"))
+            {
+                return NotFound();
+            }
+
+            ViewBag.PublicResumes = publicResumes;
 
             // Tăng lượt xem cho các CV công khai của ứng viên này khi được nhà tuyển dụng xem chi tiết
             if (user.UserID != recruiterId)
@@ -185,6 +191,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleSave(int resumeId)
         {
             int recruiterId = CurrentUserId;

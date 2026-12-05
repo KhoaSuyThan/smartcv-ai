@@ -8,8 +8,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using DoAnCS.Data;
@@ -31,22 +33,31 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
         private readonly IWebHostEnvironment _env;
+        private readonly IConfiguration _config;
         private readonly IAIService? _aiService;
         private readonly IOllamaService? _ollamaService;
+        private readonly IAiQuotaService? _aiQuotaService;
 
         public CanvasStudioApiController(
             AppDbContext context,
             IMemoryCache cache,
             IWebHostEnvironment env,
+            IConfiguration config,
             IAIService? aiService = null,
-            IOllamaService? ollamaService = null)
+            IOllamaService? ollamaService = null,
+            IAiQuotaService? aiQuotaService = null)
         {
             _context = context;
             _cache = cache;
             _env = env;
+            _config = config;
             _aiService = aiService;
             _ollamaService = ollamaService;
+            _aiQuotaService = aiQuotaService;
         }
+
+        private IActionResult CanvasDisabledResult() =>
+            NotFound(new { success = false, message = "Trình thiết kế Canvas Studio hiện đang tạm đóng." });
 
         // ========================================================
         // 0. GET: /api/canvas-studio/templates
@@ -54,6 +65,13 @@ namespace DoAnCS.Controllers
         [HttpGet("templates")]
         public async Task<IActionResult> GetTemplates()
         {
+            // BIZ-03: Đồng bộ cờ CanvasStudio:Enabled & AccessMode
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            if (!CanvasStudioAccessHelper.CanAccessFeature(_config, User))
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền truy cập Canvas Studio." });
+
             var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
             string json = JsonConvert.SerializeObject(new { success = true, templates }, Formatting.None);
             return Content(json, "application/json");
@@ -68,6 +86,8 @@ namespace DoAnCS.Controllers
         [RequestSizeLimit(2 * 1024 * 1024)]
         public async Task<IActionResult> SaveTemplateBlueprint([FromBody] CanvasSaveTemplateBlueprintRequest request)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
             if (request == null || string.IsNullOrWhiteSpace(request.TemplateKey))
             {
                 return BadRequest(new { success = false, message = "Mã định danh mẫu (templateKey) không được để trống." });
@@ -91,7 +111,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = $"Cú pháp BlueprintJson không hợp lệ: {ex.Message}" });
+                return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp BlueprintJson không hợp lệ.", ex, "Canvas.Blueprint") });
             }
 
             // Nếu Blueprint chứa mảng pages trực tiếp, kiểm định toàn bộ phần tử qua CanvasPayloadValidator
@@ -129,7 +149,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = $"Cú pháp ThemeJson không hợp lệ: {ex.Message}" });
+                return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp ThemeJson không hợp lệ.", ex, "Canvas.Theme") });
             }
 
             JObject? sampleObj = null;
@@ -141,7 +161,7 @@ namespace DoAnCS.Controllers
                 }
                 catch (Exception ex)
                 {
-                    return BadRequest(new { success = false, message = $"Cú pháp SampleDataJson không hợp lệ: {ex.Message}" });
+                    return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp SampleDataJson không hợp lệ.", ex, "Canvas.SampleData") });
                 }
             }
 
@@ -279,6 +299,9 @@ namespace DoAnCS.Controllers
         [HttpGet("data/{id}")]
         public async Task<IActionResult> GetData(int id)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             var resume = await _context.Resumes
                 .Include(r => r.CanvasDocument)
                 .Include(r => r.CanvasTemplate)
@@ -289,10 +312,7 @@ namespace DoAnCS.Controllers
                 return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
             }
 
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-
-            if (resume.UserID != currentUserId && !isAdmin)
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền truy cập CV này." });
             }
@@ -405,6 +425,9 @@ namespace DoAnCS.Controllers
         [RequestSizeLimit(3 * 1024 * 1024)]
         public async Task<IActionResult> SaveData(int id, [FromBody] CanvasSaveRequest request)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             if (request == null || string.IsNullOrWhiteSpace(request.JsonContent))
             {
                 return BadRequest(new { success = false, message = "Dữ liệu lưu trữ không được để trống." });
@@ -416,10 +439,7 @@ namespace DoAnCS.Controllers
                 return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
             }
 
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-
-            if (resume.UserID != currentUserId && !isAdmin)
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền chỉnh sửa CV này." });
             }
@@ -655,7 +675,7 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, new
                 {
                     success = false,
-                    message = $"Lỗi hệ thống khi lưu dữ liệu: {ex.Message}"
+                    message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu dữ liệu CV.", ex, "Canvas.SaveData")
                 });
             }
         }
@@ -669,6 +689,9 @@ namespace DoAnCS.Controllers
         [RequestSizeLimit(4 * 1024 * 1024)]
         public async Task<IActionResult> UploadAsset(int resumeId, IFormFile file)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             if (file == null || file.Length == 0)
             {
                 return BadRequest(new { success = false, message = "Vui lòng chọn tệp hình ảnh hợp lệ." });
@@ -685,13 +708,12 @@ namespace DoAnCS.Controllers
                 return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
             }
 
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-
-            if (resume.UserID != currentUserId && !isAdmin)
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền tải tài nguyên lên CV này." });
             }
+
+            int currentUserId = GetCurrentUserId();
 
             string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             string[] allowedExts = { ".png", ".jpg", ".jpeg", ".webp" };
@@ -775,6 +797,9 @@ namespace DoAnCS.Controllers
         [HttpGet("asset/{resumeId}/{fileName}")]
         public async Task<IActionResult> GetAsset(int resumeId, string fileName)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             string cleanFileName = Path.GetFileName(fileName);
             if (string.IsNullOrWhiteSpace(cleanFileName) || cleanFileName != fileName)
             {
@@ -787,10 +812,7 @@ namespace DoAnCS.Controllers
                 return NotFound();
             }
 
-            int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-
-            if (resume.UserID != currentUserId && !isAdmin && !resume.IsPublic)
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume, allowPublicRead: true))
             {
                 return StatusCode(StatusCodes.Status403Forbidden);
             }
@@ -988,8 +1010,12 @@ namespace DoAnCS.Controllers
         [HttpPost("translate/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> Translate(int id, [FromBody] CanvasTranslateRequest request)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             var targetLang = request?.TargetLanguage?.Trim()?.ToLowerInvariant();
             if (targetLang != "vi" && targetLang != "en")
             {
@@ -1010,10 +1036,21 @@ namespace DoAnCS.Controllers
             }
 
             int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-            if (currentUserId <= 0 || (resume.UserID != currentUserId && !isAdmin))
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền dịch hồ sơ này." });
+            }
+
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày
+            bool isProTranslate = false;
+            if (_aiQuotaService != null)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProTranslate = quota.IsPro;
             }
 
             bool isCanvas = string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
@@ -1055,7 +1092,7 @@ namespace DoAnCS.Controllers
                 {
                     string prompt = CanvasTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
                     string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
-                    string aiResponse = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.2, true);
+                    string aiResponse = await _aiService.GenerateContent(prompt, isProTranslate, systemInstruction, 0.2, true);
 
                     aiResponse = aiResponse.Trim();
                     if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
@@ -1177,7 +1214,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Lỗi khi lưu bản dịch: " + ex.Message });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu bản dịch.", ex, "Canvas.Translate") });
             }
 
             envelope["version"] = newVersion;
@@ -1190,8 +1227,12 @@ namespace DoAnCS.Controllers
         [HttpPost("ai/rewrite-bullet/{id}")]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
         public async Task<IActionResult> RewriteBullet(int id, [FromBody] CanvasRewriteBulletRequest request)
         {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
             if (string.IsNullOrWhiteSpace(request?.BulletText))
             {
                 return BadRequest(new { success = false, message = "Nội dung bullet point không được để trống." });
@@ -1209,10 +1250,21 @@ namespace DoAnCS.Controllers
             }
 
             int currentUserId = GetCurrentUserId();
-            bool isAdmin = User.IsInRole("Admin");
-            if (currentUserId <= 0 || (resume.UserID != currentUserId && !isAdmin))
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền chỉnh sửa hồ sơ này." });
+            }
+
+            // AI-02: Kiểm tra hạn mức sử dụng AI theo ngày
+            bool isProRewrite = false;
+            if (_aiQuotaService != null)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProRewrite = quota.IsPro;
             }
 
             if (_aiService == null)
@@ -1263,7 +1315,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 
                 if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
                 {
-                    suggested = await _aiService.GenerateContent(prompt, false, systemInstruction, 0.3, false);
+                    suggested = await _aiService.GenerateContent(prompt, isProRewrite, systemInstruction, 0.3, false);
                     suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
                     apiProvider = "Gemini";
                 }

@@ -71,6 +71,7 @@ namespace DoAnCS.Controllers
         // POST: api/cvbuilder/save/5
         [HttpPost("save/{id}")]
         [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveCVData(int id, [FromBody] SaveDataRequest request)
         {
             var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
