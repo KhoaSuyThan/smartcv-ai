@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -40,34 +41,37 @@ namespace DoAnCS.Services
                     {
                         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+                        // OPS-03: Chuyển sang EF Core async (ToListAsync / FirstOrDefaultAsync) và chuẩn hóa mốc thời gian UTC
+                        var nowUtc = DateTime.UtcNow;
+
                         // Đồng bộ hóa các tài khoản Pro CŨ (đã mua trước khi có tính năng tự động hết hạn)
-                        var legacyProUsers = context.Users
+                        var legacyProUsers = await context.Users
                             .Where(u => u.IsPro == true && !u.ProExpirationDate.HasValue)
-                            .ToList();
+                            .ToListAsync(stoppingToken);
 
                         if (legacyProUsers.Any())
                         {
                             foreach (var user in legacyProUsers)
                             {
                                 // Tìm lịch sử mua gói Pro gần nhất của user này
-                                var lastUpgrade = context.UpgradeRequests
+                                var lastUpgrade = await context.UpgradeRequests
                                     .Where(r => r.UserID == user.UserID && r.Status == 1 && r.DecisionDate.HasValue)
                                     .OrderByDescending(r => r.DecisionDate)
-                                    .FirstOrDefault();
+                                    .FirstOrDefaultAsync(stoppingToken);
 
                                 if (lastUpgrade != null)
                                 {
-                                    user.ProExpirationDate = lastUpgrade.DecisionDate.Value.AddMonths(1);
-                                    _logger.LogInformation($"Backfilled ProExpirationDate for legacy User {user.UserID} to {user.ProExpirationDate}");
+                                    user.ProExpirationDate = lastUpgrade.DecisionDate!.Value.AddMonths(1);
+                                    _logger.LogInformation("Backfilled ProExpirationDate for legacy User {UserId} to {Expiration}", user.UserID, user.ProExpirationDate);
                                 }
                             }
                             await context.SaveChangesAsync(stoppingToken);
                         }
 
-                        // Tìm các User có trạng thái IsPro = true, có ngày hết hạn và ngày đó < ngày hiện tại
-                        var expiredUsers = context.Users
-                            .Where(u => u.IsPro == true && u.ProExpirationDate.HasValue && u.ProExpirationDate.Value < DateTime.Now)
-                            .ToList();
+                        // Tìm các User có trạng thái IsPro = true, có ngày hết hạn và đã quá hạn theo UTC
+                        var expiredUsers = await context.Users
+                            .Where(u => u.IsPro == true && u.ProExpirationDate.HasValue && u.ProExpirationDate.Value < nowUtc)
+                            .ToListAsync(stoppingToken);
 
                         if (expiredUsers.Any())
                         {

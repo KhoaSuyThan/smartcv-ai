@@ -660,7 +660,8 @@ namespace DoAnCS.Controllers
                     .FirstOrDefaultAsync(e => e.SourceScheduleID == existingSchedule.ScheduleID);
                 if (linkedEvent != null)
                 {
-                    var vnTimeZone = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+                    // OPS-01: Dùng ResolveTimeZone tương thích cả Windows (SE Asia Standard Time) lẫn Linux (Asia/Ho_Chi_Minh)
+                    var vnTimeZone = InterviewScheduleService.ResolveTimeZone("Asia/Ho_Chi_Minh");
                     var localUnspecified = DateTime.SpecifyKind(interviewTime, DateTimeKind.Unspecified);
                     linkedEvent.ScheduledAtUtc = TimeZoneInfo.ConvertTimeToUtc(localUnspecified, vnTimeZone);
                     linkedEvent.LocationType = normalizedLocationType;

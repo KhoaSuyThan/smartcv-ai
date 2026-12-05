@@ -672,7 +672,7 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, data = "Lỗi server: " + ex.Message });
+                return Json(new { success = false, data = AppRuntimeHelper.FormatClientError("Lỗi máy chủ khi xử lý yêu cầu AI.", ex, "AI.ProcessText") });
             }
         }
 

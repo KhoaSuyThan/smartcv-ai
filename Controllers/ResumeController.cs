@@ -79,7 +79,7 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Profile", "Account", new { t = "cv" });
             }
 
-            var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
             var uploadsFolder = Path.Combine(baseUploadsFolder, "uploads", "cvs");
             if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
 
@@ -102,7 +102,7 @@ namespace DoAnCS.Controllers
 
             try
             {
-                var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000";
+                var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
                 var client = _httpClientFactory.CreateClient();
                 client.Timeout = TimeSpan.FromSeconds(30);
                 PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
@@ -205,7 +205,7 @@ namespace DoAnCS.Controllers
             // 1. Xóa file vật lý nếu có
             if (!string.IsNullOrEmpty(resume.FileUploadUrl))
             {
-                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                 var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
                 if (System.IO.File.Exists(filePath))
                 {
@@ -481,7 +481,7 @@ namespace DoAnCS.Controllers
                 // Xóa file PDF đính kèm nếu có
                 if (!string.IsNullOrEmpty(resume.FileUploadUrl))
                 {
-                    var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                     var filePath = Path.Combine(baseUploadsFolder, resume.FileUploadUrl.TrimStart('/'));
                     if (System.IO.File.Exists(filePath))
                     {
@@ -517,7 +517,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi Delete CV: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi hệ thống khi xóa CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi xóa CV.", ex, "Resume.Delete") });
             }
         }
 
@@ -568,7 +568,7 @@ namespace DoAnCS.Controllers
                 }
 
                 // Xóa file vật lý của các CV tải lên và tài nguyên ảnh Canvas nếu có
-                var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
                 foreach (var resume in deletableResumes)
                 {
                     if (!string.IsNullOrEmpty(resume.FileUploadUrl))
@@ -779,7 +779,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("Lỗi CreateJobVersion: " + ex.Message);
-                return Json(new { success = false, message = "Lỗi máy chủ khi tạo bản sao CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi máy chủ khi tạo bản sao CV.", ex, "Resume.CreateJobVersion") });
             }
         }
 
@@ -810,7 +810,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể tải danh sách việc làm.", ex, "Resume.GetAvailableJobs") });
             }
         }
 
@@ -1191,7 +1191,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                TempData["ErrorMessage"] = "Lỗi trong quá trình tạo bản sao Canvas Studio: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Lỗi trong quá trình tạo bản sao Canvas Studio.", ex, "Resume.CloneToCanvas");
                 return RedirectToAction("Index");
             }
         }
@@ -1450,7 +1450,7 @@ namespace DoAnCS.Controllers
                 await tx.RollbackAsync();
                 sw.Stop();
                 _logger?.LogError(ex, "CanvasStudio Telemetry: Lỗi tạo CV Canvas từ mẫu {TemplateKey}", templateKey);
-                TempData["ErrorMessage"] = "Có lỗi xảy ra khi tạo CV Canvas: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Có lỗi xảy ra khi tạo CV Canvas.", ex, "Resume.CreateCanvas");
                 return RedirectToAction("CanvasTemplates");
             }
         }
@@ -1606,7 +1606,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("[ResumeController] Lỗi ParseCvPdf: " + ex.Message);
-                return Json(new { success = false, message = "Có lỗi xảy ra trong quá trình phân tích CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Có lỗi xảy ra trong quá trình phân tích CV.", ex, "Resume.ParseCvPdf") });
             }
         }
 
@@ -1682,7 +1682,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("[ResumeController] Lỗi ConfirmImportCv: " + ex.Message);
-                return Json(new { success = false, message = "Không thể tạo bản ghi CV: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể tạo bản ghi CV.", ex, "Resume.ConfirmParsedCv") });
             }
         }
 

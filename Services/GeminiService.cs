@@ -22,8 +22,8 @@ namespace DoAnCS.Services
         private readonly IEncryptionService _encryptionService;
         private readonly IConfiguration? _configuration;
 
-        private const string OllamaBaseUrl = "http://127.0.0.1:11434";
-        private const string FastApiBaseUrl = "http://127.0.0.1:8000";
+        private string OllamaBaseUrl => AppRuntimeHelper.GetOllamaBaseUrl(_configuration);
+        private string GetFastApiBaseUrl() => AppRuntimeHelper.GetPythonAiBaseUrl(_configuration);
 
         public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService, IConfiguration? configuration = null)
         {
@@ -651,7 +651,7 @@ namespace DoAnCS.Services
         {
             try
             {
-                var fastApiBase = (_configuration?["PythonAI:BaseUrl"] ?? FastApiBaseUrl).TrimEnd('/');
+                var fastApiBase = GetFastApiBaseUrl();
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 var payload = JsonConvert.SerializeObject(new { text });
                 using var reqMsg = new HttpRequestMessage(HttpMethod.Post, $"{fastApiBase}/api/embed-cv")

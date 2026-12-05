@@ -57,7 +57,7 @@ namespace DoAnCS.Controllers
             {
                 try
                 {
-                    string cachePath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{jobId.Value}.json");
+                    string cachePath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults", $"{jobId.Value}.json");
                     if (System.IO.File.Exists(cachePath))
                     {
                         string jsonContent = await System.IO.File.ReadAllTextAsync(cachePath);
@@ -670,7 +670,7 @@ Yêu cầu bắt buộc:
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-                TempData["ErrorMessage"] = "Không thể khởi tạo phiên phỏng vấn lúc này: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể khởi tạo phiên phỏng vấn lúc này.", ex, "Interview.StartPractice") ;
                 return RedirectToAction(nameof(Practice));
             }
         }
@@ -1381,7 +1381,7 @@ Yêu cầu bắt buộc:
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, wpmStatus = "stt_error", error = $"Lỗi xử lý âm thanh: {ex.Message}" });
+                return Json(new { success = false, wpmStatus = "stt_error", error = AppRuntimeHelper.FormatClientError("Lỗi xử lý tệp âm thanh.", ex, "Interview.TranscribeAudio") });
             }
         }
 
@@ -1966,7 +1966,7 @@ Yêu cầu bắt buộc:
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-                TempData["ErrorMessage"] = "Không thể ghi nhận kết quả bài thi lúc này: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể ghi nhận kết quả bài thi lúc này.", ex, "Interview.SubmitQuiz");
                 return RedirectToAction(nameof(PracticeQuiz), new { sessionId = sessionId });
             }
         }
@@ -2176,7 +2176,7 @@ Tóm tắt CV của Ứng viên:
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Lỗi sinh câu hỏi AI: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi sinh câu hỏi phỏng vấn bằng AI.", ex, "Interview.SuggestedQuestions") });
             }
         }
 
@@ -2262,7 +2262,7 @@ Tóm tắt CV của Ứng viên:
             }
             catch (Exception ex)
             {
-                TempData["ErrorMessage"] = "Không thể phân tách danh sách câu hỏi. Chi tiết: " + ex.Message;
+                TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể phân tách danh sách câu hỏi.", ex, "Interview.Assign");
                 return RedirectToAction("Candidates", "Jobs", new { id = jobId });
             }
 
@@ -2420,7 +2420,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Lỗi AI chấm điểm: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi AI chấm điểm câu trả lời.", ex, "Interview.AiFeedback") });
             }
         }
 

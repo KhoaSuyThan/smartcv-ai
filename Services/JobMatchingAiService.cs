@@ -171,7 +171,7 @@ namespace DoAnCS.Services
                 Jobs = batchJobs
             };
 
-            var baseUrl = _configuration["AiMatchService:BaseUrl"] ?? _configuration["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000";
+            var baseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_configuration);
             var client = _httpClientFactory.CreateClient();
             client.Timeout = TimeSpan.FromSeconds(3.5); // Timeout 3.5s để không làm treo giao diện
             PythonAiAuthHelper.ApplyInternalApiKey(client, _configuration);

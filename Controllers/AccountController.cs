@@ -661,7 +661,7 @@ namespace DoAnCS.Controllers
                 {
                     if (!string.IsNullOrEmpty(user.AvatarUrl))
                     {
-                        var uploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                        var uploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _webHostEnvironment.ContentRootPath);
                         var avtDir = Path.Combine(uploadsFolder, "avt");
                         var oldFileName = Path.GetFileName(user.AvatarUrl);
                         if (FileSecurityHelper.TryResolveSafePath(avtDir, oldFileName, out var oldFilePath) && System.IO.File.Exists(oldFilePath))
@@ -687,7 +687,7 @@ namespace DoAnCS.Controllers
 
                     string folder = "avt/";
                     string fileName = Guid.NewGuid().ToString("N") + imgCheck.SafeExtension;
-                    var uploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                    var uploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _webHostEnvironment.ContentRootPath);
                     string serverFolder = Path.Combine(uploadsFolder, folder);
 
                     if (!Directory.Exists(serverFolder)) Directory.CreateDirectory(serverFolder);

@@ -609,7 +609,7 @@ namespace DoAnCS.Controllers
                             return RedirectToAction(nameof(VueTemplates));
                         }
 
-                        var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                        var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _webHost.ContentRootPath);
                         string folder = Path.Combine(baseUploadsFolder, "images", "templates");
                         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
 
@@ -633,7 +633,7 @@ namespace DoAnCS.Controllers
                 }
                 catch (Exception ex)
                 {
-                    TempData["Error"] = "Lỗi hệ thống: " + ex.Message;
+                    TempData["Error"] = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi hệ thống.", ex, "AdminController");
                 }
             }
             
@@ -723,7 +723,7 @@ namespace DoAnCS.Controllers
                             return View(template);
                         }
 
-                        var baseUploadsFolder = _config["StorageSettings:UploadsFolder"] ?? Path.Combine(Directory.GetCurrentDirectory(), "..", "DoAnWeb_Uploads");
+                        var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _webHost.ContentRootPath);
                         string folder = Path.Combine(baseUploadsFolder, "images", "templates");
                         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
 
@@ -1094,7 +1094,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, answer = "Lỗi: " + ex.Message });
+                return Json(new { success = false, answer = AppRuntimeHelper.FormatClientError("Không thể kiểm thử kết nối AI lúc này.", ex, "Admin.TestGemini") });
             }
         }
 
@@ -1124,7 +1124,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = "Lỗi kiểm tra kết nối: " + ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi kiểm tra kết nối nhà cung cấp AI.", ex, "Admin.TestProvider") });
             }
         }
 
@@ -1217,11 +1217,16 @@ namespace DoAnCS.Controllers
             return View();
         }
 
-        // API Endpoint chạy Suite Hệ thống
+        // API Endpoint chạy Suite Hệ thống (OPS-02: chỉ cho phép chạy ở môi trường Development)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunSystemTestSuite()
         {
+            if (!_webHost.IsDevelopment())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng kiểm thử tự động chỉ được phép chạy ở môi trường Development." });
+            }
+
             try
             {
                 string localBaseUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
@@ -1240,15 +1245,20 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi khi chạy kiểm thử hệ thống.", ex, "Admin.RunSystemTestSuite") });
             }
         }
 
-        // API Endpoint chạy Suite E2E Playwright
+        // API Endpoint chạy Suite E2E Playwright (OPS-02: chỉ cho phép chạy ở môi trường Development)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunE2ETestSuite()
         {
+            if (!_webHost.IsDevelopment())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng chạy Playwright E2E chỉ được phép thực thi ở môi trường Development." });
+            }
+
             try
             {
                 string localBaseUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
@@ -1257,15 +1267,20 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi khi chạy Suite E2E Playwright.", ex, "Admin.RunE2ETestSuite") });
             }
         }
 
-        // API Endpoint chạy một kịch bản E2E đơn lẻ
+        // API Endpoint chạy một kịch bản E2E đơn lẻ (OPS-02: chỉ cho phép chạy ở môi trường Development)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RunSingleE2ETest(string scenarioName)
         {
+            if (!_webHost.IsDevelopment())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng chạy Playwright E2E chỉ được phép thực thi ở môi trường Development." });
+            }
+
             try
             {
                 string localBaseUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
@@ -1274,15 +1289,20 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi khi chạy kịch bản E2E Playwright.", ex, "Admin.RunSingleE2ETest") });
             }
         }
 
-        // API Endpoint lưu kết quả toàn bộ lượt chạy E2E vào database
+        // API Endpoint lưu kết quả toàn bộ lượt chạy E2E vào database (OPS-02: chỉ cho phép chạy ở môi trường Development)
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SaveE2ETestRun([FromBody] TestSuiteResult suiteResult)
         {
+            if (!_webHost.IsDevelopment())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng lưu kết quả E2E chỉ được phép thực thi ở môi trường Development." });
+            }
+
             try
             {
                 if (suiteResult == null || suiteResult.TestCases.Count == 0)
@@ -1295,7 +1315,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu quản trị.", ex, "AdminController") });
             }
         }
 
@@ -1334,7 +1354,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu quản trị.", ex, "AdminController") });
             }
         }
 
@@ -1350,7 +1370,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu quản trị.", ex, "AdminController") });
             }
         }
 
@@ -1368,7 +1388,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu quản trị.", ex, "AdminController") });
             }
         }
 
@@ -1412,7 +1432,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Đã xảy ra lỗi khi xử lý yêu cầu quản trị.", ex, "AdminController") });
             }
         }
 

@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -31,12 +32,13 @@ namespace DoAnCS.Services
             "deepseek-r1:7b"
         };
 
-        public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger)
+        public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger, IConfiguration? configuration = null)
         {
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
-            // Dùng 127.0.0.1 thay cho localhost trên Windows để bỏ qua phân giải IPv6 ::1 (giảm độ trễ từ 2.2s xuống 0.09s)
-            _httpClient.BaseAddress = new Uri("http://127.0.0.1:11434/");
+            // OPS-01: Đọc URL Ollama từ cấu hình tập trung (Ollama:BaseUrl, mặc định http://127.0.0.1:11434)
+            var baseUrl = AppRuntimeHelper.GetOllamaBaseUrl(configuration).TrimEnd('/') + "/";
+            _httpClient.BaseAddress = new Uri(baseUrl);
             _logger = logger;
         }
 

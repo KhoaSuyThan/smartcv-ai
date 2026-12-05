@@ -84,7 +84,7 @@ namespace DoAnCS.Controllers
                 return NotFound($"Không tìm thấy tệp hồ sơ ứng viên #{id} trong chỉ mục hệ thống.");
             }
 
-            string pdfPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "Raw_PDFs", filename);
+            string pdfPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "Raw_PDFs", filename);
             if (!System.IO.File.Exists(pdfPath))
             {
                 return NotFound($"Tệp PDF gốc không tồn tại trên hệ thống lưu trữ: {filename}");
@@ -134,7 +134,7 @@ namespace DoAnCS.Controllers
             var (hardSkills, expYears, level) = ExtractJobMetadata(job.Title, cleanDesc, cleanReq);
 
             var configData = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
-            var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
+            var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
             int finalTopK = (configData?.TopCandidatesCount >= 10) ? configData.TopCandidatesCount : 10;
 
             try
@@ -427,7 +427,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine($"[SmartMatch Exception] Lỗi kết nối dịch vụ Python AI: {ex.Message}");
-                return Json(new { success = false, message = $"Không thể kết nối đến Dịch vụ Python AI (FastAPI tại cổng 8000): {ex.Message}" });
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể kết nối đến Dịch vụ Python AI.", ex, "SmartMatch.AnalyzeJob") });
             }
         }
 
@@ -1066,7 +1066,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
 
         private static string GetJobMatchCachePath(int jobId, string source)
         {
-            string cacheDir = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults");
+            string cacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults");
             return Path.Combine(cacheDir, $"{jobId}_{NormalizeSource(source)}.json");
         }
 
@@ -1079,7 +1079,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
             // Tương thích ngược với tệp cache cũ {jobId}.json dành cho benchmark
             if (normalized == "benchmark")
             {
-                string legacy = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults", $"{jobId}.json");
+                string legacy = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults", $"{jobId}.json");
                 if (System.IO.File.Exists(legacy)) return legacy;
             }
             return string.Empty;
@@ -1229,7 +1229,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         {
             try
             {
-                string cacheDir = Path.Combine(Directory.GetCurrentDirectory(), "Data", "JobMatchResults");
+                string cacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "JobMatchResults");
                 if (!Directory.Exists(cacheDir))
                 {
                     Directory.CreateDirectory(cacheDir);
@@ -1279,8 +1279,8 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                     _pdfFilenameCache = new Dictionary<int, string>();
                     try
                     {
-                        string v2IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "nckh", "CV_Vector_Index_v2.json");
-                        string v1IndexPath = Path.Combine(Directory.GetCurrentDirectory(), "Data", "CV_Vector_Index.json");
+                        string v2IndexPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "CV_Vector_Index_v2.json");
+                        string v1IndexPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "CV_Vector_Index.json");
                         string indexPath = System.IO.File.Exists(v2IndexPath) ? v2IndexPath : v1IndexPath;
                         if (System.IO.File.Exists(indexPath))
                         {
@@ -1468,7 +1468,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
 
         private static string GetBenchmarkSavedFilePath(int recruiterId)
         {
-            string dir = Path.Combine(Directory.GetCurrentDirectory(), "Data", "SavedBenchmark");
+            string dir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "SavedBenchmark");
             if (!Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);

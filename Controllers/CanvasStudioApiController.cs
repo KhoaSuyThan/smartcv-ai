@@ -111,7 +111,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = $"Cú pháp BlueprintJson không hợp lệ: {ex.Message}" });
+                return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp BlueprintJson không hợp lệ.", ex, "Canvas.Blueprint") });
             }
 
             // Nếu Blueprint chứa mảng pages trực tiếp, kiểm định toàn bộ phần tử qua CanvasPayloadValidator
@@ -149,7 +149,7 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = $"Cú pháp ThemeJson không hợp lệ: {ex.Message}" });
+                return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp ThemeJson không hợp lệ.", ex, "Canvas.Theme") });
             }
 
             JObject? sampleObj = null;
@@ -161,7 +161,7 @@ namespace DoAnCS.Controllers
                 }
                 catch (Exception ex)
                 {
-                    return BadRequest(new { success = false, message = $"Cú pháp SampleDataJson không hợp lệ: {ex.Message}" });
+                    return BadRequest(new { success = false, message = AppRuntimeHelper.FormatClientError("Cú pháp SampleDataJson không hợp lệ.", ex, "Canvas.SampleData") });
                 }
             }
 
@@ -675,7 +675,7 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, new
                 {
                     success = false,
-                    message = $"Lỗi hệ thống khi lưu dữ liệu: {ex.Message}"
+                    message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu dữ liệu CV.", ex, "Canvas.SaveData")
                 });
             }
         }
@@ -1214,7 +1214,7 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 await tx.RollbackAsync();
-                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Lỗi khi lưu bản dịch: " + ex.Message });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu bản dịch.", ex, "Canvas.Translate") });
             }
 
             envelope["version"] = newVersion;

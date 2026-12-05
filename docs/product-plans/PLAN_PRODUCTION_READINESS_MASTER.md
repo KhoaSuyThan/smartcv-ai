@@ -17,7 +17,7 @@
 | **G2 (`BIZ`)** | Nghiệp vụ (Business Logic) | 5 | `P1` | `[x]` Hoàn thành (5/5) |
 | **G3 (`AI`)** | AI & Kiểm soát chi phí (AI Cost & Quota) | 2 | `P0` | `[x]` Hoàn thành (2/2) |
 | **G4 (`PERF`)** | Hiệu năng & Đa người dùng (Performance & Concurrency) | 5 | `P1` / `P2` | `[x]` Hoàn thành (5/5) |
-| **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[ ]` Chưa lập plan chi tiết |
+| **G5 (`OPS`)** | Triển khai & Vận hành (DevOps / Hardening) | 3 | `P1` / `P2` | `[x]` Hoàn thành (3/3) |
 
 ---
 
@@ -98,12 +98,12 @@
 
 ## NHÓM 5 — TRIỂN KHAI & VẬN HÀNH (`OPS`)
 
-- [ ] **`OPS-01` `[P1]` Gỡ lộ thông tin nhạy cảm & cấu hình cứng môi trường Dev:**
+- [x] **`OPS-01` `[P1]` Gỡ lộ thông tin nhạy cảm & cấu hình cứng môi trường Dev:**
   - Xóa `Console.WriteLine($"Using Connection String: ...")` (`Program.cs:L30`); ẩn `ex.Message` nội bộ trước khi trả về client; giới hạn truy cập `/health` (`Program.cs:L432`).
   - Thống nhất cấu hình URL `127.0.0.1:8000` (`PythonAI:BaseUrl` vs `AiMatchService:BaseUrl`), `127.0.0.1:11434`, `UploadsFolder` (`C:\Uploads\DoAnWeb`); đổi `Directory.GetCurrentDirectory()` sang `IWebHostEnvironment.ContentRootPath`; xử lý TimeZone tương thích Linux/Windows (`JobsController.cs:L631`).
-- [ ] **`OPS-02` `[P1]` Chặn Playwright tự cài đặt & chạy E2E trên Production:**
+- [x] **`OPS-02` `[P1]` Chặn Playwright tự cài đặt & chạy E2E trên Production:**
   - `Program.cs` (`L458-L471`) và `Controllers/AdminController.cs` (`L1031-L1182`): Chỉ kích hoạt tải Chromium nền và các endpoint chạy Playwright E2E khi `app.Environment.IsDevelopment()`.
-- [ ] **`OPS-03` `[P2]` Dọn dẹp Caching, Logging, Mail & Dead Code:**
+- [x] **`OPS-03` `[P2]` Dọn dẹp Caching, Logging, Mail & Dead Code:**
   - Không áp `Cache-Control: immutable` 1 năm cho `/avt` (`Program.cs:L375-L401`).
   - Chuẩn hóa `Console.WriteLine` sang `ILogger` (Serilog); nâng cấp `Services/EmailService.cs` sang MailKit; chuyển `Services/ProExpirationService.cs` sang `DateTime.UtcNow` + async; xử lý/dọn dead code `Services/MomoService.cs`.
 
