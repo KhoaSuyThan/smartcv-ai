@@ -30,8 +30,9 @@ namespace DoAnCS.Controllers
         private readonly IConfiguration _config;
         private readonly IMemoryCache _cache;
         private readonly IHubContext<UserSessionHub> _hubContext;
+        private readonly IBackgroundEmailQueue _emailQueue;
 
-        public AccountController(IWebHostEnvironment webHostEnvironment, AppDbContext context, IEmailService emailService, PayOSClient payOS, IConfiguration config, IMemoryCache cache, IHubContext<UserSessionHub> hubContext) {
+        public AccountController(IWebHostEnvironment webHostEnvironment, AppDbContext context, IEmailService emailService, PayOSClient payOS, IConfiguration config, IMemoryCache cache, IHubContext<UserSessionHub> hubContext, IBackgroundEmailQueue emailQueue) {
             _webHostEnvironment = webHostEnvironment;
             _context = context;
             _emailService = emailService;
@@ -39,6 +40,7 @@ namespace DoAnCS.Controllers
             _config = config;
             _cache = cache;
             _hubContext = hubContext;
+            _emailQueue = emailQueue;
         }
         // ==========================================
         // ĐĂNG KÝ (REGISTER)
@@ -84,44 +86,31 @@ namespace DoAnCS.Controllers
                 HttpContext.Session.SetString("RegisterOTPExpires", DateTime.Now.AddMinutes(3).ToString("o")); // Định dạng ISO 8601
                 HttpContext.Session.SetString("PendingRegister", System.Text.Json.JsonSerializer.Serialize(model.Register));
 
-                // Gửi Email chứa mã OTP xác nhận tài khoản chạy ngầm để tránh nghẽn luồng xử lý
-                var scheme = Request.Scheme;
-                var host = Request.Host;
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string subject = "[CVBuilder Pro] Mã xác thực đăng ký tài khoản";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #6610f2); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Xác thực đăng ký tài khoản 🎉</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cảm ơn bạn đã lựa chọn CVBuilder Pro</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(model.Register.FullName)}</strong>,</p>
-                                    <p>Bạn đang thực hiện đăng ký tài khoản trên hệ thống <strong>CVBuilder Pro</strong>. Vui lòng sử dụng mã OTP dưới đây để xác thực địa chỉ email:</p>
-                                    
-                                    <div style='text-align: center; margin: 30px 0;'>
-                                        <span style='font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #0d6efd; background: #f8fafc; padding: 15px 30px; border-radius: 8px; border: 1px dashed #0d6efd; display: inline-block;'>{otp}</span>
-                                    </div>
-                                    
-                                    <p style='color: #ef4444; font-size: 14px; font-weight: 600;'>Lưu ý: Mã OTP này chỉ có hiệu lực trong vòng 3 phút.</p>
-                                    <p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.</p>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống CVBuilder Pro. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} CVBuilder Pro. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(model.Register.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email OTP đăng ký: " + ex.Message);
-                    }
-                });
+                // PERF-04: Đẩy email OTP vào BackgroundEmailQueue thay cho _ = Task.Run() trên Scoped service
+                string otpSubject = "[CVBuilder Pro] Mã xác thực đăng ký tài khoản";
+                string otpBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #6610f2); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Xác thực đăng ký tài khoản 🎉</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Cảm ơn bạn đã lựa chọn CVBuilder Pro</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(model.Register.FullName)}</strong>,</p>
+                            <p>Bạn đang thực hiện đăng ký tài khoản trên hệ thống <strong>CVBuilder Pro</strong>. Vui lòng sử dụng mã OTP dưới đây để xác thực địa chỉ email:</p>
+                            
+                            <div style='text-align: center; margin: 30px 0;'>
+                                <span style='font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #0d6efd; background: #f8fafc; padding: 15px 30px; border-radius: 8px; border: 1px dashed #0d6efd; display: inline-block;'>{otp}</span>
+                            </div>
+                            
+                            <p style='color: #ef4444; font-size: 14px; font-weight: 600;'>Lưu ý: Mã OTP này chỉ có hiệu lực trong vòng 3 phút.</p>
+                            <p>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.</p>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống CVBuilder Pro. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} CVBuilder Pro. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(model.Register.Email, otpSubject, otpBody);
 
                 return RedirectToAction("VerifyRegisterOTP");
             }
@@ -254,56 +243,45 @@ namespace DoAnCS.Controllers
                     await NotifyCompanyJoinRequestAsync(matchedExistingCompany, user);
                 }
 
-                // Gửi thư chào mừng đăng ký thành công (chạy ngầm)
+                // PERF-04: Đẩy thư chào mừng vào BackgroundEmailQueue (IServiceScopeFactory)
                 var scheme = Request.Scheme;
                 var host = Request.Host;
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string roleName = user.Role == "Recruiter" ? "Nhà tuyển dụng" : "Ứng viên";
-                        string subject = "[CVBuilder Pro] Chúc mừng đăng ký tài khoản thành công!";
-                        string body = $@"
-                            <div style='font-family: &quot;Segoe UI&quot;, Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                                <div style='background: linear-gradient(135deg, #0d6efd, #6610f2); padding: 30px 20px; text-align: center; color: white;'>
-                                    <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Chào mừng gia nhập CVBuilder Pro! 🎉</h2>
-                                    <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Tài khoản của bạn đã được kích hoạt thành công</p>
-                                </div>
-                                <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
-                                    <p>Xin chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong>,</p>
-                                    <p>Cảm ơn bạn đã xác thực và lựa chọn hệ thống <strong>CVBuilder Pro</strong>. Tài khoản của bạn đã được đăng ký thành công với các thông tin chi tiết sau:</p>
-                                    
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
-                                        <div style='margin-bottom: 8px;'><strong>Email đăng nhập:</strong> <span style='color: #0d6efd;'>{user.Email}</span></div>
-                                        <div><strong>Vai trò tài khoản:</strong> <span style='color: #0d6efd; font-weight: bold;'>{roleName}</span></div>
-                                    </div>
-                                    
-                                    <div style='background: #f0fdf4; border-left: 4px solid #16a34a; padding: 14px 16px; margin: 20px 0; border-radius: 4px;'>
-                                        <h4 style='margin: 0 0 8px 0; color: #14532d; font-size: 15px;'>💡 Hướng dẫn bắt đầu nhanh:</h4>
-                                        <span style='font-size: 14.5px; color: #166534;'>
-                                            {(user.Role == "Recruiter" 
-                                                ? "• Truy cập mục quản lý công ty để cập nhật hồ sơ doanh nghiệp.<br/>• Tạo và đăng tin bài tuyển dụng miễn phí để tiếp cận ứng viên.<br/>• Sử dụng công cụ Talent Search/Smart Match (AI) để tìm và khớp hồ sơ nhân tài."
-                                                : "• Truy cập thư viện mẫu CV để lựa chọn hơn 30+ thiết kế miễn phí.<br/>• Sử dụng công cụ kéo thả để cá nhân hóa CV của bạn.<br/>• Nộp hồ sơ trực tuyến tới hàng trăm vị trí tuyển dụng trên hệ thống.")}
-                                        </span>
-                                    </div>
-                                    
-                                    <div style='text-align: center; margin-top: 30px; margin-bottom: 10px;'>
-                                        <a href='{scheme}://{host}/Account/Login' style='background: #0d6efd; color: white; padding: 12px 30px; text-decoration: none; border-radius: 30px; font-weight: bold; display: inline-block; box-shadow: 0 4px 10px rgba(13, 110, 253, 0.25); transition: 0.2s;'>Đăng nhập hệ thống ngay</a>
-                                    </div>
-                                </div>
-                                <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
-                                    <p style='margin: 0;'>Đây là email tự động từ hệ thống CVBuilder Pro. Vui lòng không trả lời email này.</p>
-                                    <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} CVBuilder Pro. All rights reserved.</p>
-                                </div>
-                            </div>";
-
-                        await _emailService.SendEmailAsync(user.Email, subject, body);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine("Lỗi gửi email chào mừng: " + ex.Message);
-                    }
-                });
+                string roleName = user.Role == "Recruiter" ? "Nhà tuyển dụng" : "Ứng viên";
+                string welcomeSubject = "[CVBuilder Pro] Chúc mừng đăng ký tài khoản thành công!";
+                string welcomeBody = $@"
+                    <div style='font-family: &quot;Segoe UI&quot;, Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
+                        <div style='background: linear-gradient(135deg, #0d6efd, #6610f2); padding: 30px 20px; text-align: center; color: white;'>
+                            <h2 style='margin: 0; font-size: 24px; font-weight: 700;'>Chào mừng gia nhập CVBuilder Pro! 🎉</h2>
+                            <p style='margin: 8px 0 0 0; opacity: 0.9; font-size: 15px;'>Tài khoản của bạn đã được kích hoạt thành công</p>
+                        </div>
+                        <div style='padding: 24px; color: #334155; line-height: 1.6; font-size: 15px;'>
+                            <p>Xin chào <strong>{WebUtility.HtmlEncode(user.FullName)}</strong>,</p>
+                            <p>Cảm ơn bạn đã xác thực và lựa chọn hệ thống <strong>CVBuilder Pro</strong>. Tài khoản của bạn đã được đăng ký thành công với các thông tin chi tiết sau:</p>
+                            
+                            <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0;'>
+                                <div style='margin-bottom: 8px;'><strong>Email đăng nhập:</strong> <span style='color: #0d6efd;'>{WebUtility.HtmlEncode(user.Email)}</span></div>
+                                <div><strong>Vai trò tài khoản:</strong> <span style='color: #0d6efd; font-weight: bold;'>{roleName}</span></div>
+                            </div>
+                            
+                            <div style='background: #f0fdf4; border-left: 4px solid #16a34a; padding: 14px 16px; margin: 20px 0; border-radius: 4px;'>
+                                <h4 style='margin: 0 0 8px 0; color: #14532d; font-size: 15px;'>💡 Hướng dẫn bắt đầu nhanh:</h4>
+                                <span style='font-size: 14.5px; color: #166534;'>
+                                    {(user.Role == "Recruiter" 
+                                        ? "• Truy cập mục quản lý công ty để cập nhật hồ sơ doanh nghiệp.<br/>• Tạo và đăng tin bài tuyển dụng miễn phí để tiếp cận ứng viên.<br/>• Sử dụng công cụ Talent Search/Smart Match (AI) để tìm và khớp hồ sơ nhân tài."
+                                        : "• Truy cập thư viện mẫu CV để lựa chọn hơn 30+ thiết kế miễn phí.<br/>• Sử dụng công cụ kéo thả để cá nhân hóa CV của bạn.<br/>• Nộp hồ sơ trực tuyến tới hàng trăm vị trí tuyển dụng trên hệ thống.")}
+                                </span>
+                            </div>
+                            
+                            <div style='text-align: center; margin-top: 30px; margin-bottom: 10px;'>
+                                <a href='{scheme}://{host}/Account/Login' style='background: #0d6efd; color: white; padding: 12px 30px; text-decoration: none; border-radius: 30px; font-weight: bold; display: inline-block; box-shadow: 0 4px 10px rgba(13, 110, 253, 0.25); transition: 0.2s;'>Đăng nhập hệ thống ngay</a>
+                            </div>
+                        </div>
+                        <div style='background: #f1f5f9; padding: 20px; text-align: center; color: #64748b; font-size: 12.5px; border-top: 1px solid #e2e8f0;'>
+                            <p style='margin: 0;'>Đây là email tự động từ hệ thống CVBuilder Pro. Vui lòng không trả lời email này.</p>
+                            <p style='margin: 4px 0 0 0;'>&copy; {DateTime.Now.Year} CVBuilder Pro. All rights reserved.</p>
+                        </div>
+                    </div>";
+                _emailQueue.EnqueueEmail(user.Email, welcomeSubject, welcomeBody);
 
                 // Xóa sạch session đăng ký tạm thời
                 HttpContext.Session.Remove("RegisterEmail");
@@ -397,10 +375,12 @@ namespace DoAnCS.Controllers
                         new ClaimsPrincipal(claimsIdentity),
                         authProperties);
 
-                    // Lấy thông tin IP và thiết bị hiện tại
+                    // Lấy thông tin IP và thiết bị hiện tại (PERF-05: không gọi API ip-api.com đồng bộ trong luồng đăng nhập)
                     string currentIP = GetClientIPAddress();
                     string currentDevice = ParseUserAgent(Request.Headers["User-Agent"]);
-                    string currentLocation = await GetLocationFromIPAsync(currentIP);
+                    string quickLocation = (string.IsNullOrWhiteSpace(currentIP) || currentIP == "::1" || currentIP == "127.0.0.1" || currentIP.StartsWith("192.168.") || currentIP.StartsWith("10."))
+                        ? "Mạng cục bộ (Localhost)"
+                        : $"IP {currentIP}";
 
                     // Kiểm tra xem đây có phải là thiết bị hoặc địa chỉ IP mới hay không
                     bool isNewDeviceOrIP = string.IsNullOrEmpty(user.LastLoginIP) || 
@@ -413,52 +393,44 @@ namespace DoAnCS.Controllers
                         // GỬI EMAIL CẢNH BÁO BẢO MẬT NẾU PHÁT HIỆN CÓ PHIÊN ĐĂNG NHẬP CŨ ĐANG HOẠT ĐỘNG (BỎ QUA TÀI KHOẢN ADMIN)
                         if (user.LastLoginTime.HasValue && user.LastLoginTime.Value > 0 && !string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
                         {
-                            try
-                            {
-                                var prevLoginTime = new DateTime(user.LastLoginTime.Value, DateTimeKind.Utc).ToLocalTime();
-                                string subject = "Cảnh báo bảo mật: Phát hiện thiết bị đăng nhập mới trên CVBuilder";
-                                string body = $@"
-                                    <h3>Phát hiện đăng nhập mới từ thiết bị hoặc địa chỉ IP lạ</h3>
-                                    <p>Chào <b>{WebUtility.HtmlEncode(user.FullName)}</b>,</p>
-                                    <p>Tài khoản của bạn vừa được đăng nhập thành công từ một thiết bị hoặc địa điểm mới:</p>
-                                    <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin: 15px 0;'>
-                                        <p style='margin: 4px 0;'><b>Địa chỉ IP:</b> {WebUtility.HtmlEncode(currentIP)}</p>
-                                        <p style='margin: 4px 0;'><b>Thiết bị/Trình duyệt:</b> {WebUtility.HtmlEncode(currentDevice)}</p>
-                                        <p style='margin: 4px 0;'><b>Vị trí tương đối:</b> {WebUtility.HtmlEncode(currentLocation)}</p>
-                                        <p style='margin: 4px 0;'><b>Thời gian đăng nhập:</b> {DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")}</p>
-                                    </div>
-                                    <p>Phiên đăng nhập cũ trước đó (khởi tạo lúc {prevLoginTime.ToString("dd/MM/yyyy HH:mm:ss")}) trên thiết bị khác sẽ bị đăng xuất tự động.</p>
-                                    <p style='color: red;'><b>Nếu không phải bạn thực hiện:</b> Vui lòng đổi mật khẩu ngay lập tức tại trang cá nhân để bảo vệ tài khoản.</p>
-                                    <br/>
-                                    <p>Trân trọng,<br/>CVBuilder Team</p>";
+                            var prevLoginTime = new DateTime(user.LastLoginTime.Value, DateTimeKind.Utc).ToLocalTime();
+                            string subject = "Cảnh báo bảo mật: Phát hiện thiết bị đăng nhập mới trên CVBuilder";
+                            string bodyTemplate = $@"
+                                <h3>Phát hiện đăng nhập mới từ thiết bị hoặc địa chỉ IP lạ</h3>
+                                <p>Chào <b>{WebUtility.HtmlEncode(user.FullName)}</b>,</p>
+                                <p>Tài khoản của bạn vừa được đăng nhập thành công từ một thiết bị hoặc địa điểm mới:</p>
+                                <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin: 15px 0;'>
+                                    <p style='margin: 4px 0;'><b>Địa chỉ IP:</b> {WebUtility.HtmlEncode(currentIP)}</p>
+                                    <p style='margin: 4px 0;'><b>Thiết bị/Trình duyệt:</b> {WebUtility.HtmlEncode(currentDevice)}</p>
+                                    <p style='margin: 4px 0;'><b>Vị trí tương đối:</b> {{{{LOCATION}}}}</p>
+                                    <p style='margin: 4px 0;'><b>Thời gian đăng nhập:</b> {DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss")}</p>
+                                </div>
+                                <p>Phiên đăng nhập cũ trước đó (khởi tạo lúc {prevLoginTime.ToString("dd/MM/yyyy HH:mm:ss")}) trên thiết bị khác sẽ bị đăng xuất tự động.</p>
+                                <p style='color: red;'><b>Nếu không phải bạn thực hiện:</b> Vui lòng đổi mật khẩu ngay lập tức tại trang cá nhân để bảo vệ tài khoản.</p>
+                                <br/>
+                                <p>Trân trọng,<br/>CVBuilder Team</p>";
 
-                                // Chạy bất đồng bộ (Fire-and-forget) để không làm chậm luồng xử lý đăng nhập chính
-                                _ = Task.Run(() => _emailService.SendEmailAsync(user.Email, subject, body));
-                            }
-                            catch (Exception ex)
-                            {
-                                // Ghi log lỗi nếu không gửi được email nhưng không làm gián đoạn đăng nhập của người dùng
-                                Console.WriteLine("Lỗi khi gửi email cảnh báo đăng nhập mới: " + ex.Message);
-                            }
+                            // PERF-04 & PERF-05: Tra cứu vị trí IP + gửi email hoàn toàn chạy nền qua BackgroundEmailQueue
+                            _emailQueue.EnqueueLoginAlertEmail(user.Email, subject, bodyTemplate, currentIP);
                         }
 
                         // Tạo thông báo hệ thống về việc đăng nhập thiết bị mới
                         await NotificationController.CreateNotification(
                             _context, _hubContext, user.UserID, "Login",
                             "Phát hiện đăng nhập mới",
-                            $"Tài khoản được đăng nhập từ IP {currentIP} ({currentDevice}) tại {currentLocation} lúc {DateTime.Now:HH:mm dd/MM/yyyy}.",
+                            $"Tài khoản được đăng nhập từ IP {currentIP} ({currentDevice}) lúc {DateTime.Now:HH:mm dd/MM/yyyy}.",
                             "/Account/Profile");
 
                         // Cập nhật thông tin IP, thiết bị và vị trí mới
                         user.LastLoginIP = currentIP;
                         user.LastLoginDevice = currentDevice;
-                        user.LastLoginLocation = currentLocation;
+                        user.LastLoginLocation = quickLocation;
                     }
 
-                    // ĐĂNG KÝ PHIÊN ĐĂNG NHẬP MỚI NHẤT VÀO HỆ THỐNG
+                    // ĐĂNG KÝ PHIÊN ĐĂNG NHẬP MỚI NHẤT VÀO HỆ THỐNG (kèm cache IsPro)
                     user.LastLoginTime = currentLoginTime;
                     await _context.SaveChangesAsync();
-                    DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, currentLoginTime);
+                    DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, currentLoginTime, user.IsPro);
 
                     return RedirectToAction("Index", "Home");
                 }
@@ -566,10 +538,12 @@ namespace DoAnCS.Controllers
             // Xóa cookie tạm thời sau khi đã đăng nhập thành công
             await HttpContext.SignOutAsync("ExternalCookies");
 
-            // Lấy thông tin IP và thiết bị hiện tại cho đăng nhập mạng xã hội
+            // Lấy thông tin IP và thiết bị hiện tại (PERF-05: không chặn đăng nhập bằng API tra cứu IP ngoài)
             string currentIP = GetClientIPAddress();
             string currentDevice = ParseUserAgent(Request.Headers["User-Agent"]);
-            string currentLocation = await GetLocationFromIPAsync(currentIP);
+            string quickLocation = (string.IsNullOrWhiteSpace(currentIP) || currentIP == "::1" || currentIP == "127.0.0.1" || currentIP.StartsWith("192.168.") || currentIP.StartsWith("10."))
+                ? "Mạng cục bộ (Localhost)"
+                : $"IP {currentIP}";
 
             // Kiểm tra xem đây có phải là thiết bị hoặc địa chỉ IP mới hay không
             bool isNewDeviceOrIP = string.IsNullOrEmpty(user.LastLoginIP) || 
@@ -583,20 +557,19 @@ namespace DoAnCS.Controllers
                 await NotificationController.CreateNotification(
                     _context, _hubContext, user.UserID, "Login",
                     "Phát hiện đăng nhập mới",
-                    $"Tài khoản được đăng nhập bằng mạng xã hội từ IP {currentIP} ({currentDevice}) tại {currentLocation} lúc {DateTime.Now:HH:mm dd/MM/yyyy}.",
+                    $"Tài khoản được đăng nhập bằng mạng xã hội từ IP {currentIP} ({currentDevice}) lúc {DateTime.Now:HH:mm dd/MM/yyyy}.",
                     "/Account/Profile");
 
                 // Cập nhật thông tin IP, thiết bị và vị trí mới
                 user.LastLoginIP = currentIP;
                 user.LastLoginDevice = currentDevice;
-                user.LastLoginLocation = currentLocation;
+                user.LastLoginLocation = quickLocation;
             }
 
-            // ĐĂNG KÝ PHIÊN ĐĂNG NHẬP MỚI NHẤT VÀO HỆ THỐNG
-            // Ghi vào DB để bảo toàn qua restart server
+            // ĐĂNG KÝ PHIÊN ĐĂNG NHẬP MỚI NHẤT VÀO HỆ THỐNG (kèm cache IsPro)
             user.LastLoginTime = currentLoginTime;
             await _context.SaveChangesAsync();
-            DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, currentLoginTime);
+            DoAnCS.Services.SessionTracker.UpdateSession(user.UserID, currentLoginTime, user.IsPro);
 
             return LocalRedirect(returnUrl);
         }
@@ -1521,6 +1494,7 @@ namespace DoAnCS.Controllers
                         user.IsPro = true;
                         user.ProExpirationDate = DateTime.Now.AddMonths(1);
                         await _context.SaveChangesAsync();
+                        SessionTracker.UpdateProStatus(user.UserID, true);
 
                         // Cập nhật lại Cookie ngay lập tức nếu chính user đang đăng nhập (giữ nguyên Single-Session)
                         if (User.Identity != null && User.Identity.IsAuthenticated && User.FindFirst("UserID")?.Value == user.UserID.ToString())
@@ -1583,6 +1557,10 @@ namespace DoAnCS.Controllers
                         }
 
                         await _context.SaveChangesAsync();
+                        if (user != null)
+                        {
+                            SessionTracker.UpdateProStatus(user.UserID, true);
+                        }
                     }
                 }
 

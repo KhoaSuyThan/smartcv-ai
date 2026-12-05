@@ -700,29 +700,23 @@ Yêu cầu bắt buộc:
             ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
 
             // Cơ chế Pre-warm / Pre-load Model:
-            // Ngay khi người dùng truy cập vào phòng phỏng vấn, nạp trước model Qwen 2.5 vào GPU VRAM (nền ngầm)
-            // Giữ model trong 5 phút để khi người dùng nhấn Gửi, AI phản hồi ngay lập tức không bị trễ nạp model
+            // Giữ model trong 5 phút để khi người dùng nhấn Gửi, AI phản hồi nhanh hơn.
+            // PERF-03: Không gọi UnloadModelAsync() khi 1 phiên kết thúc để tránh xả VRAM của các phiên đồng thời khác.
             if (session.Status == 0)
             {
                 _ = Task.Run(async () => await _ollamaService.PreloadModelAsync("5m"));
-            }
-            else
-            {
-                // Nếu phiên đã hoàn thành, giải phóng model khỏi GPU VRAM để tiết kiệm tài nguyên
-                _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
             }
 
             return View(session);
         }
 
-        // Endpoint giải phóng AI khi người dùng thoát ra khỏi link phòng phỏng vấn
+        // Endpoint giữ tương thích sendBeacon khi rời phòng phỏng vấn (PERF-03: không xả VRAM toàn cục)
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [IgnoreAntiforgeryToken]
-        public async Task<IActionResult> ReleaseInterviewAi()
+        public IActionResult ReleaseInterviewAi()
         {
-            _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
-            return Json(new { success = true });
+            return Json(new { success = true, unloaded = false });
         }
 
         // Gửi câu trả lời trong chat tự luận 1-1
@@ -1072,8 +1066,7 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                 session.AiEvaluation = finalEvaluation;
                 await _context.SaveChangesAsync();
 
-                // Giải phóng GPU VRAM ngay lập tức vì buổi phỏng vấn đã hoàn tất
-                _ = Task.Run(async () => await _ollamaService.UnloadModelAsync());
+                // PERF-03: Không xả VRAM Ollama toàn cục tại đây; Ollama tự quản lý keep_alive cho nhiều phiên đồng thời
 
                 if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                 {
@@ -1308,11 +1301,12 @@ Yêu cầu bắt buộc:
             string serviceUrl = config.GetValue<string>("VoiceStt:ServiceUrl") ?? "http://127.0.0.1:8000/api/speech/transcribe";
             int timeoutSec = config.GetValue<int>("VoiceStt:TimeoutSeconds", 25);
 
-            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service
+            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service qua IHttpClientFactory (PERF-04)
             try
             {
-                using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSec) };
-                PythonAiAuthHelper.ApplyInternalApiKey(httpClient, config);
+                var clientFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                var httpClient = clientFactory.CreateClient();
+                httpClient.Timeout = TimeSpan.FromSeconds(timeoutSec);
                 using var content = new MultipartFormDataContent();
 
                 await using var stream = audioFile.OpenReadStream();
@@ -1323,7 +1317,10 @@ Yêu cầu bắt buộc:
                 string targetLang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
                 content.Add(new StringContent(targetLang), "language");
 
-                var response = await httpClient.PostAsync(serviceUrl, content);
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, serviceUrl) { Content = content };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
+
+                var response = await httpClient.SendAsync(reqMsg);
                 if (!response.IsSuccessStatusCode)
                 {
                     return Json(new { success = false, error = "Dịch vụ AI nhận dạng giọng nói đang bận hoặc phản hồi lỗi. Vui lòng thử lại hoặc gõ bàn phím." });

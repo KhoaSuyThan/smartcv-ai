@@ -788,6 +788,13 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
             return text;
         }
 
+        // PERF-05: Cache static tokenizer cl100k_base một lần duy nhất thay vì nạp lại bảng BPE mỗi lần đếm token
+        private static readonly Lazy<TikToken?> _gpt4Tokenizer = new(() =>
+        {
+            try { return TikToken.EncodingForModel("gpt-4"); }
+            catch { return null; }
+        });
+
         /// <summary>
         /// Đếm token chính xác bằng TiktokenSharp (cl100k_base — tokenizer tương thích Gemini và GPT-4).
         /// Fallback về ước tính len/4 nếu có lỗi khởi tạo tokenizer.
@@ -796,15 +803,17 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
         {
             try
             {
-                // cl100k_base là tokenizer dùng cho GPT-4 và tương thích Gemini
-                var tikToken = TikToken.EncodingForModel("gpt-4");
-                return tikToken.Encode(prompt).Count + tikToken.Encode(result ?? "").Count;
+                var tikToken = _gpt4Tokenizer.Value;
+                if (tikToken != null)
+                {
+                    return tikToken.Encode(prompt).Count + tikToken.Encode(result ?? "").Count;
+                }
             }
             catch
             {
                 // Fallback về ước tính nếu tokenizer lỗi (không crash app)
-                return (prompt.Length / 4) + ((result?.Length ?? 0) / 4);
             }
+            return (prompt.Length / 4) + ((result?.Length ?? 0) / 4);
         }
     }
 }

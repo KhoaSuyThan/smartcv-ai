@@ -5,6 +5,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-05]
+
+- **Hoàn thành `SMARTCV-67` (Nhóm G4 — Hiệu năng & Đa người dùng `PERF-01`–`PERF-05`) theo Master Plan Production Readiness (`Services/SessionTracker.cs`, `Services/BackgroundEmailQueue.cs`, `Program.cs`, `AiMatchService/main.py`, `Controllers/InterviewController.cs`, `Controllers/SmartMatchController.cs`, `Controllers/ResumeController.cs`, `Controllers/AccountController.cs`, `Controllers/JobsController.cs`, `Controllers/AdminController.cs`, `Controllers/AIController.cs`, `Services/GeminiService.cs`, `Services/InterviewReminderBackgroundService.cs`, `Services/ProExpirationService.cs`):**
+  - **`PERF-01` & `PERF-02`:** Gộp trạng thái `IsPro` vào cache ngắn hạn `30s` của `SessionTracker` (0 DB query khi cache HIT, 1 query duy nhất khi MISS) + chủ động `UpdateProStatus` ngay khi nâng/hạ gói Pro (PayOS, Admin, `ProExpirationService`); chuyển các endpoint CPU-bound của FastAPI sang chạy trên Threadpool (`def` / `run_in_threadpool`) và thêm `threading.Lock` bảo vệ `load_vector_assets` & `get_whisper_model`.
+  - **`PERF-03` & `PERF-04`:** Gỡ bỏ 3 lệnh `UnloadModelAsync()` toàn cục trong `InterviewController`; tạo `IBackgroundEmailQueue` + `BackgroundEmailWorker` (Bounded `Channel<T>` + `IServiceScopeFactory`) thay toàn bộ `_ = Task.Run(...)` trên service `Scoped`; chuyển toàn bộ `new HttpClient()` sang `IHttpClientFactory`; rút gọn retry `GeminiService` (tối đa 3 lần, `1s → 2s`, trần `Retry-After <= 5s`); ghi file cache `SmartMatch` atomic (`.tmp` + `File.Move` + per-path lock); dùng Atomic Claim `ExecuteUpdateAsync` từng bản ghi trong `InterviewReminderBackgroundService`.
+  - **`PERF-05`:** Phân trang `JobsController.Index`, thay `Applications.ToListAsync()` tại `AdminController` bằng SQL `GroupBy` + truy vấn 30 ngày gần nhất, cache static `Lazy<TikToken?>` tại `AIController`, và đưa tra cứu vị trí IP (`ip-api.com`) sang chạy nền không chặn luồng đăng nhập.
+  - **Kiểm chứng:** `dotnet build` (`0 Error(s)`), `py_compile` (`0 Error(s)`), `20/20` unit tests `.NET` và `6/6` FastAPI concurrency tests PASS.
+
 ## [2026-12-04]
 
 - **Hoàn thành `SMARTCV-66` (Nhóm G3 — AI & Kiểm soát chi phí `AI-01`–`AI-02`) theo Master Plan Production Readiness (`AiMatchService/main.py`, `Services/PythonAiAuthHelper.cs`, `Services/AiQuotaService.cs`, `appsettings.json`, `Program.cs`, `Controllers/AIController.cs`, `Controllers/CoverLetterController.cs`, `Controllers/CanvasStudioApiController.cs`, `Controllers/InterviewController.cs`, `Controllers/ResumeController.cs`, `Controllers/SmartMatchController.cs`, `Services/CvParsingService.cs`, `Services/GeminiService.cs`, `Services/JobMatchingAiService.cs`, `Services/PythonAiHealthCheck.cs`, `Services/AutomationTestRunner.cs`):**

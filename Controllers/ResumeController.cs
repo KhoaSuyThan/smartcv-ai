@@ -26,6 +26,7 @@ namespace DoAnCS.Controllers
         private readonly IWebHostEnvironment _env;
         private readonly ICvParsingService _cvParsingService;
         private readonly IAiQuotaService _aiQuotaService;
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -34,6 +35,7 @@ namespace DoAnCS.Controllers
             IWebHostEnvironment env,
             ICvParsingService cvParsingService,
             IAiQuotaService aiQuotaService,
+            IHttpClientFactory httpClientFactory,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
@@ -41,6 +43,7 @@ namespace DoAnCS.Controllers
             _env = env;
             _cvParsingService = cvParsingService;
             _aiQuotaService = aiQuotaService;
+            _httpClientFactory = httpClientFactory;
             _logger = logger;
         }
 
@@ -99,11 +102,11 @@ namespace DoAnCS.Controllers
 
             try
             {
-                var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://localhost:8000";
-                using (var client = new HttpClient())
+                var pythonBaseUrl = _config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000";
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(30);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                 {
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                    PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                     using var formData = new MultipartFormDataContent();
                     using var pdfStreamForAi = pdfFile.OpenReadStream();
                     using var streamContent = new StreamContent(pdfStreamForAi);

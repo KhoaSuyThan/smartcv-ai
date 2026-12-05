@@ -14,11 +14,16 @@ namespace DoAnCS.Services
     {
         private readonly ILogger<ProExpirationService> _logger;
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IBackgroundEmailQueue _emailQueue;
 
-        public ProExpirationService(ILogger<ProExpirationService> logger, IServiceScopeFactory scopeFactory)
+        public ProExpirationService(
+            ILogger<ProExpirationService> logger,
+            IServiceScopeFactory scopeFactory,
+            IBackgroundEmailQueue emailQueue)
         {
             _logger = logger;
             _scopeFactory = scopeFactory;
+            _emailQueue = emailQueue;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -66,35 +71,40 @@ namespace DoAnCS.Services
 
                         if (expiredUsers.Any())
                         {
-                            var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
                             var hubContext = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<DoAnCS.Hubs.UserSessionHub>>();
 
                             foreach (var user in expiredUsers)
                             {
                                 user.IsPro = false;
                                 _logger.LogInformation($"Auto canceled Pro package for User {user.UserID} - {user.Email} (Expired at: {user.ProExpirationDate})");
+                            }
 
-                                // 1. Gửi Email thông báo
+                            await context.SaveChangesAsync(stoppingToken);
+
+                            foreach (var user in expiredUsers)
+                            {
+                                // PERF-01: Cập nhật ngay cache IsPro để phiên hiện tại đồng bộ lập tức
+                                SessionTracker.UpdateProStatus(user.UserID, false);
+
+                                // 1. PERF-04: Đẩy email sang BackgroundEmailQueue (tránh fire-and-forget trên Scoped service)
                                 string emailSubject = "Thông báo: Gói Pro của bạn đã hết hạn";
                                 string emailBody = $@"
-                                    <h3>Xin chào {user.FullName},</h3>
+                                    <h3>Xin chào {System.Net.WebUtility.HtmlEncode(user.FullName)},</h3>
                                     <p>Gói CVBuilder Pro của bạn đã chính thức hết hạn vào ngày {user.ProExpirationDate?.ToString("dd/MM/yyyy")}.</p>
                                     <p>Cảm ơn bạn đã đồng hành và sử dụng các tính năng cao cấp của chúng tôi trong suốt thời gian qua.</p>
                                     <p>Để tiếp tục sử dụng các mẫu CV độc quyền và tính năng Smart Match (AI), vui lòng gia hạn gói Pro bằng cách đăng nhập vào hệ thống và chọn ""Nâng cấp Pro"".</p>
                                     <br/>
                                     <p>Trân trọng,<br/>Đội ngũ CVBuilder Pro</p>
                                 ";
-                                _ = emailService.SendEmailAsync(user.Email, emailSubject, emailBody);
+                                _emailQueue.EnqueueEmail(user.Email, emailSubject, emailBody);
 
                                 // 2. Gửi SignalR Event cho trình duyệt reload ngay lập tức
                                 var connectionIds = DoAnCS.Hubs.UserSessionHub.GetConnectionIds(user.UserID);
                                 foreach (var conn in connectionIds)
                                 {
-                                    await hubContext.Clients.Client(conn).SendAsync("ProExpiredNotification");
+                                    await hubContext.Clients.Client(conn).SendAsync("ProExpiredNotification", stoppingToken);
                                 }
                             }
-
-                            await context.SaveChangesAsync(stoppingToken);
                         }
                     }
                 }

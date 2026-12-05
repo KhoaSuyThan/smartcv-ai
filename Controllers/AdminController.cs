@@ -139,13 +139,18 @@ namespace DoAnCS.Controllers
                 .Take(4)
                 .ToListAsync();
 
-            // --- 5. TÍNH TOÁN THỐNG KÊ TIN TUYỂN DỤNG VÀ ỨNG TUYỂN ---
-            var allApplications = await _context.Applications.ToListAsync();
-            int totalApps = allApplications.Count;
-            int pendingApps = allApplications.Count(a => a.Status == "Pending");
-            int reviewingApps = allApplications.Count(a => a.Status == "Reviewing");
-            int acceptedApps = allApplications.Count(a => a.Status == "Accepted");
-            int rejectedApps = allApplications.Count(a => a.Status == "Rejected");
+            // --- 5. TÍNH TOÁN THỐNG KÊ TIN TUYỂN DỤNG VÀ ỨNG TUYỂN (PERF-05: SQL GroupBy thay vì ToListAsync toàn bảng) ---
+            var statusCounts = await _context.Applications
+                .AsNoTracking()
+                .GroupBy(a => a.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            int totalApps = statusCounts.Sum(x => x.Count);
+            int pendingApps = statusCounts.FirstOrDefault(x => x.Status == "Pending")?.Count ?? 0;
+            int reviewingApps = statusCounts.FirstOrDefault(x => x.Status == "Reviewing")?.Count ?? 0;
+            int acceptedApps = statusCounts.FirstOrDefault(x => x.Status == "Accepted")?.Count ?? 0;
+            int rejectedApps = statusCounts.FirstOrDefault(x => x.Status == "Rejected")?.Count ?? 0;
 
             var timelineLabels = new List<string>();
             var timelineValues = new List<int>();
@@ -154,15 +159,23 @@ namespace DoAnCS.Controllers
 
             if (totalApps > 0)
             {
+                // Chỉ truy vấn ngày nộp đơn của 30 ngày gần nhất thay vì kéo toàn bộ bảng Applications vào RAM
+                var thirtyDaysAgo = DateTime.Today.AddDays(-29);
+                var recentAppDates = await _context.Applications
+                    .AsNoTracking()
+                    .Where(a => a.AppliedAt >= thirtyDaysAgo)
+                    .Select(a => a.AppliedAt.Date)
+                    .ToListAsync();
+
                 // Timeline: last 7 days
                 var last7Days = Enumerable.Range(0, 7)
                     .Select(i => DateTime.Today.AddDays(-i))
                     .OrderBy(d => d)
                     .ToList();
 
-                var timelineCounts = allApplications
-                    .Where(a => a.AppliedAt >= last7Days.First())
-                    .GroupBy(a => a.AppliedAt.Date)
+                var timelineCounts = recentAppDates
+                    .Where(d => d >= last7Days.First())
+                    .GroupBy(d => d)
                     .ToDictionary(g => g.Key, g => g.Count());
 
                 timelineLabels = last7Days.Select(d => d.ToString("dd/MM")).ToList();
@@ -174,19 +187,14 @@ namespace DoAnCS.Controllers
                 {
                     DateTime start = DateTime.Today.AddDays(-((i + 1) * 7 - 1));
                     DateTime end = DateTime.Today.AddDays(-(i * 7));
-                    if (i == 3) start = DateTime.Today.AddDays(-29);
+                    if (i == 3) start = thirtyDaysAgo;
                     last4Weeks.Add((start, end, $"Tuần {(4 - i)} ({start:dd/MM}-{end:dd/MM})"));
                 }
-
-                var allMonthApps = allApplications
-                    .Where(a => a.AppliedAt >= DateTime.Today.AddDays(-29))
-                    .Select(a => a.AppliedAt.Date)
-                    .ToList();
 
                 foreach (var week in last4Weeks)
                 {
                     timelineMonthLabels.Add(week.Label);
-                    timelineMonthValues.Add(allMonthApps.Count(a => a >= week.Start && a <= week.End));
+                    timelineMonthValues.Add(recentAppDates.Count(d => d >= week.Start && d <= week.End));
                 }
             }
 
@@ -1171,6 +1179,11 @@ namespace DoAnCS.Controllers
                 }
 
                 await _context.SaveChangesAsync();
+                if (request.User != null)
+                {
+                    // PERF-01: Cập nhật ngay cache IsPro để phiên của người dùng nhận quyền Pro lập tức
+                    SessionTracker.UpdateProStatus(request.User.UserID, true);
+                }
                 TempData["Success"] = $"Đã phê duyệt nâng cấp Pro cho {request.User?.FullName}";
             }
 

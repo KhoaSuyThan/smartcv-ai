@@ -5,6 +5,7 @@ using DoAnCS.Data;
 using DoAnCS.Models;
 using DoAnCS.Services;
 using Newtonsoft.Json;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
 using TiktokenSharp;
@@ -19,12 +20,15 @@ namespace DoAnCS.Controllers
         private readonly AppDbContext _context;
         private readonly IAIService _aiService;
         private readonly IConfiguration _config;
+        private readonly IHttpClientFactory _httpClientFactory;
+        private static readonly ConcurrentDictionary<string, object> _cacheWriteLocks = new();
 
-        public SmartMatchController(AppDbContext context, IAIService aiService, IConfiguration config)
+        public SmartMatchController(AppDbContext context, IAIService aiService, IConfiguration config, IHttpClientFactory httpClientFactory)
         {
             _context = context;
             _aiService = aiService;
             _config = config; // Dùng để đọc URL Python service từ biến môi trường
+            _httpClientFactory = httpClientFactory;
         }
 
         /// <summary>
@@ -135,10 +139,10 @@ namespace DoAnCS.Controllers
 
             try
             {
-                using (var client = new HttpClient())
+                var client = _httpClientFactory.CreateClient();
+                client.Timeout = TimeSpan.FromSeconds(45);
+                PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
                 {
-                    client.Timeout = TimeSpan.FromSeconds(45);
-                    PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
 
                     HybridMatchResponse? matchResponse;
                     Dictionary<int, Resume> liveResumeLookup = new();
@@ -1250,7 +1254,14 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
                 };
 
                 string jsonStr = JsonConvert.SerializeObject(cachePayload, Formatting.Indented);
-                System.IO.File.WriteAllText(cachePath, jsonStr, Encoding.UTF8);
+                // PERF-04: Ghi file cache atomic (tệp tạm -> File.Move) kết hợp khóa theo đường dẫn chống corrupt JSON
+                var pathLock = _cacheWriteLocks.GetOrAdd(cachePath, _ => new object());
+                lock (pathLock)
+                {
+                    string tempPath = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+                    System.IO.File.WriteAllText(tempPath, jsonStr, Encoding.UTF8);
+                    System.IO.File.Move(tempPath, cachePath, overwrite: true);
+                }
             }
             catch (Exception ex)
             {

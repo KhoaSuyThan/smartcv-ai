@@ -44,7 +44,9 @@ builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
-builder.Services.AddScoped<IEmailService, EmailService>(); 
+builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddSingleton<IBackgroundEmailQueue, BackgroundEmailQueue>();
+builder.Services.AddHostedService<BackgroundEmailWorker>();
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
@@ -105,67 +107,62 @@ builder.Services.AddAuthentication(options =>
 
             if (int.TryParse(userIdClaim, out int userId) && long.TryParse(loginTimeClaim, out long loginTime))
             {
-                // === BƯỚC 1: Kiểm tra cache trước (không tốn DB query) ===
-                var cacheResult = DoAnCS.Services.SessionTracker.IsValidSessionFromCache(userId, loginTime);
-
-                if (cacheResult.HasValue)
+                // === BƯỚC 1: Kiểm tra Session & IsPro từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
+                bool? resolvedIsPro = null;
+                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro))
                 {
-                    // Cache còn hợp lệ → dùng kết quả từ cache
-                    if (!cacheResult.Value)
+                    if (loginTime < cachedLoginTime)
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                         return;
                     }
+                    resolvedIsPro = cachedIsPro;
                 }
-                else
+
+                // === BƯỚC 2: Chỉ truy vấn DB 1 lần duy nhất khi cache hết hạn hoặc chưa có trạng thái IsPro ===
+                if (!resolvedIsPro.HasValue)
                 {
-                    // === BƯỚC 2: Cache hết hạn → query DB lấy LastLoginTime ===
                     var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                    var dbLoginTime = await dbContext.Users
+                    var userState = await dbContext.Users
+                        .AsNoTracking()
                         .Where(u => u.UserID == userId)
-                        .Select(u => u.LastLoginTime)
+                        .Select(u => new { u.LastLoginTime, u.IsPro })
                         .FirstOrDefaultAsync();
 
-                    if (dbLoginTime.HasValue)
+                    if (userState != null)
                     {
-                        // Refresh cache với giá trị mới từ DB
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, dbLoginTime.Value);
+                        long effectiveLoginTime = userState.LastLoginTime ?? loginTime;
+                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro);
 
-                        if (loginTime < dbLoginTime.Value)
+                        if (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value)
                         {
-                            // Cookie cũ hơn DB → phiên không hợp lệ (đăng nhập thiết bị khác sau)
                             context.RejectPrincipal();
                             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                             return;
                         }
-                    }
-                    else
-                    {
-                        // LastLoginTime chưa có trong DB (user cũ chưa đăng nhập lại lần nào)
-                        // → Chấp nhận và ghi lại để bảo vệ từ lần sau
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, loginTime);
+                        resolvedIsPro = userState.IsPro;
                     }
                 }
 
-                // === BƯỚC 3: Tự động làm mới quyền Pro ngầm ===
-                var isProClaim = context.Principal.HasClaim("IsPro", "True");
-                var dbCtx = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                var userInDb = await dbCtx.Users.FindAsync(userId);
-
-                if (userInDb != null && userInDb.IsPro != isProClaim)
+                // === BƯỚC 3: Đồng bộ claim IsPro từ trạng thái đã cache (không gọi Users.FindAsync mỗi request) ===
+                if (resolvedIsPro.HasValue)
                 {
-                    var identity = context.Principal.Identity as System.Security.Claims.ClaimsIdentity;
-                    if (identity != null)
+                    var isProClaim = context.Principal.HasClaim("IsPro", "True");
+                    if (resolvedIsPro.Value != isProClaim)
                     {
-                        var oldClaim = identity.FindFirst("IsPro");
-                        if (oldClaim != null) identity.RemoveClaim(oldClaim);
+                        var identity = context.Principal.Identity as System.Security.Claims.ClaimsIdentity;
+                        if (identity != null)
+                        {
+                            var oldClaim = identity.FindFirst("IsPro");
+                            if (oldClaim != null) identity.RemoveClaim(oldClaim);
 
-                        if (userInDb.IsPro == true)
-                            identity.AddClaim(new System.Security.Claims.Claim("IsPro", "True"));
+                            if (resolvedIsPro.Value)
+                                identity.AddClaim(new System.Security.Claims.Claim("IsPro", "True"));
 
-                        context.ReplacePrincipal(context.Principal);
-                        context.ShouldRenew = true;
+                            context.ReplacePrincipal(context.Principal);
+                            context.ShouldRenew = true;
+                        }
                     }
                 }
             }
