@@ -40,7 +40,8 @@ builder.Services.AddHttpClient("VoiceTtsClient", client =>
     var ttsTimeout = builder.Configuration.GetValue<int>("VoiceTts:TimeoutSeconds", 20);
     client.Timeout = TimeSpan.FromSeconds(ttsTimeout);
 });
-builder.Services.AddScoped<IAIService, GeminiService>(); 
+builder.Services.AddScoped<IAIService, GeminiService>();
+builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
 builder.Services.AddScoped<IEmailService, EmailService>(); 
@@ -262,13 +263,19 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = 429;
         var path = context.HttpContext.Request.Path.Value ?? "";
         
-        // Nếu là yêu cầu API/AI, trả về định dạng JSON thay vì trang HTML
-        if (path.Contains("/api/", StringComparison.OrdinalIgnoreCase) || 
-            path.Contains("/AI/", StringComparison.OrdinalIgnoreCase) || 
-            path.Contains("/SmartMatch/", StringComparison.OrdinalIgnoreCase))
+        // Nếu là yêu cầu API/AI/AJAX, trả về định dạng JSON thống nhất thay vì trang HTML
+        bool isAjax = string.Equals(context.HttpContext.Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+        if (isAjax ||
+            path.Contains("/api/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/AI/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/SmartMatch/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/CoverLetter/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/Interview/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/Resume/ParseCvPdf", StringComparison.OrdinalIgnoreCase))
         {
             context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
-            await context.HttpContext.Response.WriteAsync("{\"success\": false, \"reply\": \"Hệ thống phát hiện tần suất yêu cầu quá cao từ IP của bạn. Vui lòng thử lại sau 1 phút!\", \"data\": \"Hệ thống phát hiện tần suất yêu cầu quá cao từ IP của bạn. Vui lòng thử lại sau 1 phút!\"}", cancellationToken: token);
+            const string limitMsg = "Hệ thống phát hiện tần suất yêu cầu AI quá cao từ IP của bạn. Vui lòng thử lại sau 1 phút!";
+            await context.HttpContext.Response.WriteAsync($"{{\"success\": false, \"message\": \"{limitMsg}\", \"reply\": \"{limitMsg}\", \"data\": \"{limitMsg}\"}}", cancellationToken: token);
         }
         else
         {

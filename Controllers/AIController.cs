@@ -22,6 +22,7 @@ namespace DoAnCS.Controllers
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IEncryptionService _encryptionService; // Thêm dịch vụ giải mã API Key
         private readonly IOllamaService _ollamaService; // Thêm dịch vụ Local AI Ollama
+        private readonly IAiQuotaService _aiQuotaService; // AI-02: Kiểm soát hạn mức AI theo ngày
 
         // Tiêm (Inject) Service xử lý AI và AppDbContext thông qua Constructor
         public AIController(
@@ -30,7 +31,8 @@ namespace DoAnCS.Controllers
             IConfiguration configuration, 
             IHttpClientFactory httpClientFactory,
             IEncryptionService encryptionService,
-            IOllamaService ollamaService) // Inject Ollama Service
+            IOllamaService ollamaService,
+            IAiQuotaService aiQuotaService)
         {
             _aiService = aiService;
             _context = context;
@@ -38,6 +40,7 @@ namespace DoAnCS.Controllers
             _httpClientFactory = httpClientFactory;
             _encryptionService = encryptionService;
             _ollamaService = ollamaService;
+            _aiQuotaService = aiQuotaService;
         }
 
         // ============================================================
@@ -167,15 +170,22 @@ Quy tắc:
             }
 
             int userId = 0;
-            var userIdClaim = User.FindFirst("UserID");
-            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int parsedId)) 
+            var userIdClaim = User.FindFirst("UserID") ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int parsedId))
             {
                 userId = parsedId;
             }
 
-            if (userId == 0 && (User.Identity == null || !User.Identity.IsAuthenticated))
+            if (userId <= 0)
             {
                 return Json(new { success = false, message = "Vui lòng đăng nhập để sử dụng tính năng dịch thuật CV!" });
+            }
+
+            // AI-02: Kiểm tra hạn mức ngày & xác định đúng phân tầng Model Free/Pro
+            var quota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!quota.Allowed)
+            {
+                return Json(new { success = false, message = quota.Message });
             }
 
             string languageText = request.TargetLanguage.ToLower() switch
@@ -219,7 +229,8 @@ Dưới đây là dữ liệu JSON CV cần dịch:
             try
             {
                 string systemInstruction = $"Bạn là chuyên gia dịch thuật CV chuyên nghiệp. Nhiệm vụ của bạn là dịch các giá trị văn bản trong chuỗi JSON sang ngôn ngữ {languageText}. Hãy giữ nguyên cấu trúc JSON gốc và các key kỹ thuật (như 'id', 'overrideTemplate', 'theme', 'general', 'sections', 'items', 'title'...). Chỉ trả về chuỗi JSON thô hợp lệ duy nhất, tuyệt đối không kèm giải thích hay bọc trong markdown block code. QUY TẮC QUAN TRỌNG: Hãy viết chữ bản địa trực tiếp dưới dạng UTF-8 (ví dụ: '日本語', '한국어'), TUYỆT ĐỐI KHÔNG sử dụng ký tự escape dạng '\\uXXXX'.";
-                string translatedJson = await _aiService.GenerateContent(prompt, true, systemInstruction, 0.2, true);
+                // AI-02: Truyền đúng trạng thái quota.IsPro thay vì hardcode true cho tài khoản Free
+                string translatedJson = await _aiService.GenerateContent(prompt, quota.IsPro, systemInstruction, 0.2, true);
                 
                 // Dọn dẹp nếu AI tự động bọc Markdown
                 translatedJson = CleanMarkdownCodeBlocks(translatedJson);
@@ -310,46 +321,27 @@ Dưới đây là dữ liệu JSON CV cần dịch:
                 return Json(new { success = false, data = "Vui lòng nhập nội dung để AI xử lý!" });
             }
 
-            // 2. Xác thực người dùng
+            // 2. Xác thực người dùng (AI-02: loại bỏ fallback nguy hiểm userId = 1)
             int userId = 0;
-            var userIdClaim = User.FindFirst("UserID");
-            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int parsedId)) 
+            var userIdClaim = User.FindFirst("UserID") ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int parsedId))
             {
                 userId = parsedId;
             }
 
-            if (userId == 0) 
+            if (userId <= 0)
             {
-                // Thử cách khác xem có claims dạng số nguyên không (để không cản trở Tester)
-                if (User.Identity != null && User.Identity.IsAuthenticated) {
-                    // Nếu đã đăng nhập mà ko bắt đc ID, default = 1 để pass rate limit
-                    userId = 1; 
-                } else {
-                    return Json(new { success = false, data = "Vui lòng đăng nhập để sử dụng tính năng AI." });
-                }
+                return Json(new { success = false, data = "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại để sử dụng tính năng AI." });
             }
 
-            // 3. Rate Limit - Lấy cấu hình và kiểm tra hạn mức
+            // 3. Rate Limit - Lấy cấu hình và kiểm tra hạn mức ngày qua AiQuotaService
             var configData = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
-            
-            // Lấy thông tin người dùng để kiểm tra IsPro
-            var userInfo = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);
-            bool isPro = userInfo?.IsPro ?? false;
-
-            int rateLimit = isPro ? (configData?.ProUserRateLimit ?? 50) : (configData?.UserRateLimit ?? 10);
-
-            // Chỉ đếm những lần gọi AI thành công (có kết quả trả về) ← lần lỗi không tốn quota
-            var todayLogsCount = await _context.AILogs
-                .Where(l => l.UserID == userId
-                         && l.CreatedAt.Date == DateTime.Today
-                         && !string.IsNullOrEmpty(l.OutputText))
-                .CountAsync();
-
-            if (todayLogsCount >= rateLimit) 
+            var quota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+            if (!quota.Allowed)
             {
-                string accountType = isPro ? "Pro" : "thường";
-                return Json(new { success = false, data = $"Tài khoản {accountType} của bạn đã vượt hạn mức sử dụng AI ({rateLimit} lần/ngày). Vui lòng quay lại vào ngày mai!" });
+                return Json(new { success = false, data = quota.Message });
             }
+            bool isPro = quota.IsPro;
 
             string prompt = "";
 
@@ -624,10 +616,17 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
 
 
                 default:
-                    // Dùng cho trường hợp Test Playground trên Admin
-                    if (requestType == "test_playground") {
+                    // AI-02: Khóa Test Playground chỉ cho quản trị viên (Admin)
+                    if (requestType == "test_playground")
+                    {
+                        if (!User.IsInRole("Admin"))
+                        {
+                            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, data = "Chỉ quản trị viên mới được phép sử dụng Test Playground." });
+                        }
                         prompt = content;
-                    } else {
+                    }
+                    else
+                    {
                         return Json(new { success = false, data = "Loại yêu cầu không hợp lệ!" });
                     }
                     break;

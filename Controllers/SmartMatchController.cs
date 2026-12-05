@@ -138,6 +138,7 @@ namespace DoAnCS.Controllers
                 using (var client = new HttpClient())
                 {
                     client.Timeout = TimeSpan.FromSeconds(45);
+                    PythonAiAuthHelper.ApplyInternalApiKey(client, _config);
 
                     HybridMatchResponse? matchResponse;
                     Dictionary<int, Resume> liveResumeLookup = new();
