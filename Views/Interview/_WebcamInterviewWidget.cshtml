@@ -1,26 +1,97 @@
-@* 
-    Partial View: Webcam Mock Interview (Tùy chọn, Privacy-First, On-Device)
-    - Camera mặc định TẮT, chỉ bật sau khi người dùng chủ động đồng ý trong Modal Consent.
-    - Xử lý trên thiết bị, không lưu và không gửi video lên máy chủ.
+@*
+    Partial View: Webcam Mock Interview (SMARTCV-26 — MediaPipe Face Landmarker 478 Mốc + Iris Eye Contact)
+    - Camera mặc định TẮT; chỉ bật sau khi người dùng chủ động đồng ý trong Modal Consent.
+    - Xử lý 100% trên thiết bị (100% Offline WebAssembly/WebGL), KHÔNG lưu và KHÔNG gửi video lên máy chủ.
+    - Hỗ trợ đồng bộ Light Mode và Dark Mode ([data-bs-theme="dark"]).
 *@
 
+<style>
+    :root {
+        --wc-card: #ffffff;
+        --wc-surface: #f8fafc;
+        --wc-text: #0f172a;
+        --wc-muted: #64748b;
+        --wc-border: #e2e8f0;
+    }
+    [data-bs-theme="dark"] {
+        --wc-card: #1e293b;
+        --wc-surface: #0f172a;
+        --wc-text: #f8fafc;
+        --wc-muted: #94a3b8;
+        --wc-border: rgba(255, 255, 255, 0.12);
+    }
+    .wc-panel-card {
+        background: var(--wc-card) !important;
+        color: var(--wc-text) !important;
+        border: 1px solid var(--wc-border) !important;
+    }
+    .wc-panel-header {
+        background: var(--wc-surface) !important;
+        color: var(--wc-text) !important;
+        border-bottom: 1px solid var(--wc-border) !important;
+    }
+    .wc-signal-box {
+        background: var(--wc-surface) !important;
+        border: 1px solid var(--wc-border) !important;
+        color: var(--wc-text) !important;
+    }
+    .wc-signal-label {
+        color: var(--wc-muted) !important;
+        font-size: 0.68rem;
+    }
+    .wc-signal-val {
+        color: var(--wc-text) !important;
+    }
+    .wc-muted-note {
+        color: var(--wc-muted) !important;
+    }
+    #webcamConsentModal .modal-content {
+        background: var(--wc-card) !important;
+        color: var(--wc-text) !important;
+        border: 1px solid var(--wc-border) !important;
+    }
+    #webcamConsentModal .modal-header,
+    #webcamConsentModal .modal-footer {
+        background: var(--wc-surface) !important;
+        border-color: var(--wc-border) !important;
+        color: var(--wc-text) !important;
+    }
+    #webcamConsentModal .wc-consent-box {
+        background: var(--wc-surface) !important;
+        border: 1px solid var(--wc-border) !important;
+        color: var(--wc-text) !important;
+    }
+    #webcamOverlayCanvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        transform: scaleX(-1);
+        z-index: 2;
+    }
+</style>
+
 <!-- Khung theo dõi Webcam Mini (mặc định ẩn; hiện khi bật camera hoặc hiển thị trạng thái từ chối/đã xóa) -->
-<div id="webcamMonitorPanel" class="card border shadow-sm rounded-4 mb-2 bg-white d-none overflow-hidden" style="z-index: 9;">
-    <div class="card-header bg-light py-2 px-3 d-flex align-items-center justify-content-between border-bottom">
+<div id="webcamMonitorPanel" class="card shadow-sm rounded-4 mb-2 wc-panel-card d-none overflow-hidden" style="z-index: 9;">
+    <div class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="fw-bold text-dark small">
-                <i class="fas fa-video text-primary me-1"></i> Webcam Tự Luyện (Tùy chọn)
+            <span class="fw-bold small" style="color: var(--wc-text);">
+                <i class="fas fa-video text-primary me-1"></i> Webcam Tự Luyện AI (On-Device)
             </span>
             <span id="webcamStatusBadge" class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
                 Camera đang tắt
             </span>
+            <span id="webcamEngineBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 d-none" style="font-size: 0.68rem;">
+                MediaPipe 478-Mesh
+            </span>
         </div>
-        <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-light border rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
-            <i class="fas fa-times text-secondary" style="font-size: 0.75rem;"></i>
+        <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
+            <i class="fas fa-times" style="font-size: 0.75rem;"></i>
         </button>
     </div>
 
-    <div class="card-body p-3" id="webcamMonitorBody" style="max-height: 44vh; overflow-y: auto;">
+    <div class="card-body p-3" id="webcamMonitorBody" style="max-height: 48vh; overflow-y: auto;">
         <!-- Thông báo trạng thái phiên (khi từ chối / dừng / xóa dữ liệu) -->
         <div id="webcamSessionNotice" class="alert alert-info py-2 px-3 mb-2 small rounded-3 d-none" role="status">
             <i class="fas fa-shield-alt flex-shrink-0"></i>
@@ -28,10 +99,11 @@
         </div>
 
         <div class="row g-3 align-items-center">
-            <!-- Khung xem trước Video (trên thiết bị, lật gương để tự quan sát) -->
+            <!-- Khung xem trước Video + Lớp phủ Lưới mốc MediaPipe (100% trên thiết bị, lật gương) -->
             <div class="col-md-5" id="webcamVideoCol">
-                <div id="webcamVideoBox" class="position-relative rounded-3 overflow-hidden bg-dark d-flex align-items-center justify-content-center border mx-auto" style="aspect-ratio: 4 / 3; height: 220px; max-width: 100%; width: 100%;">
+                <div id="webcamVideoBox" class="position-relative rounded-3 overflow-hidden bg-dark d-flex align-items-center justify-content-center border mx-auto" style="aspect-ratio: 4 / 3; height: 230px; max-width: 100%; width: 100%;">
                     <video id="webcamPreviewVideo" autoplay playsinline muted class="w-100 h-100 object-fit-cover d-none" style="transform: scaleX(-1);"></video>
+                    <canvas id="webcamOverlayCanvas" class="d-none"></canvas>
                     <div id="webcamVideoPlaceholder" class="text-center text-light p-2">
                         <i class="fas fa-video-slash fs-4 text-secondary mb-1 d-block"></i>
                         <span class="small text-secondary d-block" style="font-size: 0.72rem;">Camera đang tắt hoặc ẩn hình</span>
@@ -39,50 +111,53 @@
                 </div>
             </div>
 
-            <!-- Tín hiệu gần đúng trên thiết bị & Nút điều khiển -->
+            <!-- Tín hiệu MediaPipe Face Landmarker & Nút điều khiển -->
             <div class="col-md-7" id="webcamInfoCol">
                 <div class="row g-2 mb-2">
                     <div class="col-sm-6">
-                        <div class="p-2 rounded-3 bg-light border h-100">
-                            <div class="text-muted" style="font-size: 0.68rem;">Hiện diện khung hình (gần đúng)</div>
-                            <div id="webcamSignalPresence" class="fw-semibold text-dark small text-truncate">Chưa bật</div>
+                        <div class="p-2 rounded-3 wc-signal-box h-100">
+                            <div class="wc-signal-label">Góc xoay đầu (Head Pose Yaw / Pitch)</div>
+                            <div id="webcamSignalPresence" class="fw-semibold wc-signal-val small text-truncate">Chưa bật</div>
                         </div>
                     </div>
                     <div class="col-sm-6">
-                        <div class="p-2 rounded-3 bg-light border h-100">
-                            <div class="text-muted" style="font-size: 0.68rem;">Hướng nhìn tương đối (gần đúng)</div>
-                            <div id="webcamSignalGaze" class="fw-semibold text-dark small text-truncate">Chưa bật</div>
+                        <div class="p-2 rounded-3 wc-signal-box h-100">
+                            <div class="wc-signal-label">Hướng nhìn mống mắt (Iris Gaze)</div>
+                            <div id="webcamSignalGaze" class="fw-semibold wc-signal-val small text-truncate">Chưa bật</div>
                         </div>
                     </div>
                     <div class="col-sm-6">
-                        <div class="p-2 rounded-3 bg-light border h-100">
-                            <div class="text-muted" style="font-size: 0.68rem;">Ánh sáng khung hình</div>
-                            <div id="webcamSignalLighting" class="fw-semibold text-dark small text-truncate">Chưa đo</div>
+                        <div class="p-2 rounded-3 wc-signal-box h-100">
+                            <div class="wc-signal-label">Ánh sáng khung hình</div>
+                            <div id="webcamSignalLighting" class="fw-semibold wc-signal-val small text-truncate">Chưa đo</div>
                         </div>
                     </div>
                     <div class="col-sm-6">
-                        <div class="p-2 rounded-3 bg-light border h-100">
-                            <div class="text-muted" style="font-size: 0.68rem;">Tỷ lệ hướng màn hình (ước lượng)</div>
+                        <div class="p-2 rounded-3 wc-signal-box h-100">
+                            <div class="wc-signal-label">Tỷ lệ giao tiếp mắt (Eye Contact)</div>
                             <div id="webcamSignalCenterRatio" class="fw-semibold text-primary small text-truncate">Chưa có dữ liệu</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Ghi chú minh bạch: Không suy luận tính cách / trung thực -->
-                <div class="text-muted mb-2" style="font-size: 0.71rem; line-height: 1.35;">
+                <div class="wc-muted-note mb-2" style="font-size: 0.71rem; line-height: 1.38;">
                     <i class="fas fa-info-circle text-primary me-1"></i>
-                    <strong>Lưu ý:</strong> Các chỉ số hướng nhìn &amp; hiện diện chỉ là <strong>tín hiệu gần đúng xử lý trên thiết bị</strong> để bạn tự quan sát phong thái; hệ thống <strong>không</strong> lưu/gửi video và <strong>không</strong> suy luận tính cách hay sự trung thực.
+                    <strong>Minh bạch AI:</strong> Sử dụng <strong>MediaPipe Face Landmarker (478 mốc + mống mắt Iris)</strong> chạy 100% cục bộ trên trình duyệt để ước lượng góc đầu &amp; Eye Contact phục vụ tự luyện; hệ thống <strong>không</strong> lưu/gửi video và <strong>không</strong> suy luận tính cách hay sự trung thực.
                 </div>
 
-                <!-- Nút điều khiển Camera & Dữ liệu phiên -->
+                <!-- Nút điều khiển Camera, Lưới AI & Dữ liệu phiên -->
                 <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="webcamToggleOverlayBtn" class="btn btn-sm btn-outline-info rounded-pill px-3" disabled title="Bật hoặc tắt lớp phủ lưới 478 mốc khuôn mặt & mống mắt">
+                        <i class="fas fa-project-diagram me-1"></i>Lưới AI: Bật
+                    </button>
                     <button type="button" id="webcamExpandSizeBtn" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Phóng to hoặc thu gọn khung hình camera">
                         <i class="fas fa-expand-alt me-1"></i>Phóng to
                     </button>
                     <button type="button" id="webcamTogglePreviewBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3" disabled>
                         <i class="fas fa-eye-slash me-1"></i>Ẩn hình
                     </button>
-                    <button type="button" id="webcamStopOnlyBtn" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3" disabled>
+                    <button type="button" id="webcamStopOnlyBtn" class="btn btn-sm btn-outline-warning rounded-pill px-3" disabled>
                         <i class="fas fa-stop-circle me-1"></i>Tắt Camera
                     </button>
                     <button type="button" id="webcamClearSessionBtn" class="btn btn-sm btn-outline-danger rounded-pill px-3">
@@ -97,41 +172,41 @@
 <!-- Modal Xin Phép (Consent) Trước Khi Bật Camera -->
 <div class="modal fade" id="webcamConsentModal" tabindex="-1" aria-labelledby="webcamConsentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bg-light border-bottom px-4 py-3">
+        <div class="modal-content shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header px-4 py-3">
                 <div class="d-flex align-items-center gap-2">
                     <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
                         <i class="fas fa-user-shield"></i>
                     </div>
                     <div>
-                        <h6 class="modal-title fw-bold text-dark mb-0" id="webcamConsentModalLabel">Xin phép bật Webcam luyện phỏng vấn</h6>
-                        <small class="text-muted" style="font-size: 0.75rem;">Tính năng tùy chọn &bull; Mặc định luôn tắt</small>
+                        <h6 class="modal-title fw-bold mb-0" id="webcamConsentModalLabel">Xin phép bật Webcam luyện phỏng vấn</h6>
+                        <small class="wc-muted-note" style="font-size: 0.75rem;">Tính năng tùy chọn &bull; Mặc định luôn tắt &bull; MediaPipe 100% Offline</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-4">
-                <p class="small text-secondary mb-3">
-                    Bạn có thể chọn bật Webcam để tự quan sát phong thái khi trả lời phỏng vấn. Nếu từ chối, bạn vẫn sử dụng <strong>đầy đủ 100%</strong> tính năng hỏi đáp AI, giọng nói (Mic/Loa) và chấm điểm STAR.
+                <p class="small wc-muted-note mb-3">
+                    Bạn có thể chọn bật Webcam để tự quan sát góc đầu và tỷ lệ giao tiếp mắt (Eye Contact) khi trả lời phỏng vấn. Nếu từ chối, bạn vẫn sử dụng <strong>đầy đủ 100%</strong> tính năng hỏi đáp AI, giọng nói (Mic/Loa) và chấm điểm STAR.
                 </p>
 
-                <div class="p-3 rounded-3 bg-light border mb-3 small">
-                    <div class="fw-bold text-dark mb-2"><i class="fas fa-lock text-success me-1"></i> Cam kết quyền riêng tư &amp; Xử lý trên thiết bị:</div>
-                    <ul class="mb-0 ps-3 text-secondary d-flex flex-column gap-1.5">
-                        <li><strong>Không lưu &amp; không gửi video:</strong> Hình ảnh từ camera được xử lý hoàn toàn cục bộ trên trình duyệt của bạn.</li>
-                        <li><strong>Chỉ là tín hiệu gần đúng:</strong> Phân tích hướng nhìn/hiện diện chỉ là ước lượng gần đúng để tham khảo luyện tập, <strong>không</strong> đánh giá hay suy luận tính cách, cảm xúc hay sự trung thực.</li>
-                        <li><strong>Toàn quyền kiểm soát:</strong> Bạn có thể tắt camera hoặc bấm <em>Dừng &amp; Xóa dữ liệu phiên</em> bất kỳ lúc nào.</li>
+                <div class="p-3 rounded-3 wc-consent-box mb-3 small">
+                    <div class="fw-bold mb-2"><i class="fas fa-lock text-success me-1"></i> Cam kết quyền riêng tư &amp; Xử lý 100% trên thiết bị:</div>
+                    <ul class="mb-0 ps-3 wc-muted-note d-flex flex-column gap-1">
+                        <li><strong>Không lưu &amp; không gửi video:</strong> Mô hình MediaPipe Face Landmarker chạy hoàn toàn cục bộ bằng WebAssembly/WebGL ngay trong trình duyệt của bạn.</li>
+                        <li><strong>Chỉ là tín hiệu gợi ý luyện tập:</strong> Chỉ số góc đầu (Yaw/Pitch) &amp; giao tiếp mắt (Iris) chỉ dùng để tự rèn phong thái, <strong>không</strong> suy luận tính cách, cảm xúc hay sự trung thực.</li>
+                        <li><strong>Toàn quyền kiểm soát:</strong> Bạn có thể ẩn hình, tắt lưới AI, tắt camera hoặc bấm <em>Dừng &amp; Xóa dữ liệu phiên</em> bất kỳ lúc nào.</li>
                     </ul>
                 </div>
 
-                <div class="form-check p-3 rounded-3 border bg-white mb-0">
+                <div class="form-check p-3 rounded-3 wc-consent-box mb-0">
                     <input class="form-check-input ms-0 me-2" type="checkbox" id="webcamConsentCheckbox">
-                    <label class="form-check-label small fw-semibold text-dark" for="webcamConsentCheckbox" style="cursor: pointer;">
+                    <label class="form-check-label small fw-semibold" for="webcamConsentCheckbox" style="cursor: pointer;">
                         Tôi đã hiểu và đồng ý cho phép truy cập Camera trên thiết bị cho phiên luyện tập này.
                     </label>
                 </div>
             </div>
-            <div class="modal-footer bg-light border-top px-4 py-3 d-flex justify-content-between gap-2">
+            <div class="modal-footer px-4 py-3 d-flex justify-content-between gap-2">
                 <button type="button" id="webcamConsentDeclineBtn" class="btn btn-outline-secondary rounded-pill px-3 small">
                     Từ chối (Không dùng Camera)
                 </button>

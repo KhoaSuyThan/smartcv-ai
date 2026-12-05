@@ -654,10 +654,18 @@
                                             </a>
                                         </li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() != "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
                                                 <i class="fas fa-brain me-2"></i> Smart Match (AI) <span class="badge bg-warning ms-1 rounded-pill" style="font-size: 0.6rem; padding: 2px 6px; color: #000 !important;">PRO</span>
                                             </a>
                                         </li>
+                                        @if (User.IsInRole("Admin"))
+                                        {
+                                            <li>
+                                                <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() == "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="AiShowcase" style="color: #4f46e5 !important;">
+                                                    <i class="fas fa-microchip me-2"></i> Kiểm chứng AI Showcase
+                                                </a>
+                                            </li>
+                                        }
                                     </ul>
                                 </li>
                             }
@@ -684,10 +692,18 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1 opacity-10"></li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() != "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
                                                 <i class="fas fa-brain me-2"></i> Smart Match (AI) <span class="badge bg-warning ms-1 rounded-pill" style="font-size: 0.6rem; padding: 2px 6px; color: #000 !important;">PRO</span>
                                             </a>
                                         </li>
+                                        @if (User.IsInRole("Admin"))
+                                        {
+                                            <li>
+                                                <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() == "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="AiShowcase" style="color: #4f46e5 !important;">
+                                                    <i class="fas fa-microchip me-2"></i> Kiểm chứng AI Showcase
+                                                </a>
+                                            </li>
+                                        }
                                     </ul>
                                 </li>
                             }
@@ -923,6 +939,7 @@
                                 <div class="menu-label mb-1 mt-1">HỆ THỐNG</div>
                                 <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
                                 <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                                <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
                                 <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                                 <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>
                             </div>
@@ -974,6 +991,7 @@
                     <div class="menu-label mb-2 mt-1">HỆ THỐNG</div>
                     <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
                     <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                    <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
                     <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                     <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>
                 </div>

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import analyzer from '../wwwroot/js/filler-word-analyzer.js';
 
-const { analyzeText, analyzeSession, highlightTranscriptHtml, DEFAULT_DISCLAIMER } = analyzer;
+const { analyzeText, analyzeSession, highlightTranscriptHtml, applyRulesConfig, DEFAULT_DISCLAIMER } = analyzer;
 
 test('1. Nhận diện từ đệm tiếng Việt và biến thể kéo dài', () => {
     const res = analyzeText('Ừmmm, nói chung là kiểu như em tối ưu truy vấn SQL, ààà, giảm độ trễ 40%.');
@@ -76,4 +78,33 @@ test('8. Highlight HTML thoát XSS an toàn và gắn đúng class STT duplicate
     assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.match(html, /class="filler-mark filler-mark-vi"/);
     assert.match(html, /class="filler-mark filler-mark-stt-dup"/);
+});
+
+test('9. Không bắt nhầm "like" trong ngữ cảnh IT tiếng Anh và nạp được bộ luật Single Source JSON', () => {
+    const rulesJson = JSON.parse(fs.readFileSync(path.resolve('wwwroot/data/filler-word-rules.json'), 'utf8'));
+    assert.equal(applyRulesConfig(rulesJson), true);
+
+    const itSentences = analyzeText('We use tools like Docker and Redis, and React is like a library for building modern UI.');
+    assert.equal(itSentences.fillerCount, 0);
+});
+
+test('10. Gắn cờ Ngập ngừng âm học (Acoustic Hesitation) dựa trên word_timestamps của Whisper', () => {
+    const transcript = 'Em triển khai ừm hệ thống microservices';
+    const wordTimings = [
+        { word: 'Em', start: 0.0, end: 0.3, probability: 0.98 },
+        { word: 'triển', start: 0.35, end: 0.7, probability: 0.96 },
+        { word: 'khai', start: 0.75, end: 1.0, probability: 0.95 },
+        { word: 'ừm', start: 1.65, end: 1.95, probability: 0.85 }, // pauseBefore = 0.65s >= 0.4s -> acoustic hesitation
+        { word: 'hệ', start: 2.0, end: 2.25, probability: 0.97 },
+        { word: 'thống', start: 2.3, end: 2.6, probability: 0.97 },
+        { word: 'microservices', start: 2.65, end: 3.3, probability: 0.94 }
+    ];
+    const res = analyzeText(transcript, wordTimings);
+    assert.equal(res.fillerCount, 1);
+    assert.equal(res.acousticHesitationCount, 1);
+    assert.equal(res.matches[0].isAcousticHesitation, true);
+    assert.ok(res.matches[0].pauseBeforeSeconds >= 0.6);
+
+    const html = highlightTranscriptHtml(transcript, res);
+    assert.match(html, /filler-mark-acoustic/);
 });

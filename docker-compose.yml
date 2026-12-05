@@ -4,45 +4,63 @@ services:
     container_name: sql_server
     environment:
       - ACCEPT_EULA=Y
-      - MSSQL_SA_PASSWORD=Password123!
+      - MSSQL_SA_PASSWORD=${MSSQL_SA_PASSWORD:-Password123!}
     ports:
       - "1433:1433"
     volumes:
       - mssql_data:/var/opt/mssql
 
-  # Dịch vụ Python AI (Sentence Transformers + FastAPI)
+  # Dịch vụ Python AI (Sentence Transformers 384d + Faster-Whisper int8 + Edge-TTS Cache)
   aimatchservice:
     build: ./AiMatchService
     container_name: ai_match_service
     restart: unless-stopped   # Tự khởi động lại nếu crash hoặc server reboot
+    environment:
+      - SMARTCV_ENV=${SMARTCV_ENV:-production}
+      - SMARTCV_INTERNAL_API_KEY=${SMARTCV_INTERNAL_API_KEY:-smartcv-docker-internal-key-2026}
+      - SMARTCV_AI_HOST=0.0.0.0
+      - SMARTCV_AI_PORT=8000
     # KHÔNG expose port ra ngoài — chỉ giao tiếp nội bộ qua Docker network
-    # Port 8000 không thể truy cập từ internet
     networks:
       - default
+    volumes:
+      # Chia sẻ chỉ đọc kho dữ liệu Vector Cache PII v2 cho Vòng 1 Fast-Filter
+      - ./Data:/Data:ro
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
       timeout: 5s
       retries: 24
-      start_period: 10s
+      start_period: 15s
 
   app:
     build: .
     container_name: smartcv_app
     ports:
       - "8080:8080"
+    extra_hosts:
+      # Cho phép container ASP.NET Core kết nối tới Ollama Local (smartcv-ats-3b / qwen2.5:3b) trên máy host
+      - "host.docker.internal:host-gateway"
     environment:
-      - ConnectionStrings__OnlineConnection=Server=db;Database=DoAnWebCS;User Id=sa;Password=Password123!;TrustServerCertificate=True
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+      - ConnectionStrings__OnlineConnection=Server=db;Database=DoAnWebCS;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Password123!};TrustServerCertificate=True
       - StorageSettings__UploadsFolder=/app/uploads
-      # URL nội bộ đến Python service (dùng tên service thay vì localhost)
+      # URL & khóa bảo mật nội bộ đến Python FastAPI service
       - PythonAI__BaseUrl=http://aimatchservice:8000
+      - PythonAI__InternalApiKey=${SMARTCV_INTERNAL_API_KEY:-smartcv-docker-internal-key-2026}
+      - VoiceStt__ServiceUrl=http://aimatchservice:8000/api/speech/transcribe
+      - VoiceTts__ServiceUrl=http://aimatchservice:8000/api/speech/synthesize
+      # Kết nối Ollama Local AI Engine trên host (hoặc thay bằng URL container Ollama riêng)
+      - Ollama__BaseUrl=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     depends_on:
       db:
         condition: service_started
       aimatchservice:
         condition: service_healthy    # App chỉ khởi động khi Python service đã tải xong model và healthy
     volumes:
-      - /var/www/uploads/DoAnWeb:/app/uploads
+      # Named volume đa nền tảng (chạy mượt trên cả Windows Docker Desktop và Linux)
+      - smartcv_uploads:/app/uploads
 
 volumes:
   mssql_data:
+  smartcv_uploads:

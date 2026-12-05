@@ -195,3 +195,51 @@ test('5. Nếu trình duyệt từ chối quyền Camera (NotAllowedError), chuy
   assert.equal(sandbox.window.InterviewWebcamManager.getState().status, 'declined')
   assert.match(elements.webcamSessionNoticeText.textContent, /từ chối quyền Camera/i)
 })
+
+test('6. MediaPipe Head Pose (4x4 matrix) và Iris Eye Contact hoạt động chính xác cho hướng thẳng vs lệch trái/phải', () => {
+  const { sandbox } = setupWebcamSandbox()
+  const mgr = sandbox.window.InterviewWebcamManager
+
+  // Ma trận đơn vị 4x4 -> nhìn thẳng (yaw = 0, pitch = 0)
+  const identityMat = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]
+  const straightPose = mgr.extractPoseFromMatrix(identityMat)
+  assert.equal(Math.round(straightPose.yawDeg), 0)
+  assert.equal(Math.round(straightPose.pitchDeg), 0)
+
+  // Tạo bộ 478 điểm mốc tối giản với mống mắt (468, 473) ở chính giữa 2 khóe mắt
+  const mkLandmarks = (irisShiftX) => {
+    const arr = new Array(478).fill(null).map(() => ({ x: 0.5, y: 0.5, z: 0 }))
+    arr[33] = { x: 0.35, y: 0.45, z: 0 }
+    arr[133] = { x: 0.45, y: 0.45, z: 0 }
+    arr[468] = { x: 0.40 + irisShiftX, y: 0.45, z: 0 }
+    arr[362] = { x: 0.55, y: 0.45, z: 0 }
+    arr[263] = { x: 0.65, y: 0.45, z: 0 }
+    arr[473] = { x: 0.60 + irisShiftX, y: 0.45, z: 0 }
+    return arr
+  }
+
+  const eyeOk = mgr.evaluateMediaPipeEyeContact(mkLandmarks(0), identityMat, [])
+  assert.equal(eyeOk.isEyeContact, true)
+  assert.match(eyeOk.gazeLabel, /Giao tiếp mắt/i)
+
+  const eyeOffRight = mgr.evaluateMediaPipeEyeContact(mkLandmarks(0.035), identityMat, [])
+  assert.equal(eyeOffRight.isEyeContact, false)
+  assert.match(eyeOffRight.gazeLabel, /phải/i)
+
+  const eyeOffLeft = mgr.evaluateMediaPipeEyeContact(mkLandmarks(-0.035), identityMat, [])
+  assert.equal(eyeOffLeft.isEyeContact, false)
+  assert.match(eyeOffLeft.gazeLabel, /trái/i)
+})
+
+test('7. Widget Webcam hỗ trợ Dark Mode và có đầy đủ tài sản MediaPipe cục bộ offline', () => {
+  const widgetHtml = fs.readFileSync(path.resolve('Views/Interview/_WebcamInterviewWidget.cshtml'), 'utf8')
+  assert.match(widgetHtml, /\[data-bs-theme="dark"\]/)
+  assert.match(widgetHtml, /webcamOverlayCanvas/)
+  assert.match(widgetHtml, /webcamToggleOverlayBtn/)
+  assert.doesNotMatch(widgetHtml, /class="[^"]*\bbg-white\b/)
+  assert.doesNotMatch(widgetHtml, /class="[^"]*\btext-dark\b/)
+
+  assert.equal(fs.existsSync(path.resolve('wwwroot/lib/mediapipe/vision_bundle.mjs')), true)
+  assert.equal(fs.existsSync(path.resolve('wwwroot/lib/mediapipe/models/face_landmarker.task')), true)
+  assert.equal(fs.existsSync(path.resolve('wwwroot/lib/mediapipe/wasm/vision_wasm_internal.wasm')), true)
+})

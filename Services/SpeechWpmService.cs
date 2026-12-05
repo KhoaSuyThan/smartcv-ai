@@ -19,7 +19,8 @@ namespace DoAnCS.Services
             double totalRecordingSeconds,
             IReadOnlyList<SpeechTimingSegmentDto>? segments,
             string language = "vi",
-            VoiceWpmOptions? overrideOptions = null);
+            VoiceWpmOptions? overrideOptions = null,
+            IReadOnlyList<SpeechWordTimingDto>? words = null);
         string? NormalizeClientSubmittedMetrics(string? transcript, string? rawJson);
         string? RecalculateForEditedTranscript(string? newTranscript, string? existingMetricsJson);
         SpeechWpmMetricsDto? ParseStoredMetrics(string? metricsJson);
@@ -73,23 +74,172 @@ namespace DoAnCS.Services
             double totalRecordingSeconds,
             IReadOnlyList<SpeechTimingSegmentDto>? segments,
             string language = "vi",
-            VoiceWpmOptions? overrideOptions = null)
+            VoiceWpmOptions? overrideOptions = null,
+            IReadOnlyList<SpeechWordTimingDto>? words = null)
         {
             var opts = SanitizeOptions(overrideOptions ?? _defaultOptions);
-            string lang = NormalizeLang(language);
+            var (detectedMix, enRatioPct) = DetectLanguageMix(transcript, language);
+            string lang = detectedMix == "en" ? "en" : NormalizeLang(language);
             int wordCount = CountWords(transcript);
-            var (slowMax, fastMin) = GetThresholds(lang, opts);
+            var (slowMax, fastMin) = GetThresholdsForMix(detectedMix, lang, opts);
             double threshold = opts.LongPauseThresholdSeconds;
 
             double safeTotal = double.IsFinite(totalRecordingSeconds) && totalRecordingSeconds > 0
                 ? Math.Round(totalRecordingSeconds, 2)
                 : 0.0;
 
+            var validWords = (words ?? Array.Empty<SpeechWordTimingDto>())
+                .Where(w => w != null && double.IsFinite(w.Start) && double.IsFinite(w.End) && w.End >= Math.Max(0, w.Start) && !string.IsNullOrWhiteSpace(w.Word))
+                .Select(w => new SpeechWordTimingDto
+                {
+                    Start = Math.Max(0, w.Start),
+                    End = Math.Max(Math.Max(0, w.Start), w.End),
+                    Word = w.Word.Trim(),
+                    Probability = double.IsFinite(w.Probability) ? w.Probability : 1.0
+                })
+                .OrderBy(w => w.Start)
+                .ToList();
+
             var validSegments = (segments ?? Array.Empty<SpeechTimingSegmentDto>())
                 .Where(s => s != null && double.IsFinite(s.Start) && double.IsFinite(s.End) && s.End > Math.Max(0, s.Start))
                 .Select(s => new SpeechTimingSegmentDto { Start = Math.Max(0, s.Start), End = s.End, Text = s.Text })
                 .OrderBy(s => s.Start)
                 .ToList();
+
+            // Ưu tiên tính ở mức từng từ (Word-Level Acoustic Alignment) khi Faster-Whisper trả về word_timestamps
+            if (wordCount > 0 && validWords.Count >= 2)
+            {
+                if (safeTotal <= 0)
+                {
+                    safeTotal = Math.Round(validWords[^1].End, 2);
+                }
+
+                double wordSpeechSum = 0;
+                double wordShortPauseSum = 0;
+                double wordLongPauseSum = 0;
+                int wordLongPauseCount = 0;
+
+                // Gom thành các cụm nói liên tục (ngắt bởi khoảng dừng >= threshold) để tính Pacing Stability
+                var chunkWpms = new List<double>();
+                int chunkWords = 0;
+                double chunkStart = validWords[0].Start;
+                double chunkLastEnd = validWords[0].End;
+
+                for (int i = 0; i < validWords.Count; i++)
+                {
+                    var cur = validWords[i];
+                    wordSpeechSum += Math.Max(0.02, cur.End - cur.Start);
+
+                    if (i == 0)
+                    {
+                        chunkWords = Math.Max(1, CountWords(cur.Word));
+                        chunkStart = cur.Start;
+                        chunkLastEnd = cur.End;
+                        continue;
+                    }
+
+                    double gap = cur.Start - validWords[i - 1].End;
+                    if (gap >= threshold)
+                    {
+                        wordLongPauseSum += gap;
+                        wordLongPauseCount++;
+
+                        double chunkDur = chunkLastEnd - chunkStart;
+                        if (chunkWords >= 4 && chunkDur >= 1.2)
+                        {
+                            chunkWpms.Add(chunkWords * 60.0 / chunkDur);
+                        }
+                        chunkWords = Math.Max(1, CountWords(cur.Word));
+                        chunkStart = cur.Start;
+                        chunkLastEnd = cur.End;
+                    }
+                    else
+                    {
+                        if (gap > 0) wordShortPauseSum += gap;
+                        chunkWords += Math.Max(1, CountWords(cur.Word));
+                        chunkLastEnd = Math.Max(chunkLastEnd, cur.End);
+                    }
+                }
+
+                double finalChunkDur = chunkLastEnd - chunkStart;
+                if (chunkWords >= 4 && finalChunkDur >= 1.2)
+                {
+                    chunkWpms.Add(chunkWords * 60.0 / finalChunkDur);
+                }
+
+                // Nếu chỉ có 1 cụm dài (>= 12 từ), chia đôi theo thời gian để ước lượng độ ổn định nhịp độ
+                if (chunkWpms.Count == 1 && validWords.Count >= 12)
+                {
+                    int mid = validWords.Count / 2;
+                    double d1 = validWords[mid - 1].End - validWords[0].Start;
+                    double d2 = validWords[^1].End - validWords[mid].Start;
+                    if (d1 >= 1.0 && d2 >= 1.0)
+                    {
+                        chunkWpms.Clear();
+                        chunkWpms.Add(mid * 60.0 / d1);
+                        chunkWpms.Add((validWords.Count - mid) * 60.0 / d2);
+                    }
+                }
+
+                double leadingSil = validWords[0].Start;
+                double trailingSil = Math.Max(0, safeTotal - validWords[^1].End);
+                double edgeSil = Math.Round(leadingSil + trailingSil, 2);
+                double effSec = Math.Round(Math.Max(0.1, wordSpeechSum + wordShortPauseSum), 2);
+                wordLongPauseSum = Math.Round(wordLongPauseSum, 2);
+
+                int segmentGapPauses = CountSegmentLongPauses(validSegments, threshold);
+                int intraSentencePauses = Math.Max(0, wordLongPauseCount - segmentGapPauses);
+
+                if (effSec < opts.MinSpeakingSeconds || wordCount < opts.MinWordCount)
+                {
+                    var shortRes = BuildUnavailableMetrics(
+                        status: "insufficient_data",
+                        mode: "acoustic_vad",
+                        isAcoustic: true,
+                        language: lang,
+                        wordCount: wordCount,
+                        totalRecordingSeconds: safeTotal,
+                        effectiveSpeakingSeconds: effSec,
+                        longPauseSeconds: wordLongPauseSum,
+                        longPauseCount: wordLongPauseCount,
+                        silenceSeconds: edgeSil,
+                        slowMax: slowMax,
+                        fastMin: fastMin,
+                        threshold: threshold,
+                        guidance: $"Đoạn nói thực quá ngắn ({wordCount} từ / {effSec:F1}s, cần tối thiểu {opts.MinWordCount} từ và {opts.MinSpeakingSeconds:F1}s) nên hệ thống không gắn nhãn chậm/vừa/nhanh.",
+                        errorMessage: null);
+                    shortRes.WordLevelAligned = true;
+                    shortRes.IntraSentenceLongPauseCount = intraSentencePauses;
+                    shortRes.DetectedLanguageMix = detectedMix;
+                    shortRes.EnglishWordRatioPercent = enRatioPct;
+                    return shortRes;
+                }
+
+                double wpmWord = Math.Round(wordCount * 60.0 / effSec, 1);
+                var (stabilityScore, stabilityLabel) = ComputePacingStability(chunkWpms);
+                var wordRes = FinalizeValidMetrics(
+                    mode: "acoustic_vad",
+                    isAcoustic: true,
+                    language: lang,
+                    wordCount: wordCount,
+                    totalRecordingSeconds: safeTotal,
+                    effectiveSpeakingSeconds: effSec,
+                    longPauseSeconds: wordLongPauseSum,
+                    longPauseCount: wordLongPauseCount,
+                    silenceSeconds: edgeSil,
+                    wpm: wpmWord,
+                    slowMax: slowMax,
+                    fastMin: fastMin,
+                    threshold: threshold);
+                wordRes.MeasurementLabel = "Đo âm học cấp từng từ (Whisper Word-Level)";
+                wordRes.WordLevelAligned = true;
+                wordRes.IntraSentenceLongPauseCount = intraSentencePauses;
+                wordRes.PacingStabilityScore = stabilityScore;
+                wordRes.PacingStabilityLabel = stabilityLabel;
+                wordRes.DetectedLanguageMix = detectedMix;
+                wordRes.EnglishWordRatioPercent = enRatioPct;
+                return wordRes;
+            }
 
             // Trường hợp transcript rỗng hoàn toàn
             if (wordCount == 0)
@@ -226,7 +376,7 @@ namespace DoAnCS.Services
             }
 
             double wpm = Math.Round(wordCount * 60.0 / effectiveSeconds, 1);
-            return FinalizeValidMetrics(
+            var segMetrics = FinalizeValidMetrics(
                 mode: "acoustic_vad",
                 isAcoustic: true,
                 language: lang,
@@ -240,6 +390,9 @@ namespace DoAnCS.Services
                 slowMax: slowMax,
                 fastMin: fastMin,
                 threshold: threshold);
+            segMetrics.DetectedLanguageMix = detectedMix;
+            segMetrics.EnglishWordRatioPercent = enRatioPct;
+            return segMetrics;
         }
 
         public string? NormalizeClientSubmittedMetrics(string? transcript, string? rawJson)
@@ -361,6 +514,14 @@ namespace DoAnCS.Services
                     fastMin: fastMin,
                     threshold: threshold);
             }
+
+            var (detectedMix, enRatioPct) = DetectLanguageMix(transcript, lang);
+            normalized.WordLevelAligned = parsed.WordLevelAligned;
+            normalized.IntraSentenceLongPauseCount = Math.Clamp(parsed.IntraSentenceLongPauseCount, 0, 500);
+            normalized.PacingStabilityScore = parsed.PacingStabilityScore;
+            normalized.PacingStabilityLabel = parsed.PacingStabilityLabel ?? string.Empty;
+            normalized.DetectedLanguageMix = detectedMix;
+            normalized.EnglishWordRatioPercent = enRatioPct;
 
             return JsonSerializer.Serialize(normalized, JsonOpts);
         }
@@ -598,6 +759,106 @@ namespace DoAnCS.Services
 
         private static string BuildRuleSummary(double threshold) =>
             $"Loại khoảng lặng đầu/cuối và các khoảng dừng dài >= {threshold:F1}s; chỉ tính thời lượng phát âm và nhịp nghỉ tự nhiên < {threshold:F1}s.";
+
+        private static readonly Regex VietnameseDiacriticRegex = new(
+            @"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        private static readonly HashSet<string> CommonEnglishTechOrStopWords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "the", "and", "for", "with", "that", "this", "from", "have", "were", "was", "are", "using", "used",
+            "api", "sql", "server", "redis", "docker", "kubernetes", "react", "reactjs", "vue", "typescript", "javascript",
+            "python", "fastapi", "java", "spring", "boot", "dotnet", "asp", "net", "core", "entity", "framework",
+            "microservices", "kafka", "jwt", "github", "actions", "ci", "cd", "cloud", "aws", "azure", "backend", "frontend",
+            "database", "cache", "latency", "throughput", "system", "service", "model", "query", "index", "pipeline"
+        };
+
+        /// <summary>Tự nhận diện tỷ lệ từ tiếng Anh / thuật ngữ kỹ thuật để xác định chế độ Việt–Anh Code-switching (SMARTCV-24 v2)</summary>
+        private static (string Mix, double EnRatioPercent) DetectLanguageMix(string? transcript, string requestedLang)
+        {
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                string fallback = NormalizeLang(requestedLang);
+                return (fallback, fallback == "en" ? 100.0 : 0.0);
+            }
+
+            var tokens = WordRegex.Matches(transcript.Normalize(NormalizationForm.FormC))
+                .Select(m => m.Value)
+                .Where(t => t.Any(char.IsLetter))
+                .ToList();
+
+            if (tokens.Count == 0)
+            {
+                string fallback = NormalizeLang(requestedLang);
+                return (fallback, fallback == "en" ? 100.0 : 0.0);
+            }
+
+            int viMarkedCount = 0;
+            int enLikelyCount = 0;
+            foreach (var tok in tokens)
+            {
+                if (VietnameseDiacriticRegex.IsMatch(tok))
+                {
+                    viMarkedCount++;
+                }
+                else if (CommonEnglishTechOrStopWords.Contains(tok) || (tok.Length >= 4 && tok.All(c => c <= 127)))
+                {
+                    enLikelyCount++;
+                }
+            }
+
+            double enRatio = Math.Round(enLikelyCount * 100.0 / tokens.Count, 1);
+            if (viMarkedCount == 0 && enRatio >= 55.0)
+            {
+                return ("en", enRatio);
+            }
+            if (viMarkedCount > 0 && enRatio >= 15.0 && enRatio <= 75.0)
+            {
+                return ("vi-en", enRatio);
+            }
+            return (NormalizeLang(requestedLang), enRatio);
+        }
+
+        private static (int SlowMax, int FastMin) GetThresholdsForMix(string mix, string lang, VoiceWpmOptions opts)
+        {
+            if (mix == "vi-en")
+            {
+                return (
+                    (int)Math.Round((opts.VietnameseSlowMaxWpm + opts.EnglishSlowMaxWpm) / 2.0),
+                    (int)Math.Round((opts.VietnameseFastMinWpm + opts.EnglishFastMinWpm) / 2.0)
+                );
+            }
+            return GetThresholds(lang, opts);
+        }
+
+        private static int CountSegmentLongPauses(List<SpeechTimingSegmentDto> segments, double threshold)
+        {
+            int count = 0;
+            for (int i = 1; i < segments.Count; i++)
+            {
+                if (segments[i].Start - segments[i - 1].End >= threshold)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static (double? Score, string Label) ComputePacingStability(List<double> chunkWpms)
+        {
+            if (chunkWpms == null || chunkWpms.Count < 2)
+            {
+                return (null, string.Empty);
+            }
+            double mean = chunkWpms.Average();
+            if (mean <= 0) return (null, string.Empty);
+            double variance = chunkWpms.Average(v => Math.Pow(v - mean, 2));
+            double stdDev = Math.Sqrt(variance);
+            double cv = stdDev / mean; // Hệ số biến thiên (Coefficient of Variation)
+            double score = Math.Round(Math.Clamp((1.0 - cv * 1.5) * 100.0, 0.0, 100.0), 1);
+            string label = score >= 80.0 ? "Ổn định" : (score >= 60.0 ? "Dao động nhẹ" : "Nhịp chưa đều");
+            return (score, label);
+        }
 
         private static (int SlowMax, int FastMin) GetThresholds(string language, VoiceWpmOptions opts)
         {

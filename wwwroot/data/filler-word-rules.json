@@ -1,0 +1,57 @@
+{
+  "version": "2.0",
+  "acousticHesitationPauseSeconds": 0.4,
+  "acousticLowConfidenceThreshold": 0.65,
+  "multiWordRules": [
+    { "tokens": ["at", "the", "end", "of", "the", "day"], "canonical": "at the end of the day", "language": "en" },
+    { "tokens": ["về", "cơ", "bản", "thì"], "canonical": "về cơ bản thì", "language": "vi" },
+    { "tokens": ["nói", "chung", "là"], "canonical": "nói chung là", "language": "vi" },
+    { "tokens": ["thật", "ra", "thì"], "canonical": "thật ra thì", "language": "vi" },
+    { "tokens": ["thực", "ra", "thì"], "canonical": "thực ra thì", "language": "vi" },
+    { "tokens": ["đại", "khái", "là"], "canonical": "đại khái là", "language": "vi" },
+    { "tokens": ["chính", "xác", "là"], "canonical": "chính xác là", "language": "vi" },
+    { "tokens": ["to", "be", "honest"], "canonical": "to be honest", "language": "en" },
+    { "tokens": ["về", "cơ", "bản"], "canonical": "về cơ bản", "language": "vi" },
+    { "tokens": ["cơ", "bản", "là"], "canonical": "cơ bản là", "language": "vi" },
+    { "tokens": ["kiểu", "như"], "canonical": "kiểu như", "language": "vi" },
+    { "tokens": ["kiểu", "là"], "canonical": "kiểu là", "language": "vi" },
+    { "tokens": ["nói", "chung"], "canonical": "nói chung", "language": "vi" },
+    { "tokens": ["thật", "ra"], "canonical": "thật ra", "language": "vi" },
+    { "tokens": ["thực", "ra"], "canonical": "thực ra", "language": "vi" },
+    { "tokens": ["tức", "là"], "canonical": "tức là", "language": "vi" },
+    { "tokens": ["nghĩa", "là"], "canonical": "nghĩa là", "language": "vi" },
+    { "tokens": ["thì", "là"], "canonical": "thì là", "language": "vi" },
+    { "tokens": ["gọi", "là"], "canonical": "gọi là", "language": "vi" },
+    { "tokens": ["cái", "kiểu"], "canonical": "cái kiểu", "language": "vi" },
+    { "tokens": ["đại", "khái"], "canonical": "đại khái", "language": "vi" },
+    { "tokens": ["you", "know"], "canonical": "you know", "language": "en" },
+    { "tokens": ["i", "mean"], "canonical": "i mean", "language": "en" },
+    { "tokens": ["sort", "of"], "canonical": "sort of", "language": "en" },
+    { "tokens": ["kind", "of"], "canonical": "kind of", "language": "en" }
+  ],
+  "kieuPrevTechnicalWords": [
+    "theo", "một", "các", "nhiều", "mọi", "đủ", "loại", "từng", "hai", "ba"
+  ],
+  "kieuNextTechnicalWords": [
+    "dữ", "biến", "hàm", "lớp", "mẫu", "mới", "cũ", "này", "đó", "kia",
+    "gì", "nào", "cách", "dáng", "tóc", "chữ", "kiến", "thiết"
+  ],
+  "likePrevVerbContextWords": [
+    "would", "looks", "look", "looked", "feel", "feels", "felt", "sounds", "sound",
+    "something", "anything", "nothing", "more", "most", "really", "dont", "didnt",
+    "to", "i", "we", "they", "you", "users", "customers", "people", "seem", "seems",
+    "such", "also", "just",
+    "act", "acts", "work", "works", "behave", "behaves",
+    "tool", "tools", "framework", "frameworks", "library", "libraries",
+    "technology", "technologies", "database", "databases", "service", "services",
+    "platform", "platforms", "language", "languages", "system", "systems",
+    "pattern", "patterns", "feature", "features", "stack", "stacks", "model", "models"
+  ],
+  "likeNextPrepositionHints": [
+    "docker", "redis", "react", "reactjs", "vue", "vuejs", "angular", "kubernetes", "k8s",
+    "sql", "postgresql", "mysql", "mongodb", "kafka", "aws", "azure", "gcp", "python",
+    "fastapi", "java", "spring", "dotnet", "asp", "typescript", "javascript", "node",
+    "nodejs", "git", "github", "jwt", "microservices", "ollama", "qlora", "mediapipe",
+    "a", "an", "this", "that", "these", "those"
+  ]
+}

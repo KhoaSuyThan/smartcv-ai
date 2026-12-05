@@ -15,7 +15,8 @@
         'Lưu ý: Số liệu chỉ mang tính gợi ý luyện tập dựa trên transcript. Sai số nhận dạng giọng nói (STT) do nhiễu nền, tốc độ nói, ngắt nghỉ hoặc nhận nhầm/lặp từ có thể ảnh hưởng kết quả — bạn nên kiểm tra và chỉnh sửa transcript trước khi đối chiếu.';
 
     // Sắp xếp từ dài đến ngắn để ưu tiên khớp cụm từ dài nhất trước (Longest-Match)
-    const MULTI_WORD_RULES = [
+    // Có thể nạp đè trực tiếp từ /data/filler-word-rules.json qua applyRulesConfig() (Single Source of Truth)
+    let MULTI_WORD_RULES = [
         { tokens: ['at', 'the', 'end', 'of', 'the', 'day'], canonical: 'at the end of the day', language: 'en' },
         { tokens: ['về', 'cơ', 'bản', 'thì'], canonical: 'về cơ bản thì', language: 'vi' },
         { tokens: ['nói', 'chung', 'là'], canonical: 'nói chung là', language: 'vi' },
@@ -43,17 +44,71 @@
         { tokens: ['kind', 'of'], canonical: 'kind of', language: 'en' }
     ];
 
-    const KIEU_PREV_TECH = new Set(['theo', 'một', 'các', 'nhiều', 'mọi', 'đủ', 'loại', 'từng', 'hai', 'ba']);
-    const KIEU_NEXT_TECH = new Set([
+    let KIEU_PREV_TECH = new Set(['theo', 'một', 'các', 'nhiều', 'mọi', 'đủ', 'loại', 'từng', 'hai', 'ba']);
+    let KIEU_NEXT_TECH = new Set([
         'dữ', 'biến', 'hàm', 'lớp', 'mẫu', 'mới', 'cũ', 'này', 'đó', 'kia',
         'gì', 'nào', 'cách', 'dáng', 'tóc', 'chữ', 'kiến', 'thiết'
     ]);
 
-    const LIKE_PREV_VERB = new Set([
+    let LIKE_PREV_VERB = new Set([
         'would', 'looks', 'look', 'looked', 'feel', 'feels', 'felt', 'sounds', 'sound',
         'something', 'anything', 'nothing', 'more', 'most', 'really', 'dont', 'didnt',
-        'to', 'i', 'we', 'they', 'you', 'users', 'customers', 'people', 'seem', 'seems'
+        'to', 'i', 'we', 'they', 'you', 'users', 'customers', 'people', 'seem', 'seems',
+        'such', 'also', 'just',
+        'act', 'acts', 'work', 'works', 'behave', 'behaves',
+        'tool', 'tools', 'framework', 'frameworks', 'library', 'libraries',
+        'technology', 'technologies', 'database', 'databases', 'service', 'services',
+        'platform', 'platforms', 'language', 'languages', 'system', 'systems',
+        'pattern', 'patterns', 'feature', 'features', 'stack', 'stacks', 'model', 'models'
     ]);
+
+    let LIKE_NEXT_PREP_HINTS = new Set([
+        'docker', 'redis', 'react', 'reactjs', 'vue', 'vuejs', 'angular', 'kubernetes', 'k8s',
+        'sql', 'postgresql', 'mysql', 'mongodb', 'kafka', 'aws', 'azure', 'gcp', 'python',
+        'fastapi', 'java', 'spring', 'dotnet', 'asp', 'typescript', 'javascript', 'node',
+        'nodejs', 'git', 'github', 'jwt', 'microservices', 'ollama', 'qlora', 'mediapipe',
+        'a', 'an', 'this', 'that', 'these', 'those'
+    ]);
+
+    let ACOUSTIC_HESITATION_PAUSE_SEC = 0.4;
+    let ACOUSTIC_LOW_CONFIDENCE_THRESHOLD = 0.65;
+
+    /**
+     * Nạp bộ luật duy nhất từ /data/filler-word-rules.json để đồng bộ 100% giữa C# và JS.
+     */
+    function applyRulesConfig(cfg) {
+        if (!cfg || typeof cfg !== 'object') return false;
+        if (Array.isArray(cfg.multiWordRules) && cfg.multiWordRules.length > 0) {
+            const valid = cfg.multiWordRules
+                .filter(r => r && Array.isArray(r.tokens) && r.tokens.length >= 2 && r.canonical)
+                .map(r => ({
+                    tokens: r.tokens.map(t => String(t).normalize('NFC').toLowerCase()),
+                    canonical: String(r.canonical),
+                    language: r.language || 'vi'
+                }))
+                .sort((a, b) => b.tokens.length - a.tokens.length);
+            if (valid.length > 0) MULTI_WORD_RULES = valid;
+        }
+        if (Array.isArray(cfg.kieuPrevTechnicalWords) && cfg.kieuPrevTechnicalWords.length > 0) {
+            KIEU_PREV_TECH = new Set(cfg.kieuPrevTechnicalWords.map(w => String(w).normalize('NFC').toLowerCase()));
+        }
+        if (Array.isArray(cfg.kieuNextTechnicalWords) && cfg.kieuNextTechnicalWords.length > 0) {
+            KIEU_NEXT_TECH = new Set(cfg.kieuNextTechnicalWords.map(w => String(w).normalize('NFC').toLowerCase()));
+        }
+        if (Array.isArray(cfg.likePrevVerbContextWords) && cfg.likePrevVerbContextWords.length > 0) {
+            LIKE_PREV_VERB = new Set(cfg.likePrevVerbContextWords.map(w => String(w).normalize('NFC').toLowerCase()));
+        }
+        if (Array.isArray(cfg.likeNextPrepositionHints) && cfg.likeNextPrepositionHints.length > 0) {
+            LIKE_NEXT_PREP_HINTS = new Set(cfg.likeNextPrepositionHints.map(w => String(w).normalize('NFC').toLowerCase()));
+        }
+        if (typeof cfg.acousticHesitationPauseSeconds === 'number' && cfg.acousticHesitationPauseSeconds > 0) {
+            ACOUSTIC_HESITATION_PAUSE_SEC = cfg.acousticHesitationPauseSeconds;
+        }
+        if (typeof cfg.acousticLowConfidenceThreshold === 'number' && cfg.acousticLowConfidenceThreshold > 0) {
+            ACOUSTIC_LOW_CONFIDENCE_THRESHOLD = cfg.acousticLowConfidenceThreshold;
+        }
+        return true;
+    }
 
     const RE_VI_A = /^à+$/u;
     const RE_EN_A_LONG = /^a{2,}$/u;
@@ -121,6 +176,7 @@
 
         if (raw === 'like') {
             const prevTok = idx > 0 ? tokens[idx - 1].rawLower : '';
+            const nextTok = idx + 1 < tokens.length ? tokens[idx + 1].rawLower : '';
             if (idx >= 2 && prevTok === 't') {
                 const prevPrev = tokens[idx - 2];
                 const gapStart = prevPrev.start + prevPrev.length;
@@ -133,7 +189,8 @@
                     return null;
                 }
             }
-            if (LIKE_PREV_VERB.has(prevTok)) {
+            // Loại bỏ "like" khi đứng sau động từ/danh từ kỹ thuật ("tools like Docker", "is like a library")
+            if (LIKE_PREV_VERB.has(prevTok) || LIKE_NEXT_PREP_HINTS.has(nextTok)) {
                 return null;
             }
             return { canonical: 'like', language: 'en' };
@@ -216,7 +273,71 @@
         return { guidanceLevel: 'high', guidanceText: 'Tần suất từ đệm tương đối cao — nên đọc chậm lại và kiểm tra sai số nhận dạng nếu dùng micro.' };
     }
 
-    function analyzeText(transcript) {
+    /**
+     * Đối chiếu từ đệm với mốc thời gian cấp từng từ (word_timestamps) từ Whisper
+     * để gắn cờ ngập ngừng âm học (pauseBefore >= 0.4s hoặc độ tin cậy phát âm thấp).
+     */
+    function enrichAcousticHesitations(tokens, rawMatches, wordTimings) {
+        if (!Array.isArray(rawMatches) || rawMatches.length === 0 || !Array.isArray(wordTimings) || wordTimings.length === 0) {
+            return;
+        }
+
+        const wordRegex = /[\p{L}\p{N}]+/u;
+        const alignedWords = [];
+        for (const w of wordTimings) {
+            if (!w || typeof w.word !== 'string') continue;
+            const start = Number(w.start);
+            const end = Number(w.end);
+            if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+            const m = wordRegex.exec(w.word.normalize('NFC').toLowerCase());
+            if (!m) continue;
+            const prob = Number(w.probability);
+            alignedWords.push({
+                norm: m[0],
+                start,
+                end,
+                probability: Number.isFinite(prob) ? prob : 1.0
+            });
+        }
+        if (alignedWords.length === 0) return;
+
+        let wCursor = 0;
+        for (const entry of rawMatches) {
+            if (entry.match.isSttDuplicate || entry.startTok < 0 || entry.startTok >= tokens.length) continue;
+            const targetTok = tokens[entry.startTok].rawLower;
+
+            let foundIdx = -1;
+            const nearStart = Math.max(wCursor, entry.startTok - 4);
+            const nearEnd = Math.min(alignedWords.length, entry.startTok + 8);
+            for (let i = nearStart; i < nearEnd; i++) {
+                if (alignedWords[i].norm === targetTok) {
+                    foundIdx = i;
+                    break;
+                }
+            }
+            if (foundIdx < 0) {
+                for (let i = wCursor; i < alignedWords.length; i++) {
+                    if (alignedWords[i].norm === targetTok) {
+                        foundIdx = i;
+                        break;
+                    }
+                }
+            }
+            if (foundIdx < 0) continue;
+
+            wCursor = foundIdx + 1;
+            const pauseBefore = foundIdx > 0
+                ? Math.max(0, Math.round((alignedWords[foundIdx].start - alignedWords[foundIdx - 1].end) * 100) / 100)
+                : 0;
+
+            entry.match.pauseBeforeSeconds = pauseBefore;
+            if (pauseBefore >= ACOUSTIC_HESITATION_PAUSE_SEC || alignedWords[foundIdx].probability < ACOUSTIC_LOW_CONFIDENCE_THRESHOLD) {
+                entry.match.isAcousticHesitation = true;
+            }
+        }
+    }
+
+    function analyzeText(transcript, wordTimings) {
         const normalizedText = typeof transcript === 'string' ? transcript.normalize('NFC') : '';
         if (!normalizedText.trim()) {
             const g = computeGuidance(0, 0);
@@ -225,6 +346,7 @@
                 fillerCount: 0,
                 rawMatchCount: 0,
                 sttDuplicatesCollapsed: 0,
+                acousticHesitationCount: 0,
                 fillerRatePercent: 0,
                 vietnameseCount: 0,
                 englishCount: 0,
@@ -244,6 +366,7 @@
                 fillerCount: 0,
                 rawMatchCount: 0,
                 sttDuplicatesCollapsed: 0,
+                acousticHesitationCount: 0,
                 fillerRatePercent: 0,
                 vietnameseCount: 0,
                 englishCount: 0,
@@ -316,11 +439,13 @@
         }
 
         markSttDuplicates(tokens, rawMatches);
+        enrichAcousticHesitations(tokens, rawMatches, wordTimings);
 
         const freqMap = new Map();
         const matches = [];
         let fillerCount = 0;
         let sttDuplicatesCollapsed = 0;
+        let acousticHesitationCount = 0;
         let vietnameseCount = 0;
         let englishCount = 0;
 
@@ -331,6 +456,7 @@
                 continue;
             }
             fillerCount++;
+            if (entry.match.isAcousticHesitation) acousticHesitationCount++;
             if (entry.match.language === 'en') englishCount++;
             else vietnameseCount++;
 
@@ -355,6 +481,7 @@
             fillerCount,
             rawMatchCount: rawMatches.length,
             sttDuplicatesCollapsed,
+            acousticHesitationCount,
             fillerRatePercent,
             vietnameseCount,
             englishCount,
@@ -467,12 +594,16 @@
                 html += escapeHtml(normalizedText.slice(cursor, m.start)).replace(/\r?\n/g, '<br>');
             }
             const seg = normalizedText.slice(m.start, m.start + m.length);
+            const acousticCls = !m.isSttDuplicate && m.isAcousticHesitation ? ' filler-mark-acoustic' : '';
             const cls = m.isSttDuplicate
                 ? 'filler-mark filler-mark-stt-dup'
-                : (m.language === 'en' ? 'filler-mark filler-mark-en' : 'filler-mark filler-mark-vi');
+                : ((m.language === 'en' ? 'filler-mark filler-mark-en' : 'filler-mark filler-mark-vi') + acousticCls);
+            const pauseNote = m.isAcousticHesitation
+                ? ` • Ngập ngừng âm học${typeof m.pauseBeforeSeconds === 'number' && m.pauseBeforeSeconds > 0 ? ` (ngắt ${m.pauseBeforeSeconds.toFixed(2)}s)` : ''}`
+                : '';
             const title = m.isSttDuplicate
                 ? `Lặp do STT (đã gộp, chuẩn: ${escapeHtml(m.canonical)})`
-                : `Từ đệm [${m.language.toUpperCase()}]: ${escapeHtml(m.canonical)}`;
+                : `Từ đệm [${m.language.toUpperCase()}]: ${escapeHtml(m.canonical)}${pauseNote}`;
             html += `<mark class="${cls}" title="${title}">${escapeHtml(seg)}</mark>`;
             cursor = m.start + m.length;
         }
@@ -486,6 +617,7 @@
 
     return {
         DEFAULT_DISCLAIMER,
+        applyRulesConfig,
         analyzeText,
         analyzeSession,
         highlightTranscriptHtml,

@@ -834,16 +834,22 @@ TIÊU CHÍ CHẤM ĐIỂM ĐỊNH LƯỢNG STAR (Tổng 100 điểm):
 3. Action (Hành động kỹ thuật thực chiến) [0 - 40 điểm]: Kiến trúc, thuật toán, cách viết code/cấu hình cụ thể và xử lý lỗi (TRỌNG SỐ QUAN TRỌNG NHẤT).
 4. Result (Kết quả & Đo lường) [0 - 20 điểm]: Hiệu năng đạt được, số liệu đo lường cụ thể (ms, %, RPS, dung lượng) và bài học kinh nghiệm.
 
+THANG NEO PHÂN HÓA ĐIỂM SỐ (SCORING ANCHORS — BẮT BUỘC PHÂN HÓA RÕ, KHÔNG NEO MẶC ĐỊNH MỐC 70):
+- 85 - 100 điểm (Xuất sắc): Đủ cả 4 trụ cột S-T-A-R, hành động kỹ thuật sâu (nêu rõ cơ chế/kiến trúc/trade-off) VÀ có số liệu đo lường định lượng thực tế (hasQuantifiedMetrics = true).
+- 65 - 84 điểm (Khá / Tốt): Có bối cảnh và hành động kỹ thuật hợp lý nhưng thiếu số liệu đo lường cụ thể hoặc chưa đào sâu phương án xử lý sự cố.
+- 35 - 64 điểm (Trung bình / Yếu): Trả lời sơ sài, chung chung, thiếu từ 1 đến 2 trụ cột STAR.
+- 0 - 34 điểm (Lạc đề / Không đạt): Trả lời quá ngắn, né tránh câu hỏi, hoặc hoàn toàn sai lệch kỹ thuật.
+
 YÊU CẦU KIỂM TRA SỐ LIỆU (Metric Verification):
 - Kiểm tra xem câu trả lời có chứa con số đo lường định lượng thực tế hay không (ví dụ: giảm 40% latency, tăng 2x RPS, giảm 30% RAM). Nếu có số liệu cụ thể đặt hasQuantifiedMetrics = true, nếu chỉ nói chung chung đặt hasQuantifiedMetrics = false.
 
-YÊU CẦU ENGLISH POLISHING:
+YÊU CẦU ENGLISH POLISHING (CHỐNG BỊA SỐ LIỆU — HMIR = 0%):
 - Dù ứng viên trả lời bằng Tiếng Việt hay Tiếng Anh, hãy viết lại câu trả lời thành 2 - 3 câu TIẾNG ANH KỸ THUẬT CHUYÊN NGHIỆP CẤP ĐỘ SENIOR cô đọng, súc tích (khoảng 60 - 90 từ).
+- TUYỆT ĐỐI KHÔNG tự bịa thêm con số, tỷ lệ phần trăm hay mốc thời gian mà ứng viên không hề nói trong câu trả lời gốc. Nếu ứng viên chưa nêu số liệu, hãy dùng diễn đạt định tính trung thực (ví dụ: ""significantly reduced latency"").
 - Trích xuất 2 - 4 cụm từ tiếng Anh kỹ thuật đắt giá (powerPhrases) kèm giải nghĩa tiếng Việt.
 
 QUY TẮC BẮT BUỘC:
-- TUYỆT ĐỐI KHÔNG sao chép số 84 hay các văn bản mẫu trong schema dưới đây.
-- Bắt buộc phải đọc kỹ câu trả lời của ứng viên, tự tính toán điểm số chính xác theo từng trụ cột và viết nhận xét phân tích mới 100% dựa trên câu trả lời thực tế.
+- TUYỆT ĐỐI KHÔNG sao chép điểm mẫu hoặc neo cố định 70 điểm; phải tính totalScore = situationScore + taskScore + actionScore + resultScore dựa đúng vào chất lượng câu trả lời thực tế.
 - Mỗi mục nhận xét trong breakdownFeedback viết ngắn gọn 1 - 2 câu súc tích đi thẳng vào bản chất kỹ thuật.
 
 BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA CẤU TRÚC SAU:
@@ -1357,8 +1363,31 @@ Yêu cầu bắt buộc:
                     }
                 }
 
-                var fillerAnalysis = _fillerAnalysisService.AnalyzeText(cleanedTranscript);
-                var wpmMetrics = _speechWpmService.ComputeFromAcousticSegments(cleanedTranscript, duration, speechSegments, targetLang);
+                // Đọc mốc thời gian cấp từng từ (word_timestamps) từ Faster-Whisper cho SMARTCV-24 & SMARTCV-25
+                var speechWords = new List<SpeechWordTimingDto>();
+                if (root.TryGetProperty("words", out var wordsArr) && wordsArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var w in wordsArr.EnumerateArray())
+                    {
+                        double start = w.TryGetProperty("start", out var wsProp) && wsProp.TryGetDouble(out var wsv) ? wsv : 0;
+                        double end = w.TryGetProperty("end", out var weProp) && weProp.TryGetDouble(out var wev) ? wev : 0;
+                        string wordText = w.TryGetProperty("word", out var wtProp) ? (wtProp.GetString() ?? "") : "";
+                        double prob = w.TryGetProperty("probability", out var wpProp) && wpProp.TryGetDouble(out var wpv) ? wpv : 1.0;
+                        if (!string.IsNullOrWhiteSpace(wordText) && end >= start)
+                        {
+                            speechWords.Add(new SpeechWordTimingDto
+                            {
+                                Start = start,
+                                End = end,
+                                Word = wordText.Trim(),
+                                Probability = prob
+                            });
+                        }
+                    }
+                }
+
+                var fillerAnalysis = _fillerAnalysisService.AnalyzeText(cleanedTranscript, speechWords);
+                var wpmMetrics = _speechWpmService.ComputeFromAcousticSegments(cleanedTranscript, duration, speechSegments, targetLang, null, speechWords);
 
                 return Json(new
                 {
@@ -1367,6 +1396,7 @@ Yêu cầu bắt buộc:
                     durationSeconds = duration,
                     latencySeconds = latency,
                     language = targetLang,
+                    words = speechWords,
                     fillerAnalysis = fillerAnalysis,
                     wpmMetrics = wpmMetrics
                 });

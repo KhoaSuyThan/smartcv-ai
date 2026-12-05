@@ -17,6 +17,17 @@ namespace DoAnCS.Models.Dtos
     }
 
     /// <summary>
+    /// Mốc thời gian cấp từng từ từ Faster-Whisper (word_timestamps=True) phục vụ Word-Level WPM & Acoustic Hesitation.
+    /// </summary>
+    public class SpeechWordTimingDto
+    {
+        public double Start { get; set; }
+        public double End { get; set; }
+        public string Word { get; set; } = string.Empty;
+        public double Probability { get; set; } = 1.0;
+    }
+
+    /// <summary>
     /// Phân đoạn giọng nói có mốc thời gian từ VAD/Whisper (tính theo giây).
     /// </summary>
     public class SpeechTimingSegmentDto
@@ -55,6 +66,14 @@ namespace DoAnCS.Models.Dtos
         public string RuleSummary { get; set; } = string.Empty;
         public string Disclaimer { get; set; } = string.Empty;
         public string? ErrorMessage { get; set; }
+
+        // Mở rộng nâng cao (SMARTCV-24 v2 — lưu trong SpeechMetricsJson, không đổi schema DB)
+        public bool WordLevelAligned { get; set; }
+        public int IntraSentenceLongPauseCount { get; set; }
+        public double? PacingStabilityScore { get; set; }
+        public string PacingStabilityLabel { get; set; } = string.Empty;
+        public string DetectedLanguageMix { get; set; } = "vi"; // "vi" | "en" | "vi-en"
+        public double EnglishWordRatioPercent { get; set; }
     }
 
     /// <summary>

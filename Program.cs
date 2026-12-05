@@ -45,6 +45,8 @@ builder.Services.AddHttpClient("VoiceTtsClient", client =>
 builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
+builder.Services.AddSingleton<IAtsGroundingService, AtsGroundingService>(); // Hậu kiểm Grounding chống ảo giác cho QLoRA ATS
+builder.Services.AddSingleton<IAiBenchmarkSnapshotService, AiBenchmarkSnapshotService>(); // Đọc số liệu benchmark RQ1–RQ4 cho trang AI Showcase
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddSingleton<IBackgroundEmailQueue, BackgroundEmailQueue>();
@@ -437,8 +439,15 @@ Action<Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext> setStaticCach
         "public, max-age=" + durationInSeconds + ", immutable";
 };
 
+// Đăng ký thêm MIME type cho mô hình MediaPipe Face Landmarker chạy 100% offline (.wasm, .task, .mjs)
+var staticContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+staticContentTypes.Mappings[".wasm"] = "application/wasm";
+staticContentTypes.Mappings[".task"] = "application/octet-stream";
+staticContentTypes.Mappings[".mjs"] = "application/javascript";
+
 app.UseStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = staticContentTypes,
     OnPrepareResponse = setStaticCacheHeaders
 });
 
