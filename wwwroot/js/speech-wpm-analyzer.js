@@ -574,6 +574,217 @@
         };
     }
 
+    const VI_DIACRITIC_RE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+    const COMMON_EN_TECH_SET = new Set([
+        'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'were', 'was', 'are', 'using', 'used',
+        'api', 'sql', 'server', 'redis', 'docker', 'kubernetes', 'react', 'reactjs', 'vue', 'typescript', 'javascript',
+        'python', 'fastapi', 'java', 'spring', 'boot', 'dotnet', 'asp', 'net', 'core', 'entity', 'framework',
+        'microservices', 'kafka', 'jwt', 'github', 'actions', 'ci', 'cd', 'cloud', 'aws', 'azure', 'backend', 'frontend',
+        'database', 'cache', 'latency', 'throughput', 'system', 'service', 'model', 'query', 'index', 'pipeline'
+    ]);
+
+    function detectLanguageMix(transcript, requestedLang) {
+        const fallback = normalizeLang(requestedLang);
+        if (typeof transcript !== 'string' || !transcript.trim()) {
+            return { detectedLanguageMix: fallback, englishWordRatioPercent: fallback === 'en' ? 100 : 0 };
+        }
+        const tokens = (transcript.normalize('NFC').match(/[\p{L}\p{N}]+/gu) || [])
+            .filter(t => /[\p{L}]/u.test(t));
+        if (!tokens.length) {
+            return { detectedLanguageMix: fallback, englishWordRatioPercent: fallback === 'en' ? 100 : 0 };
+        }
+        let viMarked = 0;
+        let enLikely = 0;
+        for (const tok of tokens) {
+            if (VI_DIACRITIC_RE.test(tok)) {
+                viMarked++;
+            } else if (COMMON_EN_TECH_SET.has(tok.toLowerCase()) || (tok.length >= 4 && /^[\x00-\x7F]+$/.test(tok))) {
+                enLikely++;
+            }
+        }
+        const enRatio = round1((enLikely * 100) / tokens.length);
+        if (viMarked === 0 && enRatio >= 55) return { detectedLanguageMix: 'en', englishWordRatioPercent: enRatio };
+        if (viMarked > 0 && enRatio >= 15 && enRatio <= 75) return { detectedLanguageMix: 'vi-en', englishWordRatioPercent: enRatio };
+        return { detectedLanguageMix: fallback, englishWordRatioPercent: enRatio };
+    }
+
+    function computePacingStability(chunkWpms) {
+        if (!Array.isArray(chunkWpms) || chunkWpms.length < 2) {
+            return { pacingStabilityScore: null, pacingStabilityLabel: '' };
+        }
+        const mean = chunkWpms.reduce((a, b) => a + b, 0) / chunkWpms.length;
+        if (mean <= 0) return { pacingStabilityScore: null, pacingStabilityLabel: '' };
+        const variance = chunkWpms.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / chunkWpms.length;
+        const cv = Math.sqrt(variance) / mean;
+        const score = round1(Math.max(0, Math.min(100, (1 - cv * 1.5) * 100)));
+        const label = score >= 80 ? 'Ổn định' : (score >= 60 ? 'Dao động nhẹ' : 'Nhịp chưa đều');
+        return { pacingStabilityScore: score, pacingStabilityLabel: label };
+    }
+
+    /**
+     * Đo WPM cấp từng từ (Word-Level Acoustic Alignment) từ mảng words của Faster-Whisper (word_timestamps=True).
+     * Tự tách khoảng dừng dài nội câu (>= 1.5s), tính độ ổn định nhịp độ và nhận diện Code-switching VI-EN.
+     */
+    function computeWpmFromWordTimings(params) {
+        const p = params || {};
+        const cfg = sanitizeConfig(p.config);
+        const transcript = String(p.transcript || '');
+        const wordsRaw = Array.isArray(p.words) ? p.words : [];
+        const segments = Array.isArray(p.segments) ? p.segments : [];
+        const langInfo = detectLanguageMix(transcript, p.language);
+        const lang = langInfo.detectedLanguageMix === 'en' ? 'en' : normalizeLang(p.language);
+        const wordCount = countWords(transcript);
+        const threshold = cfg.longPauseThresholdSeconds;
+
+        const validWords = wordsRaw
+            .filter(w => w && Number.isFinite(Number(w.start)) && Number.isFinite(Number(w.end)) && String(w.word || '').trim().length > 0)
+            .map(w => ({
+                start: Math.max(0, Number(w.start)),
+                end: Math.max(Math.max(0, Number(w.start)), Number(w.end)),
+                word: String(w.word).trim()
+            }))
+            .sort((a, b) => a.start - b.start);
+
+        if (wordCount === 0 || validWords.length < 2) {
+            const fb = computeWpmFromSegments(p);
+            fb.detectedLanguageMix = langInfo.detectedLanguageMix;
+            fb.englishWordRatioPercent = langInfo.englishWordRatioPercent;
+            fb.wordLevelAligned = false;
+            return fb;
+        }
+
+        let safeTotal = Number.isFinite(Number(p.totalRecordingSeconds)) && Number(p.totalRecordingSeconds) > 0
+            ? round2(Number(p.totalRecordingSeconds))
+            : round2(validWords[validWords.length - 1].end);
+
+        let speechSum = 0;
+        let shortPauseSum = 0;
+        let longPauseSum = 0;
+        let longPauseCount = 0;
+        const chunkWpms = [];
+        let chunkWords = Math.max(1, countWords(validWords[0].word));
+        let chunkStart = validWords[0].start;
+        let chunkLastEnd = validWords[0].end;
+
+        for (let i = 0; i < validWords.length; i++) {
+            const cur = validWords[i];
+            speechSum += Math.max(0.02, cur.end - cur.start);
+            if (i === 0) continue;
+
+            const gap = cur.start - validWords[i - 1].end;
+            if (gap >= threshold) {
+                longPauseSum += gap;
+                longPauseCount++;
+                const dur = chunkLastEnd - chunkStart;
+                if (chunkWords >= 4 && dur >= 1.2) chunkWpms.push((chunkWords * 60) / dur);
+                chunkWords = Math.max(1, countWords(cur.word));
+                chunkStart = cur.start;
+                chunkLastEnd = cur.end;
+            } else {
+                if (gap > 0) shortPauseSum += gap;
+                chunkWords += Math.max(1, countWords(cur.word));
+                chunkLastEnd = Math.max(chunkLastEnd, cur.end);
+            }
+        }
+        const finalDur = chunkLastEnd - chunkStart;
+        if (chunkWords >= 4 && finalDur >= 1.2) chunkWpms.push((chunkWords * 60) / finalDur);
+        if (chunkWpms.length === 1 && validWords.length >= 12) {
+            const mid = Math.floor(validWords.length / 2);
+            const d1 = validWords[mid - 1].end - validWords[0].start;
+            const d2 = validWords[validWords.length - 1].end - validWords[mid].start;
+            if (d1 >= 1 && d2 >= 1) {
+                chunkWpms.length = 0;
+                chunkWpms.push((mid * 60) / d1, ((validWords.length - mid) * 60) / d2);
+            }
+        }
+
+        const effectiveSpeakingSeconds = round2(Math.max(0.1, speechSum + shortPauseSum));
+        const edgeSilence = round2(validWords[0].start + Math.max(0, safeTotal - validWords[validWords.length - 1].end));
+        longPauseSum = round2(longPauseSum);
+
+        let segLongPauses = 0;
+        for (let i = 1; i < segments.length; i++) {
+            if (Number(segments[i].start) - Number(segments[i - 1].end) >= threshold) segLongPauses++;
+        }
+        const intraSentenceLongPauseCount = Math.max(0, longPauseCount - segLongPauses);
+
+        // Nội suy ngưỡng cho câu Code-switching VI-EN
+        let mixCfg = cfg;
+        if (langInfo.detectedLanguageMix === 'vi-en') {
+            mixCfg = Object.assign({}, cfg, {
+                vietnameseSlowMaxWpm: Math.round((cfg.vietnameseSlowMaxWpm + cfg.englishSlowMaxWpm) / 2),
+                vietnameseFastMinWpm: Math.round((cfg.vietnameseFastMinWpm + cfg.englishFastMinWpm) / 2)
+            });
+        }
+
+        const thresholds = getThresholds(lang, mixCfg);
+        if (effectiveSpeakingSeconds < cfg.minSpeakingSeconds || wordCount < cfg.minWordCount) {
+            return {
+                status: 'insufficient_data',
+                measurementMode: 'acoustic_vad',
+                measurementLabel: 'Đo âm học cấp từng từ (Whisper Word-Level)',
+                isAcousticMeasured: true,
+                wordLevelAligned: true,
+                intraSentenceLongPauseCount,
+                pacingStabilityScore: null,
+                pacingStabilityLabel: '',
+                detectedLanguageMix: langInfo.detectedLanguageMix,
+                englishWordRatioPercent: langInfo.englishWordRatioPercent,
+                language: lang,
+                wordCount,
+                totalRecordingSeconds: safeTotal,
+                effectiveSpeakingSeconds,
+                longPauseSeconds: longPauseSum,
+                longPauseCount,
+                leadingTrailingSilenceSeconds: edgeSilence,
+                longPauseThresholdSeconds: threshold,
+                wpm: null,
+                paceCategory: 'unavailable',
+                paceLabel: 'Chưa đủ dữ liệu',
+                slowMaxWpm: thresholds.slowMaxWpm,
+                fastMinWpm: thresholds.fastMinWpm,
+                practiceGuidance: `Đoạn nói thực quá ngắn (${wordCount} từ / ${effectiveSpeakingSeconds.toFixed(1)}s).`,
+                ruleSummary: buildRuleSummary(threshold),
+                disclaimer: DEFAULT_DISCLAIMER,
+                errorMessage: null
+            };
+        }
+
+        const wpm = round1((wordCount * 60) / effectiveSpeakingSeconds);
+        const cls = classifyPace(wpm, lang, mixCfg);
+        const stability = computePacingStability(chunkWpms);
+
+        return {
+            status: 'ok',
+            measurementMode: 'acoustic_vad',
+            measurementLabel: 'Đo âm học cấp từng từ (Whisper Word-Level)',
+            isAcousticMeasured: true,
+            wordLevelAligned: true,
+            intraSentenceLongPauseCount,
+            pacingStabilityScore: stability.pacingStabilityScore,
+            pacingStabilityLabel: stability.pacingStabilityLabel,
+            detectedLanguageMix: langInfo.detectedLanguageMix,
+            englishWordRatioPercent: langInfo.englishWordRatioPercent,
+            language: lang,
+            wordCount,
+            totalRecordingSeconds: safeTotal,
+            effectiveSpeakingSeconds,
+            longPauseSeconds: longPauseSum,
+            longPauseCount,
+            leadingTrailingSilenceSeconds: edgeSilence,
+            longPauseThresholdSeconds: threshold,
+            wpm,
+            paceCategory: cls.paceCategory,
+            paceLabel: cls.paceLabel,
+            slowMaxWpm: cls.slowMaxWpm,
+            fastMinWpm: cls.fastMinWpm,
+            practiceGuidance: cls.practiceGuidance,
+            ruleSummary: buildRuleSummary(threshold),
+            disclaimer: DEFAULT_DISCLAIMER,
+            errorMessage: null
+        };
+    }
+
     return {
         DEFAULT_CONFIG,
         DEFAULT_DISCLAIMER,
@@ -584,9 +795,11 @@
         resetSavedConfig,
         countWords,
         classifyPace,
+        detectLanguageMix,
         extractSpeechSegmentsFromPcm,
         buildErrorResult,
         computeWpmFromSegments,
+        computeWpmFromWordTimings,
         recalculateMetricsForTranscript,
         summarizeSession,
         getMeasurementLabel,

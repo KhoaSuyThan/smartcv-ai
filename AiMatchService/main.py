@@ -637,6 +637,14 @@ def api_match_candidate_jobs(req: CandidateJobMatchRequest):
 # =========================================================================
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)
 # =========================================================================
+# Từ khóa định hướng nhận diện giọng nói pha thuật ngữ IT Việt-Anh (V2 từ thực nghiệm RQ3:
+# giảm 16.46 điểm % WER trên nhóm Code-switching với 0 chi phí RAM/độ trễ)
+TECH_INITIAL_PROMPT = (
+    "ASP.NET Core, Entity Framework, C#, SQL Server, PostgreSQL, MongoDB, Redis, Docker, Kubernetes, "
+    "Kafka, ReactJS, Next.js, TypeScript, Vue, Node.js, Java, Spring Boot, Python, FastAPI, "
+    "GitHub Actions, CI/CD, JWT, RESTful API, Microservices, Ollama, QLoRA, AWS."
+)
+
 whisper_model = None
 _whisper_model_lock = threading.Lock()
 
@@ -654,11 +662,13 @@ def get_whisper_model():
 @app.post("/api/speech/transcribe")
 async def api_transcribe_audio(
     file: UploadFile = File(...),
-    language: Optional[str] = "vi"
+    language: Optional[str] = "vi",
+    use_tech_prompt: bool = True
 ):
     """
     Tiếp nhận tệp âm thanh (WAV PCM 16kHz) từ Web Client hoặc ASP.NET Backend,
     sử dụng mô hình faster-whisper (CTranslate2 int8) trên threadpool tránh block event loop.
+    Hỗ trợ TECH_INITIAL_PROMPT (V2) tối ưu nhận diện Việt-Anh Code-switching & trả RTF thời gian thực.
     """
     try:
         contents = await read_upload_limited(file, MAX_AUDIO_UPLOAD_BYTES, "âm thanh")
@@ -687,32 +697,62 @@ async def api_transcribe_audio(
             w_model = get_whisper_model()
             lang_param = language if language in ["vi", "en"] else None
 
+            transcribe_kwargs: Dict[str, Any] = {
+                "language": lang_param,
+                "beam_size": 5,
+                "vad_filter": True,
+                "vad_parameters": dict(min_silence_duration_ms=500),
+                "word_timestamps": True,
+            }
+            if use_tech_prompt:
+                transcribe_kwargs["initial_prompt"] = TECH_INITIAL_PROMPT
+
             segments, info = w_model.transcribe(
                 data.astype(np.float32),
-                language=lang_param,
-                beam_size=5,
-                vad_filter=True,
-                vad_parameters=dict(min_silence_duration_ms=500)
+                **transcribe_kwargs
             )
 
-            segment_list = [
-                {
+            segment_list = []
+            word_list = []
+            for seg in segments:
+                seg_text = (seg.text or "").strip()
+                if not seg_text:
+                    continue
+                segment_list.append({
                     "start": round(float(seg.start), 3),
                     "end": round(float(seg.end), 3),
-                    "text": seg.text.strip(),
-                }
-                for seg in segments
-                if seg.text and seg.text.strip()
-            ]
+                    "text": seg_text,
+                })
+                seg_words = getattr(seg, "words", None)
+                if seg_words:
+                    for w in seg_words:
+                        w_text = (getattr(w, "word", "") or "").strip()
+                        if not w_text:
+                            continue
+                        w_start = float(getattr(w, "start", seg.start) or seg.start)
+                        w_end = float(getattr(w, "end", w_start) or w_start)
+                        w_prob = float(getattr(w, "probability", 1.0) or 1.0)
+                        word_list.append({
+                            "start": round(max(0.0, w_start), 3),
+                            "end": round(max(w_start, w_end), 3),
+                            "word": w_text,
+                            "probability": round(w_prob, 3),
+                        })
+
             transcript = " ".join(s["text"] for s in segment_list)
-            elapsed = round(time.time() - t0, 2)
+            elapsed = round(time.time() - t0, 3)
+            rtf = round(elapsed / duration, 4) if duration > 0 else 0.0
 
             return {
                 "success": True,
                 "transcript": transcript,
                 "segments": segment_list,
+                "words": word_list,
+                "word_timestamps_enabled": len(word_list) > 0,
                 "duration_seconds": round(duration, 2),
-                "latency_seconds": elapsed,
+                "latency_seconds": round(elapsed, 2),
+                "rtf": rtf,
+                "used_tech_prompt": bool(use_tech_prompt),
                 "detected_language": info.language if info else language,
                 "language_probability": round(info.language_probability, 2) if info else 1.0
             }

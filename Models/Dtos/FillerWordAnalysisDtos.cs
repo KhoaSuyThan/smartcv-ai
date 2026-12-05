@@ -13,6 +13,8 @@ namespace DoAnCS.Models.Dtos
         public string Canonical { get; set; } = string.Empty;
         public string Language { get; set; } = "vi"; // "vi" | "en"
         public bool IsSttDuplicate { get; set; }
+        public bool IsAcousticHesitation { get; set; }
+        public double? PauseBeforeSeconds { get; set; }
     }
 
     /// <summary>
@@ -34,6 +36,7 @@ namespace DoAnCS.Models.Dtos
         public int FillerCount { get; set; }
         public int RawMatchCount { get; set; }
         public int SttDuplicatesCollapsed { get; set; }
+        public int AcousticHesitationCount { get; set; }
         public double FillerRatePercent { get; set; }
         public int VietnameseCount { get; set; }
         public int EnglishCount { get; set; }
@@ -69,6 +72,7 @@ namespace DoAnCS.Models.Dtos
         public int TotalFillerCount { get; set; }
         public int RawMatchCount { get; set; }
         public int SttDuplicatesCollapsed { get; set; }
+        public int AcousticHesitationCount { get; set; }
         public double FillerRatePercent { get; set; }
         public int VietnameseCount { get; set; }
         public int EnglishCount { get; set; }

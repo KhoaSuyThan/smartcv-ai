@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using DoAnCS.Models;
 using DoAnCS.Models.Dtos;
@@ -10,7 +12,7 @@ namespace DoAnCS.Services
 {
     public interface IFillerWordAnalysisService
     {
-        FillerAnalysisResultDto AnalyzeText(string? transcript);
+        FillerAnalysisResultDto AnalyzeText(string? transcript, IReadOnlyList<SpeechWordTimingDto>? wordTimings = null);
         SessionFillerSummaryDto AnalyzeSession(IEnumerable<InterviewMessage>? messages);
     }
 
@@ -71,11 +73,105 @@ namespace DoAnCS.Services
             "gì", "nào", "cách", "dáng", "tóc", "chữ", "kiến", "thiết"
         };
 
+        private sealed class ExternalRulesPayload
+        {
+            public double AcousticHesitationPauseSeconds { get; set; } = 0.4;
+            public double AcousticLowConfidenceThreshold { get; set; } = 0.65;
+            public List<ExternalPhraseRule>? MultiWordRules { get; set; }
+            public List<string>? KieuPrevTechnicalWords { get; set; }
+            public List<string>? KieuNextTechnicalWords { get; set; }
+            public List<string>? LikePrevVerbContextWords { get; set; }
+            public List<string>? LikeNextPrepositionHints { get; set; }
+        }
+
+        private sealed class ExternalPhraseRule
+        {
+            public string[]? Tokens { get; set; }
+            public string? Canonical { get; set; }
+            public string? Language { get; set; }
+        }
+
+        private readonly PhraseRule[] _multiWordRules;
+        private readonly HashSet<string> _kieuPrevTech;
+        private readonly HashSet<string> _kieuNextTech;
+        private readonly HashSet<string> _likePrevVerb;
+        private readonly HashSet<string> _likeNextPrepHints;
+        private readonly double _hesitationPauseSeconds;
+        private readonly double _lowConfidenceThreshold;
+
+        public FillerWordAnalysisService()
+        {
+            // Nạp bộ luật duy nhất từ wwwroot/data/filler-word-rules.json (tự fallback về bộ mặc định nếu chưa có file)
+            _multiWordRules = MultiWordRules;
+            _kieuPrevTech = new HashSet<string>(KieuPrevTechnicalWords, StringComparer.Ordinal);
+            _kieuNextTech = new HashSet<string>(KieuNextTechnicalWords, StringComparer.Ordinal);
+            _likePrevVerb = new HashSet<string>(LikePrevVerbContextWords, StringComparer.Ordinal);
+            _likeNextPrepHints = new HashSet<string>(DefaultLikeNextPrepositionHints, StringComparer.Ordinal);
+            _hesitationPauseSeconds = 0.4;
+            _lowConfidenceThreshold = 0.65;
+
+            try
+            {
+                string rulesPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "wwwroot", "data", "filler-word-rules.json");
+                if (File.Exists(rulesPath))
+                {
+                    var loaded = JsonSerializer.Deserialize<ExternalRulesPayload>(
+                        File.ReadAllText(rulesPath),
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (loaded != null)
+                    {
+                        if (loaded.AcousticHesitationPauseSeconds >= 0.15 && loaded.AcousticHesitationPauseSeconds <= 2.0)
+                            _hesitationPauseSeconds = loaded.AcousticHesitationPauseSeconds;
+                        if (loaded.AcousticLowConfidenceThreshold >= 0.2 && loaded.AcousticLowConfidenceThreshold <= 0.95)
+                            _lowConfidenceThreshold = loaded.AcousticLowConfidenceThreshold;
+                        if (loaded.MultiWordRules != null && loaded.MultiWordRules.Count > 0)
+                        {
+                            _multiWordRules = loaded.MultiWordRules
+                                .Where(r => r.Tokens != null && r.Tokens.Length > 0 && !string.IsNullOrWhiteSpace(r.Canonical))
+                                .Select(r => new PhraseRule(
+                                    r.Tokens!.Select(t => t.ToLowerInvariant()).ToArray(),
+                                    r.Canonical!,
+                                    string.IsNullOrWhiteSpace(r.Language) ? "vi" : r.Language!))
+                                .OrderByDescending(r => r.Tokens.Length)
+                                .ToArray();
+                        }
+                        if (loaded.KieuPrevTechnicalWords != null && loaded.KieuPrevTechnicalWords.Count > 0)
+                            _kieuPrevTech = new HashSet<string>(loaded.KieuPrevTechnicalWords.Select(x => x.ToLowerInvariant()), StringComparer.Ordinal);
+                        if (loaded.KieuNextTechnicalWords != null && loaded.KieuNextTechnicalWords.Count > 0)
+                            _kieuNextTech = new HashSet<string>(loaded.KieuNextTechnicalWords.Select(x => x.ToLowerInvariant()), StringComparer.Ordinal);
+                        if (loaded.LikePrevVerbContextWords != null && loaded.LikePrevVerbContextWords.Count > 0)
+                            _likePrevVerb = new HashSet<string>(loaded.LikePrevVerbContextWords.Select(x => x.ToLowerInvariant()), StringComparer.Ordinal);
+                        if (loaded.LikeNextPrepositionHints != null && loaded.LikeNextPrepositionHints.Count > 0)
+                            _likeNextPrepHints = new HashSet<string>(loaded.LikeNextPrepositionHints.Select(x => x.ToLowerInvariant()), StringComparer.Ordinal);
+                    }
+                }
+            }
+            catch
+            {
+                // Giữ bộ luật mặc định tích hợp sẵn
+            }
+        }
+
         private static readonly HashSet<string> LikePrevVerbContextWords = new(StringComparer.Ordinal)
         {
             "would", "looks", "look", "looked", "feel", "feels", "felt", "sounds", "sound",
             "something", "anything", "nothing", "more", "most", "really", "dont", "didnt",
-            "to", "i", "we", "they", "you", "users", "customers", "people", "seem", "seems"
+            "to", "i", "we", "they", "you", "users", "customers", "people", "seem", "seems",
+            "such", "also", "just",
+            "act", "acts", "work", "works", "behave", "behaves",
+            "tool", "tools", "framework", "frameworks", "library", "libraries",
+            "technology", "technologies", "database", "databases", "service", "services",
+            "platform", "platforms", "language", "languages", "system", "systems",
+            "pattern", "patterns", "feature", "features", "stack", "stacks", "model", "models"
+        };
+
+        private static readonly HashSet<string> DefaultLikeNextPrepositionHints = new(StringComparer.Ordinal)
+        {
+            "docker", "redis", "react", "reactjs", "vue", "vuejs", "angular", "kubernetes", "k8s",
+            "sql", "postgresql", "mysql", "mongodb", "kafka", "aws", "azure", "gcp", "python",
+            "fastapi", "java", "spring", "dotnet", "asp", "typescript", "javascript", "node",
+            "nodejs", "git", "github", "jwt", "microservices", "ollama", "qlora", "mediapipe",
+            "a", "an", "this", "that", "these", "those"
         };
 
         private static readonly Regex RegexViA = new(@"^à+$", RegexOptions.Compiled);
@@ -93,7 +189,7 @@ namespace DoAnCS.Services
         private static readonly Regex RegexEnAh = new(@"^a+h+$", RegexOptions.Compiled);
         private static readonly Regex RegexEnHmm = new(@"^h+m+$", RegexOptions.Compiled);
 
-        public FillerAnalysisResultDto AnalyzeText(string? transcript)
+        public FillerAnalysisResultDto AnalyzeText(string? transcript, IReadOnlyList<SpeechWordTimingDto>? wordTimings = null)
         {
             var result = new FillerAnalysisResultDto
             {
@@ -133,7 +229,7 @@ namespace DoAnCS.Services
             while (idx < tokens.Count)
             {
                 PhraseRule? matchedRule = null;
-                foreach (var rule in MultiWordRules)
+                foreach (var rule in _multiWordRules)
                 {
                     if (idx + rule.Tokens.Length > tokens.Count) continue;
 
@@ -195,9 +291,13 @@ namespace DoAnCS.Services
             // Đánh dấu các bản lặp liên tiếp hoặc cụm STT restart lặp (2..5 token liền kề)
             MarkSttDuplicates(tokens, rawMatches);
 
+            // Gắn tín hiệu ngập ngừng âm học (Acoustic Hesitation) từ word_timestamps của Faster-Whisper
+            EnrichAcousticHesitations(tokens, rawMatches, wordTimings);
+
             var freqMap = new Dictionary<(string Canonical, string Language), int>();
             int effectiveCount = 0;
             int sttCollapsed = 0;
+            int acousticHesitationCount = 0;
             int viCount = 0;
             int enCount = 0;
 
@@ -211,6 +311,7 @@ namespace DoAnCS.Services
                 }
 
                 effectiveCount++;
+                if (m.IsAcousticHesitation) acousticHesitationCount++;
                 if (string.Equals(m.Language, "en", StringComparison.Ordinal))
                     enCount++;
                 else
@@ -223,6 +324,7 @@ namespace DoAnCS.Services
             result.RawMatchCount = rawMatches.Count;
             result.FillerCount = effectiveCount;
             result.SttDuplicatesCollapsed = sttCollapsed;
+            result.AcousticHesitationCount = acousticHesitationCount;
             result.VietnameseCount = viCount;
             result.EnglishCount = enCount;
             result.FillerRatePercent = result.TotalWords > 0
@@ -322,7 +424,7 @@ namespace DoAnCS.Services
             return summary;
         }
 
-        private static bool TryMatchSingleToken(
+        private bool TryMatchSingleToken(
             string normalizedText,
             List<TokenInfo> tokens,
             int idx,
@@ -365,7 +467,7 @@ namespace DoAnCS.Services
             {
                 string prevTok = idx > 0 ? tokens[idx - 1].RawLower : string.Empty;
                 string nextTok = idx + 1 < tokens.Count ? tokens[idx + 1].RawLower : string.Empty;
-                if (KieuPrevTechnicalWords.Contains(prevTok) || KieuNextTechnicalWords.Contains(nextTok))
+                if (_kieuPrevTech.Contains(prevTok) || _kieuNextTech.Contains(nextTok))
                 {
                     return false;
                 }
@@ -377,6 +479,7 @@ namespace DoAnCS.Services
             if (raw == "like")
             {
                 string prevTok = idx > 0 ? tokens[idx - 1].RawLower : string.Empty;
+                string nextTok = idx + 1 < tokens.Count ? tokens[idx + 1].RawLower : string.Empty;
                 // Kiểm tra dấu nháy đơn dạng don't / didn't ngay trước "like"
                 if (idx >= 2 && prevTok == "t")
                 {
@@ -390,7 +493,8 @@ namespace DoAnCS.Services
                     }
                 }
 
-                if (LikePrevVerbContextWords.Contains(prevTok))
+                // Bỏ qua nếu "like" là động từ hoặc giới từ so sánh trong câu kỹ thuật IT (vd: "tools like Docker", "is like a library")
+                if (_likePrevVerb.Contains(prevTok) || _likeNextPrepHints.Contains(nextTok))
                 {
                     return false;
                 }
@@ -401,6 +505,75 @@ namespace DoAnCS.Services
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Đối chiếu từ đệm với mốc thời gian cấp từng từ (word_timestamps) từ Whisper
+        /// để nhận diện từ ngập ngừng kèm khoảng lặng thực sự (pauseBefore >= 0.4s hoặc độ tin cậy phát âm thấp).
+        /// </summary>
+        private void EnrichAcousticHesitations(
+            List<TokenInfo> tokens,
+            List<(FillerMatchDto Match, int StartTok, int EndTok)> rawMatches,
+            IReadOnlyList<SpeechWordTimingDto>? wordTimings)
+        {
+            if (rawMatches.Count == 0 || wordTimings == null || wordTimings.Count == 0) return;
+
+            var alignedWords = wordTimings
+                .Where(w => w != null && !string.IsNullOrWhiteSpace(w.Word) && double.IsFinite(w.Start) && double.IsFinite(w.End))
+                .Select(w => new
+                {
+                    Norm = WordRegex.Match(w.Word.Normalize(NormalizationForm.FormC).ToLowerInvariant()).Value,
+                    w.Start,
+                    w.End,
+                    w.Probability
+                })
+                .Where(w => !string.IsNullOrEmpty(w.Norm))
+                .ToList();
+
+            if (alignedWords.Count == 0) return;
+
+            int wCursor = 0;
+            foreach (var (match, startTok, _) in rawMatches)
+            {
+                if (match.IsSttDuplicate || startTok < 0 || startTok >= tokens.Count) continue;
+                string targetTok = tokens[startTok].RawLower;
+
+                int foundIdx = -1;
+                // Ưu tiên tìm gần chỉ số token tương ứng, sau đó quét rộng từ wCursor để không bỏ sót câu dài
+                int nearStart = Math.Max(wCursor, startTok - 4);
+                int nearEnd = Math.Min(alignedWords.Count, startTok + 8);
+                for (int i = nearStart; i < nearEnd; i++)
+                {
+                    if (string.Equals(alignedWords[i].Norm, targetTok, StringComparison.Ordinal))
+                    {
+                        foundIdx = i;
+                        break;
+                    }
+                }
+                if (foundIdx < 0)
+                {
+                    for (int i = wCursor; i < alignedWords.Count; i++)
+                    {
+                        if (string.Equals(alignedWords[i].Norm, targetTok, StringComparison.Ordinal))
+                        {
+                            foundIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (foundIdx < 0) continue;
+
+                wCursor = foundIdx + 1;
+                double pauseBefore = foundIdx > 0
+                    ? Math.Max(0.0, Math.Round(alignedWords[foundIdx].Start - alignedWords[foundIdx - 1].End, 2))
+                    : 0.0;
+
+                match.PauseBeforeSeconds = pauseBefore;
+                if (pauseBefore >= _hesitationPauseSeconds || alignedWords[foundIdx].Probability < _lowConfidenceThreshold)
+                {
+                    match.IsAcousticHesitation = true;
+                }
+            }
         }
 
         private static void MarkSttDuplicates(

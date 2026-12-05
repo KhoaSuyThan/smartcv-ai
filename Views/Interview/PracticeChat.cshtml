@@ -657,8 +657,9 @@
                             <div id="transcriptReviewPanel" class="filler-review-panel rounded-3 border p-2.5 mb-2 d-none">
                                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                                     <div class="d-flex align-items-center gap-1.5 flex-wrap">
-                                        <span class="fw-bold small text-dark"><i class="fas fa-wave-square text-primary me-1"></i>Phân tích Giọng nói & Transcript</span>
+                                        <span class="fw-bold small text-body"><i class="fas fa-wave-square text-primary me-1"></i>Phân tích Giọng nói & Transcript</span>
                                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" id="reviewFillerBadge">0 từ đệm (0.0%)</span>
+                                        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-pill d-none" id="reviewAcousticHesitationBadge" title="Từ đệm đi kèm khoảng lặng âm học >= 0.4s hoặc độ tin cậy phát âm thấp">0 ngập ngừng âm học</span>
                                         <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill d-none" id="reviewSttDupBadge">Đã gộp 0 lặp STT</span>
                                     </div>
                                     <div class="d-flex align-items-center gap-1.5">
@@ -678,6 +679,8 @@
                                             <span class="fs-5 fw-extrabold text-primary lh-1" id="reviewWpmNumber">-- WPM</span>
                                             <span class="badge rounded-pill border bg-secondary-subtle text-secondary-emphasis" id="reviewWpmPaceBadge">Chưa thu âm</span>
                                             <span class="badge rounded-pill border d-none" id="reviewWpmModeBadge"></span>
+                                            <span class="badge rounded-pill border bg-primary-subtle text-primary-emphasis border-primary-subtle d-none" id="reviewWpmStabilityBadge"></span>
+                                            <span class="badge rounded-pill border bg-info-subtle text-info-emphasis border-info-subtle d-none" id="reviewWpmLangMixBadge"></span>
                                         </div>
                                         <small class="text-muted" id="reviewWpmTimingDetail">Bấm biểu tượng Micro để đo tốc độ nói thực (loại khoảng dừng dài).</small>
                                     </div>
@@ -2511,6 +2514,11 @@
         text-decoration: line-through;
     }
 
+    .filler-mark-acoustic {
+        box-shadow: inset 0 -2px 0 #dc2626;
+        border-color: #ef4444 !important;
+    }
+
     .filler-disclaimer-box {
         background-color: #fffbeb;
         border: 1px solid #fde68a;
@@ -2544,6 +2552,11 @@
         background-color: rgba(148, 163, 184, 0.16);
         color: #94a3b8;
         border-color: #475569;
+    }
+
+    [data-bs-theme="dark"] .filler-mark-acoustic {
+        box-shadow: inset 0 -2px 0 #f87171;
+        border-color: rgba(248, 113, 113, 0.85) !important;
     }
 
     [data-bs-theme="dark"] .filler-disclaimer-box {
@@ -3225,7 +3238,7 @@
                             textarea.focus();
                         }
                         if (window.FillerReviewUI) {
-                            window.FillerReviewUI.onSttTranscriptFinalized(finalVal, result.fillerAnalysis, result.wpmMetrics || null);
+                            window.FillerReviewUI.onSttTranscriptFinalized(finalVal, result.fillerAnalysis, result.wpmMetrics || null, result.words || null);
                         }
                         var latSec = result.latencySeconds ? result.latencySeconds.toFixed(1) + 's' : 'nhanh';
                         updateMicUI('success', 'Đã chốt bản nhận dạng AI (' + latSec + ')');
@@ -4376,8 +4389,24 @@
                 ? window.SmartCvWpmAnalyzer.loadSavedConfig(serverWpmDefaults)
                 : serverWpmDefaults;
             var currentDraftWpm = null;
+            var currentDraftWords = null;
             var lastRawSttTranscript = '';
             var sessionIdVal = @Model.SessionID;
+
+            // Tải đồng bộ bộ luật từ đệm duy nhất từ /data/filler-word-rules.json (Single Source of Truth)
+            if (typeof fetch === 'function' && window.SmartCvFillerAnalyzer && typeof window.SmartCvFillerAnalyzer.applyRulesConfig === 'function') {
+                fetch('/data/filler-word-rules.json', { cache: 'default' })
+                    .then(function (resp) { return resp.ok ? resp.json() : null; })
+                    .then(function (cfg) {
+                        if (cfg && window.SmartCvFillerAnalyzer.applyRulesConfig(cfg)) {
+                            var inputEl = document.getElementById('answerInput');
+                            if (inputEl && inputEl.value && inputEl.value.trim()) {
+                                refreshLiveAnalysis(false);
+                            }
+                        }
+                    })
+                    .catch(function () { /* Dùng bộ luật dự phòng nhúng sẵn */ });
+            }
 
             function getAnalyzer() {
                 return window.SmartCvFillerAnalyzer || null;
@@ -4411,6 +4440,8 @@
                 var numEl = document.getElementById('reviewWpmNumber');
                 var paceBadge = document.getElementById('reviewWpmPaceBadge');
                 var modeBadge = document.getElementById('reviewWpmModeBadge');
+                var stabilityBadge = document.getElementById('reviewWpmStabilityBadge');
+                var langMixBadge = document.getElementById('reviewWpmLangMixBadge');
                 var detailEl = document.getElementById('reviewWpmTimingDetail');
                 var gaugeWrap = document.getElementById('reviewWpmGaugeWrap');
                 var markerEl = document.getElementById('reviewWpmMarker');
@@ -4431,6 +4462,8 @@
                         paceBadge.className = 'badge rounded-pill border bg-secondary-subtle text-secondary-emphasis';
                     }
                     if (modeBadge) modeBadge.classList.add('d-none');
+                    if (stabilityBadge) stabilityBadge.classList.add('d-none');
+                    if (langMixBadge) langMixBadge.classList.add('d-none');
                     if (gaugeWrap) gaugeWrap.classList.add('d-none');
                     if (guideEl) guideEl.classList.add('d-none');
                     if (detailEl) detailEl.textContent = 'Bấm biểu tượng Micro để đo tốc độ nói thực (loại khoảng dừng dài >= ' + Number(wpmConfig.longPauseThresholdSeconds || 1.5).toFixed(1) + 's).';
@@ -4463,7 +4496,10 @@
                     }
                     if (modeBadge) {
                         modeBadge.classList.remove('d-none');
-                        if (m.isAcousticMeasured) {
+                        if (m.wordLevelAligned) {
+                            modeBadge.textContent = 'Đo Word-Level';
+                            modeBadge.className = 'badge rounded-pill border bg-success-subtle text-success-emphasis border-success-subtle';
+                        } else if (m.isAcousticMeasured) {
                             modeBadge.textContent = 'Đo âm học';
                             modeBadge.className = 'badge rounded-pill border bg-success-subtle text-success-emphasis border-success-subtle';
                         } else {
@@ -4472,10 +4508,30 @@
                         }
                         modeBadge.title = m.measurementLabel || '';
                     }
+                    if (stabilityBadge) {
+                        if (m.pacingStabilityScore != null) {
+                            stabilityBadge.textContent = 'Ổn định: ' + Math.round(m.pacingStabilityScore) + '/100' + (m.pacingStabilityLabel ? ' (' + m.pacingStabilityLabel + ')' : '');
+                            stabilityBadge.classList.remove('d-none');
+                        } else {
+                            stabilityBadge.classList.add('d-none');
+                        }
+                    }
+                    if (langMixBadge) {
+                        if (m.detectedLanguageMix === 'vi-en') {
+                            langMixBadge.textContent = 'VI–EN (' + Math.round(m.englishWordRatioPercent || 0) + '% EN)';
+                            langMixBadge.title = 'Tự động phát hiện xen kẽ thuật ngữ tiếng Anh (code-switching) và hiệu chỉnh ngưỡng WPM gợi ý';
+                            langMixBadge.classList.remove('d-none');
+                        } else {
+                            langMixBadge.classList.add('d-none');
+                        }
+                    }
                     if (detailEl) {
+                        var intraPauseNote = m.intraSentenceLongPauseCount > 0
+                            ? (' · ' + m.intraSentenceLongPauseCount + ' ngắt nội câu')
+                            : '';
                         detailEl.textContent = Number(m.effectiveSpeakingSeconds || 0).toFixed(1) + 's nói thực · loại '
-                            + Number(m.longPauseSeconds || 0).toFixed(1) + 's dừng dài (>= ' + Number(m.longPauseThresholdSeconds || 1.5).toFixed(1) + 's) · '
-                            + (m.wordCount || 0) + ' từ';
+                            + Number(m.longPauseSeconds || 0).toFixed(1) + 's dừng dài (>= ' + Number(m.longPauseThresholdSeconds || 1.5).toFixed(1) + 's)'
+                            + intraPauseNote + ' · ' + (m.wordCount || 0) + ' từ';
                     }
                     if (gaugeWrap && markerEl) {
                         gaugeWrap.classList.remove('d-none');
@@ -4500,6 +4556,8 @@
                         paceBadge.className = 'badge rounded-pill border ' + (m.status === 'stt_error' ? 'bg-danger-subtle text-danger-emphasis border-danger-subtle' : 'bg-secondary-subtle text-secondary-emphasis');
                     }
                     if (modeBadge) modeBadge.classList.add('d-none');
+                    if (stabilityBadge) stabilityBadge.classList.add('d-none');
+                    if (langMixBadge) langMixBadge.classList.add('d-none');
                     if (gaugeWrap) gaugeWrap.classList.add('d-none');
                     if (detailEl) {
                         detailEl.textContent = m.errorMessage || ('Đã thu ' + Number(m.totalRecordingSeconds || 0).toFixed(1) + 's · ' + (m.wordCount || 0) + ' từ');
@@ -4535,7 +4593,7 @@
                 if (!analyzer || !input) return;
 
                 var text = input.value || '';
-                var res = analyzer.analyzeText(text);
+                var res = analyzer.analyzeText(text, currentDraftWords);
 
                 var quickCount = document.getElementById('liveFillerQuickCount');
                 var quickRate = document.getElementById('liveFillerQuickRate');
@@ -4545,6 +4603,16 @@
                 var reviewBadge = document.getElementById('reviewFillerBadge');
                 if (reviewBadge) {
                     reviewBadge.textContent = res.fillerCount + ' từ đệm (' + Number(res.fillerRatePercent || 0).toFixed(1) + '%)';
+                }
+
+                var acousticBadge = document.getElementById('reviewAcousticHesitationBadge');
+                if (acousticBadge) {
+                    if (res.acousticHesitationCount > 0) {
+                        acousticBadge.textContent = res.acousticHesitationCount + ' ngập ngừng âm học';
+                        acousticBadge.classList.remove('d-none');
+                    } else {
+                        acousticBadge.classList.add('d-none');
+                    }
                 }
 
                 var sttDupBadge = document.getElementById('reviewSttDupBadge');
@@ -4584,8 +4652,9 @@
                 }
             }
 
-            function onSttTranscriptFinalized(finalText, serverFillerAnalysis, wpmMetrics) {
+            function onSttTranscriptFinalized(finalText, serverFillerAnalysis, wpmMetrics, wordTimings) {
                 lastRawSttTranscript = (finalText || '').trim();
+                currentDraftWords = Array.isArray(wordTimings) && wordTimings.length > 0 ? wordTimings : null;
                 if (wpmMetrics) {
                     currentDraftWpm = wpmMetrics;
                 }
@@ -4598,6 +4667,7 @@
             }
 
             function onSttError(errorMessage, recordingSeconds, language) {
+                currentDraftWords = null;
                 var wpmApi = getWpmAnalyzer();
                 var input = document.getElementById('answerInput');
                 var wordCount = wpmApi && input ? wpmApi.countWords(input.value || '') : 0;
@@ -4613,6 +4683,7 @@
 
             function clearDraftVoiceState() {
                 currentDraftWpm = null;
+                currentDraftWords = null;
                 lastRawSttTranscript = '';
                 var btnRestore = document.getElementById('btnRestoreRawStt');
                 if (btnRestore) btnRestore.classList.add('d-none');

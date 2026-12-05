@@ -10,6 +10,8 @@ const {
     extractSpeechSegmentsFromPcm,
     buildErrorResult,
     computeWpmFromSegments,
+    computeWpmFromWordTimings,
+    detectLanguageMix,
     recalculateMetricsForTranscript,
     summarizeSession
 } = wpmAnalyzer;
@@ -202,4 +204,46 @@ test('7. Tổng hợp WPM theo phiên dùng trung bình có trọng số theo t�
     assert.equal(summary.totalEffectiveSpeakingSeconds, 20.0);
     const expectedAvg = Math.round(((a1.wordCount + a2.wordCount) * 60 / 20.0) * 10) / 10;
     assert.equal(summary.averageWpm, expectedAvg);
+});
+
+test('8. Đo WPM cấp từng từ (Word-Level) tách chính xác khoảng dừng dài nội câu >= 1.5s và tính Pacing Stability', () => {
+    // 10 từ: 5 từ đầu [0.2..2.7] (2.5s), ngắt nội câu 2.0s [2.7..4.7] (loại), 5 từ sau [4.7..7.2] (2.5s)
+    // Thời lượng nói thực = 5.0s -> 10 * 60 / 5.0 = 120.0 WPM
+    const words = [
+        { word: 'Em', start: 0.2, end: 0.6, probability: 0.96 },
+        { word: 'thiết', start: 0.7, end: 1.1, probability: 0.95 },
+        { word: 'kế', start: 1.2, end: 1.6, probability: 0.97 },
+        { word: 'API', start: 1.7, end: 2.1, probability: 0.94 },
+        { word: 'bằng', start: 2.2, end: 2.7, probability: 0.92 },
+        { word: 'ASP', start: 4.7, end: 5.1, probability: 0.96 },
+        { word: 'NET', start: 5.2, end: 5.6, probability: 0.96 },
+        { word: 'Core', start: 5.7, end: 6.1, probability: 0.98 },
+        { word: 'và', start: 6.2, end: 6.6, probability: 0.95 },
+        { word: 'Redis', start: 6.7, end: 7.2, probability: 0.97 }
+    ];
+    const res = computeWpmFromWordTimings({
+        transcript: 'Em thiết kế API bằng ASP NET Core và Redis',
+        totalRecordingSeconds: 8.0,
+        words,
+        language: 'vi',
+        config: DEFAULT_CONFIG
+    });
+    assert.equal(res.status, 'ok');
+    assert.equal(res.wordLevelAligned, true);
+    assert.equal(res.intraSentenceLongPauseCount, 1);
+    assert.equal(res.longPauseCount, 1);
+    assert.ok(Math.abs(res.longPauseSeconds - 2.0) <= 0.05);
+    assert.ok(Math.abs(res.effectiveSpeakingSeconds - 5.0) <= 0.05);
+    assert.equal(res.wpm, 120.0);
+    assert.ok(typeof res.pacingStabilityScore === 'number' && res.pacingStabilityScore >= 70);
+});
+
+test('9. Tự động phát hiện Code-switching song ngữ VI-EN và tỷ lệ thuật ngữ tiếng Anh', () => {
+    const mixed = detectLanguageMix('Em triển khai microservices bằng Docker, Kubernetes, Redis cache và PostgreSQL database để tối ưu hiệu năng', 'vi');
+    assert.equal(mixed.detectedLanguageMix, 'vi-en');
+    assert.ok(mixed.englishWordRatioPercent >= 20);
+
+    const pureVi = detectLanguageMix('Em đã làm việc nhóm để xây dựng hệ thống quản lý hồ sơ ứng viên rất hiệu quả', 'vi');
+    assert.equal(pureVi.detectedLanguageMix, 'vi');
+    assert.ok(pureVi.englishWordRatioPercent < 15);
 });
