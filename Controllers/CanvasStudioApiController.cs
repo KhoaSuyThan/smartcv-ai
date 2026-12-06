@@ -1315,9 +1315,18 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 
                 if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
                 {
-                    suggested = await _aiService.GenerateContent(prompt, isProRewrite, systemInstruction, 0.3, false);
-                    suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
-                    apiProvider = "Gemini";
+                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt,
+                        isProRewrite,
+                        systemInstruction,
+                        0.3,
+                        false,
+                        preferGroqFallback: true);
+                    if (!cloudRes.IsError)
+                    {
+                        suggested = cloudRes.Content.Trim().Trim('"', '\'', '`', '-').Trim();
+                        apiProvider = string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq" : cloudRes.ProviderLabel;
+                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(suggested))

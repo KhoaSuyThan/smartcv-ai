@@ -270,10 +270,10 @@ namespace DoAnCS.Controllers
                     _logger.LogWarning("[CoverLetter] Dịch vụ Ollama Local (127.0.0.1:11434) chưa sẵn sàng, kích hoạt Cloud Fallback.");
                 }
 
-                // Fallback sang Gemini nếu Ollama offline hoặc lỗi
+                // Fallback sang Groq Cloud (hoặc provider đang chọn trên Admin) nếu Ollama offline hoặc lỗi
                 if (!isOllamaAvailable || string.IsNullOrWhiteSpace(generatedContent))
                 {
-                    engineUsed = "Gemini-Cloud";
+                    engineUsed = "Groq Cloud";
                     string toneDesc = (req.Tone?.ToLower().Trim()) switch
                     {
                         "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài BẮT BUỘC chỉ từ 120 - 180 từ (khoảng 2 đoạn ngắn). Đi thẳng vào vấn đề, nêu 1-2 năng lực cốt lõi khớp với JD. Tuyệt đối không viết dài kín trang A4.",
@@ -302,21 +302,25 @@ YÊU CẦU BẮT BUỘC:
 5. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách (đặc biệt 'Ngắn gọn' chỉ 120-180 từ).
 6. Trả về trực tiếp nội dung thư dạng văn bản sạch, không bọc trong markdown codeblock.";
 
-                    generatedContent = await _aiService.GenerateContent(
+                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
                         prompt: cloudPrompt,
                         isPro: quota.IsPro,
                         systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung bức thư tiếng Việt sạch sẽ, bắt đầu từ lời chào kính gửi.",
-                        temperature: 0.35);
+                        temperature: 0.35,
+                        preferGroqFallback: true);
+
+                    generatedContent = cloudRes.Content;
+                    engineUsed = string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq Cloud" : cloudRes.ProviderLabel;
 
                     // Kiểm tra nếu Cloud API trả về thông báo lỗi thay vì nội dung
-                    if (string.IsNullOrWhiteSpace(generatedContent) ||
+                    if (cloudRes.IsError || string.IsNullOrWhiteSpace(generatedContent) ||
                         generatedContent.StartsWith("Lỗi API:") ||
                         generatedContent.StartsWith("Lỗi:") ||
                         generatedContent.StartsWith("Lỗi kết nối"))
                     {
                         string reason = !string.IsNullOrEmpty(ollamaError)
                             ? $"Ollama Local lỗi: {ollamaError}. Cloud AI: {generatedContent}"
-                            : $"Dịch vụ AI phản hồi lỗi: {generatedContent}. Vui lòng kiểm tra lại dịch vụ Ollama Local hoặc cấu hình API Cloud.";
+                            : $"Dịch vụ AI phản hồi lỗi: {generatedContent}. Vui lòng kiểm tra lại dịch vụ Ollama Local hoặc cấu hình Groq API Key.";
 
                         return BadRequest(new CoverLetterResponseDto
                         {

@@ -175,34 +175,46 @@ Quy tắc:
                 _logger.LogWarning(ollamaEx, "[CvParsingService] Local Ollama gặp sự cố khi phân tích CV.");
             }
 
-            // 2.2. Fallback sang Google Gemini nếu Ollama không parse được VÀ cấu hình cho phép
+            // 2.2. Fallback sang Groq/Cloud AI nếu Ollama tắt hoặc không parse được VÀ cấu hình cho phép
             if (!parsedOk)
             {
                 if (allowCloudFallback)
                 {
                     try
                     {
-                        _logger.LogInformation("[CvParsingService] Đang gọi GeminiService fallback...");
-                        jsonResponse = await _aiService.GenerateContent(
-                            prompt: userPrompt,
+                        // Tách sẵn Email, SĐT, Ngày sinh cục bộ trước khi che PII gửi sang Cloud LLM
+                        var localContacts = ExtractLocalContactFields(rawText);
+                        string anonymizedCvForCloud = PiiRedactionGuard.SanitizeForCloud(userPrompt);
+
+                        _logger.LogInformation("[CvParsingService] Đang gọi Groq/Cloud AI fallback (đã che PII)...");
+                        var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
+                            prompt: anonymizedCvForCloud,
                             isPro: true,
                             systemInstruction: systemInstruction,
                             temperature: 0.1,
-                            responseJson: true
+                            responseJson: true,
+                            preferGroqFallback: true
                         );
 
-                        if (!string.IsNullOrWhiteSpace(jsonResponse))
+                        if (!cloudRes.IsError && !string.IsNullOrWhiteSpace(cloudRes.Content))
                         {
+                            jsonResponse = cloudRes.Content;
                             parsedOk = TryPopulateDtoFromJson(jsonResponse, dto);
                             if (parsedOk)
                             {
-                                providerUsed = "Cloud AI (Gemini)";
+                                // Ghép lại thông tin liên hệ đã tách cục bộ (không bị mất do che PII)
+                                MergeLocalContactsIntoDto(dto, localContacts);
+                                providerUsed = $"Cloud AI ({cloudRes.ProviderLabel})";
                             }
                         }
+                        else if (!string.IsNullOrWhiteSpace(cloudRes.Content))
+                        {
+                            dto.WarningMessage = cloudRes.Content;
+                        }
                     }
-                    catch (Exception geminiEx)
+                    catch (Exception cloudEx)
                     {
-                        _logger.LogError(geminiEx, "[CvParsingService] Gemini Fallback cũng gặp lỗi.");
+                        _logger.LogError(cloudEx, "[CvParsingService] Cloud Fallback cũng gặp lỗi.");
                         dto.WarningMessage = "Không thể kết nối đến cả Local AI và Cloud AI để phân tích CV.";
                     }
                 }
@@ -538,6 +550,61 @@ Quy tắc:
                 trimmed = trimmed.Substring(0, trimmed.Length - 3);
             }
             return trimmed.Trim();
+        }
+
+        /// <summary>
+        /// Tách cục bộ Email, SĐT, Ngày sinh từ văn bản CV gốc trước khi che PII gửi sang Cloud AI.
+        /// </summary>
+        public static (string Email, string Phone, string BirthDate) ExtractLocalContactFields(string rawText)
+        {
+            if (string.IsNullOrWhiteSpace(rawText)) return (string.Empty, string.Empty, string.Empty);
+
+            var emailMatch = System.Text.RegularExpressions.Regex.Match(
+                rawText,
+                @"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string email = emailMatch.Success ? emailMatch.Value.Trim() : string.Empty;
+
+            var phoneMatch = System.Text.RegularExpressions.Regex.Match(
+                rawText,
+                @"(?<!\d)(?:\(\+?84\)|\+84|0)(?:[\s.\-()]?\d){8,10}(?!\d)");
+            string phone = string.Empty;
+            if (phoneMatch.Success)
+            {
+                string digits = System.Text.RegularExpressions.Regex.Replace(phoneMatch.Value, @"\D", "");
+                if (digits.Length >= 9 && digits.Length <= 11)
+                {
+                    phone = phoneMatch.Value.Trim();
+                }
+            }
+
+            var dobMatch = System.Text.RegularExpressions.Regex.Match(
+                rawText,
+                @"\b(?:0?[1-9]|[12]\d|3[01])[\/\-\.](?:0?[1-9]|1[0-2])[\/\-\.](?:19[6-9]\d|200[0-9])\b");
+            string dob = dobMatch.Success ? dobMatch.Value.Trim() : string.Empty;
+
+            return (email, phone, dob);
+        }
+
+        /// <summary>
+        /// Ghép lại Email, SĐT, Ngày sinh đã tách cục bộ nếu DTO sau khi parse Cloud bị rỗng hoặc chứa placeholder ẩn danh.
+        /// </summary>
+        public static void MergeLocalContactsIntoDto(ParsedCvDto dto, (string Email, string Phone, string BirthDate) localContacts)
+        {
+            static bool IsMissingOrMasked(string? val) =>
+                string.IsNullOrWhiteSpace(val) ||
+                val.Contains("[ANONYMIZED", StringComparison.OrdinalIgnoreCase) ||
+                val.Contains("[EMAIL", StringComparison.OrdinalIgnoreCase) ||
+                val.Contains("[PHONE", StringComparison.OrdinalIgnoreCase);
+
+            if (IsMissingOrMasked(dto.General.Email) && !string.IsNullOrEmpty(localContacts.Email))
+                dto.General.Email = localContacts.Email;
+
+            if (IsMissingOrMasked(dto.General.Phone) && !string.IsNullOrEmpty(localContacts.Phone))
+                dto.General.Phone = localContacts.Phone;
+
+            if (IsMissingOrMasked(dto.General.BirthDate) && !string.IsNullOrEmpty(localContacts.BirthDate))
+                dto.General.BirthDate = localContacts.BirthDate;
         }
 
         private class PyRawExtractResponse

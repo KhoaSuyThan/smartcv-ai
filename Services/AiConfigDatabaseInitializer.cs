@@ -36,8 +36,8 @@ END";
                 context.GeminiConfigs.Add(new GeminiConfig
                 {
                     Id = 1,
-                    ModelName = "gemini::gemini-3.5-flash-lite",
-                    ProModelName = "gemini::gemini-3.8-flash",
+                    ModelName = "groq::openai/gpt-oss-20b",
+                    ProModelName = "groq::openai/gpt-oss-120b",
                     Temperature = 0.7,
                     ProTemperature = 0.9,
                     MaxOutputTokens = 2048,

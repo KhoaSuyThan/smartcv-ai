@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -36,28 +39,138 @@ namespace DoAnCS.Services
 
         public async Task<string> GenerateContent(string prompt, bool isPro = false, string? systemInstruction = null, double? temperature = null, bool responseJson = false)
         {
-            if (string.IsNullOrWhiteSpace(prompt)) return "Nội dung yêu cầu trống.";
+            var result = await GenerateContentWithMetadataAsync(
+                prompt,
+                isPro,
+                systemInstruction,
+                temperature,
+                responseJson,
+                preferGroqFallback: false);
+            return result.Content;
+        }
 
-            var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
-            if (config == null)
+        public async Task<AiGenerationMetadataResult> GenerateContentWithMetadataAsync(
+            string prompt,
+            bool isPro = false,
+            string? systemInstruction = null,
+            double? temperature = null,
+            bool responseJson = false,
+            bool preferGroqFallback = false)
+        {
+            if (string.IsNullOrWhiteSpace(prompt))
             {
-                Console.WriteLine("CRITICAL ERROR: GeminiConfigs record is NULL in Database!");
-                return "Lỗi: Hệ thống chưa có cấu hình AI trong cơ sở dữ liệu!";
+                return new AiGenerationMetadataResult
+                {
+                    Content = "Nội dung yêu cầu trống.",
+                    IsError = true
+                };
             }
 
-            // Phân tách chính xác Provider và Model ID (tự động nâng cấp nếu DB cũ vẫn lưu model đã tắt)
-            string rawModelSpec = isPro ? (config.ProModelName ?? "gemini::gemini-3.8-flash") : (config.ModelName ?? "gemini::gemini-3.5-flash-lite");
-            string normalizedSpec = AiProviderCatalog.NormalizeRetiredModel(rawModelSpec, isPro);
-            var selection = AiProviderCatalog.ParseModelSpec(normalizedSpec, isPro);
+            var sw = Stopwatch.StartNew();
+            var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
+            bool ollamaEnabled = _configuration?.GetValue<bool>("Ollama:Enabled", true) ?? true;
 
-            double selectedTemp = temperature ?? (isPro ? config.ProTemperature : config.Temperature);
-            int selectedMaxTokens = isPro ? config.ProMaxOutputTokens : config.MaxOutputTokens;
-            string finalSystemInstruction = systemInstruction ?? config.SystemInstruction ?? "Bạn là trợ lý ảo hỗ trợ tạo CV chuyên nghiệp.";
+            string groqFallbackModel = isPro
+                ? (_configuration?["Groq:FallbackProModel"] ?? "openai/gpt-oss-120b")
+                : (_configuration?["Groq:FallbackFreeModel"] ?? "openai/gpt-oss-20b");
+
+            // Phân tách chính xác Provider và Model ID (mặc định Groq khi chưa có bản ghi cấu hình)
+            AiModelSelection selection;
+            if (config == null)
+            {
+                string envGroqKey = ResolveDecryptedApiKey(null, AiProviderCatalog.Groq);
+                if (string.IsNullOrWhiteSpace(envGroqKey))
+                {
+                    Console.WriteLine("CRITICAL ERROR: GeminiConfigs record is NULL in Database!");
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = "Lỗi: Hệ thống chưa có cấu hình AI trong cơ sở dữ liệu!",
+                        IsError = true
+                    };
+                }
+                selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+            }
+            else
+            {
+                string rawModelSpec = isPro
+                    ? (config.ProModelName ?? $"groq::{groqFallbackModel}")
+                    : (config.ModelName ?? $"groq::{groqFallbackModel}");
+                string normalizedSpec = AiProviderCatalog.NormalizeRetiredModel(rawModelSpec, isPro);
+                selection = AiProviderCatalog.ParseModelSpec(normalizedSpec, isPro);
+            }
+
+            // Nếu đang ở nhánh fallback từ Ollama (hoặc Ollama bị tắt trên VPS) → tự động định tuyến sang Groq
+            string groqApiKey = ResolveDecryptedApiKey(config, AiProviderCatalog.Groq);
+            if (selection.Provider == AiProviderCatalog.Ollama && (preferGroqFallback || !ollamaEnabled))
+            {
+                if (!string.IsNullOrWhiteSpace(groqApiKey))
+                {
+                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                }
+                else if (!ollamaEnabled)
+                {
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = "Lỗi: Ollama Local đang tắt (Ollama:Enabled=false) và chưa cấu hình Groq API Key dự phòng.",
+                        Provider = AiProviderCatalog.Groq,
+                        ModelId = groqFallbackModel,
+                        ProviderLabel = "Groq Cloud",
+                        IsError = true
+                    };
+                }
+            }
+            else if (preferGroqFallback && !string.IsNullOrWhiteSpace(groqApiKey))
+            {
+                // Ở nhánh fallback từ Ollama: ưu tiên Groq nếu chưa cấu hình API key cho hãng hiện tại
+                // (vẫn tôn trọng nếu Admin chủ động chọn và cấu hình key Gemini/Claude/DeepSeek...)
+                string currentProviderKey = ResolveDecryptedApiKey(config, selection.Provider);
+                if (string.IsNullOrWhiteSpace(currentProviderKey))
+                {
+                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                }
+            }
+            else if (selection.Provider != AiProviderCatalog.Ollama && selection.Provider != AiProviderCatalog.Groq && !string.IsNullOrWhiteSpace(groqApiKey))
+            {
+                // Fallback an toàn cho các luồng chung nếu Admin chỉ mới nhập Groq API Key (chưa nhập key Gemini)
+                string currentProviderKey = ResolveDecryptedApiKey(config, selection.Provider);
+                if (string.IsNullOrWhiteSpace(currentProviderKey))
+                {
+                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                }
+            }
+
+            double selectedTemp = temperature ?? (config != null ? (isPro ? config.ProTemperature : config.Temperature) : 0.7);
+            int selectedMaxTokens = config != null ? (isPro ? config.ProMaxOutputTokens : config.MaxOutputTokens) : (isPro ? 4096 : 2048);
+            string finalSystemInstruction = systemInstruction ?? config?.SystemInstruction ?? "Bạn là trợ lý ảo hỗ trợ tạo CV chuyên nghiệp.";
+            string providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
+            string providerLabel = $"{providerDisplay} ({selection.ModelId})";
 
             // Nhánh chạy cục bộ 100% qua Ollama Local (không cần API key ngoài, 0 dữ liệu rời máy)
             if (selection.Provider == AiProviderCatalog.Ollama)
             {
-                return await CallOllamaLocalAsync(selection.ModelId, finalSystemInstruction, prompt, selectedTemp, selectedMaxTokens, responseJson);
+                string localReply = await CallOllamaLocalAsync(selection.ModelId, finalSystemInstruction, prompt, selectedTemp, selectedMaxTokens, responseJson);
+                sw.Stop();
+                bool localFailed = localReply.StartsWith("Lỗi ", StringComparison.OrdinalIgnoreCase);
+
+                // Nếu Ollama Local lỗi và đã cấu hình Groq API Key → tự động chuyển tiếp sang Groq
+                if (localFailed && !string.IsNullOrWhiteSpace(groqApiKey))
+                {
+                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                    providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
+                    providerLabel = $"{providerDisplay} ({selection.ModelId})";
+                }
+                else
+                {
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = localReply,
+                        Provider = selection.Provider,
+                        ModelId = selection.ModelId,
+                        ProviderLabel = $"Ollama Local ({selection.ModelId})",
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = localFailed
+                    };
+                }
             }
 
             // PII Privacy Gate: bắt buộc che Email, SĐT, DOB, CCCD, URL MXH trước khi gửi ra Cloud API
@@ -66,9 +179,16 @@ namespace DoAnCS.Services
             string apiKey = ResolveDecryptedApiKey(config, selection.Provider);
             if (string.IsNullOrWhiteSpace(apiKey))
             {
-                string providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
                 Console.WriteLine($"CRITICAL ERROR: {providerDisplay} API Key is NULL in Database!");
-                return $"Lỗi: Hệ thống chưa cấu hình {providerDisplay} API Key!";
+                return new AiGenerationMetadataResult
+                {
+                    Content = $"Lỗi: Hệ thống chưa cấu hình {providerDisplay} API Key!",
+                    Provider = selection.Provider,
+                    ModelId = selection.ModelId,
+                    ProviderLabel = providerLabel,
+                    LatencyMs = sw.ElapsedMilliseconds,
+                    IsError = true
+                };
             }
 
             // Chuẩn hóa giới hạn maxTokens an toàn theo từng hãng
@@ -97,10 +217,19 @@ namespace DoAnCS.Services
 
                     if (response.IsSuccessStatusCode)
                     {
+                        sw.Stop();
                         string? extracted = ExtractReplyText(selection.Provider, responseString);
-                        return string.IsNullOrWhiteSpace(extracted)
-                            ? "AI không thể tạo nội dung cho yêu cầu này."
-                            : extracted;
+                        return new AiGenerationMetadataResult
+                        {
+                            Content = string.IsNullOrWhiteSpace(extracted)
+                                ? "AI không thể tạo nội dung cho yêu cầu này."
+                                : extracted,
+                            Provider = selection.Provider,
+                            ModelId = selection.ModelId,
+                            ProviderLabel = providerLabel,
+                            LatencyMs = sw.ElapsedMilliseconds,
+                            IsError = string.IsNullOrWhiteSpace(extracted)
+                        };
                     }
 
                     // Xử lý Rate Limit (429) hoặc Dịch vụ quá tải (503 / 529 Anthropic Overloaded)
@@ -109,7 +238,7 @@ namespace DoAnCS.Services
                         (int)response.StatusCode == 529)
                     {
                         int exactDelayMs = Math.Clamp(ExtractRetryDelayMs(response, responseString, delayMs), 500, 5000);
-                        Console.WriteLine($"[{AiProviderCatalog.GetDisplayName(selection.Provider)} Error] {response.StatusCode}. Thử lại {i + 1}/{maxRetries} sau {exactDelayMs}ms...");
+                        Console.WriteLine($"[{providerDisplay} Error] {response.StatusCode}. Thử lại {i + 1}/{maxRetries} sau {exactDelayMs}ms...");
                         if (i < maxRetries - 1)
                         {
                             await Task.Delay(exactDelayMs);
@@ -118,23 +247,279 @@ namespace DoAnCS.Services
                         }
                     }
 
-                    Console.WriteLine($"[{AiProviderCatalog.GetDisplayName(selection.Provider)} API Error] {response.StatusCode}: {responseString}");
-                    return $"Lỗi API ({AiProviderCatalog.GetDisplayName(selection.Provider)}): {response.StatusCode}";
+                    Console.WriteLine($"[{providerDisplay} API Error] {response.StatusCode}: {responseString}");
+                    sw.Stop();
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = $"Lỗi API ({providerDisplay}): {response.StatusCode}",
+                        Provider = selection.Provider,
+                        ModelId = selection.ModelId,
+                        ProviderLabel = providerLabel,
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = true
+                    };
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[{AiProviderCatalog.GetDisplayName(selection.Provider)} Exception]: {ex.Message}");
+                    Console.WriteLine($"[{providerDisplay} Exception]: {ex.Message}");
                     if (i < maxRetries - 1)
                     {
                         await Task.Delay(Math.Min(delayMs, 5000));
                         delayMs = Math.Min(delayMs * 2, 5000);
                         continue;
                     }
-                    return $"Lỗi kết nối hệ thống AI ({AiProviderCatalog.GetDisplayName(selection.Provider)})!";
+                    sw.Stop();
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = $"Lỗi kết nối hệ thống AI ({providerDisplay})!",
+                        Provider = selection.Provider,
+                        ModelId = selection.ModelId,
+                        ProviderLabel = providerLabel,
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = true
+                    };
                 }
             }
 
-            return "Lỗi kết nối hệ thống AI sau nhiều lần thử!";
+            sw.Stop();
+            return new AiGenerationMetadataResult
+            {
+                Content = "Lỗi kết nối hệ thống AI sau nhiều lần thử!",
+                Provider = selection.Provider,
+                ModelId = selection.ModelId,
+                ProviderLabel = providerLabel,
+                LatencyMs = sw.ElapsedMilliseconds,
+                IsError = true
+            };
+        }
+
+        /// <summary>
+        /// Chuyển giọng nói thành văn bản trực tiếp qua Groq Whisper API (whisper-large-v3-turbo).
+        /// Yêu cầu verbose_json + segment & word timestamps để giữ trọn tính năng đo WPM và phát hiện từ đệm.
+        /// </summary>
+        public async Task<SpeechTranscriptionResult> TranscribeAudioWithGroqAsync(
+            Stream audioStream,
+            string fileName,
+            string language = "vi",
+            string? prompt = null,
+            CancellationToken cancellationToken = default)
+        {
+            var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+            string groqApiKey = ResolveDecryptedApiKey(config, AiProviderCatalog.Groq);
+
+            if (string.IsNullOrWhiteSpace(groqApiKey))
+            {
+                return new SpeechTranscriptionResult
+                {
+                    Success = false,
+                    ErrorMessage = "Chưa cấu hình Groq API Key (trong trang Admin AI hoặc biến môi trường Groq:ApiKey) để chạy nhận dạng giọng nói."
+                };
+            }
+
+            string endpoint = _configuration?["VoiceStt:ServiceUrl"];
+            if (string.IsNullOrWhiteSpace(endpoint) || endpoint.Contains("127.0.0.1:8000", StringComparison.OrdinalIgnoreCase) || endpoint.Contains("localhost:8000", StringComparison.OrdinalIgnoreCase))
+            {
+                endpoint = "https://api.groq.com/openai/v1/audio/transcriptions";
+            }
+
+            string modelName = _configuration?["VoiceStt:Model"]
+                ?? _configuration?["Groq:WhisperModel"]
+                ?? "whisper-large-v3-turbo";
+            int timeoutSeconds = _configuration?.GetValue<int>("VoiceStt:TimeoutSeconds", 25) ?? 25;
+            string safeFileName = string.IsNullOrWhiteSpace(fileName) ? "recording.wav" : Path.GetFileName(fileName);
+            string mimeType = ResolveAudioMimeType(safeFileName);
+            string targetLang = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var memStream = new MemoryStream();
+                await audioStream.CopyToAsync(memStream, cancellationToken);
+                if (memStream.Length == 0)
+                {
+                    return new SpeechTranscriptionResult
+                    {
+                        Success = false,
+                        ModelUsed = modelName,
+                        ErrorMessage = "Tệp âm thanh trống."
+                    };
+                }
+
+                using var formData = new MultipartFormDataContent();
+                var fileContent = new ByteArrayContent(memStream.ToArray());
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+                formData.Add(fileContent, "file", safeFileName);
+                formData.Add(new StringContent(modelName), "model");
+                formData.Add(new StringContent(targetLang), "language");
+                formData.Add(new StringContent("verbose_json"), "response_format");
+                formData.Add(new StringContent("segment"), "timestamp_granularities[]");
+                formData.Add(new StringContent("word"), "timestamp_granularities[]");
+                formData.Add(new StringContent("0"), "temperature");
+
+                if (!string.IsNullOrWhiteSpace(prompt))
+                {
+                    formData.Add(new StringContent(prompt), "prompt");
+                }
+
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = formData };
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", groqApiKey);
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 60)));
+
+                using var res = await _httpClient.SendAsync(req, timeoutCts.Token);
+                string resBody = await res.Content.ReadAsStringAsync(timeoutCts.Token);
+                sw.Stop();
+
+                if (!res.IsSuccessStatusCode)
+                {
+                    string detail = ExtractErrorMessage(resBody);
+                    string userMsg = res.StatusCode == HttpStatusCode.TooManyRequests
+                        ? "Groq Whisper đang chạm giới hạn tần suất (Rate Limit). Vui lòng thử lại sau vài giây hoặc gõ bàn phím."
+                        : $"Groq Whisper phản hồi lỗi HTTP {(int)res.StatusCode}: {detail}";
+
+                    return new SpeechTranscriptionResult
+                    {
+                        Success = false,
+                        ModelUsed = modelName,
+                        LatencySeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                        ErrorMessage = userMsg
+                    };
+                }
+
+                var root = JObject.Parse(resBody);
+                string rawTranscript = (root["text"]?.ToString() ?? string.Empty).Trim();
+                double duration = root["duration"]?.Value<double?>() ?? 0.0;
+
+                // Lọc thuần âm học bằng chỉ số xác suất của Whisper (không dùng blacklist chuỗi cứng):
+                // loại bỏ segment khoảng lặng hoặc độ tin cậy thấp gây ảo giác outro
+                var segments = new List<SpeechTimingSegmentDto>();
+                bool hasRawSegments = root["segments"] is JArray segArrCheck && segArrCheck.Count > 0;
+                if (root["segments"] is JArray segArr)
+                {
+                    foreach (var s in segArr)
+                    {
+                        double start = s["start"]?.Value<double?>() ?? 0.0;
+                        double end = s["end"]?.Value<double?>() ?? 0.0;
+                        string segText = (s["text"]?.ToString() ?? string.Empty).Trim();
+                        double noSpeechProb = s["no_speech_prob"]?.Value<double?>() ?? 0.0;
+                        double avgLogProb = s["avg_logprob"]?.Value<double?>() ?? 0.0;
+                        double compressionRatio = s["compression_ratio"]?.Value<double?>() ?? 1.0;
+
+                        if (string.IsNullOrWhiteSpace(segText) || end <= start)
+                            continue;
+
+                        // Ngưỡng âm học chuẩn chống hallucination của Whisper
+                        if (noSpeechProb >= 0.60 || avgLogProb < -1.0 || compressionRatio > 2.4)
+                            continue;
+
+                        segments.Add(new SpeechTimingSegmentDto { Start = start, End = end, Text = segText });
+                    }
+                }
+
+                // Nếu API có trả segments thì dựng transcript từ các segment đạt chuẩn âm học
+                string transcript = hasRawSegments
+                    ? string.Join(" ", segments.Select(s => s.Text)).Trim()
+                    : rawTranscript;
+
+                var words = new List<SpeechWordTimingDto>();
+                if (root["words"] is JArray wordArr)
+                {
+                    foreach (var w in wordArr)
+                    {
+                        double start = w["start"]?.Value<double?>() ?? 0.0;
+                        double end = w["end"]?.Value<double?>() ?? start;
+                        string wordText = (w["word"]?.ToString() ?? string.Empty).Trim();
+                        if (string.IsNullOrWhiteSpace(wordText) || end < start)
+                            continue;
+
+                        // Chỉ giữ các từ nằm trong khoảng thời gian của các segment đạt chuẩn âm học
+                        if (hasRawSegments && segments.Count > 0)
+                        {
+                            double mid = (start + end) * 0.5;
+                            bool insideValidSegment = segments.Any(seg => mid >= seg.Start - 0.15 && mid <= seg.End + 0.15);
+                            if (!insideValidSegment)
+                                continue;
+                        }
+                        else if (hasRawSegments && segments.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        words.Add(new SpeechWordTimingDto
+                        {
+                            Start = Math.Max(0.0, start),
+                            End = Math.Max(start, end),
+                            Word = wordText,
+                            Probability = 1.0
+                        });
+                    }
+                }
+
+                if (duration <= 0 && segments.Count > 0)
+                {
+                    duration = segments[^1].End;
+                }
+
+                return new SpeechTranscriptionResult
+                {
+                    Success = true,
+                    Transcript = transcript,
+                    DurationSeconds = Math.Round(duration, 2),
+                    LatencySeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                    Provider = $"Groq Whisper ({modelName})",
+                    ModelUsed = modelName,
+                    Segments = segments,
+                    Words = words
+                };
+            }
+            catch (TaskCanceledException)
+            {
+                sw.Stop();
+                return new SpeechTranscriptionResult
+                {
+                    Success = false,
+                    ModelUsed = modelName,
+                    LatencySeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                    ErrorMessage = "Quá thời gian chờ Groq Whisper (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím."
+                };
+            }
+            catch (HttpRequestException ex)
+            {
+                sw.Stop();
+                return new SpeechTranscriptionResult
+                {
+                    Success = false,
+                    ModelUsed = modelName,
+                    LatencySeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                    ErrorMessage = $"Không thể kết nối Groq Whisper API ({ex.Message}). Vui lòng kiểm tra kết nối mạng hoặc gõ bàn phím."
+                };
+            }
+            catch (Exception ex)
+            {
+                sw.Stop();
+                return new SpeechTranscriptionResult
+                {
+                    Success = false,
+                    ModelUsed = modelName,
+                    LatencySeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                    ErrorMessage = $"Lỗi xử lý Groq Whisper: {ex.Message}"
+                };
+            }
+        }
+
+        private static string ResolveAudioMimeType(string fileName)
+        {
+            string ext = Path.GetExtension(fileName).ToLowerInvariant();
+            return ext switch
+            {
+                ".webm" => "audio/webm",
+                ".mp3" => "audio/mpeg",
+                ".ogg" => "audio/ogg",
+                ".m4a" => "audio/mp4",
+                ".flac" => "audio/flac",
+                _ => "audio/wav"
+            };
         }
 
         /// <summary>
@@ -428,9 +813,9 @@ namespace DoAnCS.Services
         // CÁC HÀM NỘI BỘ XÂY DỰNG REQUEST & PHÂN TÍCH PHẢN HỒI ĐA NHÀ CUNG CẤP
         // =========================================================================
 
-        private string ResolveDecryptedApiKey(GeminiConfig config, string provider)
+        private string ResolveDecryptedApiKey(GeminiConfig? config, string provider)
         {
-            string? encrypted = provider switch
+            string? encrypted = config == null ? null : provider switch
             {
                 AiProviderCatalog.Gemini => config.ApiKey,
                 AiProviderCatalog.Groq => config.GroqApiKey,
@@ -440,7 +825,18 @@ namespace DoAnCS.Services
                 _ => null
             };
 
-            return string.IsNullOrWhiteSpace(encrypted) ? string.Empty : _encryptionService.Decrypt(encrypted);
+            if (!string.IsNullOrWhiteSpace(encrypted))
+            {
+                return _encryptionService.Decrypt(encrypted);
+            }
+
+            // Fallback sang cấu hình môi trường / appsettings (hỗ trợ deploy Docker/AWS không cần nhập tay lại)
+            return provider switch
+            {
+                AiProviderCatalog.Groq => (_configuration?["Groq:ApiKey"] ?? string.Empty).Trim(),
+                AiProviderCatalog.Gemini => (_configuration?["Gemini:ApiKey"] ?? string.Empty).Trim(),
+                _ => string.Empty
+            };
         }
 
         private static int AdjustMaxTokensForProvider(string provider, int configuredTokens)

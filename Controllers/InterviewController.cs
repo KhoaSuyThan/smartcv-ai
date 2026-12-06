@@ -634,13 +634,15 @@ Yêu cầu bắt buộc:
                     }
                     catch (Exception ollamaEx)
                     {
-                        // 2. Fallback sang Cloud Gemini AI nếu Ollama offline hoặc timeout
+                        // 2. Fallback sang Groq Cloud (hoặc provider đang chọn trên Admin) nếu Ollama tắt/lỗi
                         Console.WriteLine($"[Interview Local AI Fallback to Cloud] {ollamaEx.Message}");
                         try
                         {
-                            firstQuestion = await _aiService.GenerateContent(leadTechPrompt);
-                            firstQuestion = CleanAiQuestionContent(firstQuestion);
-                            aiProvider = "cloud_gemini";
+                            var cloudRes = await _aiService.GenerateContentWithMetadataAsync(leadTechPrompt, preferGroqFallback: true);
+                            if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
+                                throw new Exception(cloudRes.Content);
+                            firstQuestion = CleanAiQuestionContent(cloudRes.Content);
+                            aiProvider = cloudRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudRes.Provider}";
                         }
                         catch (Exception)
                         {
@@ -955,10 +957,12 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA 
                 Console.WriteLine($"[Interview Evaluation Local AI Fallback] {localEx.Message}");
                 try
                 {
-                    // 2. Fallback sang Cloud Gemini AI nếu Ollama gặp sự cố
-                    string cloudEval = await _aiService.GenerateContent(evaluationPrompt, responseJson: true);
-                    cloudEval = CleanJson(cloudEval);
-                    aiEvalProvider = "cloud_gemini";
+                    // 2. Fallback sang Groq Cloud (hoặc provider Admin chọn) nếu Ollama tắt/lỗi
+                    var cloudEvalRes = await _aiService.GenerateContentWithMetadataAsync(evaluationPrompt, responseJson: true, preferGroqFallback: true);
+                    if (cloudEvalRes.IsError || string.IsNullOrWhiteSpace(cloudEvalRes.Content))
+                        throw new Exception(cloudEvalRes.Content);
+                    string cloudEval = CleanJson(cloudEvalRes.Content);
+                    aiEvalProvider = cloudEvalRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudEvalRes.Provider}";
 
                     using (JsonDocument doc = JsonDocument.Parse(cloudEval))
                     {
@@ -1060,8 +1064,10 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                 {
                     try
                     {
-                        finalEvaluation = await _aiService.GenerateContent(summaryPrompt);
-                        finalEvaluation = finalEvaluation.Trim();
+                        var cloudSum = await _aiService.GenerateContentWithMetadataAsync(summaryPrompt, preferGroqFallback: true);
+                        if (cloudSum.IsError || string.IsNullOrWhiteSpace(cloudSum.Content))
+                            throw new Exception(cloudSum.Content);
+                        finalEvaluation = cloudSum.Content.Trim();
                     }
                     catch
                     {
@@ -1148,9 +1154,11 @@ Yêu cầu:
                     {
                         try
                         {
-                            drillDownQuestion = await _aiService.GenerateContent(drillDownPrompt);
-                            drillDownQuestion = drillDownQuestion.Trim();
-                            drillDownProvider = "cloud_gemini";
+                            var cloudDrill = await _aiService.GenerateContentWithMetadataAsync(drillDownPrompt, preferGroqFallback: true);
+                            if (cloudDrill.IsError || string.IsNullOrWhiteSpace(cloudDrill.Content))
+                                throw new Exception(cloudDrill.Content);
+                            drillDownQuestion = cloudDrill.Content.Trim();
+                            drillDownProvider = cloudDrill.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudDrill.Provider}";
                         }
                         catch
                         {
@@ -1227,13 +1235,15 @@ Yêu cầu bắt buộc:
                 }
                 catch (Exception ollamaEx)
                 {
-                    // 2. Fallback sang Cloud Gemini AI
+                    // 2. Fallback sang Groq Cloud (hoặc provider Admin chọn)
                     Console.WriteLine($"[Interview Next Question Local AI Fallback] {ollamaEx.Message}");
                     try
                     {
-                        nextQuestion = await _aiService.GenerateContent(nextQuestionPrompt);
-                        nextQuestion = CleanAiQuestionContent(nextQuestion);
-                        aiProvider = "cloud_gemini";
+                        var cloudNext = await _aiService.GenerateContentWithMetadataAsync(nextQuestionPrompt, preferGroqFallback: true);
+                        if (cloudNext.IsError || string.IsNullOrWhiteSpace(cloudNext.Content))
+                            throw new Exception(cloudNext.Content);
+                        nextQuestion = CleanAiQuestionContent(cloudNext.Content);
+                        aiProvider = cloudNext.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudNext.Provider}";
                     }
                     catch
                     {
@@ -1298,93 +1308,45 @@ Yêu cầu bắt buộc:
             }
 
             var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
-            long maxSizeBytes = config.GetValue<long>("VoiceStt:MaxAudioSizeBytes", 5242880); // 5MB
+            long maxSizeBytes = config.GetValue<long>("VoiceStt:MaxAudioSizeBytes", 10485760); // 10MB (tối đa ~3 phút WAV 16kHz)
             if (audioFile.Length > maxSizeBytes)
             {
                 return Json(new { success = false, error = $"Tệp âm thanh vượt quá giới hạn cho phép ({maxSizeBytes / (1024 * 1024)}MB)." });
             }
 
-            string serviceUrl = config.GetValue<string>("VoiceStt:ServiceUrl") ?? "http://127.0.0.1:8000/api/speech/transcribe";
-            int timeoutSec = config.GetValue<int>("VoiceStt:TimeoutSeconds", 25);
-
-            // 3. Chuyển tiếp luồng âm thanh sang FastAPI AI Service qua IHttpClientFactory (PERF-04)
+            // 3. Gọi trực tiếp Groq Whisper (whisper-large-v3-turbo) từ ASP.NET Core — tiết kiệm ~400 MB RAM trên Python
             try
             {
-                var clientFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
-                var httpClient = clientFactory.CreateClient();
-                httpClient.Timeout = TimeSpan.FromSeconds(timeoutSec);
-                using var content = new MultipartFormDataContent();
-
-                await using var stream = audioFile.OpenReadStream();
-                var fileContent = new StreamContent(stream);
-                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/wav");
-                content.Add(fileContent, "file", audioFile.FileName ?? "recording.wav");
-
                 string targetLang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
-                content.Add(new StringContent(targetLang), "language");
+                const string techVoicePrompt =
+                    "Phỏng vấn kỹ thuật phần mềm bằng tiếng Việt kết hợp thuật ngữ tiếng Anh: " +
+                    "ASP.NET Core, C#, Entity Framework, SQL Server, Vue.js, React, TypeScript, JavaScript, Python, FastAPI, Docker, Kubernetes, " +
+                    "Chrome DevTools, Network, Performance, Lighthouse, LCP, WebP, srcset, lazy loading, code-splitting, bundle, slider, CDN, Cache-Control, " +
+                    "GitHub Actions, CI/CD, JWT, RESTful API, Microservices, Redis, Ollama, QLoRA, Groq, AWS.";
 
-                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, serviceUrl) { Content = content };
-                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
+                await using var audioStream = audioFile.OpenReadStream();
+                var sttResult = await _aiService.TranscribeAudioWithGroqAsync(
+                    audioStream,
+                    audioFile.FileName ?? "recording.wav",
+                    targetLang,
+                    techVoicePrompt,
+                    HttpContext.RequestAborted);
 
-                var response = await httpClient.SendAsync(reqMsg);
-                if (!response.IsSuccessStatusCode)
+                if (!sttResult.Success)
                 {
-                    return Json(new { success = false, error = "Dịch vụ AI nhận dạng giọng nói đang bận hoặc phản hồi lỗi. Vui lòng thử lại hoặc gõ bàn phím." });
-                }
-
-                string resJson = await response.Content.ReadAsStringAsync();
-                using var doc = JsonDocument.Parse(resJson);
-                var root = doc.RootElement;
-
-                bool isSuccess = root.TryGetProperty("success", out var succProp) && succProp.GetBoolean();
-                if (!isSuccess)
-                {
-                    string errDetail = root.TryGetProperty("error", out var errProp) ? (errProp.GetString() ?? "Lỗi xử lý âm thanh.") : "Lỗi xử lý âm thanh.";
-                    return Json(new { success = false, error = errDetail });
-                }
-
-                string transcript = root.TryGetProperty("transcript", out var trProp) ? (trProp.GetString() ?? "") : "";
-                double duration = root.TryGetProperty("duration_seconds", out var durProp) ? durProp.GetDouble() : 0.0;
-                double latency = root.TryGetProperty("latency_seconds", out var latProp) ? latProp.GetDouble() : 0.0;
-                string cleanedTranscript = transcript.Trim();
-
-                var speechSegments = new List<SpeechTimingSegmentDto>();
-                if (root.TryGetProperty("segments", out var segArr) && segArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var seg in segArr.EnumerateArray())
+                    return Json(new
                     {
-                        double start = seg.TryGetProperty("start", out var stProp) && stProp.TryGetDouble(out var sv) ? sv : 0;
-                        double end = seg.TryGetProperty("end", out var enProp) && enProp.TryGetDouble(out var ev) ? ev : 0;
-                        string? segText = seg.TryGetProperty("text", out var txProp) ? txProp.GetString() : null;
-                        if (end > start)
-                        {
-                            speechSegments.Add(new SpeechTimingSegmentDto { Start = start, End = end, Text = segText });
-                        }
-                    }
+                        success = false,
+                        wpmStatus = "stt_error",
+                        error = sttResult.ErrorMessage ?? "Dịch vụ Groq Whisper phản hồi lỗi. Vui lòng thử lại hoặc gõ bàn phím."
+                    });
                 }
 
-                // Đọc mốc thời gian cấp từng từ (word_timestamps) từ Faster-Whisper cho SMARTCV-24 & SMARTCV-25
-                var speechWords = new List<SpeechWordTimingDto>();
-                if (root.TryGetProperty("words", out var wordsArr) && wordsArr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var w in wordsArr.EnumerateArray())
-                    {
-                        double start = w.TryGetProperty("start", out var wsProp) && wsProp.TryGetDouble(out var wsv) ? wsv : 0;
-                        double end = w.TryGetProperty("end", out var weProp) && weProp.TryGetDouble(out var wev) ? wev : 0;
-                        string wordText = w.TryGetProperty("word", out var wtProp) ? (wtProp.GetString() ?? "") : "";
-                        double prob = w.TryGetProperty("probability", out var wpProp) && wpProp.TryGetDouble(out var wpv) ? wpv : 1.0;
-                        if (!string.IsNullOrWhiteSpace(wordText) && end >= start)
-                        {
-                            speechWords.Add(new SpeechWordTimingDto
-                            {
-                                Start = start,
-                                End = end,
-                                Word = wordText.Trim(),
-                                Probability = prob
-                            });
-                        }
-                    }
-                }
+                string cleanedTranscript = (sttResult.Transcript ?? string.Empty).Trim();
+                double duration = sttResult.DurationSeconds;
+                double latency = sttResult.LatencySeconds;
+                var speechSegments = sttResult.Segments ?? new List<SpeechTimingSegmentDto>();
+                var speechWords = sttResult.Words ?? new List<SpeechWordTimingDto>();
 
                 var fillerAnalysis = _fillerAnalysisService.AnalyzeText(cleanedTranscript, speechWords);
                 var wpmMetrics = _speechWpmService.ComputeFromAcousticSegments(cleanedTranscript, duration, speechSegments, targetLang, null, speechWords);
@@ -1396,6 +1358,7 @@ Yêu cầu bắt buộc:
                     durationSeconds = duration,
                     latencySeconds = latency,
                     language = targetLang,
+                    provider = sttResult.Provider,
                     words = speechWords,
                     fillerAnalysis = fillerAnalysis,
                     wpmMetrics = wpmMetrics
@@ -1403,15 +1366,11 @@ Yêu cầu bắt buộc:
             }
             catch (TaskCanceledException)
             {
-                return Json(new { success = false, wpmStatus = "stt_error", error = "Quá thời gian chờ xử lý nhận dạng giọng nói (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
-            }
-            catch (HttpRequestException)
-            {
-                return Json(new { success = false, wpmStatus = "stt_error", error = "Không thể kết nối đến máy chủ AI (FastAPI port 8000). Vui lòng kiểm tra dịch vụ AI hoặc gõ câu trả lời bằng phím." });
+                return Json(new { success = false, wpmStatus = "stt_error", error = "Quá thời gian chờ Groq Whisper (Timeout). Vui lòng thử lại với đoạn âm thanh ngắn hơn hoặc gõ phím." });
             }
             catch (Exception ex)
             {
-                return Json(new { success = false, wpmStatus = "stt_error", error = AppRuntimeHelper.FormatClientError("Lỗi xử lý tệp âm thanh.", ex, "Interview.TranscribeAudio") });
+                return Json(new { success = false, wpmStatus = "stt_error", error = AppRuntimeHelper.FormatClientError("Lỗi xử lý tệp âm thanh qua Groq Whisper.", ex, "Interview.TranscribeAudio") });
             }
         }
 
@@ -2741,7 +2700,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                 Console.WriteLine($"[QuizEngine] Local AI Ollama không thành công: {ex.Message}. Tuyến tiếp theo được kích hoạt.");
             }
 
-            // TẦNG 2: Cloud AI (Gemini) - Chỉ gọi khi có cấu hình bật rõ ràng (Cloud Fallback Policy)
+            // TẦNG 2: Cloud AI (Ưu tiên Groq fallback) - Chỉ gọi khi có cấu hình bật rõ ràng (Cloud Fallback Policy)
             if (enableCloudFallback)
             {
                 try
@@ -2750,15 +2709,15 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                     string minimizedCv = MinimizeCvAndJobContext(cvSummary);
                     string? minimizedJob = !string.IsNullOrEmpty(jobInfo) ? MinimizeCvAndJobContext(jobInfo) : null;
 
-                    var geminiQuestions = await TryGenerateQuizWithGeminiAsync(minimizedCv, count, minimizedJob, diagnostic);
-                    if (geminiQuestions != null && geminiQuestions.Count >= count)
+                    var (cloudQuestions, cloudProviderLabel) = await TryGenerateQuizWithCloudAsync(minimizedCv, count, minimizedJob, diagnostic);
+                    if (cloudQuestions != null && cloudQuestions.Count >= count)
                     {
-                        return (geminiQuestions.Take(count).ToList(), "Cloud AI (Gemini)");
+                        return (cloudQuestions.Take(count).ToList(), $"Cloud AI ({cloudProviderLabel})");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[QuizEngine] Cloud Gemini không thành công: {ex.Message}. Kích hoạt Offline Template.");
+                    Console.WriteLine($"[QuizEngine] Cloud AI không thành công: {ex.Message}. Kích hoạt Offline Template.");
                 }
             }
 
@@ -2786,17 +2745,21 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
         }
 
         /// <summary>
-        /// Sinh đề trắc nghiệm bằng Cloud AI Gemini (Đã qua lọc dữ liệu định danh)
+        /// Sinh đề trắc nghiệm bằng Cloud AI (Ưu tiên Groq fallback, vẫn hỗ trợ Gemini — đã qua lọc dữ liệu định danh)
         /// </summary>
-        private async Task<List<QuizQuestionDto>?> TryGenerateQuizWithGeminiAsync(
+        private async Task<(List<QuizQuestionDto>? questions, string providerLabel)> TryGenerateQuizWithCloudAsync(
             string cvSummary, int count, string? jobInfo, SkillDiagnosticDto? diagnostic = null)
         {
             string prompt = BuildQuizPrompt(cvSummary, count, jobInfo, diagnostic);
-            string aiResponse = await _aiService.GenerateContent(prompt, responseJson: true);
-            aiResponse = CleanJson(aiResponse);
+            var cloudRes = await _aiService.GenerateContentWithMetadataAsync(prompt, responseJson: true, preferGroqFallback: true);
+            if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
+            {
+                return (null, cloudRes.ProviderLabel);
+            }
+            string aiResponse = CleanJson(cloudRes.Content);
             await LogAiUsage("interview_quiz", prompt, aiResponse);
 
-            return ParseAndValidateQuizJson(aiResponse, count);
+            return (ParseAndValidateQuizJson(aiResponse, count), string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq" : cloudRes.ProviderLabel);
         }
 
         /// <summary>

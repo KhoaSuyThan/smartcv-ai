@@ -64,8 +64,8 @@ namespace DoAnCS.Services
             if (string.IsNullOrWhiteSpace(rawValue))
             {
                 return isPro
-                    ? new AiModelSelection(Gemini, "gemini-3.8-flash")
-                    : new AiModelSelection(Gemini, "gemini-3.5-flash-lite");
+                    ? new AiModelSelection(Groq, "openai/gpt-oss-120b")
+                    : new AiModelSelection(Groq, "openai/gpt-oss-20b");
             }
 
             string trimmed = rawValue.Trim();
@@ -136,12 +136,12 @@ namespace DoAnCS.Services
         public static string GetDefaultTestModel(string provider) => provider.ToLowerInvariant() switch
         {
             Gemini => "gemini-3.5-flash-lite",
-            Groq => "llama-3.1-8b-instant",
+            Groq => "openai/gpt-oss-20b",
             DeepSeek => "deepseek-flash",
             Grok => "grok-4.3",
             Claude => "claude-haiku-5-5",
             Ollama => "qwen2.5:3b",
-            _ => "gemini-3.5-flash-lite"
+            _ => "openai/gpt-oss-20b"
         };
 
         /// <summary>

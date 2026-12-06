@@ -346,33 +346,71 @@ QUY TẮC BẮT BUỘC:
 
             try
             {
-                // Ưu tiên gọi đúng mô hình QLoRA tự huấn luyện smartcv-ats-3b, tự fallback sang qwen2.5:3b nếu máy chưa tạo model
-                var genResult = await _ollamaService.GenerateJsonWithPreferredModelAsync(
-                    new[] { "smartcv-ats-3b", "qwen2.5:3b", "qwen2.5:1.5b" },
-                    userPrompt,
-                    systemInstruction: atsSystemPrompt,
-                    temperature: 0.1,
-                    timeoutSeconds: 95);
+                string rawLlmResponse = string.Empty;
+                string modelUsed = string.Empty;
+                long latencyMs = 0;
+                bool isFineTunedQlora = false;
+                string privacyMode = "Zero-Data-Egress (100% Local AI)";
+                string providerLogName = string.Empty;
 
-                var verified = _atsGroundingService.ValidateAndVerify(genResult.RawResponse, cvTextForLlm);
+                // 1. Ưu tiên gọi đúng mô hình QLoRA tự huấn luyện smartcv-ats-3b trên Ollama Local
+                try
+                {
+                    var genResult = await _ollamaService.GenerateJsonWithPreferredModelAsync(
+                        new[] { "smartcv-ats-3b", "qwen2.5:3b", "qwen2.5:1.5b" },
+                        userPrompt,
+                        systemInstruction: atsSystemPrompt,
+                        temperature: 0.1,
+                        timeoutSeconds: 95);
+
+                    rawLlmResponse = genResult.RawResponse;
+                    modelUsed = genResult.ModelUsed;
+                    latencyMs = genResult.LatencyMs;
+                    isFineTunedQlora = modelUsed.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase);
+                    providerLogName = $"Ollama Local ({modelUsed})";
+                }
+                catch (Exception ollamaEx)
+                {
+                    // 2. Fallback sang Groq Cloud (CV đã ẩn danh PII sẵn + vẫn giữ nguyên hậu kiểm AtsGroundingService)
+                    Console.WriteLine($"[SmartMatch DeepVerify] Ollama không khả dụng ({ollamaEx.Message}) → Fallback Groq Cloud...");
+                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt: userPrompt,
+                        isPro: true,
+                        systemInstruction: atsSystemPrompt,
+                        temperature: 0.1,
+                        responseJson: true,
+                        preferGroqFallback: true);
+
+                    if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
+                    {
+                        throw new InvalidOperationException($"Ollama Local ({ollamaEx.Message}) và Cloud Fallback ({cloudRes.Content}) đều không khả dụng.");
+                    }
+
+                    rawLlmResponse = cloudRes.Content;
+                    modelUsed = cloudRes.ModelId;
+                    latencyMs = cloudRes.LatencyMs;
+                    isFineTunedQlora = false;
+                    privacyMode = $"PII-Anonymized + {cloudRes.ProviderLabel} Fallback";
+                    providerLogName = cloudRes.ProviderLabel;
+                }
+
+                var verified = _atsGroundingService.ValidateAndVerify(rawLlmResponse, cvTextForLlm);
                 if (!verified.Success)
                 {
                     return Json(new
                     {
                         success = false,
-                        message = verified.ErrorMessage ?? "Không thể hậu kiểm kết quả từ mô hình Local AI."
+                        message = verified.ErrorMessage ?? "Không thể hậu kiểm kết quả từ mô hình AI."
                     });
                 }
-
-                bool isFineTunedQlora = genResult.ModelUsed.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase);
 
                 await _aiQuotaService.RecordUsageAsync(
                     CurrentUserId,
                     "deep_ats_qlora_verify",
                     $"Job #{jobId} | Resume #{resumeId} | Source: {normalizedSource}",
-                    $"Model: {genResult.ModelUsed} | Score: {verified.MatchScore} | Grounding: {verified.GroundingSummary.GroundingRatePct}% | Latency: {genResult.LatencyMs}ms",
+                    $"Model: {modelUsed} | Score: {verified.MatchScore} | Grounding: {verified.GroundingSummary.GroundingRatePct}% | Latency: {latencyMs}ms",
                     0,
-                    $"Ollama Local ({genResult.ModelUsed})");
+                    providerLogName);
 
                 var responsePayload = new
                 {
@@ -417,10 +455,10 @@ QUY TẮC BẮT BUỘC:
                     },
                     telemetry = new
                     {
-                        modelUsed = genResult.ModelUsed,
+                        modelUsed = modelUsed,
                         isFineTunedQlora = isFineTunedQlora,
-                        latencyMs = genResult.LatencyMs,
-                        privacyMode = "Zero-Data-Egress (100% Local AI)",
+                        latencyMs = latencyMs,
+                        privacyMode = privacyMode,
                         estimatedApiCostUsd = 0
                     }
                 };
@@ -436,7 +474,7 @@ QUY TẮC BẮT BUỘC:
                 {
                     success = false,
                     message = AppRuntimeHelper.FormatClientError(
-                        "Không thể kết nối Ollama Local AI (cổng 11434). Hãy kiểm tra dịch vụ Ollama đã khởi chạy và nạp mô hình smartcv-ats-3b hoặc qwen2.5:3b.",
+                        "Không thể kết nối cả Ollama Local AI lẫn Groq Cloud Fallback. Hãy kiểm tra dịch vụ Ollama hoặc cấu hình Groq API Key.",
                         ex,
                         "SmartMatch.DeepVerifyCandidate")
                 });

@@ -1,4 +1,4 @@
-/**
+  /**
  * SmartCV Canvas Studio - Module: canvas-mini-preview.js
  * Dựng Live Mini A4 Preview trực tiếp từ Blueprint + Theme + SampleData chuẩn tỷ lệ A4 (794x1123px -> 210:297).
  * Dùng chung cho cả Kho Mẫu (/Resume/CanvasTemplates) và tab Đổi mẫu trong Canvas Studio (100% WYSIWYG, không viền trắng thừa).
