@@ -13,68 +13,74 @@
     var totalActiveJobs = ViewBag.TotalActiveJobs as int? ?? 0;
 }
 
-<div class="companies-wrapper min-vh-100 py-4" style="background-color: #f8fafc;">
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/companies.css" asp-append-version="true" />
+}
+
+<div id="scv-companies-page" class="py-4">
     <div class="container">
         <!-- Breadcrumb -->
-        <nav aria-label="breadcrumb" class="mb-2">
-            <ol class="breadcrumb mb-0 small">
-                <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted">Trang chủ</a></li>
-                <li class="breadcrumb-item active text-success fw-medium" aria-current="page">Danh sách Công ty</li>
+        <nav aria-label="breadcrumb">
+            <ol class="scv-breadcrumb">
+                <li><a href="/">Trang chủ</a></li>
+                <li class="sep" aria-hidden="true">/</li>
+                <li class="current" aria-current="page">Danh sách Công ty</li>
             </ol>
         </nav>
 
-        <!-- Header Card Thống kê -->
-        <div class="card border-0 shadow-sm rounded-4 px-4 py-3 mb-4 header-card-companies">
-            <div class="row align-items-center">
+        <!-- Header thống kê doanh nghiệp -->
+        <section class="scv-comp-header">
+            <div class="row align-items-center g-3">
                 <div class="col-md-8">
-                    <h1 class="header-title-companies mb-1 fs-3 fw-bold">Khám phá doanh nghiệp hàng đầu</h1>
-                    <p class="header-desc-companies mb-0 small">Tìm hiểu môi trường làm việc, văn hóa doanh nghiệp và cơ hội nghề nghiệp uy tín.</p>
+                    <h1 class="scv-comp-title">Khám phá doanh nghiệp hàng đầu</h1>
+                    <p class="scv-comp-subtitle">Tìm hiểu môi trường làm việc, văn hóa doanh nghiệp và cơ hội nghề nghiệp uy tín.</p>
                 </div>
-                <div class="col-md-4 d-flex justify-content-md-end justify-content-start gap-2 mt-3 mt-md-0 align-items-center">
-                    <div class="stat-box px-3 py-1 rounded-3 d-flex flex-column align-items-center justify-content-center text-center">
-                        <span class="stat-num">@totalCompanies</span>
-                        <span class="stat-label">Công ty</span>
+                <div class="col-md-4 d-flex justify-content-md-end justify-content-start gap-2 align-items-center">
+                    <div class="scv-stat-pill">
+                        <span class="scv-stat-num">@totalCompanies</span>
+                        <span class="scv-stat-label">Công ty</span>
                     </div>
-                    <div class="stat-box px-3 py-1 rounded-3 d-flex flex-column align-items-center justify-content-center text-center">
-                        <span class="stat-num">@totalActiveJobs</span>
-                        <span class="stat-label">Việc làm</span>
+                    <div class="scv-stat-pill">
+                        <span class="scv-stat-num">@totalActiveJobs</span>
+                        <span class="scv-stat-label">Việc làm</span>
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- Bộ Lọc & Tìm Kiếm Công Ty -->
-        <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 company-filter-card">
+        <!-- Bộ lọc & tìm kiếm công ty -->
+        <section class="scv-comp-filter">
             <form method="get" asp-action="Index" id="companyFilterForm">
                 <div class="row g-2 align-items-center">
-                    <!-- Ô tìm kiếm tên / ngành nghề có gợi ý tự động (Autocomplete) -->
+                    <!-- Ô tìm kiếm có gợi ý tự động (Autocomplete) -->
                     <div class="col-lg-4 col-md-6 position-relative" id="companySearchContainer">
-                        <div class="input-group">
-                            <span class="input-group-text bg-transparent border-end-0 text-muted">
-                                <i class="fas fa-search text-success"></i>
-                            </span>
-                            <input type="text" name="searchQuery" id="companySearchInput" value="@searchQuery"
-                                   class="form-control border-start-0 border-end-0 ps-0 shadow-none"
+                        <label class="visually-hidden" for="companySearchInput">Tìm kiếm công ty</label>
+                        <div class="scv-field-wrap">
+                            <i class="fas fa-search scv-field-icon text-success" aria-hidden="true"></i>
+                            <input type="text"
+                                   name="searchQuery"
+                                   id="companySearchInput"
+                                   value="@searchQuery"
+                                   class="scv-input"
                                    placeholder="Tìm theo tên công ty, ngành nghề, địa chỉ..."
-                                   autocomplete="off">
-                            <span class="input-group-text bg-transparent border-start-0 text-muted d-none" id="companySearchSpinner">
+                                   autocomplete="off" />
+                            <span class="scv-field-spinner d-none" id="companySearchSpinner">
                                 <span class="spinner-border spinner-border-sm text-success" role="status" aria-hidden="true"></span>
                             </span>
                         </div>
 
-                        <!-- Dropdown Popup gợi ý kết quả điều khiển bằng chuột và bàn phím -->
-                        <div id="companySuggestionsBox" class="company-suggestions-dropdown shadow-lg rounded-3 d-none">
+                        <!-- Dropdown gợi ý kết quả điều khiển bằng chuột và bàn phím -->
+                        <div id="companySuggestionsBox" class="company-suggestions-dropdown d-none">
                             <div id="companySuggestionsList" class="py-1"></div>
                         </div>
                     </div>
 
-                    <!-- Lọc địa điểm (đã chuẩn hóa theo Thành phố) -->
+                    <!-- Lọc địa điểm theo Thành phố -->
                     <div class="col-lg-3 col-md-6">
-                        <div class="input-group">
-                            <span class="input-group-text bg-transparent border-end-0 text-muted">
-                                <i class="fas fa-map-marker-alt text-danger"></i>
-                            </span>
-                            <select name="location" class="form-select border-start-0 ps-0 shadow-none">
+                        <label class="visually-hidden" for="companyLocationSelect">Lọc theo địa điểm</label>
+                        <div class="scv-field-wrap">
+                            <i class="fas fa-map-marker-alt scv-field-icon text-danger" aria-hidden="true"></i>
+                            <select name="location" id="companyLocationSelect" class="form-select scv-select">
                                 <option value="">Tất cả địa điểm</option>
                                 @foreach (var loc in locations)
                                 {
@@ -93,11 +99,10 @@
 
                     <!-- Sắp xếp -->
                     <div class="col-lg-3 col-md-6">
-                        <div class="input-group">
-                            <span class="input-group-text bg-transparent border-end-0 text-muted">
-                                <i class="fas fa-sort-amount-down text-primary"></i>
-                            </span>
-                            <select name="sortBy" class="form-select border-start-0 ps-0 shadow-none">
+                        <label class="visually-hidden" for="companySortSelect">Sắp xếp danh sách công ty</label>
+                        <div class="scv-field-wrap">
+                            <i class="fas fa-sort-amount-down scv-field-icon text-success" aria-hidden="true"></i>
+                            <select name="sortBy" id="companySortSelect" class="form-select scv-select">
                                 <option value="" selected="@(string.IsNullOrEmpty(sortBy))">Sắp xếp: Tên A - Z</option>
                                 <option value="jobs_desc" selected="@(sortBy == "jobs_desc")">Nhiều việc làm nhất</option>
                                 <option value="newest" selected="@(sortBy == "newest")">Mới tham gia</option>
@@ -105,38 +110,44 @@
                         </div>
                     </div>
 
-                    <!-- Nút tìm kiếm & đặt lại -->
+                    <!-- Nút lọc & đặt lại -->
                     <div class="col-lg-2 col-md-6 d-flex gap-2">
-                        <button type="submit" class="btn btn-success rounded-pill fw-bold flex-grow-1 shadow-sm">
-                            <i class="fas fa-filter me-1"></i> Lọc
+                        <button type="submit" class="scv-btn-emerald flex-grow-1">
+                            <i class="fas fa-filter" aria-hidden="true"></i>
+                            <span>Lọc</span>
                         </button>
                         @if (!string.IsNullOrEmpty(searchQuery) || !string.IsNullOrEmpty(selectedLocation) || !string.IsNullOrEmpty(sortBy) || hasJobs == true)
                         {
-                            <a href="/Companies" class="btn btn-outline-secondary rounded-pill px-3" title="Đặt lại bộ lọc">
-                                <i class="fas fa-redo-alt"></i>
+                            <a href="/Companies" class="scv-btn-muted" title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
+                                <i class="fas fa-redo-alt" aria-hidden="true"></i>
                             </a>
                         }
                     </div>
                 </div>
 
-                <!-- Lọc nhanh: Chỉ công ty có việc làm -->
-                <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <!-- Lọc nhanh: Chỉ công ty đang tuyển dụng -->
+                <div class="scv-filter-footer">
                     <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" name="hasJobs" value="true" id="hasJobsSwitch"
-                               checked="@(hasJobs == true)" onchange="document.getElementById('companyFilterForm').submit();">
-                        <label class="form-check-label small fw-medium text-secondary" for="hasJobsSwitch">
-                            <i class="fas fa-bolt text-warning me-1"></i> Chỉ hiện công ty đang tuyển dụng
+                        <input class="form-check-input"
+                               type="checkbox"
+                               name="hasJobs"
+                               value="true"
+                               id="hasJobsSwitch"
+                               checked="@(hasJobs == true)"
+                               onchange="document.getElementById('companyFilterForm').submit();" />
+                        <label class="form-check-label scv-switch-label" for="hasJobsSwitch">
+                            <i class="fas fa-bolt text-warning me-1" aria-hidden="true"></i> Chỉ hiện công ty đang tuyển dụng
                         </label>
                     </div>
-                    <div class="text-muted small">
+                    <div class="scv-result-count">
                         Hiển thị <strong>@Model.Count</strong> / <strong>@Model.TotalItemCount</strong> doanh nghiệp phù hợp
                     </div>
                 </div>
             </form>
-        </div>
+        </section>
 
-        <!-- Lưới Thẻ Công Ty -->
-        <div class="row g-4 mb-4">
+        <!-- Lưới thẻ công ty tinh gọn -->
+        <div class="row g-3 g-lg-4 mb-4">
             @foreach (var item in Model)
             {
                 var activeJobsCount = item.ActiveJobsCount;
@@ -144,96 +155,79 @@
                 var safeLogoUrl = DoAnCS.Controllers.CompaniesController.SanitizeUrl(item.LogoUrl);
                 var safeName = !string.IsNullOrWhiteSpace(item.Name) ? item.Name.Trim() : "Doanh nghiệp";
                 var initialChar = !string.IsNullOrWhiteSpace(item.Name) ? item.Name.Trim().Substring(0, 1).ToUpper() : "C";
+                var companyJobsUrl = $"/Home/Jobs?selectedCompanies={Uri.EscapeDataString(safeName)}";
 
                 <div class="col-lg-4 col-md-6">
-                    <div class="card h-100 company-card overflow-hidden">
-                        <!-- Banner nền phía trên -->
-                        <div class="card-banner" style="height: 100px; background: linear-gradient(135deg, rgba(25, 135, 84, 0.12) 0%, rgba(32, 201, 151, 0.12) 100%); position: relative;">
+                    <article class="scv-comp-card">
+                        <!-- Đầu thẻ: Logo nền sáng dịu + Tên công ty + Badge việc làm -->
+                        <div class="scv-comp-card-head">
+                            <a asp-action="Details" asp-route-id="@item.CompanyID" class="scv-logo-stage force-light-card text-decoration-none" aria-label="Xem chi tiết @safeName">
+                                <span class="scv-logo-fallback">@initialChar</span>
+                                @if (!string.IsNullOrEmpty(safeLogoUrl))
+                                {
+                                    <img src="@safeLogoUrl"
+                                         alt="@safeName"
+                                         loading="lazy"
+                                         onerror="this.style.display='none';" />
+                                }
+                            </a>
+                            <div class="scv-comp-card-title-wrap">
+                                <h2 class="scv-comp-name" title="@safeName">
+                                    <a asp-action="Details" asp-route-id="@item.CompanyID">@safeName</a>
+                                </h2>
+                                @if (activeJobsCount > 0)
+                                {
+                                    <a href="@companyJobsUrl"
+                                       class="scv-job-badge scv-job-badge--active"
+                                       title="Bấm để xem các vị trí đang tuyển của @safeName">
+                                        <i class="fas fa-briefcase" aria-hidden="true"></i>
+                                        <span>@activeJobsCount Việc làm</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="scv-job-badge scv-job-badge--idle">Chưa mở tuyển</span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Metadata: Địa điểm & Ngành nghề -->
+                        <div class="scv-comp-meta">
+                            <span class="scv-meta-chip">
+                                <i class="fas fa-map-marker-alt text-danger" aria-hidden="true"></i>
+                                <span class="text-truncate">@(string.IsNullOrEmpty(item.Address) ? "Toàn quốc" : item.Address)</span>
+                            </span>
+                            @if (!string.IsNullOrEmpty(item.Industry))
+                            {
+                                <span class="scv-meta-chip scv-meta-chip--industry">
+                                    <i class="fas fa-tag" aria-hidden="true"></i>
+                                    <span class="text-truncate">@item.Industry</span>
+                                </span>
+                            }
+                        </div>
+
+                        <!-- Mô tả đã được làm sạch khử chuỗi rác và XSS -->
+                        <p class="scv-comp-card-desc">@safeDesc</p>
+
+                        <!-- Chân thẻ: 2 hành động chính -->
+                        <div class="scv-comp-card-actions">
+                            <a asp-action="Details" asp-route-id="@item.CompanyID" class="scv-btn-emerald">
+                                Xem chi tiết
+                            </a>
                             @if (activeJobsCount > 0)
                             {
-                                <a href="/Home/Jobs?selectedCompanies=@item.Name"
-                                   class="badge bg-success text-decoration-none position-absolute top-0 end-0 m-3 shadow-sm border border-white border-opacity-25 hover-scale-badge"
-                                   title="Bấm để xem các vị trí đang tuyển của @safeName">
-                                    <i class="fas fa-briefcase me-1"></i> @activeJobsCount Việc làm
+                                <a href="@companyJobsUrl" class="scv-btn-emerald-outline" title="Xem việc làm của @safeName">
+                                    Việc làm
                                 </a>
                             }
                             else
                             {
-                                <span class="badge bg-secondary bg-opacity-75 position-absolute top-0 end-0 m-3 shadow-sm border border-white border-opacity-25">
-                                    Chưa mở tuyển
-                                </span>
+                                <button type="button" class="scv-btn-muted" disabled title="Hiện chưa có việc làm">
+                                    Hết tuyển
+                                </button>
                             }
                         </div>
-
-                        <!-- Logo Doanh Nghiệp (Fallback tĩnh an toàn không dùng innerHTML) -->
-                        <div class="text-center position-relative" style="margin-top: -50px; z-index: 2;">
-                            <div class="company-logo-wrapper d-inline-block p-2 rounded-4 shadow-sm border">
-                                <div class="w-100 h-100 d-flex align-items-center justify-content-center overflow-hidden rounded-3 bg-white position-relative" style="width: 80px; height: 80px;">
-                                    <span class="fs-2 fw-bold text-success user-select-none">@initialChar</span>
-                                    @if (!string.IsNullOrEmpty(safeLogoUrl))
-                                    {
-                                        <img src="@safeLogoUrl" alt="@safeName" class="img-fluid company-logo-img position-absolute top-0 start-0 w-100 h-100 bg-white"
-                                             style="object-fit: contain; padding: 4px;"
-                                             onerror="this.style.display='none';">
-                                    }
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Thân Card -->
-                        <div class="card-body p-4 text-center d-flex flex-column">
-                            <h5 class="card-title fw-bold mb-1 text-dark text-truncate" title="@safeName">
-                                <a asp-action="Details" asp-route-id="@item.CompanyID" class="text-decoration-none text-dark hover-success">
-                                    @safeName
-                                </a>
-                            </h5>
-
-                            <!-- Địa điểm & Ngành nghề -->
-                            <div class="d-flex align-items-center justify-content-center gap-1 flex-wrap mb-3">
-                                <span class="badge bg-light text-secondary border px-2 py-1 small">
-                                    <i class="fas fa-map-marker-alt text-danger me-1"></i> @(string.IsNullOrEmpty(item.Address) ? "Toàn quốc" : item.Address)
-                                </span>
-                                @if (!string.IsNullOrEmpty(item.Industry))
-                                {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small">
-                                        <i class="fas fa-tag me-1"></i> @item.Industry
-                                    </span>
-                                }
-                            </div>
-
-                            <!-- Mô tả đã được làm sạch khử chuỗi rác và XSS -->
-                            <p class="card-text text-secondary small mb-0 description-text text-break">
-                                @safeDesc
-                            </p>
-                        </div>
-
-                        <!-- Chân Card -->
-                        <div class="card-footer bg-transparent border-0 p-4 pt-0">
-                            <div class="row g-2">
-                                <div class="col-8">
-                                    <a asp-action="Details" asp-route-id="@item.CompanyID" class="btn btn-success w-100 rounded-pill fw-bold py-2 detail-btn shadow-sm">
-                                        Xem chi tiết
-                                    </a>
-                                </div>
-                                <div class="col-4">
-                                    @if (activeJobsCount > 0)
-                                    {
-                                        <a href="/Home/Jobs?selectedCompanies=@item.Name"
-                                           class="btn btn-outline-success w-100 rounded-pill fw-bold py-2"
-                                           title="Xem việc làm">
-                                            Việc làm
-                                        </a>
-                                    }
-                                    else
-                                    {
-                                        <button class="btn btn-outline-secondary w-100 rounded-pill py-2 text-muted opacity-50" disabled title="Hiện chưa có việc làm">
-                                            Hết tuyển
-                                        </button>
-                                    }
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    </article>
                 </div>
             }
         </div>
@@ -241,19 +235,22 @@
         <!-- Trạng thái không có kết quả -->
         @if (!Model.Any())
         {
-            <div class="text-center py-5 bg-white rounded-4 shadow-sm border mb-4 empty-result-box">
-                <div class="mb-3">
-                    <i class="fas fa-building fa-4x text-muted opacity-25"></i>
+            <div class="scv-empty-state mb-4">
+                <div class="scv-empty-icon">
+                    <i class="fas fa-building" aria-hidden="true"></i>
                 </div>
-                <h4 class="fw-bold text-dark mb-2">Không tìm thấy doanh nghiệp phù hợp</h4>
-                <p class="text-muted small mb-3">Vui lòng thử thay đổi từ khóa tìm kiếm hoặc bỏ bớt các điều kiện lọc.</p>
-                <a href="/Companies" class="btn btn-outline-success rounded-pill px-4 fw-bold">
-                    <i class="fas fa-redo-alt me-1"></i> Xem tất cả công ty
+                <h2 class="h5 fw-bold mb-2">Không tìm thấy doanh nghiệp phù hợp</h2>
+                <p class="small mb-3" style="color: var(--scv-text-muted);">
+                    Vui lòng thử thay đổi từ khóa tìm kiếm hoặc bỏ bớt các điều kiện lọc.
+                </p>
+                <a href="/Companies" class="scv-btn-emerald-outline">
+                    <i class="fas fa-redo-alt" aria-hidden="true"></i>
+                    <span>Xem tất cả công ty</span>
                 </a>
             </div>
         }
 
-        <!-- Phân Trang Thông Minh (Component _Pagination dùng chung) -->
+        <!-- Phân trang thông minh (Component _Pagination dùng chung, đồng bộ sắc Emerald) -->
         @if (Model != null && Model.PageCount > 1)
         {
             var paginationModel = new DoAnCS.Models.PaginationModel
@@ -278,324 +275,12 @@
                 }) ?? $"?page={p}"
             };
 
-            <partial name="_Pagination" model="paginationModel" />
+            <div class="scv-pagination-wrap">
+                <partial name="_Pagination" model="paginationModel" />
+            </div>
         }
     </div>
 </div>
-
-<style>
-    /* Card Công Ty */
-    .company-card {
-        border: 2px solid transparent;
-        border-bottom: 4px solid #198754;
-        border-radius: 24px;
-        background-color: #ffffff;
-        transition: all 0.35s cubic-bezier(0.165, 0.84, 0.44, 1);
-        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-    }
-
-    .company-card:hover {
-        transform: translateY(-8px);
-        box-shadow: 0 20px 25px -5px rgba(25, 135, 84, 0.15), 0 10px 10px -5px rgba(25, 135, 84, 0.1);
-        border-color: rgba(25, 135, 84, 0.3);
-    }
-
-    .company-logo-wrapper {
-        width: 90px;
-        height: 90px;
-        transition: all 0.3s ease;
-        background-color: #ffffff !important;
-        border: 1px solid rgba(25, 135, 84, 0.15) !important;
-    }
-
-    .company-card:hover .company-logo-wrapper {
-        transform: scale(1.08);
-        box-shadow: 0 8px 15px rgba(25, 135, 84, 0.2) !important;
-    }
-
-    .company-logo-img {
-        max-height: 70px;
-        max-width: 70px;
-        object-fit: contain;
-    }
-
-    .hover-scale-badge {
-        transition: all 0.2s ease;
-    }
-    .hover-scale-badge:hover {
-        transform: scale(1.05);
-        background-color: #14532d !important;
-    }
-
-    .hover-success:hover {
-        color: #198754 !important;
-    }
-
-    .detail-btn {
-        box-shadow: 0 4px 10px rgba(25, 135, 84, 0.2);
-    }
-
-    .detail-btn:hover {
-        background-color: #157347;
-        box-shadow: 0 6px 15px rgba(25, 135, 84, 0.4);
-    }
-
-    .description-text {
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        min-height: 4.5em;
-        line-height: 1.5;
-        color: #475569;
-    }
-
-    /* Header Card */
-    .header-card-companies {
-        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%) !important;
-        border: 1px solid rgba(25, 135, 84, 0.1) !important;
-    }
-
-    .header-title-companies {
-        color: #14532d !important;
-        font-weight: 800 !important;
-        letter-spacing: -0.5px;
-    }
-
-    .header-desc-companies {
-        color: #166534 !important;
-        opacity: 0.85;
-        font-weight: 500;
-    }
-
-    .stat-box {
-        background: rgba(25, 135, 84, 0.08);
-        border: 1px solid rgba(25, 135, 84, 0.2);
-        min-width: 95px;
-    }
-
-    .stat-num {
-        color: #198754;
-        font-weight: 800;
-        font-size: 1.15rem;
-    }
-
-    .stat-label {
-        color: #157347;
-        font-size: 0.72rem;
-        font-weight: bold;
-    }
-
-    /* Filter Card */
-    .company-filter-card {
-        background-color: #ffffff;
-    }
-
-    /* Autocomplete Suggestions Dropdown Popup */
-    .company-suggestions-dropdown {
-        position: absolute;
-        top: calc(100% + 6px);
-        left: 0;
-        right: 0;
-        z-index: 1060;
-        background-color: #ffffff;
-        border: 1px solid #e2e8f0;
-        max-height: 380px;
-        overflow-y: auto;
-    }
-
-    .suggestion-item {
-        padding: 0.65rem 0.9rem;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        text-decoration: none;
-        color: inherit;
-        border-bottom: 1px solid #f1f5f9;
-        transition: background-color 0.15s ease-in-out;
-    }
-
-    .suggestion-item:last-child {
-        border-bottom: none;
-    }
-
-    .suggestion-item:hover, .suggestion-item.active {
-        background-color: #dcfce7 !important;
-        border-left: 3px solid #198754;
-    }
-
-    .suggestion-logo {
-        width: 36px;
-        height: 36px;
-        min-width: 36px;
-        border-radius: 8px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-    }
-
-    .suggestion-logo img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-    }
-
-    .suggestion-info {
-        flex-grow: 1;
-        min-width: 0;
-    }
-
-    .suggestion-name {
-        font-size: 0.9rem;
-        font-weight: 600;
-        color: #1e293b;
-        margin-bottom: 2px;
-    }
-
-    .suggestion-sub {
-        font-size: 0.75rem;
-        color: #64748b;
-    }
-
-    /* Đồng Bộ Styling Phân Trang (Pagination) Chuẩn Trang Jobs */
-    .pagination-container-companies .pagination {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-    }
-
-    .pagination-container-companies .page-item .page-link {
-        border-radius: 0.5rem !important;
-        margin: 0 2px;
-        color: #4b5563;
-        font-weight: 500;
-        border: 1.5px solid #e5e7eb;
-        background: #ffffff;
-        transition: all 0.2s ease-in-out;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 38px;
-        height: 38px;
-        padding: 0.4rem 0.75rem;
-    }
-
-    .pagination-container-companies .page-item .page-link:hover {
-        border-color: #198754;
-        color: #198754;
-        background-color: #f0fdf4;
-    }
-
-    .pagination-container-companies .page-item.active .page-link {
-        background: #198754 !important;
-        border-color: #198754 !important;
-        color: #ffffff !important;
-        font-weight: 600;
-        box-shadow: 0 4px 8px rgba(25, 135, 84, 0.25);
-    }
-
-    .pagination-container-companies .page-item.disabled .page-link {
-        opacity: 0.45;
-        background: #ffffff;
-        cursor: not-allowed;
-    }
-
-    /* Dark Mode */
-    [data-bs-theme="dark"] .companies-wrapper {
-        background-color: transparent !important;
-    }
-
-    [data-bs-theme="dark"] .header-card-companies {
-        background: rgba(25, 135, 84, 0.15) !important;
-        border: 1px solid rgba(25, 135, 84, 0.35) !important;
-    }
-
-    [data-bs-theme="dark"] .header-title-companies {
-        color: #f0fdf4 !important;
-    }
-
-    [data-bs-theme="dark"] .header-desc-companies {
-        color: #dcfce7 !important;
-    }
-
-    [data-bs-theme="dark"] .company-card,
-    [data-bs-theme="dark"] .company-filter-card,
-    [data-bs-theme="dark"] .empty-result-box {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-    }
-
-    [data-bs-theme="dark"] .company-card .card-title a {
-        color: #f8fafc !important;
-    }
-
-    [data-bs-theme="dark"] .company-card .description-text {
-        color: #cbd5e1 !important;
-    }
-
-    [data-bs-theme="dark"] .company-filter-card .input-group-text,
-    [data-bs-theme="dark"] .company-filter-card .form-control,
-    [data-bs-theme="dark"] .company-filter-card .form-select {
-        background-color: #0f172a !important;
-        border-color: #334155 !important;
-        color: #f8fafc !important;
-    }
-
-    [data-bs-theme="dark"] .company-suggestions-dropdown {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-    }
-
-    [data-bs-theme="dark"] .suggestion-item {
-        border-color: #334155 !important;
-        color: #f8fafc !important;
-    }
-
-    [data-bs-theme="dark"] .suggestion-item:hover,
-    [data-bs-theme="dark"] .suggestion-item.active {
-        background-color: rgba(25, 135, 84, 0.35) !important;
-        border-left: 3px solid #22c55e;
-    }
-
-    [data-bs-theme="dark"] .suggestion-name {
-        color: #f8fafc !important;
-    }
-
-    [data-bs-theme="dark"] .suggestion-sub {
-        color: #94a3b8 !important;
-    }
-
-    [data-bs-theme="dark"] .suggestion-logo {
-        background: #0f172a !important;
-        border-color: #334155 !important;
-    }
-
-    [data-bs-theme="dark"] .pagination-container-companies .page-item .page-link {
-        background: #1e1e1e !important;
-        color: #cbd5e1 !important;
-        border-color: #2d2d2d !important;
-    }
-
-    [data-bs-theme="dark"] .pagination-container-companies .page-item .page-link:hover {
-        background: #2d2d2d !important;
-        color: #ffffff !important;
-    }
-
-    [data-bs-theme="dark"] .pagination-container-companies .page-item.active .page-link {
-        background: #198754 !important;
-        border-color: #198754 !important;
-        color: #ffffff !important;
-    }
-
-    [data-bs-theme="dark"] .pagination-container-companies .page-item.disabled .page-link {
-        background: #121212 !important;
-        color: #64748b !important;
-    }
-</style>
 
 @section Scripts {
     <script>
@@ -697,21 +382,20 @@
 
                 if (!currentItems || currentItems.length === 0) {
                     const emptyDiv = document.createElement('div');
-                    emptyDiv.className = 'px-3 py-3 text-center text-muted small';
+                    emptyDiv.className = 'px-3 py-3 text-center small';
+                    emptyDiv.style.color = 'var(--scv-text-muted)';
 
                     const icon = document.createElement('i');
                     icon.className = 'fas fa-search me-1 opacity-50';
                     emptyDiv.appendChild(icon);
 
-                    const textNode = document.createTextNode(' Không tìm thấy gợi ý cho "');
-                    emptyDiv.appendChild(textNode);
+                    emptyDiv.appendChild(document.createTextNode(' Không tìm thấy gợi ý cho "'));
 
                     const bold = document.createElement('strong');
                     bold.textContent = term;
                     emptyDiv.appendChild(bold);
 
-                    const closeQuote = document.createTextNode('"');
-                    emptyDiv.appendChild(closeQuote);
+                    emptyDiv.appendChild(document.createTextNode('"'));
 
                     suggestionsList.appendChild(emptyDiv);
                     suggestionsBox.classList.remove('d-none');
@@ -723,9 +407,9 @@
                     el.className = 'suggestion-item';
                     el.dataset.index = index;
 
-                    // Logo container an toàn (không dùng innerHTML cho chuỗi url)
+                    // Logo container nền sáng dịu, không dùng innerHTML cho chuỗi url
                     const logoBox = document.createElement('div');
-                    logoBox.className = 'suggestion-logo';
+                    logoBox.className = 'suggestion-logo force-light-card';
 
                     if (isValidImageUrl(item.logoUrl)) {
                         const img = document.createElement('img');
@@ -751,7 +435,7 @@
                     infoBox.className = 'suggestion-info';
 
                     const topRow = document.createElement('div');
-                    topRow.className = 'd-flex align-items-center justify-content-between';
+                    topRow.className = 'd-flex align-items-center justify-content-between gap-2';
 
                     const nameEl = document.createElement('div');
                     nameEl.className = 'suggestion-name text-truncate';
@@ -760,7 +444,7 @@
 
                     if (item.activeJobsCount > 0) {
                         const badge = document.createElement('span');
-                        badge.className = 'badge bg-success-subtle text-success border border-success-subtle ms-auto small';
+                        badge.className = 'scv-suggest-badge';
                         badge.textContent = `${item.activeJobsCount} việc làm`;
                         topRow.appendChild(badge);
                     }
@@ -776,7 +460,6 @@
                     el.appendChild(logoBox);
                     el.appendChild(infoBox);
 
-                    // Sự kiện tương tác chuột
                     el.addEventListener('mouseenter', function () {
                         setActiveIndex(index, false);
                     });

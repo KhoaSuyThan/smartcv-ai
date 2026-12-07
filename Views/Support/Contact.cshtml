@@ -2,339 +2,154 @@
     ViewData["Title"] = "Liên hệ với chúng tôi";
 }
 
-<div class="contact-page-wrapper py-5 position-relative" style="min-height: 90vh; overflow: hidden;">
-    <!-- Animated Background Elements -->
-    <div class="position-absolute top-0 start-0 w-100 h-100 overflow-hidden" style="z-index: 0; pointer-events: none;">
-        <div class="blob-bg position-absolute" style="width: 600px; height: 600px; background: radial-gradient(circle, rgba(13, 110, 253, 0.15) 0%, rgba(255,255,255,0) 70%); top: -200px; left: -200px; filter: blur(60px); animation: move 20s infinite alternate;"></div>
-        <div class="blob-bg position-absolute" style="width: 500px; height: 500px; background: radial-gradient(circle, rgba(102, 16, 242, 0.12) 0%, rgba(255,255,255,0) 70%); bottom: -100px; right: -100px; filter: blur(60px); animation: move 25s infinite alternate-reverse;"></div>
-        <div class="blob-bg position-absolute" style="width: 400px; height: 400px; background: radial-gradient(circle, rgba(0, 212, 255, 0.1) 0%, rgba(255,255,255,0) 70%); top: 40%; left: 50%; filter: blur(80px); animation: move 30s infinite linear;"></div>
-    </div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/support.css" asp-append-version="true" />
+}
 
-    <div class="container position-relative" style="z-index: 1;">
-        <div class="text-center mb-5" data-aos="fade-down">
-            <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill fw-bold mb-3">GET IN TOUCH</span>
-            <h1 class="fw-black text-gradient display-3 mb-2" style="letter-spacing: -1px;">Liên Hệ Hỗ Trợ</h1>
-            <p class="text-muted lead mx-auto" style="max-width: 600px;">Đội ngũ của chúng tôi luôn sẵn sàng giải đáp thắc mắc và hỗ trợ bạn xây dựng sự nghiệp mơ ước.</p>
-        </div>
+<div id="scv-support-page" class="py-4 py-md-5">
+    <div class="container">
+        <nav aria-label="breadcrumb">
+            <ol class="scv-breadcrumb">
+                <li><a href="/">Trang chủ</a></li>
+                <li class="sep" aria-hidden="true">/</li>
+                <li class="current" aria-current="page">Liên hệ hỗ trợ</li>
+            </ol>
+        </nav>
+
+        <header class="mb-4 pb-2">
+            <span class="scv-sp-eyebrow">Hỗ trợ người dùng</span>
+            <h1 class="scv-sp-h1">Liên hệ với đội ngũ SmartCV</h1>
+            <p class="scv-sp-lead" style="max-width: 640px;">
+                Gửi thắc mắc, báo lỗi hoặc đề xuất cải tiến — chúng tôi luôn sẵn sàng hỗ trợ bạn xây dựng hồ sơ và tìm việc hiệu quả.
+            </p>
+        </header>
 
         <div class="row g-4 align-items-stretch">
-            <!-- Left Side: Information -->
-            <div class="col-lg-4" data-aos="fade-right">
-                <div class="premium-glass-card p-4 h-100 shadow-lg d-flex flex-column">
-                    <h4 class="fw-bold mb-4">Thông tin liên hệ</h4>
-                    
-                    <div class="contact-info-list d-flex flex-column gap-3">
-                        <div class="info-card d-flex align-items-start gap-3 p-2 rounded-4 transition-all">
-                            <div class="icon-circle bg-primary text-white shadow-sm">
-                                <i class="fas fa-map-marker-alt"></i>
-                            </div>
-                            <div>
-                                <h6 class="fw-bold mb-1">Địa chỉ văn phòng</h6>
-                                <p class="text-muted mb-0 small">Khu phố 6, Linh Trung, Thủ Đức, TP. Hồ Chí Minh</p>
-                            </div>
-                        </div>
+            <!-- Cột trái: Thông tin liên hệ -->
+            <div class="col-lg-4">
+                <aside class="scv-sp-card p-4 h-100 d-flex flex-column gap-3">
+                    <h2 class="h6 fw-bold mb-1" style="color: var(--scv-text);">Thông tin liên hệ</h2>
 
-                        <div class="info-card d-flex align-items-start gap-3 p-3 rounded-4 transition-all">
-                            <div class="icon-circle bg-info text-white shadow-sm">
-                                <i class="fas fa-phone-alt"></i>
-                            </div>
-                            <div>
-                                <h6 class="fw-bold mb-1">Đường dây nóng</h6>
-                                <p class="text-muted mb-0 small">0374 139 213 (8:00 - 21:00)</p>
-                            </div>
+                    <div class="scv-contact-item">
+                        <div class="scv-contact-icon scv-terms-icon--accent">
+                            <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
                         </div>
-
-                        <div class="info-card d-flex align-items-start gap-3 p-3 rounded-4 transition-all">
-                            <div class="icon-circle bg-success text-white shadow-sm">
-                                <i class="fas fa-envelope-open-text"></i>
-                            </div>
-                            <div>
-                                <h6 class="fw-bold mb-1">Email hỗ trợ</h6>
-                                <p class="text-muted mb-0 small">khoanv249@gmail.com</p>
-                            </div>
+                        <div>
+                            <div class="fw-semibold small mb-1" style="color: var(--scv-text);">Địa chỉ văn phòng</div>
+                            <div class="small" style="color: var(--scv-text-secondary);">Khu phố 6, Linh Trung, Thủ Đức, TP. Hồ Chí Minh</div>
                         </div>
                     </div>
 
-                    <div class="mt-auto pt-3 text-center">
-                        <div class="illustration-wrapper p-2 rounded-5 bg-white bg-opacity-50">
-                            <img src="https://img.freepik.com/free-vector/contact-us-concept-illustration_114360-2291.jpg" alt="Support" class="img-fluid rounded-4 floating" style="max-height: 140px;">
+                    <div class="scv-contact-item">
+                        <div class="scv-contact-icon scv-terms-icon--indigo">
+                            <i class="fas fa-phone-alt" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="fw-semibold small mb-1" style="color: var(--scv-text);">Đường dây nóng</div>
+                            <div class="small" style="color: var(--scv-text-secondary);">0374 139 213 (8:00 - 21:00)</div>
                         </div>
                     </div>
-                </div>
+
+                    <div class="scv-contact-item">
+                        <div class="scv-contact-icon scv-terms-icon--success">
+                            <i class="fas fa-envelope-open-text" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <div class="fw-semibold small mb-1" style="color: var(--scv-text);">Email hỗ trợ</div>
+                            <div class="small text-break" style="color: var(--scv-text-secondary);">khoanv249@gmail.com</div>
+                        </div>
+                    </div>
+
+                    <div class="scv-contact-sla">
+                        <div class="fw-semibold mb-1" style="color: var(--scv-cta-text);">
+                            <i class="fas fa-clock me-1" style="color: var(--scv-accent);" aria-hidden="true"></i>Thời gian phản hồi
+                        </div>
+                        <div>Các yêu cầu gửi qua biểu mẫu sẽ được phản hồi qua email trong vòng <strong>24 giờ làm việc</strong>.</div>
+                    </div>
+                </aside>
             </div>
 
-            <!-- Right Side: Form -->
-            <div class="col-lg-8" data-aos="fade-left">
-                <div class="premium-glass-card p-4 shadow-lg h-100">
+            <!-- Cột phải: Biểu mẫu liên hệ -->
+            <div class="col-lg-8">
+                <section class="scv-sp-card p-4 h-100">
                     <form asp-controller="Support" asp-action="Contact" method="post" enctype="multipart/form-data" class="row g-3">
-                        <div asp-validation-summary="All" class="text-danger"></div>
+                        <div asp-validation-summary="All" class="text-danger small"></div>
 
-                        <!-- HONEPOT FIELD - CHỐNG SPAM BOT -->
-                        <div style="display:none; visibility:hidden; position:absolute; left:-9999px;">
-                            <input type="text" name="WebsiteUrl" id="websiteUrl" tabindex="-1" autocomplete="off" placeholder="Website" />
+                        <!-- Honeypot field chống spam bot -->
+                        <div style="display:none; visibility:hidden; position:absolute; left:-9999px;" aria-hidden="true">
+                            <label for="websiteUrl">Website</label>
+                            <input type="text" name="WebsiteUrl" id="websiteUrl" tabindex="-1" autocomplete="off" />
                         </div>
 
                         @if (TempData["Success"] != null)
                         {
-                            <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 py-3" role="alert">
-                                <div class="d-flex align-items-center">
-                                    <i class="fas fa-check-circle fs-4 me-3"></i>
-                                    <div>
-                                        <h6 class="mb-0 fw-bold">Gửi tin nhắn thành công!</h6>
-                                        <small>Chúng tôi sẽ phản hồi bạn sớm nhất có thể.</small>
+                            <div class="col-12">
+                                <div class="alert alert-success alert-dismissible fade show border-0 rounded-3 py-3 mb-0" role="alert">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="fas fa-check-circle fs-5" aria-hidden="true"></i>
+                                        <div>
+                                            <div class="fw-bold small">Gửi tin nhắn thành công!</div>
+                                            <div class="small">Chúng tôi sẽ phản hồi bạn sớm nhất có thể.</div>
+                                        </div>
                                     </div>
+                                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
                                 </div>
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                             </div>
                         }
 
                         <div class="col-md-6">
-                            <div class="textarea-group-premium">
-                                <label class="fw-bold small text-secondary mb-2">Họ và tên</label>
-                                <div class="input-group-premium">
-                                    <input type="text" name="Name" required placeholder="Nhập họ và tên...">
-                                </div>
-                            </div>
+                            <label class="scv-form-label" for="contactName">Họ và tên <span class="text-danger">*</span></label>
+                            <input type="text" id="contactName" name="Name" class="scv-form-input" autocomplete="name" required placeholder="Nhập họ và tên..." />
                         </div>
 
                         <div class="col-md-6">
-                            <div class="textarea-group-premium">
-                                <label class="fw-bold small text-secondary mb-2">Địa chỉ Email</label>
-                                <div class="input-group-premium">
-                                    <input type="email" name="Email" required placeholder="name@example.com">
-                                </div>
-                            </div>
+                            <label class="scv-form-label" for="contactEmail">Địa chỉ Email <span class="text-danger">*</span></label>
+                            <input type="email" id="contactEmail" name="Email" class="scv-form-input" autocomplete="email" required placeholder="name@example.com" />
                         </div>
 
                         <div class="col-12">
-                            <div class="textarea-group-premium">
-                                <label class="fw-bold small text-secondary mb-2">Tiêu đề</label>
-                                <div class="input-group-premium">
-                                    <input type="text" name="Subject" required placeholder="Nhập tiêu đề tin nhắn...">
-                                </div>
-                            </div>
+                            <label class="scv-form-label" for="contactSubject">Tiêu đề <span class="text-danger">*</span></label>
+                            <input type="text" id="contactSubject" name="Subject" class="scv-form-input" required placeholder="Nhập tiêu đề tin nhắn..." />
                         </div>
 
                         <div class="col-12">
-                            <div class="textarea-group-premium">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <label class="fw-bold small text-secondary mb-0">Nội dung chi tiết</label>
-                                    <div class="file-upload-compact">
-                                        <input type="file" name="Attachment" id="fileInput" class="d-none" accept="image/*,.pdf,.doc,.docx" onchange="updateFileName(this)">
-                                        <label for="fileInput" class="btn btn-sm btn-outline-primary rounded-pill px-3 transition-all" style="font-size: 0.75rem; border-width: 1.5px;">
-                                            <i class="fas fa-paperclip me-1"></i> <span id="fileNameDisplay">Đính kèm tệp</span>
-                                        </label>
-                                    </div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <label class="scv-form-label mb-0" for="contactMessage">Nội dung chi tiết <span class="text-danger">*</span></label>
+                                <div>
+                                    <input type="file" name="Attachment" id="fileInput" class="d-none" accept="image/*,.pdf,.doc,.docx" onchange="updateFileName(this)" />
+                                    <label for="fileInput" class="scv-btn-outline" style="padding: 0.3rem 0.75rem; font-size: 0.78rem;">
+                                        <i class="fas fa-paperclip" aria-hidden="true"></i>
+                                        <span id="fileNameDisplay">Đính kèm tệp</span>
+                                    </label>
                                 </div>
-                                <textarea name="Message" rows="4" placeholder="Mô tả vấn đề hoặc góp ý của bạn tại đây..." required></textarea>
                             </div>
+                            <textarea id="contactMessage" name="Message" rows="5" class="scv-form-textarea" placeholder="Mô tả vấn đề hoặc góp ý của bạn tại đây..." required></textarea>
                         </div>
 
-                        <div class="col-12 text-end pt-2">
-
-                            <button type="submit" class="btn-premium-action">
+                        <div class="col-12 d-flex justify-content-end pt-1">
+                            <button type="submit" class="scv-btn-primary">
                                 <span>Gửi tin nhắn ngay</span>
-                                <div class="icon">
-                                    <i class="fas fa-paper-plane"></i>
-                                </div>
+                                <i class="fas fa-paper-plane" aria-hidden="true"></i>
                             </button>
                         </div>
                     </form>
-                </div>
+                </section>
             </div>
         </div>
     </div>
 </div>
 
-<style>
-    :root {
-        --p-blue: #0d6efd;
-        --p-purple: #6610f2;
-        --glass-white: rgba(255, 255, 255, 0.75);
-    }
-
-    .contact-page-wrapper {
-        background: #f8fbff;
-        transition: background 0.3s;
-    }
-
-    /* Dark Mode Overrides */
-    [data-bs-theme="dark"] {
-        --p-blue: #6ea8fe;
-        --p-purple: #a370f7;
-        --glass-white: rgba(30, 30, 30, 0.7);
-    }
-    [data-bs-theme="dark"] .contact-page-wrapper {
-        background: #0f172a !important;
-    }
-    [data-bs-theme="dark"] .input-group-premium input {
-        background: rgba(0, 0, 0, 0.2) !important;
-        border-color: #334155 !important;
-        color: #e9ecef !important;
-    }
-    [data-bs-theme="dark"] .input-group-premium input:focus {
-        background: rgba(0, 0, 0, 0.3) !important;
-        border-color: var(--p-blue) !important;
-    }
-    [data-bs-theme="dark"] .textarea-group-premium textarea {
-        background: rgba(0, 0, 0, 0.2) !important;
-        border-color: #334155 !important;
-        color: #e9ecef !important;
-    }
-    [data-bs-theme="dark"] .textarea-group-premium textarea:focus {
-        background: rgba(0, 0, 0, 0.3) !important;
-        border-color: var(--p-blue) !important;
-    }
-    [data-bs-theme="dark"] .info-card:hover {
-        background: rgba(255, 255, 255, 0.05) !important;
-    }
-    [data-bs-theme="dark"] .illustration-wrapper {
-        background: rgba(30, 30, 30, 0.5) !important;
-    }
-
-    .fw-black { font-weight: 900; }
-    
-    .premium-glass-card {
-        background: var(--glass-white);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        border: 1px solid rgba(255, 255, 255, 0.5);
-        border-radius: 32px;
-        transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
-    }
-
-    .icon-circle {
-        width: 48px;
-        height: 48px;
-        border-radius: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.2rem;
-        flex-shrink: 0;
-    }
-
-    .info-card:hover {
-        background: rgba(255, 255, 255, 0.8);
-        transform: translateX(8px);
-        box-shadow: 0 10px 20px rgba(0,0,0,0.03);
-    }
-
-    /* Premium Inputs */
-    .input-group-premium {
-        position: relative;
-        width: 100%;
-    }
-
-    .input-group-premium input {
-        width: 100%;
-        border-radius: 16px;
-        padding: 15px 20px;
-        border: 2px solid #eef2f7;
-        background: rgba(255, 255, 255, 0.5);
-        outline: none;
-        transition: all 0.3s ease;
-        font-size: 0.95rem;
-        color: #333;
-    }
-
-    .input-group-premium input:focus {
-        border-color: var(--p-blue);
-        background: white;
-        box-shadow: 0 8px 20px rgba(13, 110, 253, 0.05);
-    }
-
-    /* Textarea */
-    .textarea-group-premium textarea {
-        width: 100%;
-        border-radius: 16px;
-        padding: 15px;
-        border: 2px solid #eef2f7;
-        background: rgba(255, 255, 255, 0.5);
-        outline: none;
-        transition: 0.3s;
-        font-size: 0.95rem;
-    }
-
-    .textarea-group-premium textarea:focus {
-        border-color: var(--p-blue);
-        background: white;
-        box-shadow: 0 8px 20px rgba(13, 110, 253, 0.05);
-    }
-
-    /* Modern File Upload */
-    .modern-file-upload {
-        border: 2px dashed #d1d9e6;
-        background: rgba(240, 244, 248, 0.4);
-        cursor: pointer;
-    }
-
-    .modern-file-upload:hover {
-        border-color: var(--p-blue);
-        background: rgba(13, 110, 253, 0.03);
-        transform: translateY(-2px);
-    }
-
-    /* Premium Action Button */
-    .btn-premium-action {
-        background: linear-gradient(135deg, var(--p-blue), var(--p-purple));
-        color: white;
-        border: none;
-        padding: 14px 35px;
-        border-radius: 18px;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        gap: 15px;
-        overflow: hidden;
-        position: relative;
-        box-shadow: 0 10px 25px rgba(102, 16, 242, 0.25);
-        transition: 0.3s;
-    }
-
-    .btn-premium-action:hover {
-        transform: translateY(-3px) scale(1.02);
-        box-shadow: 0 15px 35px rgba(102, 16, 242, 0.35);
-        color: white;
-    }
-
-    .btn-premium-action .icon {
-        transition: transform 0.4s;
-    }
-
-    .btn-premium-action:hover .icon {
-        transform: translate(5px, -5px) scale(1.2);
-    }
-
-    /* Animations */
-    @@keyframes move {
-        from { transform: translate(0, 0); }
-        to { transform: translate(100px, 50px); }
-    }
-
-    .cursor-pointer { cursor: pointer; }
-    
-    .floating {
-        animation: float 4s ease-in-out infinite;
-    }
-
-    @@keyframes float {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-15px); }
-    }
-</style>
-
-<script>
-    function updateFileName(input) {
-        const display = document.getElementById('fileNameDisplay');
-        if (input.files && input.files.length > 0) {
-            display.innerText = input.files[0].name;
-            // Thu gọn tên file nếu quá dài
-            if (display.innerText.length > 15) {
-                display.innerText = display.innerText.substring(0, 12) + '...';
+@section Scripts {
+    <script>
+        function updateFileName(input) {
+            const display = document.getElementById('fileNameDisplay');
+            if (!display) return;
+            if (input.files && input.files.length > 0) {
+                const name = input.files[0].name;
+                display.innerText = name.length > 18 ? name.substring(0, 15) + '...' : name;
+            } else {
+                display.innerText = 'Đính kèm tệp';
             }
-        } else {
-            display.innerText = 'Đính kèm tệp';
         }
-    }
-</script>
+    </script>
+}
