@@ -1,0 +1,97 @@
+/* ============================================================================
+   SMARTCV DESIGN TOKENS (Tầng 1 — Chỉ khai báo biến CSS, 0 selector đè HTML)
+   Chuẩn SaaS Tối giản & Sắc nét (DESIGN.md) — hỗ trợ Light & Dark Mode thống nhất
+   ============================================================================ */
+
+:root {
+    /* Bề mặt & Nền phẳng */
+    --scv-bg: #f8fafc;
+    --scv-surface: #ffffff;
+    --scv-surface-muted: #f1f5f9;
+    --scv-surface-elevated: #ffffff;
+
+    /* Đường viền mảnh 1px */
+    --scv-border: #e2e8f0;
+    --scv-border-strong: #cbd5e1;
+
+    /* Hệ chữ */
+    --scv-text: #0f172a;
+    --scv-text-secondary: #475569;
+    --scv-text-muted: #64748b;
+
+    /* 1 Màu nhấn chính duy nhất (Technical Blue) */
+    --scv-accent: #2563eb;
+    --scv-accent-hover: #1d4ed8;
+    --scv-accent-soft: rgba(37, 99, 235, 0.08);
+    --scv-accent-border: rgba(37, 99, 235, 0.24);
+
+    /* Màu ngữ nghĩa đạt chuẩn tương phản WCAG */
+    --scv-success: #15803d;
+    --scv-success-bg: #f0fdf4;
+    --scv-success-border: #bbf7d0;
+    --scv-warning: #b45309;
+    --scv-warning-bg: #fffbeb;
+    --scv-warning-border: #fde68a;
+    --scv-indigo: #4f46e5;
+    --scv-indigo-bg: #eef2ff;
+    --scv-indigo-border: #c7d2fe;
+    --scv-danger: #b91c1c;
+    --scv-danger-bg: #fef2f2;
+    --scv-danger-border: #fecaca;
+
+    /* Khối CTA cuối trang đồng bộ Light Mode */
+    --scv-cta-bg: #eff6ff;
+    --scv-cta-border: #bfdbfe;
+    --scv-cta-text: #0f172a;
+    --scv-cta-muted: #475569;
+
+    /* Hình học & Độ nổi tiết chế */
+    --scv-radius-sm: 8px;
+    --scv-radius-md: 12px;
+    --scv-radius-lg: 16px;
+    --scv-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --scv-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --scv-dot-grid: rgba(15, 23, 42, 0.06);
+}
+
+[data-bs-theme="dark"] {
+    /* Thống nhất 1 tông Navy sâu duy nhất — hết lệch xám ấm vs navy lạnh */
+    --scv-bg: #0b1120;
+    --scv-surface: #111827;
+    --scv-surface-muted: #1e293b;
+    --scv-surface-elevated: #162033;
+
+    --scv-border: #263248;
+    --scv-border-strong: #334155;
+
+    --scv-text: #f8fafc;
+    --scv-text-secondary: #cbd5e1;
+    --scv-text-muted: #94a3b8;
+
+    --scv-accent: #3b82f6;
+    --scv-accent-hover: #60a5fa;
+    --scv-accent-soft: rgba(59, 130, 246, 0.16);
+    --scv-accent-border: rgba(96, 165, 250, 0.35);
+
+    --scv-success: #4ade80;
+    --scv-success-bg: rgba(34, 197, 94, 0.14);
+    --scv-success-border: rgba(74, 222, 128, 0.32);
+    --scv-warning: #fbbf24;
+    --scv-warning-bg: rgba(245, 158, 11, 0.14);
+    --scv-warning-border: rgba(251, 191, 36, 0.32);
+    --scv-indigo: #818cf8;
+    --scv-indigo-bg: rgba(99, 102, 241, 0.16);
+    --scv-indigo-border: rgba(129, 140, 248, 0.34);
+    --scv-danger: #f87171;
+    --scv-danger-bg: rgba(239, 68, 68, 0.14);
+    --scv-danger-border: rgba(248, 113, 113, 0.32);
+
+    --scv-cta-bg: #162033;
+    --scv-cta-border: rgba(96, 165, 250, 0.28);
+    --scv-cta-text: #f8fafc;
+    --scv-cta-muted: #cbd5e1;
+
+    --scv-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --scv-shadow-md: 0 12px 28px rgba(0, 0, 0, 0.45);
+    --scv-dot-grid: rgba(148, 163, 184, 0.08);
+}

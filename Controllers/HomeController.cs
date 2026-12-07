@@ -35,12 +35,12 @@ namespace DoAnCS.Controllers
 
         public async Task<IActionResult> Index()
         {
-            // 1. Lấy Job từ Database
+            // 1. Lấy 8 Job mới nhất từ Database (lưới 4x2 trên trang chủ)
             var jobsFromDb = await _context.Jobs
                 .Include(j => j.Company)
                 .Where(j => j.Status == 1)
                 .OrderByDescending(j => j.CreatedAt)
-                .Take(6)
+                .Take(8)
                 .ToListAsync();
 
             // 2. Mapping sang JobDto
@@ -58,7 +58,7 @@ namespace DoAnCS.Controllers
             // 3. Nạp vào đúng thuộc tính LatestJobs
             var viewModel = new HomeViewModel
             {
-                LatestJobs = mappedJobs.ToPagedList(1, 6), // Đổ vào đây nè Khoa!
+                LatestJobs = mappedJobs.ToPagedList(1, 8), // Hiển thị 8 việc làm (4x2) trên trang chủ
                 PopularTemplates = new List<Template>(),
                 VueTemplates = await _context.VueTemplates
                     .Where(t => t.IsActive == true)

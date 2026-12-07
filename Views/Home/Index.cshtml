@@ -1,1460 +1,1121 @@
 @model DoAnCS.Models.HomeViewModel
 @inject DoAnCS.Data.AppDbContext _context
+@using System.Text.RegularExpressions
 @{
     ViewData["Title"] = "Kiến tạo sự nghiệp tương lai";
 
     double displayRating = 4.3;
     int templateCount = 0;
-    try {
-        if (_context.SiteFeedbacks.Any()) {
+    try
+    {
+        if (_context.SiteFeedbacks.Any())
+        {
             displayRating = Math.Round(_context.SiteFeedbacks.Average(f => f.Rating), 1);
-            if (displayRating < 4) {
+            if (displayRating < 4)
+            {
                 displayRating = 4.3;
             }
         }
         templateCount = _context.VueTemplates.Count();
-    } catch {}
-    int displayTemplateCount = (templateCount / 10) * 10;
+    }
+    catch { }
+
+    int displayTemplateCount = templateCount >= 10 ? (templateCount / 10) * 10 : Math.Max(templateCount, 30);
+
+    // Làm sạch ký tự lỗi mã hóa (\uFFFD, ký tự điều khiển) trước khi hiển thị mô tả ngắn việc làm
+    string CleanJobDescription(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "Xem chi tiết yêu cầu công việc, phúc lợi và cách ứng tuyển trực tiếp.";
+        }
+        var cleaned = raw.Replace("\uFFFD", " ");
+        // Loại bỏ ký tự điều khiển và ký tự biểu tượng Wingdings/Private Use Area (\uE000-\uF8FF như \uF0C6)
+        cleaned = Regex.Replace(cleaned, @"[\p{C}\uE000-\uF8FF]+", " ");
+        cleaned = Regex.Replace(cleaned, @"\s+", " ").Trim();
+        return string.IsNullOrEmpty(cleaned)
+            ? "Xem chi tiết yêu cầu công việc, phúc lợi và cách ứng tuyển trực tiếp."
+            : cleaned;
+    }
 }
 
-<style>
-    /* SCROLL REVEAL (Xuất hiện mượt mà và nhanh nhạy khi cuộn tới) */
-    .reveal-on-scroll {
-        opacity: 0;
-        transform: translateY(40px);
-        transition: opacity 1s ease-out, transform 1s cubic-bezier(0.16, 1, 0.3, 1);
-        will-change: opacity, transform;
-    }
-    .reveal-on-scroll.is-visible {
-        opacity: 1;
-        transform: translateY(0);
-    }
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/home.css" asp-append-version="true" />
+}
 
-    /* TYPING CURSOR */
-    .typing-text::after {
-        content: "|";
-        animation: blink 0.7s infinite;
-    }
-    @@keyframes blink {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0; }
-    }
-
-    /* MOCKUP CV */
-    .cv-mockup {
-        position: relative;
-        width: 100%;
-        max-width: 450px;
-        margin: 0 auto;
-        transform-style: preserve-3d;
-        perspective: 1000px;
-    }
-    .cv-mockup-inner {
-        background: white;
-        border-radius: 10px;
-        box-shadow: 20px 20px 60px rgba(0,0,0,0.1), -10px -10px 40px rgba(255,255,255,0.8);
-        padding: 20px;
-        border: 1px solid #eee;
-    }
-    .cv-skeleton-line {
-        height: 10px;
-        background: #f0f0f0;
-        margin-bottom: 15px;
-        border-radius: 5px;
-    }
-    .cv-skeleton-circle {
-        width: 80px;
-        height: 80px;
-        background: #e0e0e0;
-        border-radius: 50%;
-        margin-bottom: 20px;
-    }
-
-    /* STATS CARD */
-    .stat-card {
-        border-radius: 20px;
-        padding: 30px;
-        text-align: center;
-        background: white;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.05);
-        border: 1px solid #f0f4f8;
-    }
-    [data-bs-theme="dark"] .stat-card {
-        background: #1e1e1e !important;
-        border-color: #2d2d2d !important;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
-    }
-    [data-bs-theme="dark"] .stat-card .text-muted {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .py-4.bg-white {
-        background-color: #121212 !important;
-        border-bottom-color: #2d2d2d !important;
-    }
-    .stat-number {
-        font-size: 2.5rem;
-        font-weight: 800;
-        margin-bottom: 5px;
-        display: block;
-    }
-
-    /* PROCESS STEP */
-    .step-number {
-        width: 50px;
-        height: 50px;
-        background: var(--primary-gradient);
-        color: white;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 800;
-        font-size: 1.2rem;
-        margin: 0 auto 20px;
-        box-shadow: 0 4px 15px rgba(13, 110, 253, 0.3);
-    }
-
-    /* PREMIUM BLOG CARD */
-    .blog-card-premium {
-        border: 1px solid rgba(0,0,0,0.06);
-        border-radius: 24px;
-        background: #ffffff;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.05);
-        transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
-        cursor: pointer;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-    }
-    .blog-card-premium:hover {
-        transform: translateY(-8px);
-        box-shadow: 0 20px 40px rgba(13, 110, 253, 0.12);
-        border-color: rgba(13, 110, 253, 0.25);
-    }
-    [data-bs-theme="dark"] .blog-card-premium {
-        background: #1e1e24 !important;
-        border-color: rgba(255,255,255,0.08) !important;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
-    }
-    [data-bs-theme="dark"] .blog-card-premium:hover {
-        border-color: rgba(13, 110, 253, 0.5) !important;
-        box-shadow: 0 20px 40px rgba(0,0,0,0.5) !important;
-    }
-    .blog-card-premium .card-img-wrapper {
-        position: relative;
-        overflow: hidden;
-        height: 220px;
-        flex-shrink: 0;
-    }
-    .blog-card-premium .card-img-top {
-        transition: transform 0.6s cubic-bezier(0.165, 0.84, 0.44, 1);
-        object-fit: cover;
-        height: 100%;
-        width: 100%;
-    }
-    .blog-card-premium:hover .card-img-top {
-        transform: scale(1.08);
-    }
-    .blog-card-premium .badge-category {
-        position: absolute;
-        top: 16px;
-        left: 16px;
-        padding: 6px 14px;
-        border-radius: 50px;
-        font-weight: 700;
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        z-index: 2;
-        background: rgba(15, 23, 42, 0.7) !important;
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        color: #ffffff !important;
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        box-shadow: 0 4px 15px rgba(0,0,0,0.15);
-    }
-    .blog-card-premium .badge-category.badge-blue {
-        border-left: 3px solid #0d6efd;
-    }
-    .blog-card-premium .badge-category.badge-green {
-        border-left: 3px solid #10b981;
-    }
-    .blog-card-premium .badge-category.badge-amber {
-        border-left: 3px solid #f59e0b;
-    }
-    .blog-card-premium .badge-category.badge-purple {
-        border-left: 3px solid #8b5cf6;
-    }
-    .blog-card-premium .badge-category.badge-teal {
-        border-left: 3px solid #06b6d4;
-    }
-    .blog-card-premium .badge-category.badge-rose {
-        border-left: 3px solid #f43f5e;
-    }
-
-    /* BLOG CAROUSEL NAVIGATION */
-    .blog-carousel-container {
-        position: relative;
-    }
-    .blog-carousel-track {
-        display: flex;
-        gap: 24px;
-        overflow-x: auto;
-        scroll-behavior: smooth;
-        padding: 12px 56px 24px 56px;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
-    }
-    .blog-carousel-track::-webkit-scrollbar {
-        display: none;
-    }
-    .blog-carousel-item {
-        flex: 0 0 calc(33.333% - 16px);
-        min-width: 300px;
-    }
-    @@media (max-width: 991px) {
-        .blog-carousel-item {
-            flex: 0 0 calc(50% - 12px);
-        }
-    }
-    @@media (max-width: 575px) {
-        .blog-carousel-item {
-            flex: 0 0 100%;
-        }
-    }
-    .btn-blog-nav {
-        width: 48px;
-        height: 48px;
-        border-radius: 50%;
-        border: 1px solid rgba(0,0,0,0.12);
-        background: #ffffff;
-        color: #1a202c;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.3s cubic-bezier(0.165, 0.84, 0.44, 1);
-        box-shadow: 0 8px 24px rgba(0,0,0,0.16);
-        cursor: pointer;
-        font-size: 1.1rem;
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        z-index: 30;
-    }
-    .btn-blog-nav.nav-side-prev {
-        left: 0px;
-    }
-    .btn-blog-nav.nav-side-next {
-        right: 0px;
-    }
-    @@media (min-width: 768px) {
-        .btn-blog-nav.nav-side-prev {
-            left: 2px;
-        }
-        .btn-blog-nav.nav-side-next {
-            right: 2px;
-        }
-    }
-    .btn-blog-nav:hover {
-        background: #0d6efd;
-        color: #ffffff;
-        border-color: #0d6efd;
-        transform: translateY(-50%) scale(1.15);
-        box-shadow: 0 10px 28px rgba(13,110,253,0.38);
-    }
-    .btn-blog-nav:active {
-        transform: translateY(-50%) scale(0.95);
-    }
-    [data-bs-theme="dark"] .btn-blog-nav {
-        background: #1e1e24;
-        border-color: rgba(255,255,255,0.2);
-        color: #f1f5f9;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-    }
-    [data-bs-theme="dark"] .btn-blog-nav:hover {
-        background: #0d6efd;
-        color: #ffffff;
-        border-color: #0d6efd;
-    }
-
-    /* BLOG CAROUSEL DOTS INDICATOR */
-    .blog-carousel-dots {
-        margin-top: 18px;
-    }
-    .blog-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        border: none;
-        padding: 0;
-        background: rgba(0, 0, 0, 0.18);
-        cursor: pointer;
-        transition: all 0.35s cubic-bezier(0.165, 0.84, 0.44, 1);
-    }
-    .blog-dot.active {
-        width: 28px;
-        border-radius: 12px;
-        background: #0d6efd;
-        box-shadow: 0 4px 12px rgba(13,110,253,0.35);
-    }
-    .blog-dot:hover:not(.active) {
-        background: rgba(13, 110, 253, 0.5);
-    }
-    [data-bs-theme="dark"] .blog-dot {
-        background: rgba(255, 255, 255, 0.22);
-    }
-    [data-bs-theme="dark"] .blog-dot.active {
-        background: #0d6efd;
-    }
-    .blog-card-premium .card-body {
-        padding: 24px 28px 28px;
-        display: flex;
-        flex-direction: column;
-        flex-grow: 1;
-        justify-content: space-between;
-    }
-    .blog-card-premium .card-title {
-        font-weight: 800;
-        font-size: 1.2rem;
-        margin-bottom: 12px;
-        line-height: 1.4;
-        color: #1a202c;
-        transition: color 0.3s ease;
-    }
-    [data-bs-theme="dark"] .blog-card-premium .card-title {
-        color: #f1f5f9;
-    }
-    .blog-card-premium:hover .card-title {
-        color: #0d6efd;
-    }
-    .blog-card-premium .card-text {
-        color: #64748b;
-        font-size: 0.92rem;
-        line-height: 1.6;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-        margin-bottom: 20px;
-    }
-    [data-bs-theme="dark"] .blog-card-premium .card-text {
-        color: #94a3b8;
-    }
-    .blog-card-premium .read-more-link {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-weight: 700;
-        color: #0d6efd;
-        font-size: 0.9rem;
-        margin-top: auto;
-        padding-top: 12px;
-        border-top: 1px solid rgba(0,0,0,0.05);
-        transition: gap 0.3s ease;
-    }
-    [data-bs-theme="dark"] .blog-card-premium .read-more-link {
-        border-top-color: rgba(255,255,255,0.06);
-    }
-    .blog-card-premium .read-more-link i {
-        transition: transform 0.3s ease;
-    }
-    .blog-card-premium:hover .read-more-link i {
-        transform: translateX(6px);
-    }
-
-    /* BLOG MODAL TYPOGRAPHY */
-    .blog-modal-content h4 { font-weight: 800; color: #1a202c; margin-top: 25px; margin-bottom: 15px; }
-    .blog-modal-content p { color: #4a5568; line-height: 1.8; margin-bottom: 15px; text-align: justify; }
-    .blog-modal-content ul { padding-left: 20px; margin-bottom: 20px; }
-    .blog-modal-content li { color: #4a5568; margin-bottom: 10px; line-height: 1.6; }
-    .blog-modal-header-img { width: 100%; height: 350px; object-fit: cover; border-radius: 15px; margin-bottom: 30px; }
-    .reading-time { font-size: 0.85rem; color: #a0aec0; display: flex; align-items: center; gap: 5px; }
-
-    /* INFINITE MARQUEE CV CAROUSEL - PREMIUM */
-    .templates-section-wrapper {
-        position: relative;
-    }
-    .cv-marquee-container {
-        overflow: hidden;
-        width: 100%;
-        position: relative;
-        padding: 30px 0 10px;
-        mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-        -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-    }
-    .cv-marquee-wrapper {
-        display: flex;
-        width: max-content;
-        animation: marquee-scroll 150s linear infinite;
-    }
-    .cv-marquee-container:hover .cv-marquee-wrapper {
-        animation-play-state: paused;
-    }
-    .cv-marquee-item {
-        width: 280px;
-        margin-right: 24px;
-        flex-shrink: 0;
-    }
-    @@media (min-width: 1200px) {
-        .cv-marquee-item {
-            width: 240px;
-            margin-right: 24px;
-        }
-    }
-    
-    @@keyframes marquee-scroll {
-        0%   { transform: translate3d(0, 0, 0); }
-        100% { transform: translate3d(-50%, 0, 0); }
-    }
-
-    /* TEMPLATE CARD */
-    .template-card {
-        border-radius: 18px !important;
-        transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1) !important;
-        cursor: pointer;
-        background: #fff;
-        border: 1.5px solid rgba(0,0,0,0.07) !important;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.05) !important;
-        overflow: hidden;
-    }
-    .template-card:hover {
-        transform: translateY(-10px) scale(1.02);
-        box-shadow: 0 24px 48px rgba(13,110,253,0.15) !important;
-        border-color: rgba(13,110,253,0.35) !important;
-    }
-    .template-card .card-img-wrapper {
-        position: relative;
-        aspect-ratio: 1 / 1.4142;
-        background: #f0f4ff;
-        overflow: hidden;
-        border-radius: 0;
-    }
-    .template-card img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        object-position: top center;
-        transition: transform 0.7s cubic-bezier(0.165, 0.84, 0.44, 1);
-    }
-    .template-card:hover img {
-        transform: scale(1.06);
-    }
-    /* Dual-button overlay */
-    .template-card .template-overlay {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(to top, rgba(10,10,30,0.75) 0%, rgba(10,10,30,0.2) 60%, transparent 100%);
-        backdrop-filter: blur(2px);
-        opacity: 0;
-        transition: opacity 0.35s ease;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: flex-end;
-        padding-bottom: 22px;
-        gap: 10px;
-        z-index: 2;
-    }
-    .template-card:hover .template-overlay {
-        opacity: 1;
-    }
-    .template-overlay .btn-use {
-        background: linear-gradient(135deg, #0d6efd, #6610f2);
-        color: white;
-        border: none;
-        border-radius: 50px;
-        padding: 9px 22px;
-        font-weight: 700;
-        font-size: 0.82rem;
-        letter-spacing: 0.3px;
-        box-shadow: 0 4px 15px rgba(13,110,253,0.45);
-        text-decoration: none;
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-        display: inline-block;
-    }
-    .template-overlay .btn-use:hover {
-        transform: scale(1.05);
-        box-shadow: 0 6px 20px rgba(13,110,253,0.6);
-        color: white;
-    }
-    /* Badge phổ biến */
-    .template-badge {
-        position: absolute;
-        top: 12px;
-        left: 12px;
-        z-index: 3;
-        padding: 4px 12px;
-        border-radius: 50px;
-        font-size: 0.7rem;
-        font-weight: 800;
-        letter-spacing: 0.5px;
-        text-transform: uppercase;
-        color: white;
-        background: linear-gradient(135deg, #ff6b35, #f7931e);
-        box-shadow: 0 3px 10px rgba(255,107,53,0.4);
-        animation: badge-pulse 2.5s ease infinite;
-    }
-    @@keyframes badge-pulse {
-        0%, 100% { box-shadow: 0 3px 10px rgba(255,107,53,0.4); }
-        50% { box-shadow: 0 3px 18px rgba(255,107,53,0.7); }
-    }
-    /* Card footer */
-    .template-card .card-footer-custom {
-        padding: 12px 15px 14px;
-        background: #fff;
-        border-top: 1px solid rgba(0,0,0,0.05);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-    }
-    .template-card .card-footer-custom h6 {
-        margin: 0;
-        font-weight: 700;
-        font-size: 0.85rem;
-        color: #1a202c;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        max-width: 150px;
-    }
-    .template-card .card-footer-custom .preview-icon {
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        background: rgba(13,110,253,0.1);
-        color: #0d6efd;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.8rem;
-        flex-shrink: 0;
-        transition: all 0.2s ease;
-        text-decoration: none;
-    }
-    .template-card:hover .card-footer-custom .preview-icon {
-        background: #0d6efd;
-        color: white;
-    }
-    /* CTA Button premium */
-    .btn-cv-explore {
-        background: linear-gradient(135deg, #0d6efd 0%, #6610f2 100%);
-        color: white;
-        border: none;
-        border-radius: 50px;
-        padding: 13px 40px;
-        font-weight: 700;
-        font-size: 1rem;
-        letter-spacing: 0.3px;
-        box-shadow: 0 6px 25px rgba(13,110,253,0.35);
-        transition: all 0.3s ease;
-        text-decoration: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-    }
-    .btn-cv-explore:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 35px rgba(13,110,253,0.5);
-        color: white;
-    }
-    .btn-cv-explore i { transition: transform 0.3s ease; }
-    .btn-cv-explore:hover i { transform: translateX(4px); }
-
-    /* PARTNERS SECTION */
-    .partners-section {
-        background-color: #f8f9fa;
-        padding-top: 4rem;
-        padding-bottom: 4rem;
-    }
-    .partner-logo-item {
-        background: #ffffff;
-        border: 1px solid #e9ecef;
-        border-radius: 12px;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 110px;
-        padding: 15px;
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-    .partner-logo-item:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08);
-    }
-    .partner-logo-img {
-        max-height: 60px;
-        max-width: 160px;
-        object-fit: contain;
-    }
-
-    /* AI FEATURES CSS */
-    .glow-on-hover {
-        transition: all 0.3s ease;
-    }
-    .glow-on-hover:hover {
-        box-shadow: 0 0 20px rgba(13, 110, 253, 0.4) !important;
-        transform: translateY(-2px);
-    }
-    .glow-on-hover-success {
-        transition: all 0.3s ease;
-    }
-    .glow-on-hover-success:hover {
-        box-shadow: 0 0 20px rgba(25, 135, 84, 0.4) !important;
-        transform: translateY(-2px);
-    }
-    .ai-type-animation {
-        overflow: hidden;
-        animation: fadeSlideRight 1s ease forwards;
-    }
-    .ai-float-1 {
-        animation: floatUpDown 3s ease-in-out infinite;
-    }
-    .ai-pulse-glow {
-        animation: pulseGlow 2s infinite;
-    }
-    .scanner-beam {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 3px;
-        background: linear-gradient(90deg, transparent, #20c997, transparent);
-        box-shadow: 0 0 10px #20c997;
-        z-index: 5;
-        animation: scanBeam 3s linear infinite;
-        opacity: 0.7;
-    }
-    @@keyframes fadeSlideRight {
-        from { opacity: 0; transform: translateX(-15px); }
-        to { opacity: 1; transform: translateX(0); }
-    }
-    @@keyframes floatUpDown {
-        0% { transform: translateY(0); }
-        50% { transform: translateY(-8px); }
-        100% { transform: translateY(0); }
-    }
-    @@keyframes pulseGlow {
-        0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.4); }
-        70% { box-shadow: 0 0 0 15px rgba(25, 135, 84, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
-    }
-    @@keyframes scanBeam {
-        0% { top: 5%; opacity: 0; }
-        15% { opacity: 1; }
-        85% { opacity: 1; }
-        100% { top: 95%; opacity: 0; }
-    }
-</style>
-
-<!-- HERO SECTION -->
-<section class="section-padding bg-mesh" style="overflow: hidden;">
-    <div class="container">
-        <div class="row align-items-center">
-            <div class="col-lg-6" data-aos="fade-right">
-                <span class="badge bg-primary-soft text-primary px-3 py-2 rounded-pill fw-bold mb-3 shadow-sm" style="background-color: rgba(13, 110, 253, 0.1);">
-                    <i class="fas fa-sparkles me-2"></i>Ứng dụng AI vào sự nghiệp của bạn
-                </span>
-                <h1 class="display-3 fw-bold mb-4" style="line-height: 1.1; color: #1a202c;">
-                    Tạo CV chuyên nghiệp <br>
-                    <span class="text-gradient typing-text" id="typing-target"></span>
-                </h1>
-                <p class="lead text-muted mb-5 pe-lg-5" style="font-size: 1.15rem;">
-                    Nâng tầm hồ sơ của bạn với sự hỗ trợ từ trí tuệ nhân tạo. 
-                    Chúng tôi giúp bạn vượt qua các hệ thống lọc hồ sơ (ATS) và gây ấn tượng mạnh với nhà tuyển dụng ngay từ cái nhìn đầu tiên.
-                </p>
-                <div class="d-flex flex-wrap gap-3">
-                    <a asp-controller="Resume" asp-action="VueTemplates" class="btn btn-premium btn-lg">
-                        <i class="fas fa-magic me-2"></i> Bắt đầu ngay miễn phí
-                    </a>
-                    <a asp-controller="Home" asp-action="Jobs" class="btn btn-outline-dark btn-lg rounded-pill px-4 fw-bold shadow-sm" style="border-width: 2px;">
-                         Khám phá việc làm
-                    </a>
-                </div>
-                <div class="mt-5 d-flex align-items-center gap-4 text-muted small">
-                    <div><i class="fas fa-check-circle text-success me-2"></i>Không cần thiết kế</div>
-                    <div><i class="fas fa-check-circle text-success me-2"></i>Tải xuống PDF tùy ý</div>
-                    <div><i class="fas fa-check-circle text-success me-2"></i>Gợi ý nội dung AI</div>
-                </div>
-            </div>
-            <div class="col-lg-6 mt-5 mt-lg-0" data-aos="zoom-in" data-aos-delay="200">
-                <div class="cv-mockup floating">
-                    <div class="cv-mockup-inner p-4">
-                        <div class="d-flex gap-4 align-items-start mb-4">
-                            <div class="cv-skeleton-circle"></div>
-                            <div class="flex-grow-1">
-                                <div class="cv-skeleton-line" style="width: 80%; height: 20px; background: #0d6efd; opacity: 0.2;"></div>
-                                <div class="cv-skeleton-line" style="width: 50%;"></div>
-                            </div>
-                        </div>
-                        <div class="cv-skeleton-line"></div>
-                        <div class="cv-skeleton-line"></div>
-                        <div class="cv-skeleton-line" style="width: 90%;"></div>
-                        <div class="cv-skeleton-line" style="width: 40%; margin-top: 30px;"></div>
-                        <div class="cv-skeleton-line"></div>
-                        <div class="cv-skeleton-line"></div>
-                        <div class="cv-skeleton-line" style="width: 70%;"></div>
-                    </div>
-                    <!-- Decorative elements -->
-                    <div class="position-absolute glass-card p-3 rounded-3 shadow-lg" style="top: -20px; right: -30px; width: 140px;" data-aos="fade-left" data-aos-delay="500">
-                        <div class="text-primary fw-bold small"><i class="fas fa-chart-line me-2"></i>ATS Score</div>
-                        <div class="h4 fw-bold m-0 text-success">98%</div>
-                    </div>
-                    <div class="position-absolute glass-card p-3 rounded-3 shadow-lg" style="bottom: 40px; left: -40px; width: 180px;" data-aos="fade-right" data-aos-delay="700">
-                        <div class="text-primary fw-bold small"><i class="fas fa-robot me-2"></i>AI Suggested</div>
-                        <div class="small m-0 text-muted">"Kỹ năng lãnh đạo"</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- STATS SECTION -->
-<section class="py-4 bg-white border-bottom">
-    <div class="container">
-        <div class="row g-4 justify-content-center">
-            <div class="col-md-3" data-aos="fade-up">
-                <div class="stat-card">
-                    <span class="stat-number text-primary">1000+</span>
-                    <span class="text-muted fw-bold">CV đã được tạo</span>
-                </div>
-            </div>
-            <div class="col-md-3" data-aos="fade-up" data-aos-delay="100">
-                <div class="stat-card">
-                    <span class="stat-number text-success">100+</span>
-                    <span class="text-muted fw-bold">Người đã tìm thấy việc</span>
-                </div>
-            </div>
-            <div class="col-md-3" data-aos="fade-up" data-aos-delay="200">
-                <div class="stat-card">
-                    <span class="stat-number text-info">@(displayTemplateCount)+</span>
-                    <span class="text-muted fw-bold">Mẫu CV độc quyền</span>
-                </div>
-            </div>
-            <div class="col-md-3" data-aos="fade-up" data-aos-delay="300">
-                <div class="stat-card">
-                    <span class="stat-number text-warning">@displayRating/5</span>
-                    <span class="text-muted fw-bold">Đánh giá hài lòng</span>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- AI PROMOTION SECTION -->
-<section id="ai-features" class="section-padding bg-white position-relative overflow-hidden">
-    <!-- Background element -->
-    <div class="position-absolute" style="top: -100px; left: -100px; width: 500px; height: 500px; background: radial-gradient(circle, rgba(102,16,242,0.05) 0%, rgba(255,255,255,0) 70%); z-index: 0;"></div>
-    
-    <div class="container position-relative" style="z-index: 1;">
-        <!-- Feature 1: AI CV Builder -->
-        <div class="row align-items-center" style="margin-bottom: 7rem;">
-            <div class="col-lg-6 mb-5 mb-lg-0 pe-lg-5" data-aos="fade-right">
-                <span class="badge rounded-pill fw-bold px-3 py-2 mb-3 d-inline-flex align-items-center gap-2" style="background: linear-gradient(135deg, rgba(13,110,253,0.1), rgba(102,16,242,0.1)); color: #6610f2;">
-                    <i class="fas fa-wand-magic-sparkles"></i> TÍNH NĂNG ĐỘC QUYỀN
-                </span>
-                <h2 class="display-5 fw-bold mb-4">Tối ưu hóa CV tự động với <span style="background: linear-gradient(135deg, #0d6efd, #6610f2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Trí Tuệ Nhân Tạo</span></h2>
-                <p class="text-muted fs-5 mb-4">Trợ lý AI thông minh của CVBuilder Pro sẽ phân tích, gợi ý và viết lại kinh nghiệm làm việc của bạn chuẩn xác đến từng từ ngữ, tối ưu hóa điểm chạm với nhà tuyển dụng.</p>
-                <ul class="list-unstyled mb-4">
-                    <li class="mb-3"><i class="fas fa-check-circle text-primary me-2"></i> Gợi ý câu từ chuyên nghiệp theo ngành nghề mục tiêu</li>
-                    <li class="mb-3"><i class="fas fa-check-circle text-primary me-2"></i> Tự động phân tích và sửa lỗi chính tả, ngữ pháp</li>
-                    <li class="mb-3"><i class="fas fa-check-circle text-primary me-2"></i> Khám phá bộ từ khóa chuẩn mực giúp lọt qua các bộ lọc ATS</li>
-                </ul>
-                <a asp-controller="Resume" asp-action="VueTemplates" class="btn btn-primary btn-lg rounded-pill px-4 fw-bold shadow-sm glow-on-hover">Trải nghiệm tạo CV AI <i class="fas fa-arrow-right ms-2"></i></a>
-            </div>
-            <div class="col-lg-6" data-aos="fade-left">
-                <!-- CSS Mockup for AI Builder -->
-                <div class="ai-mockup-box rounded-4 p-4 shadow-lg position-relative bg-white border" style="border-width: 2px !important;">
-                    <div class="d-flex align-items-center mb-4 border-bottom pb-3">
-                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 45px; height: 45px;">
-                            <i class="fas fa-robot fs-5"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0">Gemini AI Assistant</h6>
-                            <small class="text-muted">Đang viết lại kinh nghiệm làm việc...</small>
-                        </div>
-                    </div>
-                    <div class="typing-container p-2">
-                        <div class="text-muted small mb-3 position-relative"><del class="opacity-50">Làm việc nhóm tốt và hoàn thành dự án đúng hạn.</del>
-                           <span class="badge bg-danger position-absolute" style="top: -10px; right: 0; font-size: 0.6rem;">Cần cải thiện</span>
-                        </div>
-                        <div class="text-dark fw-semibold small bg-light p-3 rounded-3 border-start border-primary border-4 ai-type-animation shadow-sm lh-lg">
-                            "Đóng vai trò chủ chốt trong việc phối hợp liên phòng ban, dẫn dắt đội ngũ 5 thành viên hoàn thành dự án trước thời hạn 2 tuần, vượt 15% KPI đề ra."
-                        </div>
-                    </div>
-                    <!-- Floating element -->
-                    <div class="position-absolute bg-white rounded-pill px-3 py-2 shadow-lg border ai-float-1" style="bottom: -20px; right: -10px;">
-                        <span class="text-success fw-bold small"><i class="fas fa-bolt text-warning me-1"></i> +45% Độ chuyên nghiệp</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Feature 2: Smart Match -->
-        <div class="row align-items-center flex-row-reverse mt-4">
-            <div class="col-lg-6 mb-5 mb-lg-0 ps-lg-5" data-aos="fade-left">
-                <span class="badge rounded-pill fw-bold px-3 py-2 mb-3 d-inline-flex align-items-center gap-2" style="background: linear-gradient(135deg, rgba(25,135,84,0.1), rgba(20,164,77,0.1)); color: #198754;">
-                    <i class="fas fa-bullseye"></i> SMART MATCH
-                </span>
-                <h2 class="display-5 fw-bold mb-4">Công nghệ Smart Match - <span style="background: linear-gradient(135deg, #198754, #20c997); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Tìm việc chuẩn xác</span></h2>
-                <p class="text-muted fs-5 mb-4">Hệ thống sẽ quét toàn bộ kỹ năng trên CV của bạn, tự động chấm điểm và so khớp trực tiếp với hàng ngàn cơ hội việc làm. Không còn rải CV mù quáng!</p>
-                <div class="d-flex flex-column gap-3 mb-4 mt-2">
-                    <div class="d-flex align-items-start gap-3">
-                        <div class="bg-success bg-opacity-10 text-success rounded-circle p-2 mt-1"><i class="fas fa-search text-success"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1">Quét mô tả công việc (JD) đa chiều</h6>
-                            <p class="text-muted small mb-0">Phân tích yêu cầu nhà tuyển dụng và bóc tách các kỹ năng cốt lõi.</p>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-start gap-3">
-                        <div class="bg-success bg-opacity-10 text-success rounded-circle p-2 mt-1"><i class="fas fa-percent text-success"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-1">Tự động chấm điểm độ phù hợp</h6>
-                            <p class="text-muted small mb-0">Chỉ ưu tiên gợi ý những công việc bạn có tỷ lệ đậu (Match Score) cao nhất.</p>
-                        </div>
-                    </div>
-                </div>
-                <a asp-controller="Home" asp-action="Jobs" class="btn btn-success btn-lg rounded-pill px-4 fw-bold shadow-sm glow-on-hover-success mt-2">Khám phá việc làm phù hợp <i class="fas fa-arrow-right ms-2"></i></a>
-            </div>
-            <div class="col-lg-6" data-aos="fade-right">
-                <!-- CSS Mockup for Smart Match -->
-                <div class="smart-match-mockup position-relative mx-auto" style="max-width: 450px;">
-                    <!-- Fake Job Card -->
-                    <div class="bg-white border rounded-4 p-4 shadow mb-4 position-relative z-1" style="border-width: 2px !important;">
-                        <div class="d-flex justify-content-between align-items-start mb-3">
-                            <div class="d-flex gap-3 align-items-center">
-                                <div class="bg-light rounded p-2 border d-flex justify-content-center align-items-center" style="width:50px; height:50px;">
-                                    <i class="fas fa-building text-muted fs-4"></i>
-                                </div>
-                                <div>
-                                    <h5 class="fw-bold mb-1 fs-5">Senior Fullstack Developer</h5>
-                                    <span class="text-muted small">Công ty Công Nghệ Hàng Đầu</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <span class="badge bg-light text-dark border">C#</span>
-                            <span class="badge bg-light text-dark border">.NET Core</span>
-                            <span class="badge bg-light text-dark border">Vue.js</span>
-                            <span class="badge bg-light text-dark border">SQL Server</span>
-                        </div>
-                    </div>
-                    
-                    <!-- Scanner beam effect -->
-                    <div class="scanner-beam rounded"></div>
-
-                    <!-- Matching Badge Floating -->
-                    <div class="position-absolute bg-white rounded-pill px-4 py-2 shadow-lg border border-2 border-success ai-pulse-glow" style="top: -20px; right: -20px; z-index: 2;">
-                        <span class="text-success fw-bold fs-6"><i class="fas fa-bullseye text-success me-2"></i>Phù hợp 100%</span>
-                    </div>
-                    
-                    <!-- Connecting line -->
-                    <div class="position-absolute d-none d-sm-block" style="top: 100px; left: -20px; width: 60px; height: 100px; border-left: 2px dashed #198754; border-bottom: 2px dashed #198754; border-bottom-left-radius: 20px; z-index: 0; opacity: 0.4;"></div>
-                    
-                    <!-- Fake CV Card -->
-                    <div class="bg-white border rounded-4 p-3 shadow-sm position-relative z-1 d-flex align-items-center gap-3 ms-auto" style="width: 85%; margin-top: -15px;">
-                        <div class="bg-primary bg-opacity-10 p-2 rounded text-primary"><i class="fas fa-file-alt fs-4"></i></div>
-                        <div>
-                            <h6 class="fw-bold mb-0">Software_Engineer_CV.pdf</h6>
-                            <span class="text-success small fw-semibold"><i class="fas fa-check-circle me-1"></i>Trùng khớp mọi kỹ năng</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- PROCESS SECTION -->
-<section class="section-padding" data-aos="fade-up">
-    <div class="container text-center mb-4">
-        <h6 class="text-primary fw-bold text-uppercase ls-wide mb-3">Quy trình đơn giản</h6>
-        <h2 class="display-5 fw-bold">3 bước để có một bản CV hoàn hảo</h2>
-    </div>
-    <div class="container">
-        <div class="row g-5">
-            <div class="col-md-4">
-                <div class="bg-white p-4 rounded-4 shadow-sm border h-100 hover-lift d-flex flex-column align-items-center text-center" 
-                     style="background: linear-gradient(180deg, rgba(13, 110, 253, 0.05) 0%, var(--step-bg-bottom) 100%); border-top: 5px solid #0d6efd !important;">
-                    <div class="step-number" style="background: #0d6efd;">1</div>
-                    <h4 class="fw-bold mb-3">Chọn mẫu thiết kế</h4>
-                    <p class="text-muted flex-grow-1">Hơn 100+ mẫu CV chuẩn chỉnh, thiết kế chuyên nghiệp phù hợp với mọi ngành nghề.</p>
-                    <a asp-controller="Resume" asp-action="VueTemplates" class="btn btn-primary rounded-pill px-4 fw-bold mt-3">Tạo CV ngay</a>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="bg-white p-4 rounded-4 shadow-sm border h-100 hover-lift d-flex flex-column align-items-center text-center"
-                     style="background: linear-gradient(180deg, rgba(25, 135, 84, 0.05) 0%, var(--step-bg-bottom) 100%); border-top: 5px solid #198754 !important;">
-                    <div class="step-number" style="background: #198754;">2</div>
-                    <h4 class="fw-bold mb-3">Điền thông tin & AI hỗ trợ</h4>
-                    <p class="text-muted">Hệ thống AI Gemini sẽ giúp bạn trau chuốt câu từ và gợi ý các kỹ năng quan trọng.</p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="bg-white p-4 rounded-4 shadow-sm border h-100 hover-lift d-flex flex-column align-items-center text-center"
-                     style="background: linear-gradient(180deg, rgba(255, 193, 7, 0.05) 0%, var(--step-bg-bottom) 100%); border-top: 5px solid #ffc107 !important;">
-                    <div class="step-number" style="background: #ffc107;">3</div>
-                    <h4 class="fw-bold mb-3">Tải về & Ứng tuyển</h4>
-                    <p class="text-muted">Xuất file PDF chất lượng cao chỉ với một cú click và sẵn sàng gửi tới nhà tuyển dụng.</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- JOBS SECTION -->
-            @if (Model.LatestJobs != null && Model.LatestJobs.Any())
-            {
-                <section id="jobs-section" class="section-padding bg-white" data-aos="fade-up">
-                    <div class="container">
-                        <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3">
-                            <div>
-                                <h2 class="display-6 fw-bold mb-1">Cơ hội việc làm mới nhất</h2>
-                                <p class="text-muted mb-0">Những vị trí mơ ước đang chờ đợi bạn ứng tuyển ngay hôm nay.</p>
-                            </div>
-                            <a asp-controller="Home" asp-action="Jobs" class="btn btn-outline-primary rounded-pill px-4 fw-bold btn-lg">
-                                Xem tất cả cơ hội <i class="fas fa-arrow-right ms-2"></i>
-                            </a>
-                        </div>
-
-                        <div class="row g-4">
-                            @foreach (var job in Model.LatestJobs)
-                            {
-                                <div class="col-lg-4 col-md-6">
-                                    <div class="card h-100 p-4 hover-lift" style="border-radius: 20px;">
-                                        <div class="d-flex align-items-center mb-4">
-                                            <div class="bg-light p-2 rounded-3 me-3" style="width: 50px; height: 50px; border: 1px solid #eee;">
-                                                @if (!string.IsNullOrEmpty(job.employer_logo))
-                                                {
-                                                    <img src="@job.employer_logo" alt="Employer logo" class="w-100 h-100" style="object-fit: contain;"
-                                                         loading="lazy" decoding="async" width="50" height="50"
-                                                         onerror="this.onerror=null; this.src='https://icons.getbootstrap.com/assets/icons/building.svg';">
-                                                }
-                                                else
-                                                {
-                                                    <i class="fas fa-building text-muted"></i>
-                                                }
-                                            </div>
-                                            <div class="overflow-hidden">
-                                                <h6 class="fw-bold mb-1 text-truncate">@job.job_title</h6>
-                                                <p class="text-primary small mb-0 fw-semibold text-truncate">@job.employer_name</p>
-                                            </div>
-                                        </div>
-                                        <div class="d-flex gap-2 mb-3">
-                                            <span class="badge bg-danger-soft text-danger rounded-pill px-3 py-2" style="background-color: rgba(220, 53, 69, 0.1);">
-                                                <i class="fas fa-map-marker-alt me-1"></i> @(job.job_city ?? "Toàn quốc")
-                                            </span>
-                                            <span class="badge bg-success-soft text-success rounded-pill px-3 py-2" style="background-color: rgba(25, 135, 84, 0.1);">
-                                                <i class="fas fa-money-bill-wave me-1"></i> Thương lượng
-                                            </span>
-                                        </div>
-                                        <p class="text-muted small mb-4 flex-grow-1" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                                            @job.job_description
-                                        </p>
-                                        <a asp-controller="Home" asp-action="Details" asp-route-id="@job.job_id" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">
-                                            Chi tiết & Ứng tuyển
-                                        </a>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    </div>
-                </section>
-            }
-
-<!-- TEMPLATES SECTION -->
-<section id="templates-section" class="section-padding bg-mesh reveal-on-scroll" style="overflow: hidden;">
-    <div class="container">
-        <!-- Section Header Premium -->
-        <div class="text-center mb-2">
-            <span class="badge rounded-pill fw-bold px-3 py-2 mb-3 d-inline-flex align-items-center gap-2" style="background: linear-gradient(135deg, rgba(13,110,253,0.12), rgba(102,16,242,0.12)); color: #0d6efd; font-size: 0.8rem; letter-spacing: 0.5px;">
-                <i class="fas fa-layer-group"></i> KHO MẪU CV CHÍNH HÃNG
-            </span>
-            <h2 class="display-6 fw-bold mb-2">Kho mẫu CV chuẩn chỉnh <span class="text-gradient">ATS</span></h2>
-            <p class="text-muted mx-auto" style="max-width: 520px;">Mẫu CV được thiết kế bởi các chuyên gia nhân sự hàng đầu &mdash; được tối ưu để lọt qua mọi hệ thống ATS hiện đại.</p>
-            @if (Model.VueTemplates != null && Model.VueTemplates.Any())
-            {
-                var totalCount = Model.VueTemplates.Count();
-                var roundedCount = (totalCount / 10) * 10; // Làm tròn xuống hàng chục: 32 → 30
-                <div class="mt-3 d-inline-flex align-items-center gap-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="fw-black" style="font-size: 2.8rem; line-height: 1; background: linear-gradient(135deg, #0d6efd, #6610f2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">@roundedCount+</span>
-                        <span class="fw-bold text-muted" style="font-size: 1rem; line-height: 1.2;">mẫu CV<br>độc quyền</span>
-                    </div>
-                    <div class="vr" style="height: 30px; opacity: 0.2;"></div>
-                    <div class="d-flex align-items-center gap-2 text-muted small fw-semibold">
-                        <span class="d-inline-block rounded-circle" style="width:8px;height:8px;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,0.2);flex-shrink:0;"></span>
-                        Cập nhật liên tục
-                    </div>
-                </div>
-            }
-        </div>
-        
-        <!-- Marquee Track -->
-        <div class="cv-marquee-container">
-            <div class="cv-marquee-wrapper">
-                @if (Model.VueTemplates != null && Model.VueTemplates.Any())
-                {
-                    var popularIndices = new HashSet<int> { 0, 1, 2 };
-                    int idx = 0;
-                    @* Render lần 1 *@
-                    foreach (var template in Model.VueTemplates)
-                    {
-                        bool isPopular = popularIndices.Contains(idx);
-                        <div class="cv-marquee-item">
-                            <div class="card border-0 h-100 template-card">
-                                <div class="card-img-wrapper">
-                                    <img src="@template.ThumbnailUrl" alt="@template.TemplateName"
-                                         loading="lazy" decoding="async" width="240" height="340"
-                                         onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1586281380117-5a60ae2050cc?q=80&w=400'">
-                                    @if (isPopular)
-                                    {
-                                        <span class="template-badge"><i class="fas fa-fire me-1"></i>Phổ biến</span>
-                                    }
-                                    <div class="template-overlay">
-                                        <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="btn-use">
-                                            <i class="fas fa-magic me-1"></i> Dùng mẫu này
-                                        </a>
-                                    </div>
-                                </div>
-                                <div class="card-footer-custom">
-                                    <h6>@template.TemplateName</h6>
-                                    <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="preview-icon" title="Xem trước">
-                                        <i class="fas fa-arrow-right"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        idx++;
-                    }
-
-                    idx = 0;
-                    @* Render lần 2 (để tạo vòng lặp vô hạn) *@
-                    foreach (var template in Model.VueTemplates)
-                    {
-                        bool isPopular = popularIndices.Contains(idx);
-                        <div class="cv-marquee-item">
-                            <div class="card border-0 h-100 template-card">
-                                <div class="card-img-wrapper">
-                                    <img src="@template.ThumbnailUrl" alt="@template.TemplateName"
-                                         loading="lazy" decoding="async" width="240" height="340"
-                                         onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1586281380117-5a60ae2050cc?q=80&w=400'">
-                                    @if (isPopular)
-                                    {
-                                        <span class="template-badge"><i class="fas fa-fire me-1"></i>Phổ biến</span>
-                                    }
-                                    <div class="template-overlay">
-                                        <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="btn-use">
-                                            <i class="fas fa-magic me-1"></i> Dùng mẫu này
-                                        </a>
-                                    </div>
-                                </div>
-                                <div class="card-footer-custom">
-                                    <h6>@template.TemplateName</h6>
-                                    <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="preview-icon" title="Xem trước">
-                                        <i class="fas fa-arrow-right"></i>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-                        idx++;
-                    }
-                }
-                else
-                {
-                    <div class="w-100 text-center py-5">
-                        <p class="text-muted">Đang cập nhật các mẫu VueCV mới nhất...</p>
-                    </div>
-                }
-            </div>
-        </div>
-
-        <!-- CTA Button -->
-        <div class="text-center mt-4">
-            <a asp-controller="Resume" asp-action="VueTemplates" class="btn-cv-explore">
-                Khám phá toàn bộ kho mẫu CV
-                <i class="fas fa-arrow-right"></i>
-            </a>
-        </div>
-    </div>
-</section>
-
-@if (Model.PartnerCompanies != null && Model.PartnerCompanies.Any())
-{
-    <!-- PARTNERS SECTION -->
-    <section class="partners-section reveal-on-scroll">
+<div id="scv-home" class="scv-home">
+    <!-- 1. HERO SECTION -->
+    <section class="scv-hero scv-border-b">
         <div class="container">
-            <div class="text-center mb-5">
-                <span class="badge bg-primary-soft text-primary px-3 py-2 rounded-pill fw-bold mb-3">ĐỐI TÁC TIN CẬY</span>
-                <h2 class="display-5 fw-bold mb-0" style="color: #1a202c;">Là lựa chọn của nhiều công ty lớn</h2>
-                <p class="text-muted mt-3">Đồng hành cùng hàng ngàn nhà tuyển dụng uy tín trên toàn quốc để mang đến cơ hội việc làm tốt nhất cho bạn.</p>
-            </div>
-            <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-4 justify-content-center align-items-center">
-                @foreach (var company in Model.PartnerCompanies)
-                {
-                    <div class="col">
-                        <a href="/Companies/Details/@company.CompanyID" title="Xem chi tiết @company.Name" class="text-decoration-none">
-                            <div class="partner-logo-item">
-                                <img src="@company.LogoUrl" class="partner-logo-img" alt="@company.Name" 
-                                     loading="lazy" decoding="async" width="160" height="60"
-                                     onerror="this.onerror=null; this.src='https://placehold.co/150x50/f8f9fa/6c757d?text=Logo';">
-                            </div>
+            <div class="row align-items-center g-5">
+                <div class="col-lg-6">
+                    <span class="scv-hero-pill">
+                        <i class="fas fa-sparkles" aria-hidden="true"></i>
+                        <span>Ứng dụng AI vào sự nghiệp của bạn</span>
+                    </span>
+                    <h1 class="scv-heading-xl mb-3">
+                        Tạo CV chuyên nghiệp<br />
+                        <span class="scv-typing-line" id="scv-typing-target">Chỉ trong vài phút.</span>
+                    </h1>
+                    <p class="scv-lead mb-4 pe-lg-4">
+                        Nâng tầm hồ sơ của bạn với sự hỗ trợ từ trí tuệ nhân tạo. Chúng tôi giúp bạn vượt qua các hệ thống lọc hồ sơ (ATS) và gây ấn tượng mạnh với nhà tuyển dụng ngay từ cái nhìn đầu tiên.
+                    </p>
+                    <div class="d-flex flex-wrap gap-3">
+                        <a asp-controller="Resume" asp-action="VueTemplates" class="scv-hero-btn-primary">
+                            <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                            <span>Bắt đầu ngay miễn phí</span>
+                        </a>
+                        <a asp-controller="Home" asp-action="Jobs" class="scv-hero-btn-outline">
+                            <span>Khám phá việc làm</span>
                         </a>
                     </div>
-                }
+                    <div class="scv-trust-row">
+                        <span class="scv-trust-item">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            Không cần thiết kế
+                        </span>
+                        <span class="scv-trust-item">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            Tải xuống PDF tùy ý
+                        </span>
+                        <span class="scv-trust-item">
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            Gợi ý nội dung AI
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Khung xem trước CV mẫu bồng bềnh nhún nhẹ đồng bộ 2 thẻ nổi (không đè chữ) -->
+                <div class="col-lg-6">
+                    <div class="scv-hero-stage-wrap">
+                        <div class="scv-hero-stage">
+                            <!-- Thẻ nổi góc trên phải: gắn cùng khung CV để nhún đồng pha -->
+                            <div class="scv-hero-float-chip is-top-right">
+                                <span class="scv-icon-box scv-icon-box-green" style="width: 30px; height: 30px; font-size: 0.78rem;" aria-hidden="true">
+                                    <i class="fas fa-chart-line"></i>
+                                </span>
+                                <div>
+                                    <div class="scv-muted" style="font-size: 0.66rem; font-weight: 600;">ATS Score</div>
+                                    <div class="fw-bold scv-success-text" style="font-size: 0.9rem; font-variant-numeric: tabular-nums;">96%</div>
+                                </div>
+                            </div>
+
+                            <div class="scv-stage-bar">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="scv-stage-dots" aria-hidden="true">
+                                        <span></span><span></span><span></span>
+                                    </span>
+                                    <span class="scv-muted fw-medium">SmartCV_Profile_2026.pdf</span>
+                                </div>
+                            </div>
+
+                            <!-- Thanh chấm điểm ATS trực quan ngay trên mặt giấy CV -->
+                            <div class="scv-ats-meter">
+                                <span class="fw-semibold scv-text-main">Mức khớp JD</span>
+                                <div class="scv-ats-bar-track" aria-hidden="true">
+                                    <div class="scv-ats-bar-fill"></div>
+                                </div>
+                                <span class="scv-muted" style="font-variant-numeric: tabular-nums;">Từ khóa 98% · Bố cục 95%</span>
+                            </div>
+
+                            <!-- Tầng 3: Mặt giấy CV luôn sáng để giữ trải nghiệm đọc tài liệu chân thực -->
+                            <div class="scv-mini-cv force-light-card" data-bs-theme="light">
+                                <div class="scv-mini-cv-head">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="scv-mini-cv-avatar" aria-hidden="true">
+                                            <i class="fas fa-user-tie"></i>
+                                        </div>
+                                        <div>
+                                            <div class="scv-mini-cv-name">Hồ sơ Ứng viên Mẫu</div>
+                                            <p class="scv-mini-cv-role">Fullstack Software Engineer · Portfolio #01</p>
+                                        </div>
+                                    </div>
+                                    <span class="scv-mini-cv-tag is-matched">Chuẩn ATS</span>
+                                </div>
+
+                                <div class="scv-mini-cv-grid">
+                                    <!-- Cột trái: Chỉ số kỹ năng trực quan -->
+                                    <div class="scv-mini-cv-side">
+                                        <div class="scv-mini-cv-label">Chỉ số hồ sơ</div>
+                                        <div class="scv-mini-cv-metric">
+                                            <div class="scv-mini-cv-metric-head"><span>Từ khóa JD</span><span>98%</span></div>
+                                            <div class="scv-mini-cv-metric-bar"><span style="width: 98%;"></span></div>
+                                        </div>
+                                        <div class="scv-mini-cv-metric">
+                                            <div class="scv-mini-cv-metric-head"><span>Định lượng</span><span>94%</span></div>
+                                            <div class="scv-mini-cv-metric-bar"><span style="width: 94%;"></span></div>
+                                        </div>
+                                        <div class="scv-mini-cv-metric">
+                                            <div class="scv-mini-cv-metric-head"><span>Cấu trúc ATS</span><span>96%</span></div>
+                                            <div class="scv-mini-cv-metric-bar"><span style="width: 96%;"></span></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Cột phải: Nội dung đã được AI tối ưu & 5 kỹ năng khớp JD trên 1 hàng -->
+                                    <div>
+                                        <div class="scv-mini-cv-label">Kinh nghiệm nổi bật</div>
+                                        <div class="scv-mini-cv-ai-box mb-2">
+                                            <div class="scv-mini-cv-ai-tag">
+                                                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                                                <span>AI đã chuẩn hóa theo STAR</span>
+                                            </div>
+                                            <p class="scv-mini-cv-item mb-0">
+                                                Tối ưu truy vấn SQL &amp; cache Redis, giảm 42% độ trễ API thanh toán giờ cao điểm.
+                                            </p>
+                                        </div>
+
+                                        <div class="scv-mini-cv-label mb-1">Kỹ năng khớp JD</div>
+                                        <div class="scv-mini-cv-tags scv-mini-cv-tags-row" id="heroSkillTags">
+                                            <span class="scv-mini-cv-tag is-matched">C#</span>
+                                            <span class="scv-mini-cv-tag">.NET</span>
+                                            <span class="scv-mini-cv-tag">SQL</span>
+                                            <span class="scv-mini-cv-tag">Docker</span>
+                                            <span class="scv-mini-cv-tag">Vue</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Thẻ nổi góc dưới trái: nằm sát mép đáy khung, không chạm vào chữ trên mặt giấy -->
+                            <div class="scv-hero-float-chip is-bottom-left">
+                                <span class="scv-icon-box" style="width: 30px; height: 30px; font-size: 0.78rem;" aria-hidden="true">
+                                    <i class="fas fa-robot"></i>
+                                </span>
+                                <div>
+                                    <div class="scv-muted" style="font-size: 0.66rem; font-weight: 600;">AI gợi ý kỹ năng</div>
+                                    <div class="fw-bold scv-text-main" style="font-size: 0.76rem;">“Tối ưu truy vấn &amp; CI/CD”</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
-}
 
-<!-- BLOG SECTION -->
-<section id="blog-section" class="py-5 bg-light reveal-on-scroll">
-    <div class="container position-relative">
-        <!-- Section Header -->
-        <div class="text-center mb-5">
-            <span class="badge bg-primary-soft text-primary px-3 py-2 rounded-pill fw-bold mb-3" style="background: rgba(13,110,253,0.1); border: 1px solid rgba(13,110,253,0.2);">
-                <i class="fas fa-graduation-cap me-1"></i> KIẾN THỨC CHUYÊN GIA
-            </span>
-            <h2 class="display-5 fw-bold mb-0">Cẩm nang nghề nghiệp</h2>
-            <p class="text-muted mt-2">Nâng tầm bản thân với những bí quyết từ các chuyên gia nhân sự hàng đầu.</p>
+    <!-- 2. STATS CARDS (4 ô rời nhau gọn sạch, không icon, phối màu SaaS hài hòa Light/Dark) -->
+    <section class="scv-section scv-border-b py-4">
+        <div class="container">
+            <div class="row g-3 g-md-4 justify-content-center">
+                <div class="col-6 col-md-3">
+                    <div class="scv-stat-card scv-stat-blue">
+                        <span class="scv-stat-value">1.000+</span>
+                        <span class="scv-stat-label">CV đã được tạo</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="scv-stat-card scv-stat-green">
+                        <span class="scv-stat-value">100+</span>
+                        <span class="scv-stat-label">Người đã tìm thấy việc</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="scv-stat-card scv-stat-indigo">
+                        <span class="scv-stat-value">@(displayTemplateCount)+</span>
+                        <span class="scv-stat-label">Mẫu CV độc quyền</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="scv-stat-card scv-stat-amber">
+                        <span class="scv-stat-value">@displayRating/5</span>
+                        <span class="scv-stat-label">Đánh giá hài lòng</span>
+                    </div>
+                </div>
+            </div>
         </div>
+    </section>
 
-        <!-- Carousel Container with Flanking Navigation Buttons -->
-        <div class="blog-carousel-container position-relative">
-            <!-- Left Side Arrow -->
-            <button type="button" class="btn-blog-nav nav-side-prev" id="btnBlogPrev" aria-label="Bài trước" title="Bài trước">
-                <i class="fas fa-chevron-left"></i>
-            </button>
-
-            <!-- Carousel Track -->
-            <div class="blog-carousel-track" id="blogTrack">
-                <!-- Blog Item 1 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('intro')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/interview_tips.png" class="card-img-top" alt="Interview Tips" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-blue"><i class="fas fa-comments me-1"></i> Mẹo Phỏng Vấn</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock text-primary"></i> 5 phút đọc</div>
-                                <h5 class="card-title">Trả lời "Giới thiệu bản thân" chuyên nghiệp</h5>
-                                <p class="card-text">Khám phá cách kể một câu chuyện sự nghiệp đầy cảm hứng, tập trung vào những giá trị thực tế bạn mang lại để chinh phục nhà tuyển dụng ngay lập tức.</p>
-                            </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
-                            </div>
-                        </div>
+    <!-- 3. AI FEATURES & SMART MATCH -->
+    <section id="ai-features" class="scv-section scv-section-pad scv-border-b">
+        <div class="container">
+            <!-- Feature 1: Trợ lý AI viết CV -->
+            <div class="row align-items-center g-5 mb-5 pb-lg-4 scv-reveal">
+                <div class="col-lg-6 pe-lg-5">
+                    <div class="scv-eyebrow">
+                        <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                        <span>Trợ lý viết CV bằng AI</span>
                     </div>
+                    <h2 class="scv-heading-lg mb-3">
+                        Tối ưu câu chữ CV tự động với <span class="scv-accent-text">Trí tuệ nhân tạo</span>
+                    </h2>
+                    <p class="scv-lead mb-4">
+                        Trợ lý AI của SmartCV phân tích, gợi ý và chuẩn hóa kinh nghiệm làm việc theo cấu trúc hướng kết quả, giúp hồ sơ nổi bật trước nhà tuyển dụng.
+                    </p>
+                    <ul class="scv-feature-list">
+                        <li>
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            <span>Gợi ý động từ mạnh và cách lượng hóa thành tựu theo đúng vị trí mục tiêu.</span>
+                        </li>
+                        <li>
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            <span>Tự động rà soát chính tả, ngữ pháp và bố cục trình bày súc tích.</span>
+                        </li>
+                        <li>
+                            <i class="fas fa-check-circle" aria-hidden="true"></i>
+                            <span>Đề xuất bộ từ khóa chuyên ngành giúp hồ sơ vượt qua hệ thống lọc ATS.</span>
+                        </li>
+                    </ul>
+                    <a asp-controller="Resume" asp-action="VueTemplates" class="scv-btn-primary">
+                        <span>Trải nghiệm tạo CV AI</span>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
                 </div>
 
-                <!-- Blog Item 2 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('errors')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/cv_design.png" class="card-img-top" alt="CV Writing" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-green"><i class="fas fa-file-alt me-1"></i> Hồ Sơ Chuyên Nghiệp</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock text-success"></i> 7 phút đọc</div>
-                                <h5 class="card-title">Top 5 sai lầm khi viết CV cho Dev IT</h5>
-                                <p class="card-text">Hướng dẫn chi tiết cách tránh những lỗi sơ đẳng về trình bày và thuật toán ATS, giúp bản hồ sơ của bạn luôn lọt vào mắt xanh của HR giữa hàng nghìn ứng viên.</p>
+                <div class="col-lg-6">
+                    <div class="scv-panel">
+                        <div class="d-flex align-items-center justify-content-between gap-3 pb-3 mb-3 scv-border-b">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="scv-icon-box" aria-hidden="true">
+                                    <i class="fas fa-robot"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold scv-text-main">SmartCV AI Assistant</div>
+                                    <small class="scv-muted">Chuẩn hóa mô tả kinh nghiệm theo mô hình STAR</small>
+                                </div>
                             </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
-                            </div>
+                            <span class="scv-status-chip">+45% rõ ràng</span>
                         </div>
-                    </div>
-                </div>
 
-                <!-- Blog Item 3 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('salary')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/career_growth.png" class="card-img-top" alt="Career Growth" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-amber"><i class="fas fa-chart-line me-1"></i> Lộ Trình Sự Nghiệp</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock text-warning"></i> 10 phút đọc</div>
-                                <h5 class="card-title">Lộ trình đạt mức lương 1000$ cho Junior</h5>
-                                <p class="card-text">Lộ trình rõ ràng cho người mới bắt đầu: Từ việc tham gia dự án thực tế đến cách kết nối với các chuyên gia trong ngành để đạt được thu nhập kỳ vọng.</p>
+                        <div class="scv-diff-before">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="small fw-semibold scv-muted">Trước khi tối ưu</span>
+                                <span class="scv-tag-muted">Thiếu số liệu</span>
                             </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
+                            <div class="small scv-muted">
+                                <del>Làm việc nhóm tốt và hoàn thành dự án đúng hạn.</del>
                             </div>
                         </div>
-                    </div>
-                </div>
 
-                <!-- Blog Item 4 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('negotiate')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/salary_negotiation.png" class="card-img-top" alt="Salary Negotiation" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-purple"><i class="fas fa-hand-holding-usd me-1"></i> Đàm Phán Lương</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock" style="color: #8b5cf6;"></i> 6 phút đọc</div>
-                                <h5 class="card-title">Bí quyết đàm phán lương vượt 30% khi phỏng vấn IT</h5>
-                                <p class="card-text">Tối đa hóa mức thu nhập mong muốn: Nhận diện khoảng ngân sách của doanh nghiệp, làm chủ con số thị trường và nghệ thuật đàm phán phúc lợi.</p>
+                        <div class="scv-diff-after">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="small fw-semibold scv-accent-text">Sau khi AI gợi ý</span>
+                                <span class="small scv-muted">Đã lượng hóa kết quả</span>
                             </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Blog Item 5 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('ats')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/ats_tech.png" class="card-img-top" alt="ATS Technology" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-teal"><i class="fas fa-robot me-1"></i> Công Nghệ ATS</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock" style="color: #06b6d4;"></i> 8 phút đọc</div>
-                                <h5 class="card-title">Bí thuật vượt bộ lọc ATS của các tập đoàn công nghệ</h5>
-                                <p class="card-text">Tối ưu hóa hồ sơ chuẩn thuật toán 2026: Cách trích xuất từ khóa chuẩn JD, chọn định dạng font chuẩn và đo lường thành tựu theo công thức Google XYZ.</p>
-                            </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Blog Item 6 -->
-                <div class="blog-carousel-item">
-                    <div class="blog-card-premium" onclick="openBlogModal('coding')">
-                        <div class="card-img-wrapper">
-                            <img src="/images/blog/code_interview.png" class="card-img-top" alt="Coding Interview" loading="lazy" decoding="async" width="380" height="220">
-                            <span class="badge-category badge-rose"><i class="fas fa-code me-1"></i> Phỏng Vấn Kỹ Thuật</span>
-                        </div>
-                        <div class="card-body">
-                            <div>
-                                <div class="reading-time mb-2"><i class="far fa-clock" style="color: #f43f5e;"></i> 9 phút đọc</div>
-                                <h5 class="card-title">Chiến lược chinh phục vòng Live Coding & System Design</h5>
-                                <p class="card-text">Vượt qua thử thách thuật toán trực tiếp: Phương pháp suy nghĩ thành tiếng (Think Out Loud), xử lý Edge cases và tối ưu độ phức tạp Big O.</p>
-                            </div>
-                            <div class="read-more-link">
-                                Đọc chi tiết <i class="fas fa-arrow-right"></i>
-                            </div>
+                            <p class="mb-0">
+                                “Phối hợp liên phòng ban dẫn dắt đội ngũ 5 thành viên hoàn thành dự án trước thời hạn 2 tuần, vượt 15% chỉ tiêu KPI đề ra.”
+                            </p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Right Side Arrow -->
-            <button type="button" class="btn-blog-nav nav-side-next" id="btnBlogNext" aria-label="Bài tiếp theo" title="Bài tiếp theo">
-                <i class="fas fa-chevron-right"></i>
-            </button>
+            <!-- Feature 2: Smart Match (Tông Xanh lá xen kẽ với khối Xanh dương phía trên) -->
+            <div class="row align-items-center flex-row-reverse g-5 pt-lg-4 scv-reveal">
+                <div class="col-lg-6 ps-lg-5">
+                    <div class="scv-eyebrow scv-eyebrow-green">
+                        <i class="fas fa-bullseye" aria-hidden="true"></i>
+                        <span>Smart Match</span>
+                    </div>
+                    <h2 class="scv-heading-lg mb-3">
+                        So khớp CV với JD theo <span class="scv-success-text">độ tương đồng ngữ nghĩa</span>
+                    </h2>
+                    <p class="scv-lead mb-4">
+                        Hệ thống đối chiếu kỹ năng thực tế trên CV với yêu cầu tuyển dụng để tính điểm phù hợp và chỉ ra chính xác khoảng trống từ khóa cần bổ sung.
+                    </p>
+                    <ul class="scv-feature-list scv-feature-list-green">
+                        <li>
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <span><strong>Bóc tách JD đa chiều:</strong> Nhận diện nhóm kỹ năng bắt buộc, công cụ và kinh nghiệm liên quan.</span>
+                        </li>
+                        <li>
+                            <i class="fas fa-chart-bar" aria-hidden="true"></i>
+                            <span><strong>Chấm điểm Match Score minh bạch:</strong> Ưu tiên hiển thị các cơ hội có tỷ lệ phù hợp cao nhất với hồ sơ của bạn.</span>
+                        </li>
+                    </ul>
+                    <a asp-controller="Home" asp-action="Jobs" class="scv-btn-success">
+                        <span>Khám phá việc làm phù hợp</span>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
 
-            <!-- Dots Indicator -->
-            <div class="blog-carousel-dots d-flex justify-content-center align-items-center gap-2" id="blogDots"></div>
+                <div class="col-lg-6">
+                    <!-- Giữ lại nguyên bố cục Smart Match gốc (Ảnh 3) tương thích Light & Dark Mode -->
+                    <div class="scv-sm-classic">
+                        <!-- Badge nổi góc trên phải có nhịp pulse -->
+                        <div class="scv-sm-pulse-badge">
+                            <i class="fas fa-bullseye" aria-hidden="true"></i>
+                            <span>Phù hợp 100%</span>
+                        </div>
+
+                        <!-- Thẻ mô tả vị trí tuyển dụng kèm tia quét xanh ngọc -->
+                        <div class="scv-sm-job-card">
+                            <div class="scv-sm-scanner" aria-hidden="true"></div>
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                <div class="scv-job-logo" style="width: 48px; height: 48px;" aria-hidden="true">
+                                    <i class="fas fa-building fs-5"></i>
+                                </div>
+                                <div>
+                                    <div class="fw-bold scv-text-main fs-5">Senior Fullstack Developer</div>
+                                    <small class="scv-muted">Công ty Công Nghệ Hàng Đầu</small>
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <span class="scv-tag-muted">C#</span>
+                                <span class="scv-tag-muted">.NET Core</span>
+                                <span class="scv-tag-muted">Vue.js</span>
+                                <span class="scv-tag-muted">SQL Server</span>
+                            </div>
+                        </div>
+
+                        <!-- Đường nối chữ L nét đứt màu xanh lá -->
+                        <div class="scv-sm-l-line d-none d-sm-block" aria-hidden="true"></div>
+
+                        <!-- Thẻ hồ sơ ứng viên trùng khớp lệch phải phía dưới -->
+                        <div class="scv-sm-cv-card">
+                            <div class="scv-icon-box" aria-hidden="true">
+                                <i class="fas fa-file-alt fs-5"></i>
+                            </div>
+                            <div>
+                                <div class="fw-bold scv-text-main">Software_Engineer_CV.pdf</div>
+                                <span class="small fw-semibold scv-success-text">
+                                    <i class="fas fa-check-circle me-1" aria-hidden="true"></i>Trùng khớp mọi kỹ năng
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
-    </div>
-</section>
+    </section>
 
-<!-- BLOG MODAL -->
-<div class="modal fade" id="blogDetailModal" tabindex="-1" aria-hidden="true">
+    <!-- 4. PROCESS 3 STEPS (3 thẻ minh họa giao diện sản phẩm trực quan với màu nhấn riêng) -->
+    <section class="scv-section-surface scv-section-pad scv-border-b scv-reveal">
+        <div class="container">
+            <div class="text-center mb-5 mx-auto" style="max-width: 620px;">
+                <div class="scv-eyebrow">Quy trình đơn giản</div>
+                <h2 class="scv-heading-lg mb-2">3 bước để hoàn thiện bản CV chuẩn ATS</h2>
+                <p class="scv-lead mb-0">Trải nghiệm luồng tạo hồ sơ trực quan từ chọn mẫu, tối ưu nội dung AI đến xuất PDF ứng tuyển.</p>
+            </div>
+
+            <div class="scv-steps-wrap">
+                <div class="row g-4">
+                    <!-- Bước 01: Chọn mẫu CV (Xanh dương) -->
+                    <div class="col-md-4">
+                        <div class="scv-step-card scv-step-blue">
+                            <div class="scv-step-stage" aria-hidden="true">
+                                <span class="scv-step-stage-num">
+                                    <i class="fas fa-layer-group"></i> Bước 01
+                                </span>
+                                <div class="scv-mini-sheets">
+                                    <div class="scv-mini-sheet is-left">
+                                        <span class="scv-mini-sheet-bar is-accent"></span>
+                                        <span class="scv-mini-sheet-bar"></span>
+                                        <span class="scv-mini-sheet-bar" style="width: 75%;"></span>
+                                        <span class="scv-mini-sheet-bar"></span>
+                                    </div>
+                                    <div class="scv-mini-sheet is-center">
+                                        <span class="scv-mini-sheet-check"><i class="fas fa-check"></i></span>
+                                        <span class="scv-mini-sheet-bar is-accent"></span>
+                                        <span class="scv-mini-sheet-bar"></span>
+                                        <span class="scv-mini-sheet-bar" style="width: 85%;"></span>
+                                        <span class="scv-mini-sheet-bar" style="width: 60%;"></span>
+                                        <span class="scv-mini-sheet-bar"></span>
+                                    </div>
+                                    <div class="scv-mini-sheet is-right">
+                                        <span class="scv-mini-sheet-bar is-accent"></span>
+                                        <span class="scv-mini-sheet-bar" style="width: 80%;"></span>
+                                        <span class="scv-mini-sheet-bar"></span>
+                                        <span class="scv-mini-sheet-bar" style="width: 70%;"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <h3 class="h5 fw-bold scv-text-main mb-2">Chọn mẫu thiết kế</h3>
+                            <p class="scv-muted small mb-4">
+                                Hơn @(displayTemplateCount)+ mẫu CV bố cục cân đối, phân cấp chữ rõ ràng và tương thích chuẩn máy lọc ATS.
+                            </p>
+                            <a asp-controller="Resume" asp-action="VueTemplates" class="scv-step-action">
+                                <span>Chọn mẫu ngay</span>
+                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Bước 02: AI hỗ trợ viết CV (Xanh lá) -->
+                    <div class="col-md-4">
+                        <div class="scv-step-card scv-step-green">
+                            <div class="scv-step-stage" aria-hidden="true">
+                                <span class="scv-step-stage-num">
+                                    <i class="fas fa-wand-magic-sparkles"></i> Bước 02
+                                </span>
+                                <div class="scv-step-ai-demo">
+                                    <div class="scv-step-ai-old">Làm việc nhóm và hoàn thành dự án...</div>
+                                    <div class="scv-step-ai-new">
+                                        <span class="text-truncate">Dẫn dắt 5 kỹ sư, vượt 15% KPI</span>
+                                        <span class="scv-status-chip flex-shrink-0" style="padding: 0.12rem 0.42rem; font-size: 0.64rem;">+45%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <h3 class="h5 fw-bold scv-text-main mb-2">Điền thông tin &amp; AI hỗ trợ</h3>
+                            <p class="scv-muted small mb-4">
+                                Trợ lý AI trau chuốt câu chữ theo mô hình STAR, gợi ý động từ mạnh và bổ sung từ khóa còn thiếu theo JD.
+                            </p>
+                            <a asp-controller="Resume" asp-action="VueTemplates" class="scv-step-action">
+                                <span>Thử trợ lý AI</span>
+                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Bước 03: Xuất PDF & Ứng tuyển (Indigo) -->
+                    <div class="col-md-4">
+                        <div class="scv-step-card scv-step-indigo">
+                            <div class="scv-step-stage" aria-hidden="true">
+                                <span class="scv-step-stage-num">
+                                    <i class="fas fa-paper-plane"></i> Bước 03
+                                </span>
+                                <div class="scv-step-pdf-demo">
+                                    <div class="overflow-hidden">
+                                        <div class="fw-bold scv-text-main text-truncate" style="font-size: 0.74rem;">
+                                            <i class="fas fa-file-pdf me-1" style="color: var(--scv-indigo);"></i>SmartCV_A4.pdf
+                                        </div>
+                                        <div class="scv-muted" style="font-size: 0.66rem;">Sẵn sàng gửi nhà tuyển dụng</div>
+                                    </div>
+                                    <div class="scv-step-score-ring">
+                                        <span>96%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <h3 class="h5 fw-bold scv-text-main mb-2">Tải PDF &amp; Ứng tuyển</h3>
+                            <p class="scv-muted small mb-4">
+                                Xuất tệp PDF sắc nét chuẩn A4 chỉ trong một lần nhấn và so khớp trực tiếp vào các vị trí đang tuyển.
+                            </p>
+                            <a asp-controller="Home" asp-action="Jobs" class="scv-step-action">
+                                <span>Khám phá việc làm</span>
+                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. LATEST JOBS -->
+    @if (Model.LatestJobs != null && Model.LatestJobs.Any())
+    {
+        <section id="jobs-section" class="scv-section scv-section-pad scv-border-b scv-reveal">
+            <div class="container">
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4 gap-3">
+                    <div>
+                        <div class="scv-eyebrow">Việc làm nổi bật</div>
+                        <h2 class="scv-heading-lg mb-1">Cơ hội việc làm mới nhất</h2>
+                        <p class="scv-muted mb-0">Cập nhật liên tục từ các doanh nghiệp đang tuyển dụng trực tiếp.</p>
+                    </div>
+                    <a asp-controller="Home" asp-action="Jobs" class="scv-jobs-all-btn">
+                        <span>Xem tất cả cơ hội</span>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+
+                <div class="row g-3 g-lg-4">
+                    @foreach (var job in Model.LatestJobs)
+                    {
+                        var hasJobLogo = !string.IsNullOrWhiteSpace(job.employer_logo);
+                        <div class="col-xl-3 col-lg-3 col-md-6">
+                            <article class="scv-job-card">
+                                <div class="d-flex align-items-center gap-3 mb-3">
+                                    <div class="scv-job-logo @(hasJobLogo ? "has-img" : "")">
+                                        @if (hasJobLogo)
+                                        {
+                                            <img src="@job.employer_logo"
+                                                 alt="Logo @job.employer_name"
+                                                 loading="lazy"
+                                                 decoding="async"
+                                                 width="44"
+                                                 height="44"
+                                                 onerror="this.style.display='none'; this.parentElement.classList.remove('has-img'); this.nextElementSibling.classList.remove('d-none');" />
+                                            <i class="fas fa-building d-none" aria-hidden="true"></i>
+                                        }
+                                        else
+                                        {
+                                            <i class="fas fa-building" aria-hidden="true"></i>
+                                        }
+                                    </div>
+                                    <div class="overflow-hidden">
+                                        <h3 class="h6 fw-bold mb-1 text-truncate scv-text-main" title="@job.job_title">@job.job_title</h3>
+                                        <p class="small mb-0 fw-semibold text-truncate scv-accent-text" title="@job.employer_name">@job.employer_name</p>
+                                    </div>
+                                </div>
+
+                                <div class="scv-job-meta">
+                                    <span class="scv-job-pill-loc text-truncate">
+                                        <i class="fas fa-location-dot" aria-hidden="true"></i>
+                                        @(string.IsNullOrWhiteSpace(job.job_city) ? "Toàn quốc" : job.job_city)
+                                    </span>
+                                    <span class="scv-job-pill-sal">
+                                        <i class="fas fa-money-bill-wave" aria-hidden="true"></i>
+                                        Thương lượng
+                                    </span>
+                                </div>
+
+                                <p class="scv-job-desc">@CleanJobDescription(job.job_description)</p>
+
+                                <a asp-controller="Home" asp-action="Details" asp-route-id="@job.job_id" class="scv-job-cta">
+                                    <span>Chi tiết &amp; Ứng tuyển</span>
+                                </a>
+                            </article>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    <!-- 6. TEMPLATES MARQUEE -->
+    <section id="templates-section" class="scv-section-surface scv-section-pad scv-border-b scv-reveal">
+        <div class="container">
+            <div class="text-center mb-3 mx-auto" style="max-width: 620px;">
+                <div class="scv-eyebrow">
+                    <i class="fas fa-layer-group" aria-hidden="true"></i>
+                    <span>Kho mẫu CV chính hãng</span>
+                </div>
+                <h2 class="scv-heading-lg mb-2">
+                    Kho mẫu CV chuẩn chỉnh <span class="scv-accent-text">ATS</span>
+                </h2>
+                <p class="scv-lead mb-3">
+                    Bộ mẫu CV được thiết kế theo bố cục hiện đại, tối ưu khả năng đọc cho cả nhà tuyển dụng lẫn hệ thống sàng lọc tự động.
+                </p>
+
+                @if (Model.VueTemplates != null && Model.VueTemplates.Any())
+                {
+                    var totalCount = Model.VueTemplates.Count();
+                    var roundedCount = totalCount >= 10 ? (totalCount / 10) * 10 : totalCount;
+                    <div class="d-inline-flex align-items-center gap-3 px-3 py-2 rounded-3" style="background-color: var(--scv-surface); border: 1px solid var(--scv-border);">
+                        <span class="fw-bold scv-text-main" style="font-variant-numeric: tabular-nums;">@(roundedCount)+ mẫu CV độc quyền</span>
+                        <span class="scv-muted" aria-hidden="true">·</span>
+                        <span class="small scv-muted d-inline-flex align-items-center gap-2">
+                            <span style="width: 7px; height: 7px; border-radius: 50%; background-color: var(--scv-success); display: inline-block;"></span>
+                            Cập nhật liên tục
+                        </span>
+                    </div>
+                }
+            </div>
+
+            <!-- Dải mẫu CV chạy vô hạn (dừng lại khi rê chuột) -->
+            <div class="cv-marquee-container">
+                <div class="cv-marquee-wrapper">
+                    @if (Model.VueTemplates != null && Model.VueTemplates.Any())
+                    {
+                        var popularIndices = new HashSet<int> { 0, 1, 2 };
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            int idx = 0;
+                            foreach (var template in Model.VueTemplates)
+                            {
+                                bool isPopular = popularIndices.Contains(idx);
+                                <div class="cv-marquee-item" aria-hidden="@(pass == 1 ? "true" : "false")">
+                                    <div class="scv-tpl-card">
+                                        <div class="scv-tpl-thumb">
+                                            <img src="@template.ThumbnailUrl"
+                                                 alt="@template.TemplateName"
+                                                 loading="lazy"
+                                                 decoding="async"
+                                                 width="240"
+                                                 height="340"
+                                                 onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1586281380117-5a60ae2050cc?q=80&w=400';" />
+                                            @if (isPopular)
+                                            {
+                                                <span class="scv-tpl-pop">Phổ biến</span>
+                                            }
+                                            <div class="scv-tpl-overlay">
+                                                <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="scv-btn-primary scv-btn-sm">
+                                                    <span>Dùng mẫu này</span>
+                                                </a>
+                                            </div>
+                                        </div>
+                                        <div class="scv-tpl-foot">
+                                            <div class="scv-tpl-title" title="@template.TemplateName">@template.TemplateName</div>
+                                            <a asp-controller="Resume" asp-action="CreateVue" asp-route-id="@template.Id" class="scv-tpl-arrow" title="Dùng mẫu @template.TemplateName" aria-label="Dùng mẫu @template.TemplateName">
+                                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                                idx++;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        <div class="w-100 text-center py-5">
+                            <p class="scv-muted mb-0">Đang cập nhật các mẫu CV mới nhất...</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="text-center mt-4">
+                <a asp-controller="Resume" asp-action="VueTemplates" class="scv-btn-primary">
+                    <span>Khám phá toàn bộ kho mẫu CV</span>
+                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 7. PARTNERS SECTION -->
+    @if (Model.PartnerCompanies != null && Model.PartnerCompanies.Any())
+    {
+        <section class="scv-section scv-section-pad scv-border-b scv-reveal">
+            <div class="container">
+                <div class="text-center mb-5 mx-auto" style="max-width: 620px;">
+                    <div class="scv-eyebrow">Đối tác tin cậy</div>
+                    <h2 class="scv-heading-lg mb-2">Là lựa chọn của nhiều công ty lớn</h2>
+                    <p class="scv-lead mb-0">Đồng hành cùng các nhà tuyển dụng uy tín để mang đến cơ hội việc làm minh bạch cho ứng viên.</p>
+                </div>
+
+                <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-3 justify-content-center align-items-center">
+                    @foreach (var company in Model.PartnerCompanies)
+                    {
+                        var hasLogo = !string.IsNullOrWhiteSpace(company.LogoUrl);
+                        <div class="col">
+                            <a href="/Companies/Details/@company.CompanyID" title="Xem chi tiết @company.Name" class="text-decoration-none d-block">
+                                <div class="scv-partner-tile">
+                                    <div class="scv-partner-logo-wrap @(hasLogo ? "has-img" : "")">
+                                        @if (hasLogo)
+                                        {
+                                            <img src="@company.LogoUrl"
+                                                 class="scv-partner-img"
+                                                 alt="@company.Name"
+                                                 loading="lazy"
+                                                 decoding="async"
+                                                 width="130"
+                                                 height="44"
+                                                 onerror="this.style.display='none'; this.parentElement.classList.remove('has-img'); this.nextElementSibling.classList.remove('d-none');" />
+                                            <span class="scv-partner-fallback d-none">@company.Name</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="scv-partner-fallback">@company.Name</span>
+                                        }
+                                    </div>
+                                </div>
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    <!-- 8. BLOG CAROUSEL SECTION -->
+    <section id="blog-section" class="scv-section-surface scv-section-pad scv-border-b scv-reveal">
+        <div class="container position-relative">
+            <div class="text-center mb-5 mx-auto" style="max-width: 620px;">
+                <div class="scv-eyebrow">
+                    <i class="fas fa-graduation-cap" aria-hidden="true"></i>
+                    <span>Kiến thức chuyên gia</span>
+                </div>
+                <h2 class="scv-heading-lg mb-2">Cẩm nang nghề nghiệp</h2>
+                <p class="scv-lead mb-0">Những kinh nghiệm thực tế giúp bạn chuẩn bị hồ sơ và tự tin chinh phục phỏng vấn.</p>
+            </div>
+
+            <div class="blog-carousel-container">
+                <button type="button" class="btn-blog-nav nav-side-prev" id="btnBlogPrev" aria-label="Bài trước" title="Bài trước">
+                    <i class="fas fa-chevron-left" aria-hidden="true"></i>
+                </button>
+
+                <div class="blog-carousel-viewport">
+                <div class="blog-carousel-track" id="blogTrack">
+                    <!-- Blog Item 1 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('intro')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('intro');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/interview_tips.png" alt="Mẹo phỏng vấn" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Mẹo phỏng vấn</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 5 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Trả lời “Giới thiệu bản thân” chuyên nghiệp</h3>
+                                <p class="scv-blog-excerpt">Khám phá cách kể một câu chuyện sự nghiệp mạch lạc, tập trung vào giá trị thực tế bạn mang lại cho doanh nghiệp.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Blog Item 2 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('errors')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('errors');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/cv_design.png" alt="Viết CV IT" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Hồ sơ chuyên nghiệp</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 7 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Top 5 sai lầm khi viết CV cho Dev IT</h3>
+                                <p class="scv-blog-excerpt">Hướng dẫn tránh những lỗi trình bày phổ biến và tối ưu thuật toán ATS để hồ sơ luôn nổi bật trước bộ phận nhân sự.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Blog Item 3 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('salary')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('salary');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/career_growth.png" alt="Lộ trình sự nghiệp" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Lộ trình sự nghiệp</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 10 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Lộ trình đạt mức lương 1000$ cho Junior</h3>
+                                <p class="scv-blog-excerpt">Kế hoạch rõ ràng cho lập trình viên mới: từ xây dựng dự án thực tế đến cách nâng cao năng lực giải quyết bài toán sản phẩm.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Blog Item 4 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('negotiate')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('negotiate');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/salary_negotiation.png" alt="Đàm phán lương" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Đàm phán lương</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 6 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Bí quyết đàm phán lương vượt 30% khi phỏng vấn IT</h3>
+                                <p class="scv-blog-excerpt">Nhận diện khoảng ngân sách của doanh nghiệp, chuẩn bị dữ liệu thị trường và trình bày giá trị đóng góp một cách thuyết phục.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Blog Item 5 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('ats')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('ats');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/ats_tech.png" alt="Công nghệ ATS" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Công nghệ ATS</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 8 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Bí thuật vượt bộ lọc ATS của các tập đoàn công nghệ</h3>
+                                <p class="scv-blog-excerpt">Trích xuất từ khóa chuẩn theo JD, chọn định dạng đọc máy chính xác và đo lường thành tựu theo công thức Google XYZ.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Blog Item 6 -->
+                    <div class="blog-carousel-item">
+                        <article class="scv-blog-card" role="button" tabindex="0" onclick="openBlogModal('coding')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openBlogModal('coding');}">
+                            <div class="scv-blog-thumb">
+                                <img src="/images/blog/code_interview.png" alt="Phỏng vấn kỹ thuật" loading="lazy" decoding="async" width="380" height="220" />
+                                <span class="scv-blog-cat">Phỏng vấn kỹ thuật</span>
+                            </div>
+                            <div class="scv-blog-body">
+                                <div class="small scv-muted mb-2">
+                                    <i class="far fa-clock me-1" aria-hidden="true"></i> 9 phút đọc
+                                </div>
+                                <h3 class="scv-blog-title">Chiến lược chinh phục vòng Live Coding &amp; System Design</h3>
+                                <p class="scv-blog-excerpt">Phương pháp tư duy thành tiếng (Think Out Loud), xử lý trường hợp biên và phân tích tối ưu độ phức tạp thuật toán.</p>
+                                <span class="scv-inline-link">Đọc chi tiết <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+                </div>
+
+                <button type="button" class="btn-blog-nav nav-side-next" id="btnBlogNext" aria-label="Bài tiếp theo" title="Bài tiếp theo">
+                    <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                </button>
+
+                <div class="d-flex justify-content-center align-items-center gap-2 mt-3" id="blogDots"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 9. ACTION CTA (Khối kêu gọi hành động thật, đồng bộ Light/Dark, luôn hiển thị) -->
+    <section class="scv-section scv-section-pad">
+        <div class="container">
+            <div class="scv-cta-box">
+                <div class="row align-items-center g-4">
+                    <div class="col-lg-7">
+                        <div class="scv-eyebrow mb-2">Bắt đầu ngay</div>
+                        <h2 class="scv-cta-title mb-2">Sẵn sàng bắt đầu sự nghiệp mới?</h2>
+                        <p class="scv-cta-desc mb-0">
+                            Chọn mẫu CV chuẩn ATS, tối ưu câu chữ bằng trợ lý AI và so khớp ngay với các vị trí đang tuyển dụng.
+                        </p>
+                    </div>
+                    <div class="col-lg-5">
+                        <div class="scv-cta-actions">
+                            <a asp-controller="Resume" asp-action="VueTemplates" class="scv-btn-primary">
+                                <i class="fas fa-sparkles" aria-hidden="true"></i>
+                                <span>Tạo CV miễn phí</span>
+                            </a>
+                            <a asp-controller="Home" asp-action="Jobs" class="scv-btn-outline">
+                                <span>Khám phá việc làm</span>
+                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- BLOG MODAL (Đặt ngoài .scv-home để giữ stacking context chuẩn của Bootstrap) -->
+<div class="modal fade" id="blogDetailModal" tabindex="-1" aria-labelledby="blogModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+        <div class="modal-content shadow-lg">
             <div class="modal-header border-0 pb-0">
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h5 class="visually-hidden" id="blogModalLabel">Chi tiết bài viết cẩm nang nghề nghiệp</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <div class="modal-body p-4 pt-0">
-                <div id="blogContentArea" class="blog-modal-content">
-                    <!-- Content will be injected by JavaScript -->
-                </div>
+            <div class="modal-body p-4 pt-2">
+                <div id="blogContentArea" class="blog-modal-content"></div>
             </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                <a asp-controller="Resume" asp-action="VueTemplates" class="btn btn-primary rounded-pill px-4">Tạo CV ứng tuyển ngay</a>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="scv-modal-btn-close" data-bs-dismiss="modal">Đóng</button>
+                <a asp-controller="Resume" asp-action="VueTemplates" class="scv-modal-btn-primary">Tạo CV ứng tuyển ngay</a>
             </div>
         </div>
     </div>
 </div>
 
-<!-- NEWSLETTER SECTION -->
-<section class="pt-0 pb-5">
-    <div class="container">
-        <div class="glass-card p-5 rounded-4 text-white position-relative overflow-hidden shadow-lg border-0" style="background: var(--primary-gradient) !important;" data-aos="zoom-in">
-            <div class="row align-items-center position-relative" style="z-index: 1;">
-                <div class="col-lg-7 mb-4 mb-lg-0">
-                    <h2 class="fw-bold h1 mb-2">Sẵn sàng bắt đầu sự nghiệp mới?</h2>
-                    <p class="mb-0 opacity-75">Đăng ký nhận thông tin việc làm và mẹo viết CV từ các chuyên gia.</p>
-                </div>
-                <div class="col-lg-5">
-                    <div class="input-group bg-white rounded-pill p-1 shadow-sm">
-                        <input type="email" class="form-control border-0 rounded-pill px-4" placeholder="Nhập email của bạn...">
-                        <button class="btn btn-dark rounded-pill px-4 fw-bold">Tham gia ngay</button>
-                    </div>
-                </div>
-            </div>
-            <!-- Decorative circle -->
-            <div class="position-absolute" style="width: 300px; height: 300px; background: rgba(255,255,255,0.1); border-radius: 50%; top: -100px; right: -50px;"></div>
-        </div>
-    </div>
-</section>
-
 @section Scripts {
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // TYPING EFFECT
-            const words = ["Chỉ trong vài phút.", "Gây ấn tượng ngay.", "Được tối ưu bởi AI.", "Chuẩn ATS 100%."];
-            let wordIndex = 0;
-            let charIndex = 0;
-            let isDeleting = false;
-            const target = document.getElementById('typing-target');
+        document.addEventListener('DOMContentLoaded', function () {
+            // 1. HIỆU ỨNG MÁY ĐÁNH CHỮ (TYPEWRITER) Ở HERO NHƯ UI GỐC (Không giật layout nhờ min-height)
+            const typingWords = [
+                "Chỉ trong vài phút.",
+                "Gây ấn tượng ngay.",
+                "Được tối ưu bởi AI.",
+                "Chuẩn ATS 100%."
+            ];
+            const typingTarget = document.getElementById('scv-typing-target');
+            const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (typingTarget && !reduceMotion) {
+                let wordIdx = 0;
+                let charIdx = typingWords[0].length;
+                let isDeleting = true;
 
-            function type() {
-                if (!target) return;
-                const currentWord = words[wordIndex];
-                if (isDeleting) {
-                    target.textContent = currentWord.substring(0, charIndex - 1);
-                    charIndex--;
-                } else {
-                    target.textContent = currentWord.substring(0, charIndex + 1);
-                    charIndex++;
+                function runTypewriter() {
+                    const currentWord = typingWords[wordIdx];
+                    if (isDeleting) {
+                        charIdx = Math.max(0, charIdx - 1);
+                        typingTarget.textContent = currentWord.substring(0, charIdx);
+                    } else {
+                        charIdx = Math.min(currentWord.length, charIdx + 1);
+                        typingTarget.textContent = currentWord.substring(0, charIdx);
+                    }
+
+                    let delay = isDeleting ? 45 : 85;
+                    if (!isDeleting && charIdx === currentWord.length) {
+                        isDeleting = true;
+                        delay = 1900;
+                    } else if (isDeleting && charIdx === 0) {
+                        isDeleting = false;
+                        wordIdx = (wordIdx + 1) % typingWords.length;
+                        delay = 380;
+                    }
+                    setTimeout(runTypewriter, delay);
                 }
 
-                let typingSpeed = isDeleting ? 50 : 100;
-
-                if (!isDeleting && charIndex === currentWord.length) {
-                    isDeleting = true;
-                    typingSpeed = 2000; // Pause at end
-                } else if (isDeleting && charIndex === 0) {
-                    isDeleting = false;
-                    wordIndex = (wordIndex + 1) % words.length;
-                    typingSpeed = 500;
-                }
-
-                setTimeout(type, typingSpeed);
+                // Hiển thị trọn câu đầu 1.8s rồi mới bắt đầu gõ luân phiên
+                setTimeout(runTypewriter, 1800);
             }
 
-            type();
+            // 1B. HIỆU ỨNG NHẤN SÁNG LẦN LƯỢT KỸ NĂNG KHỚP JD Ở MINI CV HERO
+            const heroSkillContainer = document.getElementById('heroSkillTags');
+            if (heroSkillContainer && !reduceMotion) {
+                const skillTags = heroSkillContainer.querySelectorAll('.scv-mini-cv-tag');
+                if (skillTags.length > 1) {
+                    let activeSkillIdx = 0;
+                    setInterval(() => {
+                        skillTags[activeSkillIdx].classList.remove('is-matched');
+                        activeSkillIdx = (activeSkillIdx + 1) % skillTags.length;
+                        skillTags[activeSkillIdx].classList.add('is-matched');
+                    }, 2200);
+                }
+            }
 
-            // BLOG CAROUSEL NAVIGATION LOGIC (Tự động cuộn + Chấm chỉ số thích ứng màn hình)
+            // 2. SCROLL REVEAL ỔN ĐỊNH (Thay thế data-aos, kèm fallback bảo đảm không tàng hình)
+            const revealElements = document.querySelectorAll('.scv-reveal');
+            if ('IntersectionObserver' in window && revealElements.length > 0 && !reduceMotion) {
+                const revealObserver = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            revealObserver.unobserve(entry.target);
+                        }
+                    });
+                }, {
+                    root: null,
+                    rootMargin: '0px 0px -24px 0px',
+                    threshold: 0.05
+                });
+
+                revealElements.forEach(el => revealObserver.observe(el));
+
+                // Bảo hiểm: sau 900ms tự hiện mọi khối đã nằm trong hoặc phía trên vùng nhìn thấy
+                setTimeout(() => {
+                    revealElements.forEach(el => {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.top < window.innerHeight + 120) {
+                            el.classList.add('is-visible');
+                        }
+                    });
+                }, 900);
+            } else {
+                revealElements.forEach(el => el.classList.add('is-visible'));
+            }
+
+            // 3. BLOG CAROUSEL XOAY VÒNG VÔ HẠN MỖI 5 GIÂY (Trượt đều 1 chiều, không giật lùi về đầu)
             const blogTrack = document.getElementById('blogTrack');
             const btnBlogPrev = document.getElementById('btnBlogPrev');
             const btnBlogNext = document.getElementById('btnBlogNext');
             const blogDotsContainer = document.getElementById('blogDots');
 
             if (blogTrack) {
-                const items = blogTrack.querySelectorAll('.blog-carousel-item');
-                const totalItems = items.length;
+                const originalItems = Array.from(blogTrack.querySelectorAll('.blog-carousel-item'));
+                const totalItems = originalItems.length;
+                const cloneCount = Math.min(3, totalItems);
+                const AUTO_PLAY_INTERVAL = 5000; // Tự động xoay vòng mỗi 5 giây
+                let currentIndex = cloneCount;
+                let isAnimating = false;
                 let autoPlayTimer = null;
-                const AUTO_PLAY_INTERVAL = 4000; // 4 giây
 
-                function getVisibleItems() {
-                    const width = window.innerWidth;
-                    if (width <= 575) return 1;
-                    if (width <= 991) return 2;
-                    return 3;
-                }
+                // Nhân bản phần tử đầu & cuối để tạo vòng tròn nối liền vô hạn
+                const headClones = originalItems.slice(0, cloneCount).map(el => {
+                    const clone = el.cloneNode(true);
+                    clone.setAttribute('aria-hidden', 'true');
+                    return clone;
+                });
+                const tailClones = originalItems.slice(-cloneCount).map(el => {
+                    const clone = el.cloneNode(true);
+                    clone.setAttribute('aria-hidden', 'true');
+                    return clone;
+                });
 
-                function getMaxIndex() {
-                    const visible = getVisibleItems();
-                    return Math.max(0, totalItems - visible);
-                }
+                tailClones.reverse().forEach(clone => blogTrack.insertBefore(clone, blogTrack.firstChild));
+                headClones.forEach(clone => blogTrack.appendChild(clone));
 
-                function getScrollAmount() {
+                function getStepWidth() {
                     const firstItem = blogTrack.querySelector('.blog-carousel-item');
-                    return firstItem ? firstItem.offsetWidth + 24 : 340;
+                    // Dùng offsetWidth (CSS layout px) thay vì getBoundingClientRect để khớp tuyệt đối 1:1 với translate3d khi trang có html { zoom: 80% }
+                    return firstItem ? firstItem.offsetWidth + 20 : 340;
                 }
+
+                function getRealIndex() {
+                    return ((currentIndex - cloneCount) % totalItems + totalItems) % totalItems;
+                }
+
+                function updateActiveDot() {
+                    if (!blogDotsContainer) return;
+                    const realIdx = getRealIndex();
+                    const dots = blogDotsContainer.querySelectorAll('.blog-dot');
+                    dots.forEach((dot, idx) => {
+                        dot.classList.toggle('active', idx === realIdx);
+                    });
+                }
+
+                function applyTransform(instant) {
+                    const offset = currentIndex * getStepWidth();
+                    if (instant) {
+                        blogTrack.classList.add('is-instant');
+                    } else {
+                        blogTrack.classList.remove('is-instant');
+                    }
+                    blogTrack.style.transform = `translate3d(-${offset}px, 0, 0)`;
+                    if (instant) {
+                        void blogTrack.offsetWidth;
+                        blogTrack.classList.remove('is-instant');
+                    }
+                    updateActiveDot();
+                }
+
+                function normalizeLoopPosition() {
+                    if (currentIndex >= cloneCount + totalItems) {
+                        currentIndex -= totalItems;
+                        applyTransform(true);
+                    } else if (currentIndex < cloneCount) {
+                        currentIndex += totalItems;
+                        applyTransform(true);
+                    }
+                    isAnimating = false;
+                }
+
+                function stepBy(delta) {
+                    if (isAnimating) return;
+                    isAnimating = true;
+                    currentIndex += delta;
+                    applyTransform(false);
+                    // Bảo hiểm trường hợp tab bị ẩn không bắn transitionend
+                    setTimeout(() => {
+                        if (isAnimating) normalizeLoopPosition();
+                    }, 620);
+                }
+
+                blogTrack.addEventListener('transitionend', (e) => {
+                    if (e.target === blogTrack && e.propertyName === 'transform') {
+                        normalizeLoopPosition();
+                    }
+                });
 
                 function buildDots() {
                     if (!blogDotsContainer || totalItems === 0) return;
-                    const maxIndex = getMaxIndex();
                     blogDotsContainer.innerHTML = '';
-                    for (let i = 0; i <= maxIndex; i++) {
+                    for (let i = 0; i < totalItems; i++) {
                         const dot = document.createElement('button');
+                        dot.type = 'button';
                         dot.className = 'blog-dot' + (i === 0 ? ' active' : '');
-                        dot.setAttribute('aria-label', `Trang bài viết ${i + 1}`);
+                        dot.setAttribute('aria-label', `Bài viết ${i + 1}`);
                         dot.addEventListener('click', () => {
-                            scrollToIndex(i);
+                            if (isAnimating) return;
+                            currentIndex = cloneCount + i;
+                            applyTransform(false);
                             resetAutoPlay();
                         });
                         blogDotsContainer.appendChild(dot);
                     }
                 }
 
-                function scrollToIndex(index) {
-                    const maxIndex = getMaxIndex();
-                    const targetIndex = Math.max(0, Math.min(index, maxIndex));
-                    const scrollAmount = getScrollAmount();
-                    blogTrack.scrollTo({
-                        left: targetIndex * scrollAmount,
-                        behavior: 'smooth'
-                    });
-                    updateActiveDot(targetIndex);
-                }
-
-                function updateActiveDot(index) {
-                    if (!blogDotsContainer) return;
-                    const dots = blogDotsContainer.querySelectorAll('.blog-dot');
-                    dots.forEach((dot, idx) => {
-                        if (idx === index) {
-                            dot.classList.add('active');
-                        } else {
-                            dot.classList.remove('active');
-                        }
-                    });
-                }
-
-                function getCurrentIndex() {
-                    const scrollAmount = getScrollAmount();
-                    const maxIndex = getMaxIndex();
-                    const index = Math.round(blogTrack.scrollLeft / scrollAmount);
-                    return Math.max(0, Math.min(index, maxIndex));
-                }
-
-                // Cập nhật chấm phân trang khi vuốt/cuộn tay
-                let isScrolling;
-                blogTrack.addEventListener('scroll', () => {
-                    window.clearTimeout(isScrolling);
-                    isScrolling = setTimeout(() => {
-                        const index = getCurrentIndex();
-                        updateActiveDot(index);
-                    }, 50);
-                });
-
-                // Xử lý nút Trái / Phải
                 if (btnBlogPrev) {
                     btnBlogPrev.addEventListener('click', () => {
-                        const maxIndex = getMaxIndex();
-                        const currentIndex = getCurrentIndex();
-                        const nextIndex = currentIndex > 0 ? currentIndex - 1 : maxIndex;
-                        scrollToIndex(nextIndex);
+                        stepBy(-1);
                         resetAutoPlay();
                     });
                 }
 
                 if (btnBlogNext) {
                     btnBlogNext.addEventListener('click', () => {
-                        const maxIndex = getMaxIndex();
-                        const currentIndex = getCurrentIndex();
-                        const nextIndex = currentIndex >= maxIndex ? 0 : currentIndex + 1;
-                        scrollToIndex(nextIndex);
+                        stepBy(1);
                         resetAutoPlay();
                     });
                 }
 
-                // Logic tự động trượt Carousel
+                // Hỗ trợ vuốt cảm ứng trên điện thoại
+                let touchStartX = 0;
+                blogTrack.addEventListener('touchstart', (e) => {
+                    touchStartX = e.changedTouches[0].clientX;
+                    stopAutoPlay();
+                }, { passive: true });
+                blogTrack.addEventListener('touchend', (e) => {
+                    const diff = touchStartX - e.changedTouches[0].clientX;
+                    if (Math.abs(diff) > 40) {
+                        stepBy(diff > 0 ? 1 : -1);
+                    }
+                    startAutoPlay();
+                }, { passive: true });
+
                 function startAutoPlay() {
+                    if (reduceMotion) return;
                     if (autoPlayTimer) clearInterval(autoPlayTimer);
                     autoPlayTimer = setInterval(() => {
-                        const maxIndex = getMaxIndex();
-                        const currentIndex = getCurrentIndex();
-                        const nextIndex = currentIndex >= maxIndex ? 0 : currentIndex + 1;
-                        scrollToIndex(nextIndex);
+                        stepBy(1);
                     }, AUTO_PLAY_INTERVAL);
                 }
 
@@ -1470,50 +1131,26 @@
                     startAutoPlay();
                 }
 
-                // Tạm dừng khi rê chuột vào bài viết / carousel
                 const carouselContainer = document.querySelector('.blog-carousel-container');
                 if (carouselContainer) {
                     carouselContainer.addEventListener('mouseenter', stopAutoPlay);
                     carouselContainer.addEventListener('mouseleave', startAutoPlay);
                 }
 
-                // Khởi tạo chấm phân trang & theo dõi thay đổi kích thước màn hình
                 buildDots();
+                applyTransform(true);
+
                 window.addEventListener('resize', () => {
-                    buildDots();
-                    updateActiveDot(getCurrentIndex());
+                    applyTransform(true);
                 });
 
-                // Kích hoạt tự động cuộn khi mở trang
                 startAutoPlay();
             }
 
-            // HIỆU ỨNG TỰ ĐỘNG HIỂN THỊ TỪ TỪ KHI CUỘN TỚI 50% (SCROLL REVEAL)
-            const revealElements = document.querySelectorAll('.reveal-on-scroll');
-            if ('IntersectionObserver' in window && revealElements.length > 0) {
-                const revealObserver = new IntersectionObserver((entries) => {
-                    entries.forEach(entry => {
-                        if (entry.isIntersecting) {
-                            entry.target.classList.add('is-visible');
-                            revealObserver.unobserve(entry.target);
-                        }
-                    });
-                }, {
-                    root: null,
-                    rootMargin: '0px 0px -35% 0px',
-                    threshold: 0.35
-                });
-
-                revealElements.forEach(el => revealObserver.observe(el));
-            } else {
-                revealElements.forEach(el => el.classList.add('is-visible'));
-            }
-
-            // BLOG MODAL LOGIC (Tải lười từ JSON bên ngoài theo nhu cầu - Lazy Fetch)
+            // 4. BLOG MODAL LAZY FETCH
             let blogData = null;
             let isFetchingBlog = false;
 
-            // Hàm tải dữ liệu từ file JSON (chỉ tải khi người dùng cuộn đến hoặc click xem)
             async function loadBlogData() {
                 if (blogData || isFetchingBlog) return;
                 isFetchingBlog = true;
@@ -1528,21 +1165,13 @@
                 }
             }
 
-            // Tải trước dữ liệu khi người dùng rê chuột hoặc chạm vào vùng Blog
             const blogSec = document.getElementById('blog-section');
             if (blogSec) {
                 blogSec.addEventListener('mouseenter', loadBlogData, { once: true, passive: true });
                 blogSec.addEventListener('touchstart', loadBlogData, { once: true, passive: true });
             }
 
-            // Tải lại tọa độ AOS sau khi toàn bộ hình ảnh và giao diện tải xong
-            window.addEventListener('load', function () {
-                if (typeof AOS !== 'undefined') {
-                    AOS.refresh();
-                }
-            });
-
-            window.openBlogModal = async function(id) {
+            window.openBlogModal = async function (id) {
                 if (!blogData) {
                     await loadBlogData();
                 }

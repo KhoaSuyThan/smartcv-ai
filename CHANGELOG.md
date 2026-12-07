@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-07]
+
+- **Tân trang giao diện Trang chủ theo chuẩn SaaS Tối giản & kiến trúc Dark Mode 3 tầng cô lập (`DESIGN.md`, `wwwroot/css/theme-tokens.css`, `wwwroot/css/pages/home.css`, `Views/Shared/_Layout.cshtml`, `Views/Home/Index.cshtml`, `Controllers/HomeController.cs`):**
+  - Thiết lập chuẩn thiết kế mục tiêu tại `DESIGN.md` và tách hệ biến màu ngữ nghĩa `--scv-*` (Light/Dark, gồm 4 màu thống kê hài hòa) vào `wwwroot/css/theme-tokens.css` (nhúng trước `site.css` trong `_Layout.cshtml`, 0 selector đè trang khác).
+  - Tạo `wwwroot/css/pages/home.css` cô lập 100% trong `.scv-home` và tái cấu trúc đủ 10 section của `Views/Home/Index.cshtml`: Hero kết hợp phong cách gốc (nền mesh xanh dịu / navy Dark, badge pill, máy đánh chữ gradient xanh–tím không giật dòng, 2 nút pill) với khung đánh giá hồ sơ ứng viên 2 cột thu gọn bồng bềnh đồng pha 2 thẻ nổi (`SmartCV_Profile_2026.pdf`, không dùng tên thật, giữ mặt giấy sáng `data-bs-theme="light"`), 4 thẻ Stats rời phối màu SaaS, AI Rewrite (tông **Xanh dương**) xen kẽ Smart Match (tông **Xanh lá**, giữ nguyên bố cục thẻ gốc có tia quét xanh ngọc, badge `Phù hợp 100%` pulse và đường nối chữ L tương thích Dark Mode), Quy trình 3 bước có sân khấu đồ họa mini (`Blue`/`Green`/`Indigo`), lưới Việc làm mới nhất **4 × 2 (`8` tin)** (`HomeController.Index` `.Take(8)` + lọc ký tự lỗi `\uFFFD`/`[\uE000-\uF8FF]`, giữ sắc màu pill đỏ/xanh lá và nút xanh dương bo tròn theo UI gốc), Marquee Kho mẫu CV đồng bộ Dark Mode, 15 ô Đối tác mặt thẻ sáng dịu đồng nhất cả logo lẫn fallback `Grubhub`, Cẩm nang nghề nghiệp **carousel xoay vòng vô hạn mỗi 5 giây**, và khối CTA hành động thật đồng bộ Light (`#eff6ff`) / Dark (`#162033`).
+  - **Kiểm chứng:** `dotnet build DoAnCS.csproj --no-restore -c Release -p:UseAppHost=false` (`0 Error(s)`), nghiệm thu trực quan trên trình duyệt ở Desktop Light/Dark (`1440×900`), Mobile (`390×844`) và kiểm tra chéo `/Home/Jobs` (`6/6 PASS`, `0` lỗi Console JS).
+
 ## [2026-12-06]
 
 - **Sửa lỗi vỡ bố cục & nâng cấp luồng thu âm Hybrid Groq Whisper trong Phòng phỏng vấn (`Views/Interview/PracticeChat.cshtml`, `Controllers/InterviewController.cs`, `appsettings.json`):**
