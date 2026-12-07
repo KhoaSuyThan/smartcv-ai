@@ -1,0 +1,164 @@
+@* Partial View: Modal Cài đặt Chia sẻ Portfolio & CV Công Khai (Slug, Passcode, Thu hồi link, Robots/NoIndex) *@
+<link rel="stylesheet" href="~/css/pages/share-modal.css" asp-append-version="true" />
+
+<div class="modal fade" id="resumeShareSettingsModal" tabindex="-1" aria-labelledby="resumeShareSettingsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content overflow-hidden">
+            <div class="modal-header border-bottom px-4 py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="scv-sm-icon-badge">
+                        <i class="bi bi-share-fill fs-5"></i>
+                    </span>
+                    <div>
+                        <h6 class="modal-title scv-sm-title mb-0" id="resumeShareSettingsModalLabel">Cài đặt chia sẻ Portfolio &amp; CV</h6>
+                        <small class="scv-sm-muted" id="shareModalCvTitle">Đang tải thông tin...</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <input type="hidden" id="shareResumeId" value="0" />
+
+                <div id="shareModalFeedback" class="alert d-none small rounded-3 py-2 px-3 mb-3" role="alert"></div>
+
+                <!-- 1. Bật / Tắt Công Khai -->
+                <div class="p-3 scv-sm-box mb-3">
+                    <div class="d-flex align-items-center justify-content-between gap-3">
+                        <div>
+                            <label class="form-check-label fw-bold scv-sm-title d-block" for="shareIsPublicSwitch" style="cursor: pointer;">
+                                <i class="bi bi-globe2 text-primary me-1"></i> Bật chia sẻ công khai
+                            </label>
+                            <small class="scv-sm-muted">Cho phép xem Portfolio &amp; CV qua đường dẫn slug riêng (tối đa 4 CV công khai). Khi tắt, link công khai lập tức trả về 404.</small>
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input fs-4 m-0" type="checkbox" role="switch" id="shareIsPublicSwitch" style="cursor: pointer;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Đường dẫn Slug dễ chia sẻ -->
+                <div class="mb-3">
+                    <label for="shareSlugInput" class="form-label fw-bold small scv-sm-title mb-1">
+                        <i class="bi bi-link-45deg text-primary me-1"></i> Đường dẫn dễ chia sẻ (Slug)
+                    </label>
+                    <div class="input-group">
+                        <span class="input-group-text small">/p/</span>
+                        <input type="text" id="shareSlugInput" class="form-control" maxlength="60" placeholder="vi-du: nguyen-van-a-backend" autocomplete="off" />
+                    </div>
+                    <div id="shareSlugValidationMsg" class="form-text scv-sm-muted small">
+                        Chỉ dùng chữ thường không dấu (a-z), số (0-9) và dấu gạch ngang (-), độ dài 4–60 ký tự. Để trống để hệ thống tự sinh.
+                    </div>
+
+                    <!-- Preview Link & Copy Buttons -->
+                    <div id="shareLinksPreviewBox" class="mt-2 p-3 scv-sm-box-surface d-none">
+                        <div class="d-flex flex-column gap-2">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div class="small text-truncate" style="max-width: 72%;">
+                                    <span class="badge bg-primary-subtle text-primary me-1">Portfolio</span>
+                                    <span id="sharePortfolioPreviewUrl" class="scv-sm-code-url"></span>
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button type="button" id="btnCopyPortfolioShareUrl" class="btn btn-sm btn-outline-primary rounded-2 px-3">
+                                        <i class="bi bi-clipboard me-1"></i>Copy
+                                    </button>
+                                    <a id="btnOpenPortfolioShareUrl" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary rounded-2 px-2">
+                                        <i class="bi bi-box-arrow-up-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 scv-sm-divider">
+                                <div class="small text-truncate" style="max-width: 72%;">
+                                    <span class="badge bg-info-subtle text-info-emphasis me-1">CV Trực tuyến</span>
+                                    <span id="shareCvPreviewUrl" class="scv-sm-code-url"></span>
+                                </div>
+                                <div class="d-flex gap-1">
+                                    <button type="button" id="btnCopyCvShareUrl" class="btn btn-sm btn-outline-info rounded-2 px-3">
+                                        <i class="bi bi-clipboard me-1"></i>Copy
+                                    </button>
+                                    <a id="btnOpenCvShareUrl" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary rounded-2 px-2">
+                                        <i class="bi bi-box-arrow-up-right"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Tùy chọn Passcode bảo vệ -->
+                <div class="p-3 scv-sm-box-surface mb-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div class="fw-bold small scv-sm-title">
+                            <i class="bi bi-shield-lock-fill text-warning me-1"></i> Passcode bảo vệ (Tùy chọn)
+                        </div>
+                        <span id="sharePasscodeStatusBadge" class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">Không đặt mật khẩu</span>
+                    </div>
+
+                    <div class="btn-group btn-group-sm mb-2 w-100" role="group" aria-label="Tùy chọn passcode">
+                        <input type="radio" class="btn-check" name="sharePasscodeAction" id="passcodeActionKeep" value="keep" checked>
+                        <label class="btn btn-outline-secondary" for="passcodeActionKeep">Giữ nguyên</label>
+
+                        <input type="radio" class="btn-check" name="sharePasscodeAction" id="passcodeActionSet" value="set">
+                        <label class="btn btn-outline-primary" for="passcodeActionSet">Đặt / Đổi mật khẩu</label>
+
+                        <input type="radio" class="btn-check" name="sharePasscodeAction" id="passcodeActionRemove" value="remove">
+                        <label class="btn btn-outline-danger" for="passcodeActionRemove">Gỡ mật khẩu</label>
+                    </div>
+
+                    <div id="sharePasscodeInputWrap" class="d-none mt-2">
+                        <div class="input-group input-group-sm">
+                            <input type="password" id="sharePasscodeNewInput" class="form-control" maxlength="32" placeholder="Nhập passcode mới (4–32 ký tự)..." autocomplete="new-password" />
+                            <button type="button" id="btnToggleNewPasscode" class="btn btn-outline-secondary" title="Hiện / Ẩn">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <small class="scv-sm-muted" style="font-size: 0.74rem;">Đổi hoặc gỡ mật khẩu sẽ tự động hủy các phiên đã mở khóa trước đó.</small>
+                    </div>
+                </div>
+
+                <!-- 4. Thiết lập Robots / NoIndex tường minh -->
+                <div class="p-3 scv-sm-box mb-3">
+                    <div class="d-flex align-items-center justify-content-between gap-3">
+                        <div>
+                            <label class="form-check-label fw-bold small scv-sm-title d-block" for="shareAllowIndexingSwitch" style="cursor: pointer;">
+                                <i class="bi bi-search text-secondary me-1"></i> Cho phép công cụ tìm kiếm lập chỉ mục (index, follow)
+                            </label>
+                            <small id="shareIndexingHint" class="scv-sm-muted d-block" style="font-size: 0.75rem;">
+                                Mặc định <strong>TẮT (noindex, nofollow)</strong>. Lưu ý: robots/noindex chỉ là tín hiệu cho công cụ tìm kiếm, không thay thế phân quyền hay Passcode.
+                            </small>
+                        </div>
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input m-0" type="checkbox" role="switch" id="shareAllowIndexingSwitch" style="cursor: pointer;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. Thu hồi liên kết (Revoke) -->
+                <div class="p-3 scv-sm-danger-box">
+                    <div class="fw-bold small text-danger mb-1">
+                        <i class="bi bi-arrow-repeat me-1"></i> Thu hồi liên kết chia sẻ
+                    </div>
+                    <p class="scv-sm-muted mb-2" style="font-size: 0.76rem;">
+                        Sử dụng khi bạn nghi ngờ link cũ bị lộ. Mọi đường dẫn cũ và phiên mở khóa trước đó sẽ bị vô hiệu hóa ngay lập tức.
+                    </p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" id="btnRevokeRotateSlug" class="btn btn-sm btn-outline-warning rounded-2 px-3 fw-semibold">
+                            <i class="bi bi-shuffle me-1"></i> Thu hồi &amp; Đổi link mới
+                        </button>
+                        <button type="button" id="btnRevokeDisablePublic" class="btn btn-sm btn-outline-danger rounded-2 px-3 fw-semibold">
+                            <i class="bi bi-lock-fill me-1"></i> Thu hồi &amp; Tắt công khai
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top px-4 py-3 d-flex justify-content-between flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-secondary rounded-2 px-4" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSaveShareSettings" class="btn btn-primary rounded-2 px-4 fw-bold">
+                    <i class="bi bi-check-lg me-1"></i> Lưu cài đặt chia sẻ
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

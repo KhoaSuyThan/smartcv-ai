@@ -31,6 +31,11 @@ namespace DoAnCS.Models
         public string? Slug { get; set; }
         public int ViewCount { get; set; } = 0;
 
+        // Bảo mật & Quản trị chia sẻ Portfolio/CV công khai
+        public string? SharePasscodeHash { get; set; }
+        public int ShareTokenVersion { get; set; } = 1;
+        public bool AllowSearchIndexing { get; set; } = false;
+
         // Trường lưu trữ toàn bộ cấu trúc CV định dạng JSON từ Vue Builder
         public string? JsonContent { get; set; }
 
