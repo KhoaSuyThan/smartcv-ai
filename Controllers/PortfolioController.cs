@@ -11,6 +11,7 @@ using Microsoft.Extensions.Caching.Memory;
 using DoAnCS.Data;
 using DoAnCS.Models;
 using DoAnCS.Models.ViewModels;
+using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
 {
@@ -19,11 +20,16 @@ namespace DoAnCS.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IMemoryCache _cache;
+        private readonly IPublicShareAccessService _shareAccess;
 
-        public PortfolioController(AppDbContext context, IMemoryCache cache)
+        public PortfolioController(
+            AppDbContext context,
+            IMemoryCache cache,
+            IPublicShareAccessService shareAccess)
         {
             _context = context;
             _cache = cache;
+            _shareAccess = shareAccess;
         }
 
         /// <summary>
@@ -38,55 +44,138 @@ namespace DoAnCS.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
-            // 1. Tìm CV đang bật công khai (IsPublic == true)
+            // Chặn dò quét ID số qua /p/{id}: Slug chia sẻ hợp lệ không bao giờ toàn số
+            if (Regex.IsMatch(slug.Trim(), @"^\d+$"))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            string normalizedSlug = _shareAccess.NormalizeSlug(slug);
+            if (string.IsNullOrWhiteSpace(normalizedSlug))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            // 1. Tìm CV theo slug và kiểm tra phân quyền tập trung (Authorization + Passcode)
             var resume = await _context.Resumes
                 .Include(r => r.User)
                 .Include(r => r.ResumeSections)
-                .FirstOrDefaultAsync(r => r.Slug == slug && r.IsPublic);
+                .FirstOrDefaultAsync(r => r.Slug == normalizedSlug);
 
-            if (resume == null)
+            var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume);
+            if (access.DeniedNotFound || resume == null)
             {
-                // Thử kiểm tra nếu slug là UserID hợp lệ
-                if (int.TryParse(slug, out int userId))
-                {
-                    return RedirectToAction(nameof(UserView), new { id = userId });
-                }
+                return RenderNotFoundWithHeaders();
+            }
 
-                ViewBag.ErrorMessage = "Hồ sơ hoặc trang Portfolio này không tồn tại, hoặc chủ sở hữu đã tắt chế độ chia sẻ công khai.";
-                return View("NotFound");
+            if (access.RequiresPasscode)
+            {
+                string gateRobots = _shareAccess.GetRobotsDirective(resume, isGateOrError: true);
+                ViewData["RobotsMeta"] = gateRobots;
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, gateRobots, noStore: true);
+
+                return View("PasscodeGate", new SharePasscodeGateViewModel
+                {
+                    Slug = resume.Slug ?? normalizedSlug,
+                    TargetType = "portfolio",
+                    ReturnUrl = $"/p/{resume.Slug ?? normalizedSlug}"
+                });
             }
 
             var user = resume.User;
             if (user == null)
             {
-                ViewBag.ErrorMessage = "Không tìm thấy thông tin tài khoản sở hữu hồ sơ này.";
-                return View("NotFound");
+                return RenderNotFoundWithHeaders();
             }
 
             // 2. Chống DoS & Thổi phồng lượt xem: Debounce ViewCount qua MemoryCache
             TryIncrementViewCount(resume);
 
-            // 3. Lấy danh sách các CV công khai khác của ứng viên
-            var publicResumes = await _context.Resumes
-                .Where(r => r.UserID == user.UserID && r.IsPublic)
+            // 3. Lấy danh sách các CV công khai khác của ứng viên (không lộ các CV đang khóa bằng passcode khác trừ khi đã mở khóa / là owner)
+            var candidatePublicResumes = await _context.Resumes
+                .Where(r => r.UserID == user.UserID && r.IsPublic && !string.IsNullOrEmpty(r.Slug))
                 .OrderByDescending(r => r.UpdatedAt)
                 .ToListAsync();
+
+            var visiblePublicResumes = candidatePublicResumes
+                .Where(r => r.ResumeID == resume.ResumeID
+                            || access.IsOwnerOrAdmin
+                            || string.IsNullOrWhiteSpace(r.SharePasscodeHash)
+                            || _shareAccess.HasValidPasscodeGrant(HttpContext, r))
+                .ToList();
 
             // 4. Kiểm tra quyền xem thông tin liên hệ nhạy cảm (PII: Email, SĐT)
             bool isAuthorized = CheckViewerAuthorization(user.UserID);
 
-            var model = BuildPortfolioViewModel(user, publicResumes, resume, isAuthorized);
+            string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            ViewData["RobotsMeta"] = robotsDirective;
+            bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: hasPasscode || !resume.IsPublic);
+
+            var model = BuildPortfolioViewModel(user, visiblePublicResumes, resume, isAuthorized);
             return View("Index", model);
         }
 
         /// <summary>
-        /// Đường dẫn công khai theo UserID: /portfolio/{id}
-        /// Áp dụng cơ chế chống dò quét ID (Anti-Enumeration / Anti-IDOR)
+        /// Xác thực Passcode chia sẻ cho cả Portfolio (/p/{slug}) và CV (/cv/p/{slug}).
+        /// Cấp Signed HttpOnly Cookie gắn với ShareTokenVersion khi thành công.
+        /// </summary>
+        [HttpPost("/p/{slug}/unlock")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UnlockPasscode(string slug, [FromForm] string? passcode, [FromForm] string? targetType)
+        {
+            string normalizedSlug = _shareAccess.NormalizeSlug(slug);
+            string normalizedTarget = string.Equals(targetType, "cv", StringComparison.OrdinalIgnoreCase) ? "cv" : "portfolio";
+
+            if (string.IsNullOrWhiteSpace(normalizedSlug) || Regex.IsMatch(normalizedSlug, @"^\d+$"))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            var resume = await _context.Resumes
+                .FirstOrDefaultAsync(r => r.Slug == normalizedSlug && r.IsPublic);
+
+            if (resume == null || string.IsNullOrWhiteSpace(resume.SharePasscodeHash))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            var verify = _shareAccess.VerifyPasscodeWithRateLimit(HttpContext, resume, passcode);
+            if (!verify.Success)
+            {
+                string gateRobots = _shareAccess.GetRobotsDirective(resume, isGateOrError: true);
+                ViewData["RobotsMeta"] = gateRobots;
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, gateRobots, noStore: true);
+
+                return View("PasscodeGate", new SharePasscodeGateViewModel
+                {
+                    Slug = resume.Slug ?? normalizedSlug,
+                    TargetType = normalizedTarget,
+                    ReturnUrl = normalizedTarget == "cv" ? $"/cv/p/{resume.Slug}" : $"/p/{resume.Slug}",
+                    ErrorMessage = verify.ErrorMessage,
+                    IsRateLimited = verify.IsRateLimited
+                });
+            }
+
+            _shareAccess.IssuePasscodeGrantCookie(HttpContext, resume);
+            string redirectUrl = normalizedTarget == "cv" ? $"/cv/p/{resume.Slug}" : $"/p/{resume.Slug}";
+            return Redirect(redirectUrl);
+        }
+
+        /// <summary>
+        /// Đường dẫn quản trị/xem trước nội bộ theo UserID: /portfolio/{id}
+        /// Chặn hoàn toàn khách vãng lai dò quét ID tuần tự (chỉ Owner hoặc Admin mới được phép).
         /// </summary>
         [HttpGet("/portfolio/{id:int}")]
         public async Task<IActionResult> UserView(int id)
         {
-            if (id <= 0) return View("NotFound");
+            if (id <= 0) return RenderNotFoundWithHeaders();
+
+            bool isOwnerOrAdmin = (CurrentUserId > 0 && CurrentUserId == id) || User.IsInRole("Admin");
+            if (!isOwnerOrAdmin)
+            {
+                return RenderNotFoundWithHeaders();
+            }
 
             var user = await _context.Users
                 .Include(u => u.Resumes)
@@ -95,8 +184,7 @@ namespace DoAnCS.Controllers
 
             if (user == null)
             {
-                ViewBag.ErrorMessage = "Không tìm thấy hồ sơ ứng viên tương ứng với mã yêu cầu.";
-                return View("NotFound");
+                return RenderNotFoundWithHeaders();
             }
 
             // Lọc danh sách CV công khai thực tế
@@ -105,16 +193,6 @@ namespace DoAnCS.Controllers
                 .OrderByDescending(r => r.UpdatedAt)
                 .ToList();
 
-            bool isOwnerOrAdmin = (CurrentUserId > 0 && CurrentUserId == user.UserID) || User.IsInRole("Admin");
-
-            // BẢO MẬT CHỐNG DÒ QUÉT (Anti-Enumeration):
-            // Nếu ứng viên chưa bật công khai bất kỳ CV nào, chặn hoàn toàn khách vãng lai dò quét ID
-            if (!publicResumes.Any() && !isOwnerOrAdmin)
-            {
-                ViewBag.ErrorMessage = "Hồ sơ ứng viên này hiện đang ở chế độ riêng tư.";
-                return View("NotFound");
-            }
-
             // Chuẩn hóa URL bảo mật: Chuyển hướng sang /p/{slug} để không làm lộ UserID tuần tự trên thanh địa chỉ
             var featuredResume = publicResumes.FirstOrDefault();
             if (featuredResume != null && !string.IsNullOrEmpty(featuredResume.Slug))
@@ -122,15 +200,23 @@ namespace DoAnCS.Controllers
                 return RedirectToAction(nameof(SlugView), new { slug = featuredResume.Slug });
             }
 
-            // Trường hợp người dùng chưa sinh slug nhưng là chủ sở hữu hoặc admin xem thử
-            if (featuredResume != null)
-            {
-                TryIncrementViewCount(featuredResume);
-            }
+            string robotsDirective = _shareAccess.GetRobotsDirective(featuredResume, isGateOrError: true);
+            ViewData["RobotsMeta"] = robotsDirective;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: true);
 
             bool isAuthorized = CheckViewerAuthorization(user.UserID);
             var model = BuildPortfolioViewModel(user, publicResumes, featuredResume, isAuthorized);
             return View("Index", model);
+        }
+
+        private IActionResult RenderNotFoundWithHeaders()
+        {
+            Response.StatusCode = 404;
+            string robotsDirective = _shareAccess.GetRobotsDirective(null, isGateOrError: true);
+            ViewData["RobotsMeta"] = robotsDirective;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: true);
+            ViewBag.ErrorMessage = "Hồ sơ hoặc trang Portfolio này không tồn tại, hoặc chủ sở hữu đã tắt chế độ chia sẻ công khai.";
+            return View("NotFound");
         }
 
         // ================= PRIVATE SECURITY & HELPER METHODS =================
@@ -223,8 +309,12 @@ namespace DoAnCS.Controllers
                 IsOpenToWork = user.IsOpenToWork,
                 IsPro = user.IsPro,
                 IsViewerAuthorized = isAuthorized,
+                IsOwner = CurrentUserId > 0 && CurrentUserId == user.UserID,
                 TotalViews = publicResumes.Sum(r => r.ViewCount),
                 PortfolioUrl = shareUrl,
+                ActiveSlug = featuredResume?.Slug,
+                HasPasscode = featuredResume != null && !string.IsNullOrWhiteSpace(featuredResume.SharePasscodeHash),
+                AllowSearchIndexing = featuredResume != null && featuredResume.AllowSearchIndexing && string.IsNullOrWhiteSpace(featuredResume.SharePasscodeHash),
                 SocialLinks = ParseSocialLinks(user.PortfolioLinks),
                 Skills = ParseSkills(user.Skills),
                 PublicResumes = publicResumes.Select(r => new PortfolioResumeItem
@@ -236,6 +326,7 @@ namespace DoAnCS.Controllers
                     UpdatedAt = r.UpdatedAt,
                     ViewCount = r.ViewCount,
                     FileUploadUrl = r.FileUploadUrl,
+                    HasPasscode = !string.IsNullOrWhiteSpace(r.SharePasscodeHash),
                     IsVueCV = (r.Title != null && r.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(r.JsonContent)
                 }).ToList()
             };

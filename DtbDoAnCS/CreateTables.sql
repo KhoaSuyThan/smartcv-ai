@@ -145,6 +145,9 @@ CREATE TABLE Resumes (
 	IsPublic BIT NOT NULL DEFAULT 0,
     Slug NVARCHAR(255) NULL,
     ViewCount INT NOT NULL DEFAULT 0,
+    SharePasscodeHash NVARCHAR(255) NULL,
+    ShareTokenVersion INT NOT NULL DEFAULT 1,
+    AllowSearchIndexing BIT NOT NULL DEFAULT 0,
 	FileUploadUrl NVARCHAR(MAX) NULL,
     CreatedAt DATETIME DEFAULT GETDATE(),
     UpdatedAt DATETIME DEFAULT GETDATE(),
@@ -327,6 +330,7 @@ CREATE TABLE SiteFeedbacks (
 -- 21. Chỉ mục tìm kiếm (Database Indexes) để tối ưu hóa hiệu năng
 CREATE INDEX IX_Resumes_IsPublic ON Resumes(IsPublic);
 CREATE INDEX IX_Resumes_UserID ON Resumes(UserID);
+CREATE UNIQUE NONCLUSTERED INDEX UX_Resumes_Slug ON Resumes(Slug) WHERE Slug IS NOT NULL;
 CREATE INDEX IX_Jobs_Status ON Jobs(Status);
 CREATE INDEX IX_AILogs_UserID_CreatedAt ON AILogs(UserID, CreatedAt);
 CREATE INDEX IX_CVEmbeddings_ResumeID ON CVEmbeddings(ResumeID);

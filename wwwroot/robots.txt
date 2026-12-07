@@ -1,0 +1,9 @@
+# Lưu ý: robots.txt chỉ là tín hiệu hướng dẫn cho các công cụ tìm kiếm (crawler),
+# KHÔNG thay thế cơ chế xác thực (Authentication), phân quyền (Authorization) hay Passcode.
+User-agent: *
+Disallow: /Resume/Preview/
+Disallow: /api/
+Disallow: /Account/
+Disallow: /Admin/
+Disallow: /Interview/
+Disallow: /uploads/cvs/

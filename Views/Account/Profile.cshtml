@@ -1253,6 +1253,7 @@
                                                             <a href="/Resume/VueTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-3" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới."><i class="bi bi-plus-circle me-1"></i>Tạo CV mới</a>
                                                         }
                                                         <button type="button" id="btnCopy_@cv.ResumeID" class="btn btn-sm btn-outline-success rounded-pill px-3 @(cv.IsPublic ? "" : "d-none")" onclick="copyPublicLink('@cv.Slug')"><i class="bi bi-link-45deg me-1"></i>Copy Link</button>
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Quản lý Slug, Passcode, Thu hồi link"><i class="bi bi-sliders me-1"></i>Chia sẻ</button>
                                                         
                                                         <form action="/Resume/DeleteCVProfile" method="post" class="m-0 ms-auto" onsubmit="return confirm('Bạn có chắc chắn muốn xóa CV này không? Hành động này sẽ xóa luôn các đơn ứng tuyển đã nộp bằng CV này.');">
                                                             @Html.AntiForgeryToken()
@@ -1460,6 +1461,9 @@
                                                onchange="togglePublicCVInModal(@cv.ResumeID, this)">
                                     </div>
                                     <div class="d-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle p-2" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Cài đặt chia sẻ (Slug, Passcode, Thu hồi)">
+                                            <i class="bi bi-sliders small"></i>
+                                        </button>
                                         @if (!string.IsNullOrEmpty(cv.FileUploadUrl))
                                         {
                                             <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-sm btn-light rounded-circle p-2" title="Xem PDF">
@@ -1503,8 +1507,11 @@
     </div>
 </div>
 
+@await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
+
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
     <script>
         let oldName = "@Html.Raw(Model.FullName)";

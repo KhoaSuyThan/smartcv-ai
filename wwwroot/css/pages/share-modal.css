@@ -1,0 +1,81 @@
+/* ============================================================================
+   SMARTCV — MODAL CÀI ĐẶT CHIA SẺ PORTFOLIO & CV (#resumeShareSettingsModal)
+   Tầng 2: Cô lập hoàn toàn theo hệ biến --scv-* (Light & Dark Mode)
+   ============================================================================ */
+
+#resumeShareSettingsModal .modal-content {
+    background: var(--scv-surface);
+    color: var(--scv-text);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#resumeShareSettingsModal .modal-header,
+#resumeShareSettingsModal .modal-footer {
+    background: var(--scv-surface-muted);
+    border-color: var(--scv-border);
+    color: var(--scv-text);
+}
+
+#resumeShareSettingsModal .scv-sm-title {
+    color: var(--scv-text);
+    font-weight: 700;
+}
+
+#resumeShareSettingsModal .scv-sm-muted {
+    color: var(--scv-text-muted);
+}
+
+#resumeShareSettingsModal .scv-sm-box {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
+}
+
+#resumeShareSettingsModal .scv-sm-box-surface {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: 10px;
+}
+
+#resumeShareSettingsModal .scv-sm-danger-box {
+    background: var(--scv-danger-bg);
+    border: 1px solid var(--scv-danger-border);
+    border-radius: 10px;
+}
+
+#resumeShareSettingsModal .scv-sm-icon-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--scv-accent-soft);
+    border: 1px solid var(--scv-accent-border);
+    color: var(--scv-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#resumeShareSettingsModal .form-control,
+#resumeShareSettingsModal .input-group-text {
+    background: var(--scv-surface-muted);
+    border-color: var(--scv-border-strong);
+    color: var(--scv-text);
+}
+
+#resumeShareSettingsModal .form-control:focus {
+    background: var(--scv-surface);
+    border-color: var(--scv-accent);
+    box-shadow: 0 0 0 3px var(--scv-accent-soft);
+}
+
+#resumeShareSettingsModal .scv-sm-code-url {
+    color: var(--scv-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+#resumeShareSettingsModal .scv-sm-divider {
+    border-top: 1px solid var(--scv-border);
+}
