@@ -47,16 +47,20 @@ test('2. 3 mẫu gốc (modern-minimalist, professional-two-column, creative-tim
   }
 });
 
-test('3. Trang CanvasTemplates.cshtml dùng Live A4 khung 210:297, lưới 5 cột và hỗ trợ Dark Mode đầy đủ (tránh xung đột .template-card)', () => {
+test('3. Trang CanvasTemplates.cshtml & templates.css dùng Live A4 khung 210:297, lưới 5 cột và hỗ trợ Dark Mode đầy đủ (tránh xung đột .template-card)', () => {
   const html = fs.readFileSync(path.resolve('Views/Resume/CanvasTemplates.cshtml'), 'utf8');
-  assert.match(html, /aspect-ratio:\s*210\s*\/\s*297/);
+  const css = fs.readFileSync(path.resolve('wwwroot/css/pages/templates.css'), 'utf8');
+  assert.match(html, /css\/pages\/templates\.css/);
+  assert.match(html, /scv-tpl-canvas/);
   assert.match(html, /row-cols-lg-5/);
-  assert.match(html, /canvas-tpl-card/);
+  assert.match(html, /scv-tpl-item-card/);
   assert.match(html, /data-a4-preview-key/);
   assert.match(html, /canvas-mini-preview\.js/);
-  assert.match(html, /\[data-bs-theme="dark"\]\s+\.filter-btn/);
-  assert.match(html, /\[data-bs-theme="dark"\]\s+\.canvas-tpl-card\s+\.card-body\s+\.tpl-card-title/);
-  assert.doesNotMatch(html, /<h5[^>]*text-dark/);
+  assert.doesNotMatch(html, /class="[^"]*template-card/);
+  assert.doesNotMatch(html, /<h[25][^>]*text-dark/);
+  assert.match(css, /aspect-ratio:\s*210\s*\/\s*297/);
+  assert.match(css, /\[data-bs-theme="dark"\]\s+\.scv-tpl-canvas/);
+  assert.match(css, /\.scv-tpl-page\s+\.scv-tpl-name/);
 });
 
 test('4. Studio.cshtml & canvas-studio.css có nút [Nội dung mẫu | Trống] và Dark Mode toàn diện (giữ giấy A4 thật)', () => {

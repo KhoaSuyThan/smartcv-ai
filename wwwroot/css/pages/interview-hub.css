@@ -1,0 +1,323 @@
+/* ============================================================================
+   SMARTCV INTERVIEW HUB STYLES (Tầng 2 — Cô lập 100% trong .scv-iv-page)
+   - .scv-iv-practice : Chủ đạo Xanh lá Emerald (/Interview/Practice)
+   - .scv-iv-assigned : Chủ đạo Indigo (/Interview/Assigned)
+   ============================================================================ */
+
+.scv-iv-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: calc(100vh - 120px);
+    padding: 1.25rem 0 3.25rem;
+}
+
+/* Tông Xanh lá Emerald cho Luyện phỏng vấn AI */
+.scv-iv-practice {
+    --iv-accent: #16a34a;
+    --iv-accent-hover: #15803d;
+    --iv-accent-soft: var(--scv-success-bg);
+    --iv-accent-border: var(--scv-success-border);
+    --iv-accent-text: var(--scv-success);
+    --iv-header-bg: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
+    --iv-header-border: #bbf7d0;
+}
+
+[data-bs-theme="dark"] .scv-iv-practice {
+    --iv-accent: #22c55e;
+    --iv-accent-hover: #16a34a;
+    --iv-accent-text: #4ade80;
+    --iv-header-bg: linear-gradient(135deg, rgba(20, 83, 45, 0.3) 0%, rgba(15, 23, 42, 0.96) 100%);
+    --iv-header-border: rgba(74, 222, 128, 0.32);
+}
+
+/* Tông Indigo cho Lời mời phỏng vấn */
+.scv-iv-assigned {
+    --iv-accent: #4f46e5;
+    --iv-accent-hover: #4338ca;
+    --iv-accent-soft: var(--scv-indigo-bg);
+    --iv-accent-border: var(--scv-indigo-border);
+    --iv-accent-text: var(--scv-indigo);
+    --iv-header-bg: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
+    --iv-header-border: #c7d2fe;
+}
+
+[data-bs-theme="dark"] .scv-iv-assigned {
+    --iv-accent: #6366f1;
+    --iv-accent-hover: #4f46e5;
+    --iv-accent-text: #818cf8;
+    --iv-header-bg: linear-gradient(135deg, rgba(49, 46, 129, 0.32) 0%, rgba(15, 23, 42, 0.96) 100%);
+    --iv-header-border: rgba(129, 140, 248, 0.35);
+}
+
+/* ============================================================================
+   1. HEADER & BỀ MẶT CARD SẠCH (Bỏ badge vàng chói & shadow dày)
+   ============================================================================ */
+.scv-iv-page .scv-iv-header {
+    background: var(--iv-header-bg);
+    border: 1px solid var(--iv-header-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.35rem 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-iv-page .scv-iv-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    color: var(--scv-text-muted);
+    margin-bottom: 0.6rem;
+}
+
+.scv-iv-page .scv-iv-breadcrumb a {
+    color: var(--scv-text-muted);
+    text-decoration: none;
+}
+
+.scv-iv-page .scv-iv-breadcrumb a:hover {
+    color: var(--iv-accent-text);
+}
+
+.scv-iv-page .scv-iv-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.22rem 0.68rem;
+    border-radius: 999px;
+    background-color: var(--iv-accent-soft);
+    border: 1px solid var(--iv-accent-border);
+    color: var(--iv-accent-text) !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+}
+
+.scv-iv-page .scv-iv-title {
+    font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    color: var(--scv-text) !important;
+    margin: 0 0 0.3rem;
+}
+
+.scv-iv-page .scv-iv-desc {
+    font-size: 0.9rem;
+    color: var(--scv-text-secondary) !important;
+    margin: 0;
+    line-height: 1.55;
+    max-width: 760px;
+}
+
+.scv-iv-page .scv-iv-header-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--iv-accent-border);
+    color: var(--iv-accent-text) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-iv-page .scv-iv-panel {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-iv-page .scv-iv-panel-muted {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 0.95rem 1rem;
+}
+
+.scv-iv-page .scv-iv-accent-text {
+    color: var(--iv-accent-text) !important;
+}
+
+/* Nút hành động chính & phụ theo tông trang */
+.scv-iv-page .scv-iv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1.35rem;
+    border-radius: 999px;
+    background-color: var(--iv-accent);
+    border: 1px solid var(--iv-accent);
+    color: #ffffff !important;
+    font-weight: 600;
+    font-size: 0.92rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.scv-iv-page .scv-iv-btn-primary:hover:not(:disabled) {
+    background-color: var(--iv-accent-hover);
+    border-color: var(--iv-accent-hover);
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+.scv-iv-page .scv-iv-btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.scv-iv-page .scv-iv-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.58rem 1.2rem;
+    border-radius: 999px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    color: var(--scv-text) !important;
+    font-weight: 600;
+    font-size: 0.88rem;
+    text-decoration: none;
+    transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+
+.scv-iv-page .scv-iv-btn-outline:hover {
+    border-color: var(--iv-accent);
+    color: var(--iv-accent-text) !important;
+    background-color: var(--iv-accent-soft);
+}
+
+/* ============================================================================
+   2. PRACTICE FORM CONTROLS & HISTORY LIST
+   ============================================================================ */
+.scv-iv-page .scv-iv-mode-card {
+    background-color: var(--scv-surface-muted);
+    border: 1.5px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 0.9rem 1rem;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.scv-iv-page .scv-iv-mode-card.is-selected {
+    background-color: var(--iv-accent-soft);
+    border-color: var(--iv-accent);
+}
+
+.scv-iv-page .card-radio-input {
+    display: none;
+}
+
+.scv-iv-page .card-radio-box {
+    cursor: pointer;
+    background-color: var(--scv-surface-muted);
+    border: 1.5px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    color: var(--scv-text-secondary);
+    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.18s ease;
+}
+
+.scv-iv-page .card-radio-box:hover {
+    border-color: var(--iv-accent-border);
+    transform: translateY(-2px);
+}
+
+.scv-iv-page .card-radio-input:checked + .card-radio-box {
+    border-color: var(--iv-accent) !important;
+    background-color: var(--iv-accent-soft) !important;
+    color: var(--scv-text) !important;
+}
+
+.scv-iv-page .form-control,
+.scv-iv-page .form-select {
+    background-color: var(--scv-surface) !important;
+    border: 1px solid var(--scv-border-strong) !important;
+    color: var(--scv-text) !important;
+    border-radius: var(--scv-radius-sm) !important;
+}
+
+.scv-iv-page .form-control:focus,
+.scv-iv-page .form-select:focus {
+    border-color: var(--iv-accent) !important;
+    box-shadow: 0 0 0 3px var(--iv-accent-soft) !important;
+}
+
+.scv-iv-page .input-group-text {
+    background-color: var(--scv-surface-muted) !important;
+    border: 1px solid var(--scv-border-strong) !important;
+    color: var(--scv-text-secondary) !important;
+}
+
+/* Vùng cuộn lịch sử: không ép min-height 480px thừa khi trống trên Mobile */
+.scv-iv-page .history-scroll-area {
+    flex: 1 1 0px;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+@media (max-width: 991.98px) {
+    .scv-iv-page .history-scroll-area {
+        flex: 0 1 auto;
+        max-height: 520px;
+    }
+}
+
+.scv-iv-page .scv-iv-history-item {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 0.95rem 1rem;
+    transition: border-color 0.2s ease, transform 0.18s ease;
+}
+
+.scv-iv-page .scv-iv-history-item:hover {
+    border-color: var(--iv-accent-border);
+    transform: translateY(-2px);
+}
+
+/* ============================================================================
+   3. ASSIGNED TABLE & EMPTY STATE
+   ============================================================================ */
+.scv-iv-page .scv-iv-table {
+    color: var(--scv-text);
+    margin-bottom: 0;
+}
+
+.scv-iv-page .scv-iv-table thead th {
+    background-color: var(--scv-surface-muted) !important;
+    color: var(--scv-text-secondary) !important;
+    border-bottom: 1px solid var(--scv-border) !important;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.scv-iv-page .scv-iv-table tbody tr {
+    border-color: var(--scv-border);
+}
+
+.scv-iv-page .scv-iv-table tbody tr:hover {
+    background-color: var(--scv-surface-muted);
+}
+
+.scv-iv-page .scv-iv-company-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background-color: var(--iv-accent-soft);
+    border: 1px solid var(--iv-accent-border);
+    color: var(--iv-accent-text) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}

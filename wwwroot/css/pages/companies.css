@@ -1,0 +1,945 @@
+/* ============================================================================
+   SMARTCV — CỤM CÔNG TY (/Companies & /Companies/Details)
+   Tầng 2: Cô lập hoàn toàn trong #scv-companies-page và #scv-company-detail-page
+   Chủ đạo: Emerald (Xanh lá) trên hệ bề mặt --scv-* (theme-tokens.css)
+   ============================================================================ */
+
+#scv-companies-page,
+#scv-company-detail-page {
+    --scv-comp-primary: #10b981;
+    --scv-comp-primary-hover: #059669;
+    --scv-comp-primary-deep: #047857;
+    --scv-comp-primary-text: #047857;
+    --scv-comp-primary-soft: rgba(16, 185, 129, 0.10);
+    --scv-comp-primary-border: rgba(16, 185, 129, 0.28);
+    --scv-comp-hero-bg: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 60%, #e6f9f1 100%);
+    --scv-comp-hero-border: rgba(16, 185, 129, 0.22);
+
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: 100vh;
+    overflow-x: clip;
+}
+
+[data-bs-theme="dark"] #scv-companies-page,
+[data-bs-theme="dark"] #scv-company-detail-page {
+    --scv-comp-primary: #10b981;
+    --scv-comp-primary-hover: #059669;
+    --scv-comp-primary-deep: #34d399;
+    --scv-comp-primary-text: #34d399;
+    --scv-comp-primary-soft: rgba(16, 185, 129, 0.16);
+    --scv-comp-primary-border: rgba(52, 211, 153, 0.34);
+    --scv-comp-hero-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(17, 24, 39, 0.96) 75%);
+    --scv-comp-hero-border: rgba(52, 211, 153, 0.28);
+}
+
+/* ============================================================================
+   1. BREADCRUMB & HEADER THỐNG KÊ (/Companies)
+   ============================================================================ */
+
+#scv-companies-page .scv-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0.85rem;
+    font-size: 0.84rem;
+}
+
+#scv-companies-page .scv-breadcrumb a {
+    color: var(--scv-text-muted);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+#scv-companies-page .scv-breadcrumb a:hover {
+    color: var(--scv-comp-primary-text);
+}
+
+#scv-companies-page .scv-breadcrumb .sep {
+    color: var(--scv-text-muted);
+    opacity: 0.55;
+}
+
+#scv-companies-page .scv-breadcrumb .current {
+    color: var(--scv-comp-primary-text);
+    font-weight: 600;
+}
+
+#scv-companies-page .scv-comp-header {
+    background: var(--scv-comp-hero-bg);
+    border: 1px solid var(--scv-comp-hero-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.4rem 1.65rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-companies-page .scv-comp-title {
+    color: var(--scv-text);
+    font-size: 1.65rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.3rem;
+}
+
+#scv-companies-page .scv-comp-subtitle {
+    color: var(--scv-text-secondary);
+    font-size: 0.92rem;
+    margin: 0;
+}
+
+#scv-companies-page .scv-stat-pill {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-comp-primary-border);
+    border-radius: var(--scv-radius-md);
+    padding: 0.55rem 1rem;
+    min-width: 102px;
+    text-align: center;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-companies-page .scv-stat-num {
+    display: block;
+    color: var(--scv-comp-primary-text);
+    font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.15;
+}
+
+#scv-companies-page .scv-stat-label {
+    display: block;
+    color: var(--scv-text-muted);
+    font-size: 0.74rem;
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+/* ============================================================================
+   2. THANH BỘ LỌC & AUTOCOMPLETE (/Companies)
+   ============================================================================ */
+
+#scv-companies-page .scv-comp-filter {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1rem 1.15rem;
+    margin-bottom: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+/* Wrapper input sạch, luôn có đủ 4 cạnh viền (khắc phục lỗi hở viền phải trên Mobile) */
+#scv-companies-page .scv-field-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+#scv-companies-page .scv-field-icon {
+    position: absolute;
+    left: 0.9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    font-size: 0.9rem;
+    z-index: 2;
+}
+
+#scv-companies-page .scv-field-spinner {
+    position: absolute;
+    right: 0.85rem;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+}
+
+#scv-companies-page .scv-input,
+#scv-companies-page .scv-select {
+    width: 100%;
+    height: 42px;
+    padding: 0.5rem 0.9rem 0.5rem 2.45rem;
+    font-size: 0.9rem;
+    color: var(--scv-text);
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+#scv-companies-page .scv-input {
+    padding-right: 2.3rem;
+}
+
+#scv-companies-page .scv-input::placeholder {
+    color: var(--scv-text-muted);
+}
+
+#scv-companies-page .scv-input:focus,
+#scv-companies-page .scv-select:focus {
+    outline: none;
+    background-color: var(--scv-surface);
+    border-color: var(--scv-comp-primary);
+    box-shadow: 0 0 0 3px var(--scv-comp-primary-soft);
+}
+
+#scv-companies-page .scv-filter-footer {
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--scv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+#scv-companies-page .form-check-input:checked {
+    background-color: var(--scv-comp-primary);
+    border-color: var(--scv-comp-primary);
+}
+
+#scv-companies-page .scv-switch-label {
+    color: var(--scv-text-secondary);
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+#scv-companies-page .scv-result-count {
+    color: var(--scv-text-muted);
+    font-size: 0.84rem;
+}
+
+#scv-companies-page .scv-result-count strong {
+    color: var(--scv-text);
+}
+
+/* Autocomplete dropdown */
+#scv-companies-page .company-suggestions-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 1060;
+    background: var(--scv-surface-elevated);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-md);
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+#scv-companies-page .suggestion-item {
+    padding: 0.65rem 0.9rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid var(--scv-border);
+    border-left: 3px solid transparent;
+    transition: background-color 0.15s ease;
+}
+
+#scv-companies-page .suggestion-item:last-child {
+    border-bottom: none;
+}
+
+#scv-companies-page .suggestion-item:hover,
+#scv-companies-page .suggestion-item.active {
+    background-color: var(--scv-comp-primary-soft);
+    border-left-color: var(--scv-comp-primary);
+}
+
+#scv-companies-page .suggestion-logo {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    border-radius: 8px;
+    background: #f8fafc !important;
+    border: 1px solid var(--scv-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 3px;
+}
+
+#scv-companies-page .suggestion-logo img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+#scv-companies-page .suggestion-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#scv-companies-page .suggestion-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    margin-bottom: 2px;
+}
+
+#scv-companies-page .suggestion-sub {
+    font-size: 0.76rem;
+    color: var(--scv-text-muted);
+}
+
+#scv-companies-page .scv-suggest-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    border: 1px solid var(--scv-comp-primary-border);
+    white-space: nowrap;
+}
+
+/* ============================================================================
+   3. KHUNG LOGO SÁNG DỊU (CHỐNG CHÌM LOGO PNG MÀU TỐI TRONG DARK MODE)
+   ============================================================================ */
+
+#scv-companies-page .scv-logo-stage,
+#scv-company-detail-page .scv-logo-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f8fafc !important;
+    border: 1px solid var(--scv-border);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+[data-bs-theme="dark"] #scv-companies-page .scv-logo-stage,
+[data-bs-theme="dark"] #scv-company-detail-page .scv-logo-stage {
+    background-color: #f1f5f9 !important;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+#scv-companies-page .scv-logo-stage img,
+#scv-company-detail-page .scv-logo-stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background-color: #f8fafc !important;
+    padding: 6px;
+}
+
+[data-bs-theme="dark"] #scv-companies-page .scv-logo-stage img,
+[data-bs-theme="dark"] #scv-company-detail-page .scv-logo-stage img {
+    background-color: #f1f5f9 !important;
+}
+
+#scv-companies-page .scv-logo-fallback,
+#scv-company-detail-page .scv-logo-fallback {
+    font-weight: 800;
+    color: #059669;
+    user-select: none;
+    line-height: 1;
+}
+
+/* ============================================================================
+   4. THẺ CÔNG TY TINH GỌN (/Companies)
+   ============================================================================ */
+
+#scv-companies-page .scv-comp-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--scv-shadow-sm);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+#scv-companies-page .scv-comp-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--scv-comp-primary-border);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#scv-companies-page .scv-comp-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+    margin-bottom: 0.9rem;
+}
+
+#scv-companies-page .scv-comp-card .scv-logo-stage {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+}
+
+#scv-companies-page .scv-comp-card .scv-logo-fallback {
+    font-size: 1.5rem;
+}
+
+#scv-companies-page .scv-comp-card-title-wrap {
+    flex: 1;
+    min-width: 0;
+}
+
+#scv-companies-page .scv-comp-name {
+    font-size: 1.02rem;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0 0 0.4rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+#scv-companies-page .scv-comp-name a {
+    color: var(--scv-text);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+#scv-companies-page .scv-comp-name a:hover {
+    color: var(--scv-comp-primary-text);
+}
+
+#scv-companies-page .scv-job-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 0.22rem 0.62rem;
+    border-radius: 999px;
+    text-decoration: none;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+#scv-companies-page .scv-job-badge--active {
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    border: 1px solid var(--scv-comp-primary-border);
+}
+
+#scv-companies-page .scv-job-badge--active:hover {
+    transform: translateY(-1px);
+    background: var(--scv-comp-primary);
+    color: #ffffff;
+    border-color: var(--scv-comp-primary);
+}
+
+#scv-companies-page .scv-job-badge--idle {
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-muted);
+    border: 1px solid var(--scv-border);
+}
+
+#scv-companies-page .scv-comp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+}
+
+#scv-companies-page .scv-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.76rem;
+    font-weight: 500;
+    padding: 0.25rem 0.6rem;
+    border-radius: 8px;
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-secondary);
+    border: 1px solid var(--scv-border);
+    max-width: 100%;
+}
+
+#scv-companies-page .scv-meta-chip--industry {
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    border-color: var(--scv-comp-primary-border);
+}
+
+#scv-companies-page .scv-comp-card-desc {
+    color: var(--scv-text-secondary);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    margin: 0 0 1.1rem;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+#scv-companies-page .scv-comp-card-actions {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 0.55rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--scv-border);
+}
+
+/* ============================================================================
+   5. NÚT HÀNH ĐỘNG CHỦ ĐẠO EMERALD (DÙNG CHUNG 2 TRANG)
+   ============================================================================ */
+
+#scv-companies-page .scv-btn-emerald,
+#scv-company-detail-page .scv-btn-emerald {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background: var(--scv-comp-primary);
+    color: #ffffff !important;
+    border: 1px solid var(--scv-comp-primary);
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    padding: 0.52rem 1rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+#scv-companies-page .scv-btn-emerald:hover,
+#scv-company-detail-page .scv-btn-emerald:hover {
+    background: var(--scv-comp-primary-hover);
+    border-color: var(--scv-comp-primary-hover);
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+}
+
+#scv-companies-page .scv-btn-emerald-outline,
+#scv-company-detail-page .scv-btn-emerald-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background: transparent;
+    color: var(--scv-comp-primary-text) !important;
+    border: 1px solid var(--scv-comp-primary-border);
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    padding: 0.52rem 1rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+#scv-companies-page .scv-btn-emerald-outline:hover,
+#scv-company-detail-page .scv-btn-emerald-outline:hover {
+    background: var(--scv-comp-primary-soft);
+    border-color: var(--scv-comp-primary);
+}
+
+#scv-companies-page .scv-btn-muted,
+#scv-company-detail-page .scv-btn-muted {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.52rem 0.9rem;
+    text-decoration: none;
+}
+
+#scv-companies-page .scv-btn-muted:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+#scv-companies-page .scv-empty-state,
+#scv-company-detail-page .scv-empty-state {
+    background: var(--scv-surface);
+    border: 1px dashed var(--scv-border-strong);
+    border-radius: var(--scv-radius-lg);
+    padding: 2.75rem 1.5rem;
+    text-align: center;
+}
+
+#scv-companies-page .scv-empty-icon,
+#scv-company-detail-page .scv-empty-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 1rem;
+    border-radius: 16px;
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.55rem;
+}
+
+/* Đồng bộ nút phân trang _Pagination sang chủ đạo Emerald (thắng inline style của _Pagination.cshtml) */
+#scv-companies-page .scv-pagination-wrap .pagination-modern .page-item.active .page-link,
+#scv-companies-page .scv-pagination-wrap .page-item.active .page-link {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+    border-color: #10b981 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35) !important;
+}
+
+#scv-companies-page .scv-pagination-wrap .pagination-modern .page-link:hover,
+#scv-companies-page .scv-pagination-wrap .page-link:hover {
+    border-color: var(--scv-comp-primary) !important;
+    color: var(--scv-comp-primary-text) !important;
+    background: var(--scv-comp-primary-soft) !important;
+}
+
+/* ============================================================================
+   6. TRANG CHI TIẾT CÔNG TY (/Companies/Details/{id})
+   ============================================================================ */
+
+#scv-company-detail-page .scv-detail-hero {
+    position: relative;
+    background: linear-gradient(135deg, #065f46 0%, #059669 55%, #10b981 100%);
+    padding: 2.5rem 0 2.75rem;
+    overflow: hidden;
+}
+
+[data-bs-theme="dark"] #scv-company-detail-page .scv-detail-hero {
+    background: linear-gradient(135deg, #064e3b 0%, #065f46 55%, #047857 100%);
+    border-bottom: 1px solid rgba(52, 211, 153, 0.22);
+}
+
+/* Họa tiết chấm mờ tinh tế, tuyệt đối không che chữ */
+#scv-company-detail-page .scv-detail-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+    background-size: 22px 22px;
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+#scv-company-detail-page .scv-detail-hero-inner {
+    position: relative;
+    z-index: 2;
+}
+
+#scv-company-detail-page .scv-detail-logo-wrap .scv-logo-stage {
+    width: 112px;
+    height: 112px;
+    border-radius: 18px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+    border: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+#scv-company-detail-page .scv-detail-logo-wrap .scv-logo-fallback {
+    font-size: 2.85rem;
+}
+
+#scv-company-detail-page .scv-detail-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 0.65rem;
+    font-size: 0.84rem;
+}
+
+#scv-company-detail-page .scv-detail-breadcrumb a {
+    color: rgba(255, 255, 255, 0.82);
+    text-decoration: none;
+}
+
+#scv-company-detail-page .scv-detail-breadcrumb a:hover {
+    color: #ffffff;
+    text-decoration: underline;
+}
+
+#scv-company-detail-page .scv-detail-breadcrumb .sep {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+#scv-company-detail-page .scv-detail-breadcrumb .current {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+#scv-company-detail-page .scv-detail-title {
+    color: #ffffff !important;
+    font-size: clamp(1.6rem, 2.8vw, 2.35rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.85rem;
+    line-height: 1.2;
+}
+
+#scv-company-detail-page .scv-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+    font-size: 0.9rem;
+}
+
+#scv-company-detail-page .scv-hero-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: rgba(255, 255, 255, 0.94);
+    text-decoration: none;
+}
+
+#scv-company-detail-page a.scv-hero-meta-item:hover {
+    color: #ffffff;
+    text-decoration: underline;
+}
+
+/* Pill kính mờ luôn đọc rõ ở cả Light & Dark Mode (tránh bị site.css đổi .bg-white thành đen) */
+#scv-company-detail-page .scv-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    color: #ffffff !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.34rem 0.85rem;
+    border-radius: 999px;
+    backdrop-filter: blur(6px);
+}
+
+/* Thân trang chi tiết */
+#scv-company-detail-page .scv-detail-body {
+    padding: 1.75rem 0 3.5rem;
+}
+
+#scv-company-detail-page .scv-detail-panel {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-company-detail-page .scv-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--scv-border);
+}
+
+#scv-company-detail-page .scv-panel-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+#scv-company-detail-page .scv-panel-title {
+    color: var(--scv-text);
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+#scv-company-detail-page .scv-comp-desc {
+    color: var(--scv-text-secondary);
+    font-size: 0.95rem;
+    line-height: 1.75;
+    white-space: pre-line;
+    margin: 0;
+    word-break: break-word;
+}
+
+/* Danh sách việc làm của công ty */
+#scv-company-detail-page .scv-jobs-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 2rem 0 1rem;
+}
+
+#scv-company-detail-page .scv-jobs-section-title {
+    color: var(--scv-text);
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+#scv-company-detail-page .scv-jobs-count {
+    color: var(--scv-text-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+#scv-company-detail-page .scv-job-item {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-left: 3px solid transparent;
+    border-radius: var(--scv-radius-lg);
+    padding: 1.25rem 1.35rem;
+    box-shadow: var(--scv-shadow-sm);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#scv-company-detail-page .scv-job-item:hover {
+    transform: translateY(-2px);
+    border-color: var(--scv-comp-primary-border);
+    border-left-color: var(--scv-comp-primary);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#scv-company-detail-page .scv-job-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0 0 0.45rem;
+    line-height: 1.35;
+}
+
+#scv-company-detail-page .scv-job-title a {
+    color: var(--scv-text);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+#scv-company-detail-page .scv-job-title a:hover {
+    color: var(--scv-comp-primary-text);
+}
+
+#scv-company-detail-page .scv-job-desc {
+    color: var(--scv-text-secondary);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    margin: 0 0 0.8rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+#scv-company-detail-page .scv-job-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+    font-size: 0.82rem;
+    color: var(--scv-text-muted);
+}
+
+#scv-company-detail-page .scv-salary-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: var(--scv-comp-primary-soft);
+    color: var(--scv-comp-primary-text);
+    border: 1px solid var(--scv-comp-primary-border);
+    font-weight: 700;
+    padding: 0.24rem 0.65rem;
+    border-radius: 8px;
+}
+
+/* Sidebar liên hệ */
+#scv-company-detail-page .scv-contact-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    margin-bottom: 1.1rem;
+}
+
+#scv-company-detail-page .scv-contact-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.92rem;
+}
+
+#scv-company-detail-page .scv-contact-icon--loc {
+    background: var(--scv-danger-bg);
+    color: var(--scv-danger);
+    border: 1px solid var(--scv-danger-border);
+}
+
+#scv-company-detail-page .scv-contact-icon--web {
+    background: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    border: 1px solid var(--scv-accent-border);
+}
+
+#scv-company-detail-page .scv-contact-label {
+    font-size: 0.78rem;
+    color: var(--scv-text-muted);
+    margin: 0 0 0.15rem;
+}
+
+#scv-company-detail-page .scv-contact-val {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    margin: 0;
+    word-break: break-word;
+    text-decoration: none;
+}
+
+#scv-company-detail-page a.scv-contact-val:hover {
+    color: var(--scv-comp-primary-text);
+    text-decoration: underline;
+}
+
+@media (min-width: 992px) {
+    #scv-company-detail-page .scv-detail-sidebar-sticky {
+        position: sticky;
+        top: 24px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    #scv-companies-page .scv-comp-header {
+        padding: 1.15rem;
+    }
+
+    #scv-companies-page .scv-comp-title {
+        font-size: 1.38rem;
+    }
+
+    #scv-company-detail-page .scv-detail-hero {
+        padding: 1.75rem 0 2rem;
+    }
+
+    #scv-company-detail-page .scv-detail-logo-wrap .scv-logo-stage {
+        width: 92px;
+        height: 92px;
+    }
+
+    #scv-company-detail-page .scv-detail-panel,
+    #scv-company-detail-page .scv-job-item {
+        padding: 1.15rem;
+    }
+}

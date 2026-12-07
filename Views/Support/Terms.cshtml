@@ -2,277 +2,157 @@
     ViewData["Title"] = "Điều khoản sử dụng";
 }
 
-<div class="terms-page-wrapper py-5" style="min-height: 100vh;">
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/support.css" asp-append-version="true" />
+}
+
+<div id="scv-support-page" class="py-4 py-md-5">
     <div class="container">
-        @* --- BREADCRUMB --- *@
-        <nav aria-label="breadcrumb" class="mb-4">
-            <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Trang chủ</a></li>
-                <li class="breadcrumb-item active">Điều khoản</li>
+        <nav aria-label="breadcrumb">
+            <ol class="scv-breadcrumb">
+                <li><a href="/">Trang chủ</a></li>
+                <li class="sep" aria-hidden="true">/</li>
+                <li class="current" aria-current="page">Điều khoản sử dụng</li>
             </ol>
         </nav>
 
         <div class="row g-4">
-            @* --- CỘT TRÁI: MỤC LỤC ĐIỀU HƯỚNG --- *@
+            <!-- Cột trái: Mục lục điều hướng -->
             <div class="col-lg-3 d-none d-lg-block">
-                <div class="sticky-top" style="top: 100px;">
-                    <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
-                        <h6 class="fw-bold mb-3 text-primary text-uppercase small">Mục lục nội dung</h6>
-                        <nav id="terms-nav" class="nav flex-column gap-2">
+                <aside class="scv-terms-toc">
+                    <div class="scv-sp-card p-3">
+                        <div class="scv-toc-title">Mục lục nội dung</div>
+                        <nav id="terms-nav" class="d-flex flex-column gap-1">
                             <a class="nav-link-terms active" href="#section1">1. Chấp thuận</a>
-                            <a class="nav-link-terms" href="#section2">2. Tài khoản</a>
+                            <a class="nav-link-terms" href="#section2">2. Quản lý tài khoản</a>
                             <a class="nav-link-terms" href="#section3">3. Sở hữu trí tuệ</a>
-                            <a class="nav-link-terms" href="#section4">4. Dữ liệu & Bảo mật</a>
-                            <a class="nav-link-terms" href="#section5">5. Trách nhiệm</a>
+                            <a class="nav-link-terms" href="#section4">4. Dữ liệu &amp; Bảo mật</a>
+                            <a class="nav-link-terms" href="#section5">5. Giới hạn trách nhiệm</a>
                         </nav>
-                        <hr class="my-3 opacity-25">
-                        <div class="text-center">
-                            <button id="btnDownloadPDF" class="btn btn-outline-primary btn-sm rounded-pill w-100 fw-bold">
-                                <i class='bx bx-printer me-1'></i> Tải bản PDF
-                            </button>
-                        </div>
+                        <hr class="my-3" style="border-color: var(--scv-border);" />
+                        <button type="button" id="btnDownloadPDF" class="scv-btn-outline w-100">
+                            <i class='bx bx-printer' aria-hidden="true"></i>
+                            <span>Tải bản PDF</span>
+                        </button>
                     </div>
-                </div>
+                </aside>
             </div>
 
-            @* --- CỘT PHẢI: NỘI DUNG CHI TIẾT --- *@
+            <!-- Cột phải: Nội dung điều khoản -->
             <div class="col-lg-9">
-                <div id="termsContent" class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white overflow-hidden position-relative">
-                    @* Trang trí nhẹ ở góc *@
-                    <div class="bg-primary opacity-10 position-absolute rounded-circle" style="width: 200px; height: 200px; top: -100px; right: -100px;"></div>
-
-                    <div class="position-relative">
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3 mb-3 fw-bold">Phiên bản 2.0</span>
-                        <h1 class="fw-bold text-dark display-6 mb-3">Điều khoản sử dụng</h1>
-                        <p class="text-muted small mb-5">
-                            Chào mừng bạn đến với <strong>CVBuilder Pro</strong>. Các điều khoản này nhằm bảo vệ quyền lợi của bạn và cộng đồng tuyển dụng IT. 
-                            <br><span class="text-primary fw-semibold">Cập nhật lần cuối: @DateTime.Now.ToString("dd MMMM, yyyy")</span>
+                <article id="termsContent" class="scv-sp-card p-4 p-md-5">
+                    <div class="mb-4 pb-3 border-bottom" style="border-color: var(--scv-border) !important;">
+                        <span class="scv-sp-eyebrow">Phiên bản 2.0</span>
+                        <h1 class="scv-sp-h1">Điều khoản sử dụng</h1>
+                        <p class="scv-sp-lead mb-2">
+                            Chào mừng bạn đến với <strong>SmartCV</strong>. Các điều khoản này nhằm bảo vệ quyền lợi của bạn và cộng đồng tuyển dụng CNTT.
                         </p>
-
-                        @* SECTION 1: CẬP NHẬT CẤU TRÚC (Có khối nền xanh dương bao quanh toàn bộ) *@
-                        <section id="section1" class="terms-section mb-5">
-                            <div class="terms-block terms-block-primary rounded-4 p-4 shadow-sm border border-light">
-                                <div class="d-flex align-items-center gap-2 mb-3 icon-shape-box icon-shape-primary">
-                                    <div class="icon-shape rounded-3 p-2">
-                                        <i class='bx bx-check-double fs-4'></i>
-                                    </div>
-                                    <h4 class="fw-bold m-0 text-dark">1. Chấp thuận điều khoản</h4>
-                                </div>
-                                <div class="terms-content">
-                                    <p class="mb-0">Khi đăng ký hoặc sử dụng bất kỳ dịch vụ nào từ <strong>CVBuilder Pro</strong>, bạn thừa nhận đã đọc, hiểu và đồng ý bị ràng buộc bởi các quy định này. Hệ thống được phát triển nhằm mục đích phi thương mại phục vụ hỗ trợ cộng đồng sinh viên và ứng viên ngành CNTT.</p>
-                                </div>
-                            </div>
-                        </section>
-
-                        @* SECTION 2: CẬP NHẬT CẤU TRÚC (Có khối nền xanh lá bao quanh toàn bộ cả tiêu đề và list) *@
-                        <section id="section2" class="terms-section mb-5">
-                            <div class="terms-block terms-block-success rounded-4 p-4 shadow-sm border border-light">
-                                <div class="d-flex align-items-center gap-2 mb-3 icon-shape-box icon-shape-success">
-                                    <div class="icon-shape rounded-3 p-2">
-                                        <i class='bx bx-user-pin fs-4'></i>
-                                    </div>
-                                    <h4 class="fw-bold m-0 text-dark">2. Quản lý tài khoản</h4>
-                                </div>
-                                <div class="terms-content">
-                                    <ul class="list-group list-group-flush custom-list">
-                                        <li class="list-group-item border-0 px-0 pb-2">Người dùng phải cung cấp thông tin chính xác khi tạo hồ sơ.</li>
-                                        <li class="list-group-item border-0 px-0 pb-2">Tuyệt đối không chia sẻ mật khẩu hoặc cho mượn tài khoản trái phép.</li>
-                                        <li class="list-group-item border-0 px-0 pb-2">Chúng tôi có quyền tạm khóa tài khoản nếu phát hiện hành vi gian lận thông tin hoặc spam tin tuyển dụng.</li>
-                                    </ul>
-                                </div>
-                            </div>
-                        </section>
-
-                        @* SECTION 3: CẬP NHẬT CẤU TRÚC (Có khối nền vàng bao quanh toàn bộ) *@
-                        <section id="section3" class="terms-section mb-5">
-                            <div class="terms-block terms-block-warning rounded-4 p-4 shadow-sm border border-light">
-                                <div class="d-flex align-items-center gap-2 mb-3 icon-shape-box icon-shape-warning">
-                                    <div class="icon-shape rounded-3 p-2">
-                                        <i class='bx bx-shield-quarter fs-4'></i>
-                                    </div>
-                                    <h4 class="fw-bold m-0 text-dark">3. Quyền sở hữu trí tuệ</h4>
-                                </div>
-                                <div class="terms-content">
-                                    <p class="mb-0">Mã nguồn hệ thống, thuật toán gợi ý CV bằng AI và các thiết kế giao diện đều thuộc bản quyền của <strong>Nguyễn Võ Lê Khoa</strong>. Người dùng được phép tải xuống CV của chính mình nhưng không được phép sao chép mã nguồn website cho các mục đích thương mại khác.</p>
-                                </div>
-                            </div>
-                        </section>
-
-                        @* SECTION 4: CẬP NHẬT CẤU TRÚC (Có khối nền đỏ bao quanh toàn bộ) *@
-                        <section id="section4" class="terms-section mb-5">
-                            <div class="terms-block terms-block-danger rounded-4 p-4 shadow-sm border border-light">
-                                <div class="d-flex align-items-center gap-2 mb-3 icon-shape-box icon-shape-danger">
-                                    <div class="icon-shape rounded-3 p-2">
-                                        <i class='bx bx-lock-alt fs-4'></i>
-                                    </div>
-                                    <h4 class="fw-bold m-0 text-dark">4. Bảo mật dữ liệu cá nhân</h4>
-                                </div>
-                                <div class="terms-content">
-                                    <p>Dữ liệu của bạn được mã hóa an toàn. Chúng tôi chỉ sử dụng thông tin của bạn để:</p>
-                                    <div class="row g-3 mt-1">
-                                        <div class="col-md-6">
-                                            <div class="p-3 border rounded-3 bg-white h-100 shadow-sm border-light">
-                                                <i class='bx bx-bot text-primary me-2 fs-5'></i> Huấn luyện mô hình AI gợi ý kỹ năng.
-                                            </div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <div class="p-3 border rounded-3 bg-white h-100 shadow-sm border-light">
-                                                <i class='bx bx-briefcase text-primary me-2 fs-5'></i> Gửi thông báo việc làm phù hợp.
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-
-                        @* SECTION 5: ĐÃ BỔ SUNG NỘI DUNG (Có khối nền tối bao quanh toàn bộ) *@
-                        <section id="section5" class="terms-section mb-5">
-                            <div class="terms-block terms-block-dark rounded-4 p-4 shadow-sm border border-light">
-                                <div class="d-flex align-items-center gap-2 mb-3 icon-shape-box icon-shape-dark">
-                                    <div class="icon-shape rounded-3 p-2">
-                                        <i class='bx bx-error-alt fs-4'></i>
-                                    </div>
-                                    <h4 class="fw-bold m-0 text-dark">5. Giới hạn trách nhiệm</h4>
-                                </div>
-                                <div class="terms-content">
-                                    <p class="mb-0">Chúng tôi không chịu trách nhiệm cho bất kỳ tổn thất nào phát sinh từ việc sử dụng dịch vụ không đúng cách hoặc các gián đoạn dịch vụ ngoài tầm kiểm soát. <strong>CVBuilder Pro</strong> không đảm bảo 100% bạn sẽ nhận được việc làm, nhưng chúng tôi cam kết cung cấp các công cụ tốt nhất để hỗ trợ quá trình đó.</p>
-                                </div>
-                            </div>
-                        </section>
-
-                        @* FOOTER NỘI DUNG *@
-                        <div class="bg-primary text-white p-4 rounded-4 mt-5 d-flex align-items-center justify-content-between">
-                            <div class="small fw-medium">Bạn có thắc mắc về các điều khoản này?</div>
-                            <a href="/Support/Contact" class="btn btn-white btn-sm rounded-pill fw-bold px-4">Liên hệ ngay</a>
+                        <div class="small fw-semibold" style="color: var(--scv-accent);">
+                            Cập nhật lần cuối: @DateTime.Now.ToString("dd/MM/yyyy")
                         </div>
                     </div>
-                </div>
+
+                    <div class="d-flex flex-column gap-3">
+                        <section id="section1" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--accent">
+                                        <i class='bx bx-check-double' aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">1. Chấp thuận điều khoản</h2>
+                                </div>
+                                <p class="scv-terms-text mb-0">
+                                    Khi đăng ký hoặc sử dụng bất kỳ dịch vụ nào từ <strong>SmartCV</strong>, bạn thừa nhận đã đọc, hiểu và đồng ý bị ràng buộc bởi các quy định này. Hệ thống được phát triển nhằm mục đích hỗ trợ cộng đồng sinh viên và ứng viên ngành CNTT xây dựng hồ sơ chuyên nghiệp.
+                                </p>
+                            </div>
+                        </section>
+
+                        <section id="section2" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--success">
+                                        <i class='bx bx-user-pin' aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">2. Quản lý tài khoản</h2>
+                                </div>
+                                <ul class="scv-terms-list">
+                                    <li>Người dùng phải cung cấp thông tin chính xác khi tạo hồ sơ.</li>
+                                    <li>Tuyệt đối không chia sẻ mật khẩu hoặc cho mượn tài khoản trái phép.</li>
+                                    <li>Chúng tôi có quyền tạm khóa tài khoản nếu phát hiện hành vi gian lận thông tin hoặc spam tin tuyển dụng.</li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section id="section3" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--warning">
+                                        <i class='bx bx-shield-quarter' aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">3. Quyền sở hữu trí tuệ</h2>
+                                </div>
+                                <p class="scv-terms-text mb-0">
+                                    Mã nguồn hệ thống, thuật toán gợi ý CV bằng AI và các thiết kế giao diện đều thuộc bản quyền của <strong>Nguyễn Võ Lê Khoa</strong>. Người dùng được phép tải xuống CV của chính mình nhưng không được phép sao chép mã nguồn website cho các mục đích thương mại khác.
+                                </p>
+                            </div>
+                        </section>
+
+                        <section id="section4" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--danger">
+                                        <i class='bx bx-lock-alt' aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">4. Bảo mật dữ liệu cá nhân</h2>
+                                </div>
+                                <p class="scv-terms-text mb-3">
+                                    Dữ liệu của bạn được mã hóa an toàn. Chúng tôi chỉ sử dụng thông tin của bạn để:
+                                </p>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <div class="scv-terms-subcard">
+                                            <i class='bx bx-bot fs-5' style="color: var(--scv-accent);" aria-hidden="true"></i>
+                                            <span>Gợi ý kỹ năng &amp; tối ưu nội dung CV bằng AI.</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="scv-terms-subcard">
+                                            <i class='bx bx-briefcase fs-5' style="color: var(--scv-accent);" aria-hidden="true"></i>
+                                            <span>Đề xuất các cơ hội việc làm phù hợp hồ sơ.</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section id="section5" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--indigo">
+                                        <i class='bx bx-error-alt' aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">5. Giới hạn trách nhiệm</h2>
+                                </div>
+                                <p class="scv-terms-text mb-0">
+                                    Chúng tôi không chịu trách nhiệm cho bất kỳ tổn thất nào phát sinh từ việc sử dụng dịch vụ không đúng cách hoặc các gián đoạn dịch vụ ngoài tầm kiểm soát. <strong>SmartCV</strong> không đảm bảo 100% bạn sẽ nhận được việc làm, nhưng chúng tôi cam kết cung cấp các công cụ tốt nhất để hỗ trợ quá trình đó.
+                                </p>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- Thanh CTA cuối trang (không vỡ dòng nút trên Mobile) -->
+                    <div class="scv-sp-cta mt-4 d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3">
+                        <div>
+                            <div class="fw-bold" style="color: var(--scv-cta-text);">Bạn có thắc mắc về các điều khoản này?</div>
+                            <div class="small" style="color: var(--scv-cta-muted);">Liên hệ trực tiếp với đội ngũ hỗ trợ SmartCV để được giải đáp.</div>
+                        </div>
+                        <a href="/Support/Contact" class="scv-btn-primary">Liên hệ ngay</a>
+                    </div>
+                </article>
             </div>
         </div>
     </div>
 </div>
-
-<style>
-    /* TYPOGRAPHY NÂNG CAO */
-    .terms-page-wrapper {
-        font-family: 'Inter', sans-serif;
-        background-color: #f8fbff;
-        transition: background-color 0.3s;
-    }
-    .terms-page-wrapper p, .terms-page-wrapper .list-group-item { line-height: 1.8; color: #4b5563; text-align: justify; }
-    
-    /* MỤC LỤC NAVBAR */
-    .nav-link-terms {
-        font-size: 0.9rem;
-        font-weight: 500;
-        color: #6b7280;
-        text-decoration: none;
-        padding: 10px 15px;
-        border-radius: 10px;
-        transition: all 0.25s ease;
-        display: block;
-    }
-    .nav-link-terms:hover { background: #f3f4f6; color: #0d6efd; transform: translateX(5px); }
-    .nav-link-terms.active { 
-        background: #e0f2fe !important; 
-        color: #0d6efd !important; 
-        font-weight: 700; 
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    }
-
-    /* Dark Mode Overrides */
-    [data-bs-theme="dark"] .terms-page-wrapper {
-        background-color: #0f172a !important;
-    }
-    [data-bs-theme="dark"] .terms-page-wrapper p,
-    [data-bs-theme="dark"] .terms-page-wrapper .list-group-item {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .nav-link-terms {
-        color: #94a3b8;
-    }
-    [data-bs-theme="dark"] .nav-link-terms:hover {
-        background: rgba(255, 255, 255, 0.05) !important;
-        color: #6ea8fe !important;
-    }
-    [data-bs-theme="dark"] .nav-link-terms.active {
-        background: rgba(13, 110, 253, 0.25) !important;
-        color: #6ea8fe !important;
-    }
-    [data-bs-theme="dark"] .terms-content .border {
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .terms-content .bg-white {
-        background-color: #0f172a !important;
-        color: #e2e8f0 !important;
-    }
-
-    /* 2. CẢI THIỆN BLOCK ĐIỀU KHOẢN THEO PHẢN HỒI (Phỏng theo image_4.png) */
-    .terms-block { transition: 0.3s; }
-    .terms-block:hover { box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.1) !important; transform: translateY(-3px); border-color: #3b82f6 !important; }
-
-    .terms-block-primary { background-color: #e0f2fe; } /* Primary Subtle */
-    .terms-block-success { background-color: #d1fae5; } /* Success Subtle */
-    .terms-block-warning { background-color: #fef3c7; } /* Warning Subtle */
-    .terms-block-danger { background-color: #fee2e2; } /* Danger Subtle */
-    .terms-block-dark { background-color: #f1f5f9; } /* Dark/Light Subtle */
-
-    /* Icon Shape Colours - Phân tách màu gắt cho icon */
-    .icon-shape-primary { color: #0d6efd; }
-    .icon-shape-primary .icon-shape { background-color: #bfdbfe; }
-    
-    .icon-shape-success { color: #10b981; }
-    .icon-shape-success .icon-shape { background-color: #a7f3d0; }
-    
-    .icon-shape-warning { color: #f59e0b; }
-    .icon-shape-warning .icon-shape { background-color: #fde68a; }
-    
-    .icon-shape-danger { color: #ef4444; }
-    .icon-shape-danger .icon-shape { background-color: #fecaca; }
-    
-    .icon-shape-dark { color: #ffffff; }
-    .icon-shape-dark .icon-shape { background-color: #1f2937; } /* Nền tối cho mục dark */
-
-    /* Dark Mode Icon Overrides */
-    [data-bs-theme="dark"] .icon-shape-primary { color: #60a5fa !important; }
-    [data-bs-theme="dark"] .icon-shape-primary .icon-shape { background-color: rgba(96, 165, 250, 0.2) !important; }
-
-    [data-bs-theme="dark"] .icon-shape-success { color: #34d399 !important; }
-    [data-bs-theme="dark"] .icon-shape-success .icon-shape { background-color: rgba(52, 211, 153, 0.2) !important; }
-
-    [data-bs-theme="dark"] .icon-shape-warning { color: #fbbf24 !important; }
-    [data-bs-theme="dark"] .icon-shape-warning .icon-shape { background-color: rgba(251, 191, 36, 0.2) !important; }
-
-    [data-bs-theme="dark"] .icon-shape-danger { color: #f87171 !important; }
-    [data-bs-theme="dark"] .icon-shape-danger .icon-shape { background-color: rgba(248, 113, 113, 0.2) !important; }
-
-    [data-bs-theme="dark"] .icon-shape-dark { color: #e2e8f0 !important; }
-    [data-bs-theme="dark"] .icon-shape-dark .icon-shape { background-color: rgba(226, 232, 240, 0.1) !important; }
-
-    .icon-shape { width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; transition: 0.3s; }
-    .terms-block:hover .icon-shape { transform: rotate(10deg); }
-
-    /* CUSTOM LIST - Đảm bảo list hoạt động tốt trong khối nền */
-    .custom-list .list-group-item { background-color: transparent; padding-top: 10px; padding-bottom: 10px; }
-    .custom-list .list-group-item::before {
-        content: "•";
-        color: #0d6efd;
-        font-weight: bold;
-        display: inline-block; 
-        width: 1em;
-        margin-left: -1em;
-    }
-    [data-bs-theme="dark"] .custom-list .list-group-item::before {
-        color: #6ea8fe !important;
-    }
-
-    .btn-white { background: white; color: #0d6efd; border: none; transition: 0.3s; }
-    .btn-white:hover { background: #f8f9fa; transform: translateY(-2px); }
-
-    /* Smooth Scroll */
-    html { scroll-behavior: smooth; }
-    section { scroll-margin-top: 100px; }
-</style>
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -282,121 +162,77 @@
             const sections = document.querySelectorAll('.terms-section');
             const navLinks = document.querySelectorAll('.nav-link-terms');
 
-            // --- HÀM CẬP NHẬT TRẠNG THÁI ACTIVE KHI CUỘN (ScrollSpy) ---
+            // ScrollSpy cập nhật mục lục đang đọc
             window.addEventListener('scroll', () => {
-                let current = '';
+                let current = 'section1';
                 sections.forEach(section => {
-                    const sectionTop = section.offsetTop;
-                    const sectionHeight = section.clientHeight;
-                    // Kiểm tra xem vị trí cuộn hiện tại có nằm trong section không
-                    if (pageYOffset >= sectionTop - 150) {
+                    const rect = section.getBoundingClientRect();
+                    if (rect.top <= 160) {
                         current = section.getAttribute('id');
                     }
                 });
 
                 navLinks.forEach(link => {
-                    link.classList.remove('active');
-                    if (link.getAttribute('href').includes(current)) {
-                        link.classList.add('active');
-                    }
+                    link.classList.toggle('active', link.getAttribute('href') === '#' + current);
                 });
             });
 
-            // --- HÀM CẬP NHẬT KHI CLICK ---
             navLinks.forEach(link => {
-                link.addEventListener('click', function() {
+                link.addEventListener('click', function () {
                     navLinks.forEach(l => l.classList.remove('active'));
                     this.classList.add('active');
                 });
             });
-        });
 
-        document.getElementById('btnDownloadPDF').addEventListener('click', function () {
-            const { jsPDF } = window.jspdf;
-            const element = document.getElementById('termsContent');
-            
-            this.innerHTML = "<span class='spinner-border spinner-border-sm'></span> Đang xử lý...";
-            this.disabled = true;
+            const btnPdf = document.getElementById('btnDownloadPDF');
+            if (!btnPdf) return;
 
-            // Kỹ thuật xử lý lỗi Zoom và loại bỏ chế độ tối khi in PDF
-            html2canvas(element, {
-                scale: 2,           // Giữ độ nét cao
-                useCORS: true,
-                logging: false,
-                backgroundColor: "#ffffff",
-                // QUAN TRỌNG: Chuyển đổi bản in về Light Mode trước khi chụp ảnh
-                onclone: (clonedDoc) => {
-                    clonedDoc.documentElement.style.zoom = "100%"; 
+            btnPdf.addEventListener('click', function () {
+                const { jsPDF } = window.jspdf;
+                const element = document.getElementById('termsContent');
+                const originalHtml = this.innerHTML;
 
-                    // --- KHẮC PHỤC HOÀN TOÀN DARK MODE CHO BẢN IN PDF ---
-                    // Gỡ bỏ thuộc tính và class chế độ tối để ép toàn bộ bản sao in ấn về Light Mode chuẩn
-                    clonedDoc.documentElement.removeAttribute('data-bs-theme');
-                    clonedDoc.documentElement.classList.remove('dark');
-                    if (clonedDoc.body) {
-                        clonedDoc.body.removeAttribute('data-bs-theme');
-                        clonedDoc.body.classList.remove('dark');
-                    }
+                this.innerHTML = "<span class='spinner-border spinner-border-sm'></span> Đang xử lý...";
+                this.disabled = true;
 
-                    // Đảm bảo vùng nội dung trong bản sao không bị bó hẹp
-                    const clonedElement = clonedDoc.getElementById('termsContent');
-                    clonedElement.style.width = "1100px"; // Cố định chiều rộng chuẩn để dàn trang đẹp
-                    
-                    // Cưỡng bức các thuộc tính hiển thị quan trọng trên bản sao in ấn để chống lỗi lem màu của các thư viện CSS khác
-                    clonedElement.style.setProperty('background-color', '#ffffff', 'important');
-                    clonedElement.style.setProperty('color', '#212529', 'important');
-                    clonedElement.style.setProperty('box-shadow', 'none', 'important');
-
-                    // Reset các khối hộp nội dung điều khoản về tông màu sáng rõ ràng
-                    const blocks = clonedElement.querySelectorAll('.terms-block');
-                    blocks.forEach(block => {
-                        block.style.setProperty('color', '#212529', 'important');
-                        block.style.setProperty('border-color', '#e5e7eb', 'important');
-                        if (block.classList.contains('terms-block-primary')) {
-                            block.style.setProperty('background-color', '#e0f2fe', 'important');
-                        } else if (block.classList.contains('terms-block-success')) {
-                            block.style.setProperty('background-color', '#d1fae5', 'important');
-                        } else if (block.classList.contains('terms-block-warning')) {
-                            block.style.setProperty('background-color', '#fef3c7', 'important');
-                        } else if (block.classList.contains('terms-block-danger')) {
-                            block.style.setProperty('background-color', '#fee2e2', 'important');
-                        } else if (block.classList.contains('terms-block-dark')) {
-                            block.style.setProperty('background-color', '#f1f5f9', 'important');
+                html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: "#ffffff",
+                    onclone: (clonedDoc) => {
+                        clonedDoc.documentElement.style.zoom = "100%";
+                        clonedDoc.documentElement.removeAttribute('data-bs-theme');
+                        clonedDoc.documentElement.classList.remove('dark');
+                        if (clonedDoc.body) {
+                            clonedDoc.body.removeAttribute('data-bs-theme');
+                            clonedDoc.body.classList.remove('dark');
                         }
-                    });
 
-                    // Khôi phục màu chữ đen sẫm chuẩn in ấn cho toàn bộ tiêu đề và đoạn văn trong bản sao
-                    const headings = clonedElement.querySelectorAll('h1, h2, h3, h4, h5, h6');
-                    headings.forEach(h => {
-                        h.style.setProperty('color', '#1e293b', 'important');
-                    });
+                        const clonedElement = clonedDoc.getElementById('termsContent');
+                        if (clonedElement) {
+                            clonedElement.style.width = "1050px";
+                            clonedElement.style.setProperty('background-color', '#ffffff', 'important');
+                            clonedElement.style.setProperty('color', '#0f172a', 'important');
+                            clonedElement.style.setProperty('box-shadow', 'none', 'important');
+                        }
+                    }
+                }).then(canvas => {
+                    const imgData = canvas.toDataURL('image/png');
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const pdfWidth = pdf.internal.pageSize.getWidth();
+                    const imgProps = pdf.getImageProperties(imgData);
+                    const finalImgHeight = pdfWidth * (imgProps.height / imgProps.width);
 
-                    const texts = clonedElement.querySelectorAll('p, li, .terms-content');
-                    texts.forEach(t => {
-                        t.style.setProperty('color', '#334155', 'important');
-                    });
-                }
-            }).then(canvas => {
-                const imgData = canvas.toDataURL('image/png');
-                const pdf = new jsPDF('p', 'mm', 'a4');
-                
-                const pdfWidth = pdf.internal.pageSize.getWidth();
-                const pdfHeight = pdf.internal.pageSize.getHeight();
-                
-                // Tính toán tỉ lệ để hình ảnh vừa khít trang A4
-                const imgProps = pdf.getImageProperties(imgData);
-                const ratio = imgProps.height / imgProps.width;
-                const finalImgHeight = pdfWidth * ratio;
-
-                pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, finalImgHeight);
-                pdf.save('Dieu-Khoan-Su-Dung-CVBuilder.pdf');
-
-                this.innerHTML = "<i class='bx bx-printer me-1'></i> Tải bản PDF";
-                this.disabled = false;
-            }).catch(err => {
-                console.error("Lỗi tạo PDF:", err);
-                alert("Có lỗi xảy ra khi tạo PDF. Vui lòng thử lại!");
-                this.innerHTML = "<i class='bx bx-printer me-1'></i> Tải bản PDF";
-                this.disabled = false;
+                    pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, finalImgHeight);
+                    pdf.save('Dieu-Khoan-Su-Dung-SmartCV.pdf');
+                }).catch(err => {
+                    console.error("Lỗi tạo PDF:", err);
+                    alert("Có lỗi xảy ra khi tạo PDF. Vui lòng thử lại!");
+                }).finally(() => {
+                    this.innerHTML = originalHtml;
+                    this.disabled = false;
+                });
             });
         });
     </script>

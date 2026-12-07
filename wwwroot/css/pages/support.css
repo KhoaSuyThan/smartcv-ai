@@ -1,0 +1,383 @@
+/* ============================================================================
+   SMARTCV — CỤM HỖ TRỢ (/Support/Terms, /Support/Contact, /Support/Guide)
+   Tầng 2: Cô lập hoàn toàn trong #scv-support-page
+   Chuẩn DESIGN.md: SaaS Tối giản & Sắc nét, 1 màu nhấn Technical Blue (--scv-accent)
+   ============================================================================ */
+
+#scv-support-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: 100vh;
+    overflow-x: clip;
+}
+
+/* Breadcrumb dùng chung */
+#scv-support-page .scv-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    font-size: 0.84rem;
+}
+
+#scv-support-page .scv-breadcrumb a {
+    color: var(--scv-text-muted);
+    text-decoration: none;
+}
+
+#scv-support-page .scv-breadcrumb a:hover {
+    color: var(--scv-accent);
+}
+
+#scv-support-page .scv-breadcrumb .sep {
+    color: var(--scv-text-muted);
+    opacity: 0.55;
+}
+
+#scv-support-page .scv-breadcrumb .current {
+    color: var(--scv-text);
+    font-weight: 600;
+}
+
+/* Bề mặt phẳng chuẩn DESIGN.md */
+#scv-support-page .scv-sp-card {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-support-page .scv-sp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+    background: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    border: 1px solid var(--scv-accent-border);
+    margin-bottom: 0.75rem;
+}
+
+#scv-support-page .scv-sp-h1 {
+    color: var(--scv-text);
+    font-size: clamp(1.55rem, 2.6vw, 2.15rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin: 0 0 0.55rem;
+}
+
+#scv-support-page .scv-sp-lead {
+    color: var(--scv-text-secondary);
+    font-size: 0.96rem;
+    line-height: 1.65;
+    margin: 0;
+}
+
+/* Nút chuẩn DESIGN.md */
+#scv-support-page .scv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background: var(--scv-accent);
+    border: 1px solid var(--scv-accent);
+    color: #ffffff !important;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 0.58rem 1.25rem;
+    border-radius: var(--scv-radius-sm);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#scv-support-page .scv-btn-primary:hover {
+    background: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+#scv-support-page .scv-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    background: transparent;
+    border: 1px solid var(--scv-accent-border);
+    color: var(--scv-accent) !important;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.48rem 0.95rem;
+    border-radius: var(--scv-radius-sm);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+#scv-support-page .scv-btn-outline:hover {
+    background: var(--scv-accent-soft);
+    border-color: var(--scv-accent);
+}
+
+/* Khối CTA đồng bộ Light/Dark (giống Trang chủ) */
+#scv-support-page .scv-sp-cta {
+    background: var(--scv-cta-bg);
+    border: 1px solid var(--scv-cta-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.35rem 1.5rem;
+    color: var(--scv-cta-text);
+}
+
+/* ============================================================================
+   1. ĐIỀU KHOẢN SỬ DỤNG (/Support/Terms)
+   ============================================================================ */
+
+@media (min-width: 992px) {
+    #scv-support-page .scv-terms-toc {
+        position: sticky;
+        top: 24px;
+    }
+}
+
+#scv-support-page .scv-toc-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--scv-text-muted);
+    margin: 0 0 0.75rem;
+}
+
+#scv-support-page .nav-link-terms {
+    display: block;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--scv-text-secondary);
+    text-decoration: none;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--scv-radius-sm);
+    border-left: 2px solid transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#scv-support-page .nav-link-terms:hover {
+    background: var(--scv-surface-muted);
+    color: var(--scv-accent);
+}
+
+#scv-support-page .nav-link-terms.active {
+    background: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    border-left-color: var(--scv-accent);
+    font-weight: 600;
+}
+
+#scv-support-page .terms-section {
+    scroll-margin-top: 28px;
+}
+
+#scv-support-page .scv-terms-block {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.25rem 1.35rem;
+    transition: border-color 0.18s ease;
+}
+
+#scv-support-page .scv-terms-block:hover {
+    border-color: var(--scv-accent-border);
+}
+
+#scv-support-page .scv-terms-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+#scv-support-page .scv-terms-icon--accent { background: var(--scv-accent-soft); color: var(--scv-accent); }
+#scv-support-page .scv-terms-icon--success { background: var(--scv-success-bg); color: var(--scv-success); }
+#scv-support-page .scv-terms-icon--warning { background: var(--scv-warning-bg); color: var(--scv-warning); }
+#scv-support-page .scv-terms-icon--danger { background: var(--scv-danger-bg); color: var(--scv-danger); }
+#scv-support-page .scv-terms-icon--indigo { background: var(--scv-indigo-bg); color: var(--scv-indigo); }
+
+#scv-support-page .scv-terms-heading {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0;
+}
+
+#scv-support-page .scv-terms-text,
+#scv-support-page .scv-terms-list li {
+    color: var(--scv-text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.72;
+}
+
+#scv-support-page .scv-terms-list {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+#scv-support-page .scv-terms-list li {
+    margin-bottom: 0.35rem;
+}
+
+#scv-support-page .scv-terms-subcard {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 0.8rem 0.95rem;
+    font-size: 0.88rem;
+    color: var(--scv-text);
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    height: 100%;
+}
+
+/* ============================================================================
+   2. LIÊN HỆ HỖ TRỢ (/Support/Contact)
+   ============================================================================ */
+
+#scv-support-page .scv-contact-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.85rem;
+    border-radius: var(--scv-radius-sm);
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+}
+
+#scv-support-page .scv-contact-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+#scv-support-page .scv-contact-sla {
+    margin-top: auto;
+    padding: 1rem;
+    border-radius: var(--scv-radius-sm);
+    background: var(--scv-cta-bg);
+    border: 1px solid var(--scv-cta-border);
+    font-size: 0.84rem;
+    color: var(--scv-cta-muted);
+}
+
+#scv-support-page .scv-form-label {
+    display: block;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    margin-bottom: 0.35rem;
+}
+
+#scv-support-page .scv-form-input,
+#scv-support-page .scv-form-textarea {
+    width: 100%;
+    padding: 0.62rem 0.85rem;
+    font-size: 0.9rem;
+    color: var(--scv-text);
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-sm);
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+#scv-support-page .scv-form-input::placeholder,
+#scv-support-page .scv-form-textarea::placeholder {
+    color: var(--scv-text-muted);
+}
+
+#scv-support-page .scv-form-input:focus,
+#scv-support-page .scv-form-textarea:focus {
+    background: var(--scv-surface);
+    border-color: var(--scv-accent);
+    box-shadow: 0 0 0 3px var(--scv-accent-soft);
+}
+
+/* ============================================================================
+   3. HƯỚNG DẪN TẠO CV (/Support/Guide)
+   ============================================================================ */
+
+#scv-support-page .scv-step-card {
+    height: 100%;
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#scv-support-page .scv-step-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--scv-accent-border);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#scv-support-page .scv-step-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.15rem;
+}
+
+#scv-support-page .scv-step-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+#scv-support-page .scv-step-num {
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-muted);
+    border: 1px solid var(--scv-border);
+}
+
+#scv-support-page .scv-step-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0 0 0.5rem;
+}
+
+#scv-support-page .scv-step-desc {
+    font-size: 0.9rem;
+    line-height: 1.65;
+    color: var(--scv-text-secondary);
+    margin: 0;
+}
