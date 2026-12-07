@@ -8,30 +8,34 @@
     bool isJdMode = selectedJobId.HasValue && selectedJobId.Value > 0;
 }
 
-<div class="container py-4">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a href="/" class="text-decoration-none text-muted">Trang chủ</a></li>
-            <li class="breadcrumb-item active text-primary fw-medium" aria-current="page">Luyện phỏng vấn AI</li>
-        </ol>
-    </nav>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/interview-hub.css" asp-append-version="true" />
+}
 
-    <!-- Tiêu đề lớn & Banner động -->
-    <div class="card border-0 shadow-sm rounded-4 px-4 py-3 mb-4 header-card-practice">
-        <div class="row align-items-center">
+<div id="scv-iv-practice" class="scv-iv-page scv-iv-practice">
+<div class="container">
+    <!-- Header sạch tông Xanh lá Emerald (bỏ badge vàng chói & gradient mint cũ) -->
+    <div class="scv-iv-header">
+        <nav aria-label="breadcrumb" class="scv-iv-breadcrumb">
+            <a href="/">Trang chủ</a>
+            <span aria-hidden="true">/</span>
+            <span class="fw-semibold scv-iv-accent-text" aria-current="page">Luyện phỏng vấn AI</span>
+        </nav>
+
+        <div class="row align-items-center g-3">
             <div class="col-lg-10 col-md-9">
-                <span class="badge bg-warning text-dark fw-bold mb-2 px-3 py-1 rounded-pill text-uppercase tracking-wider" style="font-size: 0.75rem;">
-                    <i class="fas fa-magic me-1"></i> Trợ lý AI thế hệ mới
+                <span class="scv-iv-eyebrow">
+                    <i class="fas fa-robot" aria-hidden="true"></i>
+                    <span>Phòng luyện phỏng vấn AI</span>
                 </span>
-                <h1 class="header-title-practice mb-1 fs-3">Phòng Luyện Phỏng Vấn Thông Minh AI</h1>
-                <p class="header-desc-practice mb-0 small">
-                    Nâng tầm kỹ năng trả lời phỏng vấn chuyên sâu cùng Trợ lý Trí Tuệ Nhân Tạo AI.
+                <h1 class="scv-iv-title">Phòng Luyện Phỏng Vấn Thông Minh AI</h1>
+                <p class="scv-iv-desc">
+                    Luyện trả lời câu hỏi chuyên sâu theo CV hoặc JD thực tế, chấm điểm STAR và góp ý chi tiết theo thời gian thực.
                 </p>
             </div>
             <div class="col-lg-2 col-md-3 text-end d-none d-md-block">
-                <div class="p-2 bg-white rounded-circle d-inline-flex align-items-center justify-content-center shadow-sm" style="width: 55px; height: 55px; border: 1px solid rgba(13, 148, 136, 0.15);">
-                    <i class="fas fa-robot text-primary fs-4"></i>
+                <div class="scv-iv-header-icon" aria-hidden="true">
+                    <i class="fas fa-microphone-lines"></i>
                 </div>
             </div>
         </div>
@@ -55,19 +59,20 @@
     <div class="row g-4">
         <!-- Cột Bên trái: Thiết lập phiên mới -->
         <div class="col-lg-7">
-            <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
-                <h4 class="fw-bold text-dark mb-4 d-flex align-items-center">
-                    <i class="fas fa-play-circle text-primary me-2"></i> Thiết lập phòng phỏng vấn mới
+            <div class="scv-iv-panel h-100">
+                <h4 class="fw-bold mb-4 d-flex align-items-center fs-5">
+                    <i class="fas fa-play-circle scv-iv-accent-text me-2" aria-hidden="true"></i> Thiết lập phòng phỏng vấn mới
                 </h4>
 
                 @if (resumes == null || !resumes.Any())
                 {
-                    <div class="text-center py-5 border border-dashed rounded-4 bg-light">
-                        <i class="fas fa-file-invoice display-3 text-muted mb-3"></i>
-                        <h5 class="fw-bold text-secondary">Bạn chưa có CV hoàn thiện nào</h5>
-                        <p class="text-muted small px-4 mb-4">Bạn cần ít nhất một bản CV hoàn chỉnh (không phải bản nháp) để làm tư liệu cho AI sinh câu hỏi.</p>
-                        <a href="@Url.Action("MyResumes", "Resume")" class="btn btn-primary px-4 rounded-pill shadow-sm">
-                            <i class="fas fa-plus me-1"></i> Đi tới Quản lý CV
+                    <div class="text-center py-4 scv-iv-panel-muted">
+                        <i class="fas fa-file-invoice display-4 text-muted mb-3 opacity-50" aria-hidden="true"></i>
+                        <h5 class="fw-bold mb-2">Bạn chưa có CV hoàn thiện nào</h5>
+                        <p class="text-muted small px-3 mb-4">Bạn cần ít nhất một bản CV hoàn chỉnh (không phải bản nháp) để làm tư liệu cho AI sinh câu hỏi.</p>
+                        <a href="@Url.Action("MyResumes", "Resume")" class="scv-iv-btn-primary">
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                            <span>Đi tới Quản lý CV</span>
                         </a>
                     </div>
                 }
@@ -85,17 +90,17 @@
                         }
 
                         <!-- Thống kê lượt phỏng vấn hôm nay -->
-                        <div class="p-3 mb-4 rounded-3 border bg-light">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="small fw-bold text-secondary">
-                                    <i class="fas fa-calendar-day me-1"></i> Số lượt phỏng vấn hôm nay:
+                        <div class="scv-iv-panel-muted mb-4">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-semibold text-muted">
+                                    <i class="fas fa-calendar-day me-1" aria-hidden="true"></i> Số lượt phỏng vấn hôm nay:
                                 </span>
-                                <span class="small fw-bold text-primary">
+                                <span class="small fw-bold scv-iv-accent-text">
                                     @ViewBag.TodaySessionsCount / @ViewBag.MaxDailySessions lượt
                                 </span>
                             </div>
-                            <div class="progress" style="height: 8px;">
-                                <div class="progress-bar @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "bg-danger" : "bg-primary")" 
+                            <div class="progress" style="height: 7px;">
+                                <div class="progress-bar @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "bg-danger" : "bg-success")" 
                                      role="progressbar" 
                                      style="width: @(Math.Min((double)ViewBag.TodaySessionsCount / ViewBag.MaxDailySessions * 100, 100))%">
                                 </div>
@@ -114,21 +119,22 @@
 
                         <!-- 1. Chọn nguồn phỏng vấn: 2 ô Theo CV & Theo JD -->
                         <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary mb-2">
-                                <i class="fas fa-bullseye me-1 text-danger"></i> 1. Chọn nguồn phỏng vấn:
-                            </label>
+                            <div class="form-label fw-bold mb-2 small">
+                                <i class="fas fa-bullseye me-1 scv-iv-accent-text" aria-hidden="true"></i> 1. Chọn nguồn phỏng vấn:
+                            </div>
                             <div class="row g-3">
                                 <!-- Ô 1: Theo CV -->
                                 <div class="col-md-6">
-                                    <div class="p-3 border rounded-3 h-100 transition-hover @(isJdMode ? "" : "border-primary bg-light")" id="cardModeCv" style="cursor: pointer;" onclick="selectTargetMode('cv')">
+                                    <div class="scv-iv-mode-card h-100 @(isJdMode ? "" : "is-selected")" id="cardModeCv" onclick="selectTargetMode('cv')">
                                         <div class="form-check d-flex align-items-center mb-2">
                                             <input class="form-check-input me-2" type="radio" name="targetMode" id="modeCv" value="cv" @(isJdMode ? "" : "checked") onchange="toggleTargetMode()">
-                                            <label class="form-check-label fw-bold text-dark mb-0" for="modeCv" style="cursor: pointer;">
-                                                <i class="fas fa-file-alt text-primary me-1"></i> Theo CV
+                                            <label class="form-check-label fw-bold mb-0" for="modeCv" style="cursor: pointer;">
+                                                <i class="fas fa-file-alt scv-iv-accent-text me-1" aria-hidden="true"></i> Theo CV
                                             </label>
                                         </div>
                                         <div class="ps-4">
-                                            <select name="resumeId" id="resumeSelect" class="form-select form-select-sm rounded-3 border-2" onclick="event.stopPropagation()" required>
+                                            <label for="resumeSelect" class="visually-hidden">Chọn CV luyện phỏng vấn</label>
+                                            <select name="resumeId" id="resumeSelect" class="form-select form-select-sm" onclick="event.stopPropagation()" required>
                                                 @foreach (var cv in resumes)
                                                 {
                                                     bool isSelectedCv = selectedResumeId.HasValue
@@ -150,15 +156,16 @@
 
                                 <!-- Ô 2: Theo JD -->
                                 <div class="col-md-6">
-                                    <div class="p-3 border rounded-3 h-100 transition-hover @(isJdMode ? "border-primary bg-light" : "")" id="cardModeJd" style="cursor: pointer;" onclick="selectTargetMode('jd')">
+                                    <div class="scv-iv-mode-card h-100 @(isJdMode ? "is-selected" : "")" id="cardModeJd" onclick="selectTargetMode('jd')">
                                         <div class="form-check d-flex align-items-center mb-2">
                                             <input class="form-check-input me-2" type="radio" name="targetMode" id="modeJd" value="jd" @(isJdMode ? "checked" : "") onchange="toggleTargetMode()">
-                                            <label class="form-check-label fw-bold text-dark mb-0" for="modeJd" style="cursor: pointer;">
-                                                <i class="fas fa-briefcase text-success me-1"></i> Theo JD
+                                            <label class="form-check-label fw-bold mb-0" for="modeJd" style="cursor: pointer;">
+                                                <i class="fas fa-briefcase scv-iv-accent-text me-1" aria-hidden="true"></i> Theo JD
                                             </label>
                                         </div>
                                         <div class="ps-4">
-                                            <select name="jobId" id="jobSelect" class="form-select form-select-sm rounded-3 border-2" onfocus="selectTargetMode('jd')" onchange="onJobSelectChanged()">
+                                            <label for="jobSelect" class="visually-hidden">Chọn JD luyện phỏng vấn</label>
+                                            <select name="jobId" id="jobSelect" class="form-select form-select-sm" onfocus="selectTargetMode('jd')" onchange="onJobSelectChanged()">
                                                 <option value="">Chọn JD ứng tuyển</option>
                                                 @if (ViewBag.TargetJobs != null)
                                                 {
@@ -166,11 +173,11 @@
                                                     {
                                                         if (isJdMode && j.JobID == selectedJobId.Value)
                                                         {
-                                                            <option value="@j.JobID" selected>🎯 @j.Title - @j.CompanyName</option>
+                                                            <option value="@j.JobID" selected>@j.Title - @j.CompanyName</option>
                                                         }
                                                         else
                                                         {
-                                                            <option value="@j.JobID">🎯 @j.Title - @j.CompanyName</option>
+                                                            <option value="@j.JobID">@j.Title - @j.CompanyName</option>
                                                         }
                                                     }
                                                 }
@@ -183,14 +190,14 @@
 
                         <!-- 2. Chọn Hình thức phỏng vấn -->
                         <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary mb-2"><i class="fas fa-sliders-h me-1"></i> 2. Chọn hình thức phỏng vấn:</label>
+                            <div class="form-label fw-bold mb-2 small"><i class="fas fa-sliders-h me-1 scv-iv-accent-text" aria-hidden="true"></i> 2. Chọn hình thức phỏng vấn:</div>
                             <div class="row g-3">
                                 <!-- Card Tự luận -->
                                 <div class="col-md-6">
                                     <label class="w-100 m-0">
                                         <input type="radio" name="interviewType" value="0" class="card-radio-input" checked />
-                                        <div class="card-radio-box p-3 border rounded-3 h-100 transition-hover text-center py-4">
-                                            <i class="fas fa-comments text-success mb-3" style="font-size: 2.5rem;"></i>
+                                        <div class="card-radio-box p-3 h-100 text-center py-4">
+                                            <i class="fas fa-comments scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
                                             <h6 class="fw-bold mb-1">Tự luận Tương tác (STAR)</h6>
                                             <p class="text-muted small mb-0">Hội thoại 1-1 trực tiếp với AI, chấm điểm và góp ý chi tiết.</p>
                                         </div>
@@ -201,10 +208,10 @@
                                 <div class="col-md-6">
                                     <label class="w-100 m-0">
                                         <input type="radio" name="interviewType" value="1" class="card-radio-input" />
-                                        <div class="card-radio-box p-3 border rounded-3 h-100 transition-hover text-center py-4">
-                                            <i class="fas fa-tasks text-info mb-3" style="font-size: 2.5rem;"></i>
+                                        <div class="card-radio-box p-3 h-100 text-center py-4">
+                                            <i class="fas fa-tasks scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
                                             <h6 class="fw-bold mb-1">Trắc nghiệm Chuyên môn</h6>
-                                            <p class="text-muted small mb-0">Làm 5 câu hỏi nhanh để kiểm tra độ rộng kiến thức của bạn.</p>
+                                            <p class="text-muted small mb-0">Làm nhanh bộ câu hỏi kiểm tra độ rộng kiến thức của bạn.</p>
                                         </div>
                                     </label>
                                 </div>
@@ -213,14 +220,14 @@
 
                         <!-- 3. Chọn Số câu hỏi -->
                         <div class="mb-4">
-                            <label class="form-label fw-bold text-secondary mb-2">
-                                <i class="fas fa-question-circle me-1"></i> 3. Chọn số lượng câu hỏi:
+                            <label for="questionCountInput" class="form-label fw-bold mb-2 small">
+                                <i class="fas fa-question-circle me-1 scv-iv-accent-text" aria-hidden="true"></i> 3. Chọn số lượng câu hỏi:
                             </label>
                             <div class="row align-items-center g-3">
                                 <div class="col-sm-5">
-                                    <div class="input-group shadow-sm">
-                                        <input type="number" name="questionCount" id="questionCountInput" class="form-control rounded-start-3 border-2 fw-bold" style="max-width: 150px;" required />
-                                        <span class="input-group-text rounded-end-3 bg-white border-2 border-start-0 fw-semibold text-secondary">câu hỏi</span>
+                                    <div class="input-group">
+                                        <input type="number" name="questionCount" id="questionCountInput" class="form-control fw-bold" style="max-width: 140px;" required />
+                                        <span class="input-group-text fw-semibold">câu hỏi</span>
                                     </div>
                                 </div>
                                 <div class="col-sm-7" id="proLimitBadge">
@@ -230,18 +237,18 @@
                         </div>
 
                         <!-- 4. Tùy chọn nâng cao: Dự phòng Cloud AI -->
-                        <div class="mb-4 p-3 rounded-3 border bg-light">
+                        <div class="mb-4 scv-iv-panel-muted">
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" name="enableCloudFallback" id="enableCloudFallback" value="true" role="switch">
-                                <label class="form-check-label small fw-semibold text-secondary" for="enableCloudFallback" style="cursor: pointer;">
-                                    <i class="fas fa-shield-alt text-primary me-1"></i> Cho phép dự phòng Cloud AI (Gemini) nếu Local AI bận
+                                <label class="form-check-label small fw-semibold" for="enableCloudFallback" style="cursor: pointer;">
+                                    <i class="fas fa-shield-alt scv-iv-accent-text me-1" aria-hidden="true"></i> Cho phép dự phòng Cloud AI (Gemini) nếu Local AI bận
                                     <span class="d-block text-muted fw-normal" style="font-size: 0.75rem;">
                                         Hệ thống tự động lọc 100% dữ liệu định danh (Email, SĐT, Tên) trước khi gửi. Mặc định: Tắt (Ưu tiên 100% Offline).
                                     </span>
                                 </label>
                             </div>
                             <div class="pt-2 border-top small text-muted d-flex align-items-start gap-2" style="font-size: 0.76rem;">
-                                <i class="fas fa-video text-secondary mt-1"></i>
+                                <i class="fas fa-video mt-1" aria-hidden="true"></i>
                                 <span>
                                     <strong>Webcam tự luyện (Tùy chọn):</strong> Camera luôn <strong>mặc định tắt</strong> khi vào phòng phỏng vấn, chỉ bật khi bạn chủ động đồng ý. Toàn bộ xử lý diễn ra trên thiết bị, không lưu/gửi video và không suy luận tính cách.
                                 </span>
@@ -249,8 +256,9 @@
                         </div>
 
                         <!-- Nút Bắt đầu -->
-                        <button type="submit" id="btnStartPractice" class="btn btn-primary btn-lg w-100 rounded-pill shadow-sm mt-2 fw-bold btn-start-interview" @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "disabled" : "")>
-                            <i class="fas fa-rocket me-2 animate-bounce"></i> Bắt đầu Phòng phỏng vấn AI
+                        <button type="submit" id="btnStartPractice" class="scv-iv-btn-primary w-100 py-2 mt-1" @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "disabled" : "")>
+                            <i class="fas fa-play" aria-hidden="true"></i>
+                            <span>Bắt đầu Phòng phỏng vấn AI</span>
                         </button>
                     </form>
                 }
@@ -259,16 +267,16 @@
 
         <!-- Cột Bên phải: Lịch sử luyện tập -->
         <div class="col-lg-5">
-            <div class="card border-0 shadow-sm rounded-4 p-4 h-100 d-flex flex-column">
-                <h4 class="fw-bold text-dark mb-3 d-flex align-items-center flex-shrink-0">
-                    <i class="fas fa-history text-secondary me-2"></i> Lịch sử phỏng vấn gần đây
+            <div class="scv-iv-panel h-100 d-flex flex-column">
+                <h4 class="fw-bold mb-3 d-flex align-items-center flex-shrink-0 fs-5">
+                    <i class="fas fa-history text-muted me-2" aria-hidden="true"></i> Lịch sử phỏng vấn gần đây
                 </h4>
 
-                <div class="overflow-auto pe-1 pt-1 history-scroll-area flex-grow-1">
+                <div class="pe-1 pt-1 history-scroll-area">
                     @if (history == null || !history.Any())
                     {
-                        <div class="text-center py-5 text-muted">
-                            <i class="fas fa-folder-open display-4 mb-3 opacity-30"></i>
+                        <div class="text-center py-4 text-muted">
+                            <i class="fas fa-folder-open mb-2 opacity-50" style="font-size: 2.5rem;" aria-hidden="true"></i>
                             <p class="mb-0 small">Bạn chưa thực hiện phiên phỏng vấn nào gần đây.</p>
                         </div>
                     }
@@ -277,16 +285,16 @@
                         <div class="d-flex flex-column gap-3">
                             @foreach (var s in history)
                             {
-                                <div class="border rounded-3 p-3 transition-hover bg-white shadow-sm position-relative">
+                                <div class="scv-iv-history-item">
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         <div>
                                             <span class="badge @(s.InterviewType == 1 ? "bg-info text-dark" : "bg-success text-white") mb-2">
-                                                <i class="@(s.InterviewType == 1 ? "fas fa-tasks" : "fas fa-comments") me-1"></i>
+                                                <i class="@(s.InterviewType == 1 ? "fas fa-tasks" : "fas fa-comments") me-1" aria-hidden="true"></i>
                                                 @(s.InterviewType == 1 ? "Trắc nghiệm" : "Tự luận")
                                             </span>
-                                            <h6 class="fw-bold text-dark mb-0 text-truncate" style="max-width: 200px;">@s.Resume?.Title</h6>
+                                            <h6 class="fw-bold mb-0 text-truncate" style="max-width: 210px;">@s.Resume?.Title</h6>
                                             <small class="text-muted d-block" style="font-size: 0.75rem;">
-                                                <i class="far fa-clock me-1"></i> @s.CreatedAt.ToString("HH:mm - dd/MM/yyyy")
+                                                <i class="far fa-clock me-1" aria-hidden="true"></i> @s.CreatedAt.ToString("HH:mm - dd/MM/yyyy")
                                             </small>
                                         </div>
 
@@ -315,8 +323,9 @@
                                         else
                                         {
                                             string targetAction = s.InterviewType == 1 ? "PracticeQuiz" : "PracticeChat";
-                                            <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="btn btn-outline-primary btn-sm px-3 rounded-pill fw-bold">
-                                                <i class="fas fa-eye me-1"></i> Xem lại chi tiết
+                                            <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="scv-iv-btn-outline py-1 px-3" style="font-size: 0.8rem;">
+                                                <i class="fas fa-eye" aria-hidden="true"></i>
+                                                <span>Xem lại chi tiết</span>
                                             </a>
                                         }
                                     </div>
@@ -329,227 +338,7 @@
         </div>
     </div>
 </div>
-
-<style>
-    /* Card Radio Styling */
-    .card-radio-input {
-        display: none;
-    }
-    .card-radio-box {
-        cursor: pointer;
-        background-color: #f8fafc;
-        border: 2px solid #e2e8f0 !important;
-        color: #475569;
-        transition: all 0.3s ease;
-    }
-    .card-radio-input:checked + .card-radio-box {
-        border-color: #0d6efd !important;
-        background-color: rgba(13, 110, 253, 0.05);
-        color: #0d6efd;
-        box-shadow: 0 4px 12px rgba(13, 110, 253, 0.15);
-    }
-    
-    /* Hover Effects */
-    .transition-hover {
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-    .transition-hover:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 8px 24px rgba(148, 163, 184, 0.15);
-    }
-    
-    .btn-start-interview {
-        transition: all 0.3s ease;
-    }
-    .btn-start-interview:hover {
-        transform: scale(1.02);
-    }
-
-    /* Tối ưu chiều cao vùng cuộn lịch sử tự động kéo dãn lấp đầy 100% card */
-    .history-scroll-area {
-        flex: 1 1 0px !important;
-        height: 0 !important;
-        min-height: 0 !important;
-        max-height: none !important;
-    }
-    @@media (max-width: 991.98px) {
-        .history-scroll-area {
-            flex: 1 1 auto !important;
-            height: auto !important;
-            min-height: 480px !important;
-            max-height: 620px !important;
-        }
-    }
-
-    /* Tùy chỉnh thanh cuộn lịch sử mượt mà */
-    .history-scroll-area::-webkit-scrollbar {
-        width: 6px;
-    }
-    .history-scroll-area::-webkit-scrollbar-track {
-        background: #f1f5f9;
-        border-radius: 4px;
-    }
-    .history-scroll-area::-webkit-scrollbar-thumb {
-        background: #cbd5e1;
-        border-radius: 4px;
-    }
-    .history-scroll-area::-webkit-scrollbar-thumb:hover {
-        background: #94a3b8;
-    }
-    [data-bs-theme="dark"] .history-scroll-area::-webkit-scrollbar-track {
-        background: #0f172a;
-    }
-    [data-bs-theme="dark"] .history-scroll-area::-webkit-scrollbar-thumb {
-        background: #475569;
-    }
-
-    /* Keyframe Animations */
-    .animate-bounce {
-        animation: bounce 2s infinite;
-    }
-    @@keyframes bounce {
-        0%, 100% {
-            transform: translateY(0);
-        }
-        50% {
-            transform: translateY(-4px);
-        }
-    }
-
-    /* Dark Mode cục bộ */
-    [data-bs-theme="dark"] .card-radio-box {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .card-radio-input:checked + .card-radio-box {
-        border-color: #3b82f6 !important;
-        background-color: rgba(59, 130, 246, 0.15) !important;
-        color: #60a5fa !important;
-        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25) !important;
-    }
-    [data-bs-theme="dark"] .card-radio-box .text-muted {
-        color: #94a3b8 !important;
-    }
-    [data-bs-theme="dark"] .card-radio-box strong {
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .bg-light {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .border {
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .text-dark {
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .text-secondary {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .card {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .input-group-text {
-        background-color: #1e293b !important;
-        color: #cbd5e1 !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] #questionCountInput {
-        background-color: #0f172a !important;
-        color: #f8fafc !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .history-card {
-        background-color: #1e293b !important;
-        color: #f8fafc !important;
-    }
-
-    /* 2 Thẻ nguồn phỏng vấn (Theo CV & Theo JD) trong Dark Mode */
-    [data-bs-theme="dark"] #cardModeCv,
-    [data-bs-theme="dark"] #cardModeJd {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] #cardModeCv.border-primary,
-    [data-bs-theme="dark"] #cardModeJd.border-primary {
-        background-color: rgba(59, 130, 246, 0.12) !important;
-        border-color: #3b82f6 !important;
-    }
-    [data-bs-theme="dark"] #cardModeCv:hover,
-    [data-bs-theme="dark"] #cardModeJd:hover {
-        border-color: #60a5fa !important;
-    }
-    [data-bs-theme="dark"] .form-check-label {
-        color: #f8fafc !important;
-    }
-
-    /* Select box trong Dark Mode */
-    [data-bs-theme="dark"] #resumeSelect,
-    [data-bs-theme="dark"] #jobSelect {
-        background-color: #0f172a !important;
-        color: #f8fafc !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] #resumeSelect option,
-    [data-bs-theme="dark"] #jobSelect option {
-        background-color: #0f172a !important;
-        color: #f8fafc !important;
-    }
-
-    /* Khối thống kê và các thẻ lịch sử bên cột phải */
-    [data-bs-theme="dark"] .border.bg-light {
-        background-color: #0f172a !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .border.bg-white {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .btn-outline-primary {
-        color: #38bdf8 !important;
-        border-color: #38bdf8 !important;
-    }
-    [data-bs-theme="dark"] .btn-outline-primary:hover {
-        background-color: #0284c7 !important;
-        color: #ffffff !important;
-    }
-
-    .header-card-practice {
-        background: linear-gradient(135deg, #e0f2fe 0%, #ccfbf1 100%) !important;
-        border: 1px solid rgba(13, 148, 136, 0.1) !important;
-    }
-    
-    [data-bs-theme="dark"] .header-card-practice {
-        background: rgba(20, 184, 166, 0.1) !important;
-        border: 1px solid rgba(20, 184, 166, 0.35) !important;
-        box-shadow: 0 8px 32px 0 rgba(20, 184, 166, 0.1) !important;
-    }
-    
-    .header-title-practice {
-        color: #0f766e !important;
-        font-weight: 800 !important;
-        letter-spacing: -0.5px;
-    }
-    
-    [data-bs-theme="dark"] .header-title-practice {
-        color: #f0fdfa !important;
-    }
-    
-    .header-desc-practice {
-        color: #0d9488 !important;
-        opacity: 0.85;
-        font-weight: 500;
-    }
-    
-    [data-bs-theme="dark"] .header-desc-practice {
-        color: #ccfbf1 !important;
-    }
-</style>
+</div>
 
 @section Scripts {
     <script>
@@ -560,32 +349,33 @@
             const proLimitBadge = document.getElementById('proLimitBadge');
 
             function updateQuestionCountOptions() {
-                const selectedType = document.querySelector('input[name="interviewType"]:checked').value;
+                const checkedType = document.querySelector('input[name="interviewType"]:checked');
+                if (!checkedType || !questionCountInput || !proLimitBadge) return;
+                const selectedType = checkedType.value;
 
                 let min = 3, max = 5, defaultValue = 3;
                 let label = "";
 
                 if (selectedType === "0") {
-                    // Tự luận STAR
                     min = 3;
                     max = isPro ? 10 : 5;
                     defaultValue = 3;
-                    label = isPro ? '<span class="badge bg-success text-white border border-success px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 3 - 10 câu)</span>' 
-                                  : '<span class="badge bg-secondary text-white border border-secondary px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 3 - 5 câu). Nâng Pro để mở 10 câu!</span>';
+                    label = isPro
+                        ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 3 - 10 câu)</span>'
+                        : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 3 - 5 câu). Nâng Pro để mở 10 câu!</span>';
                 } else {
-                    // Trắc nghiệm
                     min = 5;
                     max = isPro ? 20 : 10;
                     defaultValue = 5;
-                    label = isPro ? '<span class="badge bg-success text-white border border-success px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 5 - 20 câu)</span>' 
-                                  : '<span class="badge bg-secondary text-white border border-secondary px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 5 - 10 câu). Nâng Pro để mở 20 câu!</span>';
+                    label = isPro
+                        ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 5 - 20 câu)</span>'
+                        : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 5 - 10 câu). Nâng Pro để mở 20 câu!</span>';
                 }
 
                 questionCountInput.min = min;
                 questionCountInput.max = max;
 
-                // Cập nhật giá trị hiện tại nếu nằm ngoài khoảng mới
-                let currentValue = parseInt(questionCountInput.value);
+                let currentValue = parseInt(questionCountInput.value, 10);
                 if (isNaN(currentValue) || currentValue < min || currentValue > max) {
                     questionCountInput.value = defaultValue;
                 }
@@ -593,40 +383,36 @@
                 proLimitBadge.innerHTML = label;
             }
 
-            // Ràng buộc nhập liệu số hợp lệ
-            questionCountInput.addEventListener('change', function () {
-                const min = parseInt(this.min);
-                const max = parseInt(this.max);
-                let val = parseInt(this.value);
-                if (isNaN(val)) {
-                    this.value = min;
-                } else if (val < min) {
-                    this.value = min;
-                } else if (val > max) {
-                    this.value = max;
-                }
-            });
-
-            // Ngăn nhập ký tự không phải số và đảm bảo sự kiện input chạy validate
-            questionCountInput.addEventListener('input', function () {
-                const min = parseInt(this.min);
-                const max = parseInt(this.max);
-                let val = parseInt(this.value);
-                if (!isNaN(val)) {
-                    if (val > max) {
+            // Null-check an toàn khi người dùng chưa có CV hoàn thiện (tránh lỗi Uncaught TypeError)
+            if (questionCountInput) {
+                questionCountInput.addEventListener('change', function () {
+                    const min = parseInt(this.min, 10);
+                    const max = parseInt(this.max, 10);
+                    let val = parseInt(this.value, 10);
+                    if (isNaN(val) || val < min) {
+                        this.value = min;
+                    } else if (val > max) {
                         this.value = max;
                     }
-                }
-            });
+                });
 
-            interviewTypeInputs.forEach(input => {
-                input.addEventListener('change', updateQuestionCountOptions);
-            });
+                questionCountInput.addEventListener('input', function () {
+                    const max = parseInt(this.max, 10);
+                    let val = parseInt(this.value, 10);
+                    if (!isNaN(val) && val > max) {
+                        this.value = max;
+                    }
+                });
 
-            updateQuestionCountOptions();
+                interviewTypeInputs.forEach(input => {
+                    input.addEventListener('change', updateQuestionCountOptions);
+                });
+
+                updateQuestionCountOptions();
+            }
 
             // Quản lý chuyển đổi 2 ô chọn mục tiêu phỏng vấn (CV vs JD)
-            window.selectTargetMode = function(mode) {
+            window.selectTargetMode = function (mode) {
                 const modeCv = document.getElementById('modeCv');
                 const modeJd = document.getElementById('modeJd');
                 const cardCv = document.getElementById('cardModeCv');
@@ -635,35 +421,38 @@
 
                 if (mode === 'cv') {
                     if (modeCv) modeCv.checked = true;
-                    if (cardCv) { cardCv.classList.add('border-primary', 'bg-light'); }
-                    if (cardJd) { cardJd.classList.remove('border-primary', 'bg-light'); }
-                    if (jobSelect) { jobSelect.value = ''; }
+                    if (cardCv) cardCv.classList.add('is-selected');
+                    if (cardJd) cardJd.classList.remove('is-selected');
+                    if (jobSelect) jobSelect.value = '';
                 } else {
                     if (modeJd) modeJd.checked = true;
-                    if (cardJd) { cardJd.classList.add('border-primary', 'bg-light'); }
-                    if (cardCv) { cardCv.classList.remove('border-primary', 'bg-light'); }
+                    if (cardJd) cardJd.classList.add('is-selected');
+                    if (cardCv) cardCv.classList.remove('is-selected');
                 }
             };
 
-            window.toggleTargetMode = function() {
+            window.toggleTargetMode = function () {
                 const isCv = document.getElementById('modeCv')?.checked;
                 window.selectTargetMode(isCv ? 'cv' : 'jd');
             };
 
-            window.onJobSelectChanged = function() {
+            window.onJobSelectChanged = function () {
                 const jobSelect = document.getElementById('jobSelect');
                 if (jobSelect && jobSelect.value) {
                     window.selectTargetMode('jd');
                 }
             };
 
-            // Hiệu ứng loading khi bấm bắt đầu phỏng vấn: chuyển sang màu xám và hiện spinner
-            $('#startPracticeForm').on('submit', function () {
-                const btn = $('#btnStartPractice');
-                btn.prop('disabled', true);
-                btn.removeClass('btn-primary').addClass('btn-secondary');
-                btn.html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Đang tạo câu hỏi phỏng vấn...');
-            });
+            const practiceForm = document.getElementById('startPracticeForm');
+            if (practiceForm) {
+                practiceForm.addEventListener('submit', function () {
+                    const btn = document.getElementById('btnStartPractice');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Đang tạo câu hỏi phỏng vấn...';
+                    }
+                });
+            }
         });
     </script>
 }

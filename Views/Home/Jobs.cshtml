@@ -5,6 +5,9 @@
 @{
     ViewData["Title"] = "Việc làm";
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/jobs.css" asp-append-version="true" />
+}
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
 <style>
     /* Premium UI Styles for Jobs */
@@ -760,15 +763,25 @@
     var loginReturnUrl = Url.Action("Login", "Account", new { returnUrl = currentRequestPath }) ?? $"/Account/Login?returnUrl={Uri.EscapeDataString(currentRequestPath)}";
 }
 
-<div class="container-fluid px-3 px-xl-4 px-xxl-5 py-4" style="max-width: 1720px;">
+<div id="scv-jobs-page" class="scv-jobs-page">
+<div class="container-fluid px-3 px-xl-4 px-xxl-5" style="max-width: 1720px;">
     <!-- Form ẩn lưu trữ Token chống CSRF cho các thao tác AJAX POST (tránh lọt vào query string của Form GET bên dưới) -->
     <form id="antiForgeryForm" method="post" class="d-none">
         @Html.AntiForgeryToken()
     </form>
 
     <form id="jobFilterForm" asp-action="Jobs" method="get" class="mb-0">
+        <!-- Nút mở/đóng bộ lọc gọn trên Mobile -->
+        <div class="d-lg-none mb-3">
+            <button type="button" class="scv-mobile-filter-btn" data-bs-toggle="collapse" data-bs-target="#jobsFilterCollapse" aria-expanded="false" aria-controls="jobsFilterCollapse">
+                <span><i class='bx bx-filter-alt text-primary me-2'></i>Bộ lọc &amp; So khớp AI</span>
+                <i class='bx bx-chevron-down'></i>
+            </button>
+        </div>
+
         <div class="row">
             <div class="col-12 col-lg-3 col-jobs-sidebar-left mb-4">
+                <div class="collapse d-lg-block" id="jobsFilterCollapse">
                 <div class="job-filter-sidebar">
                     @* === DROPDOWN CHỌN CV ĐỂ SO KHỚP === *@
                     @if (User.Identity.IsAuthenticated && ViewBag.UserResumes != null && ((List<DoAnCS.Models.Resume>)ViewBag.UserResumes).Any())
@@ -779,8 +792,8 @@
                             <h6 class="mb-2">
                                 <i class='bx bx-brain me-1'></i> So khớp việc làm
                             </h6>
-                            <p class="text-muted small mb-3" style="font-size: 0.8rem; font-weight: 500;">Chọn CV để phân tích mức độ phù hợp:</p>
-                            <select id="cvMatchSelector" class="form-select form-select-sm text-truncate">
+                            <label for="cvMatchSelector" class="text-muted small mb-2 d-block" style="font-size: 0.8rem; font-weight: 500;">Chọn CV để phân tích mức độ phù hợp:</label>
+                            <select id="cvMatchSelector" name="cvMatchSelector" class="form-select form-select-sm text-truncate">
                                 @foreach (var resume in userResumes)
                                 {
                                     var isSelected = resume.ResumeID == (int)selectedId;
@@ -801,11 +814,11 @@
                         </div>
                     }
 
-                    <h5 class="fw-bold mb-4 text-dark"><i class='bx bx-filter-alt text-primary me-2'></i>Bộ lọc tìm kiếm</h5>
+                    <h5 class="fw-bold mb-3"><i class='bx bx-filter-alt text-primary me-2'></i>Bộ lọc tìm kiếm</h5>
 
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label small fw-bold text-uppercase text-secondary mb-0">Từ khóa</label>
+                            <label for="jobSearchQuery" class="form-label small fw-bold text-uppercase text-secondary mb-0">Từ khóa</label>
                             
                             <a href="@Url.Action("Jobs", "Home")" id="btnClearFilters" 
                             class="text-danger small text-decoration-none d-none rounded px-2 py-1" 
@@ -814,7 +827,7 @@
                             </a>
                         </div>
                         <div class="position-relative">
-                            <input type="text" name="searchQuery" class="form-control" 
+                            <input type="text" id="jobSearchQuery" name="searchQuery" class="form-control" 
                                 placeholder="C#, AI, Flutter..." value="@Model.SearchQuery" style="padding-left: 2.5rem;">
                             <i class='bx bx-search position-absolute text-muted' style="left: 1rem; top: 50%; transform: translateY(-50%);"></i>
                         </div>
@@ -824,9 +837,9 @@
 
                     @if (Model.AllCompanies != null && Model.AllCompanies.Any())
                     {
-                        <div class="mb-4">
-                            <label class="form-label small fw-bold text-uppercase text-secondary">Doanh nghiệp</label>
-                            <input type="text" id="companySearch" class="form-control form-control-sm mb-2" placeholder="Tìm tên công ty...">
+                        <div class="mb-3">
+                            <label for="companySearch" class="form-label small fw-bold text-uppercase text-secondary">Doanh nghiệp</label>
+                            <input type="text" id="companySearch" name="companySearch" class="form-control form-control-sm mb-2" placeholder="Tìm tên công ty...">
                             
                             <div class="filter-scroll-container p-3" style="max-height: 150px; overflow-y: auto;">
                                 @foreach (var comName in Model.AllCompanies)
@@ -842,40 +855,44 @@
                         </div>
                     }
 
-                    <button type="submit" class="btn btn-primary w-100 rounded-pill shadow-sm mt-2 py-2 fw-bold">
+                    <button type="submit" class="btn scv-jobs-submit-btn mt-2">
                         Áp dụng bộ lọc
                     </button>
+                </div>
                 </div>
             </div>
 
         <div class="col-12 col-lg-6 col-jobs-main-center mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
-                <h4 class="fw-bold mb-0 text-dark">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                <h4 class="fw-bold mb-0">
                     <span class="text-primary">@(Model.RealJobs?.TotalItemCount ?? 0)</span> cơ hội việc làm
                 </h4>
-                <select id="sortBySelector" class="form-select form-select-sm w-auto rounded-pill px-3 py-1 bg-white shadow-sm border-0" style="cursor: pointer;">
-                    <option value="latest" selected="@(Model.SortBy == "latest")">Mới nhất</option>
-                    <option value="salary" selected="@(Model.SortBy == "salary")">Lương cao nhất</option>
-                </select>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="sortBySelector" class="visually-hidden">Sắp xếp danh sách việc làm</label>
+                    <select id="sortBySelector" name="sortBySelector" class="form-select form-select-sm w-auto rounded-pill px-3 py-1" style="cursor: pointer;">
+                        <option value="latest" selected="@(Model.SortBy == "latest")">Mới nhất</option>
+                        <option value="salary" selected="@(Model.SortBy == "salary")">Lương cao nhất</option>
+                    </select>
+                </div>
             </div>
             <!-- Bộ lọc nằm ngang cho Vị trí công việc và Địa điểm -->
-            <div class="card border-0 mb-4 p-4 horizontal-filter-card">
+            <div class="mb-3 p-3 horizontal-filter-card">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
+                        <label for="SpecialtyInput" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-briefcase text-primary me-2 fs-5'></i> Vị trí công việc
                         </label>
                         <div class="dropdown custom-combobox w-100">
                             <div class="input-group">
-                                <input type="text" id="SpecialtyInput" name="specialties" class="form-control border-2 border-end-0" 
+                                <input type="text" id="SpecialtyInput" name="specialties" class="form-control border-end-0" 
                                        placeholder="Chọn hoặc nhập vị trí..." value="@(Model.SelectedSpecialties.FirstOrDefault())"
                                        autocomplete="off">
-                                <button class="btn btn-outline-secondary border-2 border-start-0 dropdown-toggle-custom bg-white text-muted" 
-                                        type="button" id="comboboxToggle">
+                                <button class="btn btn-outline-secondary border-start-0 dropdown-toggle-custom" 
+                                        type="button" id="comboboxToggle" aria-label="Mở danh sách vị trí công việc">
                                     <i class='bx bx-chevron-down fs-5'></i>
                                 </button>
                             </div>
-                            <ul class="dropdown-menu w-100 shadow-sm border-2 mt-1 py-1" id="comboboxMenu" style="max-height: 250px; overflow-y: auto; z-index: 1050;">
+                            <ul class="dropdown-menu w-100 shadow-sm mt-1 py-1" id="comboboxMenu" style="max-height: 250px; overflow-y: auto; z-index: 1050;">
                                 <li><a class="dropdown-item py-2" href="#" data-value="">Tất cả vị trí</a></li>
                                 @foreach (var spec in Model.AllSpecialties)
                                 {
@@ -885,18 +902,18 @@
                         </div>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
+                        <label for="ProvinceSelect" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-map-pin text-primary me-2 fs-5'></i> Tỉnh / Thành phố
                         </label>
-                        <select id="ProvinceSelect" name="selectedProvince" class="form-select border-2">
+                        <select id="ProvinceSelect" name="selectedProvince" class="form-select">
                             <option value="">Tất cả tỉnh/thành</option>
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
+                        <label for="DistrictSelect" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-navigation text-primary me-2 fs-5'></i> Quận / Huyện
                         </label>
-                        <select id="DistrictSelect" name="selectedDistrict" class="form-select border-2">
+                        <select id="DistrictSelect" name="selectedDistrict" class="form-select">
                             <option value="">Tất cả quận/huyện</option>
                         </select>
                     </div>
@@ -905,24 +922,13 @@
             <div id="job-list">
                 @if (ViewBag.IsAiMatchingActive == true)
                 {
-                    <div class="alert border-0 rounded-4 shadow-sm py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 ai-matching-alert">
+                    <div class="alert py-2 px-3 mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2 ai-matching-alert">
                         <div class="d-flex align-items-center gap-2">
-                            <i class='bx bx-brain text-primary fs-3'></i>
+                            <i class='bx bx-brain text-primary fs-4'></i>
                             <div>
-                                <span class="fw-bold small ai-alert-title">Đã kích hoạt AI So khớp Ngữ nghĩa (Sentence-Transformers)</span>
-                                <div class="ai-alert-subtitle" style="font-size: 0.75rem;">Đối soát ngữ nghĩa đa chiều & bằng chứng thực chiến | Độ trễ xử lý: @(ViewBag.AiMatchLatency ?? 0)ms</div>
+                                <span class="fw-bold small ai-alert-title">Đã bật AI So khớp theo CV đang chọn</span>
+                                <div class="ai-alert-subtitle" style="font-size: 0.78rem;">Tự động chấm điểm mức độ phù hợp và ưu tiên các vị trí sát kỹ năng của bạn nhất.</div>
                             </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            @if (ViewBag.AiMatchIsTruncated == true)
-                            {
-                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2.5 py-1" style="font-size: 0.72rem;" title="Dữ liệu CV hoặc mô tả công việc đã được rút gọn an toàn do vượt quá giới hạn ký tự tối ưu (CV <= 3000, JD <= 2000 ký tự) để đảm bảo hiệu năng suy luận.">
-                                    <i class='bx bx-cut me-1'></i>Dữ liệu đã cắt gọn an toàn
-                                </span>
-                            }
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
-                                @(ViewBag.AiMatchAlgorithm ?? "v2.0-semantic-hybrid")
-                            </span>
                         </div>
                     </div>
                 }
@@ -947,14 +953,15 @@
                     {
                         var ms2 = ViewBag.MatchScores as Dictionary<string, int>;
                         var isHighMatch = User.Identity.IsAuthenticated && ms2 != null && ms2.ContainsKey(job.job_id) && ms2[job.job_id] >= 70;
+                        var hasEmployerLogo = !string.IsNullOrEmpty(job.employer_logo);
                         <div class="job-item-row d-md-flex align-items-center @(isHighMatch ? "match-highlight" : "")">
-                            <div class="me-3 mb-2 mb-md-0 company-logo-container">
-                                @if (!string.IsNullOrEmpty(job.employer_logo))
+                            <div class="me-3 mb-2 mb-md-0 company-logo-container @(hasEmployerLogo ? "has-logo-img" : "")">
+                                @if (hasEmployerLogo)
                                 {
                                     <img src="@job.employer_logo" 
                                         class="company-logo-img" 
                                         alt="logo" 
-                                        onerror="this.parentElement.innerHTML = '<div class=\'company-logo-letter\'>@(string.IsNullOrEmpty(job.employer_name) ? "IT" : job.employer_name[0].ToString().ToUpper())</div>';">
+                                        onerror="this.parentElement.classList.remove('has-logo-img'); this.parentElement.innerHTML = '<div class=\'company-logo-letter\'>@(string.IsNullOrEmpty(job.employer_name) ? "IT" : job.employer_name[0].ToString().ToUpper())</div>';">
                                 }
                                 else
                                 {
@@ -1327,6 +1334,7 @@
         </div>
     </div>
     </form>
+</div>
 </div>
 
 <!-- Modal thông báo yêu cầu đăng nhập -->
