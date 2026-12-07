@@ -3,297 +3,250 @@
     ViewData["Title"] = "Kiến trúc Local AI & Kiểm chứng Benchmark — SmartCV AI";
 }
 
-<style>
-    :root {
-        --as-bg: #f8fafc;
-        --as-card: #ffffff;
-        --as-text: #0f172a;
-        --as-muted: #64748b;
-        --as-border: #e2e8f0;
-        --as-primary: #4f46e5;
-    }
-    [data-bs-theme="dark"] {
-        --as-bg: #121212;
-        --as-card: #1e1e1e;
-        --as-text: #f8fafc;
-        --as-muted: #94a3b8;
-        --as-border: rgba(255, 255, 255, 0.1);
-        --as-primary: #818cf8;
-    }
-    .as-hero {
-        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
-        border-radius: 1.5rem;
-        padding: 2.5rem 2rem;
-        color: #fff;
-        margin-top: 1.25rem;
-        position: relative;
-        overflow: hidden;
-    }
-    .as-card {
-        background: var(--as-card);
-        border: 1px solid var(--as-border);
-        border-radius: 1.25rem;
-        padding: 1.5rem;
-        color: var(--as-text);
-        height: 100%;
-    }
-    .as-metric-big {
-        font-size: 2rem;
-        font-weight: 800;
-        line-height: 1.1;
-    }
-    .as-engine-card {
-        background: var(--as-bg);
-        border: 1px solid var(--as-border);
-        border-radius: 1rem;
-        padding: 1.15rem;
-        height: 100%;
-    }
-    .as-highlight-row {
-        background: rgba(79, 70, 229, 0.08) !important;
-        font-weight: 700;
-    }
-    [data-bs-theme="dark"] .as-highlight-row {
-        background: rgba(129, 140, 248, 0.16) !important;
-    }
-</style>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/smartmatch.css" asp-append-version="true" />
+}
 
-<div class="container pb-5">
-    <!-- Hero Header -->
-    <div class="as-hero shadow-sm">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-            <div style="max-width: 760px;">
-                <span class="badge bg-info-subtle text-info rounded-pill px-3 py-2 mb-2 fw-semibold">
-                    <i class="fas fa-microchip me-1"></i>Local Multi-Model AI Framework · Zero-Data-Egress · IT Got Talent 2026 (Bảng D)
+<div id="scv-ai-showcase-page" class="py-3 pb-5">
+    <div class="container">
+        <!-- Hero Header (đã sửa P1 wrap badge & min-width:0 chống cắt chữ trên Mobile) -->
+        <section class="as-hero">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                <div style="max-width: 760px; min-width: 0; flex: 1 1 280px;">
+                    <div class="as-hero-badge">
+                        <i class="fas fa-microchip flex-shrink-0" aria-hidden="true"></i>
+                        <span>Local Multi-Model AI Framework · Zero-Data-Egress · IT Got Talent 2026 (Bảng D)</span>
+                    </div>
+                    <h1 class="as-hero-title">Kiến trúc AI Cục bộ &amp; Kiểm chứng Thực nghiệm</h1>
+                    <p class="as-hero-desc">
+                        Toàn bộ dữ liệu ứng viên được ẩn danh PII và xử lý trên hạ tầng cục bộ (Sentence-Transformers 384d + QLoRA <code>smartcv-ats-3b</code> + Qwen 2.5 3B + Faster-Whisper int8 + Edge-TTS Cache) với chi phí Cloud API bằng <strong>$0</strong>.
+                    </p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" id="btnRefreshProbe" onclick="loadLiveTelemetry()">
+                        <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Kiểm tra trực tiếp động cơ AI
+                    </button>
+                    <a href="/SmartMatch" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                        <i class="fas fa-arrow-left me-1" aria-hidden="true"></i>Quay lại SmartMatch
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1. LIVE TELEMETRY PROBE -->
+        <section class="as-card mt-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-0"><i class="fas fa-heartbeat text-danger me-2" aria-hidden="true"></i>1. Kiểm chứng Trạng thái Sống của 4 Động cơ Local AI</h2>
+                    <div class="small" style="color: var(--scv-text-muted);" id="probeTimestamp">Đang kiểm tra kết nối tới FastAPI (8000) và Ollama (11434)...</div>
+                </div>
+                <span class="badge rounded-pill px-3 py-2" style="background: var(--scv-success-bg); color: var(--scv-success); border: 1px solid var(--scv-success-border);">
+                    <i class="fas fa-lock me-1" aria-hidden="true"></i>Zero-Data-Egress · Cloud Cost: $0/lượt
                 </span>
-                <h1 class="fw-bold mb-2" style="font-size: 2.15rem;">Kiến trúc AI Cục bộ &amp; Kiểm chứng Thực nghiệm</h1>
-                <p class="mb-0 text-white-50">
-                    Toàn bộ dữ liệu ứng viên được ẩn danh PII và xử lý trên hạ tầng cục bộ (Sentence-Transformers 384d + QLoRA <code>smartcv-ats-3b</code> + Qwen 2.5 3B + Faster-Whisper int8 + Edge-TTS Cache) với chi phí Cloud API bằng <strong>$0</strong>.
-                </p>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-bold" id="btnRefreshProbe" onclick="loadLiveTelemetry()">
-                    <i class="fas fa-sync-alt me-1"></i>Kiểm tra trực tiếp động cơ AI
-                </button>
-                <a href="/SmartMatch" class="btn btn-outline-light btn-sm rounded-pill px-3 fw-semibold">
-                    <i class="fas fa-arrow-left me-1"></i>Quay lại SmartMatch
-                </a>
-            </div>
-        </div>
-    </div>
 
-    <!-- 1. LIVE TELEMETRY PROBE -->
-    <div class="as-card mt-4 shadow-sm">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-            <div>
-                <h5 class="fw-bold mb-0"><i class="fas fa-heartbeat text-danger me-2"></i>1. Kiểm chứng Trạng thái Sống của 4 Động cơ Local AI</h5>
-                <div class="small text-muted" id="probeTimestamp">Đang kiểm tra kết nối tới FastAPI (8000) và Ollama (11434)...</div>
-            </div>
-            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2">
-                <i class="fas fa-lock me-1"></i>Zero-Data-Egress · Cloud Cost: $0/lượt
-            </span>
-        </div>
-
-        <div class="row g-3">
-            <div class="col-md-6 col-lg-3">
-                <div class="as-engine-card">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold small"><i class="fas fa-project-diagram text-primary me-1"></i>Vòng 1–2: FastAPI Vector</span>
-                        <span class="badge bg-secondary rounded-pill" id="badgeFastApi">Đang đo...</span>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-3">
+                    <div class="as-engine-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="fw-bold small"><i class="fas fa-project-diagram text-primary me-1" aria-hidden="true"></i>Vòng 1–2: FastAPI Vector</span>
+                            <span class="badge bg-secondary rounded-pill" id="badgeFastApi">Đang đo...</span>
+                        </div>
+                        <div class="small" style="color: var(--scv-text-muted);" id="detailFastApi">paraphrase-multilingual-MiniLM-L12-v2 (384d) + ATS Scorer</div>
                     </div>
-                    <div class="small text-muted" id="detailFastApi">paraphrase-multilingual-MiniLM-L12-v2 (384d) + ATS Scorer</div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="as-engine-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="fw-bold small"><i class="fas fa-shield-alt text-success me-1" aria-hidden="true"></i>Vòng 3: QLoRA ATS</span>
+                            <span class="badge bg-secondary rounded-pill" id="badgeQlora">Đang đo...</span>
+                        </div>
+                        <div class="small" style="color: var(--scv-text-muted);" id="detailQlora">smartcv-ats-3b (NF4 QLoRA) + Grounding Guardrail</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="as-engine-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="fw-bold small"><i class="fas fa-robot text-info me-1" aria-hidden="true"></i>STAR &amp; Cover Letter</span>
+                            <span class="badge bg-secondary rounded-pill" id="badgeOllama">Đang đo...</span>
+                        </div>
+                        <div class="small" style="color: var(--scv-text-muted);" id="detailOllama">Ollama Local Qwen 2.5 3B JSON Mode</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <div class="as-engine-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="fw-bold small"><i class="fas fa-microphone-alt text-warning me-1" aria-hidden="true"></i>Voice AI Hybrid</span>
+                            <span class="badge bg-secondary rounded-pill" id="badgeVoice">Đang đo...</span>
+                        </div>
+                        <div class="small" style="color: var(--scv-text-muted);" id="detailVoice">Faster-Whisper int8 (V2 Tech Prompt) + Edge-TTS Cache</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. EXECUTIVE KPI -->
+        <section class="row g-3 mt-1">
+            <div class="col-md-6 col-lg-3">
+                <div class="as-card text-center">
+                    <div class="small fw-semibold mb-1" style="color: var(--scv-text-muted);">Lọc nhanh @Model.Rq4VectorCount.ToString("N0") CV (Vòng 1)</div>
+                    <div class="as-metric-big" style="color: var(--scv-accent);">@Model.Rq4FastFilterP50Ms.ToString("0.0") ms</div>
+                    <div class="small mt-1" style="color: var(--scv-text-muted);">P95: @Model.Rq4FastFilterP95Ms.ToString("0.0") ms · 0% lỗi tải đồng thời</div>
                 </div>
             </div>
             <div class="col-md-6 col-lg-3">
-                <div class="as-engine-card">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold small"><i class="fas fa-shield-alt text-success me-1"></i>Vòng 3: QLoRA ATS</span>
-                        <span class="badge bg-secondary rounded-pill" id="badgeQlora">Đang đo...</span>
-                    </div>
-                    <div class="small text-muted" id="detailQlora">smartcv-ats-3b (NF4 QLoRA) + Grounding Guardrail</div>
+                <div class="as-card text-center">
+                    <div class="small fw-semibold mb-1" style="color: var(--scv-text-muted);">Đồng thuận chuyên gia (QLoRA 3B)</div>
+                    <div class="as-metric-big" style="color: var(--scv-success);">r = 0.85</div>
+                    <div class="small mt-1" style="color: var(--scv-text-muted);">Vượt gate r ≥ 0.80 trên @Model.Rq2NumPairs cặp chuẩn vàng</div>
                 </div>
             </div>
             <div class="col-md-6 col-lg-3">
-                <div class="as-engine-card">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold small"><i class="fas fa-robot text-info me-1"></i>STAR &amp; Cover Letter</span>
-                        <span class="badge bg-secondary rounded-pill" id="badgeOllama">Đang đo...</span>
-                    </div>
-                    <div class="small text-muted" id="detailOllama">Ollama Local Qwen 2.5 3B JSON Mode</div>
+                <div class="as-card text-center">
+                    <div class="small fw-semibold mb-1" style="color: var(--scv-text-muted);">Giảm ảo giác kỹ năng (Grounding)</div>
+                    <div class="as-metric-big" style="color: var(--scv-danger);">56.2% → 5.1%</div>
+                    <div class="small mt-1" style="color: var(--scv-text-muted);">Giảm hơn 10× so với Qwen 2.5 3B gốc</div>
                 </div>
             </div>
             <div class="col-md-6 col-lg-3">
-                <div class="as-engine-card">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold small"><i class="fas fa-microphone-alt text-warning me-1"></i>Voice AI Hybrid</span>
-                        <span class="badge bg-secondary rounded-pill" id="badgeVoice">Đang đo...</span>
-                    </div>
-                    <div class="small text-muted" id="detailVoice">Faster-Whisper int8 (V2 Tech Prompt) + Edge-TTS Cache</div>
+                <div class="as-card text-center">
+                    <div class="small fw-semibold mb-1" style="color: var(--scv-text-muted);">Tăng tốc giọng đọc Edge-TTS Cache</div>
+                    <div class="as-metric-big" style="color: var(--scv-warning);">@Model.Rq3TtsSpeedupFactor.ToString("0.0")×</div>
+                    <div class="small mt-1" style="color: var(--scv-text-muted);">Miss @Model.Rq3TtsMissP50Ms.ToString("0")ms → Hit @Model.Rq3TtsHitP50Ms.ToString("0.0")ms</div>
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
 
-    <!-- 2. BỐN CON SỐ ĐẮT GIÁ NHẤT (EXECUTIVE KPI) -->
-    <div class="row g-3 mt-1">
-        <div class="col-md-6 col-lg-3">
-            <div class="as-card shadow-sm text-center">
-                <div class="small text-muted fw-semibold mb-1">Lọc nhanh @Model.Rq4VectorCount.ToString("N0") CV (Vòng 1)</div>
-                <div class="as-metric-big text-primary">@Model.Rq4FastFilterP50Ms.ToString("0.0") ms</div>
-                <div class="small text-muted mt-1">P95: @Model.Rq4FastFilterP95Ms.ToString("0.0") ms · 0% lỗi tải đồng thời</div>
+        <!-- 3. BẢNG ĐỐI CHỨNG RQ2 -->
+        <section class="as-card mt-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-0"><i class="fas fa-balance-scale me-2" style="color: var(--scv-accent);" aria-hidden="true"></i>2. Đối chứng 6 Cấu hình ATS trên @Model.Rq2NumPairs Cặp Chuẩn Vàng (RQ2)</h2>
+                    <div class="small" style="color: var(--scv-text-muted);">@Model.LastMeasuredNote</div>
+                </div>
+                <span class="badge rounded-pill px-3 py-1" style="background: var(--scv-accent-soft); color: var(--scv-accent); border: 1px solid var(--scv-accent-border);">
+                    Kiểm định Wilcoxon &amp; Paired t-test (p &lt; 0.011)
+                </span>
             </div>
-        </div>
-        <div class="col-md-6 col-lg-3">
-            <div class="as-card shadow-sm text-center">
-                <div class="small text-muted fw-semibold mb-1">Đồng thuận chuyên gia (QLoRA 3B)</div>
-                <div class="as-metric-big text-success">r = 0.85</div>
-                <div class="small text-muted mt-1">Vượt gate r ≥ 0.80 trên @Model.Rq2NumPairs cặp chuẩn vàng</div>
-            </div>
-        </div>
-        <div class="col-md-6 col-lg-3">
-            <div class="as-card shadow-sm text-center">
-                <div class="small text-muted fw-semibold mb-1">Giảm ảo giác kỹ năng (Grounding)</div>
-                <div class="as-metric-big text-danger">56.2% → 5.1%</div>
-                <div class="small text-muted mt-1">Giảm hơn 10× so với Qwen 2.5 3B gốc</div>
-            </div>
-        </div>
-        <div class="col-md-6 col-lg-3">
-            <div class="as-card shadow-sm text-center">
-                <div class="small text-muted fw-semibold mb-1">Tăng tốc giọng đọc Edge-TTS Cache</div>
-                <div class="as-metric-big text-warning">@Model.Rq3TtsSpeedupFactor.ToString("0.0")×</div>
-                <div class="small text-muted mt-1">Miss @Model.Rq3TtsMissP50Ms.ToString("0")ms → Hit @Model.Rq3TtsHitP50Ms.ToString("0.0")ms</div>
-            </div>
-        </div>
-    </div>
 
-    <!-- 3. BẢNG ĐỐI CHỨNG RQ2: 6 CẤU HÌNH ATS -->
-    <div class="as-card mt-4 shadow-sm">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-            <div>
-                <h5 class="fw-bold mb-0"><i class="fas fa-balance-scale text-primary me-2"></i>2. Đối chứng 6 Cấu hình ATS trên @Model.Rq2NumPairs Cặp Chuẩn Vàng (RQ2)</h5>
-                <div class="small text-muted">@Model.LastMeasuredNote</div>
-            </div>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1">
-                Kiểm định Wilcoxon &amp; Paired t-test (p &lt; 0.011)
-            </span>
-        </div>
-
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 small">
-                <thead class="table-light">
-                    <tr>
-                        <th>Cấu hình mô hình</th>
-                        <th>Quyền riêng tư</th>
-                        <th class="text-end">Schema Valid</th>
-                        <th class="text-end">Hallucination ↓</th>
-                        <th class="text-end">Pearson r ↑</th>
-                        <th class="text-end">MAE ↓</th>
-                        <th class="text-end">P50 Latency</th>
-                        <th class="text-end">Chi phí / 10k CV</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in Model.Rq2Rows)
-                    {
-                        <tr class="@(row.IsHighlight ? "as-highlight-row" : "")">
-                            <td>
-                                @row.Name
-                                @if (row.IsHighlight)
-                                {
-                                    <span class="badge bg-primary rounded-pill ms-1">Đề xuất</span>
-                                }
-                            </td>
-                            <td><span class="text-muted">@row.PrivacyMode</span></td>
-                            <td class="text-end">@row.SchemaValidPct.ToString("0.00")%</td>
-                            <td class="text-end @(row.HallucinationRatePct > 20 ? "text-danger fw-bold" : "text-success fw-bold")">@row.HallucinationRatePct.ToString("0.00")%</td>
-                            <td class="text-end">@row.PearsonR.ToString("0.0000")</td>
-                            <td class="text-end">@row.Mae.ToString("0.00")</td>
-                            <td class="text-end">@((row.LatencyP50Ms / 1000.0).ToString("0.00"))s</td>
-                            <td class="text-end @(row.CostPer10kUsd == 0 ? "text-success fw-bold" : "text-warning-emphasis")">$@row.CostPer10kUsd.ToString("0.00")</td>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small as-table">
+                    <thead>
+                        <tr>
+                            <th style="min-width: 190px;">Cấu hình mô hình</th>
+                            <th style="min-width: 155px;">Quyền riêng tư</th>
+                            <th class="text-end">Schema Valid</th>
+                            <th class="text-end">Hallucination ↓</th>
+                            <th class="text-end">Pearson r ↑</th>
+                            <th class="text-end">MAE ↓</th>
+                            <th class="text-end">P50 Latency</th>
+                            <th class="text-end">Chi phí / 10k CV</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <div class="mt-3 p-3 rounded-3 small text-muted border" style="background: var(--as-bg); border-color: var(--as-border) !important;">
-            <i class="fas fa-receipt text-info me-1"></i>
-            <strong>Minh bạch chi phí thực đo:</strong> Mức <code>$12.09/10k CV</code> của <code>C6_Cloud_DeepSeek_SOTA</code> được tính bảo thủ theo giá niêm yết không cache (<code>$0.27/1M in</code>, <code>$1.10/1M out</code>). Trên hóa đơn thực tế với <code>deepseek-flash</code> có <em>Context Caching</em>, tổng chi phí R&amp;D chưng cất dữ liệu &amp; benchmark của nhóm là <strong>$0.32 cho 599 requests</strong> (<code>~1,68M tokens</code>, tương đương <strong>~$5.34/10k CV</strong>). Do đó, giá trị cốt lõi của <code>C4</code> (<code>smartcv-ats-3b</code>) không chỉ nằm ở chi phí biên <code>$0</code> mà quan trọng hơn là <strong>Zero-Data-Egress</strong> (giữ dữ liệu CV nội bộ theo Nghị định 13/2023/NĐ-CP) và khả năng vận hành độc lập <strong>On-Premise</strong> không lệ thuộc Cloud nước ngoài.
-        </div>
-    </div>
-
-    <!-- 4. RQ1 (RANKING), RQ3 (VOICE & STAR) & RQ4 (E2E) -->
-    <div class="row g-3 mt-1">
-        <div class="col-lg-4">
-            <div class="as-card shadow-sm">
-                <h6 class="fw-bold mb-3"><i class="fas fa-sort-amount-down text-primary me-2"></i>RQ1 — Xếp hạng Lai (@Model.Rq1TotalPairs cặp)</h6>
-                <ul class="list-unstyled small mb-0">
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Proposed Hybrid v2.1 — MAP</span>
-                        <strong class="text-success">@Model.Rq1ProposedMap.ToString("0.0000")</strong>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Baseline Exact Keyword — MAP</span>
-                        <span>@Model.Rq1BaselineKeywordMap.ToString("0.0000")</span>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">NDCG@3 (Hybrid v2.1 vs Keyword)</span>
-                        <strong>@Model.Rq1ProposedNdcg3.ToString("0.0000") vs @Model.Rq1BaselineKeywordNdcg3.ToString("0.0000")</strong>
-                    </li>
-                    <li class="d-flex justify-content-between pt-2">
-                        <span class="text-muted">Recall@5 (Proposed v2.1)</span>
-                        <strong>@Model.Rq1ProposedRecall5.ToString("0.0000")</strong>
-                    </li>
-                </ul>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Model.Rq2Rows)
+                        {
+                            <tr class="@(row.IsHighlight ? "as-highlight-row" : "")">
+                                <td>
+                                    @row.Name
+                                    @if (row.IsHighlight)
+                                    {
+                                        <span class="badge bg-primary rounded-pill ms-1">Đề xuất</span>
+                                    }
+                                </td>
+                                <td>@row.PrivacyMode</td>
+                                <td class="text-end">@row.SchemaValidPct.ToString("0.00")%</td>
+                                <td class="text-end fw-bold" style="color: @(row.HallucinationRatePct > 20 ? "var(--scv-danger)" : "var(--scv-success)");">@row.HallucinationRatePct.ToString("0.00")%</td>
+                                <td class="text-end">@row.PearsonR.ToString("0.0000")</td>
+                                <td class="text-end">@row.Mae.ToString("0.00")</td>
+                                <td class="text-end">@((row.LatencyP50Ms / 1000.0).ToString("0.00"))s</td>
+                                <td class="text-end fw-bold" style="color: @(row.CostPer10kUsd == 0 ? "var(--scv-success)" : "var(--scv-warning)");">$@row.CostPer10kUsd.ToString("0.00")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-        </div>
 
-        <div class="col-lg-4">
-            <div class="as-card shadow-sm">
-                <h6 class="fw-bold mb-3"><i class="fas fa-headphones text-warning me-2"></i>RQ3 — Voice Code-switching &amp; STAR</h6>
-                <ul class="list-unstyled small mb-0">
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">WER Việt–Anh (V1 → V2 Tech Prompt)</span>
-                        <strong class="text-success">@Model.Rq3SttV1CodeSwitchWerPct.ToString("0.0")% → @Model.Rq3SttV2CodeSwitchWerPct.ToString("0.0")%</strong>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Tech Term Recall (V1 → V2)</span>
-                        <strong class="text-primary">@Model.Rq3SttV1TechRecallPct.ToString("0.0")% → @Model.Rq3SttV2TechRecallPct.ToString("0.0")%</strong>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Whisper int8 Real-Time Factor</span>
-                        <strong>RTF = @Model.Rq3SttV2Rtf.ToString("0.0000")</strong>
-                    </li>
-                    <li class="d-flex justify-content-between pt-2">
-                        <span class="text-muted">STAR English Polish HMIR (Local vs Cloud)</span>
-                        <strong class="text-success">@Model.Rq3QwenJsonHmirPct.ToString("0.0")% vs @Model.Rq3CloudHmirPct.ToString("0.0")%</strong>
-                    </li>
-                </ul>
+            <div class="as-cost-note">
+                <i class="fas fa-receipt me-1" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                <strong>Minh bạch chi phí thực đo:</strong> Mức <code>$12.09/10k CV</code> của <code>C6_Cloud_DeepSeek_SOTA</code> được tính bảo thủ theo giá niêm yết không cache (<code>$0.27/1M in</code>, <code>$1.10/1M out</code>). Trên hóa đơn thực tế với <code>deepseek-flash</code> có <em>Context Caching</em>, tổng chi phí R&amp;D chưng cất dữ liệu &amp; benchmark của nhóm là <strong>$0.32 cho 599 requests</strong> (<code>~1,68M tokens</code>, tương đương <strong>~$5.34/10k CV</strong>). Do đó, giá trị cốt lõi của <code>C4</code> (<code>smartcv-ats-3b</code>) không chỉ nằm ở chi phí biên <code>$0</code> mà quan trọng hơn là <strong>Zero-Data-Egress</strong> (giữ dữ liệu CV nội bộ theo Nghị định 13/2023/NĐ-CP) và khả năng vận hành độc lập <strong>On-Premise</strong> không lệ thuộc Cloud nước ngoài.
             </div>
-        </div>
+        </section>
 
-        <div class="col-lg-4">
-            <div class="as-card shadow-sm">
-                <h6 class="fw-bold mb-3"><i class="fas fa-server text-info me-2"></i>RQ4 — Vận hành HTTP &amp; Tài nguyên</h6>
-                <ul class="list-unstyled small mb-0">
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Fast-filter @Model.Rq4VectorCount.ToString("N0") CV (P50 / P95)</span>
-                        <strong>@Model.Rq4FastFilterP50Ms.ToString("0.0")ms / @Model.Rq4FastFilterP95Ms.ToString("0.0")ms</strong>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">LRU Warm Cache Speedup</span>
-                        <strong class="text-success">@Model.Rq4WarmCacheSpeedup.ToString("0.00")×</strong>
-                    </li>
-                    <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--as-border) !important;">
-                        <span class="text-muted">Tỷ lệ lỗi tải đồng thời (N=1..20)</span>
-                        <strong class="text-success">@Model.Rq4ConcurrencyErrorPct.ToString("0.0")%</strong>
-                    </li>
-                    <li class="d-flex justify-content-between pt-2">
-                        <span class="text-muted">Peak RSS RAM (FastAPI thuần CPU)</span>
-                        <strong>@Model.Rq4FastApiPeakRamMb.ToString("0") MB</strong>
-                    </li>
-                </ul>
+        <!-- 4. RQ1, RQ3 & RQ4 -->
+        <section class="row g-3 mt-1">
+            <div class="col-lg-4">
+                <div class="as-card">
+                    <h3 class="h6 fw-bold mb-3"><i class="fas fa-sort-amount-down me-2" style="color: var(--scv-accent);" aria-hidden="true"></i>RQ1 — Xếp hạng Lai (@Model.Rq1TotalPairs cặp)</h3>
+                    <ul class="list-unstyled small mb-0">
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Proposed Hybrid v2.1 — MAP</span>
+                            <strong style="color: var(--scv-success);">@Model.Rq1ProposedMap.ToString("0.0000")</strong>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Baseline Exact Keyword — MAP</span>
+                            <span>@Model.Rq1BaselineKeywordMap.ToString("0.0000")</span>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">NDCG@3 (Hybrid v2.1 vs Keyword)</span>
+                            <strong>@Model.Rq1ProposedNdcg3.ToString("0.0000") vs @Model.Rq1BaselineKeywordNdcg3.ToString("0.0000")</strong>
+                        </li>
+                        <li class="d-flex justify-content-between pt-2">
+                            <span style="color: var(--scv-text-muted);">Recall@5 (Proposed v2.1)</span>
+                            <strong>@Model.Rq1ProposedRecall5.ToString("0.0000")</strong>
+                        </li>
+                    </ul>
+                </div>
             </div>
-        </div>
+
+            <div class="col-lg-4">
+                <div class="as-card">
+                    <h3 class="h6 fw-bold mb-3"><i class="fas fa-headphones text-warning me-2" aria-hidden="true"></i>RQ3 — Voice Code-switching &amp; STAR</h3>
+                    <ul class="list-unstyled small mb-0">
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">WER Việt–Anh (V1 → V2 Tech Prompt)</span>
+                            <strong style="color: var(--scv-success);">@Model.Rq3SttV1CodeSwitchWerPct.ToString("0.0")% → @Model.Rq3SttV2CodeSwitchWerPct.ToString("0.0")%</strong>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Tech Term Recall (V1 → V2)</span>
+                            <strong style="color: var(--scv-accent);">@Model.Rq3SttV1TechRecallPct.ToString("0.0")% → @Model.Rq3SttV2TechRecallPct.ToString("0.0")%</strong>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Whisper int8 Real-Time Factor</span>
+                            <strong>RTF = @Model.Rq3SttV2Rtf.ToString("0.0000")</strong>
+                        </li>
+                        <li class="d-flex justify-content-between pt-2">
+                            <span style="color: var(--scv-text-muted);">STAR English Polish HMIR (Local vs Cloud)</span>
+                            <strong style="color: var(--scv-success);">@Model.Rq3QwenJsonHmirPct.ToString("0.0")% vs @Model.Rq3CloudHmirPct.ToString("0.0")%</strong>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="as-card">
+                    <h3 class="h6 fw-bold mb-3"><i class="fas fa-server me-2" style="color: var(--scv-accent);" aria-hidden="true"></i>RQ4 — Vận hành HTTP &amp; Tài nguyên</h3>
+                    <ul class="list-unstyled small mb-0">
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Fast-filter @Model.Rq4VectorCount.ToString("N0") CV (P50 / P95)</span>
+                            <strong>@Model.Rq4FastFilterP50Ms.ToString("0.0")ms / @Model.Rq4FastFilterP95Ms.ToString("0.0")ms</strong>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">LRU Warm Cache Speedup</span>
+                            <strong style="color: var(--scv-success);">@Model.Rq4WarmCacheSpeedup.ToString("0.00")×</strong>
+                        </li>
+                        <li class="d-flex justify-content-between py-2 border-bottom" style="border-color: var(--scv-border) !important;">
+                            <span style="color: var(--scv-text-muted);">Tỷ lệ lỗi tải đồng thời (N=1..20)</span>
+                            <strong style="color: var(--scv-success);">@Model.Rq4ConcurrencyErrorPct.ToString("0.0")%</strong>
+                        </li>
+                        <li class="d-flex justify-content-between pt-2">
+                            <span style="color: var(--scv-text-muted);">Peak RSS RAM (FastAPI thuần CPU)</span>
+                            <strong>@Model.Rq4FastApiPeakRamMb.ToString("0") MB</strong>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
     </div>
 </div>
 
@@ -310,7 +263,6 @@
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error('Không đọc được telemetry');
 
-            // 1. FastAPI
             const bFast = document.getElementById('badgeFastApi');
             const dFast = document.getElementById('detailFastApi');
             if (data.fastApi.online) {
@@ -323,7 +275,6 @@
                 dFast.textContent = 'Chạy run_ai_server.bat để kích hoạt FastAPI AI Service.';
             }
 
-            // 2. QLoRA smartcv-ats-3b
             const bQlora = document.getElementById('badgeQlora');
             const dQlora = document.getElementById('detailQlora');
             if (data.ollama.online && data.ollama.hasSmartCvQlora) {
@@ -344,7 +295,6 @@
                     : 'Khởi chạy Ollama cục bộ cổng 11434 để kích hoạt Vòng 3.';
             }
 
-            // 3. Ollama general
             const bOll = document.getElementById('badgeOllama');
             const dOll = document.getElementById('detailOllama');
             if (data.ollama.online) {
@@ -360,7 +310,6 @@
                 dOll.textContent = 'Khởi chạy Ollama để dùng STAR Interview & Cover Letter Local.';
             }
 
-            // 4. Voice Hybrid
             const bVoice = document.getElementById('badgeVoice');
             const dVoice = document.getElementById('detailVoice');
             if (data.fastApi.online) {

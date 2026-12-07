@@ -1,700 +1,328 @@
 @model X.PagedList.IPagedList<DoAnCS.Models.Resume>
 @{
     ViewData["Title"] = "Tìm kiếm ứng viên tiềm năng";
+    var savedResumeIds = ViewBag.SavedResumeIds as List<int> ?? new List<int>();
+    var savedCandidates = ViewBag.SavedCandidates as List<DoAnCS.Models.SavedCandidate>;
+    var savedBenchmark = ViewBag.SavedBenchmarkCandidates as List<DoAnCS.Controllers.SmartMatchController.SavedBenchmarkCandidate>;
+    int totalSavedCount = (savedCandidates?.Count ?? 0) + (savedBenchmark?.Count ?? 0);
 }
 
-<style>
-    /* Ẩn mũi tên lên/xuống của input number */
-    input.hide-arrows::-webkit-inner-spin-button, 
-    input.hide-arrows::-webkit-outer-spin-button { 
-        -webkit-appearance: none; 
-        margin: 0; 
-    }
-    input.hide-arrows {
-        -moz-appearance: textfield;
-    }
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/talent.css" asp-append-version="true" />
+}
 
-    :root {
-        --primary: #6366f1;
-        --primary-light: #818cf8;
-        --primary-dark: #4f46e5;
-        --secondary: #0ea5e9;
-        --accent: #f43f5e;
-        --bg-main: #f8fafc;
-        --card-bg: rgba(255, 255, 255, 0.95);
-        --text-dark: #0f172a;
-        --text-gray: #64748b;
-        --border: #e2e8f0;
-        --shadow-sm: 0 1px 3px rgba(0,0,0,0.1);
-        --shadow-md: 0 10px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.05);
-        --shadow-lg: 0 20px 50px -12px rgba(0,0,0,0.08);
-    }
-
-    body {
-        background-color: var(--bg-main);
-        font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    }
-
-    .talent-hero {
-        background: #0f172a;
-        background-image: 
-            radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
-            radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.1) 0px, transparent 50%);
-        border-radius: 2rem;
-        padding: 3.5rem 2rem 6rem;
-        position: relative;
-        overflow: hidden;
-        margin-top: 1.5rem;
-        box-shadow: var(--shadow-md);
-    }
-
-    .talent-hero::after {
-        content: '';
-        position: absolute;
-        top: -50%; left: -50%;
-        width: 200%; height: 200%;
-        background: radial-gradient(circle at center, rgba(99, 102, 241, 0.05) 0%, transparent 70%);
-        animation: rotate 20s linear infinite;
-        z-index: 0;
-    }
-
-    @@keyframes rotate {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
-
-    .hero-title {
-        font-size: 3.5rem;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        line-height: 1.1;
-        background: linear-gradient(to bottom right, #fff 30%, rgba(255,255,255,0.7));
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-    }
-
-    .search-container {
-        margin-top: -5rem;
-        position: relative;
-        z-index: 10;
-        padding: 0 1rem;
-    }
-
-    .search-glass {
-        background: rgba(255, 255, 255, 0.85);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        border: 1px solid rgba(255, 255, 255, 0.5);
-        border-radius: 1.5rem;
-        padding: 1.5rem;
-        box-shadow: var(--shadow-lg);
-    }
-
-    .input-wrapper {
-        position: relative;
-        background: white;
-        border-radius: 1rem;
-        border: 1px solid var(--border);
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        display: flex;
-        align-items: center;
-        padding: 0.25rem;
-    }
-
-    .input-wrapper:focus-within {
-        border-color: var(--primary);
-        box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
-        transform: translateY(-1px);
-    }
-
-    .input-wrapper i {
-        color: var(--text-gray);
-        font-size: 1.1rem;
-        margin-left: 1rem;
-    }
-
-    .input-wrapper input {
-        border: none;
-        padding: 0.75rem 0.75rem;
-        font-weight: 500;
-        color: var(--text-dark);
-        width: 100%;
-        background: transparent;
-    }
-
-    .input-wrapper input:focus {
-        outline: none;
-        box-shadow: none;
-    }
-
-    .btn-gradient {
-        background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-        color: white;
-        border: none;
-        padding: 0.85rem 1.5rem;
-        border-radius: 1rem;
-        font-weight: 600;
-        transition: all 0.3s;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.5rem;
-    }
-
-    .btn-gradient:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 20px -5px rgba(99, 102, 241, 0.4);
-        color: white;
-    }
-
-    .candidate-card {
-        background: white;
-        border-radius: 1.5rem;
-        border: 1px solid var(--border);
-        padding: 1.5rem;
-        height: 100%;
-        position: relative;
-        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-        display: flex;
-        flex-direction: column;
-    }
-
-    .candidate-card:hover {
-        transform: translateY(-10px);
-        box-shadow: var(--shadow-lg);
-        border-color: var(--primary-light);
-    }
-
-    .btn-bookmark-quick {
-        position: absolute;
-        top: 1.25rem;
-        right: 1.25rem;
-        width: 40px;
-        height: 40px;
-        border-radius: 0.75rem;
-        background: var(--bg-main);
-        border: 1px solid var(--border);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--text-gray);
-        transition: all 0.2s;
-        z-index: 5;
-    }
-
-    .btn-bookmark-quick:hover {
-        background: #fee2e2;
-        color: var(--accent);
-        border-color: #fecaca;
-    }
-
-    .btn-bookmark-quick.active {
-        background: var(--accent);
-        color: white;
-        border-color: var(--accent);
-    }
-
-    .avatar-ring {
-        position: relative;
-        width: 80px;
-        height: 80px;
-        padding: 4px;
-        background: linear-gradient(135deg, var(--primary-light), var(--secondary));
-        border-radius: 1.25rem;
-    }
-
-    .candidate-img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: 1rem;
-        border: 2px solid white;
-    }
-
-    .status-badge {
-        position: absolute;
-        bottom: -2px;
-        right: -2px;
-        width: 18px;
-        height: 18px;
-        background: #10b981;
-        border: 3px solid white;
-        border-radius: 50%;
-    }
-
-    .card-title {
-        font-weight: 700;
-        color: var(--text-dark);
-        font-size: 1.25rem;
-        margin-bottom: 0.25rem;
-    }
-
-    .card-role {
-        color: var(--primary);
-        font-weight: 600;
-        font-size: 0.9rem;
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        margin-bottom: 0.15rem;
-    }
-
-    .card-bio {
-        color: var(--text-gray);
-        font-size: 0.9rem;
-        line-height: 1.6;
-        margin: 1rem 0;
-        display: -webkit-box;
-        -webkit-line-clamp: 3;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-    }
-
-    .skill-pill {
-        background: #f1f5f9;
-        color: #475569;
-        padding: 0.4rem 0.9rem;
-        border-radius: 2rem;
-        font-size: 0.75rem;
-        font-weight: 600;
-        border: 1px solid transparent;
-        transition: all 0.2s;
-    }
-
-    .candidate-card:hover .skill-pill {
-        background: white;
-        border-color: var(--border);
-    }
-
-    .skill-pill:hover {
-        background: var(--primary);
-        color: white;
-        border-color: var(--primary);
-    }
-
-    .hover-opacity-100 {
-        transition: opacity 0.2s;
-    }
-    .hover-opacity-100:hover {
-        opacity: 1 !important;
-    }
-
-    .btn-outline-premium {
-        border: 1.5px solid var(--primary);
-        color: var(--primary);
-        background: transparent;
-        border-radius: 1rem;
-        padding: 0.75rem;
-        font-weight: 700;
-        transition: all 0.3s;
-        margin-top: auto;
-    }
-
-    .btn-outline-premium:hover {
-        background: var(--primary);
-        color: white;
-        box-shadow: 0 8px 20px -6px var(--primary);
-    }
-
-    .sidebar-wrapper {
-        position: sticky;
-        top: 2rem;
-    }
-
-    .glass-sidebar {
-        background: white;
-        border-radius: 1.5rem;
-        border: 1px solid var(--border);
-        overflow: hidden;
-        box-shadow: var(--shadow-md);
-    }
-
-    .sidebar-head {
-        padding: 1.5rem;
-        background: linear-gradient(to right, #f8fafc, #fff);
-        border-bottom: 1px solid var(--border);
-    }
-
-    .saved-item {
-        padding: 1rem 1.5rem;
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        transition: all 0.2s;
-        cursor: pointer;
-        border-bottom: 1px solid #f1f5f9;
-    }
-
-    .saved-item:hover {
-        background: #f8fafc;
-        transform: translateX(5px);
-    }
-
-    .saved-avatar {
-        width: 48px;
-        height: 48px;
-        border-radius: 0.8rem;
-        object-fit: cover;
-    }
-
-    .empty-sidebar {
-        padding: 4rem 2rem;
-        text-align: center;
-    }
-
-    .empty-icon {
-        width: 64px;
-        height: 64px;
-        background: #f1f5f9;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin: 0 auto 1.5rem;
-        color: #94a3b8;
-        font-size: 1.5rem;
-    }
-
-    /* Custom Scrollbar */
-    .scrollbar-thin::-webkit-scrollbar {
-        width: 5px;
-    }
-    .scrollbar-thin::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    .scrollbar-thin::-webkit-scrollbar-thumb {
-        background: #e2e8f0;
-        border-radius: 10px;
-    }
-    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-        background: var(--primary-light);
-    }
-
-    @@media (min-width: 768px) {
-        .custom-col-search { width: 22% !important; }
-        .custom-col-job { width: 20% !important; }
-        .custom-col-loc { width: 26% !important; }
-        .custom-col-sal { width: 18% !important; }
-        .custom-col-btn { width: 14% !important; }
-    }
-</style>
-
-<div class="container-fluid px-xl-5 pb-5">
-    <!-- Hero Section -->
-    <div class="talent-hero">
-        <div class="text-center position-relative" style="z-index: 1;">
-            <h1 class="hero-title mb-4">
-                Tìm Kiếm <span style="background: linear-gradient(to right, var(--primary-light), var(--secondary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Nhân Tài</span><br>Xuất Chúng
-            </h1>
-            <p class="text-white-50 fs-5 mb-0 mx-auto" style="max-width: 600px; font-weight: 400;">
-                Hệ thống kết nối nhân tài hàng đầu, giúp doanh nghiệp tìm thấy mảnh ghép hoàn hảo một cách nhanh chóng và chính xác.
+<div id="scv-talent-page" class="py-4">
+    <div class="container-fluid px-xl-5 pb-4">
+        <!-- Hero gọn sạch chuẩn DESIGN.md -->
+        <section class="scv-talent-hero">
+            <h1 class="scv-talent-h1">Tìm kiếm ứng viên tiềm năng</h1>
+            <p class="scv-talent-sub">
+                Lọc nhanh hồ sơ công khai theo kỹ năng, vị trí chuyên môn, khu vực và mức lương kỳ vọng để kết nối ứng viên phù hợp.
             </p>
-        </div>
-    </div>
+        </section>
 
-    <!-- Search Section -->
-    <div class="search-container mb-5">
-        <div class="search-glass">
+        <!-- Thanh bộ lọc -->
+        <section class="scv-talent-filter">
             <form method="get" asp-action="Index" class="row g-3">
-                <div class="col-12 custom-col-search">
-                    <label class="form-label text-dark fw-bold small ms-2 mb-1">Từ khóa tìm kiếm</label>
-                    <div class="input-wrapper">
-                        <i class="bi bi-search"></i>
-                        <input type="text" name="searchTerm" 
-                               placeholder="Kỹ năng, ứng viên..." value="@ViewBag.SearchTerm">
+                <div class="col-12 col-md-6 scv-col-search">
+                    <label class="scv-filter-label" for="talentSearchTerm">Từ khóa tìm kiếm</label>
+                    <div class="scv-input-box">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <input type="text" id="talentSearchTerm" name="searchTerm"
+                               placeholder="Kỹ năng, ứng viên..." value="@ViewBag.SearchTerm" />
                     </div>
                 </div>
-                <div class="col-12 custom-col-job">
-                    <label class="form-label text-dark fw-bold small ms-2 mb-1">Vị trí chuyên môn</label>
-                    <div class="input-wrapper">
-                        <i class="bi bi-briefcase"></i>
-                        <input type="text" name="jobTitle" 
-                               placeholder="Vị trí..." value="@ViewBag.JobTitleFilter">
+
+                <div class="col-12 col-md-6 scv-col-job">
+                    <label class="scv-filter-label" for="talentJobTitle">Vị trí chuyên môn</label>
+                    <div class="scv-input-box">
+                        <i class="bi bi-briefcase" aria-hidden="true"></i>
+                        <input type="text" id="talentJobTitle" name="jobTitle"
+                               placeholder="Ví dụ: Backend, QA..." value="@ViewBag.JobTitleFilter" />
                     </div>
                 </div>
-                <div class="col-12 custom-col-loc">
-                    <label class="form-label text-dark fw-bold small ms-2 mb-1">Khu vực làm việc</label>
-                    <div class="input-wrapper d-flex align-items-center pe-2">
-                        <i class="bi bi-geo-alt"></i>
-                        <select id="SearchProvince" name="location" class="form-select border-0 bg-transparent text-dark fw-medium px-1" style="padding: 0.75rem 0.25rem 0.75rem 0.5rem; box-shadow: none; cursor: pointer; flex: 1;">
+
+                <div class="col-12 col-md-6 scv-col-loc">
+                    <label class="scv-filter-label" for="SearchProvince">Khu vực làm việc</label>
+                    <div class="scv-input-box">
+                        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                        <select id="SearchProvince" name="location" aria-label="Tỉnh/Thành phố">
                             <option value="">Tỉnh/Thành</option>
                         </select>
-                        <div class="vr mx-1" style="height: 20px; align-self: center;"></div>
-                        <select id="SearchDistrict" name="district" class="form-select border-0 bg-transparent text-dark fw-medium px-1" style="padding: 0.75rem 0.25rem 0.75rem 0.5rem; box-shadow: none; cursor: pointer; flex: 1;">
+                        <div class="vr mx-1" style="height: 18px; align-self: center; opacity: 0.3;"></div>
+                        <select id="SearchDistrict" name="district" aria-label="Quận/Huyện">
                             <option value="">Quận/Huyện</option>
                         </select>
                     </div>
                 </div>
-                <div class="col-12 custom-col-sal">
-                    <label class="form-label text-dark fw-bold small ms-2 mb-1">Mức lương (Triệu VNĐ)</label>
-                    <div class="input-wrapper d-flex align-items-center pe-2">
-                        <i class="bi bi-cash-stack"></i>
-                        <input type="number" name="minSalary" class="form-control border-0 bg-transparent text-center px-1 fw-medium hide-arrows" placeholder="Từ" value="@ViewBag.MinSalaryFilter" style="box-shadow: none; flex: 1; min-width: 0;" />
-                        <span class="text-muted fw-bold">-</span>
-                        <input type="number" name="maxSalary" class="form-control border-0 bg-transparent text-center px-1 fw-medium hide-arrows" placeholder="Đến" value="@ViewBag.MaxSalaryFilter" style="box-shadow: none; flex: 1; min-width: 0;" />
+
+                <div class="col-12 col-md-6 scv-col-sal">
+                    <label class="scv-filter-label" for="talentMinSalary">Mức lương (Triệu VNĐ)</label>
+                    <div class="scv-input-box">
+                        <i class="bi bi-cash-stack" aria-hidden="true"></i>
+                        <input type="number" id="talentMinSalary" name="minSalary" class="text-center hide-arrows"
+                               placeholder="Từ" value="@ViewBag.MinSalaryFilter" aria-label="Mức lương tối thiểu" />
+                        <span style="color: var(--scv-text-muted);">-</span>
+                        <input type="number" id="talentMaxSalary" name="maxSalary" class="text-center hide-arrows"
+                               placeholder="Đến" value="@ViewBag.MaxSalaryFilter" aria-label="Mức lương tối đa" />
                     </div>
                 </div>
-                <div class="col-12 custom-col-btn d-flex align-items-end">
-                    <button type="submit" class="btn-gradient w-100" style="height: 48px;">
-                        <i class="bi bi-funnel"></i> Tìm kiếm
+
+                <div class="col-12 scv-col-btn d-flex align-items-end">
+                    <button type="submit" class="scv-btn-primary w-100">
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                        <span>Tìm kiếm</span>
                     </button>
                 </div>
-                <div class="col-12 mt-2 pt-2 border-top border-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
+
+                <div class="col-12 pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2" style="border-color: var(--scv-border) !important;">
                     <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
-                        <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="openToWorkOnlySwitch" name="openToWorkOnly" value="true" @(ViewBag.OpenToWorkOnly == true ? "checked" : "") onchange="this.form.submit()">
-                        <label class="form-check-label fw-bold small text-dark cursor-pointer d-inline-flex align-items-center gap-2" for="openToWorkOnlySwitch">
-                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2 py-1">
-                                <i class="bi bi-broadcast me-1"></i>#OpenToWork
+                        <input class="form-check-input" type="checkbox" role="switch" id="openToWorkOnlySwitch" name="openToWorkOnly" value="true"
+                               @(ViewBag.OpenToWorkOnly == true ? "checked" : "") onchange="this.form.submit()" />
+                        <label class="form-check-label small fw-semibold d-inline-flex align-items-center gap-2" for="openToWorkOnlySwitch" style="color: var(--scv-text); cursor: pointer;">
+                            <span class="scv-open-pill mb-0">
+                                <i class="bi bi-broadcast" aria-hidden="true"></i>#OpenToWork
                             </span>
-                            Chỉ hiện ứng viên đang tìm việc
+                            <span>Chỉ hiện ứng viên đang tìm việc</span>
                         </label>
                     </div>
                     @if (ViewBag.OpenToWorkOnly == true)
                     {
-                        <span class="text-success small fw-medium">
-                            <i class="bi bi-check2-circle me-1"></i>Đang áp dụng bộ lọc ứng viên sẵn sàng nhận việc
+                        <span class="small fw-medium" style="color: var(--scv-success);">
+                            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Đang áp dụng bộ lọc ứng viên sẵn sàng nhận việc
                         </span>
                     }
                 </div>
             </form>
-        </div>
-    </div>
+        </section>
 
-    <div class="row g-4 mt-2">
-        <!-- Cột trái: Kết quả -->
-        <div class="col-lg-8 col-xl-9">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <div>
-                    <h3 class="fw-bold text-dark mb-1">Ứng viên tiềm năng</h3>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-3">@Model.TotalItemCount Kết quả</span>
+        <div class="row g-4">
+            <!-- Cột trái: Kết quả -->
+            <div class="col-lg-8 col-xl-9">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h2 class="h5 fw-bold mb-0" style="color: var(--scv-text);">Ứng viên tiềm năng</h2>
+                        <span class="badge rounded-pill px-3 py-1" style="background: var(--scv-accent-soft); color: var(--scv-accent); border: 1px solid var(--scv-accent-border);">
+                            @Model.TotalItemCount Kết quả
+                        </span>
                         @if (!string.IsNullOrEmpty(ViewBag.SearchTerm) || !string.IsNullOrEmpty(ViewBag.JobTitleFilter) || !string.IsNullOrEmpty(ViewBag.LocationFilter) || !string.IsNullOrEmpty(ViewBag.DistrictFilter))
                         {
-                            <a href="@Url.Action("Index", "Talent")" class="text-muted small text-decoration-none hover-primary">
-                                <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
+                            <a href="@Url.Action("Index", "Talent")" class="small text-decoration-none" style="color: var(--scv-text-muted);">
+                                <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Đặt lại
                             </a>
                         }
                     </div>
                 </div>
-            </div>
 
-            <div class="row g-4">
-                @if (!Model.Any())
-                {
-                    <div class="col-12">
-                        <div class="text-center py-5 bg-white rounded-5 border border-dashed p-5">
-                            <div class="empty-icon mx-auto mb-3">
-                                <i class="bi bi-emoji-frown"></i>
-                            </div>
-                            <h4 class="fw-bold text-dark">Rất tiếc!</h4>
-                            <p class="text-muted mb-4">Chúng tôi không tìm thấy ứng viên nào phù hợp với yêu cầu của bạn.</p>
-                            <a href="@Url.Action("Index", "Talent")" class="btn btn-primary rounded-pill px-4">Xem tất cả ứng viên</a>
-                        </div>
-                    </div>
-                }
-                else
-                {
-                    @foreach (var resume in Model)
+                <div class="row g-3 g-lg-4">
+                    @if (!Model.Any())
                     {
-                        <div class="col-md-6 col-xl-4">
-                            <div class="candidate-card">
-                                @{
-                                    var savedResumeIds = ViewBag.SavedResumeIds as List<int> ?? new List<int>();
-                                    bool isSaved = savedResumeIds.Contains(resume.ResumeID);
-                                }
-                                <button onclick="toggleSaveCandidate(@resume.ResumeID, this)" 
-                                        class="btn-bookmark-quick @(isSaved ? "active" : "")" 
-                                        title="@(isSaved ? "Bỏ lưu" : "Lưu ứng viên")">
-                                    <i class="bi @(isSaved ? "bi-bookmark-fill" : "bi-bookmark")"></i>
-                                </button>
-
-                                <div class="d-flex align-items-center gap-3 mb-3">
-                                    <div class="avatar-ring position-relative">
-                                        <img src="@(!string.IsNullOrWhiteSpace(resume.AvatarUrl) ? resume.AvatarUrl : (!string.IsNullOrWhiteSpace(resume.User?.AvatarUrl) ? resume.User.AvatarUrl : $"https://ui-avatars.com/api/?name={resume.FullName}&background=random"))" 
-                                             class="candidate-img" alt="@resume.FullName" onerror="this.src='https://ui-avatars.com/api/?name=@resume.FullName&background=random'">
-                                        @if (resume.User?.IsOpenToWork == true)
-                                        {
-                                            <div class="status-badge" title="Đang tìm việc (#OpenToWork)"></div>
-                                        }
-                                    </div>
-                                    <div class="overflow-hidden">
-                                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                                            <h5 class="card-title text-truncate mb-0" title="@resume.FullName">@resume.FullName</h5>
-                                            @if (resume.User?.IsOpenToWork == true)
-                                            {
-                                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold px-2 py-0" style="font-size: 0.72rem; white-space: nowrap;" title="Ứng viên đang tìm việc">
-                                                    <i class="bi bi-broadcast me-1"></i>#OpenToWork
-                                                </span>
-                                            }
-                                        </div>
-                                        <div class="card-role-list mt-1">
-                                            @if (!string.IsNullOrEmpty(resume.JobTitle))
-                                            {
-                                                foreach (var title in resume.JobTitle.Split('|'))
-                                                {
-                                                    <div class="card-role text-truncate" title="@title">
-                                                        <i class="bi bi-briefcase-fill me-1"></i> @title
-                                                    </div>
-                                                }
-                                            }
-                                            else
-                                            {
-                                                <div class="card-role"><i class="bi bi-briefcase-fill me-1"></i> Chuyên viên</div>
-                                            }
-                                        </div>
-                                    </div>
-                                </div>
-                                
-                                <div class="d-flex flex-wrap gap-3 mb-4 mt-2">
-                                    <div class="d-flex align-items-center text-muted small">
-                                        <div class="d-flex align-items-center justify-content-center bg-danger-subtle rounded-circle me-2" style="width: 28px; height: 28px;">
-                                            <i class="bi bi-geo-alt-fill text-danger" style="font-size: 0.85rem;"></i>
-                                        </div>
-                                        <span class="fw-medium">@(string.IsNullOrEmpty(resume.User?.ExpectedLocation) ? "Việt Nam" : resume.User.ExpectedLocation)</span>
-                                    </div>
-                                    <div class="d-flex align-items-center text-muted small">
-                                        <div class="d-flex align-items-center justify-content-center bg-success-subtle rounded-circle me-2" style="width: 28px; height: 28px;">
-                                            <i class="bi bi-cash-stack text-success" style="font-size: 0.85rem;"></i>
-                                        </div>
-                                        <span class="fw-medium">@(resume.User?.ExpectedSalary.HasValue == true ? resume.User.ExpectedSalary.Value + " Triệu VNĐ/Tháng" : "Thỏa thuận")</span>
-                                    </div>
-                                </div>
-
-                                <button onclick="showTalentDetails(@resume.UserID)" class="btn-outline-premium">
-                                    Xem thông tin chi tiết
-                                </button>
+                        <div class="col-12">
+                            <div class="scv-empty-box">
+                                <i class="bi bi-emoji-frown fs-1 d-block mb-2" style="color: var(--scv-text-muted);" aria-hidden="true"></i>
+                                <h3 class="h5 fw-bold mb-1" style="color: var(--scv-text);">Không tìm thấy ứng viên phù hợp</h3>
+                                <p class="small mb-3" style="color: var(--scv-text-muted);">Hãy thử điều chỉnh từ khóa hoặc bỏ bớt tiêu chí lọc.</p>
+                                <a href="@Url.Action("Index", "Talent")" class="scv-btn-primary">Xem tất cả ứng viên</a>
                             </div>
                         </div>
                     }
-                }
-
-                <!-- Phân trang thông minh -->
-                @if (Model != null && Model.PageCount > 1)
-                {
-                    var paginationModel = new DoAnCS.Models.PaginationModel
+                    else
                     {
-                        CurrentPage = Model.PageNumber,
-                        TotalPages = Model.PageCount,
-                        TotalItems = Model.TotalItemCount,
-                        PageSize = Model.PageSize,
-                        PageUrlTemplate = Url.Action("Index", new { 
-                            page = -99999, 
-                            searchTerm = ViewBag.SearchTerm, 
-                            jobTitle = ViewBag.JobTitleFilter, 
-                            location = ViewBag.LocationFilter, 
-                            district = ViewBag.DistrictFilter, 
-                            minSalary = ViewBag.MinSalaryFilter, 
-                            maxSalary = ViewBag.MaxSalaryFilter,
-                            openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
-                        })?.Replace("-99999", "{page}") ?? "?page={page}",
-                        GenerateUrl = p => Url.Action("Index", new { 
-                            page = p, 
-                            searchTerm = ViewBag.SearchTerm, 
-                            jobTitle = ViewBag.JobTitleFilter, 
-                            location = ViewBag.LocationFilter, 
-                            district = ViewBag.DistrictFilter, 
-                            minSalary = ViewBag.MinSalaryFilter, 
-                            maxSalary = ViewBag.MaxSalaryFilter,
-                            openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
-                        }) ?? $"?page={p}"
-                    };
-
-                    <div class="mt-4 mb-3">
-                        <partial name="_Pagination" model="paginationModel" />
-                    </div>
-                }
-            </div>
-        </div>
-
-        <!-- Cột phải: Ứng viên đã lưu -->
-        <div class="col-lg-4 col-xl-3">
-            <div class="sidebar-wrapper">
-                <div class="glass-sidebar">
-                    <div class="sidebar-head d-flex justify-content-between align-items-center">
-                        <div>
-                            <h5 class="fw-bold mb-0 text-dark">Đã lưu</h5>
-                            <span class="text-muted small">Ứng viên theo dõi</span>
-                        </div>
-                        @{
-                            var savedCandidates = ViewBag.SavedCandidates as List<DoAnCS.Models.SavedCandidate>;
-                            var savedBenchmark = ViewBag.SavedBenchmarkCandidates as List<DoAnCS.Controllers.SmartMatchController.SavedBenchmarkCandidate>;
-                            int totalSavedCount = (savedCandidates?.Count ?? 0) + (savedBenchmark?.Count ?? 0);
-                        }
-                        <div class="badge rounded-pill bg-primary px-3 py-2">
-                            @totalSavedCount
-                        </div>
-                    </div>
-                    
-                    <div class="scrollbar-thin" style="max-height: 500px; overflow-y: auto; overflow-x: hidden;">
-                        @if (totalSavedCount == 0)
+                        @foreach (var resume in Model)
                         {
-                            <div class="empty-sidebar">
-                                <div class="empty-icon">
-                                    <i class="bi bi-bookmark-heart"></i>
-                                </div>
-                                <p class="text-muted small fw-medium mb-0">Chưa lưu ứng viên nào</p>
+                            bool isSaved = savedResumeIds.Contains(resume.ResumeID);
+                            var avatarSrc = !string.IsNullOrWhiteSpace(resume.AvatarUrl)
+                                ? resume.AvatarUrl
+                                : (!string.IsNullOrWhiteSpace(resume.User?.AvatarUrl)
+                                    ? resume.User.AvatarUrl
+                                    : $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(resume.FullName ?? "UV")}&background=2563eb&color=fff");
+
+                            <div class="col-md-6 col-xl-4">
+                                <article class="candidate-card">
+                                    <button type="button"
+                                            onclick="toggleSaveCandidate(@resume.ResumeID, this)"
+                                            class="btn-bookmark-quick @(isSaved ? "active" : "")"
+                                            title="@(isSaved ? "Bỏ lưu" : "Lưu ứng viên")"
+                                            aria-label="@(isSaved ? "Bỏ lưu ứng viên" : "Lưu ứng viên")">
+                                        <i class="bi @(isSaved ? "bi-bookmark-fill" : "bi-bookmark")" aria-hidden="true"></i>
+                                    </button>
+
+                                    <div class="scv-talent-card-head">
+                                        <div class="scv-avatar-wrap">
+                                            <img src="@avatarSrc"
+                                                 class="candidate-img"
+                                                 alt="@resume.FullName"
+                                                 onerror="this.src='https://ui-avatars.com/api/?name=@(Uri.EscapeDataString(resume.FullName ?? "UV"))&background=2563eb&color=fff'" />
+                                            @if (resume.User?.IsOpenToWork == true)
+                                            {
+                                                <div class="status-badge" title="Đang tìm việc (#OpenToWork)"></div>
+                                            }
+                                        </div>
+
+                                        <div class="scv-cand-info">
+                                            <h3 class="scv-cand-name" title="@resume.FullName">@resume.FullName</h3>
+                                            @if (resume.User?.IsOpenToWork == true)
+                                            {
+                                                <span class="scv-open-pill" title="Ứng viên đang tìm việc">
+                                                    <i class="bi bi-broadcast" aria-hidden="true"></i>#OpenToWork
+                                                </span>
+                                            }
+                                            <div>
+                                                @if (!string.IsNullOrEmpty(resume.JobTitle))
+                                                {
+                                                    foreach (var title in resume.JobTitle.Split('|').Take(2))
+                                                    {
+                                                        <div class="scv-cand-role" title="@title.Trim()">
+                                                            <i class="bi bi-briefcase-fill flex-shrink-0" aria-hidden="true"></i>
+                                                            <span>@title.Trim()</span>
+                                                        </div>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <div class="scv-cand-role">
+                                                        <i class="bi bi-briefcase-fill flex-shrink-0" aria-hidden="true"></i>
+                                                        <span>Chuyên viên</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="scv-cand-meta">
+                                        <span class="scv-cand-meta-item">
+                                            <i class="bi bi-geo-alt-fill text-danger" aria-hidden="true"></i>
+                                            <span class="text-truncate">@(string.IsNullOrEmpty(resume.User?.ExpectedLocation) ? "Việt Nam" : resume.User.ExpectedLocation)</span>
+                                        </span>
+                                        <span class="scv-cand-meta-item">
+                                            <i class="bi bi-cash-stack text-success" aria-hidden="true"></i>
+                                            <span>@(resume.User?.ExpectedSalary.HasValue == true ? resume.User.ExpectedSalary.Value + " Triệu VNĐ/Tháng" : "Thỏa thuận")</span>
+                                        </span>
+                                    </div>
+
+                                    <button type="button" onclick="showTalentDetails(@resume.UserID)" class="scv-btn-detail">
+                                        Xem thông tin chi tiết
+                                    </button>
+                                </article>
                             </div>
                         }
-                        else
-                        {
-                            @if (savedCandidates != null && savedCandidates.Any())
-                        {
-                            @foreach (var saved in savedCandidates)
-                            {
-                                <div class="saved-item" onclick="showTalentDetails(@saved.Resume.UserID)">
-                                    <img src="@(!string.IsNullOrWhiteSpace(saved.Resume.AvatarUrl) ? saved.Resume.AvatarUrl : (!string.IsNullOrWhiteSpace(saved.Resume.User?.AvatarUrl) ? saved.Resume.User.AvatarUrl : $"https://ui-avatars.com/api/?name={saved.Resume.FullName}&background=random"))" 
-                                         class="saved-avatar border" onerror="this.src='https://ui-avatars.com/api/?name=@saved.Resume.FullName&background=random'">
-                                    <div class="overflow-hidden flex-grow-1" style="min-width: 0;">
-                                        <h6 class="fw-bold mb-0 text-dark text-truncate small">@saved.Resume.FullName</h6>
-                                        <p class="text-muted mb-0 text-truncate" style="font-size: 0.75rem;">@(saved.Resume.JobTitle ?? "Ứng viên")</p>
-                                    </div>
-                                    <button class="btn btn-link text-danger p-1 ms-2 opacity-50 hover-opacity-100" 
-                                            onclick="event.stopPropagation(); if(confirm('Bạn có chắc chắn muốn bỏ lưu ứng viên này khỏi danh sách đã lưu?')) toggleSaveCandidate(@saved.ResumeId, this)"
-                                            title="Bỏ lưu">
-                                        <i class="bi bi-trash3"></i>
-                                    </button>
-                                </div>
-                            }
-                            }
+                    }
 
-                            @if (savedBenchmark != null && savedBenchmark.Any())
-                            {
-                                <div class="px-3 py-2 bg-light text-primary small fw-bold d-flex justify-content-between align-items-center border-top border-bottom">
-                                    <span><i class="bi bi-cpu me-1"></i>Ứng viên Benchmark AI (@savedBenchmark.Count)</span>
-                                </div>
-                                @foreach (var bm in savedBenchmark)
-                                {
-                                    <div class="saved-item" onclick="window.open('/SmartMatch/ViewCandidatePdf?id=@bm.ResumeId', '_blank')" style="cursor: pointer;">
-                                        <img src="https://ui-avatars.com/api/?name=@(Uri.EscapeDataString(bm.FullName))&background=random" 
-                                             class="saved-avatar border">
-                                        <div class="overflow-hidden flex-grow-1" style="min-width: 0;">
-                                            <h6 class="fw-bold mb-0 text-dark text-truncate small">@bm.FullName</h6>
-                                            <p class="text-muted mb-0 text-truncate" style="font-size: 0.75rem;">
-                                                @(bm.JobTitle ?? "Ứng viên") 
-                                                <span class="badge bg-success-subtle text-success ms-1">@bm.MatchScore đ</span>
-                                            </p>
-                                        </div>
-                                        <a href="/SmartMatch/ViewCandidatePdf?id=@bm.ResumeId" target="_blank" class="btn btn-link text-danger p-1" title="Mở file PDF gốc" onclick="event.stopPropagation()">
-                                            <i class="bi bi-file-earmark-pdf"></i>
-                                        </a>
-                                        <button class="btn btn-link text-danger p-1 ms-1 opacity-50 hover-opacity-100" 
-                                                onclick="event.stopPropagation(); if(confirm('Bạn có chắc chắn muốn bỏ lưu ứng viên này khỏi danh sách đã lưu?')) toggleSaveCandidate(@bm.ResumeId, this)"
-                                                title="Bỏ lưu">
-                                            <i class="bi bi-trash3"></i>
-                                        </button>
-                                    </div>
-                                }
-                            }
-                        }
-                    </div>
-
-                    @if (savedCandidates != null && savedCandidates.Any())
+                    @if (Model != null && Model.PageCount > 1)
                     {
-                        <div class="p-3 bg-light-subtle text-center border-top">
-                            <span class="text-primary small fw-bold">Xem tất cả danh sách</span>
+                        var paginationModel = new DoAnCS.Models.PaginationModel
+                        {
+                            CurrentPage = Model.PageNumber,
+                            TotalPages = Model.PageCount,
+                            TotalItems = Model.TotalItemCount,
+                            PageSize = Model.PageSize,
+                            PageUrlTemplate = Url.Action("Index", new {
+                                page = -99999,
+                                searchTerm = ViewBag.SearchTerm,
+                                jobTitle = ViewBag.JobTitleFilter,
+                                location = ViewBag.LocationFilter,
+                                district = ViewBag.DistrictFilter,
+                                minSalary = ViewBag.MinSalaryFilter,
+                                maxSalary = ViewBag.MaxSalaryFilter,
+                                openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
+                            })?.Replace("-99999", "{page}") ?? "?page={page}",
+                            GenerateUrl = p => Url.Action("Index", new {
+                                page = p,
+                                searchTerm = ViewBag.SearchTerm,
+                                jobTitle = ViewBag.JobTitleFilter,
+                                location = ViewBag.LocationFilter,
+                                district = ViewBag.DistrictFilter,
+                                minSalary = ViewBag.MinSalaryFilter,
+                                maxSalary = ViewBag.MaxSalaryFilter,
+                                openToWorkOnly = ViewBag.OpenToWorkOnly == true ? true : (bool?)null
+                            }) ?? $"?page={p}"
+                        };
+
+                        <div class="col-12 mt-3">
+                            <partial name="_Pagination" model="paginationModel" />
                         </div>
                     }
                 </div>
+            </div>
+
+            <!-- Cột phải: Ứng viên đã lưu -->
+            <div class="col-lg-4 col-xl-3">
+                <aside class="sidebar-wrapper">
+                    <div class="scv-saved-sidebar">
+                        <div class="scv-saved-head">
+                            <div>
+                                <h2 class="h6 fw-bold mb-0" style="color: var(--scv-text);">Đã lưu</h2>
+                                <span class="small" style="color: var(--scv-text-muted);">Ứng viên đang theo dõi</span>
+                            </div>
+                            <span class="badge rounded-pill px-3 py-1" style="background: var(--scv-accent); color: #fff;">
+                                @totalSavedCount
+                            </span>
+                        </div>
+
+                        <div style="max-height: 500px; overflow-y: auto; overflow-x: hidden;">
+                            @if (totalSavedCount == 0)
+                            {
+                                <div class="text-center py-5 px-3">
+                                    <i class="bi bi-bookmark-heart fs-2 d-block mb-2" style="color: var(--scv-text-muted);" aria-hidden="true"></i>
+                                    <p class="small mb-0" style="color: var(--scv-text-muted);">Chưa lưu ứng viên nào</p>
+                                </div>
+                            }
+                            else
+                            {
+                                @if (savedCandidates != null && savedCandidates.Any())
+                                {
+                                    @foreach (var saved in savedCandidates)
+                                    {
+                                        <div class="saved-item" onclick="showTalentDetails(@saved.Resume.UserID)">
+                                            <img src="@(!string.IsNullOrWhiteSpace(saved.Resume.AvatarUrl) ? saved.Resume.AvatarUrl : (!string.IsNullOrWhiteSpace(saved.Resume.User?.AvatarUrl) ? saved.Resume.User.AvatarUrl : $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(saved.Resume.FullName ?? "UV")}&background=2563eb&color=fff"))"
+                                                 class="saved-avatar"
+                                                 alt="@saved.Resume.FullName"
+                                                 onerror="this.src='https://ui-avatars.com/api/?name=@(Uri.EscapeDataString(saved.Resume.FullName ?? "UV"))&background=2563eb&color=fff'" />
+                                            <div class="overflow-hidden flex-grow-1 min-w-0">
+                                                <div class="fw-bold text-truncate small" style="color: var(--scv-text);">@saved.Resume.FullName</div>
+                                                <div class="text-truncate" style="font-size: 0.75rem; color: var(--scv-text-muted);">@(saved.Resume.JobTitle ?? "Ứng viên")</div>
+                                            </div>
+                                            <button type="button" class="btn btn-link text-danger p-1"
+                                                    onclick="event.stopPropagation(); if(confirm('Bạn có chắc chắn muốn bỏ lưu ứng viên này khỏi danh sách đã lưu?')) toggleSaveCandidate(@saved.ResumeId, this)"
+                                                    title="Bỏ lưu" aria-label="Bỏ lưu ứng viên">
+                                                <i class="bi bi-trash3" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                }
+
+                                @if (savedBenchmark != null && savedBenchmark.Any())
+                                {
+                                    <div class="px-3 py-2 small fw-bold border-top border-bottom" style="background: var(--scv-surface-muted); color: var(--scv-accent); border-color: var(--scv-border) !important;">
+                                        <i class="bi bi-cpu me-1" aria-hidden="true"></i>Ứng viên Benchmark AI (@savedBenchmark.Count)
+                                    </div>
+                                    @foreach (var bm in savedBenchmark)
+                                    {
+                                        <div class="saved-item" onclick="window.open('/SmartMatch/ViewCandidatePdf?id=@bm.ResumeId', '_blank')">
+                                            <img src="https://ui-avatars.com/api/?name=@(Uri.EscapeDataString(bm.FullName))&background=2563eb&color=fff"
+                                                 class="saved-avatar" alt="@bm.FullName" />
+                                            <div class="overflow-hidden flex-grow-1 min-w-0">
+                                                <div class="fw-bold text-truncate small" style="color: var(--scv-text);">@bm.FullName</div>
+                                                <div class="text-truncate" style="font-size: 0.75rem; color: var(--scv-text-muted);">
+                                                    @(bm.JobTitle ?? "Ứng viên")
+                                                    <span class="badge bg-success-subtle text-success ms-1">@bm.MatchScore đ</span>
+                                                </div>
+                                            </div>
+                                            <a href="/SmartMatch/ViewCandidatePdf?id=@bm.ResumeId" target="_blank" class="btn btn-link text-danger p-1" title="Mở file PDF gốc" onclick="event.stopPropagation()" aria-label="Mở file PDF gốc">
+                                                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                                            </a>
+                                            <button type="button" class="btn btn-link text-danger p-1"
+                                                    onclick="event.stopPropagation(); if(confirm('Bạn có chắc chắn muốn bỏ lưu ứng viên này khỏi danh sách đã lưu?')) toggleSaveCandidate(@bm.ResumeId, this)"
+                                                    title="Bỏ lưu" aria-label="Bỏ lưu ứng viên">
+                                                <i class="bi bi-trash3" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            }
+                        </div>
+                    </div>
+                </aside>
             </div>
         </div>
     </div>
@@ -703,17 +331,17 @@
 <!-- Modal chi tiết ứng viên -->
 <div class="modal fade" id="talentDetailModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 1.5rem; overflow: hidden;">
-            <div class="modal-header border-0 pb-0 pt-4 pe-4">
-                <button type="button" class="btn-close bg-light rounded-circle p-2 shadow-sm" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0 pt-3 pe-3">
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-0 overflow-x-hidden" id="talentDetailContent">
-                <div class="text-center py-5 my-5">
-                    <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
-                        <span class="visually-hidden">Loading...</span>
+                <div class="text-center py-5 my-4">
+                    <div class="spinner-border text-primary mb-3" role="status">
+                        <span class="visually-hidden">Đang tải...</span>
                     </div>
-                    <h5 class="text-dark fw-bold">Đang tải hồ sơ...</h5>
-                    <p class="text-muted">Vui lòng đợi trong giây lát</p>
+                    <h5 class="fw-bold">Đang tải hồ sơ...</h5>
+                    <p class="small text-muted">Vui lòng đợi trong giây lát</p>
                 </div>
             </div>
         </div>
@@ -726,19 +354,17 @@
 
     function showTalentDetails(userId) {
         document.getElementById('talentDetailContent').innerHTML = `
-            <div class="text-center py-5 my-5">
-                <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
-                    <span class="visually-hidden">Loading...</span>
+            <div class="text-center py-5 my-4">
+                <div class="spinner-border text-primary mb-3" role="status">
+                    <span class="visually-hidden">Đang tải...</span>
                 </div>
-                <h5 class="text-dark fw-bold">Đang tải hồ sơ...</h5>
-                <p class="text-muted">Vui lòng đợi trong giây lát</p>
+                <h5 class="fw-bold">Đang tải hồ sơ...</h5>
+                <p class="small text-muted">Vui lòng đợi trong giây lát</p>
             </div>`;
         talentModal.show();
 
         fetch(`/Talent/Details/${userId}`, {
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(response => response.text())
         .then(html => {
@@ -746,7 +372,7 @@
         })
         .catch(err => {
             document.getElementById('talentDetailContent').innerHTML = `
-                <div class="alert alert-danger m-4 border-0 shadow-sm rounded-4 text-center py-4">
+                <div class="alert alert-danger m-4 border-0 rounded-3 text-center py-4">
                     <i class="bi bi-exclamation-triangle fs-1 d-block mb-2"></i>
                     Lỗi khi tải thông tin ứng viên. Vui lòng thử lại sau.
                 </div>`;
@@ -765,25 +391,11 @@
     function toggleSaveCandidate(resumeId, btn) {
         fetch(`/Talent/ToggleSave?resumeId=${resumeId}`, {
             method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                const icon = btn.querySelector('i');
-                if (data.saved) {
-                    btn.classList.add('active');
-                    icon.classList.remove('bi-bookmark');
-                    icon.classList.add('bi-bookmark-fill');
-                    btn.title = "Bỏ lưu";
-                } else {
-                    btn.classList.remove('active');
-                    icon.classList.remove('bi-bookmark-fill');
-                    icon.classList.add('bi-bookmark');
-                    btn.title = "Lưu ứng viên";
-                }
                 location.reload();
             } else {
                 alert(data.message);
@@ -800,7 +412,7 @@
         try {
             const response = await fetch('/data/provinces.json');
             provincesData = await response.json();
-            
+
             const provinceSelect = document.getElementById('SearchProvince');
             provincesData.forEach(p => {
                 const option = document.createElement('option');
@@ -808,7 +420,7 @@
                 option.text = p.name;
                 provinceSelect.add(option);
             });
-            
+
             if (initialProvince) {
                 provinceSelect.value = initialProvince;
                 populateSearchDistricts(initialProvince);
@@ -816,11 +428,10 @@
                     document.getElementById('SearchDistrict').value = initialDistrict;
                 }
             }
-            
+
             provinceSelect.addEventListener('change', function() {
                 populateSearchDistricts(this.value);
             });
-            
         } catch(e) {
             console.error("Error loading provinces:", e);
         }
@@ -829,11 +440,10 @@
     function populateSearchDistricts(provinceName) {
         const districtSelect = document.getElementById('SearchDistrict');
         districtSelect.innerHTML = '<option value="">Quận/Huyện</option>';
-        
-        if(!provinceName) return;
-        
+        if (!provinceName) return;
+
         const province = provincesData.find(p => p.name === provinceName);
-        if(province && province.districts) {
+        if (province && province.districts) {
             province.districts.forEach(d => {
                 const option = document.createElement('option');
                 option.value = d.name;

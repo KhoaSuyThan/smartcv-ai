@@ -3,643 +3,127 @@
     var jobs = ViewBag.Jobs as List<DoAnCS.Models.Job> ?? new List<DoAnCS.Models.Job>();
 }
 
-<style>
-    :root {
-        --sm-primary: #6366f1;
-        --sm-primary-light: #818cf8;
-        --sm-primary-dark: #4f46e5;
-        --sm-accent: #f43f5e;
-        --sm-success: #10b981;
-        --sm-warning: #f59e0b;
-        --sm-bg: #f8fafc;
-        --sm-card: #ffffff;
-        --sm-text: #0f172a;
-        --sm-muted: #64748b;
-        --sm-border: #e2e8f0;
-    }
-    [data-bs-theme="dark"] {
-        --sm-bg: #121212;
-        --sm-card: #1e1e1e;
-        --sm-text: #f8fafc;
-        --sm-muted: #94a3b8;
-        --sm-border: rgba(255, 255, 255, 0.08);
-    }
-    .sm-hero {
-        background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
-        border-radius: 2rem;
-        padding: 2.5rem 2rem 4.5rem;
-        position: relative;
-        overflow: hidden;
-        margin-top: 1.5rem;
-    }
-    .sm-hero::before {
-        content: '';
-        position: absolute;
-        top: -50%; right: -50%;
-        width: 100%; height: 200%;
-        background: radial-gradient(circle, rgba(99,102,241,0.15) 0%, transparent 60%);
-        animation: sm-float 15s ease-in-out infinite;
-    }
-    @@keyframes sm-float {
-        0%, 100% { transform: translateY(0) rotate(0deg); }
-        50% { transform: translateY(-20px) rotate(5deg); }
-    }
-    .sm-hero-title {
-        font-size: 3rem; font-weight: 800; letter-spacing: -0.02em;
-        background: linear-gradient(to right, #fff 30%, rgba(255,255,255,0.7));
-        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
-    .sm-hero-badge {
-        display: inline-flex; align-items: center; gap: 0.5rem;
-        background: rgba(99,102,241,0.2); border: 1px solid rgba(99,102,241,0.3);
-        color: #c7d2fe; padding: 0.4rem 1rem; border-radius: 2rem;
-        font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem;
-    }
-    .sm-control-panel {
-        background: var(--sm-card); border-radius: 1.5rem;
-        border: 1px solid var(--sm-border); padding: 2rem;
-        box-shadow: 0 10px 40px -10px rgba(0,0,0,0.08);
-        margin-top: -3rem; position: relative; z-index: 10;
-    }
-    .sm-select-wrapper {
-        position: relative; background: var(--sm-bg);
-        border-radius: 1rem; border: 2px solid var(--sm-border);
-        transition: all 0.3s;
-    }
-    .sm-select-wrapper:focus-within {
-        border-color: var(--sm-primary);
-        box-shadow: 0 0 0 4px rgba(99,102,241,0.1);
-    }
-    .sm-select-wrapper select {
-        border: none; background: transparent;
-        padding: 1rem 1.25rem; font-weight: 600;
-        color: var(--sm-text); width: 100%; font-size: 1rem;
-        appearance: none; cursor: pointer;
-    }
-    .sm-select-wrapper select option {
-        background-color: var(--sm-card);
-        color: var(--sm-text);
-    }
-    .sm-select-wrapper select:focus { outline: none; box-shadow: none; }
-    .sm-select-wrapper::after {
-        content: '\f078'; font-family: 'Font Awesome 6 Free';
-        font-weight: 900; position: absolute; right: 1.25rem; top: 50%;
-        transform: translateY(-50%); color: var(--sm-muted); pointer-events: none;
-    }
-    .sm-btn-analyze {
-        background: linear-gradient(135deg, var(--sm-primary), var(--sm-primary-dark));
-        color: white; border: none; padding: 1rem 2rem;
-        border-radius: 1rem; font-weight: 700; font-size: 1rem;
-        transition: all 0.3s; display: flex; align-items: center;
-        justify-content: center; gap: 0.75rem; min-width: 220px;
-    }
-    .sm-btn-analyze:hover:not(:disabled) {
-        transform: translateY(-3px);
-        box-shadow: 0 12px 30px -8px rgba(99,102,241,0.5);
-        color: white;
-    }
-    .sm-btn-analyze:disabled { opacity: 0.6; cursor: not-allowed; }
-    .sm-stats-row { display: flex; gap: 1rem; flex-wrap: wrap; }
-    .sm-stat-card {
-        flex: 1; min-width: 140px;
-        background: linear-gradient(135deg, var(--sm-bg), var(--sm-card));
-        border: 1px solid var(--sm-border); border-radius: 1rem;
-        padding: 1.25rem; text-align: center;
-        transition: all 0.3s;
-    }
-    .sm-stat-card:hover { transform: translateY(-4px); box-shadow: 0 8px 25px -8px rgba(0,0,0,0.1); }
-    .sm-stat-value { font-size: 2rem; font-weight: 800; color: var(--sm-primary); }
-    .sm-stat-label { font-size: 0.8rem; color: var(--sm-muted); font-weight: 600; margin-top: 0.25rem; }
-    .sm-results-container { margin-top: 2rem; }
-    .sm-candidate-row {
-        background: var(--sm-card); border: 1px solid var(--sm-border);
-        border-radius: 1.25rem; padding: 1.25rem 1.5rem;
-        margin-bottom: 1rem; transition: all 0.3s;
-        display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem;
-    }
-    .sm-candidate-row:hover {
-        transform: translateX(6px);
-        box-shadow: 0 8px 25px -8px rgba(0,0,0,0.1);
-        border-color: var(--sm-primary-light);
-    }
-    .sm-rank-badge {
-        width: 48px; height: 48px; border-radius: 1rem;
-        display: flex; align-items: center; justify-content: center;
-        font-weight: 900; font-size: 1.2rem; flex-shrink: 0;
-    }
-    .sm-rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #78350f; box-shadow: 0 4px 15px rgba(245,158,11,0.3); }
-    .sm-rank-2 { background: linear-gradient(135deg, #d1d5db, #9ca3af); color: #374151; }
-    .sm-rank-3 { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; }
-    .sm-rank-other { background: var(--sm-bg); color: var(--sm-muted); }
-    .sm-avatar-sm {
-        width: 50px; height: 50px; border-radius: 0.85rem;
-        object-fit: cover; border: 2px solid #e2e8f0; flex-shrink: 0;
-    }
-    .sm-candidate-info {
-        flex: 1 1 260px; min-width: 240px;
-    }
-    .sm-candidate-name { font-weight: 700; font-size: 1.05rem; color: var(--sm-text); line-height: 1.35; }
-    .sm-candidate-role { font-size: 0.85rem; color: var(--sm-primary); font-weight: 600; margin-top: 0.15rem; }
-    .sm-row-actions {
-        display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;
-        flex-shrink: 0; margin-left: auto;
-    }
-    .sm-row-actions .btn,
-    .sm-row-actions .sm-rec-badge {
-        white-space: nowrap; flex-shrink: 0;
-    }
-    .sm-btn-qlora {
-        border: 1px solid #6366f1;
-        color: #4f46e5;
-        background: rgba(99, 102, 241, 0.08);
-        font-weight: 600;
-    }
-    .sm-btn-qlora:hover {
-        background: #4f46e5;
-        color: #ffffff;
-        border-color: #4f46e5;
-    }
-    [data-bs-theme="dark"] .sm-btn-qlora {
-        border-color: rgba(129, 140, 248, 0.7);
-        color: #c7d2fe;
-        background: rgba(99, 102, 241, 0.18);
-    }
-    [data-bs-theme="dark"] .sm-btn-qlora:hover {
-        background: #6366f1;
-        color: #ffffff;
-        border-color: #6366f1;
-    }
-    .sm-score-ring {
-        width: 65px; height: 65px; position: relative; flex-shrink: 0;
-    }
-    .sm-score-ring svg { transform: rotate(-90deg); }
-    .sm-score-ring .score-text {
-        position: absolute; top: 50%; left: 50%;
-        transform: translate(-50%, -50%);
-        font-weight: 900; font-size: 0.95rem; color: var(--sm-text);
-    }
-    .sm-skill-tag {
-        display: inline-block; padding: 0.3rem 0.7rem;
-        border-radius: 2rem; font-size: 0.72rem; font-weight: 600;
-        margin: 0.15rem;
-    }
-    .sm-skill-match { background: #dcfce7; color: #166534; }
-    .sm-skill-miss { background: #fee2e2; color: #991b1b; }
-    .sm-skill-proven { background: #ecfdf5; color: #047857; border: 1px solid #10b981; font-weight: 700; }
-    .sm-skill-unverified { background: #fffbeb; color: #b45309; border: 1px dashed #f59e0b; }
-    .sm-latency-badge {
-        background: rgba(99,102,241,0.08); border: 1px solid rgba(99,102,241,0.25);
-        color: var(--sm-primary); border-radius: 2rem;
-        padding: 0.4rem 1rem; font-size: 0.8rem; font-weight: 600;
-        display: inline-flex; align-items: center; gap: 0.5rem;
-    }
-    .sm-rec-badge {
-        padding: 0.35rem 0.85rem; border-radius: 2rem;
-        font-size: 0.75rem; font-weight: 700;
-    }
-    .sm-rec-strong { background: #dcfce7; color: #166534; }
-    .sm-rec-good { background: #dbeafe; color: #1e40af; }
-    .sm-rec-partial { background: #fef3c7; color: #92400e; }
-    .sm-rec-weak { background: #ffedd5; color: #c2410c; }
-    .sm-rec-none { background: #fee2e2; color: #991b1b; }
-    .sm-detail-panel {
-        background: var(--sm-bg); border-radius: 1rem;
-        padding: 1.25rem; margin-top: 1rem;
-        border: 1px solid var(--sm-border);
-        display: none;
-    }
-    .sm-detail-panel.show { display: block; animation: smSlideDown 0.3s ease; }
-    @@keyframes smSlideDown {
-        from { opacity: 0; transform: translateY(-10px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-    .sm-progress-bar {
-        height: 8px; border-radius: 4px; background: #e2e8f0;
-        overflow: hidden; margin-top: 0.5rem;
-    }
-    .sm-progress-fill {
-        height: 100%; border-radius: 4px;
-        transition: width 1s cubic-bezier(0.4,0,0.2,1);
-    }
-    .sm-loading-overlay {
-        display: none; position: fixed; top: 0; left: 0;
-        width: 100%; height: 100%; background: rgba(15,23,42,0.7);
-        z-index: 9999; align-items: center; justify-content: center;
-        backdrop-filter: blur(4px);
-    }
-    .sm-loading-overlay.show { display: flex; }
-    .sm-loading-card {
-        background: var(--sm-card); border-radius: 1.5rem;
-        padding: 3rem; text-align: center;
-        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-        max-width: 400px; width: 90%;
-    }
-    .sm-loading-card h4 {
-        color: var(--sm-text) !important;
-    }
-    .sm-pulse-icon {
-        width: 80px; height: 80px; border-radius: 50%;
-        background: linear-gradient(135deg, var(--sm-primary), var(--sm-primary-dark));
-        display: flex; align-items: center; justify-content: center;
-        margin: 0 auto 1.5rem; animation: smPulse 2s infinite;
-        color: white; font-size: 2rem;
-    }
-    @@keyframes smPulse {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,0.4); }
-        50% { box-shadow: 0 0 0 20px rgba(99,102,241,0); }
-    }
-    .sm-empty-state {
-        text-align: center; padding: 4rem 2rem;
-        background: var(--sm-card); border-radius: 1.5rem;
-        border: 2px dashed var(--sm-border);
-    }
-    .sm-empty-icon {
-        width: 100px; height: 100px; border-radius: 50%;
-        background: var(--sm-bg); display: flex; align-items: center;
-        justify-content: center; margin: 0 auto 1.5rem;
-        font-size: 2.5rem; color: #94a3b8;
-    }
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/smartmatch.css" asp-append-version="true" />
+}
 
-    /* ========================================================
-       CSS: TÍNH NĂNG SO SÁNH ĐỐI SOÁT 2-3 ỨNG VIÊN (SIDE-BY-SIDE)
-       ======================================================== */
-    .sm-compare-checkbox-wrap {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 0.75rem;
-    }
-    .sm-compare-checkbox {
-        width: 1.25rem;
-        height: 1.25rem;
-        cursor: pointer;
-        border-radius: 0.35rem;
-        accent-color: var(--sm-primary);
-        transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-    .sm-compare-checkbox:hover {
-        transform: scale(1.15);
-    }
-    .sm-compare-bar {
-        position: fixed;
-        bottom: 2rem;
-        left: 50%;
-        transform: translateX(-50%) translateY(140%);
-        background: var(--sm-card);
-        border: 2px solid var(--sm-primary);
-        box-shadow: 0 20px 45px -10px rgba(99, 102, 241, 0.4);
-        border-radius: 3rem;
-        padding: 0.75rem 1.75rem;
-        display: flex;
-        align-items: center;
-        gap: 1.25rem;
-        z-index: 1050;
-        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s;
-        opacity: 0;
-        pointer-events: none;
-    }
-    .sm-compare-bar.show {
-        transform: translateX(-50%) translateY(0);
-        opacity: 1;
-        pointer-events: auto;
-    }
-    .sm-compare-bar-badge {
-        background: rgba(99, 102, 241, 0.15);
-        color: var(--sm-primary);
-        font-weight: 700;
-        padding: 0.35rem 0.85rem;
-        border-radius: 2rem;
-        font-size: 0.9rem;
-    }
-    .sm-btn-compare-action {
-        background: linear-gradient(135deg, var(--sm-primary), var(--sm-primary-dark));
-        color: white;
-        border: none;
-        border-radius: 2rem;
-        padding: 0.55rem 1.5rem;
-        font-weight: 700;
-        font-size: 0.95rem;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        transition: all 0.25s;
-    }
-    .sm-btn-compare-action:hover:not(:disabled) {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 20px -4px rgba(99, 102, 241, 0.5);
-        color: white;
-    }
-    .sm-btn-compare-action:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
+<div id="scv-smartmatch-page" class="py-4">
+    <div class="container-fluid px-xl-5 pb-4">
+        <!-- Hero gọn sạch chuẩn DESIGN.md -->
+        <section class="sm-hero mx-auto" style="max-width: 1440px;">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                <div style="min-width: 0;">
+                    <div class="sm-hero-badge">
+                        <i class="fas fa-brain" aria-hidden="true"></i>
+                        <span>Local Multi-Model AI · Vector 384d + QLoRA smartcv-ats-3b</span>
+                    </div>
+                    <h1 class="sm-hero-title">Smart CV Matcher</h1>
+                    <p class="sm-hero-desc">
+                        AI tự động phân tích và xếp hạng ứng viên phù hợp nhất với từng vị trí tuyển dụng. Nhanh chóng, chính xác và minh bạch bằng chứng kỹ năng.
+                    </p>
+                </div>
+                @if (User.IsInRole("Admin"))
+                {
+                    <a href="/SmartMatch/AiShowcase" class="btn btn-outline-primary btn-sm fw-semibold px-3 py-2 align-self-start">
+                        <i class="fas fa-microchip me-1" aria-hidden="true"></i>Kiến trúc Local AI &amp; Benchmark (RQ1–RQ4)
+                    </a>
+                }
+            </div>
+        </section>
 
-    /* Modal So Sánh Đối Soát - Thiết Kế Hiện Đại & Tương Phản Cao */
-    .sm-compare-modal .modal-content {
-        background: #ffffff;
-        color: #0f172a;
-        border: 1px solid rgba(99, 102, 241, 0.2);
-        border-radius: 1.25rem;
-        box-shadow: 0 25px 70px -15px rgba(15, 23, 42, 0.35);
-        overflow: hidden;
-    }
-    .sm-compare-modal .modal-header {
-        background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
-        color: #ffffff;
-        padding: 1.25rem 2rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    .sm-compare-modal .modal-header .btn-close {
-        filter: invert(1) grayscale(100%) brightness(200%);
-        opacity: 0.85;
-    }
-    .sm-compare-modal .modal-header .btn-close:hover {
-        opacity: 1;
-    }
-    .sm-compare-modal .modal-body {
-        padding: 0;
-        background: #f8fafc;
-    }
-    .sm-compare-modal .modal-footer {
-        background: #ffffff;
-        border-top: 1px solid #e2e8f0;
-        padding: 1rem 2rem;
-    }
-    .sm-compare-table {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 0;
-        background: #ffffff;
-    }
-    .sm-compare-table th, .sm-compare-table td {
-        padding: 1.1rem 1.4rem;
-        vertical-align: middle;
-        border-bottom: 1px solid #e2e8f0;
-    }
-    .sm-compare-table tr:hover td {
-        background-color: rgba(99, 102, 241, 0.02);
-    }
-    .sm-compare-table tr:last-child th,
-    .sm-compare-table tr:last-child td {
-        border-bottom: none;
-    }
-    .sm-compare-th-criteria {
-        width: 23%;
-        min-width: 190px;
-        background: #f8fafc;
-        font-weight: 700;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: #334155;
-        position: sticky;
-        left: 0;
-        z-index: 2;
-        border-right: 2px solid #e2e8f0;
-    }
-    .sm-compare-candidate-col {
-        min-width: 290px;
-        background: #ffffff;
-        transition: background-color 0.2s, box-shadow 0.2s;
-        border-right: 1px solid #e2e8f0;
-    }
-    .sm-compare-candidate-col:last-child {
-        border-right: none;
-    }
-    .sm-compare-candidate-col.winner-col {
-        background: #f0fdf4 !important;
-        box-shadow: inset 0 0 0 2px #10b981;
-    }
-    .sm-winner-badge {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-        color: #ffffff;
-        font-weight: 800;
-        font-size: 0.76rem;
-        padding: 0.35rem 0.85rem;
-        border-radius: 2rem;
-        margin-bottom: 0.75rem;
-        letter-spacing: 0.02em;
-        box-shadow: 0 4px 10px rgba(245, 158, 11, 0.35);
-    }
-
-    /* Định nghĩa chuẩn xác cho các thẻ Kỹ năng (Skill Tags) - Dạng Chip hiện đại */
-    .sm-skill-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.4rem;
-        padding: 0.35rem 0.75rem;
-        border-radius: 8px;
-        font-size: 0.82rem;
-        font-weight: 600;
-        margin: 3px;
-        white-space: nowrap;
-        line-height: 1.35;
-        transition: transform 0.15s ease;
-    }
-    .sm-skill-tag:hover {
-        transform: translateY(-1px);
-    }
-    .sm-skill-proven {
-        background: #ecfdf5 !important;
-        color: #065f46 !important;
-        border: 1px solid #a7f3d0 !important;
-    }
-    .sm-skill-proven i {
-        color: #059669;
-    }
-    .sm-skill-miss {
-        background: #fef2f2 !important;
-        color: #991b1b !important;
-        border: 1px solid #fecaca !important;
-    }
-    .sm-skill-miss i {
-        color: #dc2626;
-    }
-    .sm-skill-unverified {
-        background: #fffbeb !important;
-        color: #92400e !important;
-        border: 1px solid #fde68a !important;
-    }
-    .sm-skill-unverified i {
-        color: #d97706;
-    }
-
-    /* Tương thích Dark Mode sắc nét, không u ám */
-    [data-bs-theme="dark"] .sm-compare-modal .modal-content {
-        background: #0f172a;
-        color: #f8fafc;
-        border-color: #334155;
-    }
-    [data-bs-theme="dark"] .sm-compare-modal .modal-header {
-        background: linear-gradient(135deg, #090d16 0%, #1e1b4b 100%);
-        border-color: #334155;
-    }
-    [data-bs-theme="dark"] .sm-compare-modal .modal-body {
-        background: #0f172a;
-    }
-    [data-bs-theme="dark"] .sm-compare-modal .modal-footer {
-        background: #1e293b;
-        border-color: #334155;
-    }
-    [data-bs-theme="dark"] .sm-compare-table {
-        background: #0f172a;
-    }
-    [data-bs-theme="dark"] .sm-compare-th-criteria {
-        background: #1e293b;
-        color: #cbd5e1;
-        border-right-color: #334155;
-    }
-    [data-bs-theme="dark"] .sm-compare-candidate-col {
-        background: #0f172a;
-        border-right-color: #334155;
-    }
-    [data-bs-theme="dark"] .sm-compare-candidate-col.winner-col {
-        background: rgba(16, 185, 129, 0.08) !important;
-        box-shadow: inset 0 0 0 2px #10b981;
-    }
-    [data-bs-theme="dark"] .sm-compare-table th,
-    [data-bs-theme="dark"] .sm-compare-table td {
-        border-bottom-color: #1e293b;
-    }
-    [data-bs-theme="dark"] .sm-skill-proven {
-        background: rgba(16, 185, 129, 0.16) !important;
-        color: #34d399 !important;
-        border-color: rgba(16, 185, 129, 0.45) !important;
-    }
-    [data-bs-theme="dark"] .sm-skill-proven i {
-        color: #34d399;
-    }
-    [data-bs-theme="dark"] .sm-skill-miss {
-        background: rgba(239, 68, 68, 0.16) !important;
-        color: #f87171 !important;
-        border-color: rgba(239, 68, 68, 0.45) !important;
-    }
-    [data-bs-theme="dark"] .sm-skill-miss i {
-        color: #f87171;
-    }
-    [data-bs-theme="dark"] .sm-skill-unverified {
-        background: rgba(245, 158, 11, 0.16) !important;
-        color: #fbbf24 !important;
-        border-color: rgba(245, 158, 11, 0.45) !important;
-    }
-    [data-bs-theme="dark"] .sm-skill-unverified i {
-        color: #fbbf24;
-    }
-</style>
-
-<div class="container-fluid px-xl-5 pb-5">
-    <!-- Hero -->
-    <div class="sm-hero">
-        <div class="text-center position-relative" style="z-index:1">
-            <div class="sm-hero-badge"><i class="fas fa-brain"></i> Local Multi-Model AI · Vector 384d + QLoRA smartcv-ats-3b</div>
-            <h1 class="sm-hero-title mb-3">Smart CV <span style="background:linear-gradient(to right,var(--sm-primary-light),#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Matcher</span></h1>
-            <p class="text-white-50 fs-5 mb-0 mx-auto" style="max-width:650px">
-                AI tự động phân tích và xếp hạng ứng viên phù hợp nhất với từng vị trí tuyển dụng. Nhanh chóng, chính xác, minh bạch.
-            </p>
-            @if (User.IsInRole("Admin"))
+        <!-- Control Panel -->
+        <section class="sm-control-panel mx-auto" style="max-width: 1440px;">
+            @if (ViewBag.IsPro == false)
             {
-                <div class="mt-3">
-                    <a href="/SmartMatch/AiShowcase" class="btn btn-sm btn-outline-light rounded-pill px-3 fw-semibold" style="background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.28);">
-                        <i class="fas fa-microchip me-1 text-info"></i>Kiến trúc Local AI &amp; Kiểm chứng Benchmark (RQ1–RQ4)
+                <div class="sm-pro-overlay">
+                    <i class="fas fa-crown text-warning mb-2" style="font-size: 2.25rem;" aria-hidden="true"></i>
+                    <h2 class="h5 fw-bold mb-1" style="color: var(--scv-text);">Tính năng dành riêng cho tài khoản Pro</h2>
+                    <p class="small mb-3" style="color: var(--scv-text-secondary); max-width: 480px;">Mở khóa công nghệ AI Smart Match để phân tích và xếp hạng hàng trăm CV chỉ trong vài giây.</p>
+                    <a href="/Account/Upgrade" class="btn btn-warning fw-bold px-4 rounded-pill">
+                        Nâng cấp Pro ngay
                     </a>
                 </div>
             }
-        </div>
-    </div>
 
-    <!-- Control Panel -->
-    <div class="sm-control-panel mx-auto position-relative" style="max-width:1440px">
-
-        @if (ViewBag.IsPro == false)
-        {
-            <!-- Lớp phủ bắt buộc nâng cấp Pro -->
-            <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center" style="background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(4px); z-index: 20; border-radius: 1.5rem;">
-                <i class="fas fa-crown text-warning mb-2" style="font-size: 2.5rem;"></i>
-                <h5 class="fw-bold mb-1" style="color: #1e293b !important;">Tính năng dành riêng cho tài khoản Pro</h5>
-                <p class="small mb-3 text-center px-3" style="color: #475569 !important;">Mở khóa công nghệ AI Smart Match để phân tích và xếp hạng hàng trăm CV chỉ trong vài giây.</p>
-                <a href="/Account/Upgrade" class="btn btn-warning fw-bold px-4 rounded-pill shadow-sm" style="background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border: none;">
-                    Nâng cấp Pro ngay
-                </a>
-            </div>
-        }
-
-        <div class="row g-3 align-items-end" style="@(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
-            <div class="col-md-8">
-                <label class="fw-bold mb-2" style="color: var(--sm-text);"><i class="fas fa-briefcase me-2 text-primary"></i>Chọn vị trí tuyển dụng</label>
-                <div class="sm-select-wrapper">
-                    <select id="jobSelect">
-                        <option value="">-- Chọn tin tuyển dụng để phân tích --</option>
-                        @foreach (var job in jobs)
-                        {
-                            <option value="@job.JobID">@job.Title — @(job.Company?.Name ?? "N/A")</option>
-                        }
-                    </select>
+            <div class="row g-3 align-items-end" style="@(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
+                <div class="col-md-8">
+                    <label class="fw-semibold small mb-2 d-block" for="jobSelect" style="color: var(--scv-text);">
+                        <i class="fas fa-briefcase me-1" style="color: var(--scv-accent);" aria-hidden="true"></i>Chọn vị trí tuyển dụng
+                    </label>
+                    <div class="sm-select-wrapper">
+                        <select id="jobSelect" name="jobId">
+                            <option value="">-- Chọn tin tuyển dụng để phân tích --</option>
+                            @foreach (var job in jobs)
+                            {
+                                <option value="@job.JobID">@job.Title — @(job.Company?.Name ?? "N/A")</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <button type="button" class="sm-btn-analyze w-100" id="btnAnalyze" onclick="startAnalysis()" disabled>
+                        <i class="fas fa-rocket" aria-hidden="true"></i>
+                        <span>Phân tích AI</span>
+                    </button>
                 </div>
             </div>
-            <div class="col-md-4">
-                <button class="sm-btn-analyze w-100" id="btnAnalyze" onclick="startAnalysis()" disabled>
-                    <i class="fas fa-rocket"></i> Phân tích AI
-                </button>
-            </div>
-        </div>
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top" style="border-color: var(--sm-border) !important; @(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
-            <div class="btn-group" role="group" aria-label="Nguồn dữ liệu SmartMatch">
-                <input type="radio" class="btn-check" name="matchSource" id="srcLive" value="live" checked onchange="onSourceChange()">
-                <label class="btn btn-sm btn-outline-primary rounded-start-pill px-3 fw-semibold" for="srcLive">
-                    <i class="fas fa-users me-1"></i>Ứng viên thực tế (DB)
-                </label>
-                <input type="radio" class="btn-check" name="matchSource" id="srcBenchmark" value="benchmark" onchange="onSourceChange()">
-                <label class="btn btn-sm btn-outline-secondary rounded-end-pill px-3 fw-semibold" for="srcBenchmark">
-                    <i class="fas fa-database me-1"></i>Kho mẫu 3.320 CV (Demo / NCKH)
-                </label>
-            </div>
-            <div class="text-muted small" id="sourceHintText">
-                <i class="fas fa-info-circle me-1"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này
-            </div>
-        </div>
-    </div>
 
-    <!-- Stats -->
-    <div id="statsSection" class="mx-auto mt-4" style="max-width:1440px;display:none">
-        <div class="sm-stats-row">
-            <div class="sm-stat-card">
-                <div class="sm-stat-value" id="statTotal">0</div>
-                <div class="sm-stat-label">Ứng viên phân tích</div>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-3 border-top" style="border-color: var(--scv-border) !important; @(ViewBag.IsPro == false ? "opacity: 0.3; pointer-events: none;" : "")">
+                <div class="btn-group sm-source-group" role="group" aria-label="Nguồn dữ liệu SmartMatch">
+                    <input type="radio" class="btn-check" name="matchSource" id="srcLive" value="live" checked onchange="onSourceChange()" />
+                    <label class="btn btn-sm px-3 fw-semibold" for="srcLive">
+                        <i class="fas fa-users me-1" aria-hidden="true"></i>Ứng viên thực tế (DB)
+                    </label>
+                    <input type="radio" class="btn-check" name="matchSource" id="srcBenchmark" value="benchmark" onchange="onSourceChange()" />
+                    <label class="btn btn-sm px-3 fw-semibold" for="srcBenchmark">
+                        <i class="fas fa-database me-1" aria-hidden="true"></i>Kho mẫu 3.320 CV (Demo / NCKH)
+                    </label>
+                </div>
+                <div class="small" id="sourceHintText" style="color: var(--scv-text-muted);">
+                    <i class="fas fa-info-circle me-1" aria-hidden="true"></i>Quét CV công khai thật và ứng viên đã nộp vào vị trí này
+                </div>
             </div>
-            <div class="sm-stat-card">
-                <div class="sm-stat-value" id="statAvg">0</div>
-                <div class="sm-stat-label">Điểm trung bình</div>
-            </div>
-            <div class="sm-stat-card">
-                <div class="sm-stat-value text-success" id="statStrong">0</div>
-                <div class="sm-stat-label">Rất phù hợp</div>
-            </div>
-            <div class="sm-stat-card">
-                <div class="sm-stat-value text-warning" id="statPartial">0</div>
-                <div class="sm-stat-label">Phù hợp một phần</div>
+        </section>
+
+        <!-- Stats -->
+        <div id="statsSection" class="mx-auto mt-4" style="max-width: 1440px; display: none;">
+            <div class="sm-stats-row">
+                <div class="sm-stat-card">
+                    <div class="sm-stat-value" id="statTotal">0</div>
+                    <div class="sm-stat-label">Ứng viên phân tích</div>
+                </div>
+                <div class="sm-stat-card">
+                    <div class="sm-stat-value" id="statAvg">0</div>
+                    <div class="sm-stat-label">Điểm trung bình</div>
+                </div>
+                <div class="sm-stat-card">
+                    <div class="sm-stat-value text-success" id="statStrong">0</div>
+                    <div class="sm-stat-label">Rất phù hợp</div>
+                </div>
+                <div class="sm-stat-card">
+                    <div class="sm-stat-value text-warning" id="statPartial">0</div>
+                    <div class="sm-stat-label">Phù hợp một phần</div>
+                </div>
             </div>
         </div>
-    </div>
 
-    <!-- Results -->
-    <div id="resultsSection" class="sm-results-container mx-auto" style="max-width:1440px"></div>
+        <!-- Results -->
+        <div id="resultsSection" class="sm-results-container mx-auto" style="max-width: 1440px;"></div>
+    </div>
 </div>
 
 <!-- Modal Thẩm định sâu Vòng 3 (Local QLoRA smartcv-ats-3b + Grounding Guardrail) -->
 <div class="modal fade" id="deepVerifyModal" tabindex="-1" aria-labelledby="deepVerifyModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(94vw, 1280px);">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 1.25rem; background: var(--sm-card); color: var(--sm-text);">
-            <div class="modal-header border-0 text-white" style="background: linear-gradient(135deg, #0f172a, #312e81); border-radius: 1.25rem 1.25rem 0 0;">
+        <div class="modal-content">
+            <div class="modal-header">
                 <div>
-                    <span class="badge bg-info-subtle text-info rounded-pill mb-1" style="font-size:0.72rem;">
-                        <i class="fas fa-shield-alt me-1"></i>Stage 3 — Explainable Local LLM ATS &amp; Grounding Guardrail
+                    <span class="badge rounded-pill mb-1" style="font-size: 0.72rem; background: var(--scv-accent-soft); color: var(--scv-accent); border: 1px solid var(--scv-accent-border);">
+                        <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>Stage 3 — Explainable Local LLM ATS &amp; Grounding Guardrail
                     </span>
                     <h5 class="modal-title fw-bold mb-0" id="deepVerifyModalTitle">Thẩm định sâu bằng Local QLoRA</h5>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-4" id="deepVerifyModalBody">
                 <div class="text-center py-5">
@@ -648,18 +132,18 @@
                     <p class="text-muted small mb-0">Hệ thống đang chấm điểm Rubric 4 tiêu chí &amp; đối chiếu trích dẫn nguyên văn chống ảo giác (Chi phí $0 · Zero-Data-Egress)</p>
                 </div>
             </div>
-            <div class="modal-footer border-top d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color: var(--sm-border) !important;">
+            <div class="modal-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
                 @if (User.IsInRole("Admin"))
                 {
                     <a href="/SmartMatch/AiShowcase" target="_blank" class="small text-decoration-none fw-semibold">
-                        <i class="fas fa-chart-bar me-1"></i>Xem đối chứng khoa học RQ2 (smartcv-ats-3b vs Cloud)
+                        <i class="fas fa-chart-bar me-1" aria-hidden="true"></i>Xem đối chứng khoa học RQ2 (smartcv-ats-3b vs Cloud)
                     </a>
                 }
                 <div class="d-flex align-items-center gap-2 ms-auto">
-                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnReRunDeepVerify" style="display:none;" onclick="reRunActiveDeepVerify()">
-                        <i class="fas fa-sync-alt me-1"></i>Thẩm định lại
+                    <button type="button" class="btn btn-sm btn-outline-primary px-3" id="btnReRunDeepVerify" style="display:none;" onclick="reRunActiveDeepVerify()">
+                        <i class="fas fa-sync-alt me-1" aria-hidden="true"></i>Thẩm định lại
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-sm btn-secondary px-4" data-bs-dismiss="modal">Đóng</button>
                 </div>
             </div>
         </div>
@@ -669,11 +153,11 @@
 <!-- Loading Overlay -->
 <div class="sm-loading-overlay" id="loadingOverlay">
     <div class="sm-loading-card">
-        <div class="sm-pulse-icon"><i class="fas fa-brain"></i></div>
-        <h4 class="fw-bold text-dark mb-2">AI đang phân tích...</h4>
-        <p class="text-muted mb-3">Đang so khớp CV ứng viên với Job Description</p>
+        <div class="sm-pulse-icon"><i class="fas fa-brain" aria-hidden="true"></i></div>
+        <h4 class="fw-bold mb-2" style="color: var(--scv-text);">AI đang phân tích...</h4>
+        <p class="small mb-3" style="color: var(--scv-text-secondary);">Đang so khớp CV ứng viên với Job Description</p>
         <div class="sm-progress-bar"><div class="sm-progress-fill bg-primary" id="loadingProgress" style="width:0%"></div></div>
-        <p class="text-muted small mt-2" id="loadingText">Vui lòng chờ trong giây lát...</p>
+        <p class="small mt-2 mb-0" id="loadingText" style="color: var(--scv-text-muted);">Vui lòng chờ trong giây lát...</p>
     </div>
 </div>
 
@@ -685,16 +169,16 @@
 <!-- Floating Action Bar chọn so sánh ứng viên -->
 <div class="sm-compare-bar" id="compareActionBar">
     <div class="d-flex align-items-center gap-2">
-        <i class="fas fa-columns text-primary fs-5"></i>
+        <i class="fas fa-columns fs-5" style="color: var(--scv-accent);" aria-hidden="true"></i>
         <span class="sm-compare-bar-badge" id="compareCountBadge">Đã chọn 0/3</span>
     </div>
-    <span class="text-muted small d-none d-md-inline" id="compareHintText">Chọn từ 2 đến 3 ứng viên để so sánh</span>
+    <span class="small d-none d-md-inline" id="compareHintText" style="color: var(--scv-text-muted);">Chọn từ 2 đến 3 ứng viên để so sánh</span>
     <div class="d-flex align-items-center gap-2">
         <button class="btn btn-sm btn-link text-decoration-none text-muted" type="button" onclick="clearCompareSelection()">
-            <i class="fas fa-times me-1"></i>Bỏ chọn
+            <i class="fas fa-times me-1" aria-hidden="true"></i>Bỏ chọn
         </button>
         <button class="sm-btn-compare-action" id="btnOpenCompareModal" type="button" onclick="openCompareModal()" disabled>
-            <i class="fas fa-balance-scale"></i> So sánh ngay
+            <i class="fas fa-balance-scale" aria-hidden="true"></i> So sánh ngay
         </button>
     </div>
 </div>
@@ -706,25 +190,23 @@
             <div class="modal-header d-flex justify-content-between align-items-center">
                 <div>
                     <h5 class="modal-title fw-bold" id="candidateComparisonModalLabel">
-                        <i class="fas fa-balance-scale text-primary me-2"></i>Bảng So Sánh Đối Soát Ứng Viên
+                        <i class="fas fa-balance-scale me-2" style="color: var(--scv-accent);" aria-hidden="true"></i>Bảng So Sánh Đối Soát Ứng Viên
                     </h5>
-                    <span class="text-muted small" id="compareModalJobSubtitle">Vị trí tuyển dụng</span>
+                    <span class="small" id="compareModalJobSubtitle" style="color: var(--scv-text-muted);">Vị trí tuyển dụng</span>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-0">
                 <div class="table-responsive" style="max-height: 70vh;">
-                    <table class="sm-compare-table" id="compareTableContent">
-                        <!-- Nội dung bảng so sánh sẽ được render động qua JS -->
-                    </table>
+                    <table class="sm-compare-table" id="compareTableContent"></table>
                 </div>
             </div>
             <div class="modal-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="text-muted small">
-                    <i class="fas fa-info-circle me-1 text-primary"></i>
+                <div class="small" style="color: var(--scv-text-muted);">
+                    <i class="fas fa-info-circle me-1" style="color: var(--scv-accent);" aria-hidden="true"></i>
                     Điểm số và xếp hạng AI là tín hiệu đối soát hỗ trợ ra quyết định, không thay thế hoàn toàn phỏng vấn chuyên môn.
                 </div>
-                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>
     </div>

@@ -1,0 +1,381 @@
+/* ============================================================================
+   SMARTCV — TÌM KIẾM ỨNG VIÊN TIỀM NĂNG (/Talent)
+   Tầng 2: Cô lập hoàn toàn trong #scv-talent-page & #talentDetailModal
+   Chuẩn DESIGN.md: SaaS Tối giản, 1 màu nhấn Technical Blue (--scv-accent)
+   ============================================================================ */
+
+#scv-talent-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: 100vh;
+    overflow-x: clip;
+}
+
+#scv-talent-page input.hide-arrows::-webkit-inner-spin-button,
+#scv-talent-page input.hide-arrows::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+#scv-talent-page input.hide-arrows {
+    -moz-appearance: textfield;
+}
+
+/* Header tinh gọn chuẩn SaaS (không dùng gradient xoay / kính mờ nặng) */
+#scv-talent-page .scv-talent-hero {
+    background: var(--scv-cta-bg);
+    border: 1px solid var(--scv-cta-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.65rem 1.75rem;
+    margin-bottom: 1.25rem;
+}
+
+#scv-talent-page .scv-talent-h1 {
+    color: var(--scv-cta-text);
+    font-size: clamp(1.5rem, 2.4vw, 1.95rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0 0 0.35rem;
+}
+
+#scv-talent-page .scv-talent-sub {
+    color: var(--scv-cta-muted);
+    font-size: 0.92rem;
+    margin: 0;
+    max-width: 680px;
+}
+
+/* Thanh tìm kiếm phẳng 1px */
+#scv-talent-page .scv-talent-filter {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.15rem;
+    margin-bottom: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-talent-page .scv-filter-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--scv-text-secondary);
+    margin-bottom: 0.35rem;
+}
+
+#scv-talent-page .scv-input-box {
+    display: flex;
+    align-items: center;
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-sm);
+    height: 42px;
+    padding: 0 0.65rem;
+    gap: 0.45rem;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+#scv-talent-page .scv-input-box:focus-within {
+    background: var(--scv-surface);
+    border-color: var(--scv-accent);
+    box-shadow: 0 0 0 3px var(--scv-accent-soft);
+}
+
+#scv-talent-page .scv-input-box i {
+    color: var(--scv-text-muted);
+    font-size: 0.92rem;
+    flex-shrink: 0;
+}
+
+#scv-talent-page .scv-input-box input,
+#scv-talent-page .scv-input-box select {
+    border: none;
+    background: transparent;
+    color: var(--scv-text);
+    font-size: 0.86rem;
+    font-weight: 500;
+    width: 100%;
+    min-width: 0;
+    outline: none;
+    box-shadow: none;
+    padding: 0;
+}
+
+#scv-talent-page .scv-input-box select option {
+    background-color: var(--scv-surface);
+    color: var(--scv-text);
+}
+
+#scv-talent-page .scv-input-box input::placeholder {
+    color: var(--scv-text-muted);
+}
+
+#scv-talent-page .scv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 42px;
+    background: var(--scv-accent);
+    border: 1px solid var(--scv-accent);
+    color: #ffffff !important;
+    border-radius: var(--scv-radius-sm);
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0 1.15rem;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#scv-talent-page .scv-btn-primary:hover {
+    background: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+
+@media (min-width: 992px) {
+    #scv-talent-page .scv-col-search { width: 22% !important; }
+    #scv-talent-page .scv-col-job { width: 20% !important; }
+    #scv-talent-page .scv-col-loc { width: 26% !important; }
+    #scv-talent-page .scv-col-sal { width: 18% !important; }
+    #scv-talent-page .scv-col-btn { width: 14% !important; }
+}
+
+/* Thẻ ứng viên: chừa padding-right rõ ràng cho nút bookmark, chống cắt chữ đột ngột */
+#scv-talent-page .candidate-card {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.25rem;
+    height: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--scv-shadow-sm);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#scv-talent-page .candidate-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--scv-accent-border);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#scv-talent-page .btn-bookmark-quick {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--scv-radius-sm);
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--scv-text-muted);
+    cursor: pointer;
+    z-index: 4;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+#scv-talent-page .btn-bookmark-quick:hover {
+    background: var(--scv-danger-bg);
+    color: var(--scv-danger);
+    border-color: var(--scv-danger-border);
+}
+
+#scv-talent-page .btn-bookmark-quick.active {
+    background: var(--scv-danger);
+    color: #ffffff;
+    border-color: var(--scv-danger);
+}
+
+/* Padding-right 44px né hoàn toàn nút bookmark góc trên phải */
+#scv-talent-page .scv-talent-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding-right: 44px;
+    margin-bottom: 0.9rem;
+}
+
+#scv-talent-page .scv-avatar-wrap {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    border: 2px solid var(--scv-accent-border);
+    padding: 2px;
+    flex-shrink: 0;
+}
+
+#scv-talent-page .candidate-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 9px;
+    display: block;
+}
+
+#scv-talent-page .status-badge {
+    position: absolute;
+    bottom: -3px;
+    right: -3px;
+    width: 14px;
+    height: 14px;
+    background: #10b981;
+    border: 2px solid var(--scv-surface);
+    border-radius: 50%;
+}
+
+#scv-talent-page .scv-cand-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#scv-talent-page .scv-cand-name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0 0 0.25rem;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#scv-talent-page .scv-open-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: var(--scv-success-bg);
+    color: var(--scv-success);
+    border: 1px solid var(--scv-success-border);
+    margin-bottom: 0.3rem;
+}
+
+#scv-talent-page .scv-cand-role {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--scv-accent);
+    margin-bottom: 0.15rem;
+    min-width: 0;
+}
+
+#scv-talent-page .scv-cand-role span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#scv-talent-page .scv-cand-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.85rem;
+    margin-bottom: 1rem;
+    font-size: 0.8rem;
+    color: var(--scv-text-secondary);
+}
+
+#scv-talent-page .scv-cand-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+#scv-talent-page .scv-btn-detail {
+    margin-top: auto;
+    width: 100%;
+    padding: 0.55rem 0.9rem;
+    border-radius: var(--scv-radius-sm);
+    border: 1px solid var(--scv-accent-border);
+    background: transparent;
+    color: var(--scv-accent);
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+#scv-talent-page .scv-btn-detail:hover {
+    background: var(--scv-accent);
+    border-color: var(--scv-accent);
+    color: #ffffff;
+}
+
+/* Sidebar Ứng viên đã lưu */
+@media (min-width: 992px) {
+    #scv-talent-page .sidebar-wrapper {
+        position: sticky;
+        top: 24px;
+    }
+}
+
+#scv-talent-page .scv-saved-sidebar {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    overflow: hidden;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-talent-page .scv-saved-head {
+    padding: 1rem 1.15rem;
+    border-bottom: 1px solid var(--scv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#scv-talent-page .saved-item {
+    padding: 0.75rem 1.15rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    border-bottom: 1px solid var(--scv-border);
+    transition: background-color 0.15s ease;
+}
+
+#scv-talent-page .saved-item:last-child {
+    border-bottom: none;
+}
+
+#scv-talent-page .saved-item:hover {
+    background: var(--scv-surface-muted);
+}
+
+#scv-talent-page .saved-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    object-fit: cover;
+    border: 1px solid var(--scv-border);
+    flex-shrink: 0;
+}
+
+#scv-talent-page .scv-empty-box {
+    background: var(--scv-surface);
+    border: 1px dashed var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+    padding: 3rem 1.5rem;
+    text-align: center;
+}
+
+#talentDetailModal .modal-content {
+    background: var(--scv-surface);
+    color: var(--scv-text);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+}
