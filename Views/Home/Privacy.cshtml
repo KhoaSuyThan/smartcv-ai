@@ -1,6 +1,191 @@
-﻿@{
-    ViewData["Title"] = "Privacy Policy";
+@{
+    ViewData["Title"] = "Chính sách quyền riêng tư";
+    string currentConsent = (ViewBag.CurrentConsent as string) ?? "unset";
+    bool hasBrowserOptOut = (ViewBag.HasBrowserOptOut as bool?) ?? false;
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/support.css" asp-append-version="true" />
+}
+
+<div id="scv-support-page" class="py-4 py-md-5">
+    <div class="container">
+        <nav aria-label="breadcrumb">
+            <ol class="scv-breadcrumb">
+                <li><a href="/">Trang chủ</a></li>
+                <li class="sep" aria-hidden="true">/</li>
+                <li class="current" aria-current="page">Chính sách quyền riêng tư</li>
+            </ol>
+        </nav>
+
+        <div class="row g-4">
+            <div class="col-lg-3 d-none d-lg-block">
+                <aside class="scv-terms-toc">
+                    <div class="scv-sp-card p-3">
+                        <div class="scv-toc-title">Mục lục chính sách</div>
+                        <nav id="privacy-nav" class="d-flex flex-column gap-1">
+                            <a class="nav-link-terms active" href="#privacy-purpose">1. Mục đích &amp; Phạm vi</a>
+                            <a class="nav-link-terms" href="#privacy-metrics">2. Định nghĩa lượt xem</a>
+                            <a class="nav-link-terms" href="#privacy-not-collected">3. Dữ liệu không thu thập</a>
+                            <a class="nav-link-terms" href="#privacy-region">4. Vùng địa lý tổng hợp</a>
+                            <a class="nav-link-terms" href="#privacy-retention">5. Thời hạn lưu trữ</a>
+                            <a class="nav-link-terms" href="#privacy-consent">6. Quyền lựa chọn của bạn</a>
+                        </nav>
+                    </div>
+                </aside>
+            </div>
+
+            <div class="col-lg-9">
+                <article class="scv-sp-card p-4 p-md-5">
+                    <div class="mb-4 pb-3 border-bottom" style="border-color: var(--scv-border) !important;">
+                        <span class="scv-sp-eyebrow">Privacy-by-Design</span>
+                        <h1 class="scv-sp-h1">Chính sách quyền riêng tư &amp; Thống kê lượt xem CV</h1>
+                        <p class="scv-sp-lead mb-2">
+                            SmartCV áp dụng nguyên tắc thu thập dữ liệu tối thiểu (Data Minimization) khi đo lường hiệu quả chia sẻ CV &amp; Portfolio công khai.
+                        </p>
+                        <div class="small fw-semibold" style="color: var(--scv-accent);">
+                            Cập nhật: @DateTime.Now.ToString("dd/MM/yyyy")
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column gap-3">
+                        <section id="privacy-purpose" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--accent">
+                                        <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">1. Mục đích xử lý dữ liệu</h2>
+                                </div>
+                                <p class="scv-terms-text mb-0">
+                                    Số liệu thống kê lượt xem chỉ nhằm giúp chủ sở hữu CV đánh giá mức độ quan tâm của nhà tuyển dụng theo ngày, kênh chia sẻ (Portfolio, CV trực tuyến, Kho nhân tài) và nhóm nguồn truy cập tổng quát. Chúng tôi không bán dữ liệu, không gắn quảng cáo và không theo dõi hành vi người xem ngoài phạm vi SmartCV.
+                                </p>
+                            </div>
+                        </section>
+
+                        <section id="privacy-metrics" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--success">
+                                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">2. Định nghĩa Total View, Unique View &amp; Bộ lọc</h2>
+                                </div>
+                                <ul class="scv-terms-list">
+                                    <li><strong>Total View (Tổng lượt xem):</strong> Tổng số lượt mở CV/Portfolio hợp lệ sau khi loại trừ chính chủ, quản trị viên, bot/crawler, công cụ tự động, request prefetch/prerender và khoảng chống spam lặp tức thời (30 giây).</li>
+                                    <li><strong>Unique View (Lượt xem duy nhất):</strong> Số lượt khách truy cập duy nhất theo từng <strong>ngày UTC (cửa sổ 24 giờ)</strong> trên mỗi CV, được xác định bằng khóa băm một chiều (<code>HMAC-SHA256</code>) với muối xoay vòng hằng ngày (Daily Rotating Salt) — không thể liên kết người xem xuyên ngày.</li>
+                                    <li><strong>Không đếm chính chủ &amp; Bot:</strong> Chủ CV tự kiểm tra hồ sơ hoặc các crawler tìm kiếm/xem trước liên kết đều bị loại trước khi ghi nhận.</li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section id="privacy-not-collected" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--danger">
+                                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">3. Dữ liệu tuyệt đối KHÔNG thu thập hoặc lưu trữ</h2>
+                                </div>
+                                <ul class="scv-terms-list">
+                                    <li>Không lưu địa chỉ IP nguyên bản (chỉ băm ngắn hạn trên tiền tố mạng ẩn danh `/24` hoặc `/48` và tự xóa).</li>
+                                    <li>Không thu thập tọa độ GPS, địa chỉ nhà, tên thành phố chính xác hay dữ liệu từ Browser Geolocation API.</li>
+                                    <li>Không gửi địa chỉ IP của người xem sang bất kỳ dịch vụ GeoIP bên thứ ba nào.</li>
+                                    <li>Không đặt cookie theo dõi dài hạn để nhận diện lại người xem giữa các ngày khác nhau.</li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section id="privacy-region" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--warning">
+                                        <i class="bi bi-globe2" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">4. Thống kê vùng địa lý tổng hợp (Tắt mặc định)</h2>
+                                </div>
+                                <p class="scv-terms-text mb-2">
+                                    Mặc định, SmartCV <strong>không</strong> ghi nhận thông tin vùng địa lý (trạng thái <code>disabled</code>). Thống kê vùng rộng (ví dụ: Việt Nam, Châu Á - Thái Bình Dương, Châu Âu, Bắc Mỹ) chỉ được tổng hợp khi đáp ứng đồng thời:
+                                </p>
+                                <ul class="scv-terms-list">
+                                    <li>Chủ sở hữu CV chủ động bật tùy chọn <em>Thống kê vùng tổng hợp</em> trong cài đặt CV.</li>
+                                    <li>Người xem chủ động nhấn đồng ý trên thanh thông báo quyền riêng tư và không bật <code>DNT: 1</code> / <code>Sec-GPC: 1</code>.</li>
+                                    <li>Áp dụng ngưỡng ẩn danh <strong>k-anonymity (&ge; 3 lượt)</strong>: mọi nhóm vùng có dưới 3 lượt xem được gộp chung vào nhóm <em>Vùng khác (&lt; 3 lượt xem)</em> để chống suy ngược danh tính.</li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section id="privacy-retention" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--indigo">
+                                        <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">5. Thời hạn lưu trữ &amp; Quyền kiểm soát dữ liệu</h2>
+                                </div>
+                                <ul class="scv-terms-list">
+                                    <li><strong>Khóa chống trùng lặp ẩn danh:</strong> Tự động xóa vĩnh viễn sau tối đa <strong>48 giờ</strong>.</li>
+                                    <li><strong>Số liệu thống kê tổng hợp theo ngày:</strong> Tự động xóa vĩnh viễn sau tối đa <strong>90 ngày</strong>.</li>
+                                    <li><strong>Chủ sở hữu CV:</strong> Có quyền tắt hoàn toàn ghi nhận thống kê hoặc xóa toàn bộ lịch sử thống kê của CV bất kỳ lúc nào tại trang <a href="/Resume/Analytics">Thống kê lượt xem CV</a>.</li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section id="privacy-consent" class="terms-section">
+                            <div class="scv-terms-block">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="scv-terms-icon scv-terms-icon--accent">
+                                        <i class="bi bi-sliders" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="scv-terms-heading">6. Lựa chọn quyền riêng tư của bạn (Người xem)</h2>
+                                </div>
+
+                                @if (hasBrowserOptOut)
+                                {
+                                    <div class="alert alert-info small rounded-3 py-2 px-3 mb-3">
+                                        <i class="bi bi-shield-check me-1"></i>
+                                        Trình duyệt của bạn đang gửi tín hiệu <strong>Do Not Track (DNT)</strong> hoặc <strong>Global Privacy Control (Sec-GPC)</strong>. SmartCV tự động tôn trọng tín hiệu này và không ghi nhận thống kê lượt xem từ phiên truy cập của bạn.
+                                    </div>
+                                }
+
+                                <p class="scv-terms-text mb-3">
+                                    Trạng thái hiện tại:
+                                    <strong id="privacyPageCurrentStatus">
+                                        @(currentConsent == "analytics_region"
+                                            ? "Đồng ý thống kê vùng tổng hợp"
+                                            : currentConsent == "opt_out"
+                                                ? "Từ chối ghi nhận thống kê"
+                                                : "Chỉ dùng cookie thiết yếu (không thống kê vùng)")
+                                    </strong>
+                                </p>
+
+                                <div class="d-flex flex-wrap gap-2" id="privacyConsentControls">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary rounded-2 px-3 fw-semibold js-privacy-consent-btn"
+                                            data-consent="essential">
+                                        Chỉ thiết yếu (Mặc định)
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary rounded-2 px-3 fw-semibold js-privacy-consent-btn"
+                                            data-consent="analytics_region">
+                                        Đồng ý thống kê vùng tổng hợp
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger rounded-2 px-3 fw-semibold js-privacy-consent-btn"
+                                            data-consent="opt_out">
+                                        Từ chối mọi thống kê
+                                    </button>
+                                </div>
+                                <div id="privacyPageFeedback" class="small mt-2 d-none"></div>
+                            </div>
+                        </section>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/privacy-consent.js" asp-append-version="true"></script>
+}

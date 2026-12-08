@@ -80,6 +80,9 @@
 
         els.allowIndexingSwitch = document.getElementById('shareAllowIndexingSwitch');
         els.indexingHint = document.getElementById('shareIndexingHint');
+        els.allowAnalyticsSwitch = document.getElementById('shareAllowAnalyticsSwitch');
+        els.allowRegionSwitch = document.getElementById('shareAllowRegionSwitch');
+        els.analyticsLink = document.getElementById('btnOpenResumeAnalyticsLink');
 
         els.btnRevokeRotate = document.getElementById('btnRevokeRotateSlug');
         els.btnRevokeDisable = document.getElementById('btnRevokeDisablePublic');
@@ -177,6 +180,18 @@
         if (els.passcodeActionRemove) els.passcodeActionRemove.disabled = !currentState.hasPasscode;
         if (els.allowIndexingSwitch) els.allowIndexingSwitch.checked = Boolean(data.allowSearchIndexing);
 
+        if (els.allowAnalyticsSwitch) {
+            els.allowAnalyticsSwitch.checked = data.allowViewAnalytics !== false;
+        }
+        if (els.allowRegionSwitch) {
+            const analyticsOn = data.allowViewAnalytics !== false;
+            els.allowRegionSwitch.checked = analyticsOn && Boolean(data.allowRegionAggregation);
+            els.allowRegionSwitch.disabled = !analyticsOn;
+        }
+        if (els.analyticsLink) {
+            els.analyticsLink.href = currentState.resumeId ? '/Resume/Analytics/' + currentState.resumeId : '/Resume/Analytics';
+        }
+
         syncPasscodeInputs();
         updatePreviewUrls(data.slug, Boolean(data.isPublic));
 
@@ -273,6 +288,10 @@
                     isPublic: Boolean(els.isPublicSwitch && els.isPublicSwitch.checked),
                     customSlug: slugCheck.normalized || null,
                     allowSearchIndexing: Boolean(els.allowIndexingSwitch && els.allowIndexingSwitch.checked),
+                    allowViewAnalytics: els.allowAnalyticsSwitch ? Boolean(els.allowAnalyticsSwitch.checked) : true,
+                    allowRegionAggregation: els.allowAnalyticsSwitch && !els.allowAnalyticsSwitch.checked
+                        ? false
+                        : Boolean(els.allowRegionSwitch && els.allowRegionSwitch.checked),
                     passcodeAction: passcodeAction,
                     passcode: passcodeAction === 'set' ? newPasscode : null
                 })
@@ -348,6 +367,14 @@
                 const isPwd = els.passcodeNewInput.type === 'password';
                 els.passcodeNewInput.type = isPwd ? 'text' : 'password';
                 els.btnToggleNewPasscode.innerHTML = isPwd ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+            });
+        }
+
+        if (els.allowAnalyticsSwitch && els.allowRegionSwitch) {
+            els.allowAnalyticsSwitch.addEventListener('change', function () {
+                const enabled = Boolean(els.allowAnalyticsSwitch.checked);
+                els.allowRegionSwitch.disabled = !enabled;
+                if (!enabled) els.allowRegionSwitch.checked = false;
             });
         }
 

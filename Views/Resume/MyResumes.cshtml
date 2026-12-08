@@ -33,6 +33,10 @@
             </div>
 
             <div class="scv-mr-toolbar">
+                <a href="@Url.Action("Analytics", "Resume")" class="scv-btn scv-btn-surface">
+                    <i class="bi bi-bar-chart-line" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                    <span>Thống kê CV</span>
+                </a>
                 @if (Model != null && Model.Any(r => r.IsPublic))
                 {
                     var pubCv = Model.FirstOrDefault(r => r.IsPublic);
@@ -414,6 +418,12 @@
                                                 <i class="bi bi-lock me-1"></i>Riêng tư
                                             </span>
                                         }
+                                        <a href="@Url.Action("Analytics", "Resume", new { id = cv.ResumeID })"
+                                           class="badge bg-light text-secondary border rounded-pill text-decoration-none"
+                                           style="font-size: 0.7rem; font-variant-numeric: tabular-nums;"
+                                           title="Xem thống kê chi tiết lượt xem CV">
+                                            <i class="bi bi-bar-chart-line me-1 text-primary"></i>@cv.ViewCount
+                                        </a>
                                     </div>
                                     <button type="button"
                                             class="scv-btn scv-btn-outline-accent"
