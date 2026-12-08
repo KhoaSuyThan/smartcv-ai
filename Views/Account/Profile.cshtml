@@ -483,6 +483,9 @@
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép liên kết Portfolio">
                                 <i class="bi bi-link-45deg fs-6"></i> Sao chép link Portfolio
                             </button>
+                            <button type="button" id="btnOpenProfileQrModal" class="btn btn-sm btn-outline-secondary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1" onclick="openProfileQrModal()" title="Tạo mã QR &amp; Danh thiếp tùy chọn chia sẻ">
+                                <i class="bi bi-qr-code"></i> Mã QR &amp; Danh thiếp
+                            </button>
                         </div>
                     </div>
                 }
@@ -1508,10 +1511,49 @@
 </div>
 
 @await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
+@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
     <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
+    <script>
+        @{
+            var profileHost = Context?.Request?.Host.HasValue == true
+                ? $"{Context.Request.Scheme}://{Context.Request.Host}"
+                : string.Empty;
+            string? profileSlug = primaryPublicCv != null && !string.IsNullOrEmpty(primaryPublicCv.Slug)
+                ? primaryPublicCv.Slug
+                : null;
+            var profileSocialList = (Model.PortfolioLinks ?? string.Empty)
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Trim())
+                .Where(x => Uri.TryCreate(x, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps))
+                .Select(x => new { title = new Uri(x).Host, url = x })
+                .ToList();
+        }
+        window.PROFILE_QR_DATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
+            fullName = Model.FullName,
+            jobTitle = Model.ProfessionalTitle,
+            portfolioUrl = profileSlug != null ? $"{profileHost}/p/{profileSlug}" : null,
+            cvUrl = profileSlug != null ? $"{profileHost}/cv/p/{profileSlug}" : null,
+            location = Model.ExpectedLocation,
+            summary = Model.Summary,
+            email = Model.Email,
+            phone = Model.Phone,
+            socialLinks = profileSocialList,
+            slug = profileSlug,
+            canSharePrivateContact = true,
+            isOwner = true
+        }));
+
+        function openProfileQrModal() {
+            if (window.SmartCvQrContact && window.PROFILE_QR_DATA) {
+                window.SmartCvQrContact.open(window.PROFILE_QR_DATA);
+            }
+        }
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.1/cropper.min.js"></script>
     <script>
         let oldName = "@Html.Raw(Model.FullName)";

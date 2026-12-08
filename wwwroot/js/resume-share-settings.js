@@ -15,7 +15,9 @@
     let currentState = {
         resumeId: 0,
         hasPasscode: false,
-        dirtyChanged: false
+        dirtyChanged: false,
+        switchingToQr: false,
+        qrContact: null
     };
 
     function normalizeSlugClient(raw) {
@@ -81,6 +83,7 @@
 
         els.btnRevokeRotate = document.getElementById('btnRevokeRotateSlug');
         els.btnRevokeDisable = document.getElementById('btnRevokeDisablePublic');
+        els.btnOpenQr = document.getElementById('btnOpenQrFromShareModal');
         els.btnSave = document.getElementById('btnSaveShareSettings');
     }
 
@@ -153,6 +156,7 @@
         if (!data) return;
         currentState.resumeId = data.resumeId || 0;
         currentState.hasPasscode = Boolean(data.hasPasscode);
+        currentState.qrContact = data.qrContact || null;
 
         if (els.resumeId) els.resumeId.value = currentState.resumeId;
         if (els.cvTitle) els.cvTitle.textContent = data.title || 'Hồ sơ CV';
@@ -371,7 +375,43 @@
             els.btnRevokeDisable.addEventListener('click', function () { revokeLink('private'); });
         }
 
+        if (els.btnOpenQr) {
+            els.btnOpenQr.addEventListener('click', function () {
+                if (!window.SmartCvQrContact) {
+                    showFeedback('Mô-đun tạo mã QR chưa sẵn sàng. Vui lòng tải lại trang.', 'warning');
+                    return;
+                }
+                const origin = window.location ? window.location.origin : '';
+                const baseContact = Object.assign({}, currentState.qrContact || {});
+                if (els.isPublicSwitch && els.isPublicSwitch.checked) {
+                    const slugText = (els.slugInput && els.slugInput.value) ? normalizeSlugClient(els.slugInput.value) : (baseContact.slug || '');
+                    if (slugText && !baseContact.portfolioUrl) baseContact.portfolioUrl = origin + '/p/' + slugText;
+                    if (slugText && !baseContact.cvUrl) baseContact.cvUrl = origin + '/cv/p/' + slugText;
+                } else {
+                    baseContact.portfolioUrl = '';
+                    baseContact.cvUrl = '';
+                }
+
+                currentState.switchingToQr = true;
+                if (window.bootstrap && window.bootstrap.Modal && els.modal) {
+                    window.bootstrap.Modal.getOrCreateInstance(els.modal).hide();
+                }
+
+                window.SmartCvQrContact.open(baseContact, {
+                    onClose: function () {
+                        if (currentState.dirtyChanged) {
+                            window.location.reload();
+                        }
+                    }
+                });
+            });
+        }
+
         els.modal.addEventListener('hidden.bs.modal', function () {
+            if (currentState.switchingToQr) {
+                currentState.switchingToQr = false;
+                return;
+            }
             if (currentState.dirtyChanged) {
                 window.location.reload();
             }

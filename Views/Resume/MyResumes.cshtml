@@ -520,8 +520,11 @@
 </div>
 
 @await Html.PartialAsync("_ShareSettingsModal")
+@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
 @section Scripts {
+    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
     <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
     <!-- Tải PDF.js tĩnh tại local để tránh lỗi Same-Origin Policy đối với Web Worker -->
     <script src="~/lib/pdfjs/pdf.min.js" asp-append-version="true"></script>

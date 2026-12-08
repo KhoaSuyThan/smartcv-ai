@@ -88,6 +88,12 @@
                                     </a>
                                 }
                             </div>
+                            <button type="button"
+                                    id="btnOpenPortfolioQrModal"
+                                    class="scv-pf-btn scv-pf-btn-outline w-100"
+                                    onclick="openPortfolioQrModal()">
+                                <i class="bi bi-qr-code"></i> Mã QR &amp; Lưu danh bạ
+                            </button>
                             @if (Model.IsOwner && Model.FeaturedResume != null)
                             {
                                 <button type="button"
@@ -568,13 +574,38 @@
 {
     @await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
 }
+@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
 @section Scripts {
+    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
     @if (Model.IsOwner)
     {
         <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
     }
     <script>
+        window.PORTFOLIO_QR_DATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
+            fullName = Model.FullName,
+            jobTitle = Model.ProfessionalTitle,
+            portfolioUrl = !string.IsNullOrEmpty(Model.ActiveSlug) ? Model.PortfolioUrl : null,
+            cvUrl = !string.IsNullOrEmpty(Model.FeaturedResume?.Slug)
+                ? $"{Context.Request.Scheme}://{Context.Request.Host}/cv/p/{Model.FeaturedResume.Slug}"
+                : null,
+            location = Model.ExpectedLocation,
+            summary = Model.Summary,
+            email = Model.IsViewerAuthorized ? Model.Email : null,
+            phone = Model.IsViewerAuthorized ? Model.Phone : null,
+            socialLinks = Model.SocialLinks.Select(s => new { title = s.Title, url = s.Url }),
+            slug = Model.ActiveSlug,
+            canSharePrivateContact = Model.IsViewerAuthorized,
+            isOwner = Model.IsOwner
+        }));
+
+        function openPortfolioQrModal() {
+            if (window.SmartCvQrContact && window.PORTFOLIO_QR_DATA) {
+                window.SmartCvQrContact.open(window.PORTFOLIO_QR_DATA);
+            }
+        }
         function copyPortfolioLink() {
             const shareUrl = "@Model.PortfolioUrl";
             if (navigator.clipboard && window.isSecureContext) {
