@@ -391,6 +391,13 @@ namespace DoAnCS.Data
             {
                 entity.HasIndex(u => u.OrderCode);
             });
+
+            // Filtered Unique Index cho Slug chia sẻ công khai (tránh trùng và cho phép nhiều NULL)
+            modelBuilder.Entity<Resume>()
+                .HasIndex(r => r.Slug)
+                .IsUnique()
+                .HasFilter("[Slug] IS NOT NULL")
+                .HasDatabaseName("UX_Resumes_Slug");
         }
     }
 }

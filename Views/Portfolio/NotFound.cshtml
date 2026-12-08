@@ -1,28 +1,35 @@
 @{
     ViewData["Title"] = "Không tìm thấy Portfolio";
+    ViewData["RobotsMeta"] = "noindex, nofollow, noarchive";
     Layout = "_Layout";
 }
 
-<div class="container py-5 my-5 text-center">
-    <div class="row justify-content-center">
-        <div class="col-md-7 col-lg-6">
-            <div class="card border-0 shadow-sm rounded-4 p-5 bg-white">
-                <div class="mb-4">
-                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning" style="width: 90px; height: 90px;">
-                        <i class="bi bi-shield-lock-fill display-4"></i>
-                    </span>
-                </div>
-                <h3 class="fw-bold text-dark mb-3">Hồ sơ chưa công khai</h3>
-                <p class="text-muted mb-4 lead fs-6">
-                    @(ViewBag.ErrorMessage ?? "Trang Portfolio hoặc hồ sơ cá nhân này không tồn tại hoặc chủ sở hữu chưa bật chế độ công khai.")
-                </p>
-                <div class="d-flex justify-content-center gap-3">
-                    <a href="/" class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm">
-                        <i class="bi bi-house-door me-1"></i> Trang chủ
-                    </a>
-                    <a href="/Jobs" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold">
-                        <i class="bi bi-briefcase me-1"></i> Khám phá việc làm
-                    </a>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/portfolio.css" asp-append-version="true" />
+}
+
+<div id="scv-portfolio-notfound-page">
+    <div class="container py-5 text-center">
+        <div class="row justify-content-center">
+            <div class="col-12 col-md-7 col-lg-5">
+                <div class="scv-pf-gate-card">
+                    <div class="mb-3">
+                        <span class="scv-pf-notfound-icon">
+                            <i class="bi bi-shield-lock-fill"></i>
+                        </span>
+                    </div>
+                    <h1 class="scv-pf-gate-title mb-2">Hồ sơ chưa công khai</h1>
+                    <p class="scv-pf-gate-desc mb-4">
+                        @(ViewBag.ErrorMessage ?? "Trang Portfolio hoặc hồ sơ cá nhân này không tồn tại hoặc chủ sở hữu chưa bật chế độ công khai.")
+                    </p>
+                    <div class="d-flex justify-content-center flex-wrap gap-2">
+                        <a href="/" class="scv-pf-btn scv-pf-btn-primary">
+                            <i class="bi bi-house-door"></i> Trang chủ
+                        </a>
+                        <a href="/Home/Jobs" class="scv-pf-btn scv-pf-btn-surface">
+                            <i class="bi bi-briefcase"></i> Khám phá việc làm
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>

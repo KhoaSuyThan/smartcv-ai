@@ -1,0 +1,229 @@
+@* Partial View: Modal Tạo Mã QR & Danh thiếp vCard chủ động chọn chia sẻ (Privacy-by-Default) *@
+<link rel="stylesheet" href="~/css/pages/qr-contact-modal.css" asp-append-version="true" />
+
+<div class="modal fade" id="smartCvQrModal" tabindex="-1" aria-labelledby="smartCvQrModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content overflow-hidden">
+            <div class="modal-header border-bottom px-4 py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="scv-qr-icon-badge">
+                        <i class="bi bi-qr-code fs-5" aria-hidden="true"></i>
+                    </span>
+                    <div>
+                        <h6 class="modal-title scv-qr-title mb-0" id="smartCvQrModalLabel">Tạo mã QR &amp; Danh thiếp chia sẻ</h6>
+                        <small class="scv-qr-muted" id="qrModalSubtitle">Chọn thông tin muốn chia sẻ</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div id="qrModalFeedback" class="alert d-none small rounded-3 py-2 px-3 mb-3" role="alert"></div>
+
+                <div class="row g-4">
+                    <!-- CỘT TRÁI: Chọn chế độ, trường chia sẻ & cấu hình bản in -->
+                    <div class="col-lg-6">
+                        <div class="scv-qr-panel mb-3">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                <span class="scv-qr-group-heading mb-0">1. Định dạng mã QR</span>
+                                <button type="button" id="btnQrResetPrivacy" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.74rem;">
+                                    <i class="bi bi-shield-lock me-1"></i>Mặc định an toàn
+                                </button>
+                            </div>
+                            <div class="btn-group w-100" role="group" aria-label="Chế độ mã QR">
+                                <input type="radio" class="btn-check" name="qrShareMode" id="qrModeVcard" value="vcard" checked>
+                                <label class="btn btn-outline-primary btn-sm fw-semibold" for="qrModeVcard">
+                                    <i class="bi bi-person-vcard me-1"></i>Danh thiếp (vCard 3.0)
+                                </label>
+
+                                <input type="radio" class="btn-check" name="qrShareMode" id="qrModeUrl" value="url">
+                                <label class="btn btn-outline-primary btn-sm fw-semibold" for="qrModeUrl">
+                                    <i class="bi bi-link-45deg me-1"></i>Chỉ đường dẫn công khai
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Chế độ chỉ đường dẫn URL -->
+                        <div id="qrUrlTargetWrap" class="scv-qr-panel mb-3 d-none">
+                            <div class="scv-qr-group-heading">2. Đường dẫn nhúng vào mã QR</div>
+                            <div class="form-check scv-qr-check-row">
+                                <input class="form-check-input" type="radio" name="qrUrlTarget" id="qrUrlTargetPortfolio" value="portfolio" checked>
+                                <label class="form-check-label" for="qrUrlTargetPortfolio">
+                                    <span class="fw-semibold small d-block">Trang Portfolio công khai</span>
+                                    <span class="scv-qr-field-sub d-block">Mở nhanh trang hồ sơ năng lực trên trình duyệt</span>
+                                </label>
+                            </div>
+                            <div class="form-check scv-qr-check-row">
+                                <input class="form-check-input" type="radio" name="qrUrlTarget" id="qrUrlTargetCv" value="cv">
+                                <label class="form-check-label" for="qrUrlTargetCv">
+                                    <span class="fw-semibold small d-block">Trang CV trực tuyến</span>
+                                    <span class="scv-qr-field-sub d-block">Mở trực tiếp bản CV công khai</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Chế độ Danh thiếp vCard -->
+                        <div id="qrVcardFieldsWrap">
+                            <div class="scv-qr-panel mb-3">
+                                <div class="scv-qr-group-heading">2. Thông tin công khai (Chủ động bật/tắt)</div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldFullName">
+                                    <label class="form-check-label" for="qrFieldFullName">
+                                        <span class="fw-semibold small d-block">Họ và tên</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldFullNameValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldTitle">
+                                    <label class="form-check-label" for="qrFieldTitle">
+                                        <span class="fw-semibold small d-block">Chức danh chuyên môn</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldTitleValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldPortfolioUrl">
+                                    <label class="form-check-label" for="qrFieldPortfolioUrl">
+                                        <span class="fw-semibold small d-block">Link Portfolio công khai</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldPortfolioUrlValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldCvUrl">
+                                    <label class="form-check-label" for="qrFieldCvUrl">
+                                        <span class="fw-semibold small d-block">Link CV trực tuyến</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldCvUrlValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldLocation">
+                                    <label class="form-check-label" for="qrFieldLocation">
+                                        <span class="fw-semibold small d-block">Khu vực làm việc (Tỉnh/TP)</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldLocationValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldNote">
+                                    <label class="form-check-label" for="qrFieldNote">
+                                        <span class="fw-semibold small d-block">Ghi chú giới thiệu ngắn</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldNoteValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="mt-2 pt-2 border-top" style="border-color: var(--scv-border) !important;">
+                                    <div class="small fw-semibold mb-2 scv-qr-muted">Liên kết mạng xã hội / Portfolio</div>
+                                    <div id="qrSocialFieldsList"></div>
+                                </div>
+                            </div>
+
+                            <div class="scv-qr-panel mb-3">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="scv-qr-group-heading mb-0">3. Liên hệ riêng tư (Tắt mặc định)</span>
+                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.7rem;">Chỉ nhúng khi tự chọn</span>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldEmail">
+                                    <label class="form-check-label" for="qrFieldEmail">
+                                        <span class="fw-semibold small d-block">Email cá nhân</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldEmailValue"></span>
+                                    </label>
+                                </div>
+
+                                <div class="form-check scv-qr-check-row">
+                                    <input class="form-check-input" type="checkbox" id="qrFieldPhone">
+                                    <label class="form-check-label" for="qrFieldPhone">
+                                        <span class="fw-semibold small d-block">Số điện thoại cá nhân</span>
+                                        <span class="scv-qr-field-sub d-block" id="qrFieldPhoneValue"></span>
+                                    </label>
+                                </div>
+
+                                <div id="qrPiiWarningBox" class="scv-qr-pii-alert mt-2 d-none">
+                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                    Bạn đang chủ động nhúng Email/SĐT vào mã QR. Bất kỳ ai quét hoặc lưu tệp <code>.vcf</code> đều sẽ thấy thông tin này.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Cấu hình bản in -->
+                        <div class="scv-qr-panel">
+                            <div class="scv-qr-group-heading">Tối ưu quét trên iOS / Android &amp; Bản in</div>
+                            <div class="row g-2">
+                                <div class="col-sm-7">
+                                    <label class="form-label small fw-semibold mb-1" for="qrEccLevelSelect">Mức sửa lỗi (ECC)</label>
+                                    <select id="qrEccLevelSelect" class="form-select form-select-sm">
+                                        <option value="M">M (15% - Mặc định cân đối)</option>
+                                        <option value="Q">Q (25% - Khuyên dùng cho bản in)</option>
+                                        <option value="H">H (30% - Chống trầy/mờ mực tối đa)</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label class="form-label small fw-semibold mb-1" for="qrPrintSizeSelect">Kích thước in</label>
+                                    <select id="qrPrintSizeSelect" class="form-select form-select-sm">
+                                        <option value="2.5">2.5 × 2.5 cm (Gọn)</option>
+                                        <option value="3.5" selected>3.5 × 3.5 cm (Chuẩn CV)</option>
+                                        <option value="5">5.0 × 5.0 cm (Danh thiếp)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CỘT PHẢI: Mã QR, Preview dữ liệu trước khi tải/lưu danh bạ & Nút xuất -->
+                    <div class="col-lg-6">
+                        <div class="scv-qr-stage-wrap mb-3">
+                            <div id="qrSvgStage" class="scv-qr-stage" aria-live="polite"></div>
+                            <span id="qrSpecBadge" class="scv-qr-spec-chip">Đang tạo mã QR...</span>
+                            <div id="qrScanabilityHint" class="small scv-qr-muted text-center"></div>
+                        </div>
+
+                        <div class="scv-qr-panel-surface mb-3">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <span class="fw-bold small scv-qr-title">
+                                    <i class="bi bi-eye me-1 text-primary"></i>Xem trước dữ liệu trước khi tải / lưu danh bạ
+                                </span>
+                                <span id="qrPrivacyStatusBadge" class="scv-qr-pill scv-qr-pill-safe"></span>
+                            </div>
+
+                            <div id="qrPreviewFieldsList" class="scv-qr-preview-list mb-2"></div>
+
+                            <details>
+                                <summary class="small fw-semibold scv-qr-muted" style="cursor: pointer;">
+                                    Xem nguyên văn dữ liệu sẽ mã hóa (vCard 3.0 / URL)
+                                </summary>
+                                <pre id="qrRawPayloadCode" class="scv-qr-raw-code"></pre>
+                            </details>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" id="btnDownloadQrPng" class="btn btn-primary btn-sm px-3 fw-semibold flex-grow-1">
+                                <i class="bi bi-download me-1"></i>Tải PNG (1024px)
+                            </button>
+                            <button type="button" id="btnDownloadQrSvg" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                                <i class="bi bi-filetype-svg me-1"></i>Tải SVG
+                            </button>
+                            <button type="button" id="btnPrintQrCard" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                                <i class="bi bi-printer me-1"></i>In thẻ QR
+                            </button>
+                            <button type="button" id="btnDownloadVCard" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
+                                <i class="bi bi-person-plus me-1"></i>Lưu danh bạ (.vcf)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top px-4 py-3 d-flex justify-content-between flex-wrap gap-2">
+                <small class="scv-qr-muted">
+                    <i class="bi bi-shield-lock me-1"></i>Mã QR được tạo trực tiếp trên trình duyệt, không gửi dữ liệu cá nhân ra bên ngoài.
+                </small>
+                <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>

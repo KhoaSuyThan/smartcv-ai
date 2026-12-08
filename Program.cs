@@ -60,6 +60,8 @@ builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisServ
 builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configuration.GetSection("VoiceWpm"));
 builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 
@@ -396,6 +398,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception secDbEx)
     {
         Log.Warning(secDbEx, "[Security DB Warning] Lỗi đồng bộ CSDL Bảo mật");
+    }
+
+    try
+    {
+        await PublicShareDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Public Share DB] Schema SharePasscodeHash, ShareTokenVersion, AllowSearchIndexing & UX_Resumes_Slug đã đồng bộ thành công.");
+    }
+    catch (Exception shareDbEx)
+    {
+        Log.Warning(shareDbEx, "[Public Share DB Warning] Lỗi đồng bộ CSDL Chia sẻ công khai");
     }
 }
 

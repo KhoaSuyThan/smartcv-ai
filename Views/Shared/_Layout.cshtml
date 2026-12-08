@@ -86,6 +86,10 @@
         var absoluteShareBannerUrl = $"{request.Scheme}://{request.Host}{Url.Content("~/images/share-banner.png")}";
     }
     <meta name="description" content="@pageDescription" />
+    @if (ViewData["RobotsMeta"] is string robotsMeta && !string.IsNullOrWhiteSpace(robotsMeta))
+    {
+        <meta name="robots" content="@robotsMeta" />
+    }
     <meta property="og:title" content="@pageTitle" />
     <meta property="og:description" content="@pageDescription" />
     <meta property="og:image" content="@absoluteShareBannerUrl" />

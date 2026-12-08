@@ -393,6 +393,37 @@
                                         </button>
                                     }
                                 </div>
+
+                                <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
+                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                        @if (cv.IsPublic)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.7rem;">
+                                                <i class="bi bi-globe2 me-1"></i>Công khai
+                                            </span>
+                                            @if (!string.IsNullOrWhiteSpace(cv.SharePasscodeHash))
+                                            {
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill" style="font-size: 0.7rem;" title="Đang bảo vệ bằng mật khẩu chia sẻ">
+                                                    <i class="bi bi-shield-lock-fill"></i>
+                                                </span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.7rem;">
+                                                <i class="bi bi-lock me-1"></i>Riêng tư
+                                            </span>
+                                        }
+                                    </div>
+                                    <button type="button"
+                                            class="scv-btn scv-btn-outline-accent"
+                                            style="font-size: 0.78rem; padding: 0.28rem 0.75rem;"
+                                            onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)"
+                                            title="Cài đặt Slug, Công khai, Passcode, Thu hồi link &amp; Robots/NoIndex">
+                                        <i class="bi bi-share-fill"></i>
+                                        <span>Chia sẻ</span>
+                                    </button>
+                                </div>
                             </div>
                         </article>
                     </div>
@@ -488,7 +519,13 @@
     </div>
 </div>
 
+@await Html.PartialAsync("_ShareSettingsModal")
+@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
+
 @section Scripts {
+    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
+    <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
     <!-- Tải PDF.js tĩnh tại local để tránh lỗi Same-Origin Policy đối với Web Worker -->
     <script src="~/lib/pdfjs/pdf.min.js" asp-append-version="true"></script>
     <script>

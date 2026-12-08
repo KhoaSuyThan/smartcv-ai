@@ -10,11 +10,13 @@ namespace DoAnCS.Controllers
     {
         private readonly IConfiguration _config;
         private readonly Data.AppDbContext _context;
+        private readonly IPublicShareAccessService _shareAccess;
 
-        public FileController(IConfiguration config, Data.AppDbContext context)
+        public FileController(IConfiguration config, Data.AppDbContext context, IPublicShareAccessService shareAccess)
         {
             _config = config;
             _context = context;
+            _shareAccess = shareAccess;
         }
 
         [HttpGet("/uploads/cvs/{filename}")]
@@ -33,38 +35,28 @@ namespace DoAnCS.Controllers
             var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.FileUploadUrl == "/uploads/cvs/" + filename);
             if (resume == null) return NotFound();
 
-            if (!resume.IsPublic)
+            var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume, allowAppliedRecruiter: true);
+            if (access.RequiresPasscode)
             {
-                var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-                int currentUserId = int.TryParse(userIdClaim, out int uid) ? uid : 0;
-
-                if (currentUserId == 0)
+                if (!string.IsNullOrWhiteSpace(resume.Slug))
                 {
-                    return RedirectToAction("Login", "Account");
+                    return Redirect($"/cv/p/{resume.Slug}");
                 }
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, "noindex, nofollow, noarchive", noStore: true);
+                return NotFound();
+            }
 
-                bool isOwner = resume.UserID == currentUserId;
-                bool isAdmin = User.IsInRole("Admin");
-                bool isAuthorizedRecruiter = false;
-
-                // SEC-03: Recruiter chỉ được tải CV riêng tư nếu ứng viên đã nộp đơn vào Job thuộc công ty của Recruiter đó
-                if (!isOwner && !isAdmin && User.IsInRole("Recruiter"))
-                {
-                    var companyIdClaim = User.FindFirst("CompanyID")?.Value;
-                    if (int.TryParse(companyIdClaim, out int companyId) && companyId > 0)
-                    {
-                        isAuthorizedRecruiter = await _context.Applications
-                            .AnyAsync(a => a.ResumeID == resume.ResumeID && a.Job != null && a.Job.CompanyID == companyId);
-                    }
-                }
-
-                if (!isOwner && !isAdmin && !isAuthorizedRecruiter)
-                {
-                    return Forbid();
-                }
+            if (!access.Allowed)
+            {
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, "noindex, nofollow, noarchive", noStore: true);
+                return NotFound();
             }
 
             if (!System.IO.File.Exists(filePath)) return NotFound();
+
+            string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            bool noStore = !resume.IsPublic || !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: noStore);
 
             var provider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
             if (!provider.TryGetContentType(filePath, out var contentType))

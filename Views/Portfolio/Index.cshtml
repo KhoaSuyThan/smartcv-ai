@@ -4,626 +4,507 @@
     ViewData["Description"] = $"Khám phá hồ sơ năng lực, kinh nghiệm làm việc và các bản CV công khai của {Model.FullName} ({Model.ProfessionalTitle}) trên SmartCV.";
     Layout = "_Layout";
 
-    var defaultAvatar = $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(Model.FullName)}&background=0d6efd&color=fff&size=256";
+    var defaultAvatar = $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(Model.FullName)}&background=2563eb&color=fff&size=256";
     var avatarSrc = !string.IsNullOrWhiteSpace(Model.AvatarUrl) ? Model.AvatarUrl : defaultAvatar;
+    bool hasLeftContent = !string.IsNullOrWhiteSpace(Model.Summary) || Model.TimelineItems.Any();
 }
 
 @section Styles {
-    <style>
-        /* Portfolio Hero & Canvas */
-        .portfolio-hero {
-            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #6366f1 100%);
-            border-radius: 0 0 2.5rem 2.5rem;
-            padding: 4.5rem 0 7rem 0;
-            color: #ffffff;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .portfolio-hero::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -20%;
-            width: 140%;
-            height: 200%;
-            background: radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.15) 0%, transparent 40%),
-                        radial-gradient(circle at 80% 70%, rgba(255, 255, 255, 0.1) 0%, transparent 35%);
-            pointer-events: none;
-        }
-
-        .portfolio-container {
-            margin-top: -5rem;
-            position: relative;
-            z-index: 5;
-        }
-
-        /* Profile Glass Card */
-        .portfolio-main-card {
-            background: #ffffff;
-            border-radius: 1.75rem;
-            border: 1px solid rgba(226, 232, 240, 0.8);
-            box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.08);
-            transition: all 0.3s ease;
-        }
-
-        /* Avatar with OpenToWork Pulse */
-        .portfolio-avatar-wrap {
-            position: relative;
-            width: 140px;
-            height: 140px;
-            margin: 0 auto;
-        }
-
-        .portfolio-avatar {
-            width: 140px;
-            height: 140px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 5px solid #ffffff;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
-            background: #ffffff;
-        }
-
-        .pulse-opentowork {
-            position: absolute;
-            bottom: 4px;
-            right: 4px;
-            width: 26px;
-            height: 26px;
-            background-color: #10b981;
-            border: 3.5px solid #ffffff;
-            border-radius: 50%;
-            box-shadow: 0 0 0 rgba(16, 185, 129, 0.6);
-            animation: pulse-ring 2s infinite;
-        }
-
-        @@keyframes pulse-ring {
-            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-            70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-
-        /* Metric Chips */
-        .metric-chip {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 1rem;
-            padding: 0.75rem 1rem;
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .metric-chip:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-        }
-
-        .metric-icon-box {
-            width: 42px;
-            height: 42px;
-            border-radius: 0.75rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.25rem;
-            flex-shrink: 0;
-        }
-
-        /* Section Headings */
-        .section-header-title {
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.02em;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 1.25rem;
-        }
-
-        .section-header-title i {
-            color: #3b82f6;
-        }
-
-        /* Skills Chips */
-        .skill-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            padding: 0.5rem 1rem;
-            background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
-            border: 1px solid #bfdbfe;
-            color: #1e40af;
-            border-radius: 9999px;
-            font-size: 0.875rem;
-            font-weight: 600;
-            transition: all 0.2s ease;
-        }
-
-        .skill-pill:hover {
-            background: #3b82f6;
-            color: #ffffff;
-            border-color: #3b82f6;
-            transform: translateY(-2px);
-            box-shadow: 0 4px 10px rgba(59, 130, 246, 0.25);
-        }
-
-        /* Timeline Styles */
-        .portfolio-timeline {
-            position: relative;
-            padding-left: 2rem;
-        }
-
-        .portfolio-timeline::before {
-            content: '';
-            position: absolute;
-            left: 0.6rem;
-            top: 0.5rem;
-            bottom: 0.5rem;
-            width: 3px;
-            background: #e2e8f0;
-            border-radius: 2px;
-        }
-
-        .timeline-node {
-            position: relative;
-            margin-bottom: 2rem;
-        }
-
-        .timeline-node:last-child {
-            margin-bottom: 0;
-        }
-
-        .timeline-marker {
-            position: absolute;
-            left: -2rem;
-            top: 0.15rem;
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            background: #ffffff;
-            border: 3px solid #3b82f6;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
-            z-index: 2;
-        }
-
-        .timeline-content-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 1rem;
-            padding: 1.25rem 1.5rem;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .timeline-content-card:hover {
-            border-color: #93c5fd;
-            box-shadow: 0 8px 24px rgba(59, 130, 246, 0.08);
-        }
-
-        /* CV Showcase Cards */
-        .cv-showcase-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 1.25rem;
-            padding: 1.25rem;
-            transition: all 0.25s ease;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .cv-showcase-card:hover {
-            transform: translateY(-4px);
-            border-color: #3b82f6;
-            box-shadow: 0 12px 30px rgba(59, 130, 246, 0.12);
-        }
-
-        .cv-showcase-badge {
-            font-size: 0.7rem;
-            font-weight: 700;
-            padding: 0.25rem 0.6rem;
-            border-radius: 0.5rem;
-        }
-
-        /* Copy link toast feedback */
-        .portfolio-toast {
-            position: fixed;
-            bottom: 2rem;
-            right: 2rem;
-            background: #0f172a;
-            color: #ffffff;
-            padding: 0.85rem 1.4rem;
-            border-radius: 9999px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-            z-index: 99999;
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            transform: translateY(100px);
-            opacity: 0;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .portfolio-toast.show {
-            transform: translateY(0);
-            opacity: 1;
-        }
-    </style>
+    <link rel="stylesheet" href="~/css/pages/portfolio.css" asp-append-version="true" />
 }
 
-<!-- Hero Cover -->
-<section class="portfolio-hero">
-    <div class="container text-center">
-        <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-3 py-1 mb-3 text-uppercase fw-bold" style="letter-spacing: 0.08em; font-size: 0.75rem;">
-            <i class="bi bi-person-badge me-1"></i> Trang Portfolio Trực Tuyến
-        </span>
-        <h1 class="display-5 fw-extrabold mb-2">@Model.FullName</h1>
-        <p class="lead mb-0 text-white-50 fs-5">
-            @(string.IsNullOrWhiteSpace(Model.ProfessionalTitle) ? "Hồ sơ năng lực & Kinh nghiệm nghề nghiệp" : Model.ProfessionalTitle)
-        </p>
-    </div>
-</section>
-
-<!-- Main Container -->
-<div class="container portfolio-container pb-5">
-    <!-- Header Profile Card -->
-    <div class="portfolio-main-card p-4 p-md-5 mb-4">
-        <div class="row align-items-center g-4">
-            <!-- Left: Avatar & Badges -->
-            <div class="col-lg-3 text-center">
-                <div class="portfolio-avatar-wrap mb-3">
-                    <img src="@avatarSrc" alt="@Model.FullName" class="portfolio-avatar" onerror="this.src='@defaultAvatar'" />
-                    @if (Model.IsOpenToWork)
+<div id="scv-portfolio-page">
+    <div class="container">
+        <!-- Header Profile Card chuẩn SaaS -->
+        <section class="scv-pf-header-card">
+            <div class="scv-pf-top-strip">
+                <span class="scv-pf-eyebrow">
+                    <i class="bi bi-person-badge"></i>
+                    <span>Trang Portfolio Trực Tuyến</span>
+                </span>
+                <div class="scv-pf-status-pills">
+                    @if (Model.HasPasscode)
                     {
-                        <span class="pulse-opentowork" title="Đang tìm kiếm cơ hội việc làm (#OpenToWork)"></span>
-                    }
-                </div>
-                <h4 class="fw-bold mb-1 text-dark">@Model.FullName</h4>
-                <p class="text-muted small mb-2">@Model.ProfessionalTitle</p>
-
-                <div class="d-flex justify-content-center gap-2 flex-wrap">
-                    @if (Model.IsOpenToWork)
-                    {
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-bold">
-                            <i class="bi bi-broadcast me-1"></i>#OpenToWork
+                        <span class="scv-pf-chip scv-pf-chip-warning">
+                            <i class="bi bi-shield-lock-fill"></i> Bảo vệ bằng Passcode
                         </span>
                     }
-                    @if (Model.IsPro)
+                    @if (!Model.AllowSearchIndexing)
                     {
-                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1 fw-bold">
-                            <i class="bi bi-award-fill me-1"></i>PRO Member
+                        <span class="scv-pf-chip scv-pf-chip-muted">
+                            <i class="bi bi-eye-slash"></i> Chặn lập chỉ mục (noindex)
                         </span>
                     }
                 </div>
             </div>
 
-            <!-- Middle: Quick Metrics -->
-            <div class="col-lg-6">
-                <div class="row g-3">
-                    <!-- Location -->
-                    <div class="col-sm-6">
-                        <div class="metric-chip">
-                            <div class="metric-icon-box bg-primary-subtle text-primary">
-                                <i class="bi bi-geo-alt-fill"></i>
+            <div class="scv-pf-header-body">
+                <div class="row align-items-center g-4">
+                    <div class="col-lg-8">
+                        <div class="scv-pf-identity">
+                            <div class="scv-pf-avatar-wrap">
+                                <img src="@avatarSrc" alt="@Model.FullName" class="scv-pf-avatar" onerror="this.src='@defaultAvatar'" />
+                                @if (Model.IsOpenToWork)
+                                {
+                                    <span class="scv-pf-opentowork-dot" title="Đang tìm kiếm cơ hội việc làm (#OpenToWork)"></span>
+                                }
                             </div>
-                            <div class="overflow-hidden">
-                                <div class="text-muted small">Địa điểm làm việc</div>
-                                <div class="fw-bold text-dark text-truncate">
-                                    @(string.IsNullOrWhiteSpace(Model.ExpectedLocation) ? "Việt Nam" : Model.ExpectedLocation)
+                            <div class="min-w-0">
+                                <h1 class="scv-pf-name">@Model.FullName</h1>
+                                <p class="scv-pf-role">
+                                    @(string.IsNullOrWhiteSpace(Model.ProfessionalTitle) ? "Hồ sơ năng lực & Kinh nghiệm nghề nghiệp" : Model.ProfessionalTitle)
+                                </p>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if (Model.IsOpenToWork)
+                                    {
+                                        <span class="scv-pf-chip scv-pf-chip-success">
+                                            <i class="bi bi-broadcast"></i> #OpenToWork
+                                        </span>
+                                    }
+                                    @if (Model.IsPro)
+                                    {
+                                        <span class="scv-pf-chip scv-pf-chip-warning">
+                                            <i class="bi bi-award-fill"></i> PRO Member
+                                        </span>
+                                    }
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Experience -->
-                    <div class="col-sm-6">
-                        <div class="metric-chip">
-                            <div class="metric-icon-box bg-info-subtle text-info">
-                                <i class="bi bi-briefcase-fill"></i>
+                    <div class="col-lg-4">
+                        <div class="scv-pf-actions">
+                            <button type="button" class="scv-pf-btn scv-pf-btn-primary w-100" onclick="copyPortfolioLink()">
+                                <i class="bi bi-link-45deg"></i> Sao chép Link Portfolio
+                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="scv-pf-btn scv-pf-btn-outline flex-grow-1" data-bs-toggle="modal" data-bs-target="#contactModal">
+                                    <i class="bi bi-envelope"></i> Liên hệ
+                                </button>
+                                @if (Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug))
+                                {
+                                    <a href="@Model.FeaturedResume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface flex-grow-1">
+                                        <i class="bi bi-file-earmark-person"></i> Xem CV
+                                    </a>
+                                }
                             </div>
-                            <div class="overflow-hidden">
-                                <div class="text-muted small">Kinh nghiệm</div>
-                                <div class="fw-bold text-dark text-truncate">
-                                    @(!string.IsNullOrWhiteSpace(Model.YearsOfExperience) ? $"{Model.YearsOfExperience} năm" : "Chuyên môn")
-                                </div>
+                            <button type="button"
+                                    id="btnOpenPortfolioQrModal"
+                                    class="scv-pf-btn scv-pf-btn-outline w-100"
+                                    onclick="openPortfolioQrModal()">
+                                <i class="bi bi-qr-code"></i> Mã QR &amp; Lưu danh bạ
+                            </button>
+                            @if (Model.IsOwner && Model.FeaturedResume != null)
+                            {
+                                <button type="button"
+                                        class="scv-pf-btn scv-pf-btn-surface w-100"
+                                        onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@Model.FeaturedResume.ResumeID)">
+                                    <i class="bi bi-sliders"></i> Quản lý chia sẻ &amp; Bảo mật
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 Metric Chips -->
+                <div class="scv-pf-metrics-grid">
+                    <div class="scv-pf-metric-chip">
+                        <div class="scv-pf-metric-icon scv-pf-icon-accent">
+                            <i class="bi bi-geo-alt-fill"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="scv-pf-metric-label">Địa điểm làm việc</div>
+                            <div class="scv-pf-metric-val text-truncate">
+                                @(string.IsNullOrWhiteSpace(Model.ExpectedLocation) ? "Việt Nam" : Model.ExpectedLocation)
                             </div>
                         </div>
                     </div>
 
-                    <!-- Salary Expected -->
-                    <div class="col-sm-6">
-                        <div class="metric-chip">
-                            <div class="metric-icon-box bg-success-subtle text-success">
-                                <i class="bi bi-cash-stack"></i>
-                            </div>
-                            <div class="overflow-hidden">
-                                <div class="text-muted small">Mức lương kỳ vọng</div>
-                                <div class="fw-bold text-dark text-truncate">
-                                    @(Model.ExpectedSalary.HasValue ? $"{Model.ExpectedSalary.Value} Triệu VNĐ" : "Thỏa thuận")
-                                </div>
+                    <div class="scv-pf-metric-chip">
+                        <div class="scv-pf-metric-icon scv-pf-icon-indigo">
+                            <i class="bi bi-briefcase-fill"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="scv-pf-metric-label">Kinh nghiệm</div>
+                            <div class="scv-pf-metric-val text-truncate">
+                                @(!string.IsNullOrWhiteSpace(Model.YearsOfExperience) ? $"{Model.YearsOfExperience} năm" : "Chuyên môn")
                             </div>
                         </div>
                     </div>
 
-                    <!-- Views count -->
-                    <div class="col-sm-6">
-                        <div class="metric-chip">
-                            <div class="metric-icon-box bg-secondary-subtle text-secondary">
-                                <i class="bi bi-eye-fill"></i>
+                    <div class="scv-pf-metric-chip">
+                        <div class="scv-pf-metric-icon scv-pf-icon-success">
+                            <i class="bi bi-cash-stack"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="scv-pf-metric-label">Mức lương kỳ vọng</div>
+                            <div class="scv-pf-metric-val text-truncate">
+                                @(Model.ExpectedSalary.HasValue ? $"{Model.ExpectedSalary.Value} Triệu VNĐ" : "Thỏa thuận")
                             </div>
-                            <div class="overflow-hidden">
-                                <div class="text-muted small">Lượt quan tâm</div>
-                                <div class="fw-bold text-dark text-truncate">
-                                    @Model.TotalViews lượt xem
-                                </div>
+                        </div>
+                    </div>
+
+                    <div class="scv-pf-metric-chip">
+                        <div class="scv-pf-metric-icon scv-pf-icon-neutral">
+                            <i class="bi bi-eye-fill"></i>
+                        </div>
+                        <div class="overflow-hidden">
+                            <div class="scv-pf-metric-label">Lượt quan tâm</div>
+                            <div class="scv-pf-metric-val text-truncate">
+                                @Model.TotalViews lượt xem
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Social and Portfolio Links -->
+                <!-- Social Links -->
                 @if (Model.SocialLinks.Any())
                 {
-                    <div class="d-flex align-items-center gap-2 flex-wrap mt-3 pt-2 border-top">
-                        <span class="text-muted small fw-semibold me-1"><i class="bi bi-share me-1"></i>Liên kết:</span>
+                    <div class="scv-pf-socials">
+                        <span class="small fw-semibold me-1" style="color: var(--scv-text-muted);">
+                            <i class="bi bi-share me-1"></i>Liên kết:
+                        </span>
                         @foreach (var link in Model.SocialLinks)
                         {
-                            <a href="@link.Url" target="_blank" rel="noopener noreferrer" 
-                               class="btn btn-sm btn-outline-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1 shadow-sm"
-                               title="@link.Url">
+                            <a href="@link.Url" target="_blank" rel="noopener noreferrer" class="scv-pf-social-link" title="@link.Url">
                                 <i class="bi @link.IconClass"></i> @link.Title
                             </a>
                         }
                     </div>
                 }
             </div>
+        </section>
 
-            <!-- Right: Action Buttons -->
-            <div class="col-lg-3 text-center text-lg-end">
-                <div class="d-flex flex-column gap-2">
-                    <button type="button" class="btn btn-primary rounded-pill py-2 px-4 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2" 
-                            onclick="copyPortfolioLink()">
-                        <i class="bi bi-link-45deg fs-5"></i> Sao chép Link Portfolio
-                    </button>
-
-                    <button type="button" class="btn btn-outline-primary rounded-pill py-2 px-4 fw-bold d-flex align-items-center justify-content-center gap-2"
-                            data-bs-toggle="modal" data-bs-target="#contactModal">
-                        <i class="bi bi-envelope-heart-fill"></i> Liên hệ ứng viên
-                    </button>
-
-                    @if (Model.FeaturedResume != null)
+        <!-- Main Layout: Tự động cân đối 2 cột khi có đủ nội dung hoặc mở rộng thẻ CV khi không có Timeline/Summary -->
+        <div class="row g-4">
+            @if (hasLeftContent)
+            {
+                <div class="col-lg-8">
+                    @if (!string.IsNullOrWhiteSpace(Model.Summary))
                     {
-                        <a href="@Model.FeaturedResume.PublicViewUrl" target="_blank" class="btn btn-light border rounded-pill py-2 px-4 fw-semibold text-secondary d-flex align-items-center justify-content-center gap-2">
-                            <i class="bi bi-file-earmark-person-fill text-primary"></i> Xem CV Nổi Bật
-                        </a>
+                        <div class="scv-pf-card">
+                            <h2 class="scv-pf-section-title">
+                                <i class="bi bi-person-lines-fill"></i> Giới thiệu bản thân
+                            </h2>
+                            <div class="scv-pf-summary-text">@Model.Summary</div>
+                        </div>
+                    }
+
+                    @if (Model.TimelineItems.Any())
+                    {
+                        <div class="scv-pf-card">
+                            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-3 gap-2">
+                                <h2 class="scv-pf-section-title mb-0">
+                                    <i class="bi bi-award-fill"></i> Hành trình sự nghiệp &amp; Học vấn
+                                </h2>
+                                <div class="scv-pf-filter-group" role="group" aria-label="Lọc hành trình">
+                                    <button type="button" class="scv-pf-filter-btn active timeline-filter-btn" data-filter="all">Tất cả</button>
+                                    <button type="button" class="scv-pf-filter-btn timeline-filter-btn" data-filter="Experience">Kinh nghiệm</button>
+                                    <button type="button" class="scv-pf-filter-btn timeline-filter-btn" data-filter="Education">Học vấn</button>
+                                    <button type="button" class="scv-pf-filter-btn timeline-filter-btn" data-filter="Project">Dự án</button>
+                                </div>
+                            </div>
+
+                            <div class="scv-pf-timeline">
+                                @foreach (var item in Model.TimelineItems)
+                                {
+                                    <div class="scv-pf-timeline-node timeline-item-@item.Category" data-category="@item.Category">
+                                        <div class="scv-pf-timeline-marker"></div>
+                                        <div class="scv-pf-timeline-item">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
+                                                <h3 class="scv-pf-timeline-title">@item.Title</h3>
+                                                @if (!string.IsNullOrWhiteSpace(item.Time))
+                                                {
+                                                    <span class="scv-pf-timeline-time">
+                                                        <i class="bi bi-clock me-1"></i>@item.Time
+                                                    </span>
+                                                }
+                                            </div>
+
+                                            @if (!string.IsNullOrWhiteSpace(item.Subtitle))
+                                            {
+                                                <div class="small fw-semibold mb-2" style="color: var(--scv-accent);">
+                                                    <i class="bi bi-building me-1"></i>@item.Subtitle
+                                                </div>
+                                            }
+
+                                            @if (!string.IsNullOrWhiteSpace(item.Description))
+                                            {
+                                                <p class="small mb-0 lh-base" style="color: var(--scv-text-secondary); white-space: pre-line;">@item.Description</p>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
                     }
                 </div>
-            </div>
+
+                <div class="col-lg-4">
+                    @if (Model.Skills.Any())
+                    {
+                        <div class="scv-pf-card">
+                            <h2 class="scv-pf-section-title">
+                                <i class="bi bi-lightning-charge-fill"></i> Kỹ năng chuyên môn
+                            </h2>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var skill in Model.Skills)
+                                {
+                                    <span class="scv-pf-skill">
+                                        <i class="bi bi-check2-circle"></i> @skill
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="scv-pf-card">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h2 class="scv-pf-section-title mb-0">
+                                <i class="bi bi-file-earmark-text-fill"></i> Hồ sơ CV trực tuyến
+                            </h2>
+                            <span class="scv-pf-chip scv-pf-chip-muted">@Model.PublicResumes.Count bản</span>
+                        </div>
+
+                        @if (!Model.PublicResumes.Any())
+                        {
+                            <div class="text-center py-4" style="color: var(--scv-text-muted);">
+                                <i class="bi bi-file-earmark-slash display-6 d-block mb-2 opacity-50"></i>
+                                <span class="small">Chưa có bản CV nào được công khai</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-column gap-3">
+                                @foreach (var resume in Model.PublicResumes)
+                                {
+                                    bool isPdf = !string.IsNullOrEmpty(resume.FileUploadUrl);
+                                    <div class="scv-pf-cv-card">
+                                        <div class="d-flex align-items-start gap-3 mb-3">
+                                            <div class="scv-pf-metric-icon @(isPdf ? "scv-pf-cv-icon-pdf" : "scv-pf-cv-icon-web")">
+                                                <i class="bi @(isPdf ? "bi-file-pdf" : "bi-file-earmark-person")"></i>
+                                            </div>
+                                            <div class="overflow-hidden flex-grow-1">
+                                                <h3 class="scv-pf-cv-title text-truncate" title="@resume.Title">@resume.Title</h3>
+                                                <div class="small text-truncate mb-1" style="color: var(--scv-text-secondary);">
+                                                    @(string.IsNullOrWhiteSpace(resume.JobTitle) ? "Vị trí ứng tuyển" : resume.JobTitle)
+                                                </div>
+                                                <div class="scv-pf-cv-meta d-flex align-items-center gap-2">
+                                                    <span><i class="bi bi-calendar3 me-1"></i>@resume.UpdatedAt.ToString("dd/MM/yyyy")</span>
+                                                    <span>•</span>
+                                                    <span><i class="bi bi-eye me-1"></i>@resume.ViewCount xem</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="d-flex gap-2">
+                                            @if (!string.IsNullOrEmpty(resume.Slug))
+                                            {
+                                                <a href="@resume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-primary flex-grow-1">
+                                                    <i class="bi bi-eye-fill"></i> Xem trực tuyến
+                                                </a>
+                                            }
+                                            @if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                                            {
+                                                <a href="@resume.FileUploadUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface" title="Tải xuống bản PDF">
+                                                    <i class="bi bi-download"></i>
+                                                </a>
+                                            }
+                                            @if (Model.IsOwner)
+                                            {
+                                                <button type="button"
+                                                        class="scv-pf-btn scv-pf-btn-surface"
+                                                        onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@resume.ResumeID)"
+                                                        title="Cài đặt chia sẻ &amp; Passcode">
+                                                    <i class="bi bi-sliders"></i>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="scv-pf-verify-card">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-shield-check fs-4" style="color: var(--scv-accent);"></i>
+                            <h3 class="h6 fw-bold mb-0">SmartCV Portfolio Xác Thực</h3>
+                        </div>
+                        <p class="scv-pf-verify-sub mb-3">
+                            Hồ sơ năng lực trực tuyến được quản lý theo đường dẫn slug riêng và kiểm soát quyền chia sẻ bởi chủ sở hữu.
+                        </p>
+                        <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
+                            <i class="bi bi-share"></i> Chia sẻ hồ sơ này
+                        </button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <!-- Khi ứng viên chưa nhập Summary / Timeline: Trải đều Hồ sơ CV & Kỹ năng sang col-lg-8 để không bị trống lệch -->
+                <div class="col-lg-8">
+                    @if (Model.Skills.Any())
+                    {
+                        <div class="scv-pf-card">
+                            <h2 class="scv-pf-section-title">
+                                <i class="bi bi-lightning-charge-fill"></i> Kỹ năng chuyên môn
+                            </h2>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var skill in Model.Skills)
+                                {
+                                    <span class="scv-pf-skill">
+                                        <i class="bi bi-check2-circle"></i> @skill
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="scv-pf-card">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h2 class="scv-pf-section-title mb-0">
+                                <i class="bi bi-file-earmark-text-fill"></i> Hồ sơ CV trực tuyến
+                            </h2>
+                            <span class="scv-pf-chip scv-pf-chip-muted">@Model.PublicResumes.Count bản</span>
+                        </div>
+
+                        @if (!Model.PublicResumes.Any())
+                        {
+                            <div class="text-center py-4" style="color: var(--scv-text-muted);">
+                                <i class="bi bi-file-earmark-slash display-6 d-block mb-2 opacity-50"></i>
+                                <span class="small">Chưa có bản CV nào được công khai</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="row row-cols-1 row-cols-md-2 g-3">
+                                @foreach (var resume in Model.PublicResumes)
+                                {
+                                    bool isPdf = !string.IsNullOrEmpty(resume.FileUploadUrl);
+                                    <div class="col">
+                                        <div class="scv-pf-cv-card">
+                                            <div class="d-flex align-items-start gap-3 mb-3">
+                                                <div class="scv-pf-metric-icon @(isPdf ? "scv-pf-cv-icon-pdf" : "scv-pf-cv-icon-web")">
+                                                    <i class="bi @(isPdf ? "bi-file-pdf" : "bi-file-earmark-person")"></i>
+                                                </div>
+                                                <div class="overflow-hidden flex-grow-1">
+                                                    <h3 class="scv-pf-cv-title text-truncate" title="@resume.Title">@resume.Title</h3>
+                                                    <div class="small text-truncate mb-1" style="color: var(--scv-text-secondary);">
+                                                        @(string.IsNullOrWhiteSpace(resume.JobTitle) ? "Vị trí ứng tuyển" : resume.JobTitle)
+                                                    </div>
+                                                    <div class="scv-pf-cv-meta d-flex align-items-center gap-2">
+                                                        <span><i class="bi bi-calendar3 me-1"></i>@resume.UpdatedAt.ToString("dd/MM/yyyy")</span>
+                                                        <span>•</span>
+                                                        <span><i class="bi bi-eye me-1"></i>@resume.ViewCount xem</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="d-flex gap-2">
+                                                @if (!string.IsNullOrEmpty(resume.Slug))
+                                                {
+                                                    <a href="@resume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-primary flex-grow-1">
+                                                        <i class="bi bi-eye-fill"></i> Xem trực tuyến
+                                                    </a>
+                                                }
+                                                @if (!string.IsNullOrEmpty(resume.FileUploadUrl))
+                                                {
+                                                    <a href="@resume.FileUploadUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface" title="Tải xuống bản PDF">
+                                                        <i class="bi bi-download"></i>
+                                                    </a>
+                                                }
+                                                @if (Model.IsOwner)
+                                                {
+                                                    <button type="button"
+                                                            class="scv-pf-btn scv-pf-btn-surface"
+                                                            onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@resume.ResumeID)"
+                                                            title="Cài đặt chia sẻ &amp; Passcode">
+                                                        <i class="bi bi-sliders"></i>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="scv-pf-verify-card">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <i class="bi bi-shield-check fs-4" style="color: var(--scv-accent);"></i>
+                            <h3 class="h6 fw-bold mb-0">SmartCV Portfolio Xác Thực</h3>
+                        </div>
+                        <p class="scv-pf-verify-sub mb-3">
+                            Hồ sơ năng lực trực tuyến được quản lý theo đường dẫn slug riêng và kiểm soát quyền chia sẻ bởi chủ sở hữu.
+                        </p>
+                        <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
+                            <i class="bi bi-share"></i> Chia sẻ hồ sơ này
+                        </button>
+                    </div>
+                </div>
+            }
         </div>
     </div>
 
-    <!-- Main Content Layout -->
-    <div class="row g-4">
-        <!-- Left Column: About & Timeline -->
-        <div class="col-lg-8">
-            <!-- About Me Section -->
-            @if (!string.IsNullOrWhiteSpace(Model.Summary))
-            {
-                <div class="portfolio-main-card p-4 p-md-5 mb-4">
-                    <h3 class="section-header-title">
-                        <i class="bi bi-person-lines-fill"></i> Giới thiệu bản thân
-                    </h3>
-                    <div class="text-secondary lh-lg" style="font-size: 1.025rem; white-space: pre-line;">
-                        @Model.Summary
-                    </div>
-                </div>
-            }
-
-            <!-- Career & Education Timeline -->
-            @if (Model.TimelineItems.Any())
-            {
-                <div class="portfolio-main-card p-4 p-md-5 mb-4">
-                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center mb-4 gap-2">
-                        <h3 class="section-header-title mb-0">
-                            <i class="bi bi-award-fill"></i> Hành trình sự nghiệp & Học vấn
-                        </h3>
-                        <!-- Filter Tabs -->
-                        <div class="btn-group btn-group-sm rounded-pill p-1 bg-light border" role="group">
-                            <button type="button" class="btn btn-sm btn-white rounded-pill px-3 active fw-semibold timeline-filter-btn" data-filter="all">Tất cả</button>
-                            <button type="button" class="btn btn-sm text-secondary rounded-pill px-3 fw-semibold timeline-filter-btn" data-filter="Experience">Kinh nghiệm</button>
-                            <button type="button" class="btn btn-sm text-secondary rounded-pill px-3 fw-semibold timeline-filter-btn" data-filter="Education">Học vấn</button>
-                            <button type="button" class="btn btn-sm text-secondary rounded-pill px-3 fw-semibold timeline-filter-btn" data-filter="Project">Dự án</button>
-                        </div>
-                    </div>
-
-                    <div class="portfolio-timeline">
-                        @foreach (var item in Model.TimelineItems)
-                        {
-                            <div class="timeline-node timeline-item-@item.Category" data-category="@item.Category">
-                                <div class="timeline-marker">
-                                    <i class="bi @item.IconClass text-primary" style="font-size: 0.65rem;"></i>
-                                </div>
-                                <div class="timeline-content-card">
-                                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-1">
-                                        <h5 class="fw-bold mb-0 text-dark">@item.Title</h5>
-                                        @if (!string.IsNullOrWhiteSpace(item.Time))
-                                        {
-                                            <span class="badge bg-light text-secondary border rounded-pill px-3 py-1 font-monospace" style="font-size: 0.75rem;">
-                                                <i class="bi bi-clock me-1"></i>@item.Time
-                                            </span>
-                                        }
-                                    </div>
-
-                                    @if (!string.IsNullOrWhiteSpace(item.Subtitle))
-                                    {
-                                        <div class="text-primary fw-semibold small mb-2">
-                                            <i class="bi bi-building me-1"></i>@item.Subtitle
-                                        </div>
-                                    }
-
-                                    @if (!string.IsNullOrWhiteSpace(item.Description))
-                                    {
-                                        <p class="text-muted small mb-0 lh-base" style="white-space: pre-line;">
-                                            @item.Description
-                                        </p>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </div>
-                </div>
-            }
-        </div>
-
-        <!-- Right Column: Skills & Public CVs -->
-        <div class="col-lg-4">
-            <!-- Skills Section -->
-            @if (Model.Skills.Any())
-            {
-                <div class="portfolio-main-card p-4 mb-4">
-                    <h3 class="section-header-title">
-                        <i class="bi bi-lightning-charge-fill"></i> Kỹ năng chuyên môn
-                    </h3>
-                    <div class="d-flex flex-wrap gap-2">
-                        @foreach (var skill in Model.Skills)
-                        {
-                            <span class="skill-pill">
-                                <i class="bi bi-check2-circle"></i> @skill
-                            </span>
-                        }
-                    </div>
-                </div>
-            }
-
-            <!-- Public Resumes Showcase -->
-            <div class="portfolio-main-card p-4 mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h3 class="section-header-title mb-0">
-                        <i class="bi bi-file-earmark-text-fill"></i> Hồ sơ CV trực tuyến
-                    </h3>
-                    <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1">@Model.PublicResumes.Count bản</span>
-                </div>
-
-                @if (!Model.PublicResumes.Any())
-                {
-                    <div class="text-center py-4 text-muted">
-                        <i class="bi bi-file-earmark-slash display-6 d-block mb-2 opacity-50"></i>
-                        <span class="small">Chưa có bản CV nào được công khai</span>
-                    </div>
-                }
-                else
-                {
-                    <div class="d-flex flex-column gap-3">
-                        @foreach (var resume in Model.PublicResumes)
-                        {
-                            bool isPdf = !string.IsNullOrEmpty(resume.FileUploadUrl);
-
-                            <div class="cv-showcase-card">
-                                <div class="d-flex align-items-start gap-3 mb-3">
-                                    <div class="metric-icon-box @(isPdf ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary") rounded-3">
-                                        <i class="bi @(isPdf ? "bi-file-pdf" : "bi-file-earmark-person")"></i>
-                                    </div>
-                                    <div class="overflow-hidden flex-grow-1">
-                                        <h6 class="fw-bold mb-1 text-dark text-truncate" title="@resume.Title">@resume.Title</h6>
-                                        <div class="text-muted small text-truncate mb-1">
-                                            @(string.IsNullOrWhiteSpace(resume.JobTitle) ? "Vị trí ứng tuyển" : resume.JobTitle)
-                                        </div>
-                                        <div class="d-flex align-items-center gap-2 text-muted" style="font-size: 0.75rem;">
-                                            <span><i class="bi bi-calendar3 me-1"></i>@resume.UpdatedAt.ToString("dd/MM/yyyy")</span>
-                                            <span>•</span>
-                                            <span><i class="bi bi-eye me-1"></i>@resume.ViewCount xem</span>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="d-flex gap-2">
-                                    <a href="@resume.PublicViewUrl" target="_blank" class="btn btn-sm btn-primary rounded-pill px-3 flex-grow-1 fw-semibold">
-                                        <i class="bi bi-eye-fill me-1"></i> Xem trực tuyến
-                                    </a>
-                                    @if (!string.IsNullOrEmpty(resume.FileUploadUrl))
-                                    {
-                                        <a href="@resume.FileUploadUrl" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Tải xuống bản PDF">
-                                            <i class="bi bi-download"></i>
-                                        </a>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
-
-            <!-- Share & Quick QR Notice (Omitted QR code as requested, keeping nice invitation badge) -->
-            <div class="card border-0 rounded-4 p-4 text-center text-white" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
-                <i class="bi bi-shield-check text-primary display-5 mb-2"></i>
-                <h6 class="fw-bold mb-1 text-white">SmartCV Portfolio Xác Thực</h6>
-                <p class="text-white-50 small mb-3">
-                    Hồ sơ năng lực trực tuyến được chứng thực và lưu trữ bảo mật trên hệ thống SmartCV AI Platform.
-                </p>
-                <button type="button" class="btn btn-outline-light btn-sm rounded-pill px-4 fw-bold" onclick="copyPortfolioLink()">
-                    <i class="bi bi-share me-1"></i> Chia sẻ hồ sơ này
-                </button>
-            </div>
-        </div>
+    <!-- Toast notification -->
+    <div id="portfolioToast" class="scv-pf-toast" role="status" aria-live="polite">
+        <i class="bi bi-check-circle-fill" style="color: var(--scv-success);"></i>
+        <span>Đã sao chép link Portfolio vào bộ nhớ tạm!</span>
     </div>
 </div>
 
 <!-- Modal: Contact Info -->
 <div class="modal fade" id="contactModal" tabindex="-1" aria-labelledby="contactModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bg-primary text-white border-0 py-3">
-                <h5 class="modal-title fw-bold" id="contactModalLabel">
-                    <i class="bi bi-envelope-heart me-2"></i> Liên hệ với @Model.FullName
+        <div class="modal-content">
+            <div class="modal-header py-3 px-4">
+                <h5 class="modal-title" id="contactModalLabel">
+                    <i class="bi bi-envelope me-2" style="color: var(--scv-accent);"></i>Liên hệ với @Model.FullName
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="d-flex align-items-center gap-3 mb-4 p-3 bg-light rounded-3">
-                    <img src="@avatarSrc" alt="@Model.FullName" class="rounded-circle border" style="width: 55px; height: 55px; object-fit: cover;" onerror="this.src='@defaultAvatar'" />
-                    <div>
-                        <h6 class="fw-bold mb-0 text-dark">@Model.FullName</h6>
-                        <span class="text-muted small">@Model.ProfessionalTitle</span>
+                <div class="scv-pf-contact-box d-flex align-items-center gap-3 mb-3">
+                    <img src="@avatarSrc" alt="@Model.FullName" class="rounded-circle" style="width: 52px; height: 52px; object-fit: cover; border: 1px solid var(--scv-border-strong);" onerror="this.src='@defaultAvatar'" />
+                    <div class="min-w-0">
+                        <div class="fw-bold text-truncate" style="color: var(--scv-text);">@Model.FullName</div>
+                        <div class="small text-truncate" style="color: var(--scv-text-secondary);">@Model.ProfessionalTitle</div>
                     </div>
                 </div>
 
                 <div class="d-flex flex-column gap-3">
                     @if (!string.IsNullOrWhiteSpace(Model.Email))
                     {
-                        <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 bg-white">
+                        <div class="scv-pf-contact-box d-flex align-items-center justify-content-between gap-2">
                             <div class="d-flex align-items-center gap-3 overflow-hidden">
-                                <i class="bi bi-envelope-at-fill text-primary fs-4"></i>
+                                <i class="bi bi-envelope-at-fill fs-4" style="color: var(--scv-accent);"></i>
                                 <div class="overflow-hidden">
-                                    <div class="text-muted small">Email liên hệ</div>
+                                    <div class="scv-pf-contact-label">Email liên hệ</div>
                                     @if (Model.IsViewerAuthorized)
                                     {
-                                        <div class="fw-bold text-dark text-truncate">@Model.Email</div>
+                                        <div class="scv-pf-contact-value text-truncate">@Model.Email</div>
                                     }
                                     else
                                     {
-                                        <div class="fw-bold text-dark text-truncate font-monospace">@Model.MaskedEmail</div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">(Đăng nhập để xem đầy đủ)</small>
+                                        <div class="scv-pf-contact-value text-truncate font-monospace">@Model.MaskedEmail</div>
+                                        <small style="font-size: 0.72rem; color: var(--scv-text-muted);">(Đăng nhập để xem đầy đủ)</small>
                                     }
                                 </div>
                             </div>
                             @if (Model.IsViewerAuthorized)
                             {
-                                <a href="mailto:@Model.Email?subject=Co hoi hop tac - @Uri.EscapeDataString(Model.FullName)" class="btn btn-sm btn-primary rounded-pill px-3">
-                                    <i class="bi bi-send-fill me-1"></i> Gửi Email
+                                <a href="mailto:@Model.Email?subject=Co hoi hop tac - @Uri.EscapeDataString(Model.FullName)" class="scv-pf-btn scv-pf-btn-primary">
+                                    <i class="bi bi-send-fill"></i> Gửi Email
                                 </a>
                             }
                             else
                             {
-                                <a href="/Account/Login?returnUrl=@Uri.EscapeDataString(Model.PortfolioUrl)" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Đăng nhập để xem đầy đủ email">
-                                    <i class="bi bi-lock-fill me-1"></i> Mở khóa
+                                <a href="/Account/Login?returnUrl=@Uri.EscapeDataString(Model.PortfolioUrl)" class="scv-pf-btn scv-pf-btn-outline" title="Đăng nhập để xem đầy đủ email">
+                                    <i class="bi bi-lock-fill"></i> Mở khóa
                                 </a>
                             }
                         </div>
@@ -631,32 +512,32 @@
 
                     @if (!string.IsNullOrWhiteSpace(Model.Phone))
                     {
-                        <div class="d-flex align-items-center justify-content-between p-3 border rounded-3 bg-white">
+                        <div class="scv-pf-contact-box d-flex align-items-center justify-content-between gap-2">
                             <div class="d-flex align-items-center gap-3 overflow-hidden">
-                                <i class="bi bi-telephone-fill text-success fs-4"></i>
+                                <i class="bi bi-telephone-fill fs-4" style="color: var(--scv-success);"></i>
                                 <div class="overflow-hidden">
-                                    <div class="text-muted small">Số điện thoại</div>
+                                    <div class="scv-pf-contact-label">Số điện thoại</div>
                                     @if (Model.IsViewerAuthorized)
                                     {
-                                        <div class="fw-bold text-dark text-truncate">@Model.Phone</div>
+                                        <div class="scv-pf-contact-value text-truncate">@Model.Phone</div>
                                     }
                                     else
                                     {
-                                        <div class="fw-bold text-dark text-truncate font-monospace">@Model.MaskedPhone</div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">(Đăng nhập để xem đầy đủ)</small>
+                                        <div class="scv-pf-contact-value text-truncate font-monospace">@Model.MaskedPhone</div>
+                                        <small style="font-size: 0.72rem; color: var(--scv-text-muted);">(Đăng nhập để xem đầy đủ)</small>
                                     }
                                 </div>
                             </div>
                             @if (Model.IsViewerAuthorized)
                             {
-                                <a href="tel:@Model.Phone" class="btn btn-sm btn-success rounded-pill px-3">
-                                    <i class="bi bi-telephone-outbound-fill me-1"></i> Gọi ngay
+                                <a href="tel:@Model.Phone" class="scv-pf-btn scv-pf-btn-primary">
+                                    <i class="bi bi-telephone-outbound-fill"></i> Gọi ngay
                                 </a>
                             }
                             else
                             {
-                                <a href="/Account/Login?returnUrl=@Uri.EscapeDataString(Model.PortfolioUrl)" class="btn btn-sm btn-outline-success rounded-pill px-3" title="Đăng nhập để xem đầy đủ số điện thoại">
-                                    <i class="bi bi-lock-fill me-1"></i> Mở khóa
+                                <a href="/Account/Login?returnUrl=@Uri.EscapeDataString(Model.PortfolioUrl)" class="scv-pf-btn scv-pf-btn-outline" title="Đăng nhập để xem đầy đủ số điện thoại">
+                                    <i class="bi bi-lock-fill"></i> Mở khóa
                                 </a>
                             }
                         </div>
@@ -664,41 +545,67 @@
 
                     @if (!string.IsNullOrWhiteSpace(Model.ExpectedLocation))
                     {
-                        <div class="p-3 border rounded-3 bg-white d-flex align-items-center gap-3">
-                            <i class="bi bi-geo-alt-fill text-danger fs-4"></i>
+                        <div class="scv-pf-contact-box d-flex align-items-center gap-3">
+                            <i class="bi bi-geo-alt-fill fs-4" style="color: var(--scv-danger);"></i>
                             <div>
-                                <div class="text-muted small">Khu vực làm việc</div>
-                                <div class="fw-bold text-dark">
-                                    @Model.ExpectedLocation
-                                </div>
+                                <div class="scv-pf-contact-label">Khu vực làm việc</div>
+                                <div class="scv-pf-contact-value">@Model.ExpectedLocation</div>
                             </div>
                         </div>
                     }
 
                     @if (!Model.IsViewerAuthorized)
                     {
-                        <div class="p-2 px-3 rounded-3 bg-light border border-info-subtle small text-muted d-flex align-items-center gap-2">
-                            <i class="bi bi-shield-check text-info fs-5 flex-shrink-0"></i>
+                        <div class="scv-pf-contact-note d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-check fs-5 flex-shrink-0" style="color: var(--scv-accent);"></i>
                             <span>Thông tin cá nhân được bảo vệ tự động chống thu thập thư rác. Nhà tuyển dụng hoặc thành viên vui lòng <strong>Đăng nhập</strong> để kết nối trực tiếp.</span>
                         </div>
                     }
                 </div>
             </div>
-            <div class="modal-footer border-0 bg-light py-2 px-4 justify-content-end">
-                <button type="button" class="btn btn-secondary rounded-pill px-4 btn-sm" data-bs-dismiss="modal">Đóng</button>
+            <div class="modal-footer py-2 px-4 justify-content-end">
+                <button type="button" class="scv-pf-btn scv-pf-btn-surface" data-bs-dismiss="modal">Đóng</button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Toast notification for copy action -->
-<div id="portfolioToast" class="portfolio-toast">
-    <i class="bi bi-check-circle-fill text-success fs-5"></i>
-    <span>Đã sao chép link Portfolio vào bộ nhớ tạm!</span>
-</div>
+@if (Model.IsOwner)
+{
+    @await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
+}
+@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
 @section Scripts {
+    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
+    @if (Model.IsOwner)
+    {
+        <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
+    }
     <script>
+        window.PORTFOLIO_QR_DATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
+            fullName = Model.FullName,
+            jobTitle = Model.ProfessionalTitle,
+            portfolioUrl = !string.IsNullOrEmpty(Model.ActiveSlug) ? Model.PortfolioUrl : null,
+            cvUrl = !string.IsNullOrEmpty(Model.FeaturedResume?.Slug)
+                ? $"{Context.Request.Scheme}://{Context.Request.Host}/cv/p/{Model.FeaturedResume.Slug}"
+                : null,
+            location = Model.ExpectedLocation,
+            summary = Model.Summary,
+            email = Model.IsViewerAuthorized ? Model.Email : null,
+            phone = Model.IsViewerAuthorized ? Model.Phone : null,
+            socialLinks = Model.SocialLinks.Select(s => new { title = s.Title, url = s.Url }),
+            slug = Model.ActiveSlug,
+            canSharePrivateContact = Model.IsViewerAuthorized,
+            isOwner = Model.IsOwner
+        }));
+
+        function openPortfolioQrModal() {
+            if (window.SmartCvQrContact && window.PORTFOLIO_QR_DATA) {
+                window.SmartCvQrContact.open(window.PORTFOLIO_QR_DATA);
+            }
+        }
         function copyPortfolioLink() {
             const shareUrl = "@Model.PortfolioUrl";
             if (navigator.clipboard && window.isSecureContext) {
@@ -742,15 +649,11 @@
         // Timeline Filter
         document.querySelectorAll('.timeline-filter-btn').forEach(btn => {
             btn.addEventListener('click', function () {
-                document.querySelectorAll('.timeline-filter-btn').forEach(b => {
-                    b.classList.remove('btn-white', 'active');
-                    b.classList.add('text-secondary');
-                });
-                this.classList.add('btn-white', 'active');
-                this.classList.remove('text-secondary');
+                document.querySelectorAll('.timeline-filter-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
 
                 const filter = this.getAttribute('data-filter');
-                document.querySelectorAll('.timeline-node').forEach(node => {
+                document.querySelectorAll('.scv-pf-timeline-node').forEach(node => {
                     if (filter === 'all' || node.getAttribute('data-category') === filter) {
                         node.style.display = 'block';
                     } else {

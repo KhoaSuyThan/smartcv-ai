@@ -4,7 +4,9 @@ namespace DoAnCS.Controllers;
 
 public class BaseController : Controller
 {
-    protected int CurrentUserId => int.TryParse(User.FindFirst("UserID")?.Value, out var id) ? id : 0;
+    protected int CurrentUserId => int.TryParse(
+        User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+        out var id) ? id : 0;
 
     protected string CurrentRole => User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? "";
 
