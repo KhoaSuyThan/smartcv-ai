@@ -199,9 +199,14 @@
     window.cycleMockSaveState('dirty');
   }
 
-  // Dán phần tử từ Clipboard
+  // Dán 1 hoặc nhiều phần tử từ Clipboard (hỗ trợ giữ nguyên khoảng cách tương đối khi dán đa phần tử)
   function pasteClipboardElement() {
-    if (!appState.clipboard || !appState.clipboard.elementData) return;
+    const cb = appState.clipboard;
+    const list = cb && Array.isArray(cb.elementsData) && cb.elementsData.length > 0
+      ? cb.elementsData
+      : (cb && cb.elementData ? [cb.elementData] : []);
+    if (list.length === 0) return;
+
     const targetPageId = appState.activePageId;
     if (isPageLocked(targetPageId)) {
       alert('Trang hiện tại đang bị khóa, không thể dán đối tượng vào trang này!');
@@ -213,18 +218,14 @@
 
     const beforeSnap = takeSnapshot();
     const mathCore = window.CanvasMathCore;
-    const orig = appState.clipboard.elementData;
 
-    const pos = mathCore && mathCore.computePastePosition
-      ? mathCore.computePastePosition(appState.clipboard.sourcePageId, targetPageId, orig, appState.clipboard.pasteCount)
-      : { x: orig.x + 24, y: orig.y + 24 };
-
-    // Cập nhật pasteCount nếu dán cùng trang, reset nếu dán sang trang khác
-    if (appState.clipboard.sourcePageId === targetPageId) {
-      appState.clipboard.pasteCount++;
+    const samePage = cb.sourcePageId === targetPageId;
+    const pasteOffset = samePage ? ((cb.pasteCount + 1) * 20) : 0;
+    if (samePage) {
+      cb.pasteCount++;
     } else {
-      appState.clipboard.sourcePageId = targetPageId;
-      appState.clipboard.pasteCount = 0;
+      cb.sourcePageId = targetPageId;
+      cb.pasteCount = 0;
     }
 
     const existingIds = new Set();
@@ -233,31 +234,37 @@
       p.elements?.forEach(el => existingIds.add(el.id));
     });
 
-    const newId = mathCore && mathCore.generateUniqueId
-      ? mathCore.generateUniqueId('el', existingIds)
-      : `el-${Date.now().toString(36)}`;
-
-    // Tìm max zIndex trên trang đích
-    let maxZ = 1;
-    (targetPage.elements || []).forEach(el => {
-      if ((el.zIndex || 1) > maxZ) maxZ = el.zIndex;
-    });
-
-    const newEl = {
-      ...JSON.parse(JSON.stringify(orig)),
-      id: newId,
-      x: pos.x,
-      y: pos.y,
-      zIndex: maxZ + 1,
-      isLocked: orig.isLocked || false
-    };
-
+    let maxZ = (targetPage.elements || []).reduce((m, el) => Math.max(m, el.zIndex || 1), 1);
     if (!targetPage.elements) targetPage.elements = [];
-    targetPage.elements.push(newEl);
+
+    const pastedIds = [];
+    list.forEach((orig, idx) => {
+      const newId = mathCore && mathCore.generateUniqueId
+        ? mathCore.generateUniqueId('el', existingIds)
+        : `el-pst-${Date.now().toString(36)}-${idx}`;
+      existingIds.add(newId);
+
+      const copy = JSON.parse(JSON.stringify(orig));
+      copy.id = newId;
+      copy.x = Math.max(0, Math.min((orig.x || 0) + pasteOffset, Math.max(0, 794 - (orig.width || 20))));
+      copy.y = Math.max(0, Math.min((orig.y || 0) + pasteOffset, Math.max(0, 1123 - (orig.height || 20))));
+      copy.zIndex = ++maxZ;
+      copy.isLocked = false;
+      if (copy.binding) delete copy.binding;
+      if (list.length === 1 && copy.groupId) delete copy.groupId;
+
+      targetPage.elements.push(copy);
+      pastedIds.push(newId);
+    });
 
     pushUndoSnapshot(beforeSnap);
     renderA4Pages();
-    selectElement(newEl.id, targetPageId);
+    if (pastedIds.length > 1 && typeof Studio.selectMultipleElements === 'function') {
+      Studio.selectMultipleElements(pastedIds, targetPageId);
+    } else if (pastedIds.length === 1) {
+      selectElement(pastedIds[0], targetPageId);
+    }
+    renderLayersTree();
     if (appState.thumbnailsDrawerOpen) renderThumbnailsDrawer();
     window.cycleMockSaveState('dirty');
   }
@@ -285,6 +292,156 @@
     renderA4Pages();
     renderLayersTree();
     if (appState.thumbnailsDrawerOpen) renderThumbnailsDrawer();
+    if (typeof Studio.renderBlocksCatalog === 'function') Studio.renderBlocksCatalog();
+    window.cycleMockSaveState('dirty');
+  }
+
+  // Nhân bản nhanh phần tử hoặc đa lựa chọn đang chọn (Ctrl+D / Floating Bar)
+  function duplicateSelectedElement() {
+    if (!appState.selectedElementId || !appState.selectedPageId) return;
+    if (isPageLocked(appState.selectedPageId)) return;
+
+    const page = appState.documentData?.pages?.find(p => p.id === appState.selectedPageId);
+    if (!page || !Array.isArray(page.elements)) return;
+
+    const targetIds = (Array.isArray(appState.selectedElementIds) && appState.selectedElementIds.length > 0)
+      ? appState.selectedElementIds
+      : [appState.selectedElementId];
+
+    const originals = page.elements.filter(e => targetIds.includes(e.id) && !e.isLocked);
+    if (originals.length === 0) return;
+
+    const beforeSnap = takeSnapshot();
+    const existingIds = new Set();
+    appState.documentData.pages.forEach(p => {
+      existingIds.add(p.id);
+      (p.elements || []).forEach(el => existingIds.add(el.id));
+    });
+
+    const mathCore = window.CanvasMathCore;
+    let maxZ = page.elements.reduce((m, el) => Math.max(m, el.zIndex || 1), 1);
+    const clonedIds = [];
+
+    originals.forEach((orig, idx) => {
+      const newId = (mathCore && mathCore.generateUniqueId)
+        ? mathCore.generateUniqueId('el', existingIds)
+        : `el-dup-${Date.now().toString(36)}-${idx}`;
+      existingIds.add(newId);
+
+      const copy = JSON.parse(JSON.stringify(orig));
+      copy.id = newId;
+      copy.x = Math.min(Math.max(0, (orig.x || 0) + 18), Math.max(0, 794 - (orig.width || 40)));
+      copy.y = Math.min(Math.max(0, (orig.y || 0) + 18), Math.max(0, 1123 - (orig.height || 20)));
+      copy.zIndex = ++maxZ;
+      copy.isLocked = false;
+      // Gỡ binding cũ để bản nhân bản độc lập dữ liệu với bản gốc
+      if (copy.binding) delete copy.binding;
+      if (originals.length === 1 && copy.groupId) delete copy.groupId;
+
+      page.elements.push(copy);
+      clonedIds.push(newId);
+    });
+
+    pushUndoSnapshot(beforeSnap);
+    renderA4Pages();
+    if (clonedIds.length === 1) {
+      selectElement(clonedIds[0], page.id);
+    } else if (clonedIds.length > 1) {
+      selectElement(clonedIds[0], page.id);
+      clonedIds.slice(1).forEach(id => selectElement(id, page.id, { additive: true }));
+    }
+    renderLayersTree();
+    if (appState.thumbnailsDrawerOpen) renderThumbnailsDrawer();
+    window.cycleMockSaveState('dirty');
+  }
+
+  // Khóa / Mở khóa nhanh phần tử đang chọn (Floating Bar)
+  function toggleSelectedElementLock() {
+    const el = getSelectedElement();
+    if (!el || isPageLocked(appState.selectedPageId)) return;
+    const beforeSnap = takeSnapshot();
+    el.isLocked = !el.isLocked;
+    const node = document.getElementById(`node_${el.id}`);
+    if (node) node.classList.toggle('is-locked', el.isLocked);
+    refreshBoundingBox();
+    renderLayersTree();
+    syncInspectorWithSelectedElement();
+    pushUndoSnapshot(beforeSnap);
+    window.cycleMockSaveState('dirty');
+  }
+
+  // Căn chỉnh & Phân bố đối tượng chuẩn Canva (1 phần tử -> căn theo lề trang A4; nhiều phần tử -> căn với nhau)
+  function alignSelectedElements(mode) {
+    if (!appState.selectedElementId || !appState.selectedPageId) return;
+    if (isPageLocked(appState.selectedPageId)) return;
+
+    const page = appState.documentData?.pages?.find(p => p.id === appState.selectedPageId);
+    if (!page || !Array.isArray(page.elements)) return;
+
+    const targetIds = (Array.isArray(appState.selectedElementIds) && appState.selectedElementIds.length > 0)
+      ? appState.selectedElementIds
+      : [appState.selectedElementId];
+    const els = page.elements.filter(e => targetIds.includes(e.id) && !e.isLocked);
+    if (els.length === 0) return;
+
+    const SAFE_LEFT = 48, SAFE_RIGHT = 746, SAFE_TOP = 48, SAFE_BOTTOM = 1075;
+    const PAGE_CENTER_X = 397, PAGE_CENTER_Y = 561.5;
+
+    const beforeSnap = takeSnapshot();
+
+    if (els.length === 1) {
+      const el = els[0];
+      if (mode === 'left') el.x = SAFE_LEFT;
+      else if (mode === 'center-x') el.x = Math.round(PAGE_CENTER_X - el.width / 2);
+      else if (mode === 'right') el.x = Math.round(SAFE_RIGHT - el.width);
+      else if (mode === 'top') el.y = SAFE_TOP;
+      else if (mode === 'center-y') el.y = Math.round(PAGE_CENTER_Y - el.height / 2);
+      else if (mode === 'bottom') el.y = Math.round(SAFE_BOTTOM - el.height);
+    } else {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      els.forEach(e => {
+        minX = Math.min(minX, e.x);
+        maxX = Math.max(maxX, e.x + e.width);
+        minY = Math.min(minY, e.y);
+        maxY = Math.max(maxY, e.y + e.height);
+      });
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+
+      if (mode === 'left') els.forEach(e => { e.x = Math.round(minX); });
+      else if (mode === 'center-x') els.forEach(e => { e.x = Math.round(midX - e.width / 2); });
+      else if (mode === 'right') els.forEach(e => { e.x = Math.round(maxX - e.width); });
+      else if (mode === 'top') els.forEach(e => { e.y = Math.round(minY); });
+      else if (mode === 'center-y') els.forEach(e => { e.y = Math.round(midY - e.height / 2); });
+      else if (mode === 'bottom') els.forEach(e => { e.y = Math.round(maxY - e.height); });
+      else if (mode === 'distribute-h' && els.length >= 3) {
+        const sorted = [...els].sort((a, b) => a.x - b.x);
+        const totalW = sorted.reduce((s, e) => s + e.width, 0);
+        const span = (sorted[sorted.length - 1].x + sorted[sorted.length - 1].width) - sorted[0].x;
+        const gap = (span - totalW) / (sorted.length - 1);
+        let curX = sorted[0].x;
+        sorted.forEach(e => { e.x = Math.round(curX); curX += e.width + gap; });
+      } else if (mode === 'distribute-v' && els.length >= 3) {
+        const sorted = [...els].sort((a, b) => a.y - b.y);
+        const totalH = sorted.reduce((s, e) => s + e.height, 0);
+        const span = (sorted[sorted.length - 1].y + sorted[sorted.length - 1].height) - sorted[0].y;
+        const gap = (span - totalH) / (sorted.length - 1);
+        let curY = sorted[0].y;
+        sorted.forEach(e => { e.y = Math.round(curY); curY += e.height + gap; });
+      }
+    }
+
+    els.forEach(e => {
+      const node = document.getElementById(`node_${e.id}`);
+      if (node) {
+        node.style.left = `${e.x}px`;
+        node.style.top = `${e.y}px`;
+      }
+    });
+
+    pushUndoSnapshot(beforeSnap);
+    refreshBoundingBox();
+    syncInspectorWithSelectedElement();
     window.cycleMockSaveState('dirty');
   }
 
@@ -431,25 +588,94 @@
         return;
       }
 
-      // Ctrl+C: Copy đối tượng đồ họa
+      // Ctrl+C: Copy 1 hoặc toàn bộ nhiều phần tử đang khoanh chọn
       if (isCtrlOrCmd && (e.key === 'c' || e.key === 'C')) {
-        const el = getSelectedElement();
-        if (el) {
+        const page = appState.documentData?.pages?.find(p => p.id === appState.selectedPageId);
+        const selIds = (Array.isArray(appState.selectedElementIds) && appState.selectedElementIds.length > 0)
+          ? appState.selectedElementIds
+          : (appState.selectedElementId ? [appState.selectedElementId] : []);
+        const selectedEls = (page && selIds.length > 0)
+          ? page.elements.filter(item => selIds.includes(item.id))
+          : [];
+        if (selectedEls.length > 0) {
           e.preventDefault();
+          const cloned = JSON.parse(JSON.stringify(selectedEls));
           appState.clipboard = {
             sourcePageId: appState.selectedPageId,
-            elementData: JSON.parse(JSON.stringify(el)),
+            elementData: cloned[0],
+            elementsData: cloned,
             pasteCount: 0
           };
         }
         return;
       }
 
-      // Ctrl+V: Paste đối tượng đồ họa
+      // Ctrl+V: Paste đối tượng đồ họa (hỗ trợ cả đơn & đa phần tử)
       if (isCtrlOrCmd && (e.key === 'v' || e.key === 'V')) {
-        if (appState.clipboard && appState.clipboard.elementData) {
+        if (appState.clipboard && (appState.clipboard.elementData || (appState.clipboard.elementsData && appState.clipboard.elementsData.length > 0))) {
           e.preventDefault();
           pasteClipboardElement();
+        }
+        return;
+      }
+
+      // Escape: Thoát chế độ Xem trước, đóng modal hoặc bỏ chọn phần tử
+      if (e.key === 'Escape') {
+        if (appState.isPreviewMode && typeof Studio.togglePreviewMode === 'function') {
+          Studio.togglePreviewMode(false);
+          return;
+        }
+        const openModals = ['changeTemplateModal', 'modalTranslateStudio', 'modalRewriteBulletStudio', 'modalAdminSaveTemplate', 'modalShortcutsStudio', 'modalTailorJdStudio', 'modalExportPdfStudio'];
+        let closedAny = false;
+        openModals.forEach(mid => {
+          const m = document.getElementById(mid);
+          if (m && m.style.display && m.style.display !== 'none') {
+            m.style.display = 'none';
+            closedAny = true;
+          }
+        });
+        if (!closedAny && appState.selectedElementId) {
+          clearSelection();
+        }
+        return;
+      }
+
+      // Ctrl+D: Nhân bản nhanh phần tử đang chọn (Canva standard)
+      if (isCtrlOrCmd && (e.key === 'd' || e.key === 'D')) {
+        if (appState.selectedElementId) {
+          e.preventDefault();
+          duplicateSelectedElement();
+        }
+        return;
+      }
+
+      // Ctrl+A: Chọn tất cả phần tử trên trang hiện hành
+      if (isCtrlOrCmd && (e.key === 'a' || e.key === 'A')) {
+        const page = appState.documentData?.pages?.find(p => p.id === appState.activePageId);
+        if (page && Array.isArray(page.elements) && !page.isLocked) {
+          const selectable = page.elements.filter(el => !el.isLocked && !el.isHidden);
+          if (selectable.length > 0) {
+            e.preventDefault();
+            selectElement(selectable[0].id, page.id);
+            selectable.slice(1).forEach(el => selectElement(el.id, page.id, { additive: true }));
+          }
+        }
+        return;
+      }
+
+      // Ctrl+B / Ctrl+I / Ctrl+U: Định dạng chữ Đậm / Nghiêng / Gạch chân khi đang chọn text node
+      if (isCtrlOrCmd && ['b', 'B', 'i', 'I', 'u', 'U'].includes(e.key)) {
+        const el = getSelectedElement();
+        if (el && el.type === 'text' && !el.isLocked && typeof Studio.applyFormattingToSelected === 'function') {
+          e.preventDefault();
+          const k = e.key.toLowerCase();
+          if (k === 'b') {
+            Studio.applyFormattingToSelected('fontWeight', (el.fontWeight === 'bold' || el.fontWeight === '700') ? 'normal' : 'bold');
+          } else if (k === 'i') {
+            Studio.applyFormattingToSelected('fontStyle', el.fontStyle === 'italic' ? 'normal' : 'italic');
+          } else if (k === 'u') {
+            Studio.applyFormattingToSelected('textDecoration', el.textDecoration === 'underline' ? 'none' : 'underline');
+          }
         }
         return;
       }
@@ -487,7 +713,11 @@
     const startMouseY = startEvent.clientY;
     const initialX = el.x;
     const initialY = el.y;
-    const zoom = appState.zoom || 1.0;
+    const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+      ? Studio.getPageSurfaceMetrics(pageId)
+      : { scaleX: appState.zoom || 1.0, scaleY: appState.zoom || 1.0 };
+    const scaleX = metrics.scaleX || 1.0;
+    const scaleY = metrics.scaleY || 1.0;
     const altSingleOverride = !!startEvent.altKey;
 
     const movingEls = Studio.getEffectiveMovingElements
@@ -514,8 +744,8 @@
     function onMouseMove(moveEvent) {
       const t0 = performance.now();
       const mathCore = window.CanvasMathCore;
-      const dx = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientX - startMouseX, zoom) : ((moveEvent.clientX - startMouseX) / zoom);
-      const dy = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientY - startMouseY, zoom) : ((moveEvent.clientY - startMouseY) / zoom);
+      const dx = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientX - startMouseX, scaleX) : ((moveEvent.clientX - startMouseX) / scaleX);
+      const dy = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientY - startMouseY, scaleY) : ((moveEvent.clientY - startMouseY) / scaleY);
 
       if (!hasMoved && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
         hasMoved = true;
@@ -648,7 +878,11 @@
     const initialY = el.y;
     const initialW = el.width;
     const initialH = el.height;
-    const zoom = appState.zoom || 1.0;
+    const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+      ? Studio.getPageSurfaceMetrics(pageId)
+      : { scaleX: appState.zoom || 1.0, scaleY: appState.zoom || 1.0 };
+    const scaleX = metrics.scaleX || 1.0;
+    const scaleY = metrics.scaleY || 1.0;
     const initialRotation = el.rotation || 0;
     const node = document.getElementById(`node_${el.id}`);
     const bBox = document.getElementById(`bBox_${pageId}`);
@@ -662,10 +896,10 @@
     function onMouseMove(moveEvent) {
       const t0 = performance.now();
 
-      // 1. Độ dịch chuyển chuột trên màn hình quy đổi theo tỉ lệ zoom qua CanvasMathCore
+      // 1. Độ dịch chuyển chuột trên màn hình quy đổi theo tỉ lệ hiển thị thực tế (bù html zoom + canvas zoom)
       const mathCore = window.CanvasMathCore;
-      const globalDx = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientX - startMouseX, zoom) : ((moveEvent.clientX - startMouseX) / zoom);
-      const globalDy = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientY - startMouseY, zoom) : ((moveEvent.clientY - startMouseY) / zoom);
+      const globalDx = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientX - startMouseX, scaleX) : ((moveEvent.clientX - startMouseX) / scaleX);
+      const globalDy = mathCore ? mathCore.normalizeZoomDelta(moveEvent.clientY - startMouseY, scaleY) : ((moveEvent.clientY - startMouseY) / scaleY);
 
       if (!hasResized && (Math.abs(globalDx) > 1 || Math.abs(globalDy) > 1)) {
         hasResized = true;
@@ -743,12 +977,13 @@
     const card = document.getElementById(`a4Card_${pageId}`);
     if (!card) return;
 
-    const cardRect = card.getBoundingClientRect();
-    const zoom = appState.zoom || 1.0;
+    const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+      ? Studio.getPageSurfaceMetrics(pageId, card)
+      : { rect: card.getBoundingClientRect(), scaleX: appState.zoom || 1.0, scaleY: appState.zoom || 1.0 };
 
-    // Tâm xoay của đối tượng
-    const centerX = cardRect.left + (el.x + el.width / 2) * zoom;
-    const centerY = cardRect.top + (el.y + el.height / 2) * zoom;
+    // Tâm xoay của đối tượng theo hệ tọa độ viewport thực tế
+    const centerX = metrics.rect.left + (el.x + el.width / 2) * metrics.scaleX;
+    const centerY = metrics.rect.top + (el.y + el.height / 2) * metrics.scaleY;
 
     const beforeSnapshot = takeSnapshot();
     let hasRotated = false;
@@ -899,8 +1134,8 @@
   }
 
 
-  // Xử lý sự kiện thả (Drop) vào trang A4
-  function handlePageDrop(e, pageId) {
+  // Xử lý sự kiện thả (Drop) vào trang A4 đúng tại tọa độ Live Ghost Preview cho Khối CV & 4 nhóm yếu tố
+  function handlePageDrop(e, pageId, explicitOrigin = null) {
     setActivePage(pageId);
 
     let payload = null;
@@ -908,26 +1143,75 @@
       const dataStr = e.dataTransfer.getData('application/json');
       if (dataStr) payload = JSON.parse(dataStr);
     } catch (err) {
-      return;
+      payload = null;
     }
+    if (!payload && window.__SMARTCV_ACTIVE_DRAG) {
+      payload = window.__SMARTCV_ACTIVE_DRAG;
+    }
+    window.__SMARTCV_ACTIVE_DRAG = null;
     if (!payload || !payload.kind) return;
+
+    const accentColor = appState.theme?.primaryColor || '#2563eb';
+    const accentBg = appState.theme?.accentBgColor || '#eff6ff';
 
     if (payload.kind === 'cv-block') {
       const tpl = cvBlockTemplates.find(t => t.key === payload.templateKey);
-      if (tpl) insertBlockIntoActivePage(tpl, e.clientX, e.clientY, pageId);
+      if (tpl) insertBlockIntoActivePage(tpl, e.clientX, e.clientY, pageId, explicitOrigin);
+    } else if (payload.kind === 'preset-heading-level') {
+      const lvl = payload.level || 'h2';
+      const sz = Number(payload.fontSize) || 22;
+      insertTextPreset({
+        key: lvl,
+        preview: `Tiêu đề ${lvl.toUpperCase()}`,
+        fontSize: sz,
+        fontWeight: payload.fontWeight || 'bold',
+        color: '#0f172a',
+        width: 340,
+        height: sz + 16
+      }, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-text') {
-      const preset = textPresets.find(p => p.key === payload.presetKey);
-      if (preset) insertTextPreset(preset, e.clientX, e.clientY, pageId);
+      const preset = textPresets.find(p => p.key === payload.presetKey) || textPresets[3];
+      if (preset) insertTextPreset(preset, e.clientX, e.clientY, pageId, explicitOrigin);
+    } else if (payload.kind === 'preset-shape-kind') {
+      const kind = payload.shapeKind || 'rectangle';
+      const shapePreset = {
+        shapeType: 'rectangle',
+        width: 140,
+        height: 60,
+        fill: accentBg,
+        stroke: accentColor,
+        strokeWidth: 1,
+        borderRadius: 0
+      };
+      if (kind === 'rounded-rect') shapePreset.borderRadius = 12;
+      else if (kind === 'circle') Object.assign(shapePreset, { shapeType: 'circle', width: 80, height: 80, borderRadius: 40 });
+      else if (kind === 'triangle') Object.assign(shapePreset, { shapeType: 'triangle', width: 80, height: 72, fill: accentColor });
+      else if (kind === 'diamond') Object.assign(shapePreset, { shapeType: 'diamond', width: 76, height: 76 });
+      else if (kind === 'star') Object.assign(shapePreset, { shapeType: 'star', width: 64, height: 64, fill: '#f59e0b', stroke: '#d97706' });
+      insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);
+    } else if (payload.kind === 'preset-line-style') {
+      const rawStyle = payload.lineStyle || 'solid';
+      const strokeStyle = (rawStyle === 'dashed' || rawStyle === 'dotted') ? rawStyle : 'solid';
+      const sw = Number(payload.strokeWidth) || 2;
+      insertShapePreset({
+        shapeType: 'line',
+        width: 380,
+        height: Math.max(sw, 6),
+        stroke: accentColor,
+        strokeWidth: sw,
+        strokeStyle: strokeStyle,
+        fill: 'transparent'
+      }, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-shape') {
       const shapePreset = elementPresets.shapes.find(s => s.key === payload.shapeKey);
-      if (shapePreset) insertShapePreset(shapePreset, e.clientX, e.clientY, pageId);
+      if (shapePreset) insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-icon') {
-      insertIconPreset(payload.iconClass, e.clientX, e.clientY, pageId);
+      insertIconPreset(payload.iconClass, e.clientX, e.clientY, pageId, explicitOrigin);
     }
   }
 
-  // Chèn khối CV vào trang với Group Bounding Box Clamping
-  function insertBlockIntoActivePage(template, mouseX, mouseY, pageId) {
+  // Chèn khối CV vào trang với Group Bounding Box Clamping (đặt đúng tọa độ Ghost nếu kéo thả)
+  function insertBlockIntoActivePage(template, mouseX, mouseY, pageId, explicitOrigin = null) {
     if (!template || !template.elements || template.elements.length === 0) return;
     const targetPageId = pageId || appState.activePageId;
     if (isPageLocked(targetPageId)) {
@@ -954,10 +1238,15 @@
     const pageCard = document.getElementById(`a4Card_${targetPageId}`);
     const mathCore = window.CanvasMathCore;
 
-    if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
-      const pageRect = pageCard.getBoundingClientRect();
+    if (explicitOrigin && typeof explicitOrigin.x === 'number' && typeof explicitOrigin.y === 'number') {
+      targetOriginX = explicitOrigin.x;
+      targetOriginY = explicitOrigin.y;
+    } else if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
+      const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+        ? Studio.getPageSurfaceMetrics(targetPageId, pageCard)
+        : { rect: pageCard.getBoundingClientRect(), scaleX: appState.zoom || 1.0 };
       const coords = mathCore.computeGroupDropCoordinates(
-        mouseX, mouseY, pageRect, appState.zoom,
+        mouseX, mouseY, metrics.rect, metrics.scaleX,
         groupWidth, groupHeight, 794, 1123, 20
       );
       targetOriginX = coords.x;
@@ -973,15 +1262,33 @@
     // Tìm max zIndex hiện tại
     const maxZ = page.elements.reduce((max, el) => Math.max(max, el.zIndex || 1), 1);
 
-    // Sinh các phần tử mới với ID duy nhất và gắn sẵn Loose Group để tiện kéo cả khối
+    // Sinh các phần tử mới với ID duy nhất, gắn Loose Group & kế thừa Theme hiện tại (Màu chủ đề + Font)
+    const themePrimary = appState.theme?.primaryColor || '#2563eb';
+    const themeFont = appState.theme?.bodyFont || appState.theme?.headingFont || 'Inter, sans-serif';
+    const themedTemplateEls = template.elements.map(tplEl => {
+      const cloned = JSON.parse(JSON.stringify(tplEl));
+      if (cloned.type === 'text' && cloned.fontFamily === 'Inter, sans-serif') {
+        cloned.fontFamily = themeFont;
+      }
+      if (cloned.color === '#2563eb' || cloned.themeRole === 'primary') {
+        cloned.color = themePrimary;
+        cloned.themeRole = 'primary';
+      }
+      if (cloned.stroke === '#2563eb' || cloned.strokeRole === 'primary') {
+        cloned.stroke = themePrimary;
+        cloned.strokeRole = 'primary';
+      }
+      return cloned;
+    });
+
     const blockGroupId = `grp_blk_${Date.now().toString(36)}`;
     let newElements = [];
     if (mathCore && mathCore.generateBlockElements) {
-      newElements = mathCore.generateBlockElements(template.elements, targetOriginX, targetOriginY, maxZ + 1)
+      newElements = mathCore.generateBlockElements(themedTemplateEls, targetOriginX, targetOriginY, maxZ + 1)
         .map(item => ({ ...item, groupId: blockGroupId, autoFlow: true }));
     } else {
       const timePrefix = Date.now().toString(36);
-      newElements = template.elements.map((tplEl, idx) => ({
+      newElements = themedTemplateEls.map((tplEl, idx) => ({
         ...tplEl,
         id: `el_blk_${timePrefix}_${idx}`,
         x: targetOriginX + (tplEl.x - minX),
@@ -1007,11 +1314,12 @@
     }
 
     renderLayersTree();
+    if (typeof Studio.renderBlocksCatalog === 'function') Studio.renderBlocksCatalog();
     window.cycleMockSaveState('dirty');
   }
 
   // Chèn một preset văn bản
-  function insertTextPreset(preset, mouseX, mouseY, pageId) {
+  function insertTextPreset(preset, mouseX, mouseY, pageId, explicitOrigin = null) {
     const targetPageId = pageId || appState.activePageId;
     if (isPageLocked(targetPageId)) {
       alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
@@ -1021,14 +1329,19 @@
     if (!page) return;
 
     // Tính toán độ lệch so le khi chèn bằng nút bấm liên tiếp
-    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    const staggerOffset = (mouseX === null && mouseY === null && !explicitOrigin) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
     let posX = 48 + staggerOffset, posY = 100 + staggerOffset;
     const pageCard = document.getElementById(`a4Card_${targetPageId}`);
-    if (mouseX !== null && mouseY !== null && pageCard) {
-      const rect = pageCard.getBoundingClientRect();
+    if (explicitOrigin && typeof explicitOrigin.x === 'number' && typeof explicitOrigin.y === 'number') {
+      posX = explicitOrigin.x;
+      posY = explicitOrigin.y;
+    } else if (mouseX !== null && mouseY !== null && pageCard) {
+      const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+        ? Studio.getPageSurfaceMetrics(targetPageId, pageCard)
+        : { rect: pageCard.getBoundingClientRect(), scaleX: appState.zoom || 1.0 };
       const mathCore = window.CanvasMathCore;
       if (mathCore && mathCore.computeGroupDropCoordinates) {
-        const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, rect, appState.zoom, preset.width, preset.height, 794, 1123, 20);
+        const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, metrics.rect, metrics.scaleX, preset.width, preset.height, 794, 1123, 20);
         posX = coords.x;
         posY = coords.y;
       }
@@ -1045,8 +1358,9 @@
       text: preset.preview,
       fontSize: preset.fontSize,
       fontWeight: preset.fontWeight,
-      fontFamily: 'Inter, sans-serif',
+      fontFamily: appState.theme?.bodyFont || 'Inter, sans-serif',
       color: preset.color,
+      lineHeight: preset.lineHeight || 1.5,
       zIndex: maxZ + 1,
       isLocked: false,
       rotation: 0
@@ -1061,7 +1375,7 @@
   }
 
   // Chèn một hình khối mẫu
-  function insertShapePreset(shapePreset, mouseX, mouseY, pageId) {
+  function insertShapePreset(shapePreset, mouseX, mouseY, pageId, explicitOrigin = null) {
     const targetPageId = pageId || appState.activePageId;
     if (isPageLocked(targetPageId)) {
       alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
@@ -1071,24 +1385,32 @@
     if (!page) return;
 
     // Tính toán độ lệch so le khi chèn bằng nút bấm liên tiếp
-    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    const staggerOffset = (mouseX === null && mouseY === null && !explicitOrigin) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
     let posX = 48 + staggerOffset, posY = 120 + staggerOffset;
     const pageCard = document.getElementById(`a4Card_${targetPageId}`);
-    if (mouseX !== null && mouseY !== null && pageCard) {
-      const rect = pageCard.getBoundingClientRect();
+    if (explicitOrigin && typeof explicitOrigin.x === 'number' && typeof explicitOrigin.y === 'number') {
+      posX = explicitOrigin.x;
+      posY = explicitOrigin.y;
+    } else if (mouseX !== null && mouseY !== null && pageCard) {
+      const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+        ? Studio.getPageSurfaceMetrics(targetPageId, pageCard)
+        : { rect: pageCard.getBoundingClientRect(), scaleX: appState.zoom || 1.0 };
       const mathCore = window.CanvasMathCore;
       if (mathCore && mathCore.computeGroupDropCoordinates) {
-        const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, rect, appState.zoom, shapePreset.width, shapePreset.height, 794, 1123, 20);
+        const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, metrics.rect, metrics.scaleX, shapePreset.width, shapePreset.height, 794, 1123, 20);
         posX = coords.x;
         posY = coords.y;
       }
     }
 
     const maxZ = page.elements.reduce((max, el) => Math.max(max, el.zIndex || 1), 1);
+    const safeShapeType = (shapePreset.shapeType === 'rect' || !shapePreset.shapeType) ? 'rectangle' : shapePreset.shapeType;
+    const rawLineStyle = shapePreset.strokeStyle || shapePreset.lineStyle || 'solid';
+    const normalizedStrokeStyle = (rawLineStyle === 'dashed' || rawLineStyle === 'dotted') ? rawLineStyle : 'solid';
     const newEl = {
       id: `el_shp_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`,
       type: 'shape',
-      shapeType: shapePreset.shapeType,
+      shapeType: safeShapeType,
       x: posX,
       y: posY,
       width: shapePreset.width,
@@ -1096,6 +1418,7 @@
       fill: shapePreset.fill || 'transparent',
       stroke: shapePreset.stroke || '#000000',
       strokeWidth: shapePreset.strokeWidth || 1,
+      strokeStyle: normalizedStrokeStyle,
       borderRadius: shapePreset.borderRadius || 0,
       zIndex: maxZ + 1,
       isLocked: false,
@@ -1111,7 +1434,7 @@
   }
 
   // Chèn biểu tượng icon an toàn
-  function insertIconPreset(iconClass, mouseX, mouseY, pageId) {
+  function insertIconPreset(iconClass, mouseX, mouseY, pageId, explicitOrigin = null) {
     const targetPageId = pageId || appState.activePageId;
     if (isPageLocked(targetPageId)) {
       alert('Trang này đang bị khóa. Vui lòng mở khóa trang trước khi chèn nội dung mới!');
@@ -1125,12 +1448,17 @@
       ? mathCore.validateIconClass(iconClass)
       : 'fa-solid fa-star';
 
-    const staggerOffset = (mouseX === null && mouseY === null) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
+    const staggerOffset = (mouseX === null && mouseY === null && !explicitOrigin) ? ((appState.insertStaggerCount++ % 5) * 20) : 0;
     let posX = 60 + staggerOffset, posY = 140 + staggerOffset;
     const pageCard = document.getElementById(`a4Card_${targetPageId}`);
-    if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
-      const rect = pageCard.getBoundingClientRect();
-      const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, rect, appState.zoom, 40, 40, 794, 1123, 20);
+    if (explicitOrigin && typeof explicitOrigin.x === 'number' && typeof explicitOrigin.y === 'number') {
+      posX = explicitOrigin.x;
+      posY = explicitOrigin.y;
+    } else if (mouseX !== null && mouseY !== null && pageCard && mathCore && mathCore.computeGroupDropCoordinates) {
+      const metrics = typeof Studio.getPageSurfaceMetrics === 'function'
+        ? Studio.getPageSurfaceMetrics(targetPageId, pageCard)
+        : { rect: pageCard.getBoundingClientRect(), scaleX: appState.zoom || 1.0 };
+      const coords = mathCore.computeGroupDropCoordinates(mouseX, mouseY, metrics.rect, metrics.scaleX, 40, 40, 794, 1123, 20);
       posX = coords.x;
       posY = coords.y;
     }
@@ -1215,6 +1543,8 @@
   // không suy diễn thành GPU presentation rate (tốc độ trình chiếu khung hình thực tế).
   // ========================================================
   function startFpsMonitor() {
+    // Chỉ chạy vòng lặp RAF khi phần tử #statusFpsCounter thực sự tồn tại trên DOM (tránh tốn CPU nền)
+    if (!document.getElementById('statusFpsCounter')) return;
     let lastTime = performance.now();
     let frames = 0;
 
@@ -1249,6 +1579,9 @@
     togglePageLock,
     pasteClipboardElement,
     deleteSelectedElement,
+    duplicateSelectedElement,
+    toggleSelectedElementLock,
+    alignSelectedElements,
     groupSelectedElements,
     ungroupSelectedElements,
     nudgeSelectedElement,

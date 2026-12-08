@@ -24,7 +24,7 @@
 
     badge.className = 'status-badge status-' + status;
 
-    let iconHtml = '<i class="fa-solid fa-cloud-check"></i>';
+    let iconHtml = '<i class="fa-solid fa-circle-check"></i>';
     let text = customText || 'Đã lưu vào tài khoản';
 
     if (status === 'saving') {
@@ -34,6 +34,9 @@
       iconHtml = '<i class="fa-solid fa-circle-dot" style="color: #f59e0b;"></i>';
       text = customText || 'Có thay đổi chưa lưu';
       scheduleAutoSave(2000);
+      if (typeof Studio.scheduleCompletenessRefresh === 'function') {
+        Studio.scheduleCompletenessRefresh();
+      }
     } else if (status === 'error') {
       iconHtml = '<i class="fa-solid fa-triangle-exclamation"></i>';
       text = customText || 'Lỗi kết nối';
@@ -41,13 +44,38 @@
       iconHtml = '<i class="fa-solid fa-triangle-exclamation"></i>';
       text = customText || 'Xung đột phiên bản - CV đã được sửa ở nơi khác';
     } else if (status === 'saved') {
-      iconHtml = '<i class="fa-solid fa-cloud-check"></i>';
+      iconHtml = '<i class="fa-solid fa-circle-check"></i>';
       text = customText || 'Đã lưu vào tài khoản';
     }
 
     badge.innerHTML = `${iconHtml} <span>${text}</span>`;
+    badge.title = (status === 'dirty' || status === 'error')
+      ? 'Nhấp để lưu thủ công ngay (Ctrl+S)'
+      : 'Trạng thái tự động lưu đám mây (Ctrl+S để lưu ngay)';
   }
   window.cycleMockSaveState = setSaveStatus;
+
+  // Bảo vệ chống mất dữ liệu khi đóng/tải lại trang lúc chưa lưu & cho phép bấm badge để lưu ngay
+  if (typeof window !== 'undefined' && !window.__SMARTCV_IO_GUARD_BOUND) {
+    window.__SMARTCV_IO_GUARD_BOUND = true;
+    window.addEventListener('beforeunload', (e) => {
+      if (appState.saveStatus === 'dirty' || appState.isSaving) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      const badge = document.getElementById('statusSaveBadge');
+      if (badge) {
+        badge.style.cursor = 'pointer';
+        badge.addEventListener('click', () => {
+          if (appState.saveStatus !== 'saving') {
+            saveDocumentToServer(true);
+          }
+        });
+      }
+    });
+  }
 
   function scheduleAutoSave(delayMs = 2000) {
     if (appState.autoSaveTimer) {
@@ -110,6 +138,7 @@
         bodyJson: JSON.stringify({
           clientVersion: appState.currentVersion,
           saveRequestId: saveRequestId,
+          title: (appState.title || '').trim(),
           jsonContent: JSON.stringify(envelope)
         })
       };
@@ -412,6 +441,21 @@
               if (typeof Studio.syncDataModeSwitchUi === 'function') {
                 Studio.syncDataModeSwitchUi();
               }
+              if (typeof Studio.renderBlocksCatalog === 'function') {
+                Studio.renderBlocksCatalog();
+              }
+              if (typeof Studio.evaluateCvCompleteness === 'function') {
+                Studio.evaluateCvCompleteness();
+              }
+              // Đồng bộ nhãn ngôn ngữ dịch thuật & màu nền trang đang dùng
+              const langBadge = document.getElementById('textLangSwitchVal');
+              if (langBadge && appState.metadata?.lastTranslatedLanguage) {
+                langBadge.textContent = appState.metadata.lastTranslatedLanguage === 'en' ? 'EN ↔ VI' : 'VI ↔ EN';
+              }
+              const firstBg = (appState.documentData?.pages?.[0]?.background || '#ffffff').toLowerCase();
+              document.querySelectorAll('.sb-bg-presets .bg-preset-box').forEach(b => {
+                b.classList.toggle('active', (b.dataset.bg || '').toLowerCase() === firstBg);
+              });
               setActivePage(appState.activePageId);
               updatePageCounter();
 
@@ -420,6 +464,17 @@
                 saveDocumentToServer(false);
               } else {
                 setSaveStatus('saved', 'Đã đồng bộ');
+              }
+
+              // Nếu mở từ nút "In nhanh" trong danh sách nhiều CV (?autoprint=1) -> tự động mở hộp thoại in ngay sau khi render xong
+              if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autoprint') === '1') {
+                setTimeout(() => {
+                  if (typeof Studio.openExportPdfModal === 'function') {
+                    Studio.openExportPdfModal();
+                  } else {
+                    window.print();
+                  }
+                }, 450);
               }
               return;
             }

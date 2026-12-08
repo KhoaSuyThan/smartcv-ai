@@ -288,6 +288,7 @@
           if (el.style.fill) runtimeEl.fill = el.style.fill;
           if (el.style.stroke) runtimeEl.stroke = el.style.stroke;
           if (el.style.strokeWidth !== undefined) runtimeEl.strokeWidth = el.style.strokeWidth;
+          if (el.style.strokeStyle) runtimeEl.strokeStyle = el.style.strokeStyle;
           if (el.style.borderRadius !== undefined) runtimeEl.borderRadius = el.style.borderRadius;
           if (el.style.textAlign) runtimeEl.textAlign = el.style.textAlign;
           if (el.style.lineHeight) runtimeEl.lineHeight = el.style.lineHeight;
@@ -314,6 +315,7 @@
         if (el.fill && !runtimeEl.fill) runtimeEl.fill = el.fill;
         if (el.stroke && !runtimeEl.stroke) runtimeEl.stroke = el.stroke;
         if (el.strokeWidth !== undefined && runtimeEl.strokeWidth === undefined) runtimeEl.strokeWidth = el.strokeWidth;
+        if (el.strokeStyle && !runtimeEl.strokeStyle) runtimeEl.strokeStyle = el.strokeStyle;
         if (el.borderRadius !== undefined && runtimeEl.borderRadius === undefined) runtimeEl.borderRadius = el.borderRadius;
         if (el.objectFit && !runtimeEl.objectFit) runtimeEl.objectFit = el.objectFit;
 
@@ -408,6 +410,7 @@
         if (el.fill) style.fill = el.fill;
         if (el.stroke) style.stroke = el.stroke;
         if (el.strokeWidth !== undefined) style.strokeWidth = el.strokeWidth;
+        if (el.strokeStyle) style.strokeStyle = el.strokeStyle;
         if (el.borderRadius !== undefined) style.borderRadius = el.borderRadius;
         if (el.textAlign) style.textAlign = el.textAlign;
         if (el.lineHeight) style.lineHeight = el.lineHeight;
