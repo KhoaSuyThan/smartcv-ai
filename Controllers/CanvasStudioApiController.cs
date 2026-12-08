@@ -294,6 +294,43 @@ namespace DoAnCS.Controllers
         }
 
         // ========================================================
+        // 0.2. GET: /api/canvas-studio/my-list (Danh sách CV Canvas của người dùng cho Modal Xuất PDF & Chuyển nhanh)
+        // ========================================================
+        [HttpGet("my-list")]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> GetMyCanvasResumes()
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            int currentUserId = GetCurrentUserId();
+            if (currentUserId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+            }
+
+            var items = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.CanvasDocument)
+                .Where(r => r.UserID == currentUserId &&
+                            (r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:"))))
+                .OrderByDescending(r => r.UpdatedAt)
+                .Take(30)
+                .Select(r => new
+                {
+                    resumeId = r.ResumeID,
+                    title = r.Title ?? "CV Canvas",
+                    jobTitle = r.JobTitle ?? string.Empty,
+                    targetCompanyName = r.TargetCompanyName ?? string.Empty,
+                    pageCount = r.CanvasDocument != null ? r.CanvasDocument.PageCount : 1,
+                    updatedAt = r.UpdatedAt
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, items });
+        }
+
+        // ========================================================
         // 1. GET: /api/canvas-studio/data/{id}
         // ========================================================
         [HttpGet("data/{id}")]
@@ -520,6 +557,18 @@ namespace DoAnCS.Controllers
                 summary = System.Net.WebUtility.HtmlDecode(gen["summary"]?.ToString() ?? summary);
             }
 
+            // Cập nhật tiêu đề CV an toàn khi người dùng đổi tên trên Studio (không thay đổi schema DB)
+            string updatedTitle = resume.Title ?? "CV Canvas Studio";
+            if (!string.IsNullOrWhiteSpace(request.Title))
+            {
+                string cleanTitle = request.Title.Replace("\r", " ").Replace("\n", " ").Trim();
+                if (cleanTitle.Length > 150) cleanTitle = cleanTitle.Substring(0, 150).Trim();
+                if (!string.IsNullOrWhiteSpace(cleanTitle))
+                {
+                    updatedTitle = cleanTitle;
+                }
+            }
+
             // 4. Thực thi Transaction nguyên tử trên cả Resumes, ResumeCanvasDocuments & ResumeSections
             int newVersion = request.ClientVersion + 1;
             using var tx = await _context.Database.BeginTransactionAsync();
@@ -530,16 +579,17 @@ namespace DoAnCS.Controllers
                       SET Version = Version + 1, 
                           EditorType = 'canvas',
                           CanvasTemplateId = {0},
-                          JsonContent = {1}, 
-                          FullName = {2}, 
-                          JobTitle = {3}, 
-                          Email = {4}, 
-                          Phone = {5}, 
-                          Address = {6}, 
-                          Summary = {7}, 
-                          UpdatedAt = {8} 
-                      WHERE ResumeID = {9} AND Version = {10}",
-                    resolvedTemplateId, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
+                          Title = {1},
+                          JsonContent = {2}, 
+                          FullName = {3}, 
+                          JobTitle = {4}, 
+                          Email = {5}, 
+                          Phone = {6}, 
+                          Address = {7}, 
+                          Summary = {8}, 
+                          UpdatedAt = {9} 
+                      WHERE ResumeID = {10} AND Version = {11}",
+                    resolvedTemplateId, updatedTitle, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
 
                 if (rows == 0)
                 {
@@ -1383,6 +1433,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
     {
         public int ClientVersion { get; set; }
         public string? SaveRequestId { get; set; }
+        public string? Title { get; set; }
         public string JsonContent { get; set; } = string.Empty;
     }
 

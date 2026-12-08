@@ -48,8 +48,10 @@
     isRightPanelCollapsed: false,
     activeRightPanelTab: 'blocks', // blocks | text | elements | layers | properties
 
-    // SMARTCV-55: Chế độ Lưới căn chỉnh & Xem 2 trang song song
+    // SMARTCV-55: Chế độ Lưới căn chỉnh, Lề in an toàn, Xem trước & Xem 2 trang song song
     showGrid: false,
+    showPrintMargins: false,
+    isPreviewMode: false,
     isTwoPageMode: false,
     preTwoPageZoom: null,
     insertStaggerCount: 0,
@@ -213,10 +215,13 @@
     // Chuẩn hóa trạng thái lựa chọn và active page trước khi render
     normalizeStateAfterHistoryRestore();
 
-    // Render lại giao diện và đồng bộ Bounding Box
+    // Render lại giao diện và đồng bộ Bounding Box + Danh sách Lớp
     renderA4Pages();
     refreshBoundingBox();
+    renderLayersTree();
     updateUndoRedoButtons();
+    if (typeof Studio.scheduleCompletenessRefresh === 'function') Studio.scheduleCompletenessRefresh();
+    if (typeof Studio.renderBlocksCatalog === 'function') Studio.renderBlocksCatalog();
     window.cycleMockSaveState('dirty');
   }
 
@@ -238,10 +243,13 @@
     // Chuẩn hóa trạng thái lựa chọn và active page trước khi render
     normalizeStateAfterHistoryRestore();
 
-    // Render lại giao diện và đồng bộ Bounding Box
+    // Render lại giao diện và đồng bộ Bounding Box + Danh sách Lớp
     renderA4Pages();
     refreshBoundingBox();
+    renderLayersTree();
     updateUndoRedoButtons();
+    if (typeof Studio.scheduleCompletenessRefresh === 'function') Studio.scheduleCompletenessRefresh();
+    if (typeof Studio.renderBlocksCatalog === 'function') Studio.renderBlocksCatalog();
     window.cycleMockSaveState('dirty');
   }
 
@@ -345,13 +353,18 @@
   }
 
 
-  // Cập nhật số trang
+  // Cập nhật số trang và đồng bộ trạng thái nút Xóa trang ở Sidebar
   function updatePageCounter() {
     const counter = document.getElementById('statusPageCounter');
+    const pages = appState.documentData?.pages || [];
     if (counter && appState.documentData) {
-      const activeIdx = appState.documentData.pages.findIndex(p => p.id === appState.activePageId);
+      const activeIdx = pages.findIndex(p => p.id === appState.activePageId);
       const displayIdx = activeIdx >= 0 ? activeIdx + 1 : 1;
-      counter.textContent = `Trang ${displayIdx} / ${appState.documentData.pages.length}`;
+      counter.textContent = `Trang ${displayIdx} / ${pages.length}`;
+    }
+    const btnRibbonDel = document.getElementById('btnRibbonDeletePage');
+    if (btnRibbonDel) {
+      btnRibbonDel.disabled = pages.length <= 1;
     }
   }
 
@@ -430,6 +443,80 @@
         { type: 'shape', shapeType: 'rectangle', x: 332, y: 36, width: 130, height: 28, fill: '#faf5ff', stroke: '#e9d5ff', strokeWidth: 1, borderRadius: 5, zIndex: 2 },
         { type: 'text', x: 340, y: 42, width: 114, height: 18, text: 'SQL Server', fontSize: 11, fontWeight: '600', fontFamily: 'Inter, sans-serif', color: '#7e22ce', zIndex: 3 }
       ]
+    },
+    {
+      key: 'projects',
+      name: 'Dự Án Nổi Bật',
+      category: 'Projects',
+      description: 'Tên dự án, vai trò, thời gian, công nghệ và kết quả đạt được.',
+      icon: 'fa-diagram-project',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'DỰ ÁN NỔI BẬT', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 480, height: 20, text: 'Hệ thống Nền tảng Thương mại Điện tử SmartShop', fontSize: 12, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#1e293b', zIndex: 3 },
+        { type: 'text', x: 540, y: 36, width: 202, height: 20, text: '06/2024 - 12/2024', fontSize: 11, fontWeight: '600', fontFamily: 'Inter, sans-serif', color: '#64748b', textAlign: 'right', zIndex: 3 },
+        { type: 'text', x: 48, y: 58, width: 694, height: 48, text: '• Vai trò: Trưởng nhóm Phát triển (Nhóm 4 thành viên).\n• Xây dựng kiến trúc API, tối ưu tốc độ tải trang giảm 35% và hỗ trợ 5.000 người dùng đồng thời.', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.55, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'certificates',
+      name: 'Chứng Chỉ Chuyên Môn',
+      category: 'Certificates',
+      description: 'Danh sách chứng chỉ nghề nghiệp, ngoại ngữ và năm cấp.',
+      icon: 'fa-certificate',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'CHỨNG CHỈ', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 44, text: '• 2024 — Chứng chỉ Tiếng Anh IELTS 7.0 / TOEIC 850\n• 2023 — Chứng chỉ Chuyên môn AWS Certified Cloud Practitioner', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'awards',
+      name: 'Giải Thưởng & Danh Hiệu',
+      category: 'Awards',
+      description: 'Thành tích nổi bật, học bổng hoặc danh hiệu nhân viên xuất sắc.',
+      icon: 'fa-trophy',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'GIẢI THƯỞNG & DANH HIỆU', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 42, text: '• 2024 — Nhân viên xuất sắc Quý III (Top 5% khối Kỹ thuật)\n• 2023 — Giải Nhì cuộc thi Nghiên cứu Khoa học cấp Trường', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'activities',
+      name: 'Hoạt Động Ngoại Khóa',
+      category: 'Activities',
+      description: 'Câu lạc bộ, tình nguyện, hội thảo và hoạt động cộng đồng.',
+      icon: 'fa-people-group',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'HOẠT ĐỘNG NGOẠI KHÓA', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 42, text: 'Thành viên Ban Chuyên môn — CLB Công nghệ & Khởi nghiệp (2022 - 2024)\n• Tổ chức 04 buổi workshop chia sẻ kỹ năng cho hơn 300 sinh viên tham dự.', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'languages',
+      name: 'Ngoại Ngữ',
+      category: 'Languages',
+      description: 'Trình độ ngoại ngữ giao tiếp và đọc hiểu tài liệu chuyên ngành.',
+      icon: 'fa-language',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'NGOẠI NGỮ', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 38, text: '• Tiếng Anh: Giao tiếp trôi chảy, đọc hiểu tài liệu kỹ thuật tốt (IELTS 7.0)\n• Tiếng Nhật: Giao tiếp cơ bản (JLPT N4)', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'references',
+      name: 'Người Tham Chiếu',
+      category: 'References',
+      description: 'Thông tin quản lý trực tiếp hoặc giảng viên xác nhận năng lực.',
+      icon: 'fa-user-tie',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'NGƯỜI THAM CHIẾU', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 38, text: 'Ông Trần Minh Quân — Trưởng phòng Kỹ thuật, Công ty SmartTech\nEmail: quan.tm@smarttech.vn • SĐT: 0909 888 777', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
     }
   ];
 
@@ -453,11 +540,15 @@
       { iconClass: 'fa-solid fa-phone', label: 'Điện thoại' },
       { iconClass: 'fa-solid fa-envelope', label: 'Email' },
       { iconClass: 'fa-solid fa-location-dot', label: 'Địa chỉ' },
+      { iconClass: 'fa-solid fa-globe', label: 'Trang web' },
+      { iconClass: 'fa-brands fa-linkedin', label: 'LinkedIn' },
+      { iconClass: 'fa-brands fa-github', label: 'GitHub' },
       { iconClass: 'fa-solid fa-briefcase', label: 'Công việc' },
       { iconClass: 'fa-solid fa-graduation-cap', label: 'Học vấn' },
-      { iconClass: 'fa-solid fa-star', label: 'Ngôi sao' },
-      { iconClass: 'fa-solid fa-code', label: 'Mã lệnh' },
-      { iconClass: 'fa-solid fa-globe', label: 'Trang web' }
+      { iconClass: 'fa-solid fa-certificate', label: 'Chứng chỉ' },
+      { iconClass: 'fa-solid fa-bullseye', label: 'Mục tiêu' },
+      { iconClass: 'fa-solid fa-code', label: 'Kỹ thuật' },
+      { iconClass: 'fa-solid fa-star', label: 'Ngôi sao' }
     ]
   };
 

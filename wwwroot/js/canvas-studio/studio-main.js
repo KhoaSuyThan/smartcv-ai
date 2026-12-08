@@ -42,12 +42,13 @@
       : null;
 
     bindHeaderEvents();
-    bindRibbonTabs();
     bindRibbonToolbarControls();
     bindZoomControls();
     bindGlobalKeyboardShortcuts();
-    bindRightResourcePanel();
     bindSidebarLeft();
+    if (typeof Studio.bindInspectorEvents === 'function') {
+      Studio.bindInspectorEvents();
+    }
     renderRightPanelContent();
     renderSidebarTemplates();
     bindThumbnailsDrawer();
@@ -67,6 +68,9 @@
     }
     if (typeof Studio.bindAdminTemplateControls === 'function') {
       Studio.bindAdminTemplateControls();
+    }
+    if (typeof Studio.bindStudioExtras === 'function') {
+      Studio.bindStudioExtras();
     }
 
     // Nạp dữ liệu thực tế từ API Persistence Canvas Studio
