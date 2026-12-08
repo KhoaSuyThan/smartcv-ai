@@ -1,0 +1,240 @@
+@model DoAnCS.Models.Dtos.CvAnalyticsSummaryResponse
+@Html.AntiForgeryToken()
+@{
+    ViewData["Title"] = "Thống kê lượt xem CV";
+    var jsonOptions = new System.Text.Json.JsonSerializerOptions
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/resume-analytics.css" asp-append-version="true" />
+}
+
+<div id="scv-analytics-page">
+    <div class="container">
+        <!-- Header & Filters -->
+        <header class="scv-an-header">
+            <div>
+                <h1 class="scv-an-title">
+                    <i class="bi bi-bar-chart-line-fill" aria-hidden="true"></i>
+                    <span>Thống kê lượt xem CV</span>
+                </h1>
+                <p class="scv-an-subtitle">
+                    Đo lường hiệu quả chia sẻ CV &amp; Portfolio theo chuẩn Privacy-by-Design (lọc bot, lọc chính chủ, không lưu IP thô).
+                </p>
+            </div>
+
+            <div class="scv-an-controls">
+                <label for="anResumeSelect" class="visually-hidden">Chọn hồ sơ CV</label>
+                <select id="anResumeSelect" class="form-select">
+                    <option value="" selected="@(!Model.ResumeId.HasValue ? "selected" : null)">Tất cả CV của tôi (@Model.Resumes.Count)</option>
+                    @foreach (var item in Model.Resumes)
+                    {
+                        <option value="@item.ResumeId" selected="@(Model.ResumeId == item.ResumeId ? "selected" : null)">
+                            @item.Title (@item.ViewCount lượt)
+                        </option>
+                    }
+                </select>
+
+                <div class="scv-an-range-group" role="group" aria-label="Khoảng thời gian thống kê">
+                    <button type="button" class="scv-an-range-btn @(Model.RangeDays == 7 ? "active" : "")" data-days="7">7 ngày</button>
+                    <button type="button" class="scv-an-range-btn @(Model.RangeDays == 30 ? "active" : "")" data-days="30">30 ngày</button>
+                    <button type="button" class="scv-an-range-btn @(Model.RangeDays == 90 ? "active" : "")" data-days="90">90 ngày</button>
+                </div>
+
+                <a href="@Url.Action("MyResumes", "Resume")" class="btn btn-sm btn-outline-secondary rounded-2 px-3 py-2 fw-semibold">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Hồ sơ của tôi
+                </a>
+            </div>
+        </header>
+
+        <!-- 4 KPI Cards -->
+        <section class="scv-an-kpi-grid" aria-label="Chỉ số tổng quan">
+            <div class="scv-an-kpi">
+                <div class="scv-an-kpi-top">
+                    <span class="scv-an-kpi-label">Tổng lượt xem (Total Views)</span>
+                    <span class="scv-an-kpi-icon"><i class="bi bi-eye-fill" aria-hidden="true"></i></span>
+                </div>
+                <div class="scv-an-kpi-val" id="anPeriodTotal">@Model.PeriodTotalViews</div>
+                <div class="scv-an-kpi-sub" id="anLifetimeTotalSub">Tích lũy toàn thời gian: @Model.LifetimeTotalViews lượt</div>
+            </div>
+
+            <div class="scv-an-kpi">
+                <div class="scv-an-kpi-top">
+                    <span class="scv-an-kpi-label">Lượt xem duy nhất (Unique)</span>
+                    <span class="scv-an-kpi-icon scv-an-kpi-icon--success"><i class="bi bi-person-check-fill" aria-hidden="true"></i></span>
+                </div>
+                <div class="scv-an-kpi-val" id="anPeriodUnique">@Model.PeriodUniqueViews</div>
+                <div class="scv-an-kpi-sub" id="anUniqueRateSub">Tỷ lệ Unique / Total: @Model.UniqueRatePercent% · Tích lũy: @Model.LifetimeUniqueViews</div>
+            </div>
+
+            <div class="scv-an-kpi">
+                <div class="scv-an-kpi-top">
+                    <span class="scv-an-kpi-label">Từ Nhà tuyển dụng</span>
+                    <span class="scv-an-kpi-icon scv-an-kpi-icon--indigo"><i class="bi bi-briefcase-fill" aria-hidden="true"></i></span>
+                </div>
+                <div class="scv-an-kpi-val" id="anRecruiterViews">@Model.RecruiterViews</div>
+                <div class="scv-an-kpi-sub">Tổng hợp ẩn danh theo vai trò đã xác thực</div>
+            </div>
+
+            <div class="scv-an-kpi">
+                <div class="scv-an-kpi-top">
+                    <span class="scv-an-kpi-label">Kênh hiệu quả nhất</span>
+                    <span class="scv-an-kpi-icon scv-an-kpi-icon--neutral"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i></span>
+                </div>
+                <div class="scv-an-kpi-val scv-an-kpi-val--text" id="anTopChannelLabel">@Model.TopChannelLabel</div>
+                <div class="scv-an-kpi-sub">Đã loại trừ lượt xem chính chủ &amp; bot</div>
+            </div>
+        </section>
+
+        <!-- Biểu đồ xu hướng theo ngày -->
+        <section class="scv-an-card p-3 p-md-4 mb-3">
+            <div class="scv-an-section-head">
+                <div>
+                    <h2 class="scv-an-section-title">
+                        <i class="bi bi-activity text-primary" aria-hidden="true"></i>
+                        <span>Xu hướng Total Views vs Unique Views theo ngày (UTC)</span>
+                    </h2>
+                    <div class="small" style="color: var(--scv-text-muted);">
+                        Unique View tính tối đa 1 lần/CV/ngày cho mỗi khách xem ẩn danh (khóa băm xoay vòng hằng ngày, chống lặp F5 trong 30 giây).
+                    </div>
+                </div>
+            </div>
+
+            <div id="anHistoricalHint" class="small mb-2 @(Model.HistoricalUntrackedViews > 0 ? "" : "d-none")" style="color: var(--scv-text-muted);">
+                @if (Model.HistoricalUntrackedViews > 0)
+                {
+                    <text>Bao gồm @Model.HistoricalUntrackedViews lượt xem cũ trước khi bật chi tiết theo ngày (vẫn được cộng vào bộ đếm tích lũy).</text>
+                }
+            </div>
+
+            <div id="cvAnalyticsChartWrap" class="scv-an-chart-wrap">
+                <canvas id="cvAnalyticsChart" aria-label="Biểu đồ lượt xem CV theo ngày"></canvas>
+            </div>
+        </section>
+
+        <!-- Phân tích chi tiết -->
+        <div class="row g-3 mb-3">
+            <div class="col-lg-4">
+                <section class="scv-an-card p-3 p-md-4 h-100">
+                    <div class="scv-an-section-head">
+                        <h2 class="scv-an-section-title">
+                            <i class="bi bi-signpost-split text-primary" aria-hidden="true"></i>
+                            <span>Kênh xem</span>
+                        </h2>
+                    </div>
+                    <div id="anChannelsBody"></div>
+                </section>
+            </div>
+
+            <div class="col-lg-4">
+                <section class="scv-an-card p-3 p-md-4 h-100">
+                    <div class="scv-an-section-head">
+                        <h2 class="scv-an-section-title">
+                            <i class="bi bi-link-45deg text-success" aria-hidden="true"></i>
+                            <span>Nhóm nguồn giới thiệu</span>
+                        </h2>
+                    </div>
+                    <div id="anReferrersBody"></div>
+                </section>
+            </div>
+
+            <div class="col-lg-4">
+                <section class="scv-an-card p-3 p-md-4 h-100">
+                    <div class="scv-an-section-head">
+                        <h2 class="scv-an-section-title">
+                            <i class="bi bi-people text-primary" aria-hidden="true"></i>
+                            <span>Nhóm người xem</span>
+                        </h2>
+                    </div>
+                    <div id="anViewerTypesBody"></div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Vùng tổng hợp & Kiểm soát quyền riêng tư -->
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <section class="scv-an-card p-3 p-md-4 h-100">
+                    <div class="scv-an-section-head">
+                        <h2 class="scv-an-section-title">
+                            <i class="bi bi-globe2 text-primary" aria-hidden="true"></i>
+                            <span>Thống kê vùng địa lý tổng hợp</span>
+                        </h2>
+                        <span id="anRegionModeBadge" class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">
+                            Đang tắt mặc định
+                        </span>
+                    </div>
+                    <div id="anRegionsBody"></div>
+                </section>
+            </div>
+
+            <div class="col-lg-6">
+                <section class="scv-an-card p-3 p-md-4 h-100">
+                    <div class="scv-an-section-head">
+                        <h2 class="scv-an-section-title">
+                            <i class="bi bi-shield-lock-fill text-primary" aria-hidden="true"></i>
+                            <span>Quyền riêng tư &amp; Thời hạn lưu trữ</span>
+                        </h2>
+                        <a href="/Home/Privacy" class="small fw-semibold text-decoration-none">Chính sách riêng tư</a>
+                    </div>
+
+                    <div id="anMultiCvPrivacyHint" class="scv-an-empty-muted @(Model.ResumeId.HasValue ? "d-none" : "")">
+                        Hãy chọn <strong>1 CV cụ thể</strong> ở bộ lọc phía trên để bật/tắt ghi nhận thống kê, bật thống kê vùng tổng hợp hoặc xóa dữ liệu thống kê riêng cho CV đó.
+                    </div>
+
+                    <div id="anSingleCvPrivacyPanel" class="d-flex flex-column gap-2 @(Model.ResumeId.HasValue ? "" : "d-none")">
+                        <div class="scv-an-privacy-row">
+                            <div>
+                                <label class="form-check-label fw-semibold small d-block" for="chkAllowViewAnalytics" style="cursor: pointer;">
+                                    Ghi nhận thống kê lượt xem cho CV này
+                                </label>
+                                <small style="color: var(--scv-text-muted); font-size: 0.76rem;">
+                                    Khi tắt, CV vẫn chia sẻ bình thường nhưng không ghi nhận thêm lượt xem mới.
+                                </small>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input m-0" type="checkbox" role="switch" id="chkAllowViewAnalytics" style="cursor: pointer;">
+                            </div>
+                        </div>
+
+                        <div class="scv-an-privacy-row">
+                            <div>
+                                <label class="form-check-label fw-semibold small d-block" for="chkAllowRegionAggregation" style="cursor: pointer;">
+                                    Cho phép thống kê vùng địa lý tổng hợp (Tắt mặc định)
+                                </label>
+                                <small style="color: var(--scv-text-muted); font-size: 0.76rem;">
+                                    Chỉ tổng hợp vùng rộng khi người xem đồng ý Consent và đạt ngưỡng ẩn danh k &ge; @Model.KAnonymityThreshold.
+                                </small>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input m-0" type="checkbox" role="switch" id="chkAllowRegionAggregation" style="cursor: pointer;">
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2">
+                            <small style="color: var(--scv-text-muted); font-size: 0.76rem;">
+                                Lưu trữ: <strong>@Model.RetentionDailyDays ngày</strong> (tổng hợp ngày) · <strong>@Model.RetentionDedupHours giờ</strong> (khóa chống lặp).
+                            </small>
+                            <button type="button" id="btnClearResumeAnalytics" class="btn btn-sm btn-outline-danger rounded-2 px-3 fw-semibold">
+                                <i class="bi bi-trash me-1" aria-hidden="true"></i>Xóa dữ liệu thống kê
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="anPrivacyFeedback" class="alert d-none small rounded-3 py-2 px-3 mt-3 mb-0" role="alert"></div>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        window.INITIAL_CV_ANALYTICS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model, jsonOptions));
+    </script>
+    <script src="~/js/resume-analytics.js" asp-append-version="true"></script>
+}

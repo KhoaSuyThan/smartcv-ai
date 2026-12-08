@@ -28,6 +28,7 @@ namespace DoAnCS.Controllers
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IPublicShareAccessService _shareAccess;
+        private readonly ICvViewAnalyticsService _viewAnalytics;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -38,6 +39,7 @@ namespace DoAnCS.Controllers
             IAiQuotaService aiQuotaService,
             IHttpClientFactory httpClientFactory,
             IPublicShareAccessService shareAccess,
+            ICvViewAnalyticsService viewAnalytics,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
@@ -47,6 +49,7 @@ namespace DoAnCS.Controllers
             _aiQuotaService = aiQuotaService;
             _httpClientFactory = httpClientFactory;
             _shareAccess = shareAccess;
+            _viewAnalytics = viewAnalytics;
             _logger = logger;
         }
 
@@ -1730,19 +1733,16 @@ namespace DoAnCS.Controllers
                 });
             }
 
-            // Tăng lượt xem nếu không phải chủ sở hữu tự xem CV của chính mình
-            int currentUserId = GetCurrentUserId();
-            if (resume.UserID != currentUserId)
-            {
-                resume.ViewCount += 1;
-                await _context.SaveChangesAsync();
-            }
+            // Ghi nhận lượt xem chuẩn Privacy-by-Design (lọc bot, chính chủ, prefetch, DNT/GPC, burst debounce 30s)
+            await _viewAnalytics.RecordViewAsync(HttpContext, resume, CvViewAnalyticsService.ChannelPublicCv);
 
             // Kiểm tra trạng thái Pro của chủ sở hữu CV (để hiển thị watermark cho Free)
             var owner = await _context.Users.FirstOrDefaultAsync(u => u.UserID == resume.UserID);
+            int currentUserId = GetCurrentUserId();
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
             ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
             ViewBag.ResumeId = resume.ResumeID;
+            ViewBag.IsOwner = (currentUserId > 0 && currentUserId == resume.UserID);
 
             string robotsDirective = _shareAccess.GetRobotsDirective(resume);
             ViewData["RobotsMeta"] = robotsDirective;
@@ -1867,6 +1867,18 @@ namespace DoAnCS.Controllers
 
             // Khi bật Passcode, robots luôn phải là noindex để tránh lập chỉ mục
             resume.AllowSearchIndexing = string.IsNullOrEmpty(resume.SharePasscodeHash) && model.AllowSearchIndexing;
+            if (model.AllowViewAnalytics.HasValue)
+            {
+                resume.AllowViewAnalytics = model.AllowViewAnalytics.Value;
+            }
+            if (model.AllowRegionAggregation.HasValue)
+            {
+                resume.AllowRegionAggregation = resume.AllowViewAnalytics && model.AllowRegionAggregation.Value;
+            }
+            else if (!resume.AllowViewAnalytics)
+            {
+                resume.AllowRegionAggregation = false;
+            }
             resume.UpdatedAt = DateTime.Now;
 
             try
@@ -1965,6 +1977,9 @@ namespace DoAnCS.Controllers
                 robotsDirective,
                 shareTokenVersion = resume.ShareTokenVersion,
                 viewCount = resume.ViewCount,
+                uniqueViewCount = resume.UniqueViewCount,
+                allowViewAnalytics = resume.AllowViewAnalytics,
+                allowRegionAggregation = resume.AllowRegionAggregation,
                 portfolioUrl = slug != null ? $"/p/{slug}" : null,
                 cvUrl = slug != null ? $"/cv/p/{slug}" : null,
                 qrContact = new
@@ -2096,12 +2111,122 @@ namespace DoAnCS.Controllers
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
             ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
             ViewBag.ResumeId = resume.ResumeID;
+            ViewBag.IsOwner = true;
 
             const string previewRobots = "noindex, nofollow, noarchive";
             ViewData["RobotsMeta"] = previewRobots;
             _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, previewRobots, noStore: true);
 
             return View("PublicViewerCVVue", resume);
+        }
+
+        // ==========================================
+        // ANALYTICS LƯỢT XEM CV (PRIVACY-BY-DESIGN)
+        // ==========================================
+
+        [HttpGet("/Resume/Analytics/{id:int?}")]
+        public async Task<IActionResult> Analytics(int? id = null)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            if (id.HasValue && id.Value > 0)
+            {
+                bool ownsResume = await _context.Resumes.AsNoTracking()
+                    .AnyAsync(r => r.ResumeID == id.Value && r.UserID == userId);
+                if (!ownsResume)
+                {
+                    return NotFound();
+                }
+            }
+
+            var initialData = await _viewAnalytics.GetOwnerAnalyticsAsync(userId, id, 30);
+            return View("Analytics", initialData);
+        }
+
+        [HttpGet("/Resume/GetAnalyticsData")]
+        public async Task<IActionResult> GetAnalyticsData(int? resumeId = null, int days = 30)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Vui lòng đăng nhập để xem thống kê." });
+            }
+
+            if (resumeId.HasValue && resumeId.Value > 0)
+            {
+                bool ownsResume = await _context.Resumes.AsNoTracking()
+                    .AnyAsync(r => r.ResumeID == resumeId.Value && r.UserID == userId);
+                if (!ownsResume)
+                {
+                    return NotFound(new { success = false, message = "Không tìm thấy CV hoặc bạn không có quyền xem thống kê." });
+                }
+            }
+
+            var data = await _viewAnalytics.GetOwnerAnalyticsAsync(userId, resumeId, days);
+            return Json(data);
+        }
+
+        [HttpPost("/Resume/UpdateAnalyticsPrivacy")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateAnalyticsPrivacy([FromBody] UpdateAnalyticsPrivacyRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Phiên đăng nhập đã hết hạn." });
+            }
+
+            var result = await _viewAnalytics.UpdatePrivacyPreferencesAsync(
+                userId,
+                model.ResumeId,
+                model.AllowViewAnalytics,
+                model.AllowRegionAggregation);
+
+            if (!result.Success)
+            {
+                return NotFound(new { success = false, message = result.Message });
+            }
+
+            return Json(new
+            {
+                success = true,
+                message = result.Message,
+                allowViewAnalytics = result.AllowViewAnalytics,
+                allowRegionAggregation = result.AllowRegionAggregation
+            });
+        }
+
+        [HttpPost("/Resume/ClearAnalytics")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ClearAnalytics([FromBody] ClearAnalyticsRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Phiên đăng nhập đã hết hạn." });
+            }
+
+            var result = await _viewAnalytics.ClearResumeAnalyticsAsync(userId, model.ResumeId);
+            if (!result.Success)
+            {
+                return NotFound(new { success = false, message = result.Message });
+            }
+
+            return Json(new { success = true, message = result.Message });
         }
     }
 
@@ -2119,6 +2244,8 @@ namespace DoAnCS.Controllers
         public bool AllowSearchIndexing { get; set; }
         public string? PasscodeAction { get; set; } // "keep" | "set" | "remove"
         public string? Passcode { get; set; }
+        public bool? AllowViewAnalytics { get; set; }
+        public bool? AllowRegionAggregation { get; set; }
     }
 
     public class RevokeShareLinkRequest

@@ -74,32 +74,55 @@
 
                     <div class="col-lg-4">
                         <div class="scv-pf-actions">
-                            <button type="button" class="scv-pf-btn scv-pf-btn-primary w-100" onclick="copyPortfolioLink()">
-                                <i class="bi bi-link-45deg"></i> Sao chép Link Portfolio
-                            </button>
-                            <div class="d-flex gap-2">
-                                <button type="button" class="scv-pf-btn scv-pf-btn-outline flex-grow-1" data-bs-toggle="modal" data-bs-target="#contactModal">
-                                    <i class="bi bi-envelope"></i> Liên hệ
+                            @if (Model.IsOwner)
+                            {
+                                <button type="button" class="scv-pf-btn scv-pf-btn-primary w-100" onclick="copyPortfolioLink()">
+                                    <i class="bi bi-link-45deg"></i> Sao chép Link Portfolio
                                 </button>
-                                @if (Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug))
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="scv-pf-btn scv-pf-btn-outline flex-grow-1" data-bs-toggle="modal" data-bs-target="#contactModal">
+                                        <i class="bi bi-envelope"></i> Liên hệ
+                                    </button>
+                                    @if (Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug))
+                                    {
+                                        <a href="@Model.FeaturedResume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface flex-grow-1">
+                                            <i class="bi bi-file-earmark-person"></i> Xem CV
+                                        </a>
+                                    }
+                                </div>
+                                <button type="button"
+                                        id="btnOpenPortfolioQrModal"
+                                        class="scv-pf-btn scv-pf-btn-outline w-100"
+                                        onclick="openPortfolioQrModal()">
+                                    <i class="bi bi-qr-code"></i> Mã QR &amp; Lưu danh bạ
+                                </button>
+                                @if (Model.FeaturedResume != null)
                                 {
-                                    <a href="@Model.FeaturedResume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface flex-grow-1">
+                                    <a href="/Resume/Analytics/@Model.FeaturedResume.ResumeID"
+                                       class="scv-pf-btn scv-pf-btn-surface w-100">
+                                        <i class="bi bi-bar-chart-line"></i> Thống kê lượt xem
+                                    </a>
+                                    <button type="button"
+                                            class="scv-pf-btn scv-pf-btn-surface w-100"
+                                            onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@Model.FeaturedResume.ResumeID)">
+                                        <i class="bi bi-sliders"></i> Quản lý chia sẻ &amp; Bảo mật
+                                    </button>
+                                }
+                            }
+                            else
+                            {
+                                bool hasFeaturedCv = Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug);
+                                if (hasFeaturedCv)
+                                {
+                                    <a href="@Model.FeaturedResume!.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-primary w-100">
                                         <i class="bi bi-file-earmark-person"></i> Xem CV
                                     </a>
                                 }
-                            </div>
-                            <button type="button"
-                                    id="btnOpenPortfolioQrModal"
-                                    class="scv-pf-btn scv-pf-btn-outline w-100"
-                                    onclick="openPortfolioQrModal()">
-                                <i class="bi bi-qr-code"></i> Mã QR &amp; Lưu danh bạ
-                            </button>
-                            @if (Model.IsOwner && Model.FeaturedResume != null)
-                            {
                                 <button type="button"
-                                        class="scv-pf-btn scv-pf-btn-surface w-100"
-                                        onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@Model.FeaturedResume.ResumeID)">
-                                    <i class="bi bi-sliders"></i> Quản lý chia sẻ &amp; Bảo mật
+                                        class="scv-pf-btn @(hasFeaturedCv ? "scv-pf-btn-outline" : "scv-pf-btn-primary") w-100"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#contactModal">
+                                    <i class="bi bi-envelope"></i> Liên hệ
                                 </button>
                             }
                         </div>
@@ -331,12 +354,15 @@
                             <i class="bi bi-shield-check fs-4" style="color: var(--scv-accent);"></i>
                             <h3 class="h6 fw-bold mb-0">SmartCV Portfolio Xác Thực</h3>
                         </div>
-                        <p class="scv-pf-verify-sub mb-3">
-                            Hồ sơ năng lực trực tuyến được quản lý theo đường dẫn slug riêng và kiểm soát quyền chia sẻ bởi chủ sở hữu.
+                        <p class="scv-pf-verify-sub @(Model.IsOwner ? "mb-3" : "mb-0")">
+                            Hồ sơ năng lực trực tuyến được quản lý theo đường dẫn riêng và kiểm soát quyền chia sẻ bởi chủ sở hữu.
                         </p>
-                        <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
-                            <i class="bi bi-share"></i> Chia sẻ hồ sơ này
-                        </button>
+                        @if (Model.IsOwner)
+                        {
+                            <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
+                                <i class="bi bi-share"></i> Chia sẻ hồ sơ này
+                            </button>
+                        }
                     </div>
                 </div>
             }
@@ -438,23 +464,29 @@
                             <i class="bi bi-shield-check fs-4" style="color: var(--scv-accent);"></i>
                             <h3 class="h6 fw-bold mb-0">SmartCV Portfolio Xác Thực</h3>
                         </div>
-                        <p class="scv-pf-verify-sub mb-3">
+                        <p class="scv-pf-verify-sub @(Model.IsOwner ? "mb-3" : "mb-0")">
                             Hồ sơ năng lực trực tuyến được quản lý theo đường dẫn slug riêng và kiểm soát quyền chia sẻ bởi chủ sở hữu.
                         </p>
-                        <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
-                            <i class="bi bi-share"></i> Chia sẻ hồ sơ này
-                        </button>
+                        @if (Model.IsOwner)
+                        {
+                            <button type="button" class="scv-pf-btn scv-pf-btn-outline w-100" onclick="copyPortfolioLink()">
+                                <i class="bi bi-share"></i> Chia sẻ hồ sơ này
+                            </button>
+                        }
                     </div>
                 </div>
             }
         </div>
     </div>
 
-    <!-- Toast notification -->
-    <div id="portfolioToast" class="scv-pf-toast" role="status" aria-live="polite">
-        <i class="bi bi-check-circle-fill" style="color: var(--scv-success);"></i>
-        <span>Đã sao chép link Portfolio vào bộ nhớ tạm!</span>
-    </div>
+    @if (Model.IsOwner)
+    {
+        <!-- Toast notification -->
+        <div id="portfolioToast" class="scv-pf-toast" role="status" aria-live="polite">
+            <i class="bi bi-check-circle-fill" style="color: var(--scv-success);"></i>
+            <span>Đã sao chép link Portfolio vào bộ nhớ tạm!</span>
+        </div>
+    }
 </div>
 
 <!-- Modal: Contact Info -->
@@ -573,79 +605,85 @@
 @if (Model.IsOwner)
 {
     @await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
+    @await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 }
-@await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
+@{
+    ViewBag.IsOwner = Model.IsOwner;
+}
+@await Html.PartialAsync("~/Views/Shared/_AnalyticsConsentBanner.cshtml")
 
 @section Scripts {
-    <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
-    <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
+    <script src="~/js/privacy-consent.js" asp-append-version="true"></script>
     @if (Model.IsOwner)
     {
+        <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
+        <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
         <script src="~/js/resume-share-settings.js" asp-append-version="true"></script>
+        <script>
+            window.PORTFOLIO_QR_DATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
+                fullName = Model.FullName,
+                jobTitle = Model.ProfessionalTitle,
+                portfolioUrl = !string.IsNullOrEmpty(Model.ActiveSlug) ? Model.PortfolioUrl : null,
+                cvUrl = !string.IsNullOrEmpty(Model.FeaturedResume?.Slug)
+                    ? $"{Context.Request.Scheme}://{Context.Request.Host}/cv/p/{Model.FeaturedResume.Slug}"
+                    : null,
+                location = Model.ExpectedLocation,
+                summary = Model.Summary,
+                email = Model.IsViewerAuthorized ? Model.Email : null,
+                phone = Model.IsViewerAuthorized ? Model.Phone : null,
+                socialLinks = Model.SocialLinks.Select(s => new { title = s.Title, url = s.Url }),
+                slug = Model.ActiveSlug,
+                canSharePrivateContact = Model.IsViewerAuthorized,
+                isOwner = Model.IsOwner
+            }));
+
+            function openPortfolioQrModal() {
+                if (window.SmartCvQrContact && window.PORTFOLIO_QR_DATA) {
+                    window.SmartCvQrContact.open(window.PORTFOLIO_QR_DATA);
+                }
+            }
+            function copyPortfolioLink() {
+                const shareUrl = "@Model.PortfolioUrl";
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(shareUrl).then(() => {
+                        showToast();
+                    }).catch(() => {
+                        fallbackCopy(shareUrl);
+                    });
+                } else {
+                    fallbackCopy(shareUrl);
+                }
+            }
+
+            function fallbackCopy(text) {
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                textArea.style.position = "fixed";
+                textArea.style.left = "-9999px";
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    showToast();
+                } catch (err) {
+                    alert("Link Portfolio của bạn: " + text);
+                }
+                document.body.removeChild(textArea);
+            }
+
+            function showToast() {
+                const toast = document.getElementById("portfolioToast");
+                if (toast) {
+                    toast.classList.add("show");
+                    setTimeout(() => {
+                        toast.classList.remove("show");
+                    }, 3000);
+                }
+            }
+        </script>
     }
     <script>
-        window.PORTFOLIO_QR_DATA = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(new {
-            fullName = Model.FullName,
-            jobTitle = Model.ProfessionalTitle,
-            portfolioUrl = !string.IsNullOrEmpty(Model.ActiveSlug) ? Model.PortfolioUrl : null,
-            cvUrl = !string.IsNullOrEmpty(Model.FeaturedResume?.Slug)
-                ? $"{Context.Request.Scheme}://{Context.Request.Host}/cv/p/{Model.FeaturedResume.Slug}"
-                : null,
-            location = Model.ExpectedLocation,
-            summary = Model.Summary,
-            email = Model.IsViewerAuthorized ? Model.Email : null,
-            phone = Model.IsViewerAuthorized ? Model.Phone : null,
-            socialLinks = Model.SocialLinks.Select(s => new { title = s.Title, url = s.Url }),
-            slug = Model.ActiveSlug,
-            canSharePrivateContact = Model.IsViewerAuthorized,
-            isOwner = Model.IsOwner
-        }));
-
-        function openPortfolioQrModal() {
-            if (window.SmartCvQrContact && window.PORTFOLIO_QR_DATA) {
-                window.SmartCvQrContact.open(window.PORTFOLIO_QR_DATA);
-            }
-        }
-        function copyPortfolioLink() {
-            const shareUrl = "@Model.PortfolioUrl";
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(shareUrl).then(() => {
-                    showToast();
-                }).catch(() => {
-                    fallbackCopy(shareUrl);
-                });
-            } else {
-                fallbackCopy(shareUrl);
-            }
-        }
-
-        function fallbackCopy(text) {
-            const textArea = document.createElement("textarea");
-            textArea.value = text;
-            textArea.style.position = "fixed";
-            textArea.style.left = "-9999px";
-            document.body.appendChild(textArea);
-            textArea.focus();
-            textArea.select();
-            try {
-                document.execCommand('copy');
-                showToast();
-            } catch (err) {
-                alert("Link Portfolio của bạn: " + text);
-            }
-            document.body.removeChild(textArea);
-        }
-
-        function showToast() {
-            const toast = document.getElementById("portfolioToast");
-            if (toast) {
-                toast.classList.add("show");
-                setTimeout(() => {
-                    toast.classList.remove("show");
-                }, 3000);
-            }
-        }
-
         // Timeline Filter
         document.querySelectorAll('.timeline-filter-btn').forEach(btn => {
             btn.addEventListener('click', function () {

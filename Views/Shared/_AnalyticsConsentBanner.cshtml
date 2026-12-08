@@ -1,0 +1,81 @@
+@{
+    bool isOwner = (ViewBag.IsOwner as bool?) ?? false;
+    bool hasBrowserOptOut = string.Equals(Context.Request.Headers["DNT"].ToString().Trim(), "1", StringComparison.Ordinal)
+        || string.Equals(Context.Request.Headers["Sec-GPC"].ToString().Trim(), "1", StringComparison.Ordinal);
+    bool hasConsentCookie = Context.Request.Cookies.ContainsKey(DoAnCS.Services.CvViewAnalyticsService.ConsentCookieName);
+}
+
+@if (!isOwner && !hasBrowserOptOut && !hasConsentCookie)
+{
+    <div id="scvPrivacyConsentBanner"
+         class="scv-consent-banner no-print"
+         role="region"
+         aria-label="Tùy chọn quyền riêng tư thống kê lượt xem">
+        <div class="scv-consent-banner__body">
+            <div class="scv-consent-banner__text">
+                <div class="fw-semibold mb-1">
+                    <i class="bi bi-shield-check me-1 text-primary" aria-hidden="true"></i>
+                    Quyền riêng tư khi xem hồ sơ
+                </div>
+                <p class="mb-0">
+                    SmartCV chỉ đếm lượt xem ẩn danh (dữ liệu tự xóa sau tối đa 90 ngày).
+                    <a href="/Home/Privacy" target="_blank" rel="noopener noreferrer">Chính sách riêng tư</a>
+                </p>
+            </div>
+            <div class="scv-consent-banner__actions">
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-2 js-privacy-consent-btn" data-consent="opt_out">
+                    Từ chối
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-2 js-privacy-consent-btn" data-consent="essential">
+                    Chỉ thiết yếu
+                </button>
+                <button type="button" class="btn btn-sm btn-primary rounded-2 js-privacy-consent-btn" data-consent="analytics_region">
+                    Đồng ý
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .scv-consent-banner {
+            position: fixed;
+            left: 1rem;
+            right: 1rem;
+            bottom: 1rem;
+            z-index: 1055;
+            max-width: 780px;
+            margin: 0 auto;
+            background: var(--scv-surface, #ffffff);
+            color: var(--scv-text, #0f172a);
+            border: 1px solid var(--scv-border-strong, #cbd5e1);
+            border-radius: 12px;
+            box-shadow: var(--scv-shadow-md, 0 8px 24px rgba(15, 23, 42, 0.12));
+            padding: 0.85rem 1rem;
+        }
+        .scv-consent-banner__body {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+        .scv-consent-banner__text {
+            flex: 1 1 320px;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+        .scv-consent-banner__text p {
+            color: var(--scv-text-muted, #64748b);
+        }
+        .scv-consent-banner__text a {
+            color: var(--scv-accent, #2563eb);
+            font-weight: 600;
+            text-decoration: underline;
+        }
+        .scv-consent-banner__actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+    </style>
+}
