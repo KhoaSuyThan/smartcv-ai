@@ -5,6 +5,13 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-08]
+
+- **Bổ sung trình tạo mã QR & Danh thiếp `vCard 3.0` chủ động chọn trường chia sẻ (Privacy-by-Default) kèm Preview trước khi tải/lưu danh bạ (`wwwroot/lib/qrcode/qrcode.js`, `wwwroot/js/qr-contact-card.js`, `wwwroot/css/pages/qr-contact-modal.css`, `Views/Shared/_QrContactModal.cshtml`, `Controllers/ResumeController.cs`, `Views/Resume/{_ShareSettingsModal,MyResumes}.cshtml`, `wwwroot/js/resume-share-settings.js`, `Views/Portfolio/Index.cshtml`, `Views/Account/Profile.cshtml`, `tests/qr_contact_card.test.mjs`):**
+  - **Privacy-by-Default & Zero-Data-Egress:** Toàn bộ mã QR (SVG vector & PNG `1024px`) được sinh trực tiếp phía client qua `qrcode-generator` UTF-8 (`TextEncoder`); mặc định chỉ nhúng `Họ tên`, `Chức danh` và `Link Portfolio công khai`, tuyệt đối **không** mặc định nhúng `Email`, `SĐT` hay vị trí, đồng thời khóa/ẩn PII khỏi `PORTFOLIO_QR_DATA` với khách chưa xác thực (`!IsViewerAuthorized`).
+  - **Xem trước & Tương thích iOS/Android/Bản in:** Hiển thị danh sách trường thực tế, badge cảnh báo PII và nguyên văn `vCard 3.0` (RFC 2426 CRLF, tách họ tên `N:`, escape ký tự đặc biệt, chống CR/LF injection & URL `javascript:`) trước khi tải PNG/SVG, lưu `.vcf` hoặc **In thẻ QR** (`2.5cm`/`3.5cm`/`5.0cm`, `ECC M/Q/H`, Quiet Zone `4` modules nền trắng `#FFFFFF` kể cả trong Dark Mode).
+  - **Kiểm chứng:** `dotnet build DoAnCS.csproj --no-restore -c Release -p:UseAppHost=false` (`0 Error(s)`), `6/6` tests `tests/qr_contact_card.test.mjs` (kèm giải mã pixel `jsQR` và mô phỏng bản in `2.5cm` lem mực / `ECC H`), `3/3` tests `tests/public_portfolio_share.test.mjs`, Playwright Chromium Light/Dark/Mobile/Print (`0` lỗi Console JS) và Live HTTP (`200`/`302`).
+
 ## [2026-12-07]
 
 - **Cải thiện giao diện Portfolio & các màn hình chia sẻ theo chuẩn `DESIGN.md` và kiến trúc Dark Mode 3 tầng cô lập (`wwwroot/css/pages/portfolio.css`, `wwwroot/css/pages/share-modal.css`, `Views/Portfolio/{Index,PasscodeGate,NotFound}.cshtml`, `Views/Resume/_ShareSettingsModal.cshtml`):**

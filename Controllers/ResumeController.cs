@@ -1768,6 +1768,7 @@ namespace DoAnCS.Controllers
             int userId = GetCurrentUserId();
             var resume = await _context.Resumes
                 .AsNoTracking()
+                .Include(r => r.User)
                 .FirstOrDefaultAsync(r => r.ResumeID == id && r.UserID == userId);
 
             if (resume == null)
@@ -1788,7 +1789,9 @@ namespace DoAnCS.Controllers
             }
 
             int userId = GetCurrentUserId();
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
             if (resume == null)
             {
                 return NotFound(new { success = false, message = "Không tìm thấy CV." });
@@ -1892,7 +1895,9 @@ namespace DoAnCS.Controllers
             }
 
             int userId = GetCurrentUserId();
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
             if (resume == null)
             {
                 return NotFound(new { success = false, message = "Không tìm thấy CV." });
@@ -1929,6 +1934,23 @@ namespace DoAnCS.Controllers
             bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
             string? slug = string.IsNullOrWhiteSpace(resume.Slug) ? null : resume.Slug;
             string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            string hostUrl = Request != null && Request.Host.HasValue
+                ? $"{Request.Scheme}://{Request.Host}"
+                : string.Empty;
+            string? publicPortfolioUrl = resume.IsPublic && slug != null ? $"{hostUrl}/p/{slug}" : null;
+            string? publicCvUrl = resume.IsPublic && slug != null ? $"{hostUrl}/cv/p/{slug}" : null;
+
+            var owner = resume.User;
+            string fullName = !string.IsNullOrWhiteSpace(resume.FullName)
+                ? resume.FullName!
+                : (owner?.FullName ?? string.Empty);
+            string? jobTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
+                ? resume.JobTitle
+                : owner?.ProfessionalTitle;
+            string? safeLocation = !string.IsNullOrWhiteSpace(owner?.ExpectedLocation)
+                ? owner.ExpectedLocation
+                : ExtractSafeCityForQr(resume.Address ?? owner?.Address);
+            string? rawSummary = !string.IsNullOrWhiteSpace(resume.Summary) ? resume.Summary : owner?.Summary;
 
             return new
             {
@@ -1944,8 +1966,69 @@ namespace DoAnCS.Controllers
                 shareTokenVersion = resume.ShareTokenVersion,
                 viewCount = resume.ViewCount,
                 portfolioUrl = slug != null ? $"/p/{slug}" : null,
-                cvUrl = slug != null ? $"/cv/p/{slug}" : null
+                cvUrl = slug != null ? $"/cv/p/{slug}" : null,
+                qrContact = new
+                {
+                    fullName,
+                    jobTitle,
+                    portfolioUrl = publicPortfolioUrl,
+                    cvUrl = publicCvUrl,
+                    location = safeLocation,
+                    summary = rawSummary,
+                    email = !string.IsNullOrWhiteSpace(resume.Email) ? resume.Email : owner?.Email,
+                    phone = !string.IsNullOrWhiteSpace(resume.Phone) ? resume.Phone : owner?.Phone,
+                    socialLinks = BuildSafeSocialLinksForQr(owner?.PortfolioLinks),
+                    slug,
+                    canSharePrivateContact = true,
+                    isOwner = true
+                }
             };
+        }
+
+        private static string? ExtractSafeCityForQr(string? address)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return null;
+            var parts = address.Split(new[] { ',', '-' }, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 0 ? parts[^1].Trim() : null;
+        }
+
+        private static List<object> BuildSafeSocialLinksForQr(string? rawLinks)
+        {
+            var result = new List<object>();
+            if (string.IsNullOrWhiteSpace(rawLinks)) return result;
+
+            var lines = rawLinks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var line in lines)
+            {
+                var trimmed = line.Trim();
+                if (string.IsNullOrEmpty(trimmed)) continue;
+
+                if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+                {
+                    if (Uri.TryCreate("https://" + trimmed, UriKind.Absolute, out var httpsUri))
+                    {
+                        uri = httpsUri;
+                        trimmed = httpsUri.ToString();
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) continue;
+
+                var host = uri.Host.ToLowerInvariant();
+                string label = host.Contains("github.com") ? "GitHub"
+                    : host.Contains("linkedin.com") ? "LinkedIn"
+                    : (host.Contains("facebook.com") || host.Contains("fb.com")) ? "Facebook"
+                    : host.Contains("gitlab.com") ? "GitLab"
+                    : (host.Contains("youtube.com") || host.Contains("youtu.be")) ? "YouTube"
+                    : "Website / Portfolio";
+
+                result.Add(new { title = label, url = trimmed });
+            }
+            return result;
         }
 
         [HttpPost]
@@ -1953,7 +2036,9 @@ namespace DoAnCS.Controllers
         public async Task<IActionResult> TogglePublic([FromBody] TogglePublicRequest model)
         {
             int userId = GetCurrentUserId();
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
             if (resume == null) return Json(new { success = false, message = "Không tìm thấy CV." });
 
             // Giới hạn tối đa 4 CV công khai (loại trừ chính nó)
