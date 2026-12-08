@@ -62,8 +62,10 @@ builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo t�
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
+builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
+builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
 
 // Đăng ký dịch vụ Health Checks kiểm tra DB và FastAPI Python AI
 builder.Services.AddHealthChecks()
@@ -408,6 +410,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception shareDbEx)
     {
         Log.Warning(shareDbEx, "[Public Share DB Warning] Lỗi đồng bộ CSDL Chia sẻ công khai");
+    }
+
+    try
+    {
+        await CvViewAnalyticsDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[CV View Analytics DB] Schema ResumeViewDailyStats, ResumeViewDedupKeys & Resumes analytics columns đã đồng bộ thành công.");
+    }
+    catch (Exception analyticsDbEx)
+    {
+        Log.Warning(analyticsDbEx, "[CV View Analytics DB Warning] Lỗi đồng bộ CSDL Analytics lượt xem CV");
     }
 }
 

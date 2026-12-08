@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using DoAnCS.Services;
 using X.PagedList;
 using X.PagedList.Extensions;
@@ -1231,6 +1233,52 @@ namespace DoAnCS.Controllers
             }
 
             return -1.0;
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult Privacy()
+        {
+            ViewBag.CurrentConsent = CvViewAnalyticsService.GetConsentLevel(HttpContext);
+            ViewBag.HasBrowserOptOut = string.Equals(Request.Headers["DNT"].ToString().Trim(), "1", StringComparison.Ordinal)
+                || string.Equals(Request.Headers["Sec-GPC"].ToString().Trim(), "1", StringComparison.Ordinal);
+            return View();
+        }
+
+        [HttpPost("/Privacy/Consent")]
+        [AllowAnonymous]
+        [ValidateAntiForgeryToken]
+        public IActionResult SetPrivacyConsent([FromBody] SetPrivacyConsentRequest? request)
+        {
+            string raw = (request?.ConsentLevel ?? string.Empty).Trim().ToLowerInvariant();
+            string normalized = raw switch
+            {
+                CvViewAnalyticsService.ConsentAnalyticsRegion => CvViewAnalyticsService.ConsentAnalyticsRegion,
+                CvViewAnalyticsService.ConsentOptOut => CvViewAnalyticsService.ConsentOptOut,
+                _ => CvViewAnalyticsService.ConsentEssential
+            };
+
+            Response.Cookies.Append(CvViewAnalyticsService.ConsentCookieName, normalized, new CookieOptions
+            {
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Secure = Request.IsHttps,
+                Path = "/",
+                MaxAge = TimeSpan.FromDays(180)
+            });
+
+            return Json(new
+            {
+                success = true,
+                consentLevel = normalized,
+                message = normalized switch
+                {
+                    CvViewAnalyticsService.ConsentAnalyticsRegion => "Đã lưu lựa chọn: Cho phép thống kê vùng tổng hợp.",
+                    CvViewAnalyticsService.ConsentOptOut => "Đã lưu lựa chọn: Từ chối ghi nhận thống kê lượt xem.",
+                    _ => "Đã lưu lựa chọn: Chỉ dùng cookie thiết yếu (không thống kê vùng)."
+                }
+            });
         }
     }
 }

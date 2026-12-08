@@ -225,3 +225,6 @@ else
         <script type="module" src="~/cvbuilder/assets/index_v14.js" asp-append-version="true"></script>
     }
 }
+
+@await Html.PartialAsync("~/Views/Shared/_AnalyticsConsentBanner.cshtml")
+<script src="~/js/privacy-consent.js" asp-append-version="true"></script>
