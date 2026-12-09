@@ -67,7 +67,7 @@
         }
         .canva-export-card {
             width: 472px;
-            max-width: 100%;
+            max-width: 96vw;
             max-height: 92vh;
             overflow-y: auto;
             background: #ffffff;
@@ -75,6 +75,141 @@
             border: 1px solid #e5e7eb;
             border-radius: 16px;
             box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.22);
+        }
+        /* Hộp thoại Xem trước bản in A4 cỡ lớn có cuộn dọc */
+        .pdf-full-preview-card {
+            width: min(980px, 96vw);
+            height: 92vh;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            color: #111827;
+            border: 1px solid #e5e7eb;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 28px 60px -12px rgba(15, 23, 42, 0.32);
+        }
+        .pdf-full-preview-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 18px;
+            border-bottom: 1px solid #e5e7eb;
+            background: #ffffff;
+            flex-shrink: 0;
+        }
+        .pdf-full-preview-tools {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .pdf-preview-zoom-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 3px 6px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #1e293b;
+        }
+        .pdf-preview-zoom-pill button {
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .pdf-preview-zoom-pill button:hover {
+            background: #e2e8f0;
+        }
+        .pdf-full-preview-body {
+            flex: 1;
+            overflow: auto;
+            padding: 24px 20px 32px;
+            background: #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+        }
+        .pdf-preview-page-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .pdf-preview-page-tag {
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+        }
+        .pdf-preview-a4-slot {
+            position: relative;
+            overflow: hidden;
+            border-radius: 4px;
+            background: #ffffff;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+            border: 1px solid #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pdf-full-preview-card {
+            background: #1e293b;
+            color: #f8fafc;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .pdf-full-preview-head {
+            background: #1e293b;
+            border-bottom-color: #334155;
+        }
+        [data-bs-theme="dark"] .pdf-preview-zoom-pill {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .pdf-preview-zoom-pill button {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pdf-preview-zoom-pill button:hover {
+            background: #273549;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .pdf-full-preview-body {
+            background: #0b1120;
+        }
+        [data-bs-theme="dark"] .pdf-preview-page-tag {
+            color: #94a3b8;
+        }
+        .canva-btn-preview {
+            width: 100%;
+            height: 38px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            background: #f8fafc;
+            color: #1e293b;
+            font-size: 13px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .canva-btn-preview:hover,
+        .canva-btn-preview.active {
+            border-color: #2563eb;
+            color: #1d4ed8;
+            background: #eff6ff;
         }
         .canva-export-head {
             display: flex;
@@ -1305,6 +1440,476 @@
             flex: 1;
             min-width: 0;
         }
+        /* Thanh nhận diện phần tử đang chọn & hộp tùy chọn đổi mẫu (hỗ trợ Light/Dark) */
+        .inspector-selected-bar {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+        .inspector-selected-badge {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .tpl-apply-mode-box {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .tpl-apply-title {
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #374151;
+        }
+        .tpl-apply-main-primary {
+            font-size: 13px;
+            font-weight: 600;
+            color: #1d4ed8;
+        }
+        .tpl-apply-main {
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+        }
+        .tpl-apply-sub {
+            font-size: 11.5px;
+            color: #6b7280;
+        }
+        .tpl-modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #f3f4f6;
+        }
+        .tpl-meta-title {
+            font-size: 17px;
+            font-weight: 700;
+            color: #111827;
+            margin: 0;
+        }
+        .tpl-meta-badge {
+            font-size: 11px;
+            font-weight: 600;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .tpl-meta-desc {
+            font-size: 13px;
+            color: #4b5563;
+            line-height: 1.55;
+            margin: 0;
+        }
+
+        /* ========================================================
+           DARK MODE TOÀN DIỆN CHO CÁC THÀNH PHẦN MỚI TRONG STUDIO
+           ======================================================== */
+        [data-bs-theme="dark"] .canva-export-backdrop {
+            background: rgba(2, 6, 23, 0.72);
+        }
+        [data-bs-theme="dark"] .canva-export-card,
+        [data-bs-theme="dark"] .studio-light-modal {
+            background: #1e293b;
+            color: #f8fafc;
+            border-color: #334155;
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55);
+        }
+        [data-bs-theme="dark"] .canva-export-head {
+            border-bottom-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-export-head h3 {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-export-close {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .canva-export-close:hover {
+            background: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-field-label,
+        [data-bs-theme="dark"] .tpl-apply-title,
+        [data-bs-theme="dark"] .tpl-apply-main {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .tpl-apply-main-primary {
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .tpl-apply-sub {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .tpl-apply-mode-box {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .tpl-modal-footer {
+            border-top-color: #334155;
+        }
+        [data-bs-theme="dark"] .tpl-meta-title {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .tpl-meta-badge {
+            background: rgba(59, 130, 246, 0.22);
+            color: #93c5fd;
+            border-color: rgba(96, 165, 250, 0.4);
+        }
+        [data-bs-theme="dark"] .tpl-meta-desc {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .canva-export-preview-pane {
+            background: #0f172a;
+            border-left-color: #334155;
+        }
+        [data-bs-theme="dark"] .export-preview-toolbar {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .export-preview-nav button {
+            background: #1e293b;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-btn-preview {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .canva-btn-preview:hover,
+        [data-bs-theme="dark"] .canva-btn-preview.active {
+            background: rgba(37, 99, 235, 0.2);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .canva-filetype-box {
+            background: rgba(37, 99, 235, 0.14);
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .canva-filetype-title {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-filetype-badge {
+            background: rgba(59, 130, 246, 0.25);
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .canva-filetype-sub {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-radio-pill {
+            background: #0f172a;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-radio-pill:has(input:checked) {
+            background: rgba(37, 99, 235, 0.2);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-pages-grid {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-page-tile {
+            background: #1e293b;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-page-tile.checked {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+        }
+        [data-bs-theme="dark"] .canva-export-card .export-page-label {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .canva-filename-group {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-filename-group input,
+        [data-bs-theme="dark"] .blocks-search-bar input,
+        [data-bs-theme="dark"] .topcv-hex-input-box input,
+        [data-bs-theme="dark"] .font-size-stepper .font-size-select {
+            background: transparent !important;
+            border: none !important;
+            color: #f8fafc !important;
+            box-shadow: none !important;
+        }
+        [data-bs-theme="dark"] .topcv-tool-btn {
+            background: #1e293b;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .topcv-tool-btn:hover,
+        [data-bs-theme="dark"] .topcv-tool-btn.active {
+            background: #273549;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .topcv-inline-picker {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-filename-ext {
+            background: #1e293b;
+            border-left-color: #334155;
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .canva-export-progress {
+            background: rgba(37, 99, 235, 0.16);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] #modalTailorJdStudio .form-select,
+        [data-bs-theme="dark"] #modalTailorJdStudio .form-control {
+            background-color: #0f172a;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] #modalTailorJdStudio p,
+        [data-bs-theme="dark"] #modalExportPdfStudio small.text-muted {
+            color: #94a3b8 !important;
+        }
+
+        /* Tab Thiết kế & Font */
+        [data-bs-theme="dark"] .canva-font-trigger {
+            background: #0f172a;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-font-trigger:hover {
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .canva-font-dropdown {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: 0 14px 32px -6px rgba(0, 0, 0, 0.55);
+        }
+        [data-bs-theme="dark"] .canva-font-search {
+            border-bottom-color: #334155;
+        }
+        [data-bs-theme="dark"] .canva-font-search input {
+            background: #0f172a;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-font-option {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .canva-font-option:hover {
+            background: #273549;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .canva-font-option.active {
+            background: rgba(37, 99, 235, 0.22);
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .topcv-current-swatch-btn {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .topcv-hex-input-box {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .topcv-hex-input-box:focus-within {
+            background: #0f172a;
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .topcv-hex-input-box input {
+            color: #f8fafc;
+        }
+
+        /* Tab Thêm mục (Khối chưa dùng, Khối Đã có, Đồ họa, Biểu tượng) */
+        [data-bs-theme="dark"] .blocks-subtabs-nav {
+            background: #0f172a;
+            border: 1px solid #334155;
+        }
+        [data-bs-theme="dark"] .blocks-subtab-btn {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .blocks-subtab-btn:hover {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .blocks-subtab-btn.active {
+            background: #1e293b;
+            color: #60a5fa;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        }
+        [data-bs-theme="dark"] .blocks-search-bar {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .blocks-search-bar input {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .topcv-section-title {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .topcv-section-count {
+            background: #0f172a;
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .topcv-section-hint {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .topcv-block-card,
+        [data-bs-theme="dark"] .topcv-block-card.is-used {
+            background: #1e293b;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .topcv-block-card:hover,
+        [data-bs-theme="dark"] .topcv-block-card.is-used:hover {
+            background: #273549;
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .topcv-block-icon,
+        [data-bs-theme="dark"] .topcv-block-card.is-used .topcv-block-icon {
+            background: #0f172a;
+            border-color: #334155;
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .topcv-block-title,
+        [data-bs-theme="dark"] .topcv-block-card.is-used .topcv-block-title {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .topcv-used-badge {
+            background: rgba(16, 185, 129, 0.16);
+            border-color: rgba(16, 185, 129, 0.35);
+            color: #34d399;
+        }
+        [data-bs-theme="dark"] .topcv-blocks-divider {
+            background: #334155;
+        }
+        [data-bs-theme="dark"] .icon-cat-chip {
+            background: #0f172a;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .icon-cat-chip:hover {
+            background: #273549;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] #sidebarPane_blocks .sb-icon-tile {
+            background: #1e293b;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] #sidebarPane_blocks .sb-icon-tile:hover {
+            background: #273549;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .sb-icons-empty {
+            background: #0f172a;
+            border-color: #334155;
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] #sidebarPane_blocks .canva-sub-popover.is-floating-popover,
+        [data-bs-theme="dark"] .toolbar-floating-popover {
+            background: #1e293b;
+            border-color: #334155;
+            color: #f8fafc;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+        }
+        [data-bs-theme="dark"] #sidebarPane_blocks .btn-shape-icon-choice {
+            background: #0f172a;
+            border-color: #334155;
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] #sidebarPane_blocks .btn-shape-icon-choice:hover {
+            background: #273549;
+            border-color: #3b82f6;
+        }
+
+        /* Tab Smart AI */
+        [data-bs-theme="dark"] #sidebarPane_ai .sb-completion-card {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+            border-color: #334155 !important;
+            color: #f8fafc !important;
+        }
+        [data-bs-theme="dark"] #sidebarPane_ai .completion-title {
+            color: #93c5fd !important;
+        }
+        [data-bs-theme="dark"] #sidebarPane_ai .completion-badge {
+            background: #1e293b !important;
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] #sidebarPane_ai .completion-track {
+            background: rgba(255, 255, 255, 0.14) !important;
+        }
+
+        /* Tab Thuộc tính (Trạng thái trống & Thanh đang chọn) */
+        [data-bs-theme="dark"] #sidebarPane_layers .inspector-empty-state {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .inspector-empty-icon-wrap {
+            background: rgba(37, 99, 235, 0.18);
+            border-color: rgba(59, 130, 246, 0.35);
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .inspector-empty-title {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .inspector-empty-desc {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .inspector-empty-chip {
+            background: #1e293b;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .inspector-empty-chip i {
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .inspector-selected-bar {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .inspector-selected-badge {
+            color: #f8fafc;
+        }
+
+        /* Popover trên Format Bar */
+        [data-bs-theme="dark"] .tb-list-split-group:hover {
+            background: #334155;
+            border-color: #475569;
+        }
+        [data-bs-theme="dark"] .tb-list-split-group:hover .tb-btn-list-caret {
+            border-left-color: #475569;
+        }
+        [data-bs-theme="dark"] .canva-color-pop-title,
+        [data-bs-theme="dark"] .canva-opacity-head {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .canva-color-hex-input,
+        [data-bs-theme="dark"] .canva-opacity-val-box {
+            background: #0f172a;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .canva-color-transparent-btn {
+            background: #0f172a;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .canva-color-transparent-btn:hover {
+            background: rgba(239, 68, 68, 0.14);
+            border-color: #ef4444;
+            color: #f87171;
+        }
+        [data-bs-theme="dark"] .canva-list-item {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .canva-list-item:hover {
+            background: #273549;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
     </style>
 }
 
@@ -1836,8 +2441,8 @@
                             </div>
                             <div id="inspectorContent" class="inspector-content" style="display: none;">
                                 <!-- Thanh nhận diện ô đang chọn + 2 nút nhanh Lên/Xuống lớp -->
-                                <div class="d-flex align-items-center justify-content-between gap-2 mb-3 p-2 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-                                    <div id="inspectorSelectedBadge" class="text-truncate" style="font-size: 12.5px; font-weight: 700; color: #1e293b;">
+                                <div class="inspector-selected-bar d-flex align-items-center justify-content-between gap-2 mb-3 p-2 rounded-3">
+                                    <div id="inspectorSelectedBadge" class="inspector-selected-badge text-truncate">
                                         <i class="fa-solid fa-vector-square text-primary me-1"></i> Phần tử đang chọn
                                     </div>
                                     <div class="d-flex align-items-center gap-1 flex-shrink-0">
@@ -2363,28 +2968,28 @@
                     <div>
                         <div id="templatePreviewMeta" style="margin-bottom: 14px;"></div>
 
-                        <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px;">
-                            <div style="font-size: 12px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+                        <div class="tpl-apply-mode-box">
+                            <div class="tpl-apply-title">
                                 Áp dụng nội dung
                             </div>
                             <label style="display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; cursor: pointer;">
                                 <input type="radio" name="tplApplyMode" value="keep-content" checked style="margin-top: 3px; accent-color: #2563eb;" />
                                 <div>
-                                    <div style="font-size: 13px; font-weight: 600; color: #1d4ed8;">Giữ nguyên nội dung của tôi</div>
-                                    <div style="font-size: 11.5px; color: #6b7280;">Chỉ đổi bố cục &amp; màu sắc (Khuyên dùng).</div>
+                                    <div class="tpl-apply-main-primary">Giữ nguyên nội dung của tôi</div>
+                                    <div class="tpl-apply-sub">Chỉ đổi bố cục &amp; màu sắc (Khuyên dùng).</div>
                                 </div>
                             </label>
                             <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer;">
                                 <input type="radio" name="tplApplyMode" value="sample-content" style="margin-top: 3px; accent-color: #2563eb;" />
                                 <div>
-                                    <div style="font-size: 13px; font-weight: 600; color: #374151;">Dùng nội dung mẫu</div>
-                                    <div style="font-size: 11.5px; color: #6b7280;">Nạp dữ liệu mẫu minh họa (hoàn tác được).</div>
+                                    <div class="tpl-apply-main">Dùng nội dung mẫu</div>
+                                    <div class="tpl-apply-sub">Nạp dữ liệu mẫu minh họa (hoàn tác được).</div>
                                 </div>
                             </label>
                         </div>
                     </div>
 
-                    <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid #f3f4f6;">
+                    <div class="tpl-modal-footer">
                         <button type="button" id="btnCancelTemplateModal" class="btn btn-sm btn-outline-secondary px-3">
                             Hủy
                         </button>
@@ -2660,14 +3265,43 @@
                     <span>Đang lưu thay đổi &amp; tạo tệp PDF A4 sắc nét...</span>
                 </div>
 
-                <!-- 5. Hành động tải xuống & đồng bộ -->
+                <!-- 5. Hành động xem trước & tải xuống -->
                 <div class="d-flex flex-column gap-2 pt-1">
+                    <button type="button" id="btnToggleExportPreview" class="canva-btn-preview">
+                        <i class="fa-regular fa-eye"></i>
+                        <span>Xem trước bản in</span>
+                    </button>
                     <button type="button" id="btnServerExportPdf" class="canva-btn-download">
                         <i class="fa-solid fa-download"></i>
                         <span>Tải xuống PDF</span>
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- HỘP THOẠI XEM TRƯỚC BẢN IN A4 CỠ LỚN (CUỘN DỌC TẤT CẢ CÁC TRANG ĐÃ CHỌN) -->
+    <div id="modalPdfFullPreview" class="canva-export-backdrop" style="z-index: 1085;">
+        <div class="pdf-full-preview-card" role="dialog" aria-modal="true" aria-labelledby="pdfFullPreviewTitle">
+            <div class="pdf-full-preview-head">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-regular fa-file-lines text-primary"></i>
+                    <h3 id="pdfFullPreviewTitle" style="margin:0;font-size:15.5px;font-weight:700;">Xem trước bản in A4</h3>
+                    <span id="exportPreviewPageIndicator" class="canva-filetype-badge">1 trang</span>
+                </div>
+                <div class="pdf-full-preview-tools">
+                    <div class="pdf-preview-zoom-pill" title="Thu phóng bản xem trước">
+                        <button type="button" id="btnPdfPreviewZoomOut" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
+                        <span id="pdfPreviewZoomVal" style="min-width:42px;text-align:center;">100%</span>
+                        <button type="button" id="btnPdfPreviewZoomIn" aria-label="Phóng to"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+                    <button type="button" id="btnDownloadFromFullPreview" class="btn btn-sm btn-primary fw-semibold px-3">
+                        <i class="fa-solid fa-download me-1"></i> Tải xuống PDF
+                    </button>
+                    <button type="button" id="btnClosePdfFullPreview" class="canva-export-close" aria-label="Đóng">&times;</button>
+                </div>
+            </div>
+            <div id="exportPreviewViewport" class="pdf-full-preview-body custom-scrollbar"></div>
         </div>
     </div>
 
