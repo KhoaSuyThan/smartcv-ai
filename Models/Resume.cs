@@ -30,6 +30,9 @@ namespace DoAnCS.Models
         public bool IsPublic { get; set; } = false;
         public string? Slug { get; set; }
         public int ViewCount { get; set; } = 0;
+        public int UniqueViewCount { get; set; } = 0;
+        public bool AllowViewAnalytics { get; set; } = true;
+        public bool AllowRegionAggregation { get; set; } = false;
 
         // Bảo mật & Quản trị chia sẻ Portfolio/CV công khai
         public string? SharePasscodeHash { get; set; }
@@ -57,6 +60,8 @@ namespace DoAnCS.Models
         public virtual ICollection<Resume> ChildVersions { get; set; } = new List<Resume>();
         public virtual Job? TargetJob { get; set; }
         public virtual ICollection<ResumeSection> ResumeSections { get; set; } = new List<ResumeSection>();
+        public virtual ICollection<ResumeViewDailyStat> ViewDailyStats { get; set; } = new List<ResumeViewDailyStat>();
+        public virtual ICollection<ResumeViewDedupKey> ViewDedupKeys { get; set; } = new List<ResumeViewDedupKey>();
 
     }
 }

@@ -1,0 +1,291 @@
+/* ============================================================================
+   SMARTCV — ANALYTICS LƯỢT XEM CV (/Resume/Analytics)
+   Tầng 2: Cô lập hoàn toàn trong #scv-analytics-page
+   Chuẩn DESIGN.md: SaaS Tối giản, 1 màu nhấn Technical Blue (--scv-accent)
+   ============================================================================ */
+
+#scv-analytics-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: calc(100vh - 72px);
+    overflow-x: clip;
+    padding: 1.75rem 0 3.5rem;
+}
+
+#scv-analytics-page .scv-an-card {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-analytics-page .scv-an-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+#scv-analytics-page .scv-an-title {
+    font-size: clamp(1.35rem, 2.2vw, 1.65rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--scv-text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+#scv-analytics-page .scv-an-title i {
+    color: var(--scv-accent);
+}
+
+#scv-analytics-page .scv-an-subtitle {
+    color: var(--scv-text-muted);
+    font-size: 0.875rem;
+    margin: 0.25rem 0 0;
+}
+
+#scv-analytics-page .scv-an-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+#scv-analytics-page .form-select {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    color: var(--scv-text);
+    border-radius: var(--scv-radius-sm);
+    font-size: 0.875rem;
+    min-width: 220px;
+}
+
+#scv-analytics-page .form-select:focus {
+    border-color: var(--scv-accent);
+    box-shadow: 0 0 0 3px var(--scv-accent-soft);
+}
+
+#scv-analytics-page .scv-an-range-group {
+    display: inline-flex;
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 3px;
+    gap: 2px;
+}
+
+#scv-analytics-page .scv-an-range-btn {
+    border: 0;
+    background: transparent;
+    color: var(--scv-text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 0.38rem 0.78rem;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#scv-analytics-page .scv-an-range-btn.active {
+    background: var(--scv-accent);
+    color: #ffffff;
+}
+
+/* KPI Grid */
+#scv-analytics-page .scv-an-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+}
+
+@media (max-width: 991.98px) {
+    #scv-analytics-page .scv-an-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    #scv-analytics-page .scv-an-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+#scv-analytics-page .scv-an-kpi {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1rem 1.1rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+#scv-analytics-page .scv-an-kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+}
+
+#scv-analytics-page .scv-an-kpi-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--scv-text-muted);
+}
+
+#scv-analytics-page .scv-an-kpi-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    background: var(--scv-accent-soft);
+    color: var(--scv-accent);
+}
+
+#scv-analytics-page .scv-an-kpi-icon--success {
+    background: var(--scv-success-bg);
+    color: var(--scv-success);
+}
+
+#scv-analytics-page .scv-an-kpi-icon--indigo {
+    background: var(--scv-indigo-bg);
+    color: var(--scv-indigo);
+}
+
+#scv-analytics-page .scv-an-kpi-icon--neutral {
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-secondary);
+}
+
+#scv-analytics-page .scv-an-kpi-val {
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--scv-text);
+    font-variant-numeric: tabular-nums;
+}
+
+#scv-analytics-page .scv-an-kpi-val--text {
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+#scv-analytics-page .scv-an-kpi-sub {
+    font-size: 0.76rem;
+    color: var(--scv-text-muted);
+    margin-top: 0.3rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Chart Wrap */
+#scv-analytics-page .scv-an-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+}
+
+#scv-analytics-page .scv-an-section-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+#scv-analytics-page .scv-an-chart-wrap {
+    position: relative;
+    width: 100%;
+    height: 270px;
+    overflow: hidden;
+}
+
+/* Breakdown Bars */
+#scv-analytics-page .scv-an-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.72rem;
+}
+
+#scv-analytics-page .scv-an-bar-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.83rem;
+    margin-bottom: 0.25rem;
+}
+
+#scv-analytics-page .scv-an-bar-name {
+    color: var(--scv-text);
+    font-weight: 600;
+}
+
+#scv-analytics-page .scv-an-bar-nums {
+    color: var(--scv-text-muted);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#scv-analytics-page .scv-an-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--scv-surface-muted);
+    overflow: hidden;
+}
+
+#scv-analytics-page .scv-an-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--scv-accent);
+    transition: width 0.25s ease;
+}
+
+#scv-analytics-page .scv-an-bar-fill--success {
+    background: var(--scv-success);
+}
+
+#scv-analytics-page .scv-an-bar-fill--indigo {
+    background: var(--scv-indigo);
+}
+
+/* Privacy Controls Box */
+#scv-analytics-page .scv-an-privacy-row {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+#scv-analytics-page .scv-an-empty-muted {
+    background: var(--scv-surface-muted);
+    border: 1px dashed var(--scv-border-strong);
+    border-radius: var(--scv-radius-sm);
+    padding: 1rem;
+    font-size: 0.84rem;
+    color: var(--scv-text-muted);
+}
+
+#scv-analytics-page .scv-an-num {
+    font-variant-numeric: tabular-nums;
+}

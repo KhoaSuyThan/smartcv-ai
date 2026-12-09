@@ -1237,9 +1237,12 @@
                                                             <label class="form-check-label ms-0 me-2 small fw-bold text-dark" for="switchPublic_@cv.ResumeID">Công khai</label>
                                                             <input class="form-check-input ms-0 mt-0" type="checkbox" role="switch" id="switchPublic_@cv.ResumeID" @(cv.IsPublic ? "checked" : "") onchange="togglePublicCV(@cv.ResumeID, this.checked)">
                                                         </div>
-                                                        <div class="badge bg-light text-dark border p-1 px-2" style="font-size: 0.7rem;">
+                                                        <a href="/Resume/Analytics/@cv.ResumeID"
+                                                           class="badge bg-light text-dark border p-1 px-2 text-decoration-none"
+                                                           style="font-size: 0.7rem;"
+                                                           title="Xem thống kê lượt xem chi tiết">
                                                             <i class="bi bi-bar-chart-line-fill me-1 text-primary"></i> <span id="viewCount_@cv.ResumeID">@cv.ViewCount</span> lượt xem
-                                                        </div>
+                                                        </a>
                                                     </div>
                                                     
                                                     <div class="d-flex gap-2">

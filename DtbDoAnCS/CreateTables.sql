@@ -145,6 +145,9 @@ CREATE TABLE Resumes (
 	IsPublic BIT NOT NULL DEFAULT 0,
     Slug NVARCHAR(255) NULL,
     ViewCount INT NOT NULL DEFAULT 0,
+    UniqueViewCount INT NOT NULL DEFAULT 0,
+    AllowViewAnalytics BIT NOT NULL DEFAULT 1,
+    AllowRegionAggregation BIT NOT NULL DEFAULT 0,
     SharePasscodeHash NVARCHAR(255) NULL,
     ShareTokenVersion INT NOT NULL DEFAULT 1,
     AllowSearchIndexing BIT NOT NULL DEFAULT 0,
@@ -705,6 +708,34 @@ IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('UpgradeReq
     ALTER TABLE UpgradeRequests ADD ExpectedAmount INT NULL;
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UpgradeRequests_OrderCode' AND object_id = OBJECT_ID('UpgradeRequests'))
     CREATE INDEX IX_UpgradeRequests_OrderCode ON UpgradeRequests(OrderCode);
+
+-- 42. Bảng Analytics lượt xem CV (Privacy-by-Design)
+CREATE TABLE ResumeViewDailyStats (
+    StatID INT PRIMARY KEY IDENTITY(1,1),
+    ResumeID INT NOT NULL,
+    ViewDateUtc DATE NOT NULL,
+    SourceChannel NVARCHAR(32) NOT NULL DEFAULT N'portfolio',
+    ReferrerGroup NVARCHAR(32) NOT NULL DEFAULT N'direct',
+    ViewerType NVARCHAR(24) NOT NULL DEFAULT N'anonymous',
+    RegionBucket NVARCHAR(32) NOT NULL DEFAULT N'disabled',
+    TotalViews INT NOT NULL DEFAULT 0,
+    UniqueViews INT NOT NULL DEFAULT 0,
+    UpdatedAtUtc DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeViewDailyStats_Resumes FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX UX_ResumeViewDailyStats_Key ON ResumeViewDailyStats(ResumeID, ViewDateUtc, SourceChannel, ReferrerGroup, ViewerType, RegionBucket);
+CREATE INDEX IX_ResumeViewDailyStats_Date ON ResumeViewDailyStats(ViewDateUtc);
+
+CREATE TABLE ResumeViewDedupKeys (
+    DedupID BIGINT PRIMARY KEY IDENTITY(1,1),
+    ResumeID INT NOT NULL,
+    ViewDateUtc DATE NOT NULL,
+    VisitorHash CHAR(64) NOT NULL,
+    LastHitUtc DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    CONSTRAINT FK_ResumeViewDedupKeys_Resumes FOREIGN KEY (ResumeID) REFERENCES Resumes(ResumeID) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX UX_ResumeViewDedupKeys_Resume_Date_Hash ON ResumeViewDedupKeys(ResumeID, ViewDateUtc, VisitorHash);
+CREATE INDEX IX_ResumeViewDedupKeys_Date ON ResumeViewDedupKeys(ViewDateUtc);
 
 
 

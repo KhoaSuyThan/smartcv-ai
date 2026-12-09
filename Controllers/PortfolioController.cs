@@ -19,17 +19,17 @@ namespace DoAnCS.Controllers
     public class PortfolioController : BaseController
     {
         private readonly AppDbContext _context;
-        private readonly IMemoryCache _cache;
         private readonly IPublicShareAccessService _shareAccess;
+        private readonly ICvViewAnalyticsService _viewAnalytics;
 
         public PortfolioController(
             AppDbContext context,
-            IMemoryCache cache,
-            IPublicShareAccessService shareAccess)
+            IPublicShareAccessService shareAccess,
+            ICvViewAnalyticsService viewAnalytics)
         {
             _context = context;
-            _cache = cache;
             _shareAccess = shareAccess;
+            _viewAnalytics = viewAnalytics;
         }
 
         /// <summary>
@@ -88,8 +88,8 @@ namespace DoAnCS.Controllers
                 return RenderNotFoundWithHeaders();
             }
 
-            // 2. Chống DoS & Thổi phồng lượt xem: Debounce ViewCount qua MemoryCache
-            TryIncrementViewCount(resume);
+            // 2. Ghi nhận lượt xem qua dịch vụ Analytics tập trung (lọc bot, lọc chính chủ, burst debounce 30s & unique/ngày)
+            await _viewAnalytics.RecordViewAsync(HttpContext, resume, CvViewAnalyticsService.ChannelPortfolio);
 
             // 3. Lấy danh sách các CV công khai khác của ứng viên (không lộ các CV đang khóa bằng passcode khác trừ khi đã mở khóa / là owner)
             var candidatePublicResumes = await _context.Resumes
@@ -231,41 +231,6 @@ namespace DoAnCS.Controllers
             if (CurrentUserId > 0 && CurrentUserId == targetUserId) return true;
             if (User.IsInRole("Recruiter") || User.IsInRole("Admin")) return true;
             return false;
-        }
-
-        /// <summary>
-        /// Cơ chế phòng chống DoS và gian lận lượt xem:
-        /// Giới hạn mỗi IP chỉ được tăng tối đa 1 lượt xem cho 1 CV trong 30 phút.
-        /// Bỏ qua các bot crawler tự động.
-        /// </summary>
-        private void TryIncrementViewCount(Resume resume)
-        {
-            try
-            {
-                if (CurrentUserId > 0 && CurrentUserId == resume.UserID) return;
-
-                // Lọc bỏ bot/crawler phổ biến
-                string userAgent = Request.Headers["User-Agent"].ToString().ToLowerInvariant();
-                if (userAgent.Contains("bot") || userAgent.Contains("crawler") || userAgent.Contains("spider") || 
-                    userAgent.Contains("curl") || userAgent.Contains("python-requests") || userAgent.Contains("postman"))
-                {
-                    return;
-                }
-
-                string clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                string cacheKey = $"portfolio_view_{resume.ResumeID}_{clientIp}";
-
-                if (!_cache.TryGetValue(cacheKey, out _))
-                {
-                    resume.ViewCount += 1;
-                    _context.SaveChanges();
-                    _cache.Set(cacheKey, true, TimeSpan.FromMinutes(30));
-                }
-            }
-            catch (Exception)
-            {
-                // Không để lỗi tăng view làm gián đoạn việc tải trang
-            }
         }
 
         private PortfolioViewModel BuildPortfolioViewModel(User user, List<Resume> publicResumes, Resume? featuredResume, bool isAuthorized)
