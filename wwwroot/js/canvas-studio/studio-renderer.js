@@ -319,7 +319,7 @@
       const surface = document.createElement('div');
       surface.className = `a4-page-surface force-light-card${appState.showGrid ? ' show-grid' : ''}${appState.showPrintMargins ? ' show-print-margins' : ''}`;
       surface.id = `surface_${page.id}`;
-      surface.style.backgroundColor = page.background || '#ffffff';
+      surface.style.background = page.background || '#ffffff';
 
       if (page.isLocked) {
         const watermark = document.createElement('div');
@@ -478,17 +478,50 @@
         const lineStyle = el.strokeStyle || 'solid';
         const lineColor = strokeVal || '#000000';
         const lineThickness = Math.max(1, strokeW || 1);
-        node.style.height = `${Math.max(lineThickness, 6)}px`;
+        node.style.height = `${lineStyle === 'arrow-line' ? Math.max(lineThickness + 12, 16) : Math.max(lineThickness, 6)}px`;
         node.style.display = el.isHidden ? 'none' : 'flex';
         node.style.alignItems = 'center';
-        const bar = document.createElement('div');
-        bar.style.width = '100%';
-        bar.style.height = '0px';
-        bar.style.borderTop = `${lineThickness}px ${lineStyle} ${lineColor}`;
-        bar.style.pointerEvents = 'none';
-        node.appendChild(bar);
-      } else if (normalizedShape === 'triangle' || normalizedShape === 'diamond' || normalizedShape === 'star') {
-        // Vẽ vector SVG sắc nét cho hình đa giác (hỗ trợ cả in PDF & đổ màu)
+        if (lineStyle === 'gradient') {
+          const bar = document.createElement('div');
+          bar.style.width = '100%';
+          bar.style.height = `${Math.max(2, lineThickness)}px`;
+          bar.style.borderRadius = '999px';
+          bar.style.background = `linear-gradient(90deg, transparent 0%, ${lineColor} 50%, transparent 100%)`;
+          bar.style.pointerEvents = 'none';
+          node.appendChild(bar);
+        } else if (lineStyle === 'arrow-line') {
+          const svgNS = 'http://www.w3.org/2000/svg';
+          const svg = document.createElementNS(svgNS, 'svg');
+          svg.setAttribute('viewBox', '0 0 100 14');
+          svg.setAttribute('preserveAspectRatio', 'none');
+          svg.style.width = '100%';
+          svg.style.height = '100%';
+          svg.style.display = 'block';
+          svg.style.pointerEvents = 'none';
+          const ln = document.createElementNS(svgNS, 'line');
+          ln.setAttribute('x1', '0');
+          ln.setAttribute('y1', '7');
+          ln.setAttribute('x2', '94');
+          ln.setAttribute('y2', '7');
+          ln.setAttribute('stroke', lineColor);
+          ln.setAttribute('stroke-width', String(Math.max(1.5, lineThickness)));
+          ln.setAttribute('vector-effect', 'non-scaling-stroke');
+          const head = document.createElementNS(svgNS, 'polygon');
+          head.setAttribute('points', '92,2 100,7 92,12');
+          head.setAttribute('fill', lineColor);
+          svg.appendChild(ln);
+          svg.appendChild(head);
+          node.appendChild(svg);
+        } else {
+          const bar = document.createElement('div');
+          bar.style.width = '100%';
+          bar.style.height = lineStyle === 'double' ? `${Math.max(4, lineThickness)}px` : '0px';
+          bar.style.borderTop = `${lineStyle === 'double' ? Math.max(4, lineThickness) : lineThickness}px ${lineStyle} ${lineColor}`;
+          bar.style.pointerEvents = 'none';
+          node.appendChild(bar);
+        }
+      } else if (['triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'arrow-right', 'ribbon', 'callout'].includes(normalizedShape)) {
+        // Vẽ vector SVG sắc nét cho các hình đa giác, mũi tên, ruy-băng & khung ghi chú
         const svgNS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('viewBox', '0 0 100 100');
@@ -498,27 +531,41 @@
         svg.style.display = 'block';
         svg.style.pointerEvents = 'none';
 
-        const poly = document.createElementNS(svgNS, 'polygon');
-        if (normalizedShape === 'triangle') {
-          poly.setAttribute('points', '50,4 96,94 4,94');
-        } else if (normalizedShape === 'diamond') {
-          poly.setAttribute('points', '50,4 96,50 50,96 4,50');
-        } else {
-          poly.setAttribute('points', '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36');
-        }
-        // Nếu fill là linear-gradient, lấy màu hex đầu tiên cho polygon SVG
         let svgFill = fillVal;
         if (typeof svgFill === 'string' && svgFill.includes('gradient(')) {
           const hexMatch = svgFill.match(/#[0-9a-fA-F]{3,8}/);
           svgFill = hexMatch ? hexMatch[0] : '#2563eb';
         }
-        poly.setAttribute('fill', svgFill || '#e2e8f0');
-        if (strokeVal && strokeW > 0) {
-          poly.setAttribute('stroke', strokeVal);
-          poly.setAttribute('stroke-width', String(Math.max(1, strokeW * 1.5)));
-          poly.setAttribute('vector-effect', 'non-scaling-stroke');
+
+        const shapeEl = normalizedShape === 'callout'
+          ? document.createElementNS(svgNS, 'path')
+          : document.createElementNS(svgNS, 'polygon');
+
+        if (normalizedShape === 'triangle') {
+          shapeEl.setAttribute('points', '50,4 96,94 4,94');
+        } else if (normalizedShape === 'diamond') {
+          shapeEl.setAttribute('points', '50,4 96,50 50,96 4,50');
+        } else if (normalizedShape === 'pentagon') {
+          shapeEl.setAttribute('points', '50,4 96,38 78,94 22,94 4,38');
+        } else if (normalizedShape === 'hexagon') {
+          shapeEl.setAttribute('points', '25,6 75,6 97,50 75,94 25,94 3,50');
+        } else if (normalizedShape === 'star') {
+          shapeEl.setAttribute('points', '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36');
+        } else if (normalizedShape === 'arrow-right') {
+          shapeEl.setAttribute('points', '4,30 60,30 60,10 96,50 60,90 60,70 4,70');
+        } else if (normalizedShape === 'ribbon') {
+          shapeEl.setAttribute('points', '4,10 96,10 82,50 96,90 4,90');
+        } else if (normalizedShape === 'callout') {
+          shapeEl.setAttribute('d', 'M10,8 H90 A6,6 0 0 1 96,14 V66 A6,6 0 0 1 90,72 H40 L20,94 V72 H10 A6,6 0 0 1 4,66 V14 A6,6 0 0 1 10,8 Z');
         }
-        svg.appendChild(poly);
+
+        shapeEl.setAttribute('fill', svgFill || '#e2e8f0');
+        if (strokeVal && strokeW > 0) {
+          shapeEl.setAttribute('stroke', strokeVal);
+          shapeEl.setAttribute('stroke-width', String(Math.max(1, strokeW * 1.5)));
+          shapeEl.setAttribute('vector-effect', 'non-scaling-stroke');
+        }
+        svg.appendChild(shapeEl);
         node.appendChild(svg);
       }
     } else if (el.type === 'text') {
@@ -569,20 +616,57 @@
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
-      const img = document.createElement('img');
-      img.src = el.src || '';
-      img.alt = 'Ảnh CV';
-      img.loading = 'lazy';
-      img.draggable = false;
-      img.style.width = '100%';
-      img.style.height = '100%';
-      img.style.objectFit = el.objectFit || 'cover';
-      if (el.borderRadius) img.style.borderRadius = `${el.borderRadius}px`;
-      if (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0)) {
-        img.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+      const hasSrc = typeof el.src === 'string' && el.src.trim().length > 0;
+      const borderRad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
+        ? `${el.strokeWidth || 1}px solid ${el.stroke}`
+        : 'none';
+
+      // Khung placeholder gọn sạch khi chưa tải ảnh hoặc ảnh bị lỗi (tránh vỡ icon & chữ "Ảnh CV")
+      const renderImagePlaceholder = () => {
+        node.innerHTML = '';
+        const ph = document.createElement('div');
+        ph.style.width = '100%';
+        ph.style.height = '100%';
+        ph.style.display = 'flex';
+        ph.style.flexDirection = 'column';
+        ph.style.alignItems = 'center';
+        ph.style.justifyContent = 'center';
+        ph.style.gap = '4px';
+        ph.style.background = '#f1f5f9';
+        ph.style.color = '#64748b';
+        ph.style.borderRadius = borderRad;
+        if (borderCss !== 'none') ph.style.border = borderCss;
+        ph.style.overflow = 'hidden';
+        ph.style.userSelect = 'none';
+        ph.innerHTML =
+          '<svg width="42%" height="42%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.75">' +
+            '<circle cx="12" cy="8" r="4"></circle>' +
+            '<path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"></path>' +
+          '</svg>' +
+          '<span style="font-size:10px;font-weight:500;opacity:0.8;text-align:center;padding:0 6px;line-height:1.2;">Nhấp đúp tải ảnh</span>';
+        node.appendChild(ph);
+      };
+
+      if (hasSrc) {
+        const img = document.createElement('img');
+        img.src = el.src;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.draggable = false;
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = el.objectFit || 'cover';
+        img.style.display = 'block';
+        if (el.borderRadius) img.style.borderRadius = borderRad;
+        if (borderCss !== 'none') img.style.border = borderCss;
+        img.onerror = renderImagePlaceholder;
+        node.appendChild(img);
+      } else {
+        renderImagePlaceholder();
       }
+
       node.title = 'Nhấp đúp để thay ảnh đại diện';
-      node.appendChild(img);
       node.style.display = el.isHidden ? 'none' : 'block';
 
       // Nhấp đúp vào khung ảnh để thay ảnh trực tiếp tại chỗ (giữ nguyên khung tròn / 3:4)
@@ -934,24 +1018,15 @@
     }
 
     if (payload.kind === 'preset-shape-kind') {
-      const kind = payload.shapeKind || 'rectangle';
-      let spec = { type: 'shape', shapeType: 'rectangle', x: 0, y: 0, width: 140, height: 60, fill: themeAccentBg, stroke: themePrimary, strokeWidth: 1, borderRadius: 0 };
-      if (kind === 'rounded-rect') spec.borderRadius = 12;
-      else if (kind === 'circle') Object.assign(spec, { shapeType: 'circle', width: 80, height: 80, borderRadius: 40 });
-      else if (kind === 'triangle') Object.assign(spec, { shapeType: 'triangle', width: 80, height: 72, fill: themePrimary });
-      else if (kind === 'diamond') Object.assign(spec, { shapeType: 'diamond', width: 76, height: 76 });
-      else if (kind === 'star') Object.assign(spec, { shapeType: 'star', width: 64, height: 64, fill: '#f59e0b', stroke: '#d97706' });
+      const preset = Studio.buildShapePresetByKind(payload.shapeKind || 'rectangle', themePrimary, themeAccentBg);
+      const spec = Object.assign({ type: 'shape', x: 0, y: 0 }, preset);
       return { width: spec.width, height: spec.height, elements: [spec] };
     }
 
     if (payload.kind === 'preset-line-style') {
-      const sw = Number(payload.strokeWidth) || 2;
-      const st = (payload.lineStyle === 'dashed' || payload.lineStyle === 'dotted') ? payload.lineStyle : 'solid';
-      return {
-        width: 380,
-        height: Math.max(sw, 8),
-        elements: [{ type: 'shape', shapeType: 'line', x: 0, y: 0, width: 380, height: Math.max(sw, 8), stroke: themePrimary, strokeWidth: sw, strokeStyle: st }]
-      };
+      const preset = Studio.buildLinePresetByStyle(payload.lineStyle || 'solid', payload.strokeWidth || 2, themePrimary);
+      const spec = Object.assign({ type: 'shape', x: 0, y: 0 }, preset);
+      return { width: spec.width, height: Math.max(spec.height, 8), elements: [spec] };
     }
 
     if (payload.kind === 'preset-icon') {

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
+using Microsoft.Playwright;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -55,6 +57,8 @@ namespace DoAnCS.Controllers
             _ollamaService = ollamaService;
             _aiQuotaService = aiQuotaService;
         }
+
+        private static readonly System.Threading.SemaphoreSlim PlaywrightPdfGate = new(2, 2);
 
         private IActionResult CanvasDisabledResult() =>
             NotFound(new { success = false, message = "Trình thiết kế Canvas Studio hiện đang tạm đóng." });
@@ -864,7 +868,18 @@ namespace DoAnCS.Controllers
 
             if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume, allowPublicRead: true))
             {
-                return StatusCode(StatusCodes.Status403Forbidden);
+                bool hasValidPrintToken = false;
+                var printToken = Request.Query["printToken"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(printToken) &&
+                    _cache.TryGetValue($"print_render_token:{printToken}", out (int ResumeId, int UserId, int[]? SelectedPages) tokenData) &&
+                    tokenData.ResumeId == resumeId)
+                {
+                    hasValidPrintToken = true;
+                }
+                if (!hasValidPrintToken)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden);
+                }
             }
 
             string filePath = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", resumeId.ToString(), cleanFileName);
@@ -1414,6 +1429,97 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI đang bận. Vui lòng thử lại sau." });
             }
         }
+
+        // ========================================================
+        // 7. POST: /api/canvas-studio/export-pdf/{id} (Xuất PDF Vector A4 qua Playwright)
+        // ========================================================
+        [HttpPost("export-pdf/{id}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ExportPdf(int id, [FromBody] CanvasExportPdfRequest? request)
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            var resume = await _context.Resumes
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null)
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền xuất PDF hồ sơ này." });
+
+            // Tạo one-time printToken sống 45s để Playwright render trang PrintRender nội bộ
+            string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            _cache.Set($"print_render_token:{token}", (resume.ResumeID, resume.UserID, request?.SelectedPages), TimeSpan.FromSeconds(45));
+
+            string origin = $"{Request.Scheme}://{Request.Host}";
+            string renderUrl = $"{origin}/Resume/PrintRender/{resume.ResumeID}?token={token}";
+
+            await PlaywrightPdfGate.WaitAsync();
+            try
+            {
+                using var playwright = await Playwright.CreateAsync();
+                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+                {
+                    Headless = true,
+                    Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage" }
+                });
+
+                var page = await browser.NewPageAsync(new BrowserNewPageOptions
+                {
+                    ViewportSize = new ViewportSize { Width = 794, Height = 1123 }
+                });
+
+                await page.GotoAsync(renderUrl, new PageGotoOptions
+                {
+                    WaitUntil = WaitUntilState.NetworkIdle,
+                    Timeout = 30000
+                });
+
+                await page.WaitForFunctionAsync("() => window.__SCV_PRINT_READY === true", null, new PageWaitForFunctionOptions
+                {
+                    Timeout = 15000
+                });
+
+                byte[] pdfBytes = await page.PdfAsync(new PagePdfOptions
+                {
+                    Format = "A4",
+                    PrintBackground = true,
+                    PreferCSSPageSize = true,
+                    Margin = new Margin { Top = "0", Right = "0", Bottom = "0", Left = "0" }
+                });
+
+                string rawName = string.IsNullOrWhiteSpace(request?.FileName)
+                    ? (string.IsNullOrWhiteSpace(resume.Title) ? $"SmartCV_{resume.ResumeID}" : resume.Title)
+                    : request.FileName.Trim();
+                string safeName = System.Text.RegularExpressions.Regex.Replace(rawName, @"[^a-zA-Z0-9_\-\.\u00C0-\u1EF9 ]+", "_").Trim('_');
+                if (string.IsNullOrWhiteSpace(safeName)) safeName = $"SmartCV_{resume.ResumeID}";
+                if (!safeName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) safeName += ".pdf";
+
+                return File(pdfBytes, "application/pdf", safeName);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CanvasStudioExportPdf] Lỗi Playwright: {ex.Message}");
+                return StatusCode(StatusCodes.Status500InternalServerError, new
+                {
+                    success = false,
+                    message = "Không thể xuất PDF bằng Playwright. Vui lòng kiểm tra trình duyệt Chromium Playwright trên máy chủ."
+                });
+            }
+            finally
+            {
+                PlaywrightPdfGate.Release();
+            }
+        }
+    }
+
+    public class CanvasExportPdfRequest
+    {
+        public int[]? SelectedPages { get; set; }
+        public string? FileName { get; set; }
     }
 
     public class CanvasTranslateRequest

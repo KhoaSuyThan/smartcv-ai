@@ -216,6 +216,19 @@
                                     <canvas id="pdf-canvas-@cv.ResumeID" style="position: absolute; left: -9999px; top: -9999px; visibility: hidden;"></canvas>
                                     <img id="pdf-img-@cv.ResumeID" style="display: none;" alt="@cv.Title" />
                                 }
+                                else if (isCanvasCV)
+                                {
+                                    <div class="w-100 h-100 position-relative overflow-hidden" style="background: #ffffff;" data-canvas-live-preview-id="@cv.ResumeID">
+                                        @if (!string.IsNullOrEmpty(canvasPreviewSvg))
+                                        {
+                                            <div class="canvas-svg-fallback w-100 h-100 d-flex align-items-center justify-content-center" style="background: #f8fafc;">
+                                                <div style="transform: scale(1.65); transform-origin: center center;">
+                                                    @Html.Raw(canvasPreviewSvg)
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
                                 else if (!string.IsNullOrEmpty(previewUrl))
                                 {
                                     <img src="@previewUrl"
@@ -836,5 +849,37 @@
                 });
             }
         }
+    </script>
+
+    <!-- Dựng Live Mini A4 Preview thật cho các thẻ CV Canvas Studio -->
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-mini-preview.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const previewMap = @Html.Raw((ViewBag.CanvasLivePreviewsJson as string ?? "{}").Replace("</", "<\\/"));
+            const templatesMeta = @Html.Raw((ViewBag.CanvasTemplatesMetaJson as string ?? "[]").Replace("</", "<\\/"));
+            if (!window.CanvasMiniPreview || typeof window.CanvasMiniPreview.renderSavedResume !== 'function') return;
+
+            if (Array.isArray(templatesMeta) && window.CanvasTemplatesRegistry?.registerTemplate) {
+                templatesMeta.forEach(t => { try { window.CanvasTemplatesRegistry.registerTemplate(t); } catch { } });
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                document.querySelectorAll('[data-canvas-live-preview-id]').forEach(container => {
+                    const id = container.getAttribute('data-canvas-live-preview-id');
+                    const payload = previewMap[id] || previewMap[Number(id)];
+                    if (!payload) return;
+                    const tplFallback = Array.isArray(templatesMeta)
+                        ? templatesMeta.find(t => (t.key || '').toLowerCase() === (payload.templateKey || '').toLowerCase()) || templatesMeta[0]
+                        : null;
+                    try {
+                        window.CanvasMiniPreview.renderSavedResume(container, payload, tplFallback);
+                    } catch (err) {
+                        console.warn('[MyResumes] MiniPreview fallback:', err);
+                    }
+                });
+            });
+        })();
     </script>
 }

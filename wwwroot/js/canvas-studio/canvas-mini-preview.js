@@ -161,20 +161,42 @@
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
-      const img = doc.createElement('img');
-      img.src = el.src || '';
-      img.alt = '';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.style.width = '100%';
-      img.style.height = '100%';
-      img.style.objectFit = el.objectFit || 'cover';
-      img.style.display = 'block';
-      if (el.borderRadius) img.style.borderRadius = `${el.borderRadius}px`;
-      if (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0)) {
-        img.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+      const rad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
+        ? `${el.strokeWidth || 1}px solid ${el.stroke}`
+        : 'none';
+      const renderMiniFallback = function () {
+        node.innerHTML = '';
+        const ph = doc.createElement('div');
+        ph.style.width = '100%';
+        ph.style.height = '100%';
+        ph.style.display = 'flex';
+        ph.style.alignItems = 'center';
+        ph.style.justifyContent = 'center';
+        ph.style.backgroundColor = '#f1f5f9';
+        ph.style.color = '#94a3b8';
+        ph.style.borderRadius = rad;
+        if (borderCss !== 'none') ph.style.border = borderCss;
+        ph.innerHTML = '<svg width="46%" height="46%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"></path></svg>';
+        node.appendChild(ph);
+      };
+      if (el.src && String(el.src).trim().length > 0) {
+        const img = doc.createElement('img');
+        img.src = el.src;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = el.objectFit || 'cover';
+        img.style.display = 'block';
+        if (el.borderRadius) img.style.borderRadius = rad;
+        if (borderCss !== 'none') img.style.border = borderCss;
+        img.onerror = renderMiniFallback;
+        node.appendChild(img);
+      } else {
+        renderMiniFallback();
       }
-      node.appendChild(img);
     }
 
     return node;
@@ -192,15 +214,11 @@
   }
 
   /**
-   * Dựng Live Mini A4 Preview vào 1 phần tử DOM đích.
-   * Khung đích cần có tỷ lệ aspect-ratio: 210 / 297; width: 100%; overflow: hidden; position: relative.
+   * Dựng DOM trang A4 (794x1123) và tự động thu phóng vừa khít khung chứa.
    */
-  function renderInto(container, rawTemplate, options) {
-    if (!container || typeof document === 'undefined') return false;
-    const compiled = compileSampleFirstPage(rawTemplate, options && options.registry);
-    if (!compiled || !compiled.page) return false;
+  function mountPageSurface(container, page, fallbackBg) {
+    if (!container || !page || typeof document === 'undefined') return false;
 
-    const page = compiled.page;
     const surface = document.createElement('div');
     surface.className = 'a4-mini-surface';
     surface.style.position = 'absolute';
@@ -209,7 +227,7 @@
     surface.style.width = `${A4_WIDTH}px`;
     surface.style.height = `${A4_HEIGHT}px`;
     surface.style.transformOrigin = 'top left';
-    surface.style.backgroundColor = page.background || (compiled.theme && compiled.theme.backgroundColor) || '#ffffff';
+    surface.style.background = page.background || fallbackBg || '#ffffff';
     surface.style.color = '#0f172a';
     surface.style.overflow = 'hidden';
     surface.style.userSelect = 'none';
@@ -239,6 +257,105 @@
     }
 
     return true;
+  }
+
+  /**
+   * Dựng Live Mini A4 Preview vào 1 phần tử DOM đích từ Template mẫu.
+   * Khung đích cần có tỷ lệ aspect-ratio: 210 / 297; width: 100%; overflow: hidden; position: relative.
+   */
+  function renderInto(container, rawTemplate, options) {
+    if (!container || typeof document === 'undefined') return false;
+    const compiled = compileSampleFirstPage(rawTemplate, options && options.registry);
+    if (!compiled || !compiled.page) return false;
+
+    return mountPageSurface(
+      container,
+      compiled.page,
+      compiled.theme && compiled.theme.backgroundColor
+    );
+  }
+
+  /**
+   * Biên dịch dữ liệu 1 bản CV đã lưu thành trang 1 A4 đầy đủ nội dung thật (dùng cho trang CV của tôi).
+   */
+  function compileSavedResumeFirstPage(resumePayload, fallbackTemplate, registryOverride) {
+    if (!resumePayload) return null;
+    const registry = registryOverride || (root && root.CanvasTemplatesRegistry);
+    const dataAdapter = (root && root.CanvasDataAdapter) || null;
+
+    const general = resumePayload.general && typeof resumePayload.general === 'object'
+      ? JSON.parse(JSON.stringify(resumePayload.general))
+      : {};
+    const sections = normalizeSampleSections(resumePayload.sections);
+    const theme = resumePayload.theme || (fallbackTemplate && fallbackTemplate.theme) || null;
+    const tplKey = (resumePayload.templateKey || (resumePayload.metadata && resumePayload.metadata.templateKey) || (fallbackTemplate && fallbackTemplate.key) || 'modern-minimalist').trim();
+
+    let pages = Array.isArray(resumePayload.designDocument && resumePayload.designDocument.pages)
+      ? JSON.parse(JSON.stringify(resumePayload.designDocument.pages))
+      : [];
+
+    const hasElements = pages.some(function (p) {
+      return Array.isArray(p && p.elements) && p.elements.length > 0;
+    });
+
+    // Nếu bản nháp mới tạo chưa lưu layout elements -> biên dịch trực tiếp từ Blueprint template với thông tin sinh viên
+    if (!hasElements && registry) {
+      let adapter = null;
+      if (fallbackTemplate && fallbackTemplate.blueprint) {
+        adapter = registry.registerTemplate ? registry.registerTemplate(fallbackTemplate) : fallbackTemplate;
+      } else if (registry.getTemplate) {
+        adapter = registry.getTemplate(tplKey) || registry.getTemplate('modern-minimalist');
+      }
+      if (adapter && adapter.blueprint) {
+        const compiled = typeof adapter.generateLayout === 'function'
+          ? adapter.generateLayout(general, sections, 1, theme)
+          : registry.compileBlueprint(adapter, general, sections, 1, theme);
+        if (compiled && Array.isArray(compiled.pages) && compiled.pages.length > 0) {
+          pages = compiled.pages;
+        }
+      }
+    }
+
+    if (!pages.length) return null;
+    let firstPage = pages[0];
+
+    // Hydrate dữ liệu bound (Họ tên, Email, SĐT, Học vấn, Kinh nghiệm...) vào từng text element
+    if (dataAdapter && typeof dataAdapter.toRuntimeState === 'function') {
+      const runtime = dataAdapter.toRuntimeState({
+        general: general,
+        sections: sections,
+        metadata: Object.assign({ templateKey: tplKey }, resumePayload.metadata || {}),
+        theme: theme,
+        designDocument: {
+          width: A4_WIDTH,
+          height: A4_HEIGHT,
+          pages: [firstPage]
+        }
+      });
+      if (runtime && runtime.documentData && Array.isArray(runtime.documentData.pages) && runtime.documentData.pages[0]) {
+        firstPage = runtime.documentData.pages[0];
+      }
+    }
+
+    return {
+      page: firstPage,
+      theme: theme
+    };
+  }
+
+  /**
+   * Dựng Live Mini A4 Preview của một bản CV đã lưu vào phần tử DOM đích.
+   */
+  function renderSavedResume(container, resumePayload, fallbackTemplate, options) {
+    if (!container || typeof document === 'undefined') return false;
+    const compiled = compileSavedResumeFirstPage(resumePayload, fallbackTemplate, options && options.registry);
+    if (!compiled || !compiled.page) return false;
+
+    return mountPageSurface(
+      container,
+      compiled.page,
+      compiled.theme && compiled.theme.backgroundColor
+    );
   }
 
   /**
@@ -272,7 +389,9 @@
     A4_WIDTH: A4_WIDTH,
     A4_HEIGHT: A4_HEIGHT,
     compileSampleFirstPage: compileSampleFirstPage,
+    compileSavedResumeFirstPage: compileSavedResumeFirstPage,
     renderInto: renderInto,
+    renderSavedResume: renderSavedResume,
     renderAll: renderAll
   };
 });

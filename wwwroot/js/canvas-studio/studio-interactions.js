@@ -1125,6 +1125,10 @@
         if (appState.metadata) {
           appState.metadata.isSampleContent = false;
         }
+        // Tự động cập nhật tên CV (Vị trí_Họ và tên) ngay khi sinh viên điền đủ Họ tên & Vị trí
+        if ((targetPath === 'general.fullName' || targetPath === 'general.jobTitle') && typeof Studio.syncSmartCvTitle === 'function') {
+          Studio.syncSmartCvTitle(false);
+        }
         pushUndoSnapshot(beforeSnapshot);
         window.cycleMockSaveState('dirty');
       }
@@ -1173,35 +1177,11 @@
       const preset = textPresets.find(p => p.key === payload.presetKey) || textPresets[3];
       if (preset) insertTextPreset(preset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-shape-kind') {
-      const kind = payload.shapeKind || 'rectangle';
-      const shapePreset = {
-        shapeType: 'rectangle',
-        width: 140,
-        height: 60,
-        fill: accentBg,
-        stroke: accentColor,
-        strokeWidth: 1,
-        borderRadius: 0
-      };
-      if (kind === 'rounded-rect') shapePreset.borderRadius = 12;
-      else if (kind === 'circle') Object.assign(shapePreset, { shapeType: 'circle', width: 80, height: 80, borderRadius: 40 });
-      else if (kind === 'triangle') Object.assign(shapePreset, { shapeType: 'triangle', width: 80, height: 72, fill: accentColor });
-      else if (kind === 'diamond') Object.assign(shapePreset, { shapeType: 'diamond', width: 76, height: 76 });
-      else if (kind === 'star') Object.assign(shapePreset, { shapeType: 'star', width: 64, height: 64, fill: '#f59e0b', stroke: '#d97706' });
+      const shapePreset = Studio.buildShapePresetByKind(payload.shapeKind || 'rectangle', accentColor, accentBg);
       insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-line-style') {
-      const rawStyle = payload.lineStyle || 'solid';
-      const strokeStyle = (rawStyle === 'dashed' || rawStyle === 'dotted') ? rawStyle : 'solid';
-      const sw = Number(payload.strokeWidth) || 2;
-      insertShapePreset({
-        shapeType: 'line',
-        width: 380,
-        height: Math.max(sw, 6),
-        stroke: accentColor,
-        strokeWidth: sw,
-        strokeStyle: strokeStyle,
-        fill: 'transparent'
-      }, e.clientX, e.clientY, pageId, explicitOrigin);
+      const linePreset = Studio.buildLinePresetByStyle(payload.lineStyle || 'solid', payload.strokeWidth || 2, accentColor);
+      insertShapePreset(linePreset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-shape') {
       const shapePreset = elementPresets.shapes.find(s => s.key === payload.shapeKey);
       if (shapePreset) insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);

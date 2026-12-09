@@ -360,109 +360,217 @@
     const tips = [];
     let score = 0;
 
-    // 1. Thông tin cá nhân & Liên hệ (20 điểm)
-    const hasName = !!(g.fullName && g.fullName.trim().length >= 2) || allElements.some(x => x.el.binding?.target === 'general.fullName' && !x.el.isPlaceholder && (x.el.text || '').trim().length >= 2);
-    const hasEmail = /[^\s@]+@[^\s@]+\.[^\s@]+/.test(g.email || combinedText);
-    const hasPhone = /(?:\+84|0)\d[\d\s.\-]{7,12}/.test(g.phone || combinedText);
+    // Lấy dữ liệu mẫu gốc của template hiện tại để đối chiếu TỪNG MỤC độc lập
+    const currentTplKey = appState.metadata?.templateKey || 'modern-minimalist';
+    const currentTpl = window.CanvasTemplatesRegistry?.getTemplate?.(currentTplKey);
+    const sampleGeneral = currentTpl?.sampleData?.general || {};
+
+    const norm = (str) => String(str || '')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+    const isStillSampleText = (val, sampleVal) => {
+      const a = norm(val);
+      if (!a) return true;
+      const b = norm(sampleVal);
+      if (!b) return false;
+      if (a === b) return true;
+      if (b.length >= 6 && (a.includes(b) || b.includes(a)) && Math.abs(a.length - b.length) <= 4) {
+        return true;
+      }
+      return false;
+    };
+
+    const extractItemMeaningfulStrings = (it) => {
+      if (!it || typeof it !== 'object') return [];
+      const out = [];
+      const skipKeys = new Set(['id', 'key', 'type', 'isvisible', 'order']);
+      Object.entries(it).forEach(([k, v]) => {
+        if (skipKeys.has(String(k).toLowerCase())) return;
+        if (typeof v === 'string') {
+          const t = norm(v);
+          if (t.length >= 2) out.push(t);
+        } else if (Array.isArray(v)) {
+          v.forEach(sub => {
+            if (typeof sub === 'string') {
+              const t = norm(sub);
+              if (t.length >= 2) out.push(t);
+            }
+          });
+        }
+      });
+      return out;
+    };
+
+    // Tập hợp chuỗi text mẫu của tất cả 9 mẫu trong registry
+    const allTemplates = window.CanvasTemplatesRegistry?.getAllTemplates?.() || (currentTpl ? [currentTpl] : []);
+    const sampleSectionStringSet = new Set();
+    allTemplates.forEach(tpl => {
+      const sRaw = tpl?.sampleData?.sections;
+      const sList = window.CanvasDataAdapter?.normalizeSectionsInput
+        ? window.CanvasDataAdapter.normalizeSectionsInput(sRaw)
+        : (Array.isArray(sRaw) ? sRaw : []);
+      sList.forEach(sec => {
+        (sec?.items || []).forEach(it => {
+          extractItemMeaningfulStrings(it).forEach(s => {
+            if (s.length >= 4) sampleSectionStringSet.add(s);
+          });
+        });
+      });
+    });
+
+    const filterRealSectionItems = (items) => {
+      return items.filter(it => {
+        const parts = extractItemMeaningfulStrings(it);
+        if (parts.length === 0) return false;
+        let matchedCount = 0;
+        parts.forEach(p => {
+          if (sampleSectionStringSet.has(p)) {
+            matchedCount++;
+            return;
+          }
+          for (const sampleStr of sampleSectionStringSet) {
+            if (isStillSampleText(p, sampleStr)) {
+              matchedCount++;
+              break;
+            }
+          }
+        });
+        return (matchedCount / parts.length) < 0.5;
+      });
+    };
+
+    // 1. Thông tin cá nhân & Liên hệ thật (20 điểm)
+    const sampleDemoNames = [
+      'trần hoài thu', 'phạm minh châu', 'ngô hải yến',
+      'đặng ngọc linh', 'lê minh quân', 'đỗ quỳnh an nhiên',
+      'nguyễn văn a', 'nguyễn minh anh'
+    ];
+    const rawName = (g.fullName || '').trim();
+    const isSampleName = isStillSampleText(rawName, sampleGeneral.fullName) ||
+      sampleDemoNames.some(dn => isStillSampleText(rawName, dn));
+    const hasRealName = rawName.length >= 2 && !isSampleName;
+
+    const rawEmail = (g.email || '').trim();
+    const isSampleEmail = isStillSampleText(rawEmail, sampleGeneral.email) || /@smartcv\.vn$/i.test(rawEmail);
+    const hasRealEmail = /[^\s@]+@[^\s@]+\.[^\s@]+/.test(rawEmail) && !isSampleEmail;
+
+    const rawPhone = (g.phone || '').trim();
+    const isSamplePhone = isStillSampleText(rawPhone, sampleGeneral.phone);
+    const hasRealPhone = /(?:\+84|0)\d[\d\s.\-]{7,12}/.test(rawPhone) && !isSamplePhone;
+
     const hasAvatar = allElements.some(x => x.el.type === 'image' && !x.el.isHidden && (x.el.src || '').trim().length > 0);
-    const contactPts = (hasName ? 6 : 0) + (hasEmail ? 6 : 0) + (hasPhone ? 5 : 0) + (hasAvatar ? 3 : 0);
+    const contactPts = (hasRealName ? 6 : 0) + (hasRealEmail ? 6 : 0) + (hasRealPhone ? 5 : 0) + (hasAvatar ? 3 : 0);
     score += contactPts;
+
     if (contactPts >= 17) {
-      tips.push({ status: 'done', text: 'Thông tin cá nhân & liên hệ đầy đủ', action: null });
+      tips.push({ status: 'done', text: 'Thông tin liên hệ đầy đủ', action: { type: 'focus-section', bindings: ['general.fullName', 'general.email'], keywords: /thông tin cá nhân|@/i } });
     } else {
       const missing = [];
-      if (!hasName) missing.push('họ tên');
-      if (!hasEmail) missing.push('email');
-      if (!hasPhone) missing.push('SĐT');
-      if (!hasAvatar) missing.push('ảnh đại diện');
-      tips.push({ status: 'pending', text: `Bổ sung thông tin liên hệ: ${missing.join(', ')}`, action: { type: 'focus-binding', binding: 'general.fullName' } });
+      if (!hasRealName) missing.push('họ tên');
+      if (!hasRealEmail) missing.push('email');
+      if (!hasRealPhone) missing.push('SĐT');
+      if (!hasAvatar) missing.push('ảnh');
+      tips.push({ status: 'pending', text: `Cập nhật thật: ${missing.join(', ')}`, action: { type: 'focus-section', bindings: ['general.fullName', 'general.email', 'general.phone'], keywords: /thông tin cá nhân|@/i, fallbackFirstText: true } });
     }
 
-    // 2. Mục tiêu nghề nghiệp rõ ràng (15 điểm)
+    // 2. Mục tiêu nghề nghiệp thật (15 điểm)
     const summaryText = (g.summary || '').trim();
-    const summaryWords = summaryText ? summaryText.split(/\s+/).filter(Boolean).length : 0;
+    const isSampleSummary = isStillSampleText(summaryText, sampleGeneral.summary);
+    const summaryWords = (!isSampleSummary && summaryText) ? summaryText.split(/\s+/).filter(Boolean).length : 0;
     if (summaryWords >= 18) {
       score += 15;
-      tips.push({ status: 'done', text: `Mục tiêu nghề nghiệp rõ ràng (${summaryWords} từ)`, action: null });
+      tips.push({ status: 'done', text: `Mục tiêu rõ ràng (${summaryWords} từ)`, action: { type: 'focus-section', bindings: ['general.summary'], keywords: /mục tiêu|giới thiệu|summary/i } });
     } else if (summaryWords > 0) {
       score += 8;
-      tips.push({ status: 'pending', text: `Mục tiêu nghề nghiệp còn ngắn (${summaryWords} từ, nên 30–80 từ)`, action: { type: 'focus-binding', binding: 'general.summary' } });
+      tips.push({ status: 'pending', text: `Mục tiêu còn ngắn (${summaryWords} từ)`, action: { type: 'focus-section', bindings: ['general.summary'], keywords: /mục tiêu|giới thiệu|summary/i } });
     } else {
-      tips.push({ status: 'pending', text: 'Thêm mục tiêu nghề nghiệp tóm tắt thế mạnh', action: { type: 'open-tab', tab: 'blocks' } });
+      tips.push({ status: 'pending', text: isSampleSummary && summaryText ? 'Sửa Mục tiêu theo bản thân bạn' : 'Thêm mục tiêu nghề nghiệp', action: { type: 'focus-section', bindings: ['general.summary'], keywords: /mục tiêu|giới thiệu|summary/i, fallbackTab: 'blocks' } });
     }
 
-    // 3. Kinh nghiệm làm việc & Số liệu định lượng (25 điểm)
-    const expItems = findSectionItems(['exp', 'work']);
-    const hasExpSection = expItems.length > 0 || /kinh nghiệm|experience/i.test(combinedText);
-    const expCombined = expItems.map(it => Object.values(it).join(' ')).join(' ') || combinedText;
+    // 3. Kinh nghiệm làm việc thật & Số liệu định lượng (25 điểm)
+    const expItems = filterRealSectionItems(findSectionItems(['exp', 'work']));
+    const hasRealExp = expItems.length > 0;
+    const expCombined = expItems.map(it => extractItemMeaningfulStrings(it).join(' ')).join(' ');
     const hasMetrics = /\d+\s*(%|năm|tháng|người|khách|dự án|triệu|tỷ|k\b|x\b|\+)/i.test(expCombined);
-    if (hasExpSection && hasMetrics) {
+    if (hasRealExp && hasMetrics) {
       score += 25;
-      tips.push({ status: 'done', text: 'Kinh nghiệm làm việc có số liệu định lượng thuyết phục', action: null });
-    } else if (hasExpSection) {
+      tips.push({ status: 'done', text: 'Kinh nghiệm có số liệu rõ ràng', action: { type: 'focus-section', bindings: ['experience', 'exp', 'work'], keywords: /kinh nghiệm|experience/i } });
+    } else if (hasRealExp) {
       score += 15;
-      tips.push({ status: 'pending', text: 'Thêm số liệu định lượng (%, KPI, quy mô) vào kinh nghiệm', action: { type: 'ai-rewrite' } });
+      tips.push({ status: 'pending', text: 'Thêm số liệu (%, KPI) vào kinh nghiệm', action: { type: 'focus-section', bindings: ['experience', 'exp', 'work'], keywords: /kinh nghiệm|experience/i } });
     } else {
-      tips.push({ status: 'pending', text: 'Bổ sung mục Kinh nghiệm làm việc hoặc Dự án thực tế', action: { type: 'open-tab', tab: 'blocks' } });
+      tips.push({ status: 'pending', text: 'Cập nhật kinh nghiệm / dự án thật', action: { type: 'focus-section', bindings: ['experience', 'exp', 'work', 'project'], keywords: /kinh nghiệm|dự án|experience/i, fallbackTab: 'blocks' } });
     }
 
-    // 4. Học vấn & Kỹ năng chuyên môn (15 điểm)
-    const eduItems = findSectionItems(['edu']);
-    const skillItems = findSectionItems(['skill']);
-    const hasEdu = eduItems.length > 0 || /học vấn|đại học|cao đẳng|education/i.test(combinedText);
-    const hasEnoughSkills = skillItems.length >= 4 || (/kỹ năng|skills/i.test(combinedText) && realTexts.length >= 8);
-    if (hasEdu && hasEnoughSkills) {
+    // 4. Học vấn & Kỹ năng chuyên môn thật (15 điểm)
+    const realEduItems = filterRealSectionItems(findSectionItems(['edu']));
+    const realSkillItems = filterRealSectionItems(findSectionItems(['skill']));
+    const hasRealEdu = realEduItems.length > 0;
+    const hasRealSkills = realSkillItems.length >= 3;
+    if (hasRealEdu && hasRealSkills) {
       score += 15;
-      tips.push({ status: 'done', text: `Đã có Học vấn & Kỹ năng chuyên môn (${Math.max(skillItems.length, 4)}+ mục)`, action: null });
+      tips.push({ status: 'done', text: `Đã có Học vấn & Kỹ năng (${realSkillItems.length})`, action: { type: 'focus-section', bindings: ['education', 'edu', 'skill'], keywords: /học vấn|kỹ năng|education|skills/i } });
     } else {
-      score += (hasEdu ? 7 : 0) + (skillItems.length > 0 ? 5 : 0);
-      tips.push({ status: 'pending', text: !hasEdu ? 'Bổ sung trình độ Học vấn & chuyên ngành' : 'Liệt kê tối thiểu 4 kỹ năng chuyên môn chuẩn ATS', action: { type: 'open-tab', tab: 'blocks' } });
+      score += (hasRealEdu ? 8 : 0) + (realSkillItems.length > 0 ? Math.min(7, realSkillItems.length * 2) : 0);
+      tips.push({ status: 'pending', text: !hasRealEdu ? 'Cập nhật trình độ Học vấn của bạn' : 'Cập nhật tối thiểu 3 kỹ năng thật', action: { type: 'focus-section', bindings: !hasRealEdu ? ['education', 'edu'] : ['skill'], keywords: !hasRealEdu ? /học vấn|education/i : /kỹ năng|skills/i, fallbackTab: 'blocks' } });
     }
 
-    // 5. Mục điểm cộng: Dự án / Chứng chỉ / Giải thưởng / Ngoại ngữ (10 điểm)
-    const bonusItems = [
-      ...findSectionItems(['project', 'cert', 'award', 'lang', 'activit'])
-    ];
-    const hasBonusText = bonusItems.length > 0 || /(chứng chỉ|giải thưởng|dự án|ielts|toeic|certificate|award|project)/i.test(combinedLower);
-    if (hasBonusText) {
+    // 5. Mục điểm cộng thật: Dự án / Chứng chỉ / Giải thưởng / Ngoại ngữ (10 điểm)
+    const bonusKeys = ['project', 'cert', 'award', 'lang', 'activit'];
+    const realBonusItems = filterRealSectionItems(findSectionItems(bonusKeys));
+    if (realBonusItems.length > 0) {
       score += 10;
-      tips.push({ status: 'done', text: 'Đã bổ sung Dự án / Chứng chỉ tăng độ tin cậy', action: null });
+      tips.push({ status: 'done', text: 'Đã có Dự án / Chứng chỉ thật', action: { type: 'focus-section', bindings: ['project', 'cert', 'award'], keywords: /dự án|chứng chỉ|giải thưởng|project|cert/i } });
     } else {
-      tips.push({ status: 'pending', text: 'Bổ sung Dự án, Chứng chỉ hoặc Giải thưởng nổi bật', action: { type: 'open-tab', tab: 'blocks' } });
+      tips.push({ status: 'pending', text: 'Cập nhật Dự án hoặc Chứng chỉ', action: { type: 'focus-section', bindings: ['project', 'cert', 'award'], keywords: /dự án|chứng chỉ|giải thưởng/i, fallbackTab: 'blocks' } });
     }
 
-    // 6. Chất lượng trình bày A4 & ATS via CanvasLayoutLinter (15 điểm)
+    // 6. Chất lượng trình bày A4 (15 điểm — chỉ cộng khi đã hoàn thiện đủ nội dung thật >= 40đ)
     const placeholderCount = allElements.filter(x => x.el.type === 'text' && !x.el.isHidden && x.el.isPlaceholder === true).length;
     const lintRes = (window.CanvasLayoutLinter && appState.documentData)
       ? window.CanvasLayoutLinter.lintDocument(appState.documentData)
       : { valid: true, errors: [], warnings: [] };
     const layoutErrors = (lintRes.errors || []).length;
+    const hasAnyRealContent = score > 0;
 
-    if (placeholderCount === 0 && layoutErrors === 0) {
-      score += 15;
-      tips.push({ status: 'done', text: 'Bố cục A4 chuẩn in ấn, 0 lỗi tràn lề / chồng chữ', action: null });
-    } else {
-      if (placeholderCount > 0) {
-        score += 5;
-        const firstPh = allElements.find(x => x.el.type === 'text' && !x.el.isHidden && x.el.isPlaceholder === true);
-        tips.push({
-          status: 'pending',
-          text: `Còn ${placeholderCount} ô gợi ý mờ chưa điền nội dung thật`,
-          action: firstPh ? { type: 'select-element', elementId: firstPh.el.id, pageId: firstPh.pageId } : null
-        });
+    if (score >= 40) {
+      if (placeholderCount === 0 && layoutErrors === 0) {
+        score += 15;
+        tips.push({ status: 'done', text: 'Bố cục A4 chuẩn, 0 lỗi tràn lề', action: null });
+      } else {
+        if (placeholderCount > 0) {
+          score += 5;
+          const firstPh = allElements.find(x => x.el.type === 'text' && !x.el.isHidden && x.el.isPlaceholder === true);
+          tips.push({
+            status: 'pending',
+            text: `Còn ${placeholderCount} ô gợi ý chưa điền`,
+            action: firstPh ? { type: 'select-element', elementId: firstPh.el.id, pageId: firstPh.pageId } : null
+          });
+        }
+        if (layoutErrors > 0) {
+          const firstErr = lintRes.errors[0];
+          tips.push({
+            status: 'error',
+            text: `Có ${layoutErrors} lỗi trình bày A4`,
+            action: firstErr?.elementId ? { type: 'select-element', elementId: firstErr.elementId, pageId: firstErr.pageId } : null
+          });
+        } else if (placeholderCount === 0) {
+          score += 10;
+        }
       }
-      if (layoutErrors > 0) {
-        const firstErr = lintRes.errors[0];
-        tips.push({
-          status: 'error',
-          text: `Phát hiện ${layoutErrors} lỗi trình bày A4 (${firstErr?.message || 'tràn lề / chồng chữ'})`,
-          action: firstErr?.elementId ? { type: 'select-element', elementId: firstErr.elementId, pageId: firstErr.pageId } : null
-        });
-      } else if (placeholderCount === 0) {
-        score += 10;
-      }
+    } else if (layoutErrors > 0) {
+      const firstErr = lintRes.errors[0];
+      tips.push({
+        status: 'error',
+        text: `Có ${layoutErrors} lỗi trình bày A4`,
+        action: firstErr?.elementId ? { type: 'select-element', elementId: firstErr.elementId, pageId: firstErr.pageId } : null
+      });
     }
 
+    const isUsingSampleData = !hasAnyRealContent;
     score = Math.max(0, Math.min(100, Math.round(score)));
 
     // Cập nhật giao diện Tab Smart AI
@@ -471,9 +579,9 @@
     const tipsList = document.getElementById('sbCompletionTipsList');
     const scanBtn = document.getElementById('btnAiScanToolbar');
 
-    const colorHex = score >= 80 ? '#10b981' : (score >= 50 ? '#f59e0b' : '#ef4444');
+    const colorHex = isUsingSampleData ? '#64748b' : (score >= 80 ? '#10b981' : (score >= 50 ? '#f59e0b' : '#ef4444'));
     if (badge) {
-      badge.textContent = `${score}%`;
+      badge.textContent = isUsingSampleData ? 'Dữ liệu mẫu' : `${score}%`;
       badge.style.color = colorHex;
     }
     if (fill) {
@@ -482,7 +590,7 @@
     }
     if (scanBtn) {
       const span = scanBtn.querySelector('span');
-      if (span) span.textContent = `AI Scan (${score}%)`;
+      if (span) span.textContent = isUsingSampleData ? 'AI Scan (Mẫu)' : `AI Scan (${score}%)`;
     }
 
     if (tipsList) {
@@ -490,6 +598,7 @@
       tips.forEach(tip => {
         const item = document.createElement('div');
         item.className = `sb-tip-item ${tip.status}${tip.action ? ' is-actionable' : ''}`;
+        item.title = tip.text;
         const icon = document.createElement('i');
         if (tip.status === 'done') {
           icon.className = 'fa-solid fa-circle-check text-success';
@@ -504,22 +613,49 @@
         item.appendChild(label);
 
         if (tip.action) {
-          item.title = 'Nhấp để đi tới vị trí cần tối ưu';
+          item.title = `${tip.text} — Nhấp để đi tới vị trí trên CV`;
           item.addEventListener('click', () => {
+            const focusElementOnCanvas = (found) => {
+              if (!found) return false;
+              if (typeof Studio.setActivePage === 'function') {
+                Studio.setActivePage(found.pageId);
+              }
+              if (typeof Studio.selectElement === 'function') {
+                Studio.selectElement(found.el.id, found.pageId);
+              }
+              const domNode = document.getElementById(`node_${found.el.id}`);
+              if (domNode) {
+                domNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+              return true;
+            };
+
             if (tip.action.type === 'open-tab') {
               document.querySelector(`.rail-btn[data-sidebar-tab="${tip.action.tab}"]`)?.click();
             } else if (tip.action.type === 'ai-rewrite') {
               openAiRewriteModal();
             } else if (tip.action.type === 'select-element') {
-              if (typeof Studio.selectElement === 'function') {
-                Studio.selectElement(tip.action.elementId, tip.action.pageId);
-              }
-              document.getElementById(`node_${tip.action.elementId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              focusElementOnCanvas({ el: { id: tip.action.elementId }, pageId: tip.action.pageId });
             } else if (tip.action.type === 'focus-binding') {
               const found = allElements.find(x => x.el.binding?.target === tip.action.binding);
-              if (found && typeof Studio.selectElement === 'function') {
-                Studio.selectElement(found.el.id, found.pageId);
-                document.getElementById(`node_${found.el.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              focusElementOnCanvas(found);
+            } else if (tip.action.type === 'focus-section') {
+              const bindings = tip.action.bindings || [];
+              let found = null;
+              for (const b of bindings) {
+                found = allElements.find(x => x.el.type === 'text' && !x.el.isHidden && (
+                  x.el.binding?.target === b || (x.el.binding?.target || '').toLowerCase().includes(b.toLowerCase())
+                ));
+                if (found) break;
+              }
+              if (!found && tip.action.keywords) {
+                found = allElements.find(x => x.el.type === 'text' && !x.el.isHidden && tip.action.keywords.test(x.el.text || ''));
+              }
+              if (!found && tip.action.fallbackFirstText) {
+                found = allElements.find(x => x.el.type === 'text' && !x.el.isHidden);
+              }
+              if (!focusElementOnCanvas(found) && tip.action.fallbackTab) {
+                document.querySelector(`.rail-btn[data-sidebar-tab="${tip.action.fallbackTab}"]`)?.click();
               }
             }
           });

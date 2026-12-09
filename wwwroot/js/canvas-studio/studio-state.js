@@ -536,21 +536,128 @@
       { key: 'rect', name: 'Thẻ chữ nhật', type: 'shape', shapeType: 'rectangle', width: 140, height: 34, fill: '#eff6ff', stroke: '#bfdbfe', strokeWidth: 1, borderRadius: 6, icon: 'fa-square' },
       { key: 'circle', name: 'Khung tròn avatar', type: 'shape', shapeType: 'rectangle', width: 80, height: 80, fill: '#f1f5f9', stroke: '#cbd5e1', strokeWidth: 2, borderRadius: 40, icon: 'fa-circle' }
     ],
+    // Thư viện 48 biểu tượng Font Awesome 6 chuẩn cho CV, phân nhóm & hỗ trợ tìm kiếm tiếng Việt/Anh
     safeIcons: [
-      { iconClass: 'fa-solid fa-phone', label: 'Điện thoại' },
-      { iconClass: 'fa-solid fa-envelope', label: 'Email' },
-      { iconClass: 'fa-solid fa-location-dot', label: 'Địa chỉ' },
-      { iconClass: 'fa-solid fa-globe', label: 'Trang web' },
-      { iconClass: 'fa-brands fa-linkedin', label: 'LinkedIn' },
-      { iconClass: 'fa-brands fa-github', label: 'GitHub' },
-      { iconClass: 'fa-solid fa-briefcase', label: 'Công việc' },
-      { iconClass: 'fa-solid fa-graduation-cap', label: 'Học vấn' },
-      { iconClass: 'fa-solid fa-certificate', label: 'Chứng chỉ' },
-      { iconClass: 'fa-solid fa-bullseye', label: 'Mục tiêu' },
-      { iconClass: 'fa-solid fa-code', label: 'Kỹ thuật' },
-      { iconClass: 'fa-solid fa-star', label: 'Ngôi sao' }
+      // 1. Liên hệ & Mạng xã hội (14)
+      { iconClass: 'fa-solid fa-phone', label: 'Điện thoại', cat: 'contact', keywords: 'phone dien thoai sdt call lien he' },
+      { iconClass: 'fa-solid fa-envelope', label: 'Email', cat: 'contact', keywords: 'email mail thu dien tu gmail' },
+      { iconClass: 'fa-solid fa-location-dot', label: 'Địa chỉ', cat: 'contact', keywords: 'dia chi location map noi o thanh pho' },
+      { iconClass: 'fa-solid fa-globe', label: 'Website', cat: 'contact', keywords: 'website trang web portfolio web url' },
+      { iconClass: 'fa-brands fa-linkedin', label: 'LinkedIn', cat: 'contact', keywords: 'linkedin mang xa hoi ho so' },
+      { iconClass: 'fa-brands fa-github', label: 'GitHub', cat: 'contact', keywords: 'github git code source repo' },
+      { iconClass: 'fa-brands fa-facebook', label: 'Facebook', cat: 'contact', keywords: 'facebook fb mang xa hoi' },
+      { iconClass: 'fa-brands fa-youtube', label: 'YouTube', cat: 'contact', keywords: 'youtube video kenh' },
+      { iconClass: 'fa-brands fa-instagram', label: 'Instagram', cat: 'contact', keywords: 'instagram ig anh' },
+      { iconClass: 'fa-brands fa-twitter', label: 'X / Twitter', cat: 'contact', keywords: 'twitter x mang xa hoi' },
+      { iconClass: 'fa-brands fa-telegram', label: 'Telegram', cat: 'contact', keywords: 'telegram chat nhan tin' },
+      { iconClass: 'fa-solid fa-link', label: 'Liên kết', cat: 'contact', keywords: 'link lien ket url portfolio' },
+      { iconClass: 'fa-solid fa-cake-candles', label: 'Ngày sinh', cat: 'contact', keywords: 'ngay sinh sinh nhat birthday dob' },
+      { iconClass: 'fa-solid fa-user', label: 'Cá nhân', cat: 'contact', keywords: 'ca nhan user profile gioi tinh' },
+
+      // 2. Công nghệ & IT (12)
+      { iconClass: 'fa-solid fa-laptop-code', label: 'Lập trình', cat: 'tech', keywords: 'lap trinh code dev developer software it' },
+      { iconClass: 'fa-solid fa-terminal', label: 'Terminal / CLI', cat: 'tech', keywords: 'terminal cli bash shell linux devops' },
+      { iconClass: 'fa-solid fa-database', label: 'Cơ sở dữ liệu', cat: 'tech', keywords: 'database db sql mariadb mysql postgres' },
+      { iconClass: 'fa-solid fa-server', label: 'Máy chủ / Backend', cat: 'tech', keywords: 'server backend api system he thong' },
+      { iconClass: 'fa-solid fa-cloud', label: 'Điện toán đám mây', cat: 'tech', keywords: 'cloud aws azure gcp docker' },
+      { iconClass: 'fa-solid fa-mobile-screen', label: 'Ứng dụng di động', cat: 'tech', keywords: 'mobile app android ios flutter' },
+      { iconClass: 'fa-solid fa-shield-halved', label: 'Bảo mật / Security', cat: 'tech', keywords: 'security bao mat an ninh mang cyber' },
+      { iconClass: 'fa-solid fa-microchip', label: 'AI / Phần cứng', cat: 'tech', keywords: 'ai chip hardware iot embedded ml' },
+      { iconClass: 'fa-solid fa-bug', label: 'Kiểm thử / QA', cat: 'tech', keywords: 'bug qa qc tester kiem thu' },
+      { iconClass: 'fa-solid fa-code-branch', label: 'Git / Version', cat: 'tech', keywords: 'git branch merge workflow ci cd' },
+      { iconClass: 'fa-solid fa-wrench', label: 'Công cụ / Kỹ thuật', cat: 'tech', keywords: 'tool cong cu ky thuat support' },
+      { iconClass: 'fa-solid fa-network-wired', label: 'Mạng máy tính', cat: 'tech', keywords: 'network mang lan internet infra' },
+
+      // 3. Sự nghiệp & Học vấn (12)
+      { iconClass: 'fa-solid fa-briefcase', label: 'Kinh nghiệm', cat: 'career', keywords: 'kinh nghiem cong viec work experience job' },
+      { iconClass: 'fa-solid fa-graduation-cap', label: 'Học vấn', cat: 'career', keywords: 'hoc van education dai hoc hutech gpa' },
+      { iconClass: 'fa-solid fa-certificate', label: 'Chứng chỉ', cat: 'career', keywords: 'chung chi certificate bang cap' },
+      { iconClass: 'fa-solid fa-trophy', label: 'Giải thưởng', cat: 'career', keywords: 'giai thuong thanh tich trophy award' },
+      { iconClass: 'fa-solid fa-rocket', label: 'Dự án', cat: 'career', keywords: 'du an project startup product' },
+      { iconClass: 'fa-solid fa-award', label: 'Danh hiệu', cat: 'career', keywords: 'danh hieu huy chuong award honor' },
+      { iconClass: 'fa-solid fa-chart-line', label: 'Phân tích / Tăng trưởng', cat: 'career', keywords: 'data analytics chart tang truong kpi' },
+      { iconClass: 'fa-solid fa-users', label: 'Làm việc nhóm', cat: 'career', keywords: 'team nhom hoat dong ngoai khoa leader' },
+      { iconClass: 'fa-solid fa-bullhorn', label: 'Marketing / Truyền thông', cat: 'career', keywords: 'marketing truyen thong pr su kien' },
+      { iconClass: 'fa-solid fa-pen-nib', label: 'Thiết kế / UI-UX', cat: 'career', keywords: 'design thiet ke ui ux figma sang tao' },
+      { iconClass: 'fa-solid fa-language', label: 'Ngoại ngữ', cat: 'career', keywords: 'ngoai ngu tieng anh ielts toeic language' },
+      { iconClass: 'fa-solid fa-bullseye', label: 'Mục tiêu', cat: 'career', keywords: 'muc tieu target goal dinh huong' },
+
+      // 4. Sở thích & Điểm nhấn (10)
+      { iconClass: 'fa-solid fa-star', label: 'Ngôi sao / Nổi bật', cat: 'hobby', keywords: 'star ngoi sao noi bat ky nang' },
+      { iconClass: 'fa-solid fa-heart', label: 'Đam mê / Sở thích', cat: 'hobby', keywords: 'heart tim dam me so thich tinh nguyen' },
+      { iconClass: 'fa-solid fa-mug-hot', label: 'Cà phê / Giao tiếp', cat: 'hobby', keywords: 'coffee ca phe giao tiep' },
+      { iconClass: 'fa-solid fa-music', label: 'Âm nhạc', cat: 'hobby', keywords: 'music am nhac nghe nhac' },
+      { iconClass: 'fa-solid fa-camera', label: 'Nhiếp ảnh', cat: 'hobby', keywords: 'camera nhiep anh chup hinh media' },
+      { iconClass: 'fa-solid fa-plane', label: 'Du lịch', cat: 'hobby', keywords: 'travel du lich kham pha' },
+      { iconClass: 'fa-solid fa-dumbbell', label: 'Thể thao', cat: 'hobby', keywords: 'sport the thao gym suc khoe' },
+      { iconClass: 'fa-solid fa-gamepad', label: 'Trò chơi / Esports', cat: 'hobby', keywords: 'game esports choi game' },
+      { iconClass: 'fa-solid fa-book-open', label: 'Đọc sách / Nghiên cứu', cat: 'hobby', keywords: 'book doc sach nghien cuu hoc tap' },
+      { iconClass: 'fa-solid fa-lightbulb', label: 'Ý tưởng / Sáng tạo', cat: 'hobby', keywords: 'idea y tuong sang tao giai phap' }
     ]
   };
+
+  // Tạo cấu hình chuẩn cho 12 Hình dạng (dùng chung cho click, kéo thả & Ghost Preview)
+  function buildShapePresetByKind(kind, accentColor, accentBg) {
+    const primary = accentColor || '#2563eb';
+    const bg = accentBg || '#eff6ff';
+    const base = {
+      shapeType: 'rectangle',
+      width: 140,
+      height: 60,
+      fill: bg,
+      stroke: primary,
+      strokeWidth: 1,
+      borderRadius: 0
+    };
+    switch (kind) {
+      case 'rounded-rect':
+        return Object.assign(base, { borderRadius: 12 });
+      case 'pill':
+        return Object.assign(base, { width: 130, height: 34, borderRadius: 999, fill: bg, stroke: primary, strokeWidth: 1 });
+      case 'circle':
+        return Object.assign(base, { shapeType: 'circle', width: 80, height: 80, borderRadius: 40 });
+      case 'triangle':
+        return Object.assign(base, { shapeType: 'triangle', width: 80, height: 72, fill: primary, stroke: primary });
+      case 'diamond':
+        return Object.assign(base, { shapeType: 'diamond', width: 76, height: 76 });
+      case 'pentagon':
+        return Object.assign(base, { shapeType: 'pentagon', width: 80, height: 76 });
+      case 'hexagon':
+        return Object.assign(base, { shapeType: 'hexagon', width: 86, height: 76 });
+      case 'star':
+        return Object.assign(base, { shapeType: 'star', width: 64, height: 64, fill: '#f59e0b', stroke: '#d97706' });
+      case 'arrow-right':
+        return Object.assign(base, { shapeType: 'arrow-right', width: 120, height: 48, fill: primary, stroke: primary });
+      case 'ribbon':
+        return Object.assign(base, { shapeType: 'ribbon', width: 160, height: 38, fill: primary, stroke: primary });
+      case 'callout':
+        return Object.assign(base, { shapeType: 'callout', width: 150, height: 76, fill: bg, stroke: primary, strokeWidth: 1.5 });
+      default:
+        return base;
+    }
+  }
+
+  // Tạo cấu hình chuẩn cho 8 Đường kẻ (solid, dashed, dotted, double, gradient, arrow-line)
+  function buildLinePresetByStyle(rawStyle, strokeWidth, accentColor) {
+    const primary = accentColor || '#2563eb';
+    const sw = Number(strokeWidth) || 2;
+    let strokeStyle = 'solid';
+    if (rawStyle === 'dashed' || rawStyle === 'dotted' || rawStyle === 'double' || rawStyle === 'gradient' || rawStyle === 'arrow-line') {
+      strokeStyle = rawStyle;
+    }
+    const height = strokeStyle === 'arrow-line' ? Math.max(sw + 12, 16)
+      : strokeStyle === 'double' ? Math.max(sw + 4, 10)
+      : Math.max(sw, 6);
+    return {
+      shapeType: 'line',
+      width: 380,
+      height,
+      stroke: primary,
+      strokeWidth: sw,
+      strokeStyle,
+      fill: 'transparent'
+    };
+  }
 
   // Đặt trang thao tác hiện hành (Active Page Synchronization)
   function setActivePage(pageId) {
@@ -599,6 +706,8 @@
     cvBlockTemplates,
     textPresets,
     elementPresets,
+    buildShapePresetByKind,
+    buildLinePresetByStyle,
     activeBenchmark,
     takeSnapshot,
     restoreSnapshot,
