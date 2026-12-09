@@ -1,0 +1,263 @@
+@model DoAnCS.Models.Resume
+@{
+    Layout = null;
+    string printToken = ViewBag.PrintToken as string ?? "";
+    string selectedPagesJson = ViewBag.SelectedPagesJson as string ?? "[]";
+    string templateDtoJson = ViewBag.TemplateDtoJson as string ?? "null";
+    string pagesJsonRaw = ViewBag.PagesJsonRaw as string ?? "{\"pages\":[]}";
+    string generalJsonRaw = ViewBag.GeneralJsonRaw as string ?? "{}";
+    string sectionsJsonRaw = ViewBag.SectionsJsonRaw as string ?? "[]";
+    string metadataJsonRaw = ViewBag.MetadataJsonRaw as string ?? "{}";
+    string themeJsonRaw = ViewBag.ThemeJsonRaw as string ?? "null";
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <title>@(Model?.Title ?? "SmartCV")</title>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+    <style>
+        @@page {
+            size: A4 portrait;
+            margin: 0;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            font-family: 'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif;
+        }
+        .print-a4-page {
+            width: 794px;
+            height: 1123px;
+            position: relative;
+            overflow: hidden;
+            page-break-after: always;
+            break-after: page;
+        }
+        .print-a4-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
+        }
+    </style>
+</head>
+<body>
+    <div id="printRoot"></div>
+
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script>
+        (async function () {
+            const PRINT_TOKEN = @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(printToken));
+            const SELECTED_PAGES = @Html.Raw(selectedPagesJson);
+            const EMBEDDED_TEMPLATE = @Html.Raw(templateDtoJson.Replace("</", "<\\/"));
+            const rawDoc = @Html.Raw(pagesJsonRaw.Replace("</", "<\\/"));
+            const generalData = @Html.Raw(generalJsonRaw.Replace("</", "<\\/"));
+            const sectionsData = @Html.Raw(sectionsJsonRaw.Replace("</", "<\\/"));
+            const metadata = @Html.Raw(metadataJsonRaw.Replace("</", "<\\/"));
+            const themeData = @Html.Raw(themeJsonRaw.Replace("</", "<\\/"));
+
+            let pages = Array.isArray(rawDoc?.pages) ? rawDoc.pages : [];
+
+            const hasElements = pages.some(p => Array.isArray(p.elements) && p.elements.length > 0);
+            if (!hasElements && window.CanvasTemplatesRegistry) {
+                try {
+                    if (EMBEDDED_TEMPLATE && typeof window.CanvasTemplatesRegistry.registerTemplate === 'function') {
+                        window.CanvasTemplatesRegistry.registerTemplate(EMBEDDED_TEMPLATE);
+                    }
+                    const tplKey = metadata?.templateKey || EMBEDDED_TEMPLATE?.key || 'modern-minimalist';
+                    const tpl = window.CanvasTemplatesRegistry.getTemplate(tplKey) || window.CanvasTemplatesRegistry.getTemplate('modern-minimalist');
+                    if (tpl && typeof tpl.generateLayout === 'function') {
+                        const gen = tpl.generateLayout(generalData, sectionsData, 3, themeData);
+                        if (gen && Array.isArray(gen.pages)) pages = gen.pages;
+                    }
+                } catch (err) {
+                    console.warn('[PrintRender] Fallback layout:', err);
+                }
+            }
+
+            if (window.CanvasDataAdapter && typeof window.CanvasDataAdapter.toRuntimeState === 'function') {
+                const adapted = window.CanvasDataAdapter.toRuntimeState({
+                    general: generalData,
+                    sections: sectionsData,
+                    metadata: metadata,
+                    theme: themeData,
+                    designDocument: { width: 794, height: 1123, pages: pages }
+                });
+                if (adapted?.documentData?.pages) {
+                    pages = adapted.documentData.pages;
+                }
+            }
+
+            const root = document.getElementById('printRoot');
+            const imgPromises = [];
+
+            pages.forEach((pg, idx) => {
+                const pageNum = idx + 1;
+                if (Array.isArray(SELECTED_PAGES) && SELECTED_PAGES.length > 0 && !SELECTED_PAGES.includes(pageNum)) {
+                    return;
+                }
+
+                const pageEl = document.createElement('div');
+                pageEl.className = 'print-a4-page';
+                pageEl.style.background = pg.background || '#ffffff';
+
+                (pg.elements || []).forEach(el => {
+                    if (el.isHidden || el.isPlaceholder) return;
+
+                    const node = document.createElement('div');
+                    node.style.position = 'absolute';
+                    node.style.left = (el.x || 0) + 'px';
+                    node.style.top = (el.y || 0) + 'px';
+                    node.style.width = (el.width || 100) + 'px';
+                    node.style.height = (el.height || 24) + 'px';
+                    node.style.zIndex = el.zIndex || 1;
+                    if (el.rotation) node.style.transform = `rotate(${el.rotation}deg)`;
+
+                    const st = el.style || {};
+                    const opacityVal = el.opacity !== undefined && el.opacity !== null
+                        ? (el.opacity > 1 ? el.opacity / 100 : el.opacity)
+                        : st.opacity;
+                    if (opacityVal !== undefined && opacityVal !== null) node.style.opacity = String(opacityVal);
+
+                    if (el.type === 'text') {
+                        const ff = el.fontFamily || st.fontFamily;
+                        node.style.fontFamily = (ff ? ff + ', ' : '') + "'Inter', 'Noto Sans', sans-serif";
+                        node.style.fontSize = (el.fontSize || st.fontSize || 12) + 'px';
+                        node.style.fontWeight = el.fontWeight || st.fontWeight || '400';
+                        node.style.fontStyle = el.fontStyle || st.fontStyle || 'normal';
+                        node.style.color = el.color || st.color || '#0f172a';
+                        node.style.textAlign = el.textAlign || st.textAlign || 'left';
+                        node.style.lineHeight = String(el.lineHeight || st.lineHeight || 1.45);
+                        const ls = el.letterSpacing ?? st.letterSpacing;
+                        if (ls) node.style.letterSpacing = ls + 'px';
+                        const td = el.textDecoration || st.textDecoration;
+                        if (td) node.style.textDecoration = td;
+                        const bg = el.backgroundColor || st.backgroundColor;
+                        if (bg && bg !== 'transparent') {
+                            node.style.backgroundColor = bg;
+                        }
+                        const br = el.borderRadius ?? st.borderRadius;
+                        if (br) node.style.borderRadius = br + 'px';
+                        if (el.padding || st.padding) node.style.padding = el.padding || st.padding;
+                        node.style.whiteSpace = 'pre-wrap';
+                        node.style.wordBreak = 'break-word';
+                        node.textContent = (el.text ?? el.content ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                    } else if (el.type === 'shape') {
+                        const shapeType = (el.shapeType || 'rectangle').toLowerCase();
+                        const fill = el.fill || st.fill || el.backgroundColor || st.backgroundColor || 'transparent';
+                        const stroke = el.stroke || st.stroke || '#94a3b8';
+                        const strokeWidth = el.strokeWidth ?? st.strokeWidth ?? 0;
+                        const strokeStyle = el.strokeStyle || st.strokeStyle || 'solid';
+                        const br = el.borderRadius ?? st.borderRadius ?? 0;
+                        if (shapeType === 'line') {
+                            const lw = Math.max(1, strokeWidth || 1);
+                            node.style.display = 'flex';
+                            node.style.alignItems = 'center';
+                            if (strokeStyle === 'gradient') {
+                                node.innerHTML = `<div style="width:100%;height:${Math.max(2, lw)}px;border-radius:999px;background:linear-gradient(90deg,transparent 0%,${stroke} 50%,transparent 100%);"></div>`;
+                            } else if (strokeStyle === 'arrow-line') {
+                                node.innerHTML = `<svg viewBox="0 0 100 14" preserveAspectRatio="none" style="width:100%;height:100%;display:block;"><line x1="0" y1="7" x2="94" y2="7" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}" vector-effect="non-scaling-stroke"/><polygon points="92,2 100,7 92,12" fill="${stroke}"/></svg>`;
+                            } else {
+                                const bh = strokeStyle === 'double' ? Math.max(4, lw) : lw;
+                                node.innerHTML = `<div style="width:100%;height:${strokeStyle === 'double' ? bh : 0}px;border-top:${bh}px ${strokeStyle} ${stroke};"></div>`;
+                            }
+                        } else if (['triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'arrow-right', 'ribbon', 'callout'].includes(shapeType)) {
+                            const polyMap = {
+                                triangle: '50,4 96,94 4,94',
+                                diamond: '50,4 96,50 50,96 4,50',
+                                pentagon: '50,4 96,38 78,94 22,94 4,38',
+                                hexagon: '25,6 75,6 97,50 75,94 25,94 3,50',
+                                star: '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36',
+                                'arrow-right': '4,30 60,30 60,10 96,50 60,90 60,70 4,70',
+                                ribbon: '4,10 96,10 82,50 96,90 4,90'
+                            };
+                            const strokeAttr = strokeWidth > 0 ? ` stroke="${stroke}" stroke-width="${Math.max(1, strokeWidth * 1.5)}" vector-effect="non-scaling-stroke"` : '';
+                            const inner = shapeType === 'callout'
+                                ? `<path d="M10,8 H90 A6,6 0 0 1 96,14 V66 A6,6 0 0 1 90,72 H40 L20,94 V72 H10 A6,6 0 0 1 4,66 V14 A6,6 0 0 1 10,8 Z" fill="${fill}"${strokeAttr}/>`
+                                : `<polygon points="${polyMap[shapeType]}" fill="${fill}"${strokeAttr}/>`;
+                            node.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">${inner}</svg>`;
+                        } else if (shapeType === 'circle') {
+                            node.style.backgroundColor = fill;
+                            node.style.borderRadius = '50%';
+                            if (strokeWidth > 0) node.style.border = `${strokeWidth}px ${strokeStyle} ${stroke}`;
+                        } else {
+                            node.style.backgroundColor = fill;
+                            if (br) node.style.borderRadius = br + 'px';
+                            if (strokeWidth > 0) node.style.border = `${strokeWidth}px ${strokeStyle} ${stroke}`;
+                        }
+                    } else if (el.type === 'icon') {
+                        node.style.display = 'flex';
+                        node.style.alignItems = 'center';
+                        node.style.justifyContent = 'center';
+                        node.style.color = el.color || st.color || '#0f172a';
+                        node.style.fontSize = (el.fontSize || st.fontSize || 14) + 'px';
+                        node.innerHTML = `<i class="${el.iconClass || 'fa-solid fa-circle'}"></i>`;
+                    } else if (el.type === 'image') {
+                        const rad = (st.borderRadius || el.borderRadius || 0) + 'px';
+                        const strokeW = st.strokeWidth ?? el.strokeWidth ?? 0;
+                        const strokeColor = st.stroke || el.stroke || '#2563eb';
+                        const borderCss = strokeW > 0 ? `${strokeW}px solid ${strokeColor}` : 'none';
+
+                        const renderCleanAvatarFallback = () => {
+                            node.innerHTML = '';
+                            const ph = document.createElement('div');
+                            ph.style.width = '100%';
+                            ph.style.height = '100%';
+                            ph.style.display = 'flex';
+                            ph.style.alignItems = 'center';
+                            ph.style.justifyContent = 'center';
+                            ph.style.background = '#f1f5f9';
+                            ph.style.color = '#94a3b8';
+                            ph.style.borderRadius = rad;
+                            if (borderCss !== 'none') ph.style.border = borderCss;
+                            ph.style.overflow = 'hidden';
+                            ph.innerHTML = '<svg width="46%" height="46%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"></path></svg>';
+                            node.appendChild(ph);
+                        };
+
+                        if (el.src && String(el.src).trim().length > 0) {
+                            const img = document.createElement('img');
+                            let src = String(el.src).trim();
+                            if (src.startsWith('/api/canvas-studio/asset/') && PRINT_TOKEN) {
+                                src += (src.includes('?') ? '&' : '?') + 'printToken=' + encodeURIComponent(PRINT_TOKEN);
+                            }
+                            img.src = src;
+                            img.alt = '';
+                            img.style.width = '100%';
+                            img.style.height = '100%';
+                            img.style.display = 'block';
+                            img.style.objectFit = st.objectFit || el.objectFit || 'cover';
+                            img.style.borderRadius = rad;
+                            if (borderCss !== 'none') img.style.border = borderCss;
+                            imgPromises.push(new Promise(resolve => {
+                                img.onload = resolve;
+                                img.onerror = () => { renderCleanAvatarFallback(); resolve(); };
+                            }));
+                            node.appendChild(img);
+                        } else {
+                            renderCleanAvatarFallback();
+                        }
+                    }
+
+                    pageEl.appendChild(node);
+                });
+
+                root.appendChild(pageEl);
+            });
+
+            await Promise.all(imgPromises);
+            if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+            }
+            window.__SCV_PRINT_READY = true;
+        })();
+    </script>
+</body>
+</html>

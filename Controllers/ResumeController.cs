@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using DoAnCS.Models;
 using DoAnCS.Data; 
@@ -28,6 +29,7 @@ namespace DoAnCS.Controllers
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IPublicShareAccessService _shareAccess;
+        private readonly IMemoryCache? _cache;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -38,6 +40,7 @@ namespace DoAnCS.Controllers
             IAiQuotaService aiQuotaService,
             IHttpClientFactory httpClientFactory,
             IPublicShareAccessService shareAccess,
+            IMemoryCache? cache = null,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
@@ -47,6 +50,7 @@ namespace DoAnCS.Controllers
             _aiQuotaService = aiQuotaService;
             _httpClientFactory = httpClientFactory;
             _shareAccess = shareAccess;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -319,6 +323,7 @@ namespace DoAnCS.Controllers
             var query = _context.Resumes
                 .Include(r => r.Template)
                 .Include(r => r.CanvasTemplate)
+                .Include(r => r.CanvasDocument)
                 .Include(r => r.ParentResume)
                 .Include(r => r.TargetJob)
                 .Where(r => r.UserID == userId);
@@ -349,6 +354,39 @@ namespace DoAnCS.Controllers
             // Lấy danh sách VueTemplates & CanvasTemplates để map thumbnail chính xác cho cả 2 loại CV
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();
             ViewBag.CanvasTemplates = await _context.CanvasTemplates.AsNoTracking().Where(t => t.IsActive).ToListAsync();
+            // Chuẩn bị dữ liệu gọn cho Live Mini A4 Preview thật của các bản CV Canvas trên trang hiện tại
+            var canvasPreviewMap = new Dictionary<int, object>();
+            foreach (var r in resumesList)
+            {
+                bool isCanvasItem = string.Equals(r.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                    || (r.Title != null && r.Title.StartsWith("CV Canvas:"));
+                if (!isCanvasItem) continue;
+                try
+                {
+                    Newtonsoft.Json.Linq.JObject? envObj = !string.IsNullOrWhiteSpace(r.JsonContent)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.JsonContent)
+                        : null;
+                    object? designDoc = !string.IsNullOrWhiteSpace(r.CanvasDocument?.PagesJson)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.CanvasDocument.PagesJson)
+                        : envObj?["designDocument"];
+                    object? themeObj = !string.IsNullOrWhiteSpace(r.CanvasDocument?.ThemeConfigJson)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.CanvasDocument.ThemeConfigJson)
+                        : envObj?["theme"];
+                    canvasPreviewMap[r.ResumeID] = new
+                    {
+                        templateKey = envObj?["metadata"]?["templateKey"]?.ToString() ?? r.CanvasTemplate?.TemplateKey ?? "modern-minimalist",
+                        general = envObj?["general"],
+                        sections = envObj?["sections"],
+                        metadata = envObj?["metadata"],
+                        theme = themeObj,
+                        designDocument = designDoc
+                    };
+                }
+                catch { /* bỏ qua nếu JSON lỗi */ }
+            }
+            ViewBag.CanvasLivePreviewsJson = Newtonsoft.Json.JsonConvert.SerializeObject(canvasPreviewMap);
+            var allCanvasTplMeta = await CanvasTemplateService.GetTemplatesAsync(_context);
+            ViewBag.CanvasTemplatesMetaJson = Newtonsoft.Json.JsonConvert.SerializeObject(allCanvasTplMeta);
             ViewBag.SelectedEditor = normalizedEditor;
             ViewBag.TotalAllCount = totalAllCount;
             ViewBag.VueCount = vueCount;
@@ -2102,6 +2140,82 @@ namespace DoAnCS.Controllers
             _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, previewRobots, noStore: true);
 
             return View("PublicViewerCVVue", resume);
+        }
+
+        // Trang render A4 thuần sạch phục vụ Playwright xuất PDF Vector chuẩn tiếng Việt
+        [AllowAnonymous]
+        [HttpGet]
+        public async Task<IActionResult> PrintRender(int id, [FromQuery] string? token = null)
+        {
+            if (string.IsNullOrWhiteSpace(token) || _cache == null ||
+                !_cache.TryGetValue($"print_render_token:{token}", out (int ResumeId, int UserId, int[]? SelectedPages) tokenData) ||
+                tokenData.ResumeId != id)
+            {
+                return Unauthorized("Phiên in PDF không hợp lệ hoặc đã hết hạn.");
+            }
+
+            var resume = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null) return NotFound();
+
+            string pagesJsonRaw = "{\"pages\":[]}";
+            string generalJsonRaw = "{}";
+            string sectionsJsonRaw = "[]";
+            string metadataJsonRaw = "{}";
+            string themeJsonRaw = "null";
+            string templateKey = "modern-minimalist";
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+                {
+                    var envObj = Newtonsoft.Json.Linq.JObject.Parse(resume.JsonContent);
+                    if (envObj["general"] != null) generalJsonRaw = envObj["general"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["sections"] != null) sectionsJsonRaw = envObj["sections"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["metadata"] != null)
+                    {
+                        metadataJsonRaw = envObj["metadata"]!.ToString(Newtonsoft.Json.Formatting.None);
+                        templateKey = envObj["metadata"]?["templateKey"]?.ToString() ?? templateKey;
+                    }
+                    if (envObj["theme"] != null) themeJsonRaw = envObj["theme"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["designDocument"] != null) pagesJsonRaw = envObj["designDocument"]!.ToString(Newtonsoft.Json.Formatting.None);
+                }
+
+                if (resume.CanvasDocument != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
+                        pagesJsonRaw = resume.CanvasDocument.PagesJson;
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.ThemeConfigJson))
+                        themeJsonRaw = resume.CanvasDocument.ThemeConfigJson;
+                }
+            }
+            catch { /* giữ fallback mặc định an toàn */ }
+
+            string templateDtoJson = "null";
+            try
+            {
+                var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
+                var matchedTpl = templates.FirstOrDefault(t => string.Equals(t.Key, templateKey, StringComparison.OrdinalIgnoreCase))
+                                 ?? templates.FirstOrDefault();
+                if (matchedTpl != null)
+                {
+                    templateDtoJson = Newtonsoft.Json.JsonConvert.SerializeObject(matchedTpl);
+                }
+            }
+            catch { }
+
+            ViewBag.PrintToken = token;
+            ViewBag.SelectedPagesJson = Newtonsoft.Json.JsonConvert.SerializeObject(tokenData.SelectedPages ?? Array.Empty<int>());
+            ViewBag.TemplateDtoJson = templateDtoJson;
+            ViewBag.PagesJsonRaw = pagesJsonRaw;
+            ViewBag.GeneralJsonRaw = generalJsonRaw;
+            ViewBag.SectionsJsonRaw = sectionsJsonRaw;
+            ViewBag.MetadataJsonRaw = metadataJsonRaw;
+            ViewBag.ThemeJsonRaw = themeJsonRaw;
+
+            return View(resume);
         }
     }
 
