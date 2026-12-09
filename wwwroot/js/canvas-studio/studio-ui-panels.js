@@ -90,10 +90,10 @@
     if (metaBox) {
       metaBox.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h4 style="font-size:17px;font-weight:700;color:#111827;margin:0;">${targetTpl.name}</h4>
-          ${isCurrent ? '<span style="font-size:11px;font-weight:600;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 8px;border-radius:999px;">Đang sử dụng</span>' : ''}
+          <h4 class="tpl-meta-title">${targetTpl.name}</h4>
+          ${isCurrent ? '<span class="tpl-meta-badge">Đang sử dụng</span>' : ''}
         </div>
-        <p style="font-size:13px;color:#4b5563;line-height:1.55;margin:0;">
+        <p class="tpl-meta-desc">
           ${targetTpl.description || 'Bố cục CV chuẩn A4 hiện đại, tự động ánh xạ toàn bộ nội dung của bạn.'}
         </p>
       `;
@@ -3994,15 +3994,95 @@
 
     // 1.1. Modal Xuất PDF chuẩn Canva (chọn trang xuất thẳng qua Playwright Server, không dùng window.print)
     const modalExport = document.getElementById('modalExportPdfStudio');
+    const modalFullPreview = document.getElementById('modalPdfFullPreview');
     const btnCloseExport = document.getElementById('btnCloseExportPdfModal');
+    const btnCloseFullPreview = document.getElementById('btnClosePdfFullPreview');
+    const btnDownloadFromFullPreview = document.getElementById('btnDownloadFromFullPreview');
     const btnServerExport = document.getElementById('btnServerExportPdf');
+    const btnTogglePreview = document.getElementById('btnToggleExportPreview');
+    const exportPreviewViewport = document.getElementById('exportPreviewViewport');
+    const exportPreviewIndicator = document.getElementById('exportPreviewPageIndicator');
+    const btnPdfZoomOut = document.getElementById('btnPdfPreviewZoomOut');
+    const btnPdfZoomIn = document.getElementById('btnPdfPreviewZoomIn');
+    const pdfZoomValEl = document.getElementById('pdfPreviewZoomVal');
     const pagesGrid = document.getElementById('exportPagesCheckGrid');
     const filenameInput = document.getElementById('inputExportPdfFilename');
     const summaryEl = document.getElementById('exportSelectedSummary');
     const currentPageLabel = document.getElementById('exportCurrentPageLabel');
+    let previewScale = 1.0;
+
+    function renderExportPdfPreview() {
+      if (!exportPreviewViewport || !modalFullPreview || modalFullPreview.style.display !== 'flex') return;
+      const pages = appState.documentData?.pages || [];
+      const selectedNums = getSelectedExportPageNumbers() || [];
+      const selectedPages = selectedNums
+        .map(num => ({ pageNum: num, page: pages[num - 1] }))
+        .filter(item => !!item.page);
+
+      exportPreviewViewport.innerHTML = '';
+      if (pdfZoomValEl) pdfZoomValEl.textContent = `${Math.round(previewScale * 100)}%`;
+
+      if (selectedPages.length === 0) {
+        if (exportPreviewIndicator) exportPreviewIndicator.textContent = '0 trang';
+        exportPreviewViewport.innerHTML = '<div style="color:#94a3b8;font-size:14px;padding:48px 16px;text-align:center;">Chọn ít nhất 1 trang để xem trước bản in A4.</div>';
+        return;
+      }
+
+      if (exportPreviewIndicator) {
+        exportPreviewIndicator.textContent = `${selectedPages.length} trang`;
+      }
+
+      const scaledW = Math.round(794 * previewScale);
+      const scaledH = Math.round(1123 * previewScale);
+
+      selectedPages.forEach(item => {
+        const wrap = document.createElement('div');
+        wrap.className = 'pdf-preview-page-wrap';
+
+        const tag = document.createElement('div');
+        tag.className = 'pdf-preview-page-tag';
+        tag.textContent = `Trang ${item.pageNum} (A4 · 210 × 297 mm)`;
+        wrap.appendChild(tag);
+
+        const slot = document.createElement('div');
+        slot.className = 'pdf-preview-a4-slot force-light-card';
+        slot.style.width = `${scaledW}px`;
+        slot.style.height = `${scaledH}px`;
+
+        const surfaceEl = document.getElementById(`surface_${item.page.id}`);
+        if (surfaceEl) {
+          const cloned = surfaceEl.cloneNode(true);
+          cloned.removeAttribute('id');
+          cloned.classList.remove('show-grid', 'show-print-margins');
+          cloned.style.position = 'relative';
+          cloned.style.width = '794px';
+          cloned.style.height = '1123px';
+          cloned.style.transformOrigin = 'top left';
+          cloned.style.transform = `scale(${previewScale})`;
+          cloned.style.pointerEvents = 'none';
+          cloned.querySelectorAll('.is-placeholder-node').forEach(n => n.remove());
+          cloned.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
+          slot.appendChild(cloned);
+        }
+
+        wrap.appendChild(slot);
+        exportPreviewViewport.appendChild(wrap);
+      });
+    }
+
+    function openFullExportPreview() {
+      if (!modalFullPreview) return;
+      modalFullPreview.style.display = 'flex';
+      renderExportPdfPreview();
+    }
+
+    function closeFullExportPreview() {
+      if (modalFullPreview) modalFullPreview.style.display = 'none';
+    }
 
     function closeExportPdfModal() {
       if (modalExport) modalExport.style.display = 'none';
+      closeFullExportPreview();
     }
     Studio.closeExportPdfModal = closeExportPdfModal;
 
@@ -4041,6 +4121,7 @@
         summaryEl.textContent = `Đã chọn ${checked.length}/${total} trang (Trang ${nums})`;
         if (btnServerExport) btnServerExport.disabled = false;
       }
+      renderExportPdfPreview();
     }
 
     function syncCheckboxesByScope(scope) {
@@ -4195,10 +4276,114 @@
       r.addEventListener('change', (e) => syncCheckboxesByScope(e.target.value));
     });
 
+    if (btnTogglePreview) {
+      btnTogglePreview.addEventListener('click', openFullExportPreview);
+    }
+    if (btnCloseFullPreview) {
+      btnCloseFullPreview.addEventListener('click', closeFullExportPreview);
+    }
+    if (modalFullPreview) {
+      modalFullPreview.addEventListener('click', (e) => {
+        if (e.target === modalFullPreview) closeFullExportPreview();
+      });
+    }
+    if (btnPdfZoomOut) {
+      btnPdfZoomOut.addEventListener('click', () => {
+        previewScale = Math.max(0.6, +(previewScale - 0.1).toFixed(2));
+        renderExportPdfPreview();
+      });
+    }
+    if (btnPdfZoomIn) {
+      btnPdfZoomIn.addEventListener('click', () => {
+        previewScale = Math.min(1.3, +(previewScale + 0.1).toFixed(2));
+        renderExportPdfPreview();
+      });
+    }
+    if (btnDownloadFromFullPreview && btnServerExport) {
+      btnDownloadFromFullPreview.addEventListener('click', () => {
+        closeFullExportPreview();
+        btnServerExport.click();
+      });
+    }
+
     if (btnCloseExport) btnCloseExport.addEventListener('click', closeExportPdfModal);
     if (modalExport) {
       modalExport.addEventListener('click', (e) => {
         if (e.target === modalExport) closeExportPdfModal();
+      });
+    }
+
+    // Kích hoạt nút "Tải xuống PDF" gọi API Playwright Server-side (/api/canvas-studio/export-pdf/{id})
+    const exportProgressBox = document.getElementById('exportPdfProgressBox');
+    if (btnServerExport) {
+      btnServerExport.addEventListener('click', async () => {
+        const selectedPages = getSelectedExportPageNumbers();
+        if (!selectedPages || selectedPages.length === 0) {
+          alert('Vui lòng chọn ít nhất 1 trang để xuất PDF.');
+          return;
+        }
+
+        const resumeId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+        if (!resumeId) {
+          alert('Không xác định được mã hồ sơ CV.');
+          return;
+        }
+
+        const rawName = (filenameInput?.value || '').trim() || 'SmartCV';
+        const safeFileName = rawName.replace(/[\\/:*?"<>|]+/g, '_').replace(/\.pdf$/i, '') || 'SmartCV';
+
+        btnServerExport.disabled = true;
+        if (exportProgressBox) exportProgressBox.style.display = 'flex';
+
+        try {
+          // Tự động đồng bộ thay đổi chưa lưu lên server trước khi Playwright render PrintRender
+          if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+            await saveDocumentToServer(false);
+          }
+
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+            || document.querySelector('input[name="__RequestVerificationToken"]')?.value
+            || '';
+
+          const res = await fetch(`/api/canvas-studio/export-pdf/${resumeId}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': csrfToken
+            },
+            body: JSON.stringify({
+              selectedPages: selectedPages,
+              fileName: safeFileName
+            })
+          });
+
+          const contentType = res.headers.get('content-type') || '';
+          if (!res.ok || !contentType.includes('application/pdf')) {
+            const errJson = await res.json().catch(() => null);
+            throw new Error(errJson?.message || `Xuất PDF thất bại (HTTP ${res.status}).`);
+          }
+
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = `${safeFileName}.pdf`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+
+          if (typeof Studio.markCanvasAsExported === 'function') {
+            await Studio.markCanvasAsExported();
+          }
+          closeExportPdfModal();
+        } catch (err) {
+          console.error('[CanvasStudio] Lỗi xuất PDF server:', err);
+          alert(err?.message || 'Không thể tải xuống PDF. Vui lòng thử lại.');
+        } finally {
+          if (exportProgressBox) exportProgressBox.style.display = 'none';
+          btnServerExport.disabled = false;
+        }
       });
     }
 

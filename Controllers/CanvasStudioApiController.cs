@@ -1454,7 +1454,12 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
             string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
             _cache.Set($"print_render_token:{token}", (resume.ResumeID, resume.UserID, request?.SelectedPages), TimeSpan.FromSeconds(45));
 
-            string origin = $"{Request.Scheme}://{Request.Host}";
+            // Ưu tiên loopback 127.0.0.1:{LocalPort} khi HTTP để tránh lỗi DNS/proxy tương tự chuẩn Docker, bật IgnoreHTTPSErrors nếu HTTPS
+            bool isHttpLoopback = string.Equals(Request.Scheme, "http", StringComparison.OrdinalIgnoreCase)
+                                  && HttpContext.Connection.LocalPort > 0;
+            string origin = isHttpLoopback
+                ? $"http://127.0.0.1:{HttpContext.Connection.LocalPort}"
+                : $"{Request.Scheme}://{Request.Host}";
             string renderUrl = $"{origin}/Resume/PrintRender/{resume.ResumeID}?token={token}";
 
             await PlaywrightPdfGate.WaitAsync();
@@ -1467,10 +1472,12 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage" }
                 });
 
-                var page = await browser.NewPageAsync(new BrowserNewPageOptions
+                await using var context = await browser.NewContextAsync(new BrowserNewContextOptions
                 {
-                    ViewportSize = new ViewportSize { Width = 794, Height = 1123 }
+                    ViewportSize = new ViewportSize { Width = 794, Height = 1123 },
+                    IgnoreHTTPSErrors = !isHttpLoopback
                 });
+                var page = await context.NewPageAsync();
 
                 await page.GotoAsync(renderUrl, new PageGotoOptions
                 {
@@ -1490,6 +1497,12 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     PreferCSSPageSize = true,
                     Margin = new Margin { Top = "0", Right = "0", Bottom = "0", Left = "0" }
                 });
+
+                // Xác thực chữ ký %PDF- trước khi trả file về trình duyệt
+                bool hasPdfSignature = pdfBytes.Length >= 5 &&
+                    pdfBytes[0] == 0x25 && pdfBytes[1] == 0x50 && pdfBytes[2] == 0x44 && pdfBytes[3] == 0x46 && pdfBytes[4] == 0x2D;
+                if (!hasPdfSignature)
+                    throw new InvalidOperationException("Dữ liệu PDF xuất ra không chứa chữ ký %PDF- hợp lệ.");
 
                 string rawName = string.IsNullOrWhiteSpace(request?.FileName)
                     ? (string.IsNullOrWhiteSpace(resume.Title) ? $"SmartCV_{resume.ResumeID}" : resume.Title)
