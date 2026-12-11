@@ -1,7 +1,9 @@
+import os
 import re
 import time
 import hashlib
 import json
+import threading
 from pathlib import Path
 import logging
 import numpy as np
@@ -11,28 +13,65 @@ from pydantic import BaseModel
 
 logger = logging.getLogger("CandidateJobMatcher")
 
-# Bộ nhớ đệm vector cho Job Description (In-Memory LRU Vector Cache)
-# Key: {job_id}_{md5_hash_12chars}, Value: np.ndarray (vector 384 chiều)
-MAX_JD_CACHE_SIZE = 2000
+
+def _read_cache_limit(env_name: str, default_value: int) -> int:
+    """Đọc giới hạn kích thước LRU cache từ biến môi trường một cách an toàn."""
+    raw = os.getenv(env_name)
+    if raw is None or not raw.strip():
+        return default_value
+    try:
+        return max(10, int(raw.strip()))
+    except ValueError:
+        return default_value
+
+
+# Bộ nhớ đệm vector an toàn đa luồng cho JD và CV (In-Memory LRU Vector Cache)
+# Key JD: {job_id}_{md5_hash_12chars}, Key CV: {resume_id}_{md5_hash_12chars}
+MAX_JD_CACHE_SIZE = _read_cache_limit("SMARTCV_JD_CACHE_MAX_SIZE", 2000)
+MAX_CV_CACHE_SIZE = _read_cache_limit("SMARTCV_CV_CACHE_MAX_SIZE", 300)
 _JD_VECTOR_CACHE: "OrderedDict[str, np.ndarray]" = OrderedDict()
+_CV_VECTOR_CACHE: "OrderedDict[str, np.ndarray]" = OrderedDict()
+_VECTOR_CACHE_LOCK = threading.Lock()
 
 
 def get_cached_jd_vector(job_id: str, content: str) -> Optional[np.ndarray]:
-    """Lấy vector JD từ RAM Cache nếu nội dung chưa từng thay đổi."""
+    """Lấy vector JD từ RAM Cache (an toàn đa luồng) nếu nội dung chưa thay đổi."""
     key = f"{job_id}_{hashlib.md5(content.encode('utf-8')).hexdigest()[:12]}"
-    if key in _JD_VECTOR_CACHE:
-        _JD_VECTOR_CACHE.move_to_end(key)
-        return _JD_VECTOR_CACHE[key]
+    with _VECTOR_CACHE_LOCK:
+        if key in _JD_VECTOR_CACHE:
+            _JD_VECTOR_CACHE.move_to_end(key)
+            return _JD_VECTOR_CACHE[key]
     return None
 
 
 def set_cached_jd_vector(job_id: str, content: str, vector: np.ndarray) -> None:
-    """Lưu vector JD vào RAM Cache với giới hạn LRU tối đa 2000 bản ghi."""
+    """Lưu vector JD vào RAM Cache với giới hạn LRU tối đa MAX_JD_CACHE_SIZE bản ghi."""
     key = f"{job_id}_{hashlib.md5(content.encode('utf-8')).hexdigest()[:12]}"
-    _JD_VECTOR_CACHE[key] = vector
-    _JD_VECTOR_CACHE.move_to_end(key)
-    if len(_JD_VECTOR_CACHE) > MAX_JD_CACHE_SIZE:
-        _JD_VECTOR_CACHE.popitem(last=False)
+    with _VECTOR_CACHE_LOCK:
+        _JD_VECTOR_CACHE[key] = vector
+        _JD_VECTOR_CACHE.move_to_end(key)
+        while len(_JD_VECTOR_CACHE) > MAX_JD_CACHE_SIZE:
+            _JD_VECTOR_CACHE.popitem(last=False)
+
+
+def get_cached_cv_vector(resume_id: int, content: str) -> Optional[np.ndarray]:
+    """Lấy vector CV từ RAM Cache (an toàn đa luồng) nếu nội dung CV chưa thay đổi."""
+    key = f"{resume_id}_{hashlib.md5(content.encode('utf-8')).hexdigest()[:12]}"
+    with _VECTOR_CACHE_LOCK:
+        if key in _CV_VECTOR_CACHE:
+            _CV_VECTOR_CACHE.move_to_end(key)
+            return _CV_VECTOR_CACHE[key]
+    return None
+
+
+def set_cached_cv_vector(resume_id: int, content: str, vector: np.ndarray) -> None:
+    """Lưu vector CV vào RAM Cache với giới hạn LRU tối đa MAX_CV_CACHE_SIZE bản ghi."""
+    key = f"{resume_id}_{hashlib.md5(content.encode('utf-8')).hexdigest()[:12]}"
+    with _VECTOR_CACHE_LOCK:
+        _CV_VECTOR_CACHE[key] = vector
+        _CV_VECTOR_CACHE.move_to_end(key)
+        while len(_CV_VECTOR_CACHE) > MAX_CV_CACHE_SIZE:
+            _CV_VECTOR_CACHE.popitem(last=False)
 
 # Từ điển đồng nghĩa công nghệ và liên kết kỹ thuật chuẩn xác (không gộp chéo công nghệ khác biệt)
 SKILL_SYNONYMS = {
@@ -514,12 +553,16 @@ def match_candidate_with_jobs(model, req: CandidateJobMatchRequest) -> Candidate
             jd_texts_to_encode.append(combined)
             jd_meta_to_encode.append((i, j.job_id, combined))
 
-    # 2. Encode Vector cho CV (luôn cập nhật theo hồ sơ ứng viên)
-    cv_vector = model.encode(cv_clean_text, normalize_embeddings=True)
+    # 2. Lấy hoặc Encode Vector cho CV (có LRU Cache theo resume_id + hash nội dung để tránh encode lặp lại)
+    cv_vector = get_cached_cv_vector(req.resume_id, cv_clean_text)
+    if cv_vector is None:
+        cv_vector = model.encode(cv_clean_text, normalize_embeddings=True)
+        set_cached_cv_vector(req.resume_id, cv_clean_text, cv_vector)
 
     # 3. Chỉ encode mạng nơ-ron cho các tin tuyển dụng chưa có trong cache
+    # Không ép batch_size=len(...) để tôn trọng trần SMARTCV_ONNX_MAX_BATCH_SIZE chống tăng vọt RAM
     if jd_texts_to_encode:
-        encoded_vecs = model.encode(jd_texts_to_encode, batch_size=len(jd_texts_to_encode), normalize_embeddings=True)
+        encoded_vecs = model.encode(jd_texts_to_encode, normalize_embeddings=True)
         for k, (orig_idx, j_id, text_content) in enumerate(jd_meta_to_encode):
             vec = encoded_vecs[k]
             jd_vectors[orig_idx] = vec
@@ -551,3 +594,220 @@ def match_candidate_with_jobs(model, req: CandidateJobMatchRequest) -> Candidate
         has_sufficient_data=True,
         results=results
     )
+
+
+# =========================================================================
+# CHỈ MỤC VECTOR TIN TUYỂN DỤNG BỀN VỮNG (GLOBAL SEMANTIC RANKING < 50ms)
+# =========================================================================
+
+JD_INDEX_CACHE_DIR = Path(__file__).resolve().parent / "cache"
+JD_INDEX_NPZ_PATH = JD_INDEX_CACHE_DIR / "jd_vector_index.npz"
+JD_INDEX_META_PATH = JD_INDEX_CACHE_DIR / "jd_vector_meta.json"
+
+
+class JobIndexSyncRequest(BaseModel):
+    jobs: List[JobInputDto]
+
+
+class JobRankRequest(BaseModel):
+    resume_id: int
+    cv_text: str = ""
+    candidate_job_ids: List[str] = []
+
+
+class JobVectorIndexStore:
+    """
+    Lưu chỉ mục vector 384 chiều cho toàn bộ tin tuyển dụng trên RAM + file đĩa (.npz/.json).
+    - Tự động nạp lại từ đĩa lúc khởi động (< 20ms cho 336+ tin), không cần sửa Database.
+    - Chỉ encode lại các tin mới hoặc thay đổi nội dung (so sánh MD5 12 ký tự).
+    """
+
+    def __init__(self, npz_path: Path = JD_INDEX_NPZ_PATH, meta_path: Path = JD_INDEX_META_PATH):
+        self.npz_path = npz_path
+        self.meta_path = meta_path
+        self._lock = threading.Lock()
+        # job_id (str) -> (md5_hash_12chars, vector_384d)
+        self._records: Dict[str, tuple[str, np.ndarray]] = {}
+        self._load_from_disk()
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._records)
+
+    def _build_jd_text(self, job: JobInputDto) -> str:
+        combined = f"Vị trí: {job.title}\nYêu cầu: {job.requirements}\nMô tả: {job.description}"
+        if len(combined) > MAX_JD_TEXT_LENGTH:
+            combined = combined[:MAX_JD_TEXT_LENGTH]
+        return combined
+
+    def _content_hash(self, text: str) -> str:
+        return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
+
+    def _load_from_disk(self) -> None:
+        if not self.npz_path.exists() or not self.meta_path.exists():
+            return
+        try:
+            meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+            job_ids = meta.get("job_ids", [])
+            hashes = meta.get("hashes", [])
+            if not job_ids or len(job_ids) != len(hashes):
+                return
+
+            with np.load(self.npz_path) as data:
+                vectors = np.asarray(data["vectors"], dtype=np.float32)
+
+            if vectors.ndim != 2 or vectors.shape[0] != len(job_ids):
+                return
+
+            with self._lock:
+                self._records.clear()
+                for idx, jid in enumerate(job_ids):
+                    vec = vectors[idx]
+                    self._records[str(jid)] = (str(hashes[idx]), vec)
+
+            # Đồng bộ vào _JD_VECTOR_CACHE để Vòng 2 đạt Cache HIT tức thì
+            with _VECTOR_CACHE_LOCK:
+                for idx, jid in enumerate(job_ids):
+                    key = f"{jid}_{hashes[idx]}"
+                    _JD_VECTOR_CACHE[key] = vectors[idx]
+                    _JD_VECTOR_CACHE.move_to_end(key)
+                    while len(_JD_VECTOR_CACHE) > MAX_JD_CACHE_SIZE:
+                        _JD_VECTOR_CACHE.popitem(last=False)
+
+            logger.info(f"[JobVectorIndexStore] Đã nạp {len(job_ids)} vector tin tuyển dụng từ đĩa.")
+        except Exception as ex:
+            logger.warning(f"[JobVectorIndexStore] Không thể nạp chỉ mục từ đĩa: {ex}")
+
+    def _save_to_disk_unlocked(self) -> None:
+        """Ghi atomic (.tmp -> replace) tránh hỏng file khi container tắt đột ngột."""
+        try:
+            self.npz_path.parent.mkdir(parents=True, exist_ok=True)
+            job_ids = list(self._records.keys())
+            if not job_ids:
+                return
+            hashes = [self._records[jid][0] for jid in job_ids]
+            vectors = np.vstack([self._records[jid][1] for jid in job_ids]).astype(np.float32)
+
+            tmp_npz = self.npz_path.with_name(self.npz_path.stem + ".tmp.npz")
+            np.savez(tmp_npz, vectors=vectors)
+            tmp_npz.replace(self.npz_path)
+
+            tmp_meta = self.meta_path.with_suffix(".tmp")
+            tmp_meta.write_text(
+                json.dumps({"job_ids": job_ids, "hashes": hashes}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            tmp_meta.replace(self.meta_path)
+        except Exception as ex:
+            logger.warning(f"[JobVectorIndexStore] Lỗi lưu chỉ mục xuống đĩa: {ex}")
+
+    def sync_jobs(self, model, jobs: List[JobInputDto]) -> Dict[str, Any]:
+        """Đồng bộ lô tin tuyển dụng vào chỉ mục: chỉ encode các tin mới hoặc đổi nội dung."""
+        t0 = time.time()
+        if not jobs:
+            return {"success": True, "encoded_count": 0, "skipped_count": 0, "total_indexed": self.count(), "latency_ms": 0.0}
+
+        to_encode_meta: List[tuple[str, str, str]] = []
+        skipped_count = 0
+
+        with self._lock:
+            for j in jobs:
+                jid = str(j.job_id)
+                text = self._build_jd_text(j)
+                h = self._content_hash(text)
+                existing = self._records.get(jid)
+                if existing is not None and existing[0] == h:
+                    skipped_count += 1
+                    continue
+                to_encode_meta.append((jid, h, text))
+
+        encoded_count = 0
+        if to_encode_meta:
+            texts = [item[2] for item in to_encode_meta]
+            encoded_vecs = model.encode(texts, normalize_embeddings=True)
+            if encoded_vecs.ndim == 1:
+                encoded_vecs = encoded_vecs.reshape(1, -1)
+
+            with self._lock:
+                for idx, (jid, h, text) in enumerate(to_encode_meta):
+                    vec = np.asarray(encoded_vecs[idx], dtype=np.float32)
+                    self._records[jid] = (h, vec)
+                    set_cached_jd_vector(jid, text, vec)
+                encoded_count = len(to_encode_meta)
+                self._save_to_disk_unlocked()
+
+        latency_ms = round((time.time() - t0) * 1000, 2)
+        return {
+            "success": True,
+            "encoded_count": encoded_count,
+            "skipped_count": skipped_count,
+            "total_indexed": self.count(),
+            "latency_ms": latency_ms,
+        }
+
+    def rank_job_ids(self, model, resume_id: int, cv_text: str, candidate_job_ids: List[str]) -> Dict[str, Any]:
+        """Xếp hạng toàn bộ candidate_job_ids theo độ tương thích ngữ nghĩa Cosine (< 5ms trên ma trận RAM)."""
+        t0 = time.time()
+        clean_cv = (cv_text or "").strip()
+        if len(clean_cv) > MAX_CV_TEXT_LENGTH:
+            clean_cv = clean_cv[:MAX_CV_TEXT_LENGTH]
+
+        if not candidate_job_ids or len(clean_cv) < 30:
+            return {
+                "success": False,
+                "ranked_job_ids": [],
+                "indexed_count": 0,
+                "missing_count": len(candidate_job_ids),
+                "total_indexed": self.count(),
+                "latency_ms": round((time.time() - t0) * 1000, 2),
+            }
+
+        cv_vector = get_cached_cv_vector(resume_id, clean_cv)
+        if cv_vector is None:
+            cv_vector = np.asarray(model.encode(clean_cv, normalize_embeddings=True), dtype=np.float32)
+            set_cached_cv_vector(resume_id, clean_cv, cv_vector)
+
+        matched_ids: List[str] = []
+        matched_vecs: List[np.ndarray] = []
+        missing_ids: List[str] = []
+
+        with self._lock:
+            for raw_id in candidate_job_ids:
+                jid = str(raw_id)
+                rec = self._records.get(jid)
+                if rec is not None:
+                    matched_ids.append(jid)
+                    matched_vecs.append(rec[1])
+                else:
+                    missing_ids.append(jid)
+
+        if not matched_vecs:
+            return {
+                "success": True,
+                "ranked_job_ids": missing_ids,
+                "indexed_count": 0,
+                "missing_count": len(missing_ids),
+                "total_indexed": self.count(),
+                "latency_ms": round((time.time() - t0) * 1000, 2),
+            }
+
+        matrix = np.vstack(matched_vecs)
+        scores = np.dot(matrix, cv_vector)
+        order = np.argsort(scores)[::-1]
+        ranked_ids = [matched_ids[int(i)] for i in order]
+        # Ghép các job chưa kịp index (nếu có) xuống cuối để không mất tin khi phân trang
+        if missing_ids:
+            ranked_ids.extend(missing_ids)
+
+        return {
+            "success": True,
+            "ranked_job_ids": ranked_ids,
+            "indexed_count": len(matched_ids),
+            "missing_count": len(missing_ids),
+            "total_indexed": self.count(),
+            "latency_ms": round((time.time() - t0) * 1000, 2),
+        }
+
+
+# Instance chỉ mục toàn cục được nạp tự động lúc khởi động AiMatchService
+job_vector_index = JobVectorIndexStore()

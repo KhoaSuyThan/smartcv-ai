@@ -22,6 +22,9 @@ from ats_scorer import score_ats_candidate
 from candidate_job_matcher import (
     CandidateJobMatchRequest,
     CandidateJobMatchResponse,
+    JobIndexSyncRequest,
+    JobRankRequest,
+    job_vector_index,
     match_candidate_with_jobs
 )
 
@@ -85,27 +88,90 @@ async def health_check():
     return {
         "status": "ok",
         "service": "SmartCV AI Match",
+        "env": SMARTCV_ENV,
         "embedding_backend": "fastembed-onnx",
-        "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+        "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        "jd_index_count": job_vector_index.count(),
+        "onnx_config": model.get_runtime_config()
+    }
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    """Đọc cờ boolean từ biến môi trường một cách an toàn."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int, min_value: int = 1) -> int:
+    """Đọc số nguyên dương từ biến môi trường, tự fallback về mặc định nếu sai định dạng."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return max(min_value, default)
+    try:
+        return max(min_value, int(raw.strip()))
+    except ValueError:
+        return max(min_value, default)
+
+
+def resolve_onnx_runtime_config(env_name: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Xác định cấu hình ONNX Runtime theo môi trường:
+    - Production (VPS/AWS t3.small): siết threads=1, tắt CPU memory arena, max_batch_size=8, tuần tự hóa inference.
+    - Development (local): giữ tốc độ cao (threads<=4, max_batch_size=32), vẫn cho phép ghi đè qua biến môi trường.
+    """
+    active_env = (env_name if env_name is not None else SMARTCV_ENV).strip().lower()
+    is_prod = active_env == "production"
+    default_threads = 1 if is_prod else max(1, min(4, os.cpu_count() or 2))
+
+    return {
+        "threads": _env_int("SMARTCV_ONNX_THREADS", default_threads, min_value=1),
+        "enable_cpu_mem_arena": _env_bool("SMARTCV_ONNX_ENABLE_CPU_MEM_ARENA", not is_prod),
+        "max_batch_size": _env_int("SMARTCV_ONNX_MAX_BATCH_SIZE", 8 if is_prod else 32, min_value=1),
+        "serialize_inference": _env_bool("SMARTCV_ONNX_SERIALIZE_INFERENCE", is_prod),
+        "lazy_load": _env_bool("SMARTCV_ONNX_LAZY_LOAD", False),
     }
 
 
 class OnnxEmbeddingModel:
     """
     Adapter bọc fastembed (ONNX Runtime) tương thích 100% giao diện encode() cũ.
-    Trả về vector 384 chiều chuẩn hóa L2, tiết kiệm RAM (~250-350 MB) và tăng tốc CPU 1.5-2.5x.
+    Trả về vector 384 chiều chuẩn hóa L2, hỗ trợ siết RAM (tắt CPU memory arena,
+    giới hạn threads/batch_size và tuần tự hóa inference) khi triển khai trên VPS nhỏ.
     """
-    def __init__(self, model_name: str):
-        threads = max(1, min(4, os.cpu_count() or 2))
+    def __init__(self, model_name: str, config: Optional[Dict[str, Any]] = None):
+        cfg = config if config is not None else resolve_onnx_runtime_config()
+        self.threads: int = int(cfg["threads"])
+        self.enable_cpu_mem_arena: bool = bool(cfg["enable_cpu_mem_arena"])
+        self.max_batch_size: int = int(cfg["max_batch_size"])
+        self.serialize_inference: bool = bool(cfg["serialize_inference"])
+        self.lazy_load: bool = bool(cfg["lazy_load"])
+        self._inference_lock = threading.Lock()
         self.model_name = model_name
-        self._embedder = TextEmbedding(model_name=model_name, threads=threads)
+        self._embedder = TextEmbedding(
+            model_name=model_name,
+            threads=self.threads,
+            lazy_load=self.lazy_load,
+            enable_cpu_mem_arena=self.enable_cpu_mem_arena,
+        )
+
+    def get_runtime_config(self) -> Dict[str, Any]:
+        """Trả về thông số runtime ONNX hiện hành phục vụ giám sát tại /health."""
+        return {
+            "threads": self.threads,
+            "enable_cpu_mem_arena": self.enable_cpu_mem_arena,
+            "max_batch_size": self.max_batch_size,
+            "serialize_inference": self.serialize_inference,
+            "lazy_load": self.lazy_load,
+        }
 
     def encode(
         self,
         sentences,
         normalize_embeddings: bool = True,
         convert_to_tensor: bool = False,
-        batch_size: int = 32,
+        batch_size: Optional[int] = None,
         **kwargs
     ) -> np.ndarray:
         is_single = isinstance(sentences, str)
@@ -113,11 +179,22 @@ class OnnxEmbeddingModel:
         if not texts:
             return np.empty((0, 384), dtype=np.float32)
 
-        effective_batch = max(1, min(batch_size or 32, 64))
-        vectors = np.asarray(
-            list(self._embedder.embed(texts, batch_size=effective_batch)),
-            dtype=np.float32
-        )
+        # Luôn kẹp batch_size theo trần max_batch_size để tránh đỉnh RAM attention lớn
+        requested_batch = batch_size if (batch_size is not None and batch_size > 0) else self.max_batch_size
+        effective_batch = max(1, min(int(requested_batch), self.max_batch_size))
+
+        if self.serialize_inference:
+            # Chạy tuần tự từng lượt inference trên VPS RAM thấp để không nhân đôi buffer trung gian
+            with self._inference_lock:
+                vectors = np.asarray(
+                    list(self._embedder.embed(texts, batch_size=effective_batch)),
+                    dtype=np.float32
+                )
+        else:
+            vectors = np.asarray(
+                list(self._embedder.embed(texts, batch_size=effective_batch)),
+                dtype=np.float32
+            )
 
         if normalize_embeddings and vectors.size > 0:
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)
@@ -146,7 +223,7 @@ def cosine_similarity_batch(jd_vec: np.ndarray, cv_matrix: np.ndarray) -> np.nda
 # Tải model AI Đa Ngôn Ngữ chạy bằng ONNX Runtime (fastembed - không cần PyTorch)
 print("Đang khởi động AI Model ONNX (sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)...")
 model = OnnxEmbeddingModel("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
-print("✅ AI Model ONNX (fastembed) đã khởi động và sẵn sàng nhận yêu cầu!")
+print(f"✅ AI Model ONNX (fastembed) đã khởi động! Cấu hình: {model.get_runtime_config()}")
 
 class CVItem(BaseModel):
     id: int
@@ -380,7 +457,8 @@ def load_vector_assets(load_texts: bool = False):
 
         if cached_matrix is None and os.path.exists(NPY_PATH) and os.path.exists(IDX_PATH):
             try:
-                matrix_loaded = np.load(NPY_PATH)
+                # Dùng mmap_mode='r' để đọc trực tiếp từ đĩa, tránh copy thêm ma trận vào RAM heap
+                matrix_loaded = np.load(NPY_PATH, mmap_mode="r")
                 with open(IDX_PATH, "r", encoding="utf-8") as f:
                     index_loaded = json.load(f)
                 cached_index = index_loaded
@@ -687,6 +765,19 @@ def api_match_candidate_jobs(req: CandidateJobMatchRequest):
     giữa 1 hồ sơ CV ứng viên với danh sách tin tuyển dụng trên trang /Home/Jobs.
     """
     return match_candidate_with_jobs(model, req)
+
+
+@app.post("/api/jobs/index-sync")
+def api_sync_jobs_index(req: JobIndexSyncRequest):
+    """Đồng bộ lô tin tuyển dụng (tối đa 50 tin/lô) vào chỉ mục vector bền vững trên đĩa."""
+    jobs_batch = (req.jobs or [])[:50]
+    return job_vector_index.sync_jobs(model, jobs_batch)
+
+
+@app.post("/api/match/rank-job-ids")
+def api_rank_job_ids(req: JobRankRequest):
+    """Xếp hạng toàn bộ danh sách JobID theo độ tương thích ngữ nghĩa với CV (< 50ms)."""
+    return job_vector_index.rank_job_ids(model, req.resume_id, req.cv_text, req.candidate_job_ids)
 
 # =========================================================================
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)

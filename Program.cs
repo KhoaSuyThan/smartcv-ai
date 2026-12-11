@@ -54,6 +54,8 @@ builder.Services.AddHostedService<BackgroundEmailWorker>();
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
+builder.Services.AddSingleton<IJobVectorIndexService, JobVectorIndexService>(); // Chỉ mục vector toàn bộ việc làm (< 50ms)
+builder.Services.AddHostedService<JobVectorIndexWarmupService>(); // Warm-up nền chỉ mục vector tin tuyển dụng lúc khởi động
 builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
 builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(); // Lịch phỏng vấn & ghi chú tuyển dụng (SMARTCV-21)
 builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)

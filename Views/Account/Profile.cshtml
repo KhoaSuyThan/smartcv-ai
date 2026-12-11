@@ -1163,26 +1163,28 @@
                     {
                         <!-- Tab Quản lý CV -->
                         <div class="tab-pane fade @(activeTab == "cv" ? "show active" : "")" id="cv" role="tabpanel" aria-labelledby="cv-tab">
-                            <div class="mb-4 mt-3 d-flex justify-content-between align-items-center">
-                                 <div class="d-flex align-items-center gap-3">
+                            <div class="mb-4 mt-3 d-flex justify-content-between align-items-start flex-wrap gap-3">
+                                <div class="d-flex align-items-start gap-2 flex-grow-1" style="min-width: 240px;">
                                     <div>
-                                        <h4 class="info-card-title mb-1">CV của tôi</h4>
-                                        <p class="text-muted small mb-0">Quản lý và chia sẻ các mẫu CV bạn đã tạo.</p>
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <h4 class="info-card-title mb-0">CV của tôi</h4>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle flex-shrink-0" style="width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" title="Quản lý hiển thị CV" onclick="openManageCVsModal()">
+                                                <i class="bi bi-pencil-fill" style="font-size: 0.72rem;"></i>
+                                            </button>
+                                        </div>
+                                        <p class="text-muted small mb-0">Các CV công khai tại đây (tối đa 4 CV, gồm CV hệ thống và PDF tải lên) sẽ dùng cho <strong>AI So khớp việc làm</strong> &amp; Portfolio.</p>
                                     </div>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-circle" title="Quản lý hiển thị CV" onclick="openManageCVsModal()">
-                                        <i class="bi bi-pencil-fill"></i>
-                                    </button>
                                 </div>
-                                <div class="d-flex gap-2">
-                                    <a href="@userPortfolioUrl" target="_blank" class="btn btn-outline-success rounded-pill shadow-sm px-3 fw-bold">
-                                        <i class="bi bi-person-workspace me-1"></i> Trang Portfolio
+                                <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-wrap">
+                                    <a href="@userPortfolioUrl" target="_blank" class="btn btn-sm btn-outline-success rounded-pill shadow-sm px-3 py-2 fw-bold text-nowrap d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-person-workspace"></i><span>Trang Portfolio</span>
                                     </a>
-                                    <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm px-4 fw-bold" onclick="document.getElementById('uploadPdfInput').click()">
-                                        <i class="fas fa-upload me-1"></i> Tải PDF lên
+                                    <button type="button" id="btnUploadPdfProfile" class="btn btn-sm btn-outline-primary rounded-pill shadow-sm px-3 py-2 fw-bold text-nowrap d-inline-flex align-items-center gap-1" onclick="document.getElementById('uploadPdfInput').click()">
+                                        <i class="fas fa-upload"></i><span>Tải PDF lên</span>
                                     </button>
                                     <form id="uploadPdfForm" action="/Resume/UploadPdf" method="post" enctype="multipart/form-data" class="d-none">
                                         @Html.AntiForgeryToken()
-                                        <input type="file" id="uploadPdfInput" name="pdfFile" accept="application/pdf" onchange="document.getElementById('uploadPdfForm').submit()" />
+                                        <input type="file" id="uploadPdfInput" name="pdfFile" accept="application/pdf,.pdf" onchange="submitProfilePdfUpload(this)" />
                                     </form>
                                 </div>
                             </div>
@@ -1193,6 +1195,22 @@
                                     <div class="d-flex align-items-center">
                                         <i class="bi bi-check-circle-fill me-3 fs-3"></i>
                                         <div><strong>Thành công!</strong> @TempData["SuccessMessage"]</div>
+                                    </div>
+                                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                                </div>
+                            }
+
+                            @if (TempData["WarningMessage"] != null && activeTab == "cv")
+                            {
+                                <div class="alert alert-warning alert-dismissible fade show border-0 shadow-sm mb-4 rounded-4 p-3" role="alert">
+                                    <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                                        <div class="d-flex align-items-center">
+                                            <i class="bi bi-exclamation-circle-fill me-3 fs-3"></i>
+                                            <div><strong>Lưu ý:</strong> @TempData["WarningMessage"]</div>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold" onclick="openManageCVsModal()">
+                                            <i class="bi bi-sliders me-1"></i> Quản lý hiển thị CV
+                                        </button>
                                     </div>
                                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                                 </div>
@@ -1217,12 +1235,26 @@
                                 {
                                     foreach(var cv in publicResumes)
                                     {
+                                        var isPdfCv = !string.IsNullOrEmpty(cv.FileUploadUrl) || string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                                        var isCanvasCv = !isPdfCv && string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
                                         <div class="col-md-6" id="cvCardCol_@cv.ResumeID">
                                             <div class="card border rounded-4 shadow-sm h-100 position-relative p-1">
                                                 <div class="card-body p-2">
-                                                    <h5 class="fw-bold mb-0 d-flex align-items-center" style="line-height: 1.2;">
+                                                    <h5 class="fw-bold mb-0 d-flex align-items-center flex-wrap gap-1" style="line-height: 1.2;">
                                                         <span id="cvTitleMain_@cv.ResumeID">@(string.IsNullOrEmpty(cv.Title) ? "CV chưa đặt tên" : cv.Title)</span>
-                                                        <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted opacity-50" onclick="renameCV(@cv.ResumeID, '@(cv.Title?.Replace("'", "\\'"))')">
+                                                        @if (isPdfCv)
+                                                        {
+                                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="font-size: 0.65rem;">PDF tải lên</span>
+                                                        }
+                                                        else if (isCanvasCv)
+                                                        {
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">CV Canvas</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.65rem;">CV Vue</span>
+                                                        }
+                                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted opacity-50" onclick="renameCV(@cv.ResumeID, '@(cv.Title?.Replace("'", "\\'"))')">
                                                             <i class="bi bi-pencil-square small"></i>
                                                         </button>
                                                     </h5>
@@ -1245,28 +1277,32 @@
                                                         </a>
                                                     </div>
                                                     
-                                                    <div class="d-flex gap-2">
-                                                        @if (!string.IsNullOrEmpty(cv.FileUploadUrl))
+                                                    <div class="d-flex align-items-center flex-wrap gap-1 pt-1">
+                                                        @if (isPdfCv && !string.IsNullOrEmpty(cv.FileUploadUrl))
                                                         {
-                                                            <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-file-pdf me-1"></i>Xem PDF</a>
+                                                            <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;"><i class="bi bi-file-pdf"></i><span>Xem PDF</span></a>
+                                                        }
+                                                        else if (isCanvasCv)
+                                                        {
+                                                            <a href="/Resume/Studio/@cv.ResumeID" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;"><i class="bi bi-pencil"></i><span>Sửa</span></a>
                                                         }
                                                         else if ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent))
                                                         {
-                                                            <a href="/Resume/Builder/@cv.ResumeID" class="btn btn-sm btn-outline-primary rounded-pill px-3"><i class="bi bi-pencil me-1"></i>Sửa</a>
+                                                            <a href="/Resume/Builder/@cv.ResumeID" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;"><i class="bi bi-pencil"></i><span>Sửa</span></a>
                                                         }
                                                         else
                                                         {
-                                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-3" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới."><i class="bi bi-plus-circle me-1"></i>Tạo CV mới</a>
+                                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới."><i class="bi bi-plus-circle"></i><span>Tạo mới</span></a>
                                                         }
-                                                        <button type="button" id="btnCopy_@cv.ResumeID" class="btn btn-sm btn-outline-success rounded-pill px-3 @(cv.IsPublic ? "" : "d-none")" onclick="copyPublicLink('@cv.Slug')"><i class="bi bi-link-45deg me-1"></i>Copy Link</button>
-                                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Quản lý Slug, Passcode, Thu hồi link"><i class="bi bi-sliders me-1"></i>Chia sẻ</button>
+                                                        <button type="button" id="btnCopy_@cv.ResumeID" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1 @(cv.IsPublic ? "" : "d-none")" style="font-size: 0.76rem;" onclick="copyPublicLink('@cv.Slug')"><i class="bi bi-link-45deg"></i><span>Copy Link</span></button>
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Quản lý Slug, Passcode, Thu hồi link"><i class="bi bi-sliders"></i><span>Chia sẻ</span></button>
                                                         
                                                         <form action="/Resume/DeleteCVProfile" method="post" class="m-0 ms-auto" onsubmit="return confirm('Bạn có chắc chắn muốn xóa CV này không? Hành động này sẽ xóa luôn các đơn ứng tuyển đã nộp bằng CV này.');">
                                                             @Html.AntiForgeryToken()
                                                             <input type="hidden" name="id" value="@cv.ResumeID" />
-                                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Xóa">
-                                                                <i class="bi bi-trash"></i> Xóa
-                                                             </button>
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" title="Xóa">
+                                                                <i class="bi bi-trash"></i><span>Xóa</span>
+                                                            </button>
                                                         </form>
                                                     </div>
                                                 </div>
@@ -1433,22 +1469,36 @@
             </div>
             <div class="modal-body p-4">
                 <div class="alert alert-info border-0 rounded-4 mb-4 small">
-                    <i class="bi bi-info-circle-fill me-2"></i> Bạn chỉ có thể chọn tối đa <strong>4 CV</strong> để hiển thị công khai trên hồ sơ cá nhân.
+                    <i class="bi bi-info-circle-fill me-2"></i> Chọn tối đa <strong>4 CV</strong> (CV tạo trên hệ thống hoặc PDF tải lên) để hiển thị trên hồ sơ cá nhân và sử dụng cho <strong>AI So khớp việc làm</strong>.
                 </div>
                 <div class="list-group list-group-flush list-group-scrollable">
                     @if (Model.Resumes != null && Model.Resumes.Any())
                     {
                         foreach (var cv in Model.Resumes.OrderByDescending(r => r.IsPublic).ThenByDescending(r => r.UpdatedAt))
                         {
+                            var isModalPdf = !string.IsNullOrEmpty(cv.FileUploadUrl) || string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                            var isModalCanvas = !isModalPdf && string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
                             <div class="list-group-item px-0 py-3 border-bottom d-flex align-items-center justify-content-between">
                                 <div class="d-flex align-items-center">
                                     <div class="bg-light rounded-3 p-2 me-3">
-                                        <i class="bi bi-file-earmark-person fs-4 text-primary"></i>
+                                        <i class="bi @(isModalPdf ? "bi-file-earmark-pdf text-danger" : "bi-file-earmark-person text-primary") fs-4"></i>
                                     </div>
                                     <div>
-                                        <h6 class="mb-0 fw-bold d-flex align-items-center">
+                                        <h6 class="mb-0 fw-bold d-flex align-items-center flex-wrap gap-1">
                                             <span id="cvTitle_@cv.ResumeID">@(string.IsNullOrEmpty(cv.Title) ? "CV chưa đặt tên" : cv.Title)</span>
-                                            <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-muted" onclick="renameCV(@cv.ResumeID, '@(cv.Title?.Replace("'", "\\'"))')">
+                                            @if (isModalPdf)
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="font-size: 0.64rem;">PDF tải lên</span>
+                                            }
+                                            else if (isModalCanvas)
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.64rem;">CV Canvas</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.64rem;">CV Vue</span>
+                                            }
+                                            <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted" onclick="renameCV(@cv.ResumeID, '@(cv.Title?.Replace("'", "\\'"))')">
                                                 <i class="bi bi-pencil-square small"></i>
                                             </button>
                                         </h6>
@@ -1470,10 +1520,16 @@
                                         <button type="button" class="btn btn-sm btn-light text-primary rounded-circle p-2" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Cài đặt chia sẻ (Slug, Passcode, Thu hồi)">
                                             <i class="bi bi-sliders small"></i>
                                         </button>
-                                        @if (!string.IsNullOrEmpty(cv.FileUploadUrl))
+                                        @if (isModalPdf && !string.IsNullOrEmpty(cv.FileUploadUrl))
                                         {
                                             <a href="@cv.FileUploadUrl" target="_blank" class="btn btn-sm btn-light rounded-circle p-2" title="Xem PDF">
                                                 <i class="bi bi-file-pdf small"></i>
+                                            </a>
+                                        }
+                                        else if (isModalCanvas)
+                                        {
+                                            <a href="/Resume/Studio/@cv.ResumeID" class="btn btn-sm btn-light rounded-circle p-2" title="Chỉnh sửa CV Canvas">
+                                                <i class="bi bi-pencil small"></i>
                                             </a>
                                         }
                                         else if ((cv.Title != null && cv.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(cv.JsonContent))
@@ -2063,6 +2119,23 @@
         }
 
         // Logic CV Management
+        function submitProfilePdfUpload(inputEl) {
+            if (!inputEl || !inputEl.files || !inputEl.files.length) return;
+            const file = inputEl.files[0];
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Kích thước tệp PDF không được vượt quá 5MB.');
+                inputEl.value = '';
+                return;
+            }
+            const btn = document.getElementById('btnUploadPdfProfile');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Đang tải lên...';
+            }
+            const form = document.getElementById('uploadPdfForm');
+            if (form) form.submit();
+        }
+
         function togglePublicCV(resumeId, isPublic) {
             fetch(`/Resume/TogglePublic`, {
                 method: 'POST',

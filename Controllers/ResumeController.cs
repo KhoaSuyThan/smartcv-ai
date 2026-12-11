@@ -96,9 +96,18 @@ namespace DoAnCS.Controllers
             var uniqueFileName = Guid.NewGuid().ToString("N") + ".pdf";
             var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-            using (var fileStream = new FileStream(filePath, FileMode.Create))
+            try
             {
-                await pdfFile.CopyToAsync(fileStream);
+                using (var fileStream = new FileStream(filePath, FileMode.Create))
+                {
+                    await pdfFile.CopyToAsync(fileStream);
+                }
+            }
+            catch (Exception ioEx)
+            {
+                _logger?.LogError(ioEx, "Lỗi ghi tệp CV PDF tải lên: {FileName}", pdfFile.FileName);
+                TempData["ErrorMessage"] = "Không thể lưu tệp PDF lên máy chủ. Vui lòng thử lại.";
+                return RedirectToAction("Profile", "Account", new { t = "cv" });
             }
 
             int userId = GetCurrentUserId();
@@ -108,6 +117,7 @@ namespace DoAnCS.Controllers
             string extractedCleanText = "";
             string detectedLang = "unknown";
             int wordCount = 0;
+            bool aiExtractionSucceeded = false;
             List<float>? embeddingVector = null;
 
             try
@@ -133,6 +143,7 @@ namespace DoAnCS.Controllers
                             detectedLang = pyResult.language ?? "unknown";
                             wordCount = pyResult.word_count;
                             embeddingVector = pyResult.vector;
+                            aiExtractionSucceeded = true;
                         }
                     }
                 }
@@ -153,12 +164,18 @@ namespace DoAnCS.Controllers
                 original_file_name = pdfFile.FileName
             };
 
-            // Tạo bản ghi Resume đánh dấu là file upload
+            // Kiểm tra giới hạn 4 CV hiển thị trên Profile để tự động công khai ngay khi còn slot
+            int currentPublicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic);
+            bool autoPublishToProfile = currentPublicCount < 4;
+
+            // Tạo bản ghi Resume đánh dấu rõ là file PDF tải lên từ bên ngoài
             var resume = new Resume
             {
                 UserID = userId,
                 Title = Path.GetFileNameWithoutExtension(pdfFile.FileName),
+                EditorType = "pdf",
                 IsDraft = false, // Là file hoàn chỉnh
+                IsPublic = autoPublishToProfile,
                 FileUploadUrl = "/uploads/cvs/" + uniqueFileName,
                 JsonContent = System.Text.Json.JsonSerializer.Serialize(jsonPayload),
                 CreatedAt = DateTime.Now,
@@ -168,8 +185,31 @@ namespace DoAnCS.Controllers
                 Phone = user?.Phone
             };
 
-            _context.Resumes.Add(resume);
-            await _context.SaveChangesAsync();
+            try
+            {
+                _context.Resumes.Add(resume);
+                await _context.SaveChangesAsync();
+
+                // Tự sinh Slug duy nhất khi CV được đẩy lên Profile để Copy Link & Portfolio hoạt động ngay
+                if (resume.IsPublic && string.IsNullOrWhiteSpace(resume.Slug))
+                {
+                    string baseStr = !string.IsNullOrWhiteSpace(resume.Title)
+                        ? resume.Title
+                        : (!string.IsNullOrWhiteSpace(resume.FullName) ? resume.FullName : "ho-so-pdf");
+                    resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch (Exception dbEx)
+            {
+                _logger?.LogError(dbEx, "Lỗi lưu bản ghi CV PDF vào CSDL cho User {UserId}", userId);
+                if (System.IO.File.Exists(filePath))
+                {
+                    try { System.IO.File.Delete(filePath); } catch { }
+                }
+                TempData["ErrorMessage"] = "Không thể lưu thông tin CV PDF vào hệ thống. Vui lòng thử lại.";
+                return RedirectToAction("Profile", "Account", new { t = "cv" });
+            }
 
             // Lưu Vector Embedding vào cache nếu sinh thành công phục vụ SmartMatch
             if (embeddingVector != null && embeddingVector.Any())
@@ -190,7 +230,20 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            TempData["SuccessMessage"] = "Đã tải lên CV PDF thành công và đồng bộ AI!";
+            // Phản hồi trung thực theo trạng thái hiển thị trên Profile và khả năng trích xuất văn bản AI
+            if (!autoPublishToProfile)
+            {
+                TempData["WarningMessage"] = "Đã lưu CV PDF vào kho cá nhân, nhưng Profile đã đạt giới hạn 4/4 CV hiển thị. Nhấn biểu tượng cây bút bên trên để thay thế 1 CV hiển thị.";
+            }
+            else if (!aiExtractionSucceeded || wordCount < 20)
+            {
+                TempData["WarningMessage"] = "Đã lưu và hiển thị CV PDF trên Profile, nhưng chưa trích xuất đủ văn bản để so khớp AI (có thể file là PDF dạng ảnh scan hoặc dịch vụ Python AI đang tắt).";
+            }
+            else
+            {
+                TempData["SuccessMessage"] = "Đã tải lên CV PDF, hiển thị trên Profile và sẵn sàng so khớp việc làm AI!";
+            }
+
             return RedirectToAction("Profile", "Account", new { t = "cv" });
         }
 

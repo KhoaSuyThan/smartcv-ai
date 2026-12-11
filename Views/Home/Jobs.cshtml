@@ -783,34 +783,57 @@
             <div class="col-12 col-lg-3 col-jobs-sidebar-left mb-4">
                 <div class="collapse d-lg-block" id="jobsFilterCollapse">
                 <div class="job-filter-sidebar">
-                    @* === DROPDOWN CHỌN CV ĐỂ SO KHỚP === *@
-                    @if (User.Identity.IsAuthenticated && ViewBag.UserResumes != null && ((List<DoAnCS.Models.Resume>)ViewBag.UserResumes).Any())
+                    @* === DROPDOWN CHỌN CV ĐỂ SO KHỚP (CHỈ LẤY CV ĐÃ ĐẨY LÊN PROFILE ?t=cv) === *@
+                    @if (User.Identity.IsAuthenticated && !User.IsInRole("Recruiter"))
                     {
-                        var userResumes = (List<DoAnCS.Models.Resume>)ViewBag.UserResumes;
-                        var selectedId = ViewBag.SelectedResumeId ?? 0;
+                        var userResumes = ViewBag.UserResumes as List<DoAnCS.Models.Resume> ?? new List<DoAnCS.Models.Resume>();
+                        var selectedId = ViewBag.SelectedResumeId != null ? (int)ViewBag.SelectedResumeId : 0;
+                        bool hasAnyResumeInAccount = ViewBag.HasAnyResumeInAccount == true;
+
                         <div class="cv-selector-card">
-                            <h6 class="mb-2">
-                                <i class='bx bx-brain me-1'></i> So khớp việc làm
-                            </h6>
-                            <label for="cvMatchSelector" class="text-muted small mb-2 d-block" style="font-size: 0.8rem; font-weight: 500;">Chọn CV để phân tích mức độ phù hợp:</label>
-                            <select id="cvMatchSelector" name="cvMatchSelector" class="form-select form-select-sm text-truncate">
-                                @foreach (var resume in userResumes)
-                                {
-                                    var isSelected = resume.ResumeID == (int)selectedId;
-                                    if (isSelected)
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                <h6 class="mb-0">
+                                    <i class='bx bx-brain me-1'></i> So khớp việc làm
+                                </h6>
+                                <a href="/Account/Profile?t=cv" class="small text-decoration-none fw-semibold" style="font-size: 0.74rem;" title="Quản lý danh sách CV đẩy lên Profile">
+                                    Quản lý CV →
+                                </a>
+                            </div>
+
+                            @if (userResumes.Any())
+                            {
+                                <label for="cvMatchSelector" class="text-muted small mb-2 d-block" style="font-size: 0.8rem; font-weight: 500;">Chọn CV đã đẩy lên Profile để phân tích:</label>
+                                <select id="cvMatchSelector" class="form-select form-select-sm text-truncate">
+                                    @foreach (var resume in userResumes)
                                     {
-                                        <option value="@resume.ResumeID" selected="selected">
-                                            @(resume.Title ?? resume.JobTitle ?? $"CV #{resume.ResumeID}")
-                                        </option>
+                                        var isSelected = resume.ResumeID == selectedId;
+                                        var isPdfOption = !string.IsNullOrEmpty(resume.FileUploadUrl) || string.Equals(resume.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                                        var isCanvasOption = !isPdfOption && string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
+                                        var sourceTag = isPdfOption ? "[PDF] " : (isCanvasOption ? "[Canvas] " : "[Vue] ");
+                                        var displayTitle = $"{sourceTag}{resume.Title ?? resume.JobTitle ?? $"CV #{resume.ResumeID}"}";
+
+                                        if (isSelected)
+                                        {
+                                            <option value="@resume.ResumeID" selected="selected">@displayTitle</option>
+                                        }
+                                        else
+                                        {
+                                            <option value="@resume.ResumeID">@displayTitle</option>
+                                        }
                                     }
-                                    else
-                                    {
-                                        <option value="@resume.ResumeID">
-                                            @(resume.Title ?? resume.JobTitle ?? $"CV #{resume.ResumeID}")
-                                        </option>
-                                    }
-                                }
-                            </select>
+                                </select>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-2" style="font-size: 0.79rem; line-height: 1.45;">
+                                    @(hasAnyResumeInAccount
+                                        ? "Bạn chưa đẩy CV nào lên Hồ sơ cá nhân. Hãy bật công khai CV tạo sẵn hoặc tải PDF lên để so khớp AI."
+                                        : "Chưa có CV nào trên Hồ sơ cá nhân. Hãy tạo CV hoặc tải CV PDF lên Profile để bật so khớp AI.")
+                                </p>
+                                <a href="/Account/Profile?t=cv" class="btn btn-sm btn-primary w-100 rounded-pill fw-semibold">
+                                    <i class='bx bx-upload me-1'></i> Đẩy CV lên Profile
+                                </a>
+                            }
                         </div>
                     }
 
@@ -839,7 +862,7 @@
                     {
                         <div class="mb-3">
                             <label for="companySearch" class="form-label small fw-bold text-uppercase text-secondary">Doanh nghiệp</label>
-                            <input type="text" id="companySearch" name="companySearch" class="form-control form-control-sm mb-2" placeholder="Tìm tên công ty...">
+                            <input type="text" id="companySearch" class="form-control form-control-sm mb-2" placeholder="Tìm tên công ty...">
                             
                             <div class="filter-scroll-container p-3" style="max-height: 150px; overflow-y: auto;">
                                 @foreach (var comName in Model.AllCompanies)
@@ -869,7 +892,11 @@
                 </h4>
                 <div class="d-flex align-items-center gap-2">
                     <label for="sortBySelector" class="visually-hidden">Sắp xếp danh sách việc làm</label>
-                    <select id="sortBySelector" name="sortBySelector" class="form-select form-select-sm w-auto rounded-pill px-3 py-1" style="cursor: pointer;">
+                    <select id="sortBySelector" class="form-select form-select-sm w-auto rounded-pill px-3 py-1" style="cursor: pointer;">
+                        @if (User.Identity.IsAuthenticated && ViewBag.SelectedResumeId != null)
+                        {
+                            <option value="match" selected="@(Model.SortBy == "match")">Phù hợp nhất (AI)</option>
+                        }
                         <option value="latest" selected="@(Model.SortBy == "latest")">Mới nhất</option>
                         <option value="salary" selected="@(Model.SortBy == "salary")">Lương cao nhất</option>
                     </select>
@@ -927,7 +954,20 @@
                             <i class='bx bx-brain text-primary fs-4'></i>
                             <div>
                                 <span class="fw-bold small ai-alert-title">Đã bật AI So khớp theo CV đang chọn</span>
-                                <div class="ai-alert-subtitle" style="font-size: 0.78rem;">Tự động chấm điểm mức độ phù hợp và ưu tiên các vị trí sát kỹ năng của bạn nhất.</div>
+                                <div class="ai-alert-subtitle" style="font-size: 0.78rem;">
+                                    @if (ViewBag.IsGlobalAiRanking == true)
+                                    {
+                                        <span>Đang xếp hạng toàn bộ <strong>@(Model.RealJobs?.TotalItemCount ?? 0)</strong> cơ hội việc làm theo độ phù hợp cao nhất với CV của bạn.</span>
+                                    }
+                                    else if (ViewBag.AiGlobalIndexing == true)
+                                    {
+                                        <span>Đang đồng bộ chỉ mục toàn bộ việc làm ở chế độ nền, tải lại sau vài giây để xem xếp hạng toàn cục.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Tự động chấm điểm mức độ phù hợp và ưu tiên các vị trí sát kỹ năng của bạn nhất.</span>
+                                    }
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -973,7 +1013,7 @@
                             <div class="flex-grow-1">
                                 <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                     <h5 class="fw-bold mb-0" style="font-size: 1.05rem;">
-                                        <a asp-controller="Home" asp-action="Details" asp-route-id="@job.job_id" 
+                                        <a asp-controller="Home" asp-action="Details" asp-route-id="@job.job_id" asp-route-selectedResumeId="@ViewBag.SelectedResumeId"
                                            class="text-decoration-none text-dark hover-primary job-title-link" style="transition: color 0.2s;">
                                             @job.job_title
                                         </a>
@@ -1551,6 +1591,14 @@
                 }
                 const filterForm = document.getElementById('jobFilterForm');
                 if (filterForm) {
+                    // Tạm bỏ qua các ô rỗng khi submit GET để giữ URL sạch và tránh gửi tham số rỗng
+                    const emptyTextIds = ['SpecialtyInput', 'jobSearchQuery'];
+                    emptyTextIds.forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el && !el.value.trim()) {
+                            el.disabled = true;
+                        }
+                    });
                     filterForm.submit();
                 } else {
                     const url = new URL(window.location.href);

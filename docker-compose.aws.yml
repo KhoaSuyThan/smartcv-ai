@@ -9,17 +9,30 @@ services:
     build: ./AiMatchService
     container_name: smartcv_ai_onnx
     restart: unless-stopped
-    mem_limit: 1024m
+    # Siết RAM an toàn cho EC2 t3.small (2GB): kết hợp tắt CPU memory arena + threads=1 + batch<=8
+    mem_limit: 896m
     environment:
       - SMARTCV_ENV=production
       - SMARTCV_INTERNAL_API_KEY=${SMARTCV_INTERNAL_API_KEY:-change-me-strong-internal-key}
       - SMARTCV_AI_HOST=0.0.0.0
       - SMARTCV_AI_PORT=8000
+      # Tối ưu ONNX Runtime & giới hạn thread pool OpenMP/BLAS để tránh phình Private Memory
+      - SMARTCV_ONNX_THREADS=1
+      - SMARTCV_ONNX_ENABLE_CPU_MEM_ARENA=false
+      - SMARTCV_ONNX_MAX_BATCH_SIZE=8
+      - SMARTCV_ONNX_SERIALIZE_INFERENCE=true
+      - SMARTCV_ONNX_LAZY_LOAD=false
+      - SMARTCV_JD_CACHE_MAX_SIZE=1000
+      - SMARTCV_CV_CACHE_MAX_SIZE=300
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
     networks:
       - default
     volumes:
       - ./Data:/Data:ro
       - fastembed_cache:/root/.cache
+      - ai_vector_cache:/app/cache
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
@@ -31,7 +44,8 @@ services:
     build: .
     container_name: smartcv_web_aws
     restart: unless-stopped
-    mem_limit: 640m
+    # Tăng trần RAM cho ASP.NET Core + Playwright xuất PDF (tổng 896m + 768m = 1664m < 2GB t3.small)
+    mem_limit: 768m
     ports:
       - "8080:8080"
     environment:
@@ -59,7 +73,10 @@ services:
         condition: service_healthy
     volumes:
       - smartcv_uploads:/app/uploads
+      - playwright_cache:/root/.cache/ms-playwright
 
 volumes:
   smartcv_uploads:
   fastembed_cache:
+  ai_vector_cache:
+  playwright_cache:

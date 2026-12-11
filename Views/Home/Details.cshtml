@@ -137,11 +137,11 @@
                 else if (matchCard != null && matchCard.Status == DoAnCS.Models.JobMatchCardStatus.NoResume)
                 {
                     <div class="col-12 col-lg-auto ms-lg-auto">
-                        <a href="/Resume/VueTemplates" class="scv-ai-match-card">
+                        <a href="/Account/Profile?t=cv" class="scv-ai-match-card">
                             <i class='bx bx-file-blank fs-3' style="color: var(--scv-accent);" aria-hidden="true"></i>
                             <div>
                                 <span class="d-block fw-bold small" style="color: var(--scv-text);">Độ tương thích hồ sơ</span>
-                                <span class="small" style="color: var(--scv-accent); font-size: 0.76rem;">Tạo CV để AI phân tích +</span>
+                                <span class="small" style="color: var(--scv-accent); font-size: 0.76rem;">Đẩy CV lên Profile để AI phân tích →</span>
                             </div>
                         </a>
                     </div>
@@ -451,7 +451,8 @@
                                 <div class="cv-list-container pe-1" style="max-height: 300px; overflow-y: auto;">
                                     @foreach (var cv in cvs)
                                     {
-                                        var isPdf = !string.IsNullOrEmpty(cv.FileUploadUrl);
+                                        var isPdf = !string.IsNullOrEmpty(cv.FileUploadUrl) || string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                                        var isCanvas = !isPdf && string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
                                         <div class="cv-item-wrapper mb-2">
                                             <label class="w-100 mb-0 d-block" style="cursor: pointer;">
                                                 <input class="form-check-input d-none" type="radio" name="selectedResumeId" value="@cv.ResumeID" required />
@@ -460,11 +461,19 @@
                                                         <div class="radio-dot"></div>
                                                     </div>
                                                     <div class="flex-grow-1 overflow-hidden">
-                                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                                        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                                                             <span class="fw-bold text-truncate" style="font-size: 0.92rem; color: var(--scv-text);">@(cv.Title ?? "CV Chưa đặt tên")</span>
+                                                            @if (cv.IsPublic)
+                                                            {
+                                                                <span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 0.64rem;">Trên Profile</span>
+                                                            }
                                                             @if (isPdf)
                                                             {
                                                                 <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.66rem;">PDF</span>
+                                                            }
+                                                            else if (isCanvas)
+                                                            {
+                                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">Canvas CV</span>
                                                             }
                                                             else
                                                             {
