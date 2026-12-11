@@ -247,3 +247,9 @@
         text-align: left;
     }
 }
+
+
+/* Tự động ẩn các dòng checkbox chưa có dữ liệu để Modal QR gọn gàng, chỉ hiện thông tin thực tế */
+#smartCvQrModal .scv-qr-check-row:has(input:disabled) {
+    display: none;
+}

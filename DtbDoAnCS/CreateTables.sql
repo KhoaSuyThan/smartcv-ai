@@ -117,6 +117,7 @@ CREATE TABLE Users (
     LastLoginIP NVARCHAR(100) NULL, -- Địa chỉ IP của phiên đăng nhập gần nhất
     LastLoginDevice NVARCHAR(255) NULL, -- Tên thiết bị/trình duyệt của phiên đăng nhập gần nhất
     LastLoginLocation NVARCHAR(255) NULL, -- Địa điểm đăng nhập tương đối của phiên đăng nhập gần nhất
+    PrimaryPortfolioResumeId INT NULL, -- CV được chọn làm Portfolio chính trên /Account/Profile
     CONSTRAINT FK_Users_Companies FOREIGN KEY (CompanyID) REFERENCES Companies(CompanyID) ON DELETE SET NULL
 );
 

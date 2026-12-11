@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="~/css/pages/qr-contact-modal.css" asp-append-version="true" />
 
 <div class="modal fade" id="smartCvQrModal" tabindex="-1" aria-labelledby="smartCvQrModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content overflow-hidden">
             <div class="modal-header border-bottom px-4 py-3">
                 <div class="d-flex align-items-center gap-2">
@@ -25,7 +25,7 @@
                     <div class="col-lg-6">
                         <div class="scv-qr-panel mb-3">
                             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                <span class="scv-qr-group-heading mb-0">1. Định dạng mã QR</span>
+                                <span class="scv-qr-group-heading mb-0">1. Kiểu mã QR</span>
                                 <button type="button" id="btnQrResetPrivacy" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 0.74rem;">
                                     <i class="bi bi-shield-lock me-1"></i>Mặc định an toàn
                                 </button>
@@ -33,12 +33,12 @@
                             <div class="btn-group w-100" role="group" aria-label="Chế độ mã QR">
                                 <input type="radio" class="btn-check" name="qrShareMode" id="qrModeVcard" value="vcard" checked>
                                 <label class="btn btn-outline-primary btn-sm fw-semibold" for="qrModeVcard">
-                                    <i class="bi bi-person-vcard me-1"></i>Danh thiếp (vCard 3.0)
+                                    <i class="bi bi-person-vcard me-1"></i>Lưu danh bạ
                                 </label>
 
                                 <input type="radio" class="btn-check" name="qrShareMode" id="qrModeUrl" value="url">
                                 <label class="btn btn-outline-primary btn-sm fw-semibold" for="qrModeUrl">
-                                    <i class="bi bi-link-45deg me-1"></i>Chỉ đường dẫn công khai
+                                    <i class="bi bi-link-45deg me-1"></i>Mở link trực tiếp
                                 </label>
                             </div>
                         </div>
@@ -65,7 +65,7 @@
                         <!-- Chế độ Danh thiếp vCard -->
                         <div id="qrVcardFieldsWrap">
                             <div class="scv-qr-panel mb-3">
-                                <div class="scv-qr-group-heading">2. Thông tin công khai (Chủ động bật/tắt)</div>
+                                <div class="scv-qr-group-heading">2. Chọn thông tin muốn chia sẻ</div>
 
                                 <div class="form-check scv-qr-check-row">
                                     <input class="form-check-input" type="checkbox" id="qrFieldFullName">
@@ -150,42 +150,46 @@
                             </div>
                         </div>
 
-                        <!-- Cấu hình bản in -->
-                        <div class="scv-qr-panel">
-                            <div class="scv-qr-group-heading">Tối ưu quét trên iOS / Android &amp; Bản in</div>
-                            <div class="row g-2">
+                        <!-- Cấu hình bản in (thu gọn mặc định) -->
+                        <details class="scv-qr-panel">
+                            <summary class="scv-qr-group-heading mb-0 d-flex align-items-center justify-content-between" style="cursor: pointer; list-style: none;">
+                                <span><i class="bi bi-printer me-1"></i>Tùy chọn in ấn nâng cao</span>
+                                <i class="bi bi-chevron-down small"></i>
+                            </summary>
+                            <div class="row g-2 mt-2">
                                 <div class="col-sm-7">
-                                    <label class="form-label small fw-semibold mb-1" for="qrEccLevelSelect">Mức sửa lỗi (ECC)</label>
+                                    <label class="form-label small fw-semibold mb-1" for="qrEccLevelSelect">Độ bền quét (ECC)</label>
                                     <select id="qrEccLevelSelect" class="form-select form-select-sm">
-                                        <option value="M">M (15% - Mặc định cân đối)</option>
-                                        <option value="Q">Q (25% - Khuyên dùng cho bản in)</option>
-                                        <option value="H">H (30% - Chống trầy/mờ mực tối đa)</option>
+                                        <option value="M">M — Cân đối (Mặc định)</option>
+                                        <option value="Q">Q — Tốt cho bản in</option>
+                                        <option value="H">H — Chống mờ tối đa</option>
                                     </select>
                                 </div>
                                 <div class="col-sm-5">
                                     <label class="form-label small fw-semibold mb-1" for="qrPrintSizeSelect">Kích thước in</label>
                                     <select id="qrPrintSizeSelect" class="form-select form-select-sm">
-                                        <option value="2.5">2.5 × 2.5 cm (Gọn)</option>
-                                        <option value="3.5" selected>3.5 × 3.5 cm (Chuẩn CV)</option>
-                                        <option value="5">5.0 × 5.0 cm (Danh thiếp)</option>
+                                        <option value="2.5">2.5 × 2.5 cm</option>
+                                        <option value="3.5" selected>3.5 × 3.5 cm</option>
+                                        <option value="5">5.0 × 5.0 cm</option>
                                     </select>
                                 </div>
                             </div>
-                        </div>
+                        </details>
                     </div>
 
-                    <!-- CỘT PHẢI: Mã QR, Preview dữ liệu trước khi tải/lưu danh bạ & Nút xuất -->
+                    <!-- CỘT PHẢI: Mã QR, tóm tắt nội dung & Nút xuất gọn gàng -->
                     <div class="col-lg-6">
                         <div class="scv-qr-stage-wrap mb-3">
                             <div id="qrSvgStage" class="scv-qr-stage" aria-live="polite"></div>
-                            <span id="qrSpecBadge" class="scv-qr-spec-chip">Đang tạo mã QR...</span>
-                            <div id="qrScanabilityHint" class="small scv-qr-muted text-center"></div>
+                            <span id="qrSpecBadge" class="scv-qr-spec-chip d-none">Đang tạo mã QR...</span>
+                            <div id="qrScanabilityHint" class="d-none"></div>
+                            <div class="small scv-qr-muted text-center mt-1">Quét trực tiếp bằng camera điện thoại</div>
                         </div>
 
                         <div class="scv-qr-panel-surface mb-3">
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                                 <span class="fw-bold small scv-qr-title">
-                                    <i class="bi bi-eye me-1 text-primary"></i>Xem trước dữ liệu trước khi tải / lưu danh bạ
+                                    <i class="bi bi-check2-square me-1 text-primary"></i>Nội dung trong mã QR
                                 </span>
                                 <span id="qrPrivacyStatusBadge" class="scv-qr-pill scv-qr-pill-safe"></span>
                             </div>
@@ -193,26 +197,30 @@
                             <div id="qrPreviewFieldsList" class="scv-qr-preview-list mb-2"></div>
 
                             <details>
-                                <summary class="small fw-semibold scv-qr-muted" style="cursor: pointer;">
-                                    Xem nguyên văn dữ liệu sẽ mã hóa (vCard 3.0 / URL)
+                                <summary class="small scv-qr-muted" style="cursor: pointer;">
+                                    Xem dữ liệu gốc
                                 </summary>
                                 <pre id="qrRawPayloadCode" class="scv-qr-raw-code"></pre>
                             </details>
                         </div>
 
-                        <div class="d-flex flex-wrap gap-2">
-                            <button type="button" id="btnDownloadQrPng" class="btn btn-primary btn-sm px-3 fw-semibold flex-grow-1">
-                                <i class="bi bi-download me-1"></i>Tải PNG (1024px)
-                            </button>
-                            <button type="button" id="btnDownloadQrSvg" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
-                                <i class="bi bi-filetype-svg me-1"></i>Tải SVG
-                            </button>
-                            <button type="button" id="btnPrintQrCard" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
-                                <i class="bi bi-printer me-1"></i>In thẻ QR
-                            </button>
-                            <button type="button" id="btnDownloadVCard" class="btn btn-outline-primary btn-sm px-3 fw-semibold">
-                                <i class="bi bi-person-plus me-1"></i>Lưu danh bạ (.vcf)
-                            </button>
+                        <div class="d-grid gap-2">
+                            <div class="d-flex gap-2">
+                                <button type="button" id="btnDownloadQrPng" class="btn btn-primary btn-sm px-3 py-2 fw-semibold flex-grow-1 text-nowrap">
+                                    <i class="bi bi-download me-1"></i>Tải ảnh QR
+                                </button>
+                                <button type="button" id="btnDownloadVCard" class="btn btn-outline-primary btn-sm px-3 py-2 fw-semibold flex-grow-1 text-nowrap">
+                                    <i class="bi bi-person-plus me-1"></i>Lưu danh bạ
+                                </button>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="btnDownloadQrSvg" class="btn btn-outline-secondary btn-sm px-3 fw-semibold flex-grow-1 text-nowrap">
+                                    <i class="bi bi-filetype-svg me-1"></i>Tải SVG
+                                </button>
+                                <button type="button" id="btnPrintQrCard" class="btn btn-outline-secondary btn-sm px-3 fw-semibold flex-grow-1 text-nowrap">
+                                    <i class="bi bi-printer me-1"></i>In thẻ QR
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

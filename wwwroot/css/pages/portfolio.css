@@ -717,3 +717,138 @@
         justify-content: center;
     }
 }
+
+
+/* ============================================================================
+   Bổ sung giao diện Portfolio gọn (4/1/1, Khối liên hệ, Xem như khách, Giải thưởng)
+   ============================================================================ */
+#scv-portfolio-page .scv-pf-guest-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    margin-bottom: 1rem;
+    border-radius: 12px;
+    background: rgba(37, 99, 235, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: var(--scv-text);
+    font-size: 0.84rem;
+}
+
+#scv-portfolio-page .scv-pf-chip-preview {
+    background: rgba(37, 99, 235, 0.14);
+    color: var(--scv-accent);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+#scv-portfolio-page .scv-pf-chip-preview:hover {
+    background: var(--scv-accent);
+    color: #ffffff;
+}
+
+#scv-portfolio-page .scv-pf-hero-right {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+#scv-portfolio-page .scv-pf-contact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-left: 0.25rem;
+}
+
+#scv-portfolio-page .scv-pf-contact-ico {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#scv-portfolio-page .scv-pf-contact-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.58rem 1.05rem;
+    border-radius: 999px;
+    border: 1px solid #10b981;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #ffffff;
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.32);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+#scv-portfolio-page .scv-pf-contact-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.45);
+    filter: brightness(1.06);
+}
+
+#scv-portfolio-page .scv-pf-contact-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.83rem;
+    color: var(--scv-text-secondary);
+}
+#scv-portfolio-page .scv-pf-contact-line i {
+    color: var(--scv-accent);
+    flex-shrink: 0;
+}
+
+#scv-portfolio-page .scv-pf-action-411 {
+    display: grid;
+    grid-template-columns: 4fr 1fr 1fr;
+    gap: 6px;
+    align-items: stretch;
+}
+#scv-portfolio-page .scv-pf-411-main {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+#scv-portfolio-page .scv-pf-411-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+    border-radius: 999px;
+    min-width: 0;
+}
+
+#scv-portfolio-page .scv-pf-owner-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+#scv-portfolio-page .scv-pf-owner-row .scv-pf-btn {
+    font-size: 0.8rem;
+    padding: 0.45rem 0.6rem;
+    justify-content: center;
+}
+
+#scv-portfolio-page .scv-pf-award-item {
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+}

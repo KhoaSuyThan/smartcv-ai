@@ -25,6 +25,12 @@ BEGIN
 
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Resumes') AND name = 'AllowSearchIndexing')
         ALTER TABLE [dbo].[Resumes] ADD [AllowSearchIndexing] BIT NOT NULL CONSTRAINT [DF_Resumes_AllowSearchIndexing] DEFAULT 0;
+END
+
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'Users')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = 'PrimaryPortfolioResumeId')
+        ALTER TABLE [dbo].[Users] ADD [PrimaryPortfolioResumeId] INT NULL;
 END";
 
             const string normalizeAndIndexSql = @"

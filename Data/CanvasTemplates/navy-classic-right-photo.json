@@ -1,7 +1,7 @@
 {
   "metadata": {
     "templateKey": "navy-classic-right-photo",
-    "templateName": "Classic Navy Photo",
+    "templateName": "Cổ Điển Ảnh Phải",
     "industryCategory": "Kinh doanh, Chuyên nghiệp, Thực tập",
     "layoutType": "single-column",
     "badge": "Chuẩn ATS",
@@ -70,15 +70,27 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "Bán hàng & Tư vấn:", "desc": "Kỹ năng đàm phán, chốt đơn B2B/B2C, xử lý từ chối, thuyết trình" },
-          { "name": "Công cụ & Quản trị:", "desc": "HubSpot CRM, Excel nâng cao, Zalo OA, Email Marketing, lập báo cáo doanh số" },
-          { "name": "Ngoại ngữ & Mềm:", "desc": "Tiếng Anh giao tiếp tốt, làm việc nhóm, quản lý thời gian hiệu quả" }
+          {
+            "name": "Bán hàng & Tư vấn:",
+            "desc": "Kỹ năng đàm phán, chốt đơn B2B/B2C, xử lý từ chối, thuyết trình"
+          },
+          {
+            "name": "Công cụ & Quản trị:",
+            "desc": "HubSpot CRM, Excel nâng cao, Zalo OA, Email Marketing, lập báo cáo doanh số"
+          },
+          {
+            "name": "Ngoại ngữ & Mềm:",
+            "desc": "Tiếng Anh giao tiếp tốt, làm việc nhóm, quản lý thời gian hiệu quả"
+          }
         ]
       }
     }
   },
   "blueprint": {
-    "pageSize": { "widthPx": 794, "heightPx": 1123 },
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
     "pageBackground": "$theme.backgroundColor",
     "continuationDecorations": [],
     "staticElements": [
@@ -99,7 +111,10 @@
         "color": "$theme.primaryColor",
         "themeRole": "primary",
         "placeholder": "Họ và tên ứng viên",
-        "binding": { "target": "general.fullName", "mode": "two-way" }
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-jobtitle",
@@ -118,7 +133,10 @@
         "color": "$theme.mutedColor",
         "themeRole": "muted",
         "placeholder": "Vị trí ứng tuyển",
-        "binding": { "target": "general.jobTitle", "mode": "two-way" }
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-lbl-phone",
@@ -154,7 +172,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "0904 680 558",
-        "binding": { "target": "general.phone", "mode": "two-way" }
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-lbl-email",
@@ -190,7 +211,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "email@smartcv.vn",
-        "binding": { "target": "general.email", "mode": "two-way" }
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-lbl-address",
@@ -226,7 +250,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Hà Nội",
-        "binding": { "target": "general.address", "mode": "two-way" }
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-avatar",
@@ -292,7 +319,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Tóm tắt mục tiêu nghề nghiệp và năng lực chuyên môn...",
-        "binding": { "target": "general.summary", "mode": "two-way" }
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
       }
     ],
     "flows": [
@@ -358,7 +388,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "2018 - 2022",
-                "binding": { "target": "sections.education.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-school",
@@ -375,7 +408,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên trường Đại học",
-                "binding": { "target": "sections.education.items.{i}.school", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-major",
@@ -391,7 +427,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Chuyên ngành đào tạo",
-                "binding": { "target": "sections.education.items.{i}.major", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-desc",
@@ -407,7 +446,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "GPA và thành tích nổi bật",
-                "binding": { "target": "sections.education.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -467,7 +509,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "MM/YYYY - Nay",
-                "binding": { "target": "sections.experience.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-company",
@@ -484,7 +529,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên công ty / dự án",
-                "binding": { "target": "sections.experience.items.{i}.company", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-role",
@@ -501,7 +549,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Vị trí công việc",
-                "binding": { "target": "sections.experience.items.{i}.role", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-desc",
@@ -518,7 +569,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả trách nhiệm và kết quả đạt được...",
-                "binding": { "target": "sections.experience.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -578,7 +632,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Nhóm kỹ năng:",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-skill-desc-{i}",
@@ -594,7 +651,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Liệt kê kỹ năng chuyên môn...",
-                "binding": { "target": "sections.skills.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           }

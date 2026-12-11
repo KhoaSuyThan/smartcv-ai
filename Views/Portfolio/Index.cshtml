@@ -15,6 +15,19 @@
 
 <div id="scv-portfolio-page">
     <div class="container">
+        @if (Model.IsGuestPreview)
+        {
+            <div class="scv-pf-guest-banner">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-eye-fill"></i>
+                    <span>Bạn đang xem Portfolio dưới góc nhìn của <strong>khách bên ngoài</strong> (ẩn các nút quản trị và bảo mật thông tin liên hệ).</span>
+                </div>
+                <a href="/p/@Model.ActiveSlug" class="scv-pf-btn scv-pf-btn-primary py-1 px-3 text-nowrap">
+                    <i class="bi bi-arrow-left me-1"></i> Quay lại chế độ chủ sở hữu
+                </a>
+            </div>
+        }
+
         <!-- Header Profile Card chuẩn SaaS -->
         <section class="scv-pf-header-card">
             <div class="scv-pf-top-strip">
@@ -23,16 +36,22 @@
                     <span>Trang Portfolio Trực Tuyến</span>
                 </span>
                 <div class="scv-pf-status-pills">
+                    @if (Model.IsOwner && !string.IsNullOrEmpty(Model.ActiveSlug))
+                    {
+                        <a href="/p/@Model.ActiveSlug?preview=guest" class="scv-pf-chip scv-pf-chip-preview text-decoration-none" title="Xem Portfolio dưới góc nhìn của người ngoài">
+                            <i class="bi bi-eye"></i> Xem như khách
+                        </a>
+                    }
                     @if (Model.HasPasscode)
                     {
                         <span class="scv-pf-chip scv-pf-chip-warning">
-                            <i class="bi bi-shield-lock-fill"></i> Bảo vệ bằng Passcode
+                            <i class="bi bi-shield-lock-fill"></i> Passcode
                         </span>
                     }
-                    @if (!Model.AllowSearchIndexing)
+                    @if (Model.IsOwner && !Model.AllowSearchIndexing)
                     {
                         <span class="scv-pf-chip scv-pf-chip-muted">
-                            <i class="bi bi-eye-slash"></i> Chặn lập chỉ mục (noindex)
+                            <i class="bi bi-eye-slash"></i> Ẩn khỏi Google
                         </span>
                     }
                 </div>
@@ -40,7 +59,7 @@
 
             <div class="scv-pf-header-body">
                 <div class="row align-items-center g-4">
-                    <div class="col-lg-8">
+                    <div class="col-lg-7">
                         <div class="scv-pf-identity">
                             <div class="scv-pf-avatar-wrap">
                                 <img src="@avatarSrc" alt="@Model.FullName" class="scv-pf-avatar" onerror="this.src='@defaultAvatar'" />
@@ -70,60 +89,71 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Thông tin liên hệ nằm ngay dưới Avatar, mỗi loại 1 hàng kèm icon -->
+                        <div class="scv-pf-contact-list mt-3">
+                            <div class="scv-pf-contact-line">
+                                <span class="scv-pf-contact-ico"><i class="bi bi-envelope-fill"></i></span>
+                                <span class="text-truncate">@(Model.IsViewerAuthorized ? (Model.Email ?? "Chưa cập nhật") : (Model.MaskedEmail ?? "Nhấn Liên hệ để kết nối"))</span>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(Model.Phone) || !string.IsNullOrWhiteSpace(Model.MaskedPhone))
+                            {
+                                <div class="scv-pf-contact-line">
+                                    <span class="scv-pf-contact-ico"><i class="bi bi-telephone-fill"></i></span>
+                                    <span class="text-truncate">@(Model.IsViewerAuthorized ? Model.Phone : Model.MaskedPhone)</span>
+                                </div>
+                            }
+                            <div class="scv-pf-contact-line">
+                                <span class="scv-pf-contact-ico"><i class="bi bi-geo-alt-fill"></i></span>
+                                <span class="text-truncate">@(string.IsNullOrWhiteSpace(Model.ExpectedLocation) ? "Việt Nam" : Model.ExpectedLocation)</span>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-lg-4">
-                        <div class="scv-pf-actions">
-                            @if (Model.IsOwner)
-                            {
-                                <button type="button" class="scv-pf-btn scv-pf-btn-primary w-100" onclick="copyPortfolioLink()">
-                                    <i class="bi bi-link-45deg"></i> Sao chép Link Portfolio
-                                </button>
-                                <div class="d-flex gap-2">
-                                    <button type="button" class="scv-pf-btn scv-pf-btn-outline flex-grow-1" data-bs-toggle="modal" data-bs-target="#contactModal">
-                                        <i class="bi bi-envelope"></i> Liên hệ
-                                    </button>
-                                    @if (Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug))
-                                    {
-                                        <a href="@Model.FeaturedResume.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-surface flex-grow-1">
-                                            <i class="bi bi-file-earmark-person"></i> Xem CV
-                                        </a>
-                                    }
-                                </div>
-                                <button type="button"
-                                        id="btnOpenPortfolioQrModal"
-                                        class="scv-pf-btn scv-pf-btn-outline w-100"
-                                        onclick="openPortfolioQrModal()">
-                                    <i class="bi bi-qr-code"></i> Mã QR &amp; Lưu danh bạ
-                                </button>
-                                @if (Model.FeaturedResume != null)
-                                {
-                                    <a href="/Resume/Analytics/@Model.FeaturedResume.ResumeID"
-                                       class="scv-pf-btn scv-pf-btn-surface w-100">
-                                        <i class="bi bi-bar-chart-line"></i> Thống kê lượt xem
-                                    </a>
-                                    <button type="button"
-                                            class="scv-pf-btn scv-pf-btn-surface w-100"
-                                            onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@Model.FeaturedResume.ResumeID)">
-                                        <i class="bi bi-sliders"></i> Quản lý chia sẻ &amp; Bảo mật
-                                    </button>
-                                }
-                            }
-                            else
-                            {
+                    <div class="col-lg-5">
+                        <div class="scv-pf-hero-right">
+                            <!-- Nút CTA Liên hệ nổi bật -->
+                            <button type="button" class="scv-pf-contact-cta w-100" data-bs-toggle="modal" data-bs-target="#contactModal">
+                                <i class="bi bi-send-fill"></i>
+                                <span>Liên hệ ngay</span>
+                            </button>
+
+                            <!-- Hàng nút chính tỷ lệ 4 / 1 / 1 đồng bộ với Profile ngoài: Xem CV | Copy | QR -->
+                            @{
                                 bool hasFeaturedCv = Model.FeaturedResume != null && !string.IsNullOrEmpty(Model.FeaturedResume.Slug);
-                                if (hasFeaturedCv)
+                            }
+                            <div class="scv-pf-action-411">
+                                @if (hasFeaturedCv)
                                 {
-                                    <a href="@Model.FeaturedResume!.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-primary w-100">
-                                        <i class="bi bi-file-earmark-person"></i> Xem CV
+                                    <a href="@Model.FeaturedResume!.PublicViewUrl" target="_blank" class="scv-pf-btn scv-pf-btn-primary scv-pf-411-main">
+                                        <i class="bi bi-file-earmark-person"></i><span>Xem CV</span>
                                     </a>
                                 }
-                                <button type="button"
-                                        class="scv-pf-btn @(hasFeaturedCv ? "scv-pf-btn-outline" : "scv-pf-btn-primary") w-100"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#contactModal">
-                                    <i class="bi bi-envelope"></i> Liên hệ
+                                else
+                                {
+                                    <button type="button" class="scv-pf-btn scv-pf-btn-primary scv-pf-411-main" data-bs-toggle="modal" data-bs-target="#contactModal">
+                                        <i class="bi bi-envelope"></i><span>Liên hệ</span>
+                                    </button>
+                                }
+                                <button type="button" class="scv-pf-btn scv-pf-btn-outline scv-pf-411-icon" onclick="copyPortfolioLink()" title="Sao chép link Portfolio">
+                                    <i class="bi bi-copy"></i>
                                 </button>
+                                <button type="button" id="btnOpenPortfolioQrModal" class="scv-pf-btn scv-pf-btn-surface scv-pf-411-icon" onclick="openPortfolioQrModal()" title="Mã QR &amp; Lưu danh bạ">
+                                    <i class="bi bi-qr-code"></i>
+                                </button>
+                            </div>
+
+                            <!-- Dòng nút quản trị chủ sở hữu: Thống kê & Quản lý chia sẻ trên cùng 1 dòng -->
+                            @if (Model.IsOwner && Model.FeaturedResume != null)
+                            {
+                                <div class="scv-pf-owner-row">
+                                    <a href="/Resume/Analytics/@Model.FeaturedResume.ResumeID" class="scv-pf-btn scv-pf-btn-surface text-nowrap">
+                                        <i class="bi bi-bar-chart-line"></i><span>Thống kê lượt xem</span>
+                                    </a>
+                                    <button type="button" class="scv-pf-btn scv-pf-btn-surface text-nowrap" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@Model.FeaturedResume.ResumeID)">
+                                        <i class="bi bi-sliders"></i><span>Chia sẻ &amp; Bảo mật</span>
+                                    </button>
+                                </div>
                             }
                         </div>
                     </div>
@@ -281,12 +311,35 @@
                         </div>
                     }
 
+                    @if (Model.Awards.Any())
+                    {
+                        <div class="scv-pf-card">
+                            <h2 class="scv-pf-section-title">
+                                <i class="bi bi-trophy-fill"></i> Chứng chỉ &amp; Giải thưởng
+                            </h2>
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var aw in Model.Awards)
+                                {
+                                    <div class="scv-pf-award-item">
+                                        <div class="fw-semibold small" style="color: var(--scv-text);">@aw.Title</div>
+                                        @if (!string.IsNullOrWhiteSpace(aw.Issuer) || !string.IsNullOrWhiteSpace(aw.Year))
+                                        {
+                                            <div class="small" style="color: var(--scv-text-muted); font-size: 0.76rem;">
+                                                @string.Join(" · ", new[] { aw.Issuer, aw.Year }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
                     <div class="scv-pf-card">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h2 class="scv-pf-section-title mb-0">
                                 <i class="bi bi-file-earmark-text-fill"></i> Hồ sơ CV trực tuyến
                             </h2>
-                            <span class="scv-pf-chip scv-pf-chip-muted">@Model.PublicResumes.Count bản</span>
+                            <span class="scv-pf-chip scv-pf-chip-muted">CV chính</span>
                         </div>
 
                         @if (!Model.PublicResumes.Any())
@@ -387,12 +440,35 @@
                         </div>
                     }
 
+                    @if (Model.Awards.Any())
+                    {
+                        <div class="scv-pf-card">
+                            <h2 class="scv-pf-section-title">
+                                <i class="bi bi-trophy-fill"></i> Chứng chỉ &amp; Giải thưởng
+                            </h2>
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var aw in Model.Awards)
+                                {
+                                    <div class="scv-pf-award-item">
+                                        <div class="fw-semibold small" style="color: var(--scv-text);">@aw.Title</div>
+                                        @if (!string.IsNullOrWhiteSpace(aw.Issuer) || !string.IsNullOrWhiteSpace(aw.Year))
+                                        {
+                                            <div class="small" style="color: var(--scv-text-muted); font-size: 0.76rem;">
+                                                @string.Join(" · ", new[] { aw.Issuer, aw.Year }.Where(x => !string.IsNullOrWhiteSpace(x)))
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
                     <div class="scv-pf-card">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h2 class="scv-pf-section-title mb-0">
                                 <i class="bi bi-file-earmark-text-fill"></i> Hồ sơ CV trực tuyến
                             </h2>
-                            <span class="scv-pf-chip scv-pf-chip-muted">@Model.PublicResumes.Count bản</span>
+                            <span class="scv-pf-chip scv-pf-chip-muted">CV chính</span>
                         </div>
 
                         @if (!Model.PublicResumes.Any())

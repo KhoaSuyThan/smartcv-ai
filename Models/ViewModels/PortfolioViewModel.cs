@@ -37,9 +37,11 @@ namespace DoAnCS.Models.ViewModels
         /// </summary>
         public bool IsViewerAuthorized { get; set; }
         public bool IsOwner { get; set; }
+        public bool IsGuestPreview { get; set; }
 
         public List<PortfolioSocialLink> SocialLinks { get; set; } = new();
         public List<string> Skills { get; set; } = new();
+        public List<PortfolioAwardItem> Awards { get; set; } = new();
         public List<PortfolioResumeItem> PublicResumes { get; set; } = new();
         public PortfolioResumeItem? FeaturedResume { get; set; }
         public List<PortfolioTimelineItem> TimelineItems { get; set; } = new();
@@ -88,5 +90,12 @@ namespace DoAnCS.Models.ViewModels
         public string? Description { get; set; }
         public string IconClass { get; set; } = "bi-briefcase-fill";
         public string BadgeClass { get; set; } = "bg-primary";
+    }
+
+    public class PortfolioAwardItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string? Year { get; set; }
+        public string? Issuer { get; set; }
     }
 }

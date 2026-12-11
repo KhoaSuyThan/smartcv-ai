@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "metadata": {
     "templateKey": "modern-minimalist",
-    "templateName": "Modern Minimalist",
+    "templateName": "Tối Giản Chuẩn ATS",
     "industryCategory": "IT / Kỹ sư Phần mềm",
     "layoutType": "single-column",
     "badge": "Khuyên dùng cho Tech / Dev",
@@ -73,16 +73,31 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "Backend & Framework:", "desc": "C#, ASP.NET Core, Entity Framework Core, Python (FastAPI), RESTful API, SignalR" },
-          { "name": "Cơ sở dữ liệu & Cache:", "desc": "SQL Server, PostgreSQL, Redis Caching, thiết kế CSDL & tối ưu truy vấn" },
-          { "name": "DevOps & Kiểm thử:", "desc": "Docker, Git, CI/CD (GitHub Actions), xUnit Testing, Clean Architecture" },
-          { "name": "Ngoại ngữ & Làm việc:", "desc": "Đọc hiểu tài liệu kỹ thuật tiếng Anh (TOEIC 780), làm việc nhóm Agile/Scrum" }
+          {
+            "name": "Backend & Framework:",
+            "desc": "C#, ASP.NET Core, Entity Framework Core, Python (FastAPI), RESTful API, SignalR"
+          },
+          {
+            "name": "Cơ sở dữ liệu & Cache:",
+            "desc": "SQL Server, PostgreSQL, Redis Caching, thiết kế CSDL & tối ưu truy vấn"
+          },
+          {
+            "name": "DevOps & Kiểm thử:",
+            "desc": "Docker, Git, CI/CD (GitHub Actions), xUnit Testing, Clean Architecture"
+          },
+          {
+            "name": "Ngoại ngữ & Làm việc:",
+            "desc": "Đọc hiểu tài liệu kỹ thuật tiếng Anh (TOEIC 780), làm việc nhóm Agile/Scrum"
+          }
         ]
       }
     }
   },
   "blueprint": {
-    "pageSize": { "widthPx": 794, "heightPx": 1123 },
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
     "pageBackground": "$theme.backgroundColor",
     "continuationDecorations": [],
     "staticElements": [
@@ -103,7 +118,10 @@
         "color": "$theme.headingColor",
         "themeRole": "heading",
         "placeholder": "HỌ VÀ TÊN ỨNG VIÊN",
-        "binding": { "target": "general.fullName", "mode": "two-way" }
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-jobtitle",
@@ -122,7 +140,10 @@
         "color": "$theme.primaryColor",
         "themeRole": "primary",
         "placeholder": "Chức danh / Vị trí ứng tuyển",
-        "binding": { "target": "general.jobTitle", "mode": "two-way" }
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-email",
@@ -141,7 +162,10 @@
         "color": "$theme.mutedColor",
         "themeRole": "muted",
         "placeholder": "email@smartcv.vn",
-        "binding": { "target": "general.email", "mode": "two-way" }
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-phone",
@@ -160,7 +184,10 @@
         "color": "$theme.mutedColor",
         "themeRole": "muted",
         "placeholder": "0912 345 678",
-        "binding": { "target": "general.phone", "mode": "two-way" }
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-address",
@@ -180,7 +207,10 @@
         "color": "$theme.mutedColor",
         "themeRole": "muted",
         "placeholder": "TP. Hồ Chí Minh",
-        "binding": { "target": "general.address", "mode": "two-way" }
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-divider-header",
@@ -233,7 +263,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn và định hướng đóng góp giá trị...",
-        "binding": { "target": "general.summary", "mode": "two-way" }
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
       }
     ],
     "flows": [
@@ -302,7 +335,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Vị trí công việc",
-                "binding": { "target": "sections.experience.items.{i}.role", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-time",
@@ -320,7 +356,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "MM/YYYY - Hiện tại",
-                "binding": { "target": "sections.experience.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-company",
@@ -337,7 +376,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Tên công ty / Tổ chức",
-                "binding": { "target": "sections.experience.items.{i}.company", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-desc",
@@ -355,7 +397,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả trách nhiệm chính và kết quả công việc đạt được...",
-                "binding": { "target": "sections.experience.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -416,7 +461,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên trường Đại học / Cơ sở đào tạo",
-                "binding": { "target": "sections.education.items.{i}.school", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-time",
@@ -434,7 +482,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "2020 - 2024",
-                "binding": { "target": "sections.education.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-major",
@@ -451,7 +502,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Chuyên ngành / Bằng cấp",
-                "binding": { "target": "sections.education.items.{i}.major", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-desc",
@@ -468,7 +522,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Xếp loại tốt nghiệp • GPA",
-                "binding": { "target": "sections.education.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -528,7 +585,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Nhóm kỹ năng:",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-skill-desc-{i}",
@@ -546,7 +606,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Liệt kê công nghệ, công cụ và kỹ năng cụ thể cách nhau bằng dấu phẩy...",
-                "binding": { "target": "sections.skills.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           }

@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "metadata": {
     "templateKey": "creative-timeline",
-    "templateName": "Creative Timeline",
+    "templateName": "Trục Thời Gian",
     "industryCategory": "Product / Marketing / Thiết kế",
     "layoutType": "single-column",
     "badge": "Sáng tạo & Hiện đại",
@@ -74,16 +74,31 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "UI/UX Design:", "desc": "Figma, Design System, Wireframing, Interactive Prototyping, Responsive Web/App" },
-          { "name": "Nghiên cứu & Kiểm thử:", "desc": "User Research, Usability Testing, Information Architecture, User Flow" },
-          { "name": "Công cụ & Frontend:", "desc": "Adobe Illustrator, Motion UI, HTML5/CSS3, phối hợp Design Handoff với Dev" },
-          { "name": "Tư duy sản phẩm:", "desc": "Product Thinking, phân tích phễu chuyển đổi & tối ưu trải nghiệm người dùng" }
+          {
+            "name": "UI/UX Design:",
+            "desc": "Figma, Design System, Wireframing, Interactive Prototyping, Responsive Web/App"
+          },
+          {
+            "name": "Nghiên cứu & Kiểm thử:",
+            "desc": "User Research, Usability Testing, Information Architecture, User Flow"
+          },
+          {
+            "name": "Công cụ & Frontend:",
+            "desc": "Adobe Illustrator, Motion UI, HTML5/CSS3, phối hợp Design Handoff với Dev"
+          },
+          {
+            "name": "Tư duy sản phẩm:",
+            "desc": "Product Thinking, phân tích phễu chuyển đổi & tối ưu trải nghiệm người dùng"
+          }
         ]
       }
     }
   },
   "blueprint": {
-    "pageSize": { "widthPx": 794, "heightPx": 1123 },
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
     "pageBackground": "$theme.backgroundColor",
     "continuationDecorations": [],
     "staticElements": [
@@ -149,7 +164,10 @@
         "fontWeight": "bold",
         "color": "#ffffff",
         "placeholder": "HỌ VÀ TÊN ỨNG VIÊN",
-        "binding": { "target": "general.fullName", "mode": "two-way" }
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-jobtitle",
@@ -167,7 +185,10 @@
         "fontWeight": "600",
         "color": "#c7d2fe",
         "placeholder": "Product Designer / Marketing Specialist",
-        "binding": { "target": "general.jobTitle", "mode": "two-way" }
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-email",
@@ -185,7 +206,10 @@
         "fontWeight": "normal",
         "color": "#e2e8f0",
         "placeholder": "email@smartcv.vn",
-        "binding": { "target": "general.email", "mode": "two-way" }
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-phone",
@@ -203,7 +227,10 @@
         "fontWeight": "normal",
         "color": "#e2e8f0",
         "placeholder": "0987 654 321",
-        "binding": { "target": "general.phone", "mode": "two-way" }
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-address",
@@ -222,7 +249,10 @@
         "textAlign": "right",
         "color": "#e2e8f0",
         "placeholder": "Hà Nội, Việt Nam",
-        "binding": { "target": "general.address", "mode": "two-way" }
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-sec-summary-title",
@@ -260,7 +290,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Tóm tắt tư duy thiết kế sản phẩm, kinh nghiệm thực chiến và định hướng sáng tạo...",
-        "binding": { "target": "general.summary", "mode": "two-way" }
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
       }
     ],
     "flows": [
@@ -337,7 +370,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Vị trí công việc / Dự án",
-                "binding": { "target": "sections.experience.items.{i}.role", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-time",
@@ -355,7 +391,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "MM/YYYY - Hiện tại",
-                "binding": { "target": "sections.experience.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-company",
@@ -372,7 +411,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "Tên Studio / Công ty",
-                "binding": { "target": "sections.experience.items.{i}.company", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-{i}-desc",
@@ -390,7 +432,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả giải pháp thiết kế và tác động thực tế...",
-                "binding": { "target": "sections.experience.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -438,7 +483,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên trường Đại học / Học viện",
-                "binding": { "target": "sections.education.items.{i}.school", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-time",
@@ -456,7 +504,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "2019 - 2023",
-                "binding": { "target": "sections.education.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-major",
@@ -473,7 +524,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "Chuyên ngành thiết kế / truyền thông",
-                "binding": { "target": "sections.education.items.{i}.major", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-{i}-desc",
@@ -490,7 +544,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Thành tích nổi bật",
-                "binding": { "target": "sections.education.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -551,7 +608,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Nhóm kỹ năng:",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-skill-desc-{i}",
@@ -569,7 +629,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Liệt kê công cụ và kỹ năng chuyên môn...",
-                "binding": { "target": "sections.skills.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           }

@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "metadata": {
     "templateKey": "modern-blue-sidebar",
-    "templateName": "Modern Blue Sidebar",
+    "templateName": "Thanh Lịch Xanh Băng",
     "industryCategory": "Marketing, Kinh doanh, Sáng tạo",
     "layoutType": "two-column",
     "badge": "Hiện đại & Nổi bật",
@@ -57,11 +57,21 @@
         "title": "Kỹ năng",
         "isVisible": true,
         "items": [
-          { "name": "Google Ads & Meta Ads" },
-          { "name": "SEO & Content Strategy" },
-          { "name": "Google Analytics 4 / Looker" },
-          { "name": "CRM & Email Automation" },
-          { "name": "Tiếng Anh thương mại (TOEIC 885)" }
+          {
+            "name": "Google Ads & Meta Ads"
+          },
+          {
+            "name": "SEO & Content Strategy"
+          },
+          {
+            "name": "Google Analytics 4 / Looker"
+          },
+          {
+            "name": "CRM & Email Automation"
+          },
+          {
+            "name": "Tiếng Anh thương mại (TOEIC 885)"
+          }
         ]
       },
       "experience": {
@@ -96,7 +106,10 @@
     }
   },
   "blueprint": {
-    "pageSize": { "widthPx": 794, "heightPx": 1123 },
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
     "pageBackground": "$theme.backgroundColor",
     "continuationDecorations": [
       {
@@ -214,7 +227,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "0908 321 654",
-        "binding": { "target": "general.phone", "mode": "two-way" }
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-email",
@@ -232,7 +248,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "email@smartcv.vn",
-        "binding": { "target": "general.email", "mode": "two-way" }
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-address",
@@ -250,7 +269,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "TP. Hồ Chí Minh",
-        "binding": { "target": "general.address", "mode": "two-way" }
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-fullname",
@@ -269,7 +291,10 @@
         "color": "$theme.primaryColor",
         "themeRole": "primary",
         "placeholder": "HỌ VÀ TÊN ỨNG VIÊN",
-        "binding": { "target": "general.fullName", "mode": "two-way" }
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-jobtitle",
@@ -289,7 +314,10 @@
         "color": "$theme.mutedColor",
         "themeRole": "muted",
         "placeholder": "CHỨC DANH ỨNG TUYỂN",
-        "binding": { "target": "general.jobTitle", "mode": "two-way" }
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-sec-summary-title",
@@ -342,7 +370,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn...",
-        "binding": { "target": "general.summary", "mode": "two-way" }
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
       }
     ],
     "flows": [
@@ -409,7 +440,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Trường Đại học",
-                "binding": { "target": "sections.education.items.{i}.school", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-side-edu-major-{i}",
@@ -426,7 +460,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Chuyên ngành",
-                "binding": { "target": "sections.education.items.{i}.major", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-side-edu-time-{i}",
@@ -442,7 +479,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "2018 - 2022",
-                "binding": { "target": "sections.education.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-side-edu-desc-{i}",
@@ -458,7 +498,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "GPA / Thành tích",
-                "binding": { "target": "sections.education.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -518,7 +561,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Kỹ năng chuyên môn",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
               }
             ]
           }
@@ -589,7 +635,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Vị trí công việc",
-                "binding": { "target": "sections.experience.items.{i}.role", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-time-p{p}-{i}",
@@ -606,7 +655,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "MM/YYYY - Hiện tại",
-                "binding": { "target": "sections.experience.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-company-p{p}-{i}",
@@ -624,7 +676,10 @@
                 "color": "$theme.primaryColor",
                 "themeRole": "primary",
                 "placeholder": "Tên doanh nghiệp",
-                "binding": { "target": "sections.experience.items.{i}.company", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-desc-p{p}-{i}",
@@ -641,7 +696,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả trách nhiệm chính và kết quả đạt được...",
-                "binding": { "target": "sections.experience.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -703,7 +761,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên chiến dịch / Dự án",
-                "binding": { "target": "sections.projects.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-proj-time-p{p}-{i}",
@@ -720,7 +781,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "Thời gian",
-                "binding": { "target": "sections.projects.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-proj-desc-p{p}-{i}",
@@ -737,7 +801,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả kết quả chiến dịch...",
-                "binding": { "target": "sections.projects.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           }

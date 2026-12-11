@@ -335,8 +335,8 @@ footer {
   color: #f8fafc !important; /* Chế độ tối: trắng sáng (slate-50) */
 }
 
-/* Ép màu chữ và màu nền cho tất cả các thẻ input, textarea chuẩn ở chế độ tối trên trang Builder (loại trừ vùng in CV và tờ giấy A4 Cover Letter) */
-[data-bs-theme="dark"] input:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
+/* Ép màu chữ và màu nền cho tất cả các thẻ input, textarea chuẩn ở chế độ tối trên trang Builder (loại trừ vùng in CV, tờ giấy A4 Cover Letter và nút gạt .form-check-input) */
+[data-bs-theme="dark"] input:not(.form-check-input):not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
 [data-bs-theme="dark"] textarea:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
 [data-bs-theme="dark"] select:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
 [data-bs-theme="dark"] [contenteditable="true"]:not(#cv-printable-area *):not(.template-card *):not(.cl-paper-sheet *):not(.force-light-card *),
@@ -344,6 +344,24 @@ footer {
   color: #f8fafc !important; /* Chữ trắng sáng rõ nét */
   background-color: #1e293b !important; /* Nền tối vừa để tương phản tốt */
   border-color: #334155 !important;
+}
+
+/* Giữ tương phản rõ ràng cho toàn bộ nút gạt (form-switch) trên chế độ tối */
+[data-bs-theme="dark"] .form-switch .form-check-input {
+  background-color: #334155 !important;
+  border-color: #64748b !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23cbd5e1'/%3e%3c/svg%3e") !important;
+}
+[data-bs-theme="dark"] .form-switch .form-check-input:checked {
+  background-color: #2563eb !important;
+  border-color: #3b82f6 !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e") !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+}
+[data-bs-theme="dark"] .form-switch #openToWorkSwitch:checked {
+  background-color: #10b981 !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
 }
 
 /* Tối ưu hóa hiển thị placeholder cho các input, textarea ở chế độ tối */

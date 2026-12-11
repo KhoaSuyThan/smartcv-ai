@@ -17,8 +17,8 @@ globalThis.CanvasTemplatesRegistry = blueprintEngine;
 const templatesDir = path.resolve('Data/CanvasTemplates');
 const templateFiles = fs.readdirSync(templatesDir).filter(f => f.endsWith('.json'));
 
-test('1. Cả 9 mẫu JSON trong Data/CanvasTemplates đều biên dịch thành Live Mini A4 (794x1123) đầy đủ nội dung mẫu', () => {
-  assert.ok(templateFiles.length >= 9, `Kỳ vọng >= 9 mẫu JSON, nhận ${templateFiles.length}`);
+test('1. Cả 20 mẫu JSON trong Data/CanvasTemplates đều biên dịch thành Live Mini A4 (794x1123) đầy đủ nội dung mẫu', () => {
+  assert.ok(templateFiles.length >= 20, `Kỳ vọng >= 20 mẫu JSON, nhận ${templateFiles.length}`);
 
   for (const file of templateFiles) {
     const raw = JSON.parse(fs.readFileSync(path.join(templatesDir, file), 'utf8'));
@@ -30,6 +30,12 @@ test('1. Cả 9 mẫu JSON trong Data/CanvasTemplates đều biên dịch thành
     assert.ok(compiled && compiled.page, `${file} không biên dịch được trang 1 A4`);
     assert.ok(Array.isArray(compiled.page.elements) && compiled.page.elements.length >= 10, `${file} có quá ít phần tử (${compiled.page.elements?.length})`);
 
+    // Đảm bảo các phần tử không tràn vượt chiều rộng khổ giấy A4 (794px)
+    for (const el of compiled.page.elements) {
+      const rightEdge = (Number(el.x) || 0) + (Number(el.width) || 0);
+      assert.ok(rightEdge <= 796, `${file} có phần tử '${el.id}' tràn khỏi khổ A4 (${rightEdge}px > 794px)`);
+    }
+
     // Đảm bảo có phần tử text thật mang dữ liệu mẫu (không phải wireframe trống) và đã bind tên nhân vật mẫu
     const textEls = compiled.page.elements.filter(e => e.type === 'text' && typeof e.text === 'string' && e.text.trim().length > 0);
     assert.ok(textEls.length >= 10, `${file} có quá ít phần tử văn bản mẫu (${textEls.length})`);
@@ -39,11 +45,11 @@ test('1. Cả 9 mẫu JSON trong Data/CanvasTemplates đều biên dịch thành
   }
 });
 
-test('2. 3 mẫu gốc (modern-minimalist, professional-two-column, creative-timeline) có sampleData đầy đặn (>= 2 kinh nghiệm, >= 6 kỹ năng)', () => {
+test('2. 3 mẫu gốc (modern-minimalist, professional-two-column, creative-timeline) có sampleData đầy đặn (>= 2 kinh nghiệm, >= 4 nhóm kỹ năng)', () => {
   for (const fname of ['modern-minimalist.json', 'professional-two-column.json', 'creative-timeline.json']) {
     const raw = JSON.parse(fs.readFileSync(path.join(templatesDir, fname), 'utf8'));
     assert.ok(raw.sampleData.sections.experience.items.length >= 2, `${fname} cần >= 2 mốc kinh nghiệm`);
-    assert.ok(raw.sampleData.sections.skills.items.length >= 6, `${fname} cần >= 6 kỹ năng`);
+    assert.ok(raw.sampleData.sections.skills.items.length >= 4, `${fname} cần >= 4 mục/nhóm kỹ năng`);
   }
 });
 

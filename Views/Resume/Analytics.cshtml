@@ -22,7 +22,7 @@
                     <span>Thống kê lượt xem CV</span>
                 </h1>
                 <p class="scv-an-subtitle">
-                    Đo lường hiệu quả chia sẻ CV &amp; Portfolio theo chuẩn Privacy-by-Design (lọc bot, lọc chính chủ, không lưu IP thô).
+                    Theo dõi lượt xem CV &amp; Portfolio (tự động lọc bot và lượt xem của chính bạn).
                 </p>
             </div>
 
@@ -50,24 +50,24 @@
             </div>
         </header>
 
-        <!-- 4 KPI Cards -->
+        <!-- 4 KPI Cards tối giản dễ đọc -->
         <section class="scv-an-kpi-grid" aria-label="Chỉ số tổng quan">
             <div class="scv-an-kpi">
                 <div class="scv-an-kpi-top">
-                    <span class="scv-an-kpi-label">Tổng lượt xem (Total Views)</span>
+                    <span class="scv-an-kpi-label">Tổng lượt xem</span>
                     <span class="scv-an-kpi-icon"><i class="bi bi-eye-fill" aria-hidden="true"></i></span>
                 </div>
                 <div class="scv-an-kpi-val" id="anPeriodTotal">@Model.PeriodTotalViews</div>
-                <div class="scv-an-kpi-sub" id="anLifetimeTotalSub">Tích lũy toàn thời gian: @Model.LifetimeTotalViews lượt</div>
+                <div class="scv-an-kpi-sub" id="anLifetimeTotalSub">Toàn thời gian: @Model.LifetimeTotalViews lượt</div>
             </div>
 
             <div class="scv-an-kpi">
                 <div class="scv-an-kpi-top">
-                    <span class="scv-an-kpi-label">Lượt xem duy nhất (Unique)</span>
+                    <span class="scv-an-kpi-label">Người xem duy nhất</span>
                     <span class="scv-an-kpi-icon scv-an-kpi-icon--success"><i class="bi bi-person-check-fill" aria-hidden="true"></i></span>
                 </div>
                 <div class="scv-an-kpi-val" id="anPeriodUnique">@Model.PeriodUniqueViews</div>
-                <div class="scv-an-kpi-sub" id="anUniqueRateSub">Tỷ lệ Unique / Total: @Model.UniqueRatePercent% · Tích lũy: @Model.LifetimeUniqueViews</div>
+                <div class="scv-an-kpi-sub" id="anUniqueRateSub">Tỷ lệ: @Model.UniqueRatePercent% · Tổng: @Model.LifetimeUniqueViews</div>
             </div>
 
             <div class="scv-an-kpi">
@@ -76,7 +76,7 @@
                     <span class="scv-an-kpi-icon scv-an-kpi-icon--indigo"><i class="bi bi-briefcase-fill" aria-hidden="true"></i></span>
                 </div>
                 <div class="scv-an-kpi-val" id="anRecruiterViews">@Model.RecruiterViews</div>
-                <div class="scv-an-kpi-sub">Tổng hợp ẩn danh theo vai trò đã xác thực</div>
+                <div class="scv-an-kpi-sub">Tài khoản nhà tuyển dụng</div>
             </div>
 
             <div class="scv-an-kpi">
@@ -85,22 +85,18 @@
                     <span class="scv-an-kpi-icon scv-an-kpi-icon--neutral"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i></span>
                 </div>
                 <div class="scv-an-kpi-val scv-an-kpi-val--text" id="anTopChannelLabel">@Model.TopChannelLabel</div>
-                <div class="scv-an-kpi-sub">Đã loại trừ lượt xem chính chủ &amp; bot</div>
+                <div class="scv-an-kpi-sub">Đã loại trừ bot &amp; chính chủ</div>
             </div>
         </section>
 
         <!-- Biểu đồ xu hướng theo ngày -->
         <section class="scv-an-card p-3 p-md-4 mb-3">
             <div class="scv-an-section-head">
-                <div>
-                    <h2 class="scv-an-section-title">
-                        <i class="bi bi-activity text-primary" aria-hidden="true"></i>
-                        <span>Xu hướng Total Views vs Unique Views theo ngày (UTC)</span>
-                    </h2>
-                    <div class="small" style="color: var(--scv-text-muted);">
-                        Unique View tính tối đa 1 lần/CV/ngày cho mỗi khách xem ẩn danh (khóa băm xoay vòng hằng ngày, chống lặp F5 trong 30 giây).
-                    </div>
-                </div>
+                <h2 class="scv-an-section-title">
+                    <i class="bi bi-activity text-primary" aria-hidden="true"></i>
+                    <span>Xu hướng lượt xem theo ngày</span>
+                    <i class="bi bi-question-circle small ms-1" style="color: var(--scv-text-muted); cursor: help;" title="Người xem duy nhất tính tối đa 1 lần/CV/ngày cho mỗi khách xem ẩn danh (chống lặp F5 trong 30 giây)."></i>
+                </h2>
             </div>
 
             <div id="anHistoricalHint" class="small mb-2 @(Model.HistoricalUntrackedViews > 0 ? "" : "d-none")" style="color: var(--scv-text-muted);">
@@ -154,32 +150,40 @@
             </div>
         </div>
 
-        <!-- Vùng tổng hợp & Kiểm soát quyền riêng tư -->
-        <div class="row g-3">
-            <div class="col-lg-6">
-                <section class="scv-an-card p-3 p-md-4 h-100">
-                    <div class="scv-an-section-head">
-                        <h2 class="scv-an-section-title">
-                            <i class="bi bi-globe2 text-primary" aria-hidden="true"></i>
-                            <span>Thống kê vùng địa lý tổng hợp</span>
-                        </h2>
-                        <span id="anRegionModeBadge" class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">
-                            Đang tắt mặc định
-                        </span>
-                    </div>
-                    <div id="anRegionsBody"></div>
-                </section>
-            </div>
+        <!-- Vùng tổng hợp & Cài đặt quyền riêng tư (thu gọn gọn gàng) -->
+        <details class="scv-an-card p-3 p-md-4">
+            <summary class="fw-bold d-flex align-items-center justify-content-between" style="cursor: pointer; list-style: none;">
+                <span class="d-flex align-items-center gap-2">
+                    <i class="bi bi-sliders text-primary" aria-hidden="true"></i>
+                    <span>Cài đặt thống kê, Quyền riêng tư &amp; Khu vực xem</span>
+                </span>
+                <i class="bi bi-chevron-down small" style="color: var(--scv-text-muted);"></i>
+            </summary>
+            <div class="row g-3 mt-2">
+                <div class="col-lg-6">
+                    <section class="scv-an-card p-3 h-100">
+                        <div class="scv-an-section-head">
+                            <h2 class="scv-an-section-title">
+                                <i class="bi bi-globe2 text-primary" aria-hidden="true"></i>
+                                <span>Khu vực xem tổng hợp</span>
+                            </h2>
+                            <span id="anRegionModeBadge" class="badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1">
+                                Đang tắt mặc định
+                            </span>
+                        </div>
+                        <div id="anRegionsBody"></div>
+                    </section>
+                </div>
 
-            <div class="col-lg-6">
-                <section class="scv-an-card p-3 p-md-4 h-100">
-                    <div class="scv-an-section-head">
-                        <h2 class="scv-an-section-title">
-                            <i class="bi bi-shield-lock-fill text-primary" aria-hidden="true"></i>
-                            <span>Quyền riêng tư &amp; Thời hạn lưu trữ</span>
-                        </h2>
-                        <a href="/Home/Privacy" class="small fw-semibold text-decoration-none">Chính sách riêng tư</a>
-                    </div>
+                <div class="col-lg-6">
+                    <section class="scv-an-card p-3 h-100">
+                        <div class="scv-an-section-head">
+                            <h2 class="scv-an-section-title">
+                                <i class="bi bi-shield-lock-fill text-primary" aria-hidden="true"></i>
+                                <span>Quyền riêng tư</span>
+                            </h2>
+                            <a href="/Home/Privacy" class="small fw-semibold text-decoration-none">Chính sách</a>
+                        </div>
 
                     <div id="anMultiCvPrivacyHint" class="scv-an-empty-muted @(Model.ResumeId.HasValue ? "d-none" : "")">
                         Hãy chọn <strong>1 CV cụ thể</strong> ở bộ lọc phía trên để bật/tắt ghi nhận thống kê, bật thống kê vùng tổng hợp hoặc xóa dữ liệu thống kê riêng cho CV đó.
@@ -228,6 +232,7 @@
                 </section>
             </div>
         </div>
+        </details>
     </div>
 </div>
 

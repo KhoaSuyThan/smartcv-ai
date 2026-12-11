@@ -45,6 +45,9 @@ namespace DoAnCS.Models {
         public string? LastLoginDevice { get; set; } = null;
         public string? LastLoginLocation { get; set; } = null;
 
+        // CV được người dùng khóa chọn làm Portfolio chính trên /Account/Profile
+        public int? PrimaryPortfolioResumeId { get; set; } = null;
+
         public virtual ICollection<Resume> Resumes { get; set; }   
     }
 }

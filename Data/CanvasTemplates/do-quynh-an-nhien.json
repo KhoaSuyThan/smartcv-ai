@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "metadata": {
     "templateKey": "do-quynh-an-nhien",
-    "templateName": "Đỗ Quỳnh An Nhiên",
+    "templateName": "Cổ Điển Có Ảnh",
     "industryCategory": "Hành chính, Khách sạn, Giáo dục, Chuyên nghiệp",
     "layoutType": "single-column",
     "badge": "Cổ điển & Trang trọng",
@@ -74,18 +74,33 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "• Nghiệp vụ Lễ tân & Chăm sóc VIP" },
-          { "name": "• Phần mềm quản lý PMS / Opera" },
-          { "name": "• Quản trị hành chính & Hồ sơ" },
-          { "name": "• Đào tạo & Giám sát chất lượng ca" },
-          { "name": "• Tiếng Anh giao tiếp & Soạn thảo" },
-          { "name": "• Giải quyết khiếu nại chuyên nghiệp" }
+          {
+            "name": "• Nghiệp vụ Lễ tân & Chăm sóc VIP"
+          },
+          {
+            "name": "• Phần mềm quản lý PMS / Opera"
+          },
+          {
+            "name": "• Quản trị hành chính & Hồ sơ"
+          },
+          {
+            "name": "• Đào tạo & Giám sát chất lượng ca"
+          },
+          {
+            "name": "• Tiếng Anh giao tiếp & Soạn thảo"
+          },
+          {
+            "name": "• Giải quyết khiếu nại chuyên nghiệp"
+          }
         ]
       }
     }
   },
   "blueprint": {
-    "pageSize": { "widthPx": 794, "heightPx": 1123 },
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
     "pageBackground": "$theme.backgroundColor",
     "continuationDecorations": [],
     "staticElements": [
@@ -138,7 +153,10 @@
         "color": "$theme.headingColor",
         "themeRole": "heading",
         "placeholder": "HỌ VÀ TÊN ỨNG VIÊN",
-        "binding": { "target": "general.fullName", "mode": "two-way" }
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-jobtitle",
@@ -159,7 +177,10 @@
         "color": "$theme.primaryColor",
         "themeRole": "primary",
         "placeholder": "Vị trí ứng tuyển",
-        "binding": { "target": "general.jobTitle", "mode": "two-way" }
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-phone",
@@ -178,7 +199,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Điện thoại: 0936 680 558",
-        "binding": { "target": "general.phone", "mode": "two-way" }
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-email",
@@ -197,7 +221,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Email: email@smartcv.vn",
-        "binding": { "target": "general.email", "mode": "two-way" }
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-contact-address",
@@ -216,7 +243,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Địa chỉ: Quận Ba Đình, Hà Nội",
-        "binding": { "target": "general.address", "mode": "two-way" }
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
       },
       {
         "id": "el-sec-summary-title",
@@ -269,7 +299,10 @@
         "color": "$theme.textColor",
         "themeRole": "body",
         "placeholder": "Mục tiêu nghề nghiệp và định hướng phát triển...",
-        "binding": { "target": "general.summary", "mode": "two-way" }
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
       }
     ],
     "flows": [
@@ -338,7 +371,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Trường Đại học / Cao đẳng",
-                "binding": { "target": "sections.education.items.{i}.school", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-time-p{p}-{i}",
@@ -355,7 +391,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "2017 - 2021",
-                "binding": { "target": "sections.education.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-major-p{p}-{i}",
@@ -372,7 +411,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "Chuyên ngành đào tạo",
-                "binding": { "target": "sections.education.items.{i}.major", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-edu-desc-p{p}-{i}",
@@ -388,7 +430,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "Tốt nghiệp / Ghi chú học tập",
-                "binding": { "target": "sections.education.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -450,7 +495,10 @@
                 "color": "$theme.headingColor",
                 "themeRole": "heading",
                 "placeholder": "Tên đơn vị / Doanh nghiệp",
-                "binding": { "target": "sections.experience.items.{i}.company", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-time-p{p}-{i}",
@@ -467,7 +515,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "2023 - Hiện tại",
-                "binding": { "target": "sections.experience.items.{i}.time", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-role-p{p}-{i}",
@@ -484,7 +535,10 @@
                 "color": "$theme.mutedColor",
                 "themeRole": "muted",
                 "placeholder": "Chức vụ đảm nhiệm",
-                "binding": { "target": "sections.experience.items.{i}.role", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
               },
               {
                 "id": "el-exp-desc-p{p}-{i}",
@@ -501,7 +555,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Mô tả nhiệm vụ và thành tích công việc...",
-                "binding": { "target": "sections.experience.items.{i}.desc", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
               }
             ]
           },
@@ -563,7 +620,10 @@
                 "color": "$theme.textColor",
                 "themeRole": "body",
                 "placeholder": "• Kỹ năng nghiệp vụ",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
               }
             ]
           }

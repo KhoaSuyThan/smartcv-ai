@@ -18,10 +18,50 @@
     else if (tParam == "employer" && !isAdmin && !isRecruiter) activeTab = "employer";
     else if (tParam == "cv" && !isAdmin && !isRecruiter) activeTab = "cv";
 
-    var primaryPublicCv = Model.Resumes?.FirstOrDefault(r => r.IsPublic);
+    var publicResumesOrdered = Model.Resumes?
+        .Where(r => r.IsPublic)
+        .OrderByDescending(r => r.UpdatedAt)
+        .ToList() ?? new List<DoAnCS.Models.Resume>();
+
+    // Ưu tiên CV được người dùng khóa chọn làm Portfolio chính (PrimaryPortfolioResumeId)
+    var primaryPublicCv = (Model.PrimaryPortfolioResumeId.HasValue
+            ? publicResumesOrdered.FirstOrDefault(r => r.ResumeID == Model.PrimaryPortfolioResumeId.Value)
+            : null)
+        ?? publicResumesOrdered.FirstOrDefault();
+
     string userPortfolioUrl = primaryPublicCv != null && !string.IsNullOrEmpty(primaryPublicCv.Slug)
         ? $"/p/{primaryPublicCv.Slug}"
         : $"/portfolio/{Model.UserID}";
+
+    // Phân loại các link ngoài người dùng nhập (LinkedIn, GitHub, Portfolio Web) để hiển thị đồng bộ ở cột trái & cột phải
+    var parsedExternalLinks = new List<(string Label, string Url, string IconClass, string Kind)>();
+    if (!string.IsNullOrWhiteSpace(Model.PortfolioLinks))
+    {
+        var rawLines = Model.PortfolioLinks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var rawLine in rawLines)
+        {
+            var trimmed = rawLine.Trim();
+            if (string.IsNullOrWhiteSpace(trimmed)) continue;
+            var normalizedUrl = (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                ? trimmed
+                : $"https://{trimmed}";
+            var lower = normalizedUrl.ToLowerInvariant();
+            if (lower.Contains("linkedin.com"))
+                parsedExternalLinks.Add(("LinkedIn", normalizedUrl, "bi-linkedin", "linkedin"));
+            else if (lower.Contains("github.com"))
+                parsedExternalLinks.Add(("GitHub", normalizedUrl, "bi-github", "github"));
+            else if (lower.Contains("facebook.com") || lower.Contains("fb.com"))
+                parsedExternalLinks.Add(("Facebook", normalizedUrl, "bi-facebook", "social"));
+            else if (lower.Contains("youtube.com") || lower.Contains("youtu.be"))
+                parsedExternalLinks.Add(("YouTube", normalizedUrl, "bi-youtube", "social"));
+            else
+                parsedExternalLinks.Add(("Portfolio Web", normalizedUrl, "bi-globe2", "web"));
+        }
+    }
+    var sidebarPortfolioLinks = parsedExternalLinks
+        .Where(l => l.Kind == "linkedin" || l.Kind == "github" || l.Kind == "web")
+        .OrderBy(l => l.Kind == "linkedin" ? 0 : (l.Kind == "github" ? 1 : 2))
+        .ToList();
 }
 
 <style>
@@ -348,6 +388,147 @@
         background: #1e293b !important;
         box-shadow: 0 10px 40px rgba(0,0,0,0.3) !important;
     }
+
+    /* Cấu trúc nút Portfolio & Liên kết cột trái theo tỷ lệ 4 / 1 / 1 */
+    .portfolio-action-row {
+        display: grid;
+        grid-template-columns: 4fr 1fr 1fr;
+        gap: 6px;
+        align-items: stretch;
+    }
+    .portfolio-action-row .pf-main-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 700;
+        font-size: 0.84rem;
+        padding: 0.45rem 0.65rem;
+        border-radius: 999px;
+    }
+    .portfolio-action-row .pf-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.45rem 0;
+        border-radius: 999px;
+        min-width: 0;
+    }
+    .portfolio-link-card {
+        background: #f8fafc;
+        border: 1px solid #dbeafe !important;
+    }
+    [data-bs-theme="dark"] .portfolio-link-card {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] .portfolio-link-card .pf-ext-btn {
+        color: #e2e8f0;
+        border-color: #475569;
+        background: #1e293b;
+    }
+    [data-bs-theme="dark"] .portfolio-link-card .pf-ext-btn:hover {
+        color: #ffffff;
+        border-color: #60a5fa;
+        background: #273449;
+    }
+
+    /* Khắc phục tương phản nút gạt (form-switch) trên Dark Mode: phân biệt rõ Bật vs Tắt */
+    [data-bs-theme="dark"] .form-switch .form-check-input {
+        background-color: #334155 !important;
+        border-color: #64748b !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23cbd5e1'/%3e%3c/svg%3e") !important;
+    }
+    [data-bs-theme="dark"] .form-switch .form-check-input:checked {
+        background-color: #2563eb !important;
+        border-color: #3b82f6 !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e") !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+    }
+    [data-bs-theme="dark"] .form-switch #openToWorkSwitch:checked {
+        background-color: #10b981 !important;
+        border-color: #34d399 !important;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.3);
+    }
+    .form-switch #openToWorkSwitch:checked {
+        background-color: #10b981;
+        border-color: #10b981;
+    }
+
+    /* Đồng bộ UI & màu sắc cho toàn bộ link trong mục Mạng xã hội / Portfolio */
+    .pf-social-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.3rem 0.45rem 0.3rem 0.85rem;
+        border-radius: 999px;
+        border: 1px solid #bfdbfe;
+        background: #eff6ff;
+        transition: all 0.2s ease;
+        max-width: 100%;
+    }
+    .pf-social-pill:hover {
+        border-color: #3b82f6;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14);
+    }
+    .pf-social-pill .pf-social-link {
+        color: #1d4ed8;
+        font-weight: 700;
+        font-size: 0.84rem;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        white-space: nowrap;
+    }
+    .pf-social-pill .pf-social-copy {
+        border-radius: 999px;
+        padding: 0.18rem 0.65rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    [data-bs-theme="dark"] .pf-social-pill {
+        background: rgba(37, 99, 235, 0.14) !important;
+        border-color: rgba(96, 165, 250, 0.45) !important;
+    }
+    [data-bs-theme="dark"] .pf-social-pill:hover {
+        background: rgba(37, 99, 235, 0.22) !important;
+        border-color: #60a5fa !important;
+    }
+    [data-bs-theme="dark"] .pf-social-pill .pf-social-link {
+        color: #93c5fd !important;
+    }
+
+    /* Toast thông báo nhỏ gọn tự ẩn sau 3 giây */
+    .scv-mini-toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        z-index: 10900;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.6rem 1rem;
+        border-radius: 999px;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 1px solid rgba(59, 130, 246, 0.45);
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
+        font-size: 0.84rem;
+        font-weight: 600;
+        opacity: 0;
+        transform: translateY(10px);
+        pointer-events: none;
+        transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .scv-mini-toast.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
     [data-bs-theme="dark"] .profile-info-row {
         border-bottom: 1px solid rgba(255, 255, 255, 0.05);
     }
@@ -460,32 +641,61 @@
                         </div>
                     </div>
 
-                    <!-- Nút truy cập nhanh Portfolio cá nhân -->
-                    <div class="card p-3 border-0 rounded-4 shadow-sm mb-4 bg-light text-start border border-primary-subtle">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge bg-primary rounded-circle p-2 text-white">
+                    <!-- Khối Portfolio CV & Liên kết ngoài (cấu trúc nút 4 / 1 / 1) -->
+                    <div class="card p-3 border-0 rounded-4 shadow-sm mb-4 text-start portfolio-link-card">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <div class="d-flex align-items-center gap-2 overflow-hidden">
+                                <span class="badge bg-primary rounded-circle p-2 text-white flex-shrink-0">
                                     <i class="bi bi-person-workspace"></i>
                                 </span>
-                                <div>
-                                    <div class="fw-bold text-dark fs-6">Trang Portfolio Online</div>
-                                    <small class="text-muted">Hồ sơ năng lực công khai</small>
+                                <div class="overflow-hidden">
+                                    <div class="fw-bold text-dark fs-6 text-truncate">Trang Portfolio Online</div>
+                                    <small class="text-muted d-block text-truncate" id="primaryPortfolioCvName" title="@(primaryPublicCv?.Title ?? "Chưa chọn CV chính")">
+                                        @(primaryPublicCv != null ? $"CV chính: {primaryPublicCv.Title}" : "Chưa chọn CV chính")
+                                    </small>
                                 </div>
                             </div>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
-                                Công khai
-                            </span>
+                            <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-semibold text-nowrap flex-shrink-0" style="font-size: 0.72rem;" onclick="openPrimaryPortfolioModal()" title="Chọn CV sẵn có hoặc tải CV PDF làm Portfolio chính">
+                                <i class="bi bi-arrow-left-right me-1"></i>Đổi CV
+                            </button>
                         </div>
-                        <div class="d-grid gap-2 mt-2">
-                            <a href="@userPortfolioUrl" target="_blank" class="btn btn-sm btn-primary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1 shadow-sm">
-                                <i class="bi bi-box-arrow-up-right me-1"></i> Xem Portfolio
-                            </a>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép liên kết Portfolio">
-                                <i class="bi bi-link-45deg fs-6"></i> Sao chép link Portfolio
-                            </button>
-                            <button type="button" id="btnOpenProfileQrModal" class="btn btn-sm btn-outline-secondary rounded-pill py-2 fw-bold d-flex align-items-center justify-content-center gap-1" onclick="openProfileQrModal()" title="Tạo mã QR &amp; Danh thiếp tùy chọn chia sẻ">
-                                <i class="bi bi-qr-code"></i> Mã QR &amp; Danh thiếp
-                            </button>
+
+                        <div class="d-flex flex-column gap-2 mt-2">
+                            <!-- Hàng 1: Portfolio của CV SmartCV (4 / 1 / 1) -->
+                            <div class="portfolio-action-row">
+                                <a href="@userPortfolioUrl" id="sidebarPrimaryPortfolioLink" target="_blank" class="btn btn-sm btn-primary pf-main-btn shadow-sm" title="Mở trang Portfolio SmartCV">
+                                    <i class="bi bi-box-arrow-up-right"></i><span>Portfolio</span>
+                                </a>
+                                <button type="button" id="sidebarPrimaryPortfolioCopy" class="btn btn-sm btn-outline-primary pf-icon-btn" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép link Portfolio SmartCV">
+                                    <i class="bi bi-copy"></i>
+                                </button>
+                                <button type="button" id="btnOpenProfileQrModal" class="btn btn-sm btn-outline-secondary pf-icon-btn" onclick="openProfileQrModal()" title="Mã QR &amp; Danh thiếp SmartCV">
+                                    <i class="bi bi-qr-code"></i>
+                                </button>
+                            </div>
+
+                            <!-- Các hàng bên dưới: LinkedIn, GitHub, Portfolio Web (nếu người dùng có nhập) theo cùng cấu trúc 4 / 1 / 1 -->
+                            @if (sidebarPortfolioLinks.Any())
+                            {
+                                <div class="border-top pt-2 mt-1 d-flex flex-column gap-2" style="border-color: rgba(148, 163, 184, 0.25) !important;">
+                                    @foreach (var extLink in sidebarPortfolioLinks)
+                                    {
+                                        var escapedUrl = extLink.Url.Replace("'", "\\'");
+                                        var escapedLabel = extLink.Label.Replace("'", "\\'");
+                                        <div class="portfolio-action-row">
+                                            <a href="@extLink.Url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary pf-main-btn pf-ext-btn" title="@extLink.Url">
+                                                <i class="bi @extLink.IconClass"></i><span>@extLink.Label</span>
+                                            </a>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary pf-icon-btn pf-ext-btn" onclick="copyExternalLink('@escapedUrl', '@escapedLabel')" title="Sao chép link @extLink.Label">
+                                                <i class="bi bi-copy"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary pf-icon-btn pf-ext-btn" onclick="openQuickLinkQrModal('@escapedLabel', '@escapedUrl')" title="Mã QR cho @extLink.Label">
+                                                <i class="bi bi-qr-code"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
                         </div>
                     </div>
                 }
@@ -570,15 +780,6 @@
                                 <p class="text-muted small mb-0">@(isRecruiter ? "Quản lý và cập nhật thông tin thương hiệu của doanh nghiệp." : "Quản lý và cập nhật thông tin định danh của bạn.")</p>
                             </div>
                             <div class="d-flex gap-2 flex-wrap">
-                                @if (!isAdmin && !isRecruiter)
-                                {
-                                    <a href="@userPortfolioUrl" target="_blank" class="btn btn-outline-primary rounded-pill px-3 shadow-sm fw-bold d-inline-flex align-items-center gap-1">
-                                        <i class="bi bi-person-workspace"></i> Xem Portfolio
-                                    </a>
-                                    <button type="button" class="btn btn-outline-success rounded-pill px-3 shadow-sm fw-bold d-inline-flex align-items-center gap-1" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép liên kết Portfolio">
-                                        <i class="bi bi-link-45deg"></i> Sao chép link
-                                    </button>
-                                }
                                 <button type="button" id="btnEdit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold transition-base" onclick="enableEditing()">
                                     <i class="bi bi-pencil-square me-2"></i>Chỉnh sửa
                                 </button>
@@ -723,140 +924,124 @@
                                 }
                                 else
                                 {
-                                    <!-- Đối với Ứng viên / Quản trị viên -->
-                                    <div class="profile-section-title"><i class="bi bi-person-badge me-2"></i>Thông tin cá nhân & Liên hệ</div>
-                                    <div class="profile-info-row">
-                                        <div class="profile-info-label">Họ và tên</div>
-                                        <div class="profile-info-value">@Model.FullName</div>
-                                    </div>
-                                    @if (!isAdmin)
+                                    <!-- Đối với Ứng viên / Quản trị viên: Chế độ xem chỉ hiển thị các trường đã có dữ liệu -->
+                                    <div class="profile-section-title"><i class="bi bi-person-badge me-2"></i>Thông tin cá nhân &amp; Liên hệ</div>
+                                    @if (!string.IsNullOrWhiteSpace(Model.FullName))
+                                    {
+                                        <div class="profile-info-row">
+                                            <div class="profile-info-label">Họ và tên</div>
+                                            <div class="profile-info-value">@Model.FullName</div>
+                                        </div>
+                                    }
+                                    @if (!isAdmin && !string.IsNullOrWhiteSpace(Model.ProfessionalTitle))
                                     {
                                         <div class="profile-info-row">
                                             <div class="profile-info-label">Chức danh chuyên môn</div>
-                                            <div class="profile-info-value">@(string.IsNullOrEmpty(Model.ProfessionalTitle) ? "Chưa cập nhật" : Model.ProfessionalTitle)</div>
-                                        </div>
-                                        <div class="profile-info-row">
-                                            <div class="profile-info-label">Số năm kinh nghiệm</div>
-                                            <div class="profile-info-value">@(string.IsNullOrEmpty(Model.YearsOfExperience) ? "Chưa cập nhật" : Model.YearsOfExperience)</div>
+                                            <div class="profile-info-value">@Model.ProfessionalTitle</div>
                                         </div>
                                     }
-                                    <div class="profile-info-row">
-                                        <div class="profile-info-label">Số điện thoại</div>
-                                        <div class="profile-info-value">@(string.IsNullOrEmpty(Model.Phone) ? "Chưa cập nhật" : Model.Phone)</div>
-                                    </div>
-                                    <div class="profile-info-row">
-                                        <div class="profile-info-label">Email đăng nhập</div>
-                                        <div class="profile-info-value">@Model.Email</div>
-                                    </div>
-                                    @if (!isAdmin)
+                                    @if (!isAdmin && !string.IsNullOrWhiteSpace(Model.YearsOfExperience))
+                                    {
+                                        <div class="profile-info-row">
+                                            <div class="profile-info-label">Số năm kinh nghiệm</div>
+                                            <div class="profile-info-value">@Model.YearsOfExperience</div>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(Model.Phone))
+                                    {
+                                        <div class="profile-info-row">
+                                            <div class="profile-info-label">Số điện thoại</div>
+                                            <div class="profile-info-value">@Model.Phone</div>
+                                        </div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(Model.Email))
+                                    {
+                                        <div class="profile-info-row">
+                                            <div class="profile-info-label">Email đăng nhập</div>
+                                            <div class="profile-info-value">@Model.Email</div>
+                                        </div>
+                                    }
+                                    @if (!isAdmin && !string.IsNullOrWhiteSpace(Model.Address))
                                     {
                                         <div class="profile-info-row">
                                             <div class="profile-info-label">Địa chỉ hiện tại</div>
-                                            <div class="profile-info-value">@(string.IsNullOrEmpty(Model.Address) ? "Chưa cập nhật" : Model.Address)</div>
+                                            <div class="profile-info-value">@Model.Address</div>
                                         </div>
+                                    }
+                                    @if (!isAdmin && !string.IsNullOrWhiteSpace(Model.ExpectedLocation))
+                                    {
                                         <div class="profile-info-row">
                                             <div class="profile-info-label">Khu vực làm việc</div>
-                                            <div class="profile-info-value">@(string.IsNullOrEmpty(Model.ExpectedLocation) ? "Chưa cập nhật" : Model.ExpectedLocation)</div>
+                                            <div class="profile-info-value">@Model.ExpectedLocation</div>
                                         </div>
+                                    }
+                                    @if (!isAdmin && !string.IsNullOrWhiteSpace(Model.Summary))
+                                    {
                                         <div class="profile-info-row" style="align-items: flex-start;">
                                             <div class="profile-info-label pt-1">Giới thiệu bản thân</div>
-                                            <div class="profile-info-value text-muted" style="line-height: 1.6; white-space: pre-line;">@(string.IsNullOrEmpty(Model.Summary) ? "Chưa cập nhật thông tin giới thiệu." : Model.Summary)</div>
+                                            <div class="profile-info-value text-muted" style="line-height: 1.6; white-space: pre-line;">@Model.Summary</div>
                                         </div>
+                                    }
 
-                                        <div class="profile-section-title mt-4"><i class="bi bi-tools me-2"></i>Kỹ năng & Liên kết liên quan</div>
-                                        <div class="profile-info-row">
-                                            <div class="profile-info-label">Mức lương mong muốn</div>
-                                            <div class="profile-info-value">
-                                                @if (Model.ExpectedSalary.HasValue && Model.ExpectedSalary.Value > 0)
-                                                {
-                                                    <span>@Model.ExpectedSalary.Value Triệu VNĐ/Tháng</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">Thỏa thuận</span>
-                                                }
-                                            </div>
-                                        </div>
-                                        <div class="profile-info-row" style="align-items: flex-start;">
-                                            <div class="profile-info-label pt-1">Kỹ năng chính</div>
-                                            <div class="profile-info-value gap-2">
-                                                @if (!string.IsNullOrEmpty(Model.Skills))
-                                                {
-                                                    var skillList = Model.Skills.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                                                    foreach (var skill in skillList)
-                                                    {
-                                                        <span class="badge skill-badge rounded-pill px-3 py-2">@skill.Trim()</span>
-                                                    }
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">Chưa cập nhật</span>
-                                                }
-                                            </div>
-                                        </div>
-                                        <div class="profile-info-row" style="align-items: flex-start;">
-                                            <div class="profile-info-label pt-1">Mạng xã hội / Portfolio</div>
-                                            <div class="profile-info-value gap-2">
-                                                @if (!string.IsNullOrEmpty(Model.PortfolioLinks))
-                                                {
-                                                    var links = Model.PortfolioLinks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                                                    bool hasValidLink = false;
-                                                    foreach (var link in links)
-                                                    {
-                                                        if (string.IsNullOrEmpty(link.Trim())) continue;
-                                                        hasValidLink = true;
-                                                        var lowerLink = link.ToLower();
-                                                        var iconClass = "bi-link-45deg";
-                                                        var linkTitle = "Portfolio / Website";
-                                                        
-                                                        if (lowerLink.Contains("github.com"))
-                                                        {
-                                                            iconClass = "bi-github";
-                                                            linkTitle = "GitHub";
-                                                        }
-                                                        else if (lowerLink.Contains("linkedin.com"))
-                                                        {
-                                                            iconClass = "bi-linkedin";
-                                                            linkTitle = "LinkedIn";
-                                                        }
-                                                        else if (lowerLink.Contains("facebook.com") || lowerLink.Contains("fb.com"))
-                                                        {
-                                                            iconClass = "bi-facebook";
-                                                            linkTitle = "Facebook";
-                                                        }
-                                                        else if (lowerLink.Contains("youtube.com"))
-                                                        {
-                                                            iconClass = "bi-youtube";
-                                                            linkTitle = "YouTube";
-                                                        }
-                                                        
-                                                        <a href="@link" target="_blank" class="btn btn-xs btn-outline-secondary rounded-pill px-3 d-inline-flex align-items-center gap-1 shadow-sm" title="@link">
-                                                            <i class="bi @iconClass"></i>@linkTitle
-                                                        </a>
-                                                    }
-                                                    if (!hasValidLink)
-                                                    {
-                                                        <span class="text-muted">Chưa cập nhật mạng xã hội</span>
-                                                    }
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">Chưa cập nhật mạng xã hội</span>
-                                                }
+                                    @if (!isAdmin)
+                                    {
+                                        var hasSalary = Model.ExpectedSalary.HasValue && Model.ExpectedSalary.Value > 0;
+                                        var hasSkills = !string.IsNullOrWhiteSpace(Model.Skills);
+                                        var hasPortfolioSection = hasSalary || hasSkills || parsedExternalLinks.Any() || !isRecruiter;
 
-                                                @if (!isAdmin && !isRecruiter)
-                                                {
-                                                    <div class="d-inline-flex align-items-center gap-1 border border-primary-subtle rounded-pill p-1 ps-2 bg-light ms-1">
-                                                        <a href="@userPortfolioUrl" target="_blank" class="text-primary fw-bold text-decoration-none small d-inline-flex align-items-center gap-1">
-                                                            <i class="bi bi-person-workspace"></i> Portfolio SmartCV
+                                        if (hasPortfolioSection)
+                                        {
+                                            <div class="profile-section-title mt-4"><i class="bi bi-tools me-2"></i>Kỹ năng &amp; Liên kết liên quan</div>
+                                            @if (hasSalary)
+                                            {
+                                                <div class="profile-info-row">
+                                                    <div class="profile-info-label">Mức lương mong muốn</div>
+                                                    <div class="profile-info-value">@Model.ExpectedSalary!.Value Triệu VNĐ/Tháng</div>
+                                                </div>
+                                            }
+                                            @if (hasSkills)
+                                            {
+                                                <div class="profile-info-row" style="align-items: flex-start;">
+                                                    <div class="profile-info-label pt-1">Kỹ năng chính</div>
+                                                    <div class="profile-info-value gap-2">
+                                                        @foreach (var skill in Model.Skills!.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+                                                        {
+                                                            <span class="badge skill-badge rounded-pill px-3 py-2">@skill.Trim()</span>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                            <div class="profile-info-row" style="align-items: flex-start;">
+                                                <div class="profile-info-label pt-1">Mạng xã hội / Portfolio</div>
+                                                <div class="profile-info-value d-flex flex-column align-items-start gap-2">
+                                                    @foreach (var linkItem in parsedExternalLinks)
+                                                    {
+                                                        var escRightUrl = linkItem.Url.Replace("'", "\\'");
+                                                        var escRightLabel = linkItem.Label.Replace("'", "\\'");
+                                                        <div class="d-flex align-items-center gap-2 flex-wrap w-100">
+                                                            <div class="pf-social-pill">
+                                                                <a href="@linkItem.Url" target="_blank" rel="noopener noreferrer" class="pf-social-link" title="@linkItem.Url">
+                                                                    <i class="bi @linkItem.IconClass"></i><span>@linkItem.Label</span>
+                                                                </a>
+                                                                <button type="button" class="btn btn-xs btn-primary pf-social-copy" onclick="copyExternalLink('@escRightUrl', '@escRightLabel')" title="Sao chép link @linkItem.Label">
+                                                                    <i class="bi bi-copy me-1"></i>Copy Link
+                                                                </button>
+                                                            </div>
+                                                            <a href="@linkItem.Url" target="_blank" rel="noopener noreferrer" class="small text-muted text-decoration-none text-truncate" style="max-width: 260px;" title="@linkItem.Url">@linkItem.Url</a>
+                                                        </div>
+                                                    }
+
+                                                    <div class="pf-social-pill">
+                                                        <a href="@userPortfolioUrl" target="_blank" class="pf-social-link">
+                                                            <i class="bi bi-person-workspace"></i><span>Portfolio SmartCV</span>
                                                         </a>
-                                                        <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép link Portfolio">
-                                                            <i class="bi bi-link-45deg"></i> Copy Link
+                                                        <button type="button" class="btn btn-xs btn-primary pf-social-copy" onclick="copyPortfolioUrl('@userPortfolioUrl')" title="Sao chép link Portfolio SmartCV">
+                                                            <i class="bi bi-copy me-1"></i>Copy Link
                                                         </button>
                                                     </div>
-                                                }
+                                                </div>
                                             </div>
-                                        </div>
+                                        }
                                     }
                                 }
                             </div>
@@ -1572,6 +1757,172 @@
 @await Html.PartialAsync("~/Views/Resume/_ShareSettingsModal.cshtml")
 @await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
+@if (!isAdmin && !isRecruiter)
+{
+    <!-- Modal chọn CV sẵn có hoặc tải CV PDF mới (có lọc AI + Xem trước) làm Portfolio chính -->
+    <div class="modal fade" id="primaryPortfolioModal" tabindex="-1" aria-hidden="true" style="z-index: 10050;">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+                        <i class="bi bi-person-workspace text-primary"></i>
+                        <span>Chọn CV làm Portfolio chính</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <ul class="nav nav-pills nav-fill gap-2 mb-4" id="primaryPortfolioTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active rounded-pill fw-semibold" id="pf-existing-tab" data-bs-toggle="pill" data-bs-target="#pf-existing-pane" type="button" role="tab">
+                                <i class="bi bi-collection me-1"></i> Chọn CV sẵn có
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link rounded-pill fw-semibold" id="pf-upload-tab" data-bs-toggle="pill" data-bs-target="#pf-upload-pane" type="button" role="tab">
+                                <i class="bi bi-file-earmark-arrow-up me-1"></i> Tải CV PDF mới (Lọc AI)
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div id="primaryPortfolioAlert" class="alert d-none rounded-3 small mb-3" role="alert"></div>
+
+                    <div class="tab-content">
+                        <!-- Tab 1: Chọn từ các CV đang công khai (Public) -->
+                        <div class="tab-pane fade show active" id="pf-existing-pane" role="tabpanel">
+                            @if (publicResumesOrdered.Any())
+                            {
+                                <div class="list-group list-group-flush" style="max-height: 380px; overflow-y: auto;">
+                                    @foreach (var cv in publicResumesOrdered.OrderByDescending(r => primaryPublicCv != null && r.ResumeID == primaryPublicCv.ResumeID).ThenByDescending(r => r.UpdatedAt))
+                                    {
+                                        var isCurrentPrimary = primaryPublicCv != null && cv.ResumeID == primaryPublicCv.ResumeID;
+                                        var isPfPdf = !string.IsNullOrEmpty(cv.FileUploadUrl) || string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                                        var isPfCanvas = !isPfPdf && string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
+                                        <div class="list-group-item px-2 py-3 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                                            <div class="overflow-hidden">
+                                                <div class="fw-bold d-flex align-items-center flex-wrap gap-1">
+                                                    <span class="text-truncate">@(string.IsNullOrEmpty(cv.Title) ? "CV chưa đặt tên" : cv.Title)</span>
+                                                    @if (isCurrentPrimary)
+                                                    {
+                                                        <span class="badge bg-success rounded-pill" style="font-size: 0.66rem;">Đang làm chính</span>
+                                                    }
+                                                    @if (isPfPdf)
+                                                    {
+                                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="font-size: 0.64rem;">PDF tải lên</span>
+                                                    }
+                                                    else if (isPfCanvas)
+                                                    {
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.64rem;">CV Canvas</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.64rem;">CV Vue</span>
+                                                    }
+                                                </div>
+                                                <small class="text-muted">
+                                                    @(string.IsNullOrWhiteSpace(cv.JobTitle) ? "Chưa cập nhật vị trí" : cv.JobTitle) · Cập nhật @cv.UpdatedAt.ToString("dd/MM/yyyy HH:mm")
+                                                </small>
+                                            </div>
+                                            <button type="button"
+                                                    class="btn btn-sm @(isCurrentPrimary ? "btn-success" : "btn-outline-primary") rounded-pill px-3 fw-semibold text-nowrap"
+                                                    @(isCurrentPrimary ? "disabled" : "")
+                                                    onclick="selectPrimaryPortfolioCv(@cv.ResumeID, this)">
+                                                @(isCurrentPrimary ? "Đang sử dụng" : "Chọn làm chính")
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="text-center py-4 text-muted">
+                                    Chưa có CV nào đang bật công khai trên Profile. Hãy bật công khai CV trong tab <strong>Quản lý CV</strong> hoặc chuyển sang tab <strong>Tải CV PDF mới</strong> bên cạnh.
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Tab 2: Tải lên CV PDF mới có lọc AI + Xem trước & Xác nhận nhanh -->
+                        <div class="tab-pane fade" id="pf-upload-pane" role="tabpanel">
+                            <div class="border border-dashed rounded-4 p-4 text-center mb-3" style="border-style: dashed !important; border-color: #94a3b8;">
+                                <i class="bi bi-file-earmark-pdf fs-1 text-primary mb-2 d-block"></i>
+                                <p class="fw-semibold mb-1">Tải lên CV PDF để hệ thống lọc nội dung tự động</p>
+                                <p class="text-muted small mb-3">Hệ thống dùng <strong>CvParsingService</strong> (PyMuPDF + AI) để kiểm tra đúng nội dung CV, tách Chức danh, Kỹ năng, Kinh nghiệm/Dự án và cho bạn xem trước trước khi lưu.</p>
+                                <input type="file" id="primaryPortfolioPdfInput" class="d-none" accept="application/pdf,.pdf" onchange="parsePortfolioPdfForPreview(this)" />
+                                <button type="button" id="btnPickPrimaryPdf" class="btn btn-primary rounded-pill px-4 fw-semibold" onclick="document.getElementById('primaryPortfolioPdfInput').click()">
+                                    <i class="bi bi-upload me-1"></i> Chọn tệp CV PDF (≤ 5MB)
+                                </button>
+                                <div id="pfPdfLoadingBox" class="d-none mt-3 text-primary small fw-semibold">
+                                    <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                                    Đang trích xuất và lọc nội dung CV bằng AI...
+                                </div>
+                            </div>
+
+                            <!-- Khu vực Xem trước & Chỉnh sửa nhanh sau khi AI lọc -->
+                            <div id="pfPdfPreviewBox" class="d-none border rounded-4 p-3">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                    <span class="fw-bold text-success"><i class="bi bi-check-circle-fill me-1"></i>Đã lọc nội dung CV hợp lệ</span>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" id="pfPdfMetaBadge">AI Parser</span>
+                                </div>
+                                <input type="hidden" id="pfDraftTokenInput" />
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label for="pfPreviewTitle" class="form-label small fw-bold mb-1">Tên hiển thị CV</label>
+                                        <input type="text" id="pfPreviewTitle" class="form-control form-control-sm" maxlength="150" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="pfPreviewJobTitle" class="form-label small fw-bold mb-1">Vị trí / Chức danh</label>
+                                        <input type="text" id="pfPreviewJobTitle" class="form-control form-control-sm" maxlength="150" />
+                                    </div>
+                                </div>
+                                <div class="mb-2">
+                                    <label for="pfPreviewSummary" class="form-label small fw-bold mb-1">Tóm tắt năng lực</label>
+                                    <textarea id="pfPreviewSummary" class="form-control form-control-sm" rows="2"></textarea>
+                                </div>
+                                <div class="mb-2">
+                                    <label for="pfPreviewSkills" class="form-label small fw-bold mb-1">Kỹ năng đã lọc (ngăn cách bằng dấu phẩy)</label>
+                                    <input type="text" id="pfPreviewSkills" class="form-control form-control-sm" />
+                                </div>
+                                <div class="small text-muted mb-3" id="pfPreviewStructureStats"></div>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="resetPrimaryPdfPreview()">Chọn file khác</button>
+                                    <button type="button" id="btnConfirmPrimaryPdf" class="btn btn-sm btn-success rounded-pill px-4 fw-bold" onclick="confirmPrimaryPortfolioPdf()">
+                                        <i class="bi bi-check2-circle me-1"></i> Xác nhận đặt làm Portfolio chính
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Mã QR riêng cho từng link ngoài (LinkedIn, GitHub, Portfolio Web) -->
+    <div class="modal fade" id="quickLinkQrModal" tabindex="-1" aria-hidden="true" style="z-index: 10060;">
+        <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom py-2 px-3">
+                    <h6 class="modal-title fw-bold mb-0" id="quickLinkQrTitle">Mã QR Liên kết</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <div class="bg-white p-3 rounded-4 d-inline-block shadow-sm border mb-3">
+                        <canvas id="quickLinkQrCanvas" width="200" height="200"></canvas>
+                    </div>
+                    <div class="small text-muted text-break mb-3" id="quickLinkQrUrlText" style="font-size: 0.78rem;"></div>
+                    <div class="d-flex gap-2 justify-content-center">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 text-nowrap" onclick="copyCurrentQuickQrUrl()">
+                            <i class="bi bi-copy me-1"></i>Sao chép
+                        </button>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 text-nowrap" onclick="downloadQuickLinkQrPng()">
+                            <i class="bi bi-download me-1"></i>Tải PNG
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
@@ -2190,12 +2541,12 @@
 
         function copyPublicLink(slug) {
             if (!slug) {
-                alert("Đường dẫn không hợp lệ!");
+                showProfileToast('Đường dẫn không hợp lệ!', true);
                 return;
             }
             const fullUrl = window.location.origin + '/cv/p/' + slug;
             navigator.clipboard.writeText(fullUrl).then(() => {
-                alert('Đã sao chép đường dẫn CV: ' + fullUrl);
+                showProfileToast('Đã sao chép đường dẫn CV!');
             });
         }
 
@@ -2204,7 +2555,7 @@
             const fullUrl = url.startsWith('http') ? url : (window.location.origin + url);
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(fullUrl).then(() => {
-                    alert('Đã sao chép link Portfolio công khai: ' + fullUrl);
+                    showProfileToast('Đã sao chép link Portfolio!');
                 }).catch(() => {
                     prompt('Link Portfolio công khai của bạn:', fullUrl);
                 });
@@ -2360,6 +2711,264 @@
                 console.error(err);
                 alert('Lỗi kết nối khi cập nhật trạng thái tìm việc.');
             });
+        }
+
+        // ============================================================
+        // PORTFOLIO CHÍNH (CHỌN / TẢI CV PDF CÓ LỌC AI) & QR LINK NGOÀI
+        // ============================================================
+        let currentQuickQrUrl = '';
+        let currentQuickQrLabel = 'link';
+        let profileToastTimer = null;
+
+        function showProfileToast(message, isError = false) {
+            if (!message) return;
+            let toastEl = document.getElementById('scvProfileMiniToast');
+            if (!toastEl) {
+                toastEl = document.createElement('div');
+                toastEl.id = 'scvProfileMiniToast';
+                toastEl.className = 'scv-mini-toast';
+                document.body.appendChild(toastEl);
+            }
+            const iconClass = isError ? 'bi-exclamation-circle-fill text-danger' : 'bi-check-circle-fill text-success';
+            toastEl.innerHTML = `<i class="bi ${iconClass}"></i><span></span>`;
+            toastEl.querySelector('span').textContent = message;
+            toastEl.classList.add('show');
+
+            if (profileToastTimer) clearTimeout(profileToastTimer);
+            profileToastTimer = setTimeout(() => {
+                toastEl.classList.remove('show');
+            }, 3000);
+        }
+
+        function copyExternalLink(url, label) {
+            if (!url) return;
+            navigator.clipboard.writeText(url).then(() => {
+                showProfileToast(`Đã sao chép link ${label || ''}!`);
+            }).catch(() => {
+                prompt(`Link ${label || ''}:`, url);
+            });
+        }
+
+        function openQuickLinkQrModal(label, url) {
+            if (!url) return;
+            currentQuickQrUrl = url;
+            currentQuickQrLabel = (label || 'link').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+            const titleEl = document.getElementById('quickLinkQrTitle');
+            const urlTextEl = document.getElementById('quickLinkQrUrlText');
+            const canvas = document.getElementById('quickLinkQrCanvas');
+            if (titleEl) titleEl.textContent = `Mã QR — ${label || 'Liên kết'}`;
+            if (urlTextEl) urlTextEl.textContent = url;
+
+            if (canvas && typeof window.qrcode === 'function') {
+                const qr = window.qrcode(0, 'M');
+                qr.addData(url);
+                qr.make();
+                const count = qr.getModuleCount();
+                const size = 200;
+                const margin = 12;
+                const cell = (size - margin * 2) / count;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, size, size);
+                ctx.fillStyle = '#0f172a';
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (qr.isDark(r, c)) {
+                            ctx.fillRect(
+                                Math.floor(margin + c * cell),
+                                Math.floor(margin + r * cell),
+                                Math.ceil(cell),
+                                Math.ceil(cell)
+                            );
+                        }
+                    }
+                }
+            }
+
+            const modalEl = document.getElementById('quickLinkQrModal');
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        function copyCurrentQuickQrUrl() {
+            copyExternalLink(currentQuickQrUrl, currentQuickQrLabel);
+        }
+
+        function downloadQuickLinkQrPng() {
+            const canvas = document.getElementById('quickLinkQrCanvas');
+            if (!canvas) return;
+            const a = document.createElement('a');
+            a.href = canvas.toDataURL('image/png');
+            a.download = `qr-${currentQuickQrLabel || 'portfolio'}.png`;
+            a.click();
+        }
+
+        function showPrimaryPortfolioAlert(type, message) {
+            const box = document.getElementById('primaryPortfolioAlert');
+            if (!box) return;
+            if (!message) {
+                box.className = 'alert d-none rounded-3 small mb-3';
+                box.textContent = '';
+                return;
+            }
+            box.className = `alert alert-${type} rounded-3 small mb-3`;
+            box.textContent = message;
+        }
+
+        function openPrimaryPortfolioModal() {
+            showPrimaryPortfolioAlert('', '');
+            const modalEl = document.getElementById('primaryPortfolioModal');
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        async function selectPrimaryPortfolioCv(resumeId, btnEl) {
+            showPrimaryPortfolioAlert('', '');
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+            const originalText = btnEl ? btnEl.textContent : '';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = 'Đang lưu...';
+            }
+            try {
+                const res = await fetch('/Resume/SetPrimaryPortfolio', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({ resumeId: resumeId })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.location.reload();
+                } else {
+                    if (btnEl) {
+                        btnEl.disabled = false;
+                        btnEl.textContent = originalText;
+                    }
+                    showPrimaryPortfolioAlert('warning', data.message || 'Không thể đặt làm Portfolio chính.');
+                }
+            } catch (err) {
+                console.error(err);
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.textContent = originalText;
+                }
+                showPrimaryPortfolioAlert('danger', 'Lỗi kết nối máy chủ.');
+            }
+        }
+
+        function resetPrimaryPdfPreview() {
+            const input = document.getElementById('primaryPortfolioPdfInput');
+            if (input) input.value = '';
+            document.getElementById('pfPdfPreviewBox')?.classList.add('d-none');
+            document.getElementById('pfDraftTokenInput').value = '';
+            showPrimaryPortfolioAlert('', '');
+        }
+
+        async function parsePortfolioPdfForPreview(inputEl) {
+            if (!inputEl || !inputEl.files || !inputEl.files.length) return;
+            const file = inputEl.files[0];
+            if (file.size > 5 * 1024 * 1024) {
+                showPrimaryPortfolioAlert('danger', 'Kích thước tệp PDF không được vượt quá 5MB.');
+                inputEl.value = '';
+                return;
+            }
+
+            showPrimaryPortfolioAlert('', '');
+            const loadingBox = document.getElementById('pfPdfLoadingBox');
+            const pickBtn = document.getElementById('btnPickPrimaryPdf');
+            const previewBox = document.getElementById('pfPdfPreviewBox');
+
+            previewBox?.classList.add('d-none');
+            loadingBox?.classList.remove('d-none');
+            if (pickBtn) pickBtn.disabled = true;
+
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const formData = new FormData();
+                formData.append('pdfFile', file);
+                formData.append('__RequestVerificationToken', token);
+
+                const res = await fetch('/Resume/ParsePortfolioPdfPreview', {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token },
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (!data.success) {
+                    showPrimaryPortfolioAlert('danger', data.message || 'Không thể lọc nội dung tệp PDF.');
+                    inputEl.value = '';
+                    return;
+                }
+
+                document.getElementById('pfDraftTokenInput').value = data.draftToken || '';
+                document.getElementById('pfPreviewTitle').value = data.title || '';
+                document.getElementById('pfPreviewJobTitle').value = data.jobTitle || '';
+                document.getElementById('pfPreviewSummary').value = data.summary || '';
+                document.getElementById('pfPreviewSkills').value = Array.isArray(data.skills) ? data.skills.join(', ') : '';
+                document.getElementById('pfPdfMetaBadge').textContent = `${data.parseSource || 'AI Parser'} · ${data.wordCount || 0} từ`;
+                document.getElementById('pfPreviewStructureStats').textContent =
+                    `Đã tách được: ${data.experienceCount || 0} kinh nghiệm · ${data.projectCount || 0} dự án · ${data.educationCount || 0} học vấn · ${(data.skills || []).length} kỹ năng.`;
+
+                previewBox?.classList.remove('d-none');
+            } catch (err) {
+                console.error(err);
+                showPrimaryPortfolioAlert('danger', 'Lỗi kết nối khi phân tích tệp PDF.');
+            } finally {
+                loadingBox?.classList.add('d-none');
+                if (pickBtn) pickBtn.disabled = false;
+            }
+        }
+
+        async function confirmPrimaryPortfolioPdf() {
+            const draftToken = document.getElementById('pfDraftTokenInput')?.value || '';
+            if (!draftToken) {
+                showPrimaryPortfolioAlert('warning', 'Vui lòng chọn tệp PDF trước khi xác nhận.');
+                return;
+            }
+            const btn = document.getElementById('btnConfirmPrimaryPdf');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang lưu...';
+            }
+            showPrimaryPortfolioAlert('', '');
+
+            try {
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const res = await fetch('/Resume/ConfirmPrimaryPortfolioPdf', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({
+                        draftToken: draftToken,
+                        title: document.getElementById('pfPreviewTitle')?.value || '',
+                        jobTitle: document.getElementById('pfPreviewJobTitle')?.value || '',
+                        summary: document.getElementById('pfPreviewSummary')?.value || '',
+                        skillsText: document.getElementById('pfPreviewSkills')?.value || ''
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.location.reload();
+                } else {
+                    showPrimaryPortfolioAlert('warning', data.message || 'Không thể lưu CV làm Portfolio chính.');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đặt làm Portfolio chính';
+                    }
+                }
+            } catch (err) {
+                console.error(err);
+                showPrimaryPortfolioAlert('danger', 'Lỗi kết nối khi xác nhận lưu Portfolio chính.');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Xác nhận đặt làm Portfolio chính';
+                }
+            }
         }
     </script>
 }
