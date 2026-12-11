@@ -74,12 +74,12 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "Đàm phán thương mại B2B" },
-          { "name": "Quản trị HubSpot CRM" },
-          { "name": "Phân tích thị trường" },
-          { "name": "Tiếng Anh thương mại" },
-          { "name": "Lập kế hoạch doanh thu" },
-          { "name": "Thuyết trình & Chốt Deal" }
+          { "name": "• Đàm phán & Chốt hợp đồng B2B" },
+          { "name": "• Quản trị CRM (HubSpot, Salesforce)" },
+          { "name": "• Phân tích thị trường & Đối thủ" },
+          { "name": "• Lập kế hoạch & Dự báo doanh thu" },
+          { "name": "• Thuyết trình & Chăm sóc khách hàng" },
+          { "name": "• Tiếng Anh thương mại (IELTS 6.5)" }
         ]
       }
     }
@@ -125,13 +125,13 @@
         "strokeWidth": 1
       },
       {
-        "id": "el-avatar",
+        "id": "el-avatar-ring",
         "type": "shape",
         "shapeType": "rectangle",
-        "x": 60,
-        "y": 40,
-        "width": 120,
-        "height": 120,
+        "x": 58,
+        "y": 38,
+        "width": 124,
+        "height": 124,
         "zIndex": 2,
         "groupId": "grp-side-avatar",
         "autoFlow": true,
@@ -140,6 +140,20 @@
         "stroke": "$theme.primaryColor",
         "strokeRole": "primary",
         "strokeWidth": 2,
+        "borderRadius": 62
+      },
+      {
+        "id": "el-avatar",
+        "type": "image",
+        "x": 60,
+        "y": 40,
+        "width": 120,
+        "height": 120,
+        "zIndex": 3,
+        "groupId": "grp-side-avatar",
+        "autoFlow": true,
+        "src": "/images/default-avatar.png",
+        "objectFit": "cover",
         "borderRadius": 60
       },
       {
@@ -370,40 +384,25 @@
               }
             ],
             "itemLayout": "stack",
-            "itemHeight": 32,
+            "itemHeight": 24,
             "groupPrefix": "grp-side-skill",
             "itemElements": [
               {
-                "id": "el-side-skill-bg-{i}",
-                "type": "shape",
-                "shapeType": "rectangle",
+                "id": "el-side-skill-{i}",
+                "type": "text",
                 "x": 25,
                 "yOffset": 0,
                 "width": 190,
-                "height": 26,
-                "zIndex": 2,
-                "fill": "$theme.accentBgColor",
-                "fillRole": "accentBg",
-                "stroke": "$theme.borderColor",
-                "strokeRole": "accentBorder",
-                "strokeWidth": 1,
-                "borderRadius": 4
-              },
-              {
-                "id": "el-side-skill-{i}",
-                "type": "text",
-                "x": 33,
-                "yOffset": 4,
-                "width": 174,
-                "height": 18,
+                "height": 22,
                 "zIndex": 3,
                 "fontFamily": "$theme.bodyFont",
                 "fontRole": "body",
                 "fontSize": 10.5,
-                "fontWeight": "600",
-                "color": "$theme.primaryColor",
-                "themeRole": "primary",
-                "placeholder": "Kỹ năng chuyên môn",
+                "fontWeight": "normal",
+                "lineHeight": 1.4,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Kỹ năng chuyên môn",
                 "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
               }
             ]

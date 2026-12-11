@@ -596,10 +596,206 @@
     ]
   };
 
-  // Tạo cấu hình chuẩn cho 12 Hình dạng (dùng chung cho click, kéo thả & Ghost Preview)
+  // ========================================================
+  // THƯ VIỆN VECTOR 48 HÌNH DẠNG (6 NHÓM) & 14 ĐƯỜNG KẺ (3 NHÓM)
+  // ========================================================
+  const shapeSvgDefinitions = {
+    // 1. Hình dạng cơ bản
+    'triangle':        { tag: 'polygon', points: '50,6 95,92 5,92' },
+    'triangle-down':   { tag: 'polygon', points: '5,8 95,8 50,94' },
+    'triangle-right':  { tag: 'polygon', points: '8,8 8,92 92,92' },
+    'diamond':         { tag: 'polygon', points: '50,4 96,50 50,96 4,50' },
+    'parallelogram':   { tag: 'polygon', points: '22,12 96,12 78,88 4,88' },
+    'parallelogram-l': { tag: 'polygon', points: '4,12 78,12 96,88 22,88' },
+    'trapezoid':       { tag: 'polygon', points: '22,12 78,12 96,88 4,88' },
+    'trapezoid-down':  { tag: 'polygon', points: '4,12 96,12 78,88 22,88' },
+    'arch':            { tag: 'path', d: 'M12,92 V46 A38,38 0 0 1 88,46 V92 Z' },
+    // 2. Đa giác & Khung thẻ
+    'pentagon':        { tag: 'polygon', points: '50,4 96,38 78,94 22,94 4,38' },
+    'hexagon':         { tag: 'polygon', points: '25,6 75,6 97,50 75,94 25,94 3,50' },
+    'hexagon-v':       { tag: 'polygon', points: '50,3 94,26 94,74 50,97 6,74 6,26' },
+    'heptagon':        { tag: 'polygon', points: '50,4 86,21 95,60 70,93 30,93 5,60 14,21' },
+    'octagon':         { tag: 'polygon', points: '30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30' },
+    'decagon':         { tag: 'polygon', points: '50,4 77,13 94,35 94,65 77,87 50,96 23,87 6,65 6,35 23,13' },
+    'bevel-box':       { tag: 'polygon', points: '18,8 82,8 92,18 92,82 82,92 18,92 8,82 8,18' },
+    'leaf-box':        { tag: 'path', d: 'M34,8 H92 V66 A26,26 0 0 1 66,92 H8 V34 A26,26 0 0 1 34,8 Z' },
+    // 3. Mũi tên & Tiến độ
+    'arrow-right':     { tag: 'polygon', points: '4,30 60,30 60,10 96,50 60,90 60,70 4,70' },
+    'arrow-left':      { tag: 'polygon', points: '96,30 40,30 40,10 4,50 40,90 40,70 96,70' },
+    'arrow-up':        { tag: 'polygon', points: '30,96 30,40 10,40 50,4 90,40 70,40 70,96' },
+    'arrow-down':      { tag: 'polygon', points: '30,4 30,60 10,60 50,96 90,60 70,60 70,4' },
+    'arrow-both':      { tag: 'polygon', points: '4,50 28,16 28,34 72,34 72,16 96,50 72,84 72,66 28,66 28,84' },
+    'chevron':         { tag: 'polygon', points: '6,14 70,14 96,50 70,86 6,86 32,50' },
+    'tag-arrow':       { tag: 'polygon', points: '6,18 72,18 96,50 72,82 6,82' },
+    'ribbon-arrow':    { tag: 'polygon', points: '6,18 76,18 96,50 76,82 6,82 22,50' },
+    // 4. Ngôi sao & Huy hiệu
+    'star-4':          { tag: 'polygon', points: '50,3 62,38 97,50 62,62 50,97 38,62 3,50 38,38' },
+    'star':            { tag: 'polygon', points: '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36' },
+    'star-6':          { tag: 'polygon', points: '50,3 62,26 89,26 75,50 89,74 62,74 50,97 38,74 11,74 25,50 11,26 38,26' },
+    'star-8':          { tag: 'polygon', points: '50,3 60,24 83,17 76,40 97,50 76,60 83,83 60,76 50,97 40,76 17,83 24,60 3,50 24,40 17,17 40,24' },
+    'star-12':         { tag: 'polygon', points: '50,3 57,26 74,9 68,32 91,26 74,43 97,50 74,57 91,74 68,68 74,91 57,74 50,97 43,74 26,91 32,68 9,74 26,57 3,50 26,43 9,26 32,32 26,9 43,26' },
+    'burst':           { tag: 'polygon', points: '50,3 58,18 74,9 73,26 91,26 82,42 97,50 82,58 91,74 73,74 74,91 58,82 50,97 42,82 26,91 27,74 9,74 18,58 3,50 18,42 9,26 27,26 26,9 42,18' },
+    'shield':          { tag: 'path', d: 'M50,4 L90,20 V52 C90,76 72,91 50,96 C28,91 10,76 10,52 V20 Z' },
+    'plus-shape':      { tag: 'polygon', points: '35,6 65,6 65,35 94,35 94,65 65,65 65,94 35,94 35,65 6,65 6,35 35,35' },
+    // 5. Ghi chú & Bong bóng
+    'callout':         { tag: 'path', d: 'M10,10 H90 A6,6 0 0 1 96,16 V66 A6,6 0 0 1 90,72 H42 L22,92 V72 H10 A6,6 0 0 1 4,66 V16 A6,6 0 0 1 10,10 Z' },
+    'speech-round':    { tag: 'path', d: 'M50,10 C76,10 96,25 96,44 C96,63 76,77 50,77 C43,77 36,76 30,74 L12,90 L18,69 C9,62 4,53 4,44 C4,25 24,10 50,10 Z' },
+    'thought-bubble':  { tag: 'path', d: 'M28,68 C16,68 8,60 8,50 C8,42 13,35 21,33 C23,20 35,12 49,12 C62,12 73,19 76,30 C86,31 93,39 93,49 C93,60 84,68 72,68 Z M26,78 A5,5 0 1 1 26,88 A5,5 0 1 1 26,78 Z M16,88 A3,3 0 1 1 16,94 A3,3 0 1 1 16,88 Z' },
+    'ribbon':          { tag: 'polygon', points: '4,14 96,14 82,50 96,86 4,86' },
+    'ribbon-slant':    { tag: 'polygon', points: '12,16 96,16 88,84 4,84' },
+    // 6. Trang trí tinh tế
+    'semicircle':      { tag: 'path', d: 'M6,74 A44,44 0 0 1 94,74 Z' },
+    'quarter-circle':  { tag: 'path', d: 'M10,90 V10 A80,80 0 0 1 90,90 Z' },
+    'cloud':           { tag: 'path', d: 'M26,78 C14,78 6,70 6,59 C6,50 12,42 21,40 C24,25 37,16 52,16 C66,16 78,25 81,38 C90,40 96,48 96,58 C96,69 87,78 75,78 Z' },
+    'heart':           { tag: 'path', d: 'M50,88 C47,85 10,60 10,34 C10,19 22,10 34,10 C42,10 47,15 50,21 C53,15 58,10 66,10 C78,10 90,19 90,34 C90,60 53,85 50,88 Z' },
+    'droplet':         { tag: 'path', d: 'M50,6 C50,6 86,46 86,66 A36,36 0 0 1 14,66 C14,46 50,6 50,6 Z' }
+  };
+
+  function getShapeSvgDefinition(shapeType) {
+    return shapeSvgDefinitions[(shapeType || '').toLowerCase()] || null;
+  }
+
+  // Tạo SVG đường kẻ chuẩn tỷ lệ thật (viewBox theo đúng chiều rộng W để mũi tên/chấm tròn/hình thoi không bị bóp méo)
+  function renderLineSvgMarkup(lineStyle, color, thickness, targetWidth = 220) {
+    const c = color || 'currentColor';
+    const sw = Math.max(1.5, Number(thickness) || 2);
+    const s = (lineStyle || 'solid').toLowerCase();
+    const W = Math.max(80, Math.round(Number(targetWidth) || 220));
+    const midY = 8;
+    if (s === 'vertical-line') {
+      return `<svg viewBox="0 0 16 100" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;pointer-events:none;"><line x1="8" y1="2" x2="8" y2="98" stroke="${c}" stroke-width="${sw}"/></svg>`;
+    }
+    const baseSvg = (inner) => `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;pointer-events:none;">${inner}</svg>`;
+    if (s === 'arrow-line') {
+      return baseSvg(`<line x1="2" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${c}"/>`);
+    }
+    if (s === 'arrow-both') {
+      return baseSvg(`<line x1="10" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/><polygon points="11,3 1,${midY} 11,13" fill="${c}"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${c}"/>`);
+    }
+    if (s === 'arrow-dashed') {
+      return baseSvg(`<line x1="2" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${c}" stroke-width="${sw}" stroke-dasharray="6 4"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${c}"/>`);
+    }
+    if (s === 'dot-both') {
+      return baseSvg(`<line x1="6" y1="${midY}" x2="${W - 6}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/><circle cx="5" cy="${midY}" r="4" fill="${c}"/><circle cx="${W - 5}" cy="${midY}" r="4" fill="${c}"/>`);
+    }
+    if (s === 'hollow-dot-both') {
+      return baseSvg(`<line x1="9" y1="${midY}" x2="${W - 9}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/><circle cx="5" cy="${midY}" r="3.8" fill="#ffffff" stroke="${c}" stroke-width="1.8"/><circle cx="${W - 5}" cy="${midY}" r="3.8" fill="#ffffff" stroke="${c}" stroke-width="1.8"/>`);
+    }
+    if (s === 'diamond-both') {
+      return baseSvg(`<line x1="9" y1="${midY}" x2="${W - 9}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/><polygon points="6,3 11,${midY} 6,13 1,${midY}" fill="${c}"/><polygon points="${W - 6},3 ${W - 1},${midY} ${W - 6},13 ${W - 11},${midY}" fill="${c}"/>`);
+    }
+    if (s === 'gradient') {
+      const gradId = `lgLine_${W}_${Math.round(sw * 10)}`;
+      return baseSvg(`<defs><linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c}" stop-opacity="0"/><stop offset="50%" stop-color="${c}" stop-opacity="1"/><stop offset="100%" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><rect x="0" y="${midY - Math.max(1.5, sw / 2)}" width="${W}" height="${Math.max(3, sw)}" rx="2" fill="url(#${gradId})"/>`);
+    }
+    if (s === 'double') {
+      return baseSvg(`<line x1="2" y1="5.5" x2="${W - 2}" y2="5.5" stroke="${c}" stroke-width="1.5"/><line x1="2" y1="10.5" x2="${W - 2}" y2="10.5" stroke="${c}" stroke-width="1.5"/>`);
+    }
+    if (s === 'dashed') {
+      return baseSvg(`<line x1="2" y1="${midY}" x2="${W - 2}" y2="${midY}" stroke="${c}" stroke-width="${sw}" stroke-dasharray="8 5"/>`);
+    }
+    if (s === 'dotted') {
+      return baseSvg(`<line x1="3" y1="${midY}" x2="${W - 3}" y2="${midY}" stroke="${c}" stroke-width="${sw}" stroke-dasharray="2 5" stroke-linecap="round"/>`);
+    }
+    return baseSvg(`<line x1="2" y1="${midY}" x2="${W - 2}" y2="${midY}" stroke="${c}" stroke-width="${sw}"/>`);
+  }
+
+  // Preview đồng nhất 100% khối đặc sắc nét (fill="currentColor")
+  function renderShapePreviewSvg(kind) {
+    const k = (kind || 'rectangle').toLowerCase();
+    if (k === 'rectangle') return '<svg viewBox="0 0 100 100"><rect x="10" y="14" width="80" height="72" fill="currentColor"/></svg>';
+    if (k === 'rounded-rect') return '<svg viewBox="0 0 100 100"><rect x="10" y="14" width="80" height="72" rx="18" fill="currentColor"/></svg>';
+    if (k === 'pill') return '<svg viewBox="0 0 100 100"><rect x="6" y="28" width="88" height="44" rx="22" fill="currentColor"/></svg>';
+    if (k === 'circle') return '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="currentColor"/></svg>';
+    if (k === 'oval') return '<svg viewBox="0 0 100 100"><ellipse cx="50" cy="50" rx="45" ry="29" fill="currentColor"/></svg>';
+    const def = shapeSvgDefinitions[k];
+    if (!def) return '<svg viewBox="0 0 100 100"><rect x="12" y="12" width="76" height="76" fill="currentColor"/></svg>';
+    if (def.tag === 'path') return `<svg viewBox="0 0 100 100"><path d="${def.d}" fill="currentColor"/></svg>`;
+    return `<svg viewBox="0 0 100 100"><polygon points="${def.points}" fill="currentColor"/></svg>`;
+  }
+
+  const linesCatalog = [
+    // Nhóm 1: Cơ bản (7)
+    { lineStyle: 'solid',           group: 'basic',     strokeWidth: 1, label: 'Nét liền mảnh',       keywords: 'line net lien manh 1px' },
+    { lineStyle: 'solid-medium',    group: 'basic',     strokeWidth: 2, label: 'Nét liền vừa',        keywords: 'line net lien vua 2px' },
+    { lineStyle: 'solid-bold',      group: 'basic',     strokeWidth: 4, label: 'Nét liền đậm',        keywords: 'line net lien dam 4px' },
+    { lineStyle: 'dashed',          group: 'basic',     strokeWidth: 2, label: 'Nét đứt',             keywords: 'line net dut dashed' },
+    { lineStyle: 'dotted',          group: 'basic',     strokeWidth: 2, label: 'Nét chấm',            keywords: 'line net cham dotted' },
+    { lineStyle: 'double',          group: 'basic',     strokeWidth: 4, label: 'Đường kẻ đôi',        keywords: 'line ke doi double' },
+    { lineStyle: 'gradient',        group: 'basic',     strokeWidth: 3, label: 'Chuyển sắc mờ',       keywords: 'line gradient chuyen sac' },
+    // Nhóm 2: Mũi tên & Điểm đầu cuối (6)
+    { lineStyle: 'arrow-line',      group: 'decorated', strokeWidth: 2, label: 'Mũi tên 1 đầu',       keywords: 'line mui ten arrow' },
+    { lineStyle: 'arrow-both',      group: 'decorated', strokeWidth: 2, label: 'Mũi tên 2 đầu',       keywords: 'line mui ten hai dau' },
+    { lineStyle: 'arrow-dashed',    group: 'decorated', strokeWidth: 2, label: 'Mũi tên nét đứt',     keywords: 'line mui ten net dut' },
+    { lineStyle: 'dot-both',        group: 'decorated', strokeWidth: 2, label: 'Chấm tròn đặc',       keywords: 'line cham tron dac dot' },
+    { lineStyle: 'hollow-dot-both', group: 'decorated', strokeWidth: 2, label: 'Chấm tròn rỗng',      keywords: 'line cham tron rong' },
+    { lineStyle: 'diamond-both',    group: 'decorated', strokeWidth: 2, label: 'Hình thoi 2 đầu',     keywords: 'line hinh thoi diamond' },
+    // Nhóm 3: Chia cột (1)
+    { lineStyle: 'vertical-line',   group: 'divider',   strokeWidth: 2, label: 'Đường kẻ dọc',        keywords: 'line ke doc chia cot vertical' }
+  ];
+
+  const shapesCatalog = [
+    // Nhóm 1: Hình dạng cơ bản (14)
+    { kind: 'rectangle',       group: 'basic',   label: 'Hình vuông / Chữ nhật', keywords: 'vuong chu nhat rect box' },
+    { kind: 'rounded-rect',    group: 'basic',   label: 'Bo góc mềm',            keywords: 'bo goc rounded rect' },
+    { kind: 'pill',            group: 'basic',   label: 'Viên thuốc (Pill)',     keywords: 'pill vien thuoc tag' },
+    { kind: 'circle',          group: 'basic',   label: 'Hình tròn',             keywords: 'tron circle' },
+    { kind: 'oval',            group: 'basic',   label: 'Hình bầu dục (Oval)',   keywords: 'bau duc oval ellipse' },
+    { kind: 'triangle',        group: 'basic',   label: 'Tam giác lên',          keywords: 'tam giac triangle' },
+    { kind: 'triangle-down',   group: 'basic',   label: 'Tam giác xuống',        keywords: 'tam giac xuong triangle' },
+    { kind: 'triangle-right',  group: 'basic',   label: 'Tam giác vuông',        keywords: 'tam giac vuong right triangle' },
+    { kind: 'diamond',         group: 'basic',   label: 'Hình thoi',             keywords: 'thoi diamond' },
+    { kind: 'parallelogram',   group: 'basic',   label: 'Bình hành nghiêng phải', keywords: 'binh hanh parallelogram' },
+    { kind: 'parallelogram-l', group: 'basic',   label: 'Bình hành nghiêng trái', keywords: 'binh hanh trai parallelogram' },
+    { kind: 'trapezoid',       group: 'basic',   label: 'Hình thang lên',        keywords: 'hinh thang trapezoid' },
+    { kind: 'trapezoid-down',  group: 'basic',   label: 'Hình thang xuống',      keywords: 'hinh thang xuong trapezoid' },
+    { kind: 'arch',            group: 'basic',   label: 'Khung vòm (Arch)',      keywords: 'khung vom arch cua' },
+    // Nhóm 2: Đa giác & Khung thẻ (8)
+    { kind: 'pentagon',        group: 'polygon', label: 'Hình ngũ giác',         keywords: 'ngu giac pentagon da giac' },
+    { kind: 'hexagon',         group: 'polygon', label: 'Lục giác ngang',        keywords: 'luc giac hexagon da giac' },
+    { kind: 'hexagon-v',       group: 'polygon', label: 'Lục giác đứng',         keywords: 'luc giac dung hexagon' },
+    { kind: 'heptagon',        group: 'polygon', label: 'Hình thất giác',        keywords: 'that giac heptagon 7 canh' },
+    { kind: 'octagon',         group: 'polygon', label: 'Hình bát giác',         keywords: 'bat giac octagon 8 canh' },
+    { kind: 'decagon',         group: 'polygon', label: 'Hình thập giác',        keywords: 'thap giac decagon 10 canh' },
+    { kind: 'bevel-box',       group: 'polygon', label: 'Khung cắt 4 góc',       keywords: 'cat goc bevel ticket' },
+    { kind: 'leaf-box',        group: 'polygon', label: 'Khung bo 2 góc chéo',   keywords: 'bo goc cheo leaf' },
+    // Nhóm 3: Mũi tên & Tiến độ (8)
+    { kind: 'arrow-right',     group: 'arrow',   label: 'Mũi tên phải',          keywords: 'mui ten phai arrow right' },
+    { kind: 'arrow-left',      group: 'arrow',   label: 'Mũi tên trái',          keywords: 'mui ten trai arrow left' },
+    { kind: 'arrow-up',        group: 'arrow',   label: 'Mũi tên lên',           keywords: 'mui ten len arrow up' },
+    { kind: 'arrow-down',      group: 'arrow',   label: 'Mũi tên xuống',         keywords: 'mui ten xuong arrow down' },
+    { kind: 'arrow-both',      group: 'arrow',   label: 'Mũi tên 2 chiều',       keywords: 'mui ten hai chieu arrow both' },
+    { kind: 'chevron',         group: 'arrow',   label: 'Mũi tên Chevron',       keywords: 'chevron tien do' },
+    { kind: 'tag-arrow',       group: 'arrow',   label: 'Thẻ mũi tên (Tag)',     keywords: 'the mui ten tag' },
+    { kind: 'ribbon-arrow',    group: 'arrow',   label: 'Mũi tên ruy-băng',      keywords: 'mui ten ruy bang' },
+    // Nhóm 4: Ngôi sao & Huy hiệu (8)
+    { kind: 'star-4',          group: 'star',    label: 'Ngôi sao 4 cánh',       keywords: 'sao 4 canh star' },
+    { kind: 'star',            group: 'star',    label: 'Ngôi sao 5 cánh',       keywords: 'sao 5 canh star' },
+    { kind: 'star-6',          group: 'star',    label: 'Ngôi sao 6 cánh',       keywords: 'sao 6 canh star' },
+    { kind: 'star-8',          group: 'star',    label: 'Ngôi sao 8 cánh',       keywords: 'sao 8 canh star' },
+    { kind: 'star-12',         group: 'star',    label: 'Ngôi sao 12 cánh nhọn', keywords: 'sao 12 canh star sparkle' },
+    { kind: 'burst',           group: 'star',    label: 'Huy hiệu răng cưa',     keywords: 'huy hieu rang cua burst seal' },
+    { kind: 'shield',          group: 'star',    label: 'Khiên / Huy hiệu',      keywords: 'khien huy hieu shield badge' },
+    { kind: 'plus-shape',      group: 'star',    label: 'Dấu cộng / Chữ thập',   keywords: 'dau cong chu thap plus' },
+    // Nhóm 5: Ghi chú & Bong bóng (5)
+    { kind: 'callout',         group: 'callout', label: 'Khung ghi chú vuông',   keywords: 'ghi chu callout note' },
+    { kind: 'speech-round',    group: 'callout', label: 'Bong bóng trò chuyện',  keywords: 'bong bong tro chuyen speech' },
+    { kind: 'thought-bubble',  group: 'callout', label: 'Bong bóng suy nghĩ',    keywords: 'suy nghi thought bubble' },
+    { kind: 'ribbon',          group: 'callout', label: 'Thẻ ruy-băng nhọn',     keywords: 'ruy bang ribbon banner' },
+    { kind: 'ribbon-slant',    group: 'callout', label: 'Thẻ ruy-băng vát',      keywords: 'ruy bang vat ribbon' },
+    // Nhóm 6: Trang trí tinh tế (5)
+    { kind: 'semicircle',      group: 'decor',   label: 'Nửa vòng tròn',         keywords: 'nua vong tron ban nguyet semicircle' },
+    { kind: 'quarter-circle',  group: 'decor',   label: 'Góc phần tư vòng tròn', keywords: 'goc phan tu quarter' },
+    { kind: 'cloud',           group: 'decor',   label: 'Đám mây',               keywords: 'dam may cloud' },
+    { kind: 'heart',           group: 'decor',   label: 'Trái tim',              keywords: 'trai tim heart love' },
+    { kind: 'droplet',         group: 'decor',   label: 'Giọt nước',             keywords: 'giot nuoc droplet' }
+  ];
+
+  // Tạo cấu hình chuẩn cho 48 Hình dạng (dùng chung cho click, kéo thả & Ghost Preview)
   function buildShapePresetByKind(kind, accentColor, accentBg) {
     const primary = accentColor || '#2563eb';
     const bg = accentBg || '#eff6ff';
+    const k = (kind || 'rectangle').toLowerCase();
     const base = {
       shapeType: 'rectangle',
       width: 140,
@@ -609,43 +805,99 @@
       strokeWidth: 1,
       borderRadius: 0
     };
-    switch (kind) {
+    switch (k) {
       case 'rounded-rect':
         return Object.assign(base, { borderRadius: 12 });
       case 'pill':
-        return Object.assign(base, { width: 130, height: 34, borderRadius: 999, fill: bg, stroke: primary, strokeWidth: 1 });
+        return Object.assign(base, { width: 130, height: 34, borderRadius: 999 });
       case 'circle':
         return Object.assign(base, { shapeType: 'circle', width: 80, height: 80, borderRadius: 40 });
+      case 'oval':
+        return Object.assign(base, { shapeType: 'circle', width: 120, height: 70, borderRadius: 999 });
       case 'triangle':
-        return Object.assign(base, { shapeType: 'triangle', width: 80, height: 72, fill: primary, stroke: primary });
+      case 'triangle-down':
+      case 'triangle-right':
+        return Object.assign(base, { shapeType: k, width: 80, height: 72, fill: primary, stroke: primary });
       case 'diamond':
-        return Object.assign(base, { shapeType: 'diamond', width: 76, height: 76 });
+        return Object.assign(base, { shapeType: k, width: 76, height: 76 });
+      case 'parallelogram':
+      case 'parallelogram-l':
+      case 'trapezoid':
+      case 'trapezoid-down':
+        return Object.assign(base, { shapeType: k, width: 120, height: 64 });
+      case 'arch':
       case 'pentagon':
-        return Object.assign(base, { shapeType: 'pentagon', width: 80, height: 76 });
       case 'hexagon':
-        return Object.assign(base, { shapeType: 'hexagon', width: 86, height: 76 });
+      case 'hexagon-v':
+      case 'heptagon':
+      case 'octagon':
+      case 'decagon':
+      case 'bevel-box':
+      case 'leaf-box':
+      case 'shield':
+      case 'quarter-circle':
+      case 'droplet':
+        return Object.assign(base, { shapeType: k, width: 84, height: 84 });
+      case 'semicircle':
+      case 'cloud':
+        return Object.assign(base, { shapeType: k, width: 116, height: 70 });
+      case 'heart':
+        return Object.assign(base, { shapeType: k, width: 70, height: 66, fill: primary, stroke: primary });
       case 'star':
-        return Object.assign(base, { shapeType: 'star', width: 64, height: 64, fill: '#f59e0b', stroke: '#d97706' });
+      case 'star-4':
+      case 'star-6':
+      case 'star-8':
+      case 'star-12':
+      case 'burst':
+        return Object.assign(base, { shapeType: k, width: 68, height: 68, fill: k === 'star' ? '#f59e0b' : primary, stroke: k === 'star' ? '#d97706' : primary });
+      case 'plus-shape':
+        return Object.assign(base, { shapeType: k, width: 60, height: 60, fill: primary, stroke: primary });
       case 'arrow-right':
-        return Object.assign(base, { shapeType: 'arrow-right', width: 120, height: 48, fill: primary, stroke: primary });
+      case 'arrow-left':
+      case 'arrow-both':
+      case 'chevron':
+      case 'tag-arrow':
+      case 'ribbon-arrow':
+        return Object.assign(base, { shapeType: k, width: 120, height: 48, fill: primary, stroke: primary });
+      case 'arrow-up':
+      case 'arrow-down':
+        return Object.assign(base, { shapeType: k, width: 48, height: 110, fill: primary, stroke: primary });
       case 'ribbon':
-        return Object.assign(base, { shapeType: 'ribbon', width: 160, height: 38, fill: primary, stroke: primary });
+      case 'ribbon-slant':
+        return Object.assign(base, { shapeType: k, width: 160, height: 38, fill: primary, stroke: primary });
       case 'callout':
-        return Object.assign(base, { shapeType: 'callout', width: 150, height: 76, fill: bg, stroke: primary, strokeWidth: 1.5 });
+      case 'speech-round':
+      case 'thought-bubble':
+        return Object.assign(base, { shapeType: k, width: 150, height: 84, fill: bg, stroke: primary, strokeWidth: 1.5 });
       default:
         return base;
     }
   }
 
-  // Tạo cấu hình chuẩn cho 8 Đường kẻ (solid, dashed, dotted, double, gradient, arrow-line)
+  // Tạo cấu hình chuẩn cho 14 Đường kẻ (solid, dashed, dotted, double, gradient, arrows, dots, diamond, vertical)
   function buildLinePresetByStyle(rawStyle, strokeWidth, accentColor) {
     const primary = accentColor || '#2563eb';
     const sw = Number(strokeWidth) || 2;
-    let strokeStyle = 'solid';
-    if (rawStyle === 'dashed' || rawStyle === 'dotted' || rawStyle === 'double' || rawStyle === 'gradient' || rawStyle === 'arrow-line') {
-      strokeStyle = rawStyle;
+    const allowedStyles = new Set([
+      'solid', 'dashed', 'dotted', 'double', 'gradient',
+      'arrow-line', 'arrow-both', 'arrow-dashed',
+      'dot-both', 'hollow-dot-both', 'diamond-both', 'vertical-line'
+    ]);
+    const normalizedRaw = (rawStyle || 'solid').toLowerCase();
+    const strokeStyle = allowedStyles.has(normalizedRaw) ? normalizedRaw : 'solid';
+    if (strokeStyle === 'vertical-line') {
+      return {
+        shapeType: 'line',
+        width: Math.max(sw + 10, 12),
+        height: 220,
+        stroke: primary,
+        strokeWidth: sw,
+        strokeStyle: 'vertical-line',
+        fill: 'transparent'
+      };
     }
-    const height = strokeStyle === 'arrow-line' ? Math.max(sw + 12, 16)
+    const decorated = new Set(['arrow-line', 'arrow-both', 'arrow-dashed', 'dot-both', 'hollow-dot-both', 'diamond-both']);
+    const height = decorated.has(strokeStyle) ? Math.max(sw + 12, 16)
       : strokeStyle === 'double' ? Math.max(sw + 4, 10)
       : Math.max(sw, 6);
     return {
@@ -706,6 +958,11 @@
     cvBlockTemplates,
     textPresets,
     elementPresets,
+    shapesCatalog,
+    linesCatalog,
+    getShapeSvgDefinition,
+    renderLineSvgMarkup,
+    renderShapePreviewSvg,
     buildShapePresetByKind,
     buildLinePresetByStyle,
     activeBenchmark,

@@ -73,14 +73,10 @@
         "title": "Kỹ năng chuyên môn",
         "isVisible": true,
         "items": [
-          { "name": "C# / ASP.NET Core" },
-          { "name": "SQL Server & EF Core" },
-          { "name": "RESTful API & SignalR" },
-          { "name": "Docker & CI/CD" },
-          { "name": "Redis Caching" },
-          { "name": "Git & Clean Arch" },
-          { "name": "Python FastAPI" },
-          { "name": "xUnit Testing" }
+          { "name": "Backend & Framework:", "desc": "C#, ASP.NET Core, Entity Framework Core, Python (FastAPI), RESTful API, SignalR" },
+          { "name": "Cơ sở dữ liệu & Cache:", "desc": "SQL Server, PostgreSQL, Redis Caching, thiết kế CSDL & tối ưu truy vấn" },
+          { "name": "DevOps & Kiểm thử:", "desc": "Docker, Git, CI/CD (GitHub Actions), xUnit Testing, Clean Architecture" },
+          { "name": "Ngoại ngữ & Làm việc:", "desc": "Đọc hiểu tài liệu kỹ thuật tiếng Anh (TOEIC 780), làm việc nhóm Agile/Scrum" }
         ]
       }
     }
@@ -513,46 +509,44 @@
                 "text": "KỸ NĂNG CHUYÊN MÔN"
               }
             ],
-            "itemLayout": "grid",
-            "gridStartX": 50,
-            "gridMaxX": 744,
-            "colStepX": 174,
-            "rowStepY": 36,
+            "itemLayout": "stack",
+            "itemHeight": 26,
             "groupPrefix": "grp-skill",
             "itemElements": [
               {
-                "id": "el-skill-badge-{i}",
-                "type": "shape",
-                "shapeType": "rectangle",
-                "xOffset": 0,
+                "id": "el-skill-group-{i}",
+                "type": "text",
+                "x": 50,
                 "yOffset": 0,
-                "width": 164,
-                "height": 28,
-                "zIndex": 2,
-                "fill": "$theme.accentBgColor",
-                "fillRole": "accentBg",
-                "stroke": "$theme.borderColor",
-                "strokeRole": "accentBorder",
-                "strokeWidth": 1,
-                "borderRadius": 5
+                "width": 175,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Nhóm kỹ năng:",
+                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
               },
               {
-                "id": "el-skill-text-{i}",
+                "id": "el-skill-desc-{i}",
                 "type": "text",
-                "xOffset": 8,
-                "yOffset": 5,
-                "width": 148,
-                "height": 18,
+                "x": 230,
+                "yOffset": 0,
+                "width": 514,
+                "height": 22,
                 "zIndex": 3,
                 "fontFamily": "$theme.bodyFont",
                 "fontRole": "body",
                 "fontSize": 11,
-                "fontWeight": "600",
-                "textAlign": "center",
-                "color": "$theme.primaryColor",
-                "themeRole": "primary",
-                "placeholder": "Kỹ năng",
-                "binding": { "target": "sections.skills.items.{i}.name", "mode": "two-way" }
+                "fontWeight": "normal",
+                "lineHeight": 1.45,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "Liệt kê công nghệ, công cụ và kỹ năng cụ thể cách nhau bằng dấu phẩy...",
+                "binding": { "target": "sections.skills.items.{i}.desc", "mode": "two-way" }
               }
             ]
           }

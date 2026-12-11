@@ -31,7 +31,20 @@ namespace DoAnCS.Services
 
         private static readonly HashSet<string> AllowedShapeTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            "rectangle", "line", "circle", "triangle", "diamond", "star"
+            // Cơ bản & đường kẻ
+            "rectangle", "rounded-rect", "pill", "line", "circle", "oval",
+            "triangle", "triangle-down", "triangle-right", "diamond",
+            "parallelogram", "parallelogram-l", "trapezoid", "trapezoid-down", "arch",
+            // Đa giác & khung thẻ
+            "pentagon", "hexagon", "hexagon-v", "heptagon", "octagon", "decagon", "bevel-box", "leaf-box",
+            // Mũi tên & tiến độ
+            "arrow-right", "arrow-left", "arrow-up", "arrow-down", "arrow-both", "chevron", "tag-arrow", "ribbon-arrow",
+            // Ngôi sao & huy hiệu
+            "star", "star-4", "star-6", "star-8", "star-12", "burst", "shield", "plus-shape",
+            // Ghi chú & bong bóng
+            "callout", "speech-round", "thought-bubble", "ribbon", "ribbon-slant",
+            // Trang trí tinh tế
+            "semicircle", "quarter-circle", "cloud", "heart", "droplet"
         };
 
         private static readonly HashSet<string> AllowedStyleKeys = new(StringComparer.OrdinalIgnoreCase)

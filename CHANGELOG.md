@@ -5,6 +5,19 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-10]
+
+- **Đồng bộ nâng cấp Canvas Studio (13 mẫu CV đa ngành, 48 hình dạng, 14 đường kẻ 1 cột, bộ 3 nút Viền/Bo góc độc lập, Sử dụng gần đây & sửa lỗi merge `ResumeController.cs`) (`Data/CanvasTemplates/*.json`, `Services/CanvasPayloadValidator.cs`, `Controllers/ResumeController.cs`, `Views/Resume/{Studio,PrintRender,CanvasTemplates}.cshtml`, `wwwroot/js/canvas-studio/{studio-state,studio-renderer,studio-interactions,studio-ui-panels}.js`):**
+  - **Bổ sung 4 mẫu CV đa ngành mới (tổng 13 mẫu, giữ tên nhân vật tự nhiên, không ẩn danh & không giới hạn ngành IT):** `editorial-cream.json` (*Phan Nguyễn Trà My*), `teal-centered.json` (*Đinh Xuân Thảo*), `navy-classic-right-photo.json` (*Nguyễn Mai Anh*), `burgundy-executive.json` (*Lê Quang Dũng*); bổ sung chip lọc `Có ảnh` / `Không ảnh` trên `CanvasTemplates.cshtml` bên cạnh bộ lọc đa ngành sẵn có (`CanvasDatabaseInitializer` tự đồng bộ vào SQL Server, không đổi schema DB).
+  - **Chuẩn hóa ATS & Avatar cho 3 mẫu cũ (giữ nguyên tên & ngành gốc):** `modern-minimalist.json` (4 dòng phân nhóm 2 cột ATS thay cho 8 hộp đóng khung), `creative-timeline.json` (4 dòng phân nhóm có thanh nhấn màu + `el-avatar` dạng `image`), `professional-two-column.json` (danh sách gạch đầu dòng sạch ở sidebar + `el-avatar` dạng `image`).
+  - **Nâng cấp UX/Đồ họa Canvas Studio & xuất PDF Playwright (bảo toàn 100% AI & Dark Mode của `DoAnWeb`):**
+    - Click vùng nền ngoài trang A4 (`#canvasViewport`) tự bỏ chọn phần tử đang chọn; đổi nút `←` ở góc trên trái Studio về `/Resume/CanvasTemplates`.
+    - Bổ sung khối **`Sử dụng gần đây`** theo từng tài khoản (`localStorage`, tối đa 12 mục) trong sub-tab Đồ họa và Biểu tượng.
+    - Tách riêng toàn màn hình **`Đường kẻ`** (14 mẫu 1 cột chuẩn tỷ lệ `xMidYMid meet`) và **`Hình dạng`** (48 mẫu chia 6 nhóm, preview vector sắc nét + nút `Xem tất cả` cấp 2 có nút `←` quay lại từng cấp); cập nhật whitelist 48 `AllowedShapeTypes` trong `CanvasPayloadValidator.cs` để Auto-Save không báo lỗi.
+    - Bổ sung bộ 3 nút **Màu viền độc lập** (icon vòng tròn rỗng lõi chuẩn Canva), **Kiểu & Độ dày viền** (`Không viền / Nét liền / Nét đứt / Nét chấm`, `0–10px`) và **Bo tròn góc** (`0–60px` + 4 preset) áp dụng cho Hình dạng, Biểu tượng (`icon`), Ảnh và Khung chữ; sửa `closeAllToolbarFloatingPopovers()` đóng sạch mọi popover khi click ra ngoài và đồng bộ render vector sang `PrintRender.cshtml` kèm hỗ trợ Dark Mode.
+  - **Khôi phục `Controllers/ResumeController.cs`:** Phát hiện và khôi phục trọn vẹn phần giữa của `ResumeController.cs` (bị cắt mất trong commit merge `4980ac76`), hợp nhất đầy đủ cả `SMARTCV-28` (`PrintRender`, `IMemoryCache`, `CanvasLivePreviewsJson`) lẫn `SMARTCV-31` (`_viewAnalytics`, 4 endpoint Analytics & privacy settings).
+  - **Kiểm chứng:** `4/4` file JS qua kiểm tra cú pháp, `13/13` mẫu CV biên dịch thành công qua `CanvasTemplatesRegistry`, `dotnet build DoAnCS.csproj --no-restore -p:UseAppHost=false` đạt `0 Error(s)`.
+
 ## [2026-12-09]
 
 - **Hoàn thiện đồng màu/tương phản Dark Mode & bổ sung Xem trước bản in A4 trong Modal Xuất PDF (`Views/Resume/Studio.cshtml`, `wwwroot/js/canvas-studio/studio-ui-panels.js`):**

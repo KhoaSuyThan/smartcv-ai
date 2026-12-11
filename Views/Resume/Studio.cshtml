@@ -1910,6 +1910,338 @@
             border-color: #3b82f6;
             color: #93c5fd;
         }
+        /* Khối Sử dụng gần đây trong sub-tab Đồ họa & Biểu tượng */
+        .recent-used-section {
+            margin-bottom: 14px;
+            padding: 10px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+        .recent-used-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .recent-used-title {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .recent-used-title i {
+            color: #2563eb;
+            font-size: 11px;
+        }
+        .recent-clear-btn {
+            border: none;
+            background: transparent;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.14s ease, color 0.14s ease;
+        }
+        .recent-clear-btn:hover {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        .recent-graphics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+        .recent-graphic-tile {
+            height: 40px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #2563eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        .recent-graphic-tile:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+            transform: translateY(-1px);
+        }
+        .recent-graphic-tile svg {
+            width: 22px;
+            height: 22px;
+            display: block;
+        }
+        .recent-graphic-tile .line-sample {
+            width: 82%;
+            margin: 0;
+        }
+        .recent-icons-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 5px;
+        }
+        /* Màn hình chi tiết Hình dạng & Đường kẻ kiểu Canva (Full Panel + Nút Back) */
+        .graphics-drill-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .graphics-back-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #334155;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.14s ease;
+        }
+        .graphics-back-btn:hover {
+            background: #eff6ff;
+            border-color: #93c5fd;
+            color: #1d4ed8;
+        }
+        .graphics-drill-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+            flex: 1;
+        }
+        .graphics-group {
+            margin-bottom: 14px;
+        }
+        .graphics-group-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 7px;
+        }
+        .graphics-group-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .graphics-see-all-btn {
+            border: none;
+            background: transparent;
+            color: #2563eb;
+            font-size: 11.5px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .graphics-see-all-btn:hover {
+            background: #eff6ff;
+        }
+        .graphics-shapes-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 7px;
+        }
+        .graphics-shapes-grid.is-detail-grid {
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .graphics-lines-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 6px;
+        }
+        .graphics-tile {
+            height: 50px;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        .graphics-shapes-grid.is-detail-grid .graphics-tile {
+            height: 62px;
+            padding: 10px;
+        }
+        .graphics-tile:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+            color: #2563eb;
+            transform: translateY(-1px);
+            box-shadow: 0 3px 8px rgba(37, 99, 235, 0.14);
+        }
+        .graphics-tile svg {
+            width: 28px;
+            height: 28px;
+            display: block;
+        }
+        .graphics-shapes-grid.is-detail-grid .graphics-tile svg {
+            width: 36px;
+            height: 36px;
+        }
+        .graphics-tile.is-line-tile {
+            height: 48px;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: center;
+            gap: 3px;
+            padding: 6px 12px;
+        }
+        .graphics-tile.is-line-tile svg {
+            width: 100%;
+            height: 16px;
+            flex-shrink: 0;
+        }
+        .graphics-tile.is-line-tile.is-vertical {
+            flex-direction: row;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 10px;
+            height: 42px;
+        }
+        .graphics-tile.is-line-tile.is-vertical svg {
+            width: 16px;
+            height: 26px;
+        }
+        .graphics-line-label {
+            font-size: 11px;
+            font-weight: 500;
+            color: #64748b;
+            text-align: left;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+            line-height: 1.2;
+        }
+        .graphics-tile.is-line-tile:hover .graphics-line-label {
+            color: #1d4ed8;
+        }
+        /* Popover Kiểu & Độ dày viền + Bo tròn góc chuẩn Canva */
+        .canva-border-popover {
+            width: 236px;
+        }
+        .canva-border-style-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .canva-border-style-btn {
+            height: 34px;
+            border-radius: 7px;
+            border: 1.5px solid #e2e8f0;
+            background: #ffffff;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        .canva-border-style-btn:hover {
+            border-color: #93c5fd;
+            background: #eff6ff;
+        }
+        .canva-border-style-btn.active {
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        .canva-radius-presets {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            margin-top: 8px;
+        }
+        .canva-radius-preset-btn {
+            height: 28px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .canva-radius-preset-btn:hover,
+        .canva-radius-preset-btn.active {
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        /* Nút Màu viền kiểu vòng tròn rỗng lõi chuẩn Canva */
+        .tb-stroke-ring-dot {
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            border: 3px solid #2563eb;
+            background: #ffffff;
+            display: inline-block;
+            box-sizing: border-box;
+            position: relative;
+            transition: border-color 0.15s ease;
+        }
+        .tb-stroke-ring-dot.is-no-stroke {
+            border-color: #94a3b8;
+            border-style: dashed;
+            border-width: 2px;
+        }
+        /* Hỗ trợ Dark Mode cho khối Dùng gần đây, Thư viện Đồ họa & Popover Viền/Bo góc */
+        [data-bs-theme="dark"] .recent-used-section {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .recent-used-title,
+        [data-bs-theme="dark"] .graphics-drill-title,
+        [data-bs-theme="dark"] .graphics-group-title {
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .recent-graphic-tile,
+        [data-bs-theme="dark"] .graphics-back-btn,
+        [data-bs-theme="dark"] .graphics-tile,
+        [data-bs-theme="dark"] .canva-border-style-btn,
+        [data-bs-theme="dark"] .canva-radius-preset-btn {
+            background: #1e293b;
+            border-color: #334155;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .recent-graphic-tile:hover,
+        [data-bs-theme="dark"] .graphics-back-btn:hover,
+        [data-bs-theme="dark"] .graphics-tile:hover,
+        [data-bs-theme="dark"] .canva-border-style-btn:hover,
+        [data-bs-theme="dark"] .canva-border-style-btn.active,
+        [data-bs-theme="dark"] .canva-radius-preset-btn:hover,
+        [data-bs-theme="dark"] .canva-radius-preset-btn.active {
+            background: #273549;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .graphics-line-label {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .graphics-tile.is-line-tile:hover .graphics-line-label {
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .tb-stroke-ring-dot {
+            background: #1e293b;
+        }
     </style>
 }
 
@@ -1921,7 +2253,7 @@
     <aside class="sidebar-left" id="sidebarLeft" aria-label="Thanh công cụ hỗ trợ CV bên trái">
             <!-- Cột Rail biểu tượng hẹp (Icon Rail ~64px) -->
             <div class="sidebar-rail">
-                <a href="/Resume/MyResumes" class="rail-brand-btn" title="Về CV của tôi">
+                <a href="/Resume/CanvasTemplates" class="rail-brand-btn" title="Về trang chọn mẫu CV">
                     <i class="fa-solid fa-arrow-left"></i>
                 </a>
                 <div class="rail-divider"></div>
@@ -2119,127 +2451,108 @@
                             </div>
                         </div>
 
-                        <!-- SUB-TAB 2: ĐỒ HỌA & CHỮ TỰ DO (Canva Elements) -->
+                        <!-- SUB-TAB 2: ĐỒ HỌA & CHỮ TỰ DO (Canva Elements + Full Panel Drill-down) -->
                         <div id="blocksSubpane_graphics" class="blocks-subpane">
-                            <div class="topcv-section-header">
-                                <span class="topcv-section-title">Chữ &amp; Hình khối tự do</span>
-                            </div>
-                            <div class="topcv-section-hint">Nhấp hoặc kéo thả trực tiếp vào vị trí mong muốn trên trang A4</div>
-
-                            <div class="quick-elements-grid-clean">
-                                <!-- 1. Tiêu đề: Kéo thả trực tiếp hoặc mở Dropdown H1 -> H6 -->
-                                <div class="element-dropdown-wrapper">
-                                    <button type="button" class="btn-element-card" id="btnRibbonInsertHeading" draggable="true" data-action-name="Thêm Tiêu Đề" title="Nhấp để chọn H1-H6 hoặc kéo thẳng vào trang A4">
-                                        <i class="fa-solid fa-heading"></i>
-                                        <span>Tiêu đề <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
-                                    </button>
-                                    <div class="canva-sub-popover" id="headingLevelMenu" style="display: none;">
-                                        <div class="sub-popover-title">Chọn hoặc kéo thả cỡ tiêu đề</div>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h1" data-size="28" data-weight="bold"><span class="h-badge">H1</span> Tiêu đề lớn (28px)</button>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h2" data-size="22" data-weight="bold"><span class="h-badge">H2</span> Tiêu đề mục (22px)</button>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h3" data-size="18" data-weight="600"><span class="h-badge">H3</span> Tiêu đề phụ (18px)</button>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h4" data-size="16" data-weight="600"><span class="h-badge">H4</span> Đầu đề nhỏ (16px)</button>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h5" data-size="14" data-weight="600"><span class="h-badge">H5</span> Phụ đề (14px)</button>
-                                        <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h6" data-size="12" data-weight="600"><span class="h-badge">H6</span> Chú thích (12px)</button>
+                            <!-- VIEW 1: TỔNG QUAN DANH MỤC ĐỒ HỌA -->
+                            <div id="graphicsOverviewView">
+                                <!-- Khối Sử dụng gần đây cho Hình dạng & Đường kẻ (lưu theo tài khoản trên mọi CV) -->
+                                <div id="recentGraphicsSection" class="recent-used-section" style="display: none;">
+                                    <div class="recent-used-header">
+                                        <span class="recent-used-title"><i class="fa-solid fa-clock-rotate-left"></i> Sử dụng gần đây</span>
+                                        <button type="button" id="btnClearRecentGraphics" class="recent-clear-btn" title="Xóa lịch sử hình dạng và đường kẻ gần đây">Xóa</button>
                                     </div>
+                                    <div id="recentGraphicsGrid" class="recent-graphics-grid"></div>
                                 </div>
 
-                                <!-- 2. Đoạn văn -->
-                                <button type="button" class="btn-element-card" id="btnRibbonInsertParagraph" draggable="true" data-action-name="Thêm Đoạn Văn Bản" title="Nhấp hoặc kéo thả đoạn văn vào trang A4">
-                                    <i class="fa-solid fa-paragraph"></i>
-                                    <span>Đoạn văn</span>
-                                </button>
+                                <div class="topcv-section-header">
+                                    <span class="topcv-section-title">Chữ &amp; Hình khối tự do</span>
+                                </div>
+                                <div class="topcv-section-hint">Nhấp chọn danh mục hoặc kéo thả trực tiếp vào trang A4</div>
 
-                                <!-- 3. Hình dạng (12 hình dạng chuẩn CV & Canva) -->
-                                <div class="element-dropdown-wrapper">
-                                    <button type="button" class="btn-element-card" id="btnDropdownShapes" draggable="true" data-action-name="Chèn Hình Dạng" title="Nhấp chọn hình hoặc kéo thẳng vào trang A4">
-                                        <i class="fa-solid fa-shapes"></i>
-                                        <span>Hình dạng <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
-                                    </button>
-                                    <div class="canva-sub-popover shapes-popover" id="canvaShapesMenu" style="display: none;">
-                                        <div class="sub-popover-title">Nhấp hoặc kéo thả hình dạng (12)</div>
-                                        <div class="shapes-matrix-grid">
-                                            <button type="button" class="btn-shape-icon-choice" id="btnRibbonInsertRect" draggable="true" data-shape="rectangle" title="Hình chữ nhật">
-                                                <svg viewBox="0 0 28 28"><rect x="3" y="6" width="22" height="16" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="rounded-rect" title="Chữ nhật bo góc">
-                                                <svg viewBox="0 0 28 28"><rect x="3" y="6" width="22" height="16" rx="4" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="pill" title="Thẻ viên thuốc (Tag kỹ năng)">
-                                                <svg viewBox="0 0 28 28"><rect x="2" y="8" width="24" height="12" rx="6" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="circle" title="Hình tròn">
-                                                <svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="10" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="triangle" title="Hình tam giác">
-                                                <svg viewBox="0 0 28 28"><polygon points="14,3 25,23 3,23" fill="currentColor"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="diamond" title="Hình thoi">
-                                                <svg viewBox="0 0 28 28"><polygon points="14,3 25,14 14,25 3,14" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="pentagon" title="Hình ngũ giác">
-                                                <svg viewBox="0 0 28 28"><polygon points="14,3 25,11 21,24 7,24 3,11" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="hexagon" title="Hình lục giác">
-                                                <svg viewBox="0 0 28 28"><polygon points="8,4 20,4 26,14 20,24 8,24 2,14" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="star" title="Ngôi sao" style="color: #d97706;">
-                                                <svg viewBox="0 0 28 28"><polygon points="14,3 17.5,10.5 25.5,11.2 19.5,16.6 21.3,24.5 14,20.3 6.7,24.5 8.5,16.6 2.5,11.2 10.5,10.5" fill="currentColor"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="arrow-right" title="Mũi tên phải">
-                                                <svg viewBox="0 0 28 28"><polygon points="3,10 16,10 16,5 25,14 16,23 16,18 3,18" fill="currentColor"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="ribbon" title="Thẻ ruy-băng (Nhấn mục)">
-                                                <svg viewBox="0 0 28 28"><polygon points="3,7 25,7 21,14 25,21 3,21" fill="currentColor"/></svg>
-                                            </button>
-                                            <button type="button" class="btn-shape-icon-choice" draggable="true" data-shape="callout" title="Khung ghi chú">
-                                                <svg viewBox="0 0 28 28"><path d="M4,5 H24 A2,2 0 0 1 26,7 V17 A2,2 0 0 1 24,19 H12 L7,24 V19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2"/></svg>
-                                            </button>
+                                <div class="quick-elements-grid-clean">
+                                    <!-- 1. Tiêu đề: Kéo thả trực tiếp hoặc mở Dropdown H1 -> H6 -->
+                                    <div class="element-dropdown-wrapper">
+                                        <button type="button" class="btn-element-card" id="btnRibbonInsertHeading" draggable="true" data-action-name="Thêm Tiêu Đề" title="Nhấp để chọn H1-H6 hoặc kéo thẳng vào trang A4">
+                                            <i class="fa-solid fa-heading"></i>
+                                            <span>Tiêu đề <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
+                                        </button>
+                                        <div class="canva-sub-popover" id="headingLevelMenu" style="display: none;">
+                                            <div class="sub-popover-title">Chọn hoặc kéo thả cỡ tiêu đề</div>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h1" data-size="28" data-weight="bold"><span class="h-badge">H1</span> Tiêu đề lớn (28px)</button>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h2" data-size="22" data-weight="bold"><span class="h-badge">H2</span> Tiêu đề mục (22px)</button>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h3" data-size="18" data-weight="600"><span class="h-badge">H3</span> Tiêu đề phụ (18px)</button>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h4" data-size="16" data-weight="600"><span class="h-badge">H4</span> Đầu đề nhỏ (16px)</button>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h5" data-size="14" data-weight="600"><span class="h-badge">H5</span> Phụ đề (14px)</button>
+                                            <button type="button" class="btn-sub-item btn-heading-choice" draggable="true" data-level="h6" data-size="12" data-weight="600"><span class="h-badge">H6</span> Chú thích (12px)</button>
                                         </div>
                                     </div>
-                                </div>
 
-                                <!-- 4. Đường kẻ (8 kiểu đường kẻ chuẩn CV & Canva) -->
-                                <div class="element-dropdown-wrapper">
-                                    <button type="button" class="btn-element-card" id="btnDropdownLines" draggable="true" data-action-name="Chèn Đường Phân Cách" title="Nhấp chọn đường kẻ hoặc kéo thẳng vào trang A4">
-                                        <i class="fa-solid fa-minus"></i>
-                                        <span>Đường kẻ <i class="fa-solid fa-chevron-down ms-1" style="font-size: 9px;"></i></span>
+                                    <!-- 2. Đoạn văn -->
+                                    <button type="button" class="btn-element-card" id="btnRibbonInsertParagraph" draggable="true" data-action-name="Thêm Đoạn Văn Bản" title="Nhấp hoặc kéo thả đoạn văn vào trang A4">
+                                        <i class="fa-solid fa-paragraph"></i>
+                                        <span>Đoạn văn</span>
                                     </button>
-                                    <div class="canva-sub-popover lines-popover" id="canvaLinesMenu" style="display: none;">
-                                        <div class="sub-popover-title">Nhấp hoặc kéo thả đường kẻ (8)</div>
-                                        <button type="button" class="btn-line-item-choice" id="btnRibbonInsertLine" draggable="true" data-line-style="solid" data-width="1"><div class="line-sample solid-thin"></div><span>Nét liền mảnh (1px)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="solid-medium" data-width="2"><div class="line-sample solid-medium"></div><span>Nét liền vừa (2px)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="solid-bold" data-width="4"><div class="line-sample solid-thick"></div><span>Nét liền đậm (4px)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="dashed" data-width="2"><div class="line-sample dashed-line"></div><span>Nét đứt (Dashed)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="dotted" data-width="2"><div class="line-sample dotted-line"></div><span>Nét chấm (Dotted)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="double" data-width="4"><div class="line-sample double-line"></div><span>Đường kẻ đôi (Double)</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="gradient" data-width="3"><div class="line-sample gradient-line"></div><span>Chuyển sắc mờ 2 đầu</span></button>
-                                        <button type="button" class="btn-line-item-choice" draggable="true" data-line-style="arrow-line" data-width="2">
-                                            <div class="line-sample arrow-line-sample">
-                                                <svg width="100%" height="10" viewBox="0 0 120 10" preserveAspectRatio="none"><line x1="0" y1="5" x2="112" y2="5" stroke="currentColor" stroke-width="2"/><polygon points="110,1 120,5 110,9" fill="currentColor"/></svg>
-                                            </div>
-                                            <span>Đường kẻ mũi tên</span>
-                                        </button>
+
+                                    <!-- 3. Hình dạng (mở toàn màn hình thư viện 48 hình dạng kiểu Canva) -->
+                                    <button type="button" class="btn-element-card" id="btnDropdownShapes" draggable="true" data-action-name="Chèn Hình Dạng" title="Mở thư viện 48 hình dạng hoặc kéo nhanh vào trang A4">
+                                        <i class="fa-solid fa-shapes"></i>
+                                        <span>Hình dạng <i class="fa-solid fa-chevron-right ms-1" style="font-size: 9px;"></i></span>
+                                    </button>
+
+                                    <!-- 4. Đường kẻ (mở toàn màn hình thư viện 14 đường kẻ kiểu Canva) -->
+                                    <button type="button" class="btn-element-card" id="btnDropdownLines" draggable="true" data-action-name="Chèn Đường Phân Cách" title="Mở thư viện 14 đường kẻ hoặc kéo nhanh vào trang A4">
+                                        <i class="fa-solid fa-minus"></i>
+                                        <span>Đường kẻ <i class="fa-solid fa-chevron-right ms-1" style="font-size: 9px;"></i></span>
+                                    </button>
+
+                                    <!-- 5. Tải ảnh lên -->
+                                    <button type="button" class="btn-element-card btn-element-card-full" id="btnRibbonUploadImage" data-action-name="Tải ảnh lên (PNG/JPEG/WEBP)">
+                                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                                        <span>Tải ảnh lên từ máy tính</span>
+                                    </button>
+
+                                    <!-- Nút tương thích ngược cho bộ kiểm thử -->
+                                    <div style="display: none;" aria-hidden="true">
+                                        <button type="button" id="btnRibbonInsertExp"></button>
+                                        <button type="button" id="btnRibbonInsertSkill"></button>
+                                        <button type="button" id="btnRibbonInsertEdu"></button>
+                                        <button type="button" id="btnRibbonInsertRect"></button>
+                                        <button type="button" id="btnRibbonInsertLine"></button>
                                     </div>
                                 </div>
+                            </div>
 
-                                <!-- 5. Tải ảnh lên -->
-                                <button type="button" class="btn-element-card btn-element-card-full" id="btnRibbonUploadImage" data-action-name="Tải ảnh lên (PNG/JPEG/WEBP)">
-                                    <i class="fa-solid fa-cloud-arrow-up"></i>
-                                    <span>Tải ảnh lên từ máy tính</span>
-                                </button>
+                            <!-- VIEW 2: THƯ VIỆN CHI TIẾT ĐẦY ĐỦ KIỂU CANVA (CÓ NÚT BACK QUAY VỀ) -->
+                            <div id="graphicsLibraryView" style="display: none;">
+                                <div class="graphics-drill-header">
+                                    <button type="button" id="btnBackGraphicsOverview" class="graphics-back-btn" title="Quay lại danh mục Đồ họa" aria-label="Quay lại">
+                                        <i class="fa-solid fa-arrow-left"></i>
+                                    </button>
+                                    <h4 id="graphicsLibraryTitle" class="graphics-drill-title">Hình dạng &amp; Đường kẻ</h4>
+                                </div>
 
-                                <!-- Nút tương thích ngược cho bộ kiểm thử -->
-                                <div style="display: none;" aria-hidden="true">
-                                    <button type="button" id="btnRibbonInsertExp"></button>
-                                    <button type="button" id="btnRibbonInsertSkill"></button>
-                                    <button type="button" id="btnRibbonInsertEdu"></button>
+                                <div class="blocks-search-bar mb-2">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" id="inputSearchGraphicsLib" placeholder="Tìm hình dạng, đường kẻ (VD: mũi tên, sao, chấm tròn)..." aria-label="Tìm hình dạng và đường kẻ" />
+                                </div>
+
+                                <div id="graphicsLibrarySections">
+                                    <!-- Render động Dùng gần đây + 14 Đường kẻ (1 cột) hoặc 48 Hình dạng (6 nhóm) -->
                                 </div>
                             </div>
                         </div>
 
                         <!-- SUB-TAB 3: THƯ VIỆN 48 BIỂU TƯỢNG CV -->
                         <div id="blocksSubpane_icons" class="blocks-subpane">
+                            <!-- Khối Sử dụng gần đây cho Biểu tượng (lưu theo tài khoản trên mọi CV) -->
+                            <div id="recentIconsSection" class="recent-used-section" style="display: none;">
+                                <div class="recent-used-header">
+                                    <span class="recent-used-title"><i class="fa-solid fa-clock-rotate-left"></i> Sử dụng gần đây</span>
+                                    <button type="button" id="btnClearRecentIcons" class="recent-clear-btn" title="Xóa lịch sử biểu tượng gần đây">Xóa</button>
+                                </div>
+                                <div id="recentIconsGrid" class="recent-icons-grid"></div>
+                            </div>
+
                             <div class="blocks-search-bar">
                                 <i class="fa-solid fa-magnifying-glass"></i>
                                 <input type="text" id="inputSearchIconsSidebar" name="searchIcons" placeholder="Tìm biểu tượng (VD: github, email, code...)" aria-label="Tìm biểu tượng CV" />
@@ -2691,6 +3004,22 @@
                                 <span class="tb-color-bar" id="barTextColor" style="background: #0f172a;"></span>
                             </button>
                             <input type="color" id="inputTextColor" name="elementTextColor" value="#0f172a" class="hidden-color-input" aria-hidden="true" tabindex="-1" />
+                            <button type="button" class="tb-btn" id="btnOpenStrokeColorPopover" title="Màu viền (riêng biệt với màu bên trong)" aria-label="Màu viền">
+                                <span class="tb-stroke-ring-dot is-no-stroke" id="barStrokeColor"></span>
+                            </button>
+                            <input type="color" id="inputStrokeColor" name="elementStrokeColor" value="#2563eb" class="hidden-color-input" aria-hidden="true" tabindex="-1" />
+                            <button type="button" class="tb-btn" id="btnOpenBorderStylePopover" title="Kiểu viền &amp; Độ dày viền" aria-label="Kiểu và độ dày viền">
+                                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                    <rect x="2" y="2.5" width="12" height="1.5" rx="0.75"/>
+                                    <rect x="2" y="6.2" width="12" height="2.6" rx="0.8"/>
+                                    <rect x="2" y="10.8" width="12" height="3.6" rx="0.9"/>
+                                </svg>
+                            </button>
+                            <button type="button" class="tb-btn" id="btnOpenBorderRadiusPopover" title="Bo tròn góc" aria-label="Bo tròn góc">
+                                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M3.5 12.5 V8 A4.5 4.5 0 0 1 8 3.5 H12.5"/>
+                                </svg>
+                            </button>
                         </div>
 
                         <div class="toolbar-v-divider"></div>
@@ -2754,6 +3083,45 @@
                                 <span class="canva-opacity-val-box"><span id="toolbarOpacityVal">100</span>%</span>
                             </div>
                             <input type="range" id="toolbarOpacitySlider" class="canva-opacity-slider" min="10" max="100" step="5" value="100" aria-label="Thanh kéo độ mờ" />
+                        </div>
+
+                        <!-- Popover chỉnh Kiểu viền & Độ dày viền chuẩn Canva -->
+                        <div id="borderStyleToolbarPopover" class="toolbar-floating-popover canva-border-popover" style="display: none;">
+                            <div class="canva-color-pop-title"><span>Kiểu viền</span></div>
+                            <div class="canva-border-style-row" id="toolbarBorderStyleChoices">
+                                <button type="button" class="canva-border-style-btn" data-border-style="none" title="Không viền">
+                                    <i class="fa-solid fa-ban"></i>
+                                </button>
+                                <button type="button" class="canva-border-style-btn" data-border-style="solid" title="Viền nét liền">
+                                    <svg width="26" height="6" viewBox="0 0 26 6"><line x1="1" y1="3" x2="25" y2="3" stroke="currentColor" stroke-width="2"/></svg>
+                                </button>
+                                <button type="button" class="canva-border-style-btn" data-border-style="dashed" title="Viền nét đứt">
+                                    <svg width="26" height="6" viewBox="0 0 26 6"><line x1="1" y1="3" x2="25" y2="3" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3"/></svg>
+                                </button>
+                                <button type="button" class="canva-border-style-btn" data-border-style="dotted" title="Viền nét chấm">
+                                    <svg width="26" height="6" viewBox="0 0 26 6"><line x1="2" y1="3" x2="24" y2="3" stroke="currentColor" stroke-width="2.2" stroke-dasharray="2 3.5" stroke-linecap="round"/></svg>
+                                </button>
+                            </div>
+                            <div class="canva-opacity-head">
+                                <span>Độ dày viền</span>
+                                <span class="canva-opacity-val-box"><span id="toolbarStrokeWidthVal">0</span>px</span>
+                            </div>
+                            <input type="range" id="toolbarStrokeWidthSlider" class="canva-opacity-slider" min="0" max="10" step="1" value="0" aria-label="Độ dày viền" />
+                        </div>
+
+                        <!-- Popover chỉnh Bo tròn góc chuẩn Canva -->
+                        <div id="borderRadiusToolbarPopover" class="toolbar-floating-popover canva-border-popover" style="display: none;">
+                            <div class="canva-opacity-head">
+                                <span>Bo tròn góc</span>
+                                <span class="canva-opacity-val-box"><span id="toolbarBorderRadiusVal">0</span>px</span>
+                            </div>
+                            <input type="range" id="toolbarBorderRadiusSlider" class="canva-opacity-slider" min="0" max="60" step="2" value="0" aria-label="Bo tròn góc" />
+                            <div class="canva-radius-presets" id="toolbarRadiusPresets">
+                                <button type="button" class="canva-radius-preset-btn" data-radius="0">Vuông</button>
+                                <button type="button" class="canva-radius-preset-btn" data-radius="8">8px</button>
+                                <button type="button" class="canva-radius-preset-btn" data-radius="16">16px</button>
+                                <button type="button" class="canva-radius-preset-btn" data-radius="999">Tròn</button>
+                            </div>
                         </div>
 
                         <!-- Popover chọn Màu chữ / Màu nền chuẩn Canva (1 chạm đổi ngay) -->
@@ -3382,6 +3750,8 @@
 
     <!-- Truyền cấu hình Model sang JavaScript một cách an toàn -->
     <script>
+        // Gắn UserID phục vụ tách lịch sử "Sử dụng gần đây" (localStorage) theo từng tài khoản
+        window.SMARTCV_CURRENT_USER_ID = '@(User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "0")';
         window.CANVAS_STUDIO_CONFIG = {
             resumeId: @resumeId,
             resumeTitle: "@Html.Raw(HttpUtility.JavaScriptStringEncode(resumeTitle))",

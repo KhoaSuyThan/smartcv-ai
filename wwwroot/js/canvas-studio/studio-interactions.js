@@ -1177,16 +1177,28 @@
       const preset = textPresets.find(p => p.key === payload.presetKey) || textPresets[3];
       if (preset) insertTextPreset(preset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-shape-kind') {
-      const shapePreset = Studio.buildShapePresetByKind(payload.shapeKind || 'rectangle', accentColor, accentBg);
+      const shapeKind = payload.shapeKind || 'rectangle';
+      const shapePreset = Studio.buildShapePresetByKind(shapeKind, accentColor, accentBg);
       insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);
+      if (typeof Studio.recordRecentGraphic === 'function') {
+        Studio.recordRecentGraphic({ kind: 'shape', shapeKind, label: shapePreset?.label || shapeKind });
+      }
     } else if (payload.kind === 'preset-line-style') {
-      const linePreset = Studio.buildLinePresetByStyle(payload.lineStyle || 'solid', payload.strokeWidth || 2, accentColor);
+      const lineStyle = payload.lineStyle || 'solid';
+      const strokeWidth = payload.strokeWidth || 2;
+      const linePreset = Studio.buildLinePresetByStyle(lineStyle, strokeWidth, accentColor);
       insertShapePreset(linePreset, e.clientX, e.clientY, pageId, explicitOrigin);
+      if (typeof Studio.recordRecentGraphic === 'function') {
+        Studio.recordRecentGraphic({ kind: 'line', lineStyle, strokeWidth, label: linePreset?.label || lineStyle });
+      }
     } else if (payload.kind === 'preset-shape') {
       const shapePreset = elementPresets.shapes.find(s => s.key === payload.shapeKey);
       if (shapePreset) insertShapePreset(shapePreset, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-icon') {
       insertIconPreset(payload.iconClass, e.clientX, e.clientY, pageId, explicitOrigin);
+      if (typeof Studio.recordRecentIcon === 'function') {
+        Studio.recordRecentIcon(payload.iconClass);
+      }
     }
   }
 

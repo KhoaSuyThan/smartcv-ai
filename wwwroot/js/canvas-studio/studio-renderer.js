@@ -157,6 +157,25 @@
     const viewport = document.getElementById('canvasViewport');
     if (!viewport || !appState.documentData) return;
 
+    // Nhấp vào vùng nền xám bên ngoài trang A4 coi như nhấp khoảng trống: bỏ chọn phần tử & ẩn khung thuộc tính
+    if (!viewport.dataset.outsideClearBound) {
+      viewport.dataset.outsideClearBound = '1';
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const target = e.target;
+        const isOutsidePaper = (
+          target === viewport ||
+          target.classList.contains('a4-page-card-slot') ||
+          target.classList.contains('page-insert-divider')
+        );
+        if (!isOutsidePaper) return;
+        if (document.activeElement && document.activeElement.isContentEditable) {
+          document.activeElement.blur();
+        }
+        clearSelection();
+      });
+    }
+
     viewport.innerHTML = '';
     const totalPages = appState.documentData.pages.length;
     const mathCore = window.CanvasMathCore;
@@ -475,12 +494,24 @@
           node.style.borderRadius = `${el.borderRadius}px`;
         }
       } else if (normalizedShape === 'line') {
-        const lineStyle = el.strokeStyle || 'solid';
+        const lineStyle = (el.strokeStyle || 'solid').toLowerCase();
         const lineColor = strokeVal || '#000000';
         const lineThickness = Math.max(1, strokeW || 1);
-        node.style.height = `${lineStyle === 'arrow-line' ? Math.max(lineThickness + 12, 16) : Math.max(lineThickness, 6)}px`;
-        node.style.display = el.isHidden ? 'none' : 'flex';
-        node.style.alignItems = 'center';
+        const svgLineStyles = new Set([
+          'arrow-line', 'arrow-both', 'arrow-dashed',
+          'dot-both', 'hollow-dot-both', 'diamond-both', 'vertical-line'
+        ]);
+        if (lineStyle === 'vertical-line') {
+          node.style.width = `${Math.max(lineThickness + 10, el.width || 12)}px`;
+          node.style.height = `${Math.max(40, el.height || 180)}px`;
+          node.style.display = el.isHidden ? 'none' : 'flex';
+          node.style.justifyContent = 'center';
+        } else {
+          node.style.height = `${svgLineStyles.has(lineStyle) ? Math.max(lineThickness + 12, 16) : Math.max(lineThickness, 6)}px`;
+          node.style.display = el.isHidden ? 'none' : 'flex';
+          node.style.alignItems = 'center';
+        }
+
         if (lineStyle === 'gradient') {
           const bar = document.createElement('div');
           bar.style.width = '100%';
@@ -489,29 +520,8 @@
           bar.style.background = `linear-gradient(90deg, transparent 0%, ${lineColor} 50%, transparent 100%)`;
           bar.style.pointerEvents = 'none';
           node.appendChild(bar);
-        } else if (lineStyle === 'arrow-line') {
-          const svgNS = 'http://www.w3.org/2000/svg';
-          const svg = document.createElementNS(svgNS, 'svg');
-          svg.setAttribute('viewBox', '0 0 100 14');
-          svg.setAttribute('preserveAspectRatio', 'none');
-          svg.style.width = '100%';
-          svg.style.height = '100%';
-          svg.style.display = 'block';
-          svg.style.pointerEvents = 'none';
-          const ln = document.createElementNS(svgNS, 'line');
-          ln.setAttribute('x1', '0');
-          ln.setAttribute('y1', '7');
-          ln.setAttribute('x2', '94');
-          ln.setAttribute('y2', '7');
-          ln.setAttribute('stroke', lineColor);
-          ln.setAttribute('stroke-width', String(Math.max(1.5, lineThickness)));
-          ln.setAttribute('vector-effect', 'non-scaling-stroke');
-          const head = document.createElementNS(svgNS, 'polygon');
-          head.setAttribute('points', '92,2 100,7 92,12');
-          head.setAttribute('fill', lineColor);
-          svg.appendChild(ln);
-          svg.appendChild(head);
-          node.appendChild(svg);
+        } else if (svgLineStyles.has(lineStyle) && typeof Studio.renderLineSvgMarkup === 'function') {
+          node.innerHTML = Studio.renderLineSvgMarkup(lineStyle, lineColor, lineThickness, el.width || 360);
         } else {
           const bar = document.createElement('div');
           bar.style.width = '100%';
@@ -520,8 +530,9 @@
           bar.style.pointerEvents = 'none';
           node.appendChild(bar);
         }
-      } else if (['triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'arrow-right', 'ribbon', 'callout'].includes(normalizedShape)) {
-        // Vẽ vector SVG sắc nét cho các hình đa giác, mũi tên, ruy-băng & khung ghi chú
+      } else if (typeof Studio.getShapeSvgDefinition === 'function' && Studio.getShapeSvgDefinition(normalizedShape)) {
+        // Vẽ vector SVG sắc nét cho toàn bộ 48 hình dạng (đa giác, mũi tên, ngôi sao, huy hiệu, ghi chú...)
+        const def = Studio.getShapeSvgDefinition(normalizedShape);
         const svgNS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('viewBox', '0 0 100 100');
@@ -537,26 +548,11 @@
           svgFill = hexMatch ? hexMatch[0] : '#2563eb';
         }
 
-        const shapeEl = normalizedShape === 'callout'
-          ? document.createElementNS(svgNS, 'path')
-          : document.createElementNS(svgNS, 'polygon');
-
-        if (normalizedShape === 'triangle') {
-          shapeEl.setAttribute('points', '50,4 96,94 4,94');
-        } else if (normalizedShape === 'diamond') {
-          shapeEl.setAttribute('points', '50,4 96,50 50,96 4,50');
-        } else if (normalizedShape === 'pentagon') {
-          shapeEl.setAttribute('points', '50,4 96,38 78,94 22,94 4,38');
-        } else if (normalizedShape === 'hexagon') {
-          shapeEl.setAttribute('points', '25,6 75,6 97,50 75,94 25,94 3,50');
-        } else if (normalizedShape === 'star') {
-          shapeEl.setAttribute('points', '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36');
-        } else if (normalizedShape === 'arrow-right') {
-          shapeEl.setAttribute('points', '4,30 60,30 60,10 96,50 60,90 60,70 4,70');
-        } else if (normalizedShape === 'ribbon') {
-          shapeEl.setAttribute('points', '4,10 96,10 82,50 96,90 4,90');
-        } else if (normalizedShape === 'callout') {
-          shapeEl.setAttribute('d', 'M10,8 H90 A6,6 0 0 1 96,14 V66 A6,6 0 0 1 90,72 H40 L20,94 V72 H10 A6,6 0 0 1 4,66 V14 A6,6 0 0 1 10,8 Z');
+        const shapeEl = document.createElementNS(svgNS, def.tag === 'path' ? 'path' : 'polygon');
+        if (def.tag === 'path') {
+          shapeEl.setAttribute('d', def.d);
+        } else {
+          shapeEl.setAttribute('points', def.points);
         }
 
         shapeEl.setAttribute('fill', svgFill || '#e2e8f0');
@@ -564,6 +560,16 @@
           shapeEl.setAttribute('stroke', strokeVal);
           shapeEl.setAttribute('stroke-width', String(Math.max(1, strokeW * 1.5)));
           shapeEl.setAttribute('vector-effect', 'non-scaling-stroke');
+          if (el.strokeStyle === 'dashed') {
+            shapeEl.setAttribute('stroke-dasharray', '6 4');
+          } else if (el.strokeStyle === 'dotted') {
+            shapeEl.setAttribute('stroke-dasharray', '2 4');
+            shapeEl.setAttribute('stroke-linecap', 'round');
+          }
+        }
+        if (el.borderRadius) {
+          node.style.borderRadius = el.borderRadius >= 500 ? '50%' : `${el.borderRadius}px`;
+          node.style.overflow = 'hidden';
         }
         svg.appendChild(shapeEl);
         node.appendChild(svg);
@@ -612,6 +618,15 @@
       icon.style.fontSize = `${el.fontSize || 16}px`;
       icon.style.color = el.color || '#2563eb';
       node.appendChild(icon);
+      if (el.backgroundColor && el.backgroundColor !== 'transparent') {
+        node.style.backgroundColor = el.backgroundColor;
+      }
+      if (el.stroke && el.stroke !== 'transparent' && (el.strokeWidth || 0) > 0) {
+        node.style.border = `${el.strokeWidth}px ${el.strokeStyle || 'solid'} ${el.stroke}`;
+      }
+      if (el.borderRadius) {
+        node.style.borderRadius = el.borderRadius >= 500 ? '50%' : `${el.borderRadius}px`;
+      }
       node.style.display = el.isHidden ? 'none' : 'flex';
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
