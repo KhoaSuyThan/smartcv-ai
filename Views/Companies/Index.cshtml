@@ -18,7 +18,8 @@
 }
 
 <div id="scv-companies-page" class="py-4">
-    <div class="container">
+    <!-- Mở rộng container tối đa 1760px (phù hợp zoom 80%) để lưới 4 công ty/hàng rộng thoáng -->
+    <div class="container-fluid px-3 px-lg-4" style="max-width: 1760px;">
         <!-- Breadcrumb -->
         <nav aria-label="breadcrumb">
             <ol class="scv-breadcrumb">
@@ -157,7 +158,7 @@
                 var initialChar = !string.IsNullOrWhiteSpace(item.Name) ? item.Name.Trim().Substring(0, 1).ToUpper() : "C";
                 var companyJobsUrl = $"/Home/Jobs?selectedCompanies={Uri.EscapeDataString(safeName)}";
 
-                <div class="col-lg-4 col-md-6">
+                <div class="col-lg-3 col-md-6">
                     <article class="scv-comp-card">
                         <!-- Đầu thẻ: Logo nền sáng dịu + Tên công ty + Badge việc làm -->
                         <div class="scv-comp-card-head">

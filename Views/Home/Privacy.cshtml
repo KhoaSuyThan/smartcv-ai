@@ -188,4 +188,44 @@
 
 @section Scripts {
     <script src="~/js/privacy-consent.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const sections = Array.from(document.querySelectorAll('#scv-support-page .terms-section'));
+            const navLinks = Array.from(document.querySelectorAll('#privacy-nav .nav-link-terms'));
+            if (!sections.length || !navLinks.length) return;
+
+            function setActiveLink(sectionId) {
+                navLinks.forEach(link => {
+                    link.classList.toggle('active', link.getAttribute('href') === '#' + sectionId);
+                });
+            }
+
+            // ScrollSpy tự động tô xanh mục lục theo vị trí cuộn hiện tại (kèm xử lý chạm đáy trang)
+            function updateActiveOnScroll() {
+                const nearBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 24);
+                if (nearBottom) {
+                    setActiveLink(sections[sections.length - 1].getAttribute('id'));
+                    return;
+                }
+
+                let current = sections[0].getAttribute('id');
+                for (const section of sections) {
+                    if (section.getBoundingClientRect().top <= 180) {
+                        current = section.getAttribute('id');
+                    }
+                }
+                setActiveLink(current);
+            }
+
+            window.addEventListener('scroll', updateActiveOnScroll, { passive: true });
+            updateActiveOnScroll();
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', function () {
+                    const targetId = (this.getAttribute('href') || '').replace(/^#/, '');
+                    if (targetId) setActiveLink(targetId);
+                });
+            });
+        });
+    </script>
 }
