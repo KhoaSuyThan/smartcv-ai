@@ -1055,12 +1055,10 @@
       syncRibbonWithSelectedElement();
     }
 
-    // Helper mở popover nổi trên thanh định dạng Hàng 2 (tự đóng popover khác, không bị cắt)
-    const toolbarPopovers = ['opacityToolbarPopover', 'listStyleToolbarPopover', 'toolbarColorPopover'];
+    // Helper mở popover nổi trên thanh định dạng Hàng 2 (tự đóng mọi popover khác, không bao giờ kẹt mở)
     function closeAllToolbarFloatingPopovers() {
-      toolbarPopovers.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = 'none';
+      document.querySelectorAll('.toolbar-floating-popover').forEach(el => {
+        el.style.display = 'none';
       });
     }
     function toggleToolbarFloatingPopover(triggerBtn, popoverEl) {
@@ -1081,15 +1079,21 @@
           !e.target.closest('#btnOpenOpacityPopover') &&
           !e.target.closest('#btnOpenListPopover') &&
           !e.target.closest('#btnOpenTextColorPopover') &&
-          !e.target.closest('#btnOpenBgColorPopover')) {
+          !e.target.closest('#btnOpenBgColorPopover') &&
+          !e.target.closest('#btnOpenStrokeColorPopover') &&
+          !e.target.closest('#btnOpenBorderStylePopover') &&
+          !e.target.closest('#btnOpenBorderRadiusPopover')) {
         closeAllToolbarFloatingPopovers();
       }
     });
 
-    // Popover chọn Màu chữ & Màu nền chuẩn Canva (1 chạm đổi ngay, kèm HEX & màu tự do)
-    let activeToolbarColorMode = 'text'; // 'text' | 'bg'
+    // Popover chọn Màu chữ, Màu nền & Màu viền riêng biệt chuẩn Canva (1 chạm đổi ngay, kèm HEX & màu tự do)
+    let activeToolbarColorMode = 'text'; // 'text' | 'bg' | 'stroke'
     const btnOpenTextColor = document.getElementById('btnOpenTextColorPopover');
     const btnOpenBgColor = document.getElementById('btnOpenBgColorPopover');
+    const btnOpenStrokeColor = document.getElementById('btnOpenStrokeColorPopover');
+    const inputStrokeColor = document.getElementById('inputStrokeColor');
+    const barStrokeColor = document.getElementById('barStrokeColor');
     const colorPopover = document.getElementById('toolbarColorPopover');
     const colorPopTitle = document.getElementById('toolbarColorPopTitle');
     const colorHexInput = document.getElementById('toolbarColorHexInput');
@@ -1097,7 +1101,52 @@
     const btnColorTransparent = document.getElementById('btnToolbarColorTransparent');
     const btnUseThemeColorInPop = document.getElementById('btnUseThemeColorInPop');
 
+    // Áp dụng thuộc tính viền/bo góc cho toàn bộ phần tử đang chọn (shape, icon, image, text)
+    function applyBorderPropsToSelected(mutator, recordUndo = true) {
+      const targets = getEditableSelectedElements();
+      if (targets.length === 0) return;
+      if (recordUndo) pushUndoSnapshot(takeSnapshot());
+      targets.forEach(el => mutator(el));
+      renderAllPages();
+      syncRibbonWithSelectedElement();
+      syncInspectorWithSelectedElement();
+      scheduleAutoSave();
+    }
+
+    function applyStrokeColorValue(hex) {
+      const isTransparent = !hex || hex === 'transparent';
+      applyBorderPropsToSelected(el => {
+        if (isTransparent) {
+          el.stroke = 'transparent';
+          el.strokeWidth = 0;
+        } else {
+          el.stroke = hex;
+          if (!el.strokeWidth || el.strokeWidth <= 0) el.strokeWidth = 2;
+          if (!el.strokeStyle || el.strokeStyle === 'none') el.strokeStyle = 'solid';
+        }
+      }, true);
+      if (barStrokeColor) {
+        barStrokeColor.style.borderColor = isTransparent ? '#94a3b8' : hex;
+        barStrokeColor.classList.toggle('is-no-stroke', isTransparent);
+      }
+      if (inputStrokeColor && !isTransparent) inputStrokeColor.value = hex;
+    }
+
+    if (inputStrokeColor) {
+      inputStrokeColor.addEventListener('input', (e) => {
+        applyStrokeColorValue(e.target.value);
+      });
+    }
+
     function applyToolbarPopoverColor(hex) {
+      if (activeToolbarColorMode === 'stroke') {
+        applyStrokeColorValue(hex);
+        if (colorHexInput) colorHexInput.value = hex.toUpperCase();
+        colorPopover?.querySelectorAll('.canva-color-dot').forEach(dot => {
+          dot.classList.toggle('active', (dot.dataset.color || '').toLowerCase() === hex.toLowerCase());
+        });
+        return;
+      }
       const targetInput = activeToolbarColorMode === 'bg'
         ? document.getElementById('inputBgColor')
         : document.getElementById('inputTextColor');
@@ -1120,12 +1169,22 @@
         closeAllToolbarFloatingPopovers();
         return;
       }
-      if (colorPopTitle) colorPopTitle.textContent = mode === 'bg' ? 'Màu nền khối' : 'Màu chữ / Biểu tượng';
-      if (btnColorTransparent) btnColorTransparent.style.display = mode === 'bg' ? 'block' : 'none';
+      if (colorPopTitle) {
+        colorPopTitle.textContent = mode === 'bg'
+          ? 'Màu nền bên trong'
+          : mode === 'stroke'
+            ? 'Màu viền (độc lập)'
+            : 'Màu chữ / Biểu tượng';
+      }
+      if (btnColorTransparent) {
+        btnColorTransparent.style.display = (mode === 'bg' || mode === 'stroke') ? 'block' : 'none';
+      }
 
       const targetInput = mode === 'bg'
         ? document.getElementById('inputBgColor')
-        : document.getElementById('inputTextColor');
+        : mode === 'stroke'
+          ? inputStrokeColor
+          : document.getElementById('inputTextColor');
       const curHex = (targetInput?.value || '#0f172a').toLowerCase();
       if (colorHexInput) colorHexInput.value = curHex.toUpperCase();
       colorPopover.querySelectorAll('.canva-color-dot').forEach(dot => {
@@ -1146,6 +1205,12 @@
       btnOpenBgColor.addEventListener('click', (e) => {
         e.stopPropagation();
         openToolbarColorPopover('bg', btnOpenBgColor);
+      });
+    }
+    if (btnOpenStrokeColor) {
+      btnOpenStrokeColor.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openToolbarColorPopover('stroke', btnOpenStrokeColor);
       });
     }
     if (colorPopover) {
@@ -1178,15 +1243,145 @@
         e.stopPropagation();
         const targetInput = activeToolbarColorMode === 'bg'
           ? document.getElementById('inputBgColor')
-          : document.getElementById('inputTextColor');
+          : activeToolbarColorMode === 'stroke'
+            ? inputStrokeColor
+            : document.getElementById('inputTextColor');
         if (targetInput) targetInput.click();
       });
     }
     if (btnColorTransparent) {
       btnColorTransparent.addEventListener('click', (e) => {
         e.stopPropagation();
-        document.getElementById('btnClearBgColor')?.click();
+        if (activeToolbarColorMode === 'stroke') {
+          applyStrokeColorValue('transparent');
+        } else {
+          document.getElementById('btnClearBgColor')?.click();
+        }
         closeAllToolbarFloatingPopovers();
+      });
+    }
+
+    // Popover chỉnh Kiểu viền & Độ dày viền (cho Hình dạng, Biểu tượng, Ảnh, Khung chữ)
+    const btnOpenBorderStyle = document.getElementById('btnOpenBorderStylePopover');
+    const borderStylePopover = document.getElementById('borderStyleToolbarPopover');
+    const strokeWidthSlider = document.getElementById('toolbarStrokeWidthSlider');
+    const strokeWidthVal = document.getElementById('toolbarStrokeWidthVal');
+    let borderSnapBefore = null;
+
+    if (btnOpenBorderStyle && borderStylePopover) {
+      btnOpenBorderStyle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = getSelectedElement();
+        const sw = (el && el.strokeWidth) ? el.strokeWidth : 0;
+        const st = sw <= 0 ? 'none' : (el?.strokeStyle || 'solid');
+        if (strokeWidthSlider) strokeWidthSlider.value = sw;
+        if (strokeWidthVal) strokeWidthVal.textContent = String(sw);
+        borderStylePopover.querySelectorAll('.canva-border-style-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.borderStyle === st);
+        });
+        toggleToolbarFloatingPopover(btnOpenBorderStyle, borderStylePopover);
+      });
+
+      borderStylePopover.querySelectorAll('.canva-border-style-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const chosen = btn.dataset.borderStyle || 'solid';
+          applyBorderPropsToSelected(el => {
+            if (chosen === 'none') {
+              el.strokeWidth = 0;
+            } else {
+              el.strokeStyle = chosen;
+              if (!el.strokeWidth || el.strokeWidth <= 0) el.strokeWidth = 2;
+              if (!el.stroke || el.stroke === 'transparent') {
+                el.stroke = appState.theme?.primaryColor || '#2563eb';
+              }
+            }
+          }, true);
+          const curSw = chosen === 'none' ? 0 : Math.max(1, Number(strokeWidthSlider?.value) || 2);
+          if (strokeWidthSlider) strokeWidthSlider.value = curSw;
+          if (strokeWidthVal) strokeWidthVal.textContent = String(curSw);
+          borderStylePopover.querySelectorAll('.canva-border-style-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+    }
+
+    if (strokeWidthSlider) {
+      strokeWidthSlider.addEventListener('pointerdown', () => {
+        borderSnapBefore = takeSnapshot();
+      });
+      strokeWidthSlider.addEventListener('input', (e) => {
+        const v = parseInt(e.target.value, 10) || 0;
+        if (strokeWidthVal) strokeWidthVal.textContent = String(v);
+        applyBorderPropsToSelected(el => {
+          el.strokeWidth = v;
+          if (v > 0) {
+            if (!el.stroke || el.stroke === 'transparent') el.stroke = appState.theme?.primaryColor || '#2563eb';
+            if (!el.strokeStyle || el.strokeStyle === 'none') el.strokeStyle = 'solid';
+          }
+        }, false);
+      });
+      strokeWidthSlider.addEventListener('change', () => {
+        if (borderSnapBefore) {
+          pushUndoSnapshot(borderSnapBefore);
+          borderSnapBefore = null;
+        }
+      });
+    }
+
+    // Popover chỉnh Bo tròn góc (cho Hình dạng, Biểu tượng, Ảnh, Khung chữ)
+    const btnOpenBorderRadius = document.getElementById('btnOpenBorderRadiusPopover');
+    const borderRadiusPopover = document.getElementById('borderRadiusToolbarPopover');
+    const radiusSlider = document.getElementById('toolbarBorderRadiusSlider');
+    const radiusVal = document.getElementById('toolbarBorderRadiusVal');
+    let radiusSnapBefore = null;
+
+    if (btnOpenBorderRadius && borderRadiusPopover) {
+      btnOpenBorderRadius.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = getSelectedElement();
+        const curRad = (el && el.borderRadius) ? el.borderRadius : 0;
+        if (radiusSlider) radiusSlider.value = Math.min(60, curRad);
+        if (radiusVal) radiusVal.textContent = curRad >= 500 ? '50%' : String(curRad);
+        borderRadiusPopover.querySelectorAll('.canva-radius-preset-btn').forEach(b => {
+          b.classList.toggle('active', parseInt(b.dataset.radius, 10) === curRad);
+        });
+        toggleToolbarFloatingPopover(btnOpenBorderRadius, borderRadiusPopover);
+      });
+
+      borderRadiusPopover.querySelectorAll('.canva-radius-preset-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const rad = parseInt(btn.dataset.radius, 10) || 0;
+          applyBorderPropsToSelected(el => {
+            el.borderRadius = rad;
+          }, true);
+          if (radiusSlider) radiusSlider.value = Math.min(60, rad);
+          if (radiusVal) radiusVal.textContent = rad >= 500 ? '50%' : String(rad);
+          borderRadiusPopover.querySelectorAll('.canva-radius-preset-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+    }
+
+    if (radiusSlider) {
+      radiusSlider.addEventListener('pointerdown', () => {
+        radiusSnapBefore = takeSnapshot();
+      });
+      radiusSlider.addEventListener('input', (e) => {
+        const v = parseInt(e.target.value, 10) || 0;
+        if (radiusVal) radiusVal.textContent = String(v);
+        applyBorderPropsToSelected(el => {
+          el.borderRadius = v;
+        }, false);
+      });
+      radiusSlider.addEventListener('change', () => {
+        if (radiusSnapBefore) {
+          pushUndoSnapshot(radiusSnapBefore);
+          radiusSnapBefore = null;
+        }
       });
     }
 
@@ -1572,12 +1767,23 @@
 
     if (formatLeft) formatLeft.classList.remove('is-no-selection');
 
-    // Đồng bộ nút Độ mờ trên thanh định dạng theo phần tử đang chọn
+    // Đồng bộ nút Độ mờ, Màu viền, Độ dày viền & Bo tròn góc trên thanh định dạng theo phần tử đang chọn
     const curOpacity = (el.opacity !== undefined && el.opacity !== null) ? el.opacity : 100;
     const tbOpSlider = document.getElementById('toolbarOpacitySlider');
     const tbOpVal = document.getElementById('toolbarOpacityVal');
     if (tbOpSlider) tbOpSlider.value = curOpacity;
     if (tbOpVal) tbOpVal.textContent = String(curOpacity);
+
+    const barStroke = document.getElementById('barStrokeColor');
+    const inputStroke = document.getElementById('inputStrokeColor');
+    const hasStroke = el.stroke && el.stroke !== 'transparent' && (el.strokeWidth || 0) > 0;
+    if (barStroke) {
+      barStroke.style.borderColor = hasStroke ? el.stroke : '#94a3b8';
+      barStroke.classList.toggle('is-no-stroke', !hasStroke);
+    }
+    if (inputStroke && hasStroke && /^#[0-9a-fA-F]{6}$/.test(el.stroke)) {
+      inputStroke.value = el.stroke;
+    }
 
     const selectFontSidebar = document.getElementById('selectFontFamilySidebar');
 
@@ -2596,68 +2802,30 @@
       });
     }
 
-    // 4.2. Dropdown Hình dạng (Canva Style — đóng popover cũ & tràn ra ngoài sidebar)
+    // 4.2. Hình dạng & Đường kẻ: mở màn hình chi tiết Full Panel kiểu Canva (tách riêng Đường kẻ & Hình dạng)
     const btnShapesDropdown = document.getElementById('btnDropdownShapes');
-    const shapesMenu = document.getElementById('canvaShapesMenu');
-    if (btnShapesDropdown && shapesMenu) {
+    if (btnShapesDropdown) {
       btnShapesDropdown.addEventListener('click', (e) => {
         e.stopPropagation();
-        toggleGraphicsPopover(btnShapesDropdown, shapesMenu);
+        closeAllGraphicsPopovers();
+        openGraphicsLibrary('shapes');
       });
       btnShapesDropdown.addEventListener('dragstart', (e) => {
         prepareStudioDragStart(e, { kind: 'preset-shape-kind', shapeKind: 'rectangle' }, closeAllGraphicsPopovers);
       });
     }
 
-    const shapeChoices = document.querySelectorAll('.btn-shape-icon-choice');
-    shapeChoices.forEach(btn => {
-      btn.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        prepareStudioDragStart(e, { kind: 'preset-shape-kind', shapeKind: btn.dataset.shape || 'rectangle' }, closeAllGraphicsPopovers);
-      });
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const shapeKind = btn.dataset.shape || 'rectangle';
-        const accentColor = appState.theme?.primaryColor || '#2563eb';
-        const accentBg = appState.theme?.accentBgColor || '#eff6ff';
-        const shapePreset = Studio.buildShapePresetByKind(shapeKind, accentColor, accentBg);
-        insertShapePreset(shapePreset, null, null, appState.activePageId);
-        closeAllGraphicsPopovers();
-      });
-    });
-
-    // 4.3. Dropdown Đường kẻ (Canva Style — đóng popover cũ & tràn ra ngoài sidebar)
     const btnLinesDropdown = document.getElementById('btnDropdownLines');
-    const linesMenu = document.getElementById('canvaLinesMenu');
-    if (btnLinesDropdown && linesMenu) {
+    if (btnLinesDropdown) {
       btnLinesDropdown.addEventListener('click', (e) => {
         e.stopPropagation();
-        toggleGraphicsPopover(btnLinesDropdown, linesMenu);
+        closeAllGraphicsPopovers();
+        openGraphicsLibrary('lines');
       });
       btnLinesDropdown.addEventListener('dragstart', (e) => {
         prepareStudioDragStart(e, { kind: 'preset-line-style', lineStyle: 'solid', strokeWidth: 2 }, closeAllGraphicsPopovers);
       });
     }
-
-    const lineChoices = document.querySelectorAll('.btn-line-item-choice');
-    lineChoices.forEach(btn => {
-      btn.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        prepareStudioDragStart(e, {
-          kind: 'preset-line-style',
-          lineStyle: btn.dataset.lineStyle || 'solid',
-          strokeWidth: parseInt(btn.dataset.width, 10) || 2
-        }, closeAllGraphicsPopovers);
-      });
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const rawStyle = btn.dataset.lineStyle || 'solid';
-        const width = parseInt(btn.dataset.width, 10) || 2;
-        const linePreset = Studio.buildLinePresetByStyle(rawStyle, width, appState.theme?.primaryColor || '#2563eb');
-        insertShapePreset(linePreset, null, null, appState.activePageId);
-        closeAllGraphicsPopovers();
-      });
-    });
 
     // (Đoạn văn đã gắn duy nhất 1 lần ở bindRibbonToolbarControls; Tải ảnh đã gắn duy nhất 1 lần ở studio-io.js)
 
@@ -3115,10 +3283,424 @@
 
       iconBtn.addEventListener('click', () => {
         insertIconPreset(iconPreset.iconClass, null, null, appState.activePageId);
+        recordRecentIcon(iconPreset.iconClass, iconPreset.label);
       });
 
       iconsGrid.appendChild(iconBtn);
     });
+  }
+
+  // =========================================================================
+  // LỊCH SỬ "SỬ DỤNG GẦN ĐÂY" (LƯU THEO TÀI KHOẢN QUA LOCALSTORAGE TRÊN MỌI CV)
+  // =========================================================================
+  const MAX_RECENT_ITEMS = 12;
+
+  function getRecentStorageKey(bucket) {
+    const uid = (typeof window !== 'undefined' && window.SMARTCV_CURRENT_USER_ID)
+      ? String(window.SMARTCV_CURRENT_USER_ID)
+      : 'guest';
+    return `smartcv_recent_${bucket}_u${uid}`;
+  }
+
+  function loadRecentList(bucket) {
+    try {
+      const raw = window.localStorage.getItem(getRecentStorageKey(bucket));
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveRecentList(bucket, items) {
+    try {
+      window.localStorage.setItem(getRecentStorageKey(bucket), JSON.stringify(items.slice(0, MAX_RECENT_ITEMS)));
+    } catch { /* bỏ qua khi trình duyệt chặn storage */ }
+  }
+
+  function recordRecentGraphic(item) {
+    if (!item || !item.kind) return;
+    const key = item.kind === 'line'
+      ? `line:${item.lineStyle || 'solid'}:${item.strokeWidth || 2}`
+      : `shape:${item.shapeKind || 'rectangle'}`;
+    const list = loadRecentList('graphics').filter(x => x && x.key !== key);
+    list.unshift({ ...item, key });
+    saveRecentList('graphics', list);
+    renderRecentGraphics();
+  }
+
+  function recordRecentIcon(iconClass, label) {
+    if (!iconClass) return;
+    const matched = (Studio.safeIconsCatalog || []).find(i => i.iconClass === iconClass);
+    const resolvedLabel = label || matched?.label || 'Biểu tượng';
+    const list = loadRecentList('icons').filter(x => x && x.iconClass !== iconClass);
+    list.unshift({ iconClass, label: resolvedLabel });
+    saveRecentList('icons', list);
+    renderRecentIcons();
+  }
+
+  function renderRecentGraphics() {
+    const section = document.getElementById('recentGraphicsSection');
+    const grid = document.getElementById('recentGraphicsGrid');
+    const list = loadRecentList('graphics');
+
+    if (section && grid) {
+      if (list.length === 0) {
+        section.style.display = 'none';
+        grid.innerHTML = '';
+      } else {
+        section.style.display = 'block';
+        grid.innerHTML = '';
+        list.forEach(entry => grid.appendChild(createGraphicTileButton(entry, 'recent-graphic-tile', false)));
+      }
+    }
+
+    const libView = document.getElementById('graphicsLibraryView');
+    if (libView && libView.style.display !== 'none') {
+      renderGraphicsLibrary();
+    }
+  }
+
+  function createGraphicTileButton(entry, baseClass = 'graphics-tile', showLineLabel = false) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = baseClass;
+    tile.draggable = true;
+    tile.title = `${entry.label || 'Đồ họa'} — nhấp hoặc kéo thả vào CV`;
+    tile.setAttribute('aria-label', entry.label || 'Đồ họa');
+
+    if (entry.kind === 'line') {
+      tile.classList.add('is-line-tile');
+      if (entry.lineStyle === 'vertical-line') tile.classList.add('is-vertical');
+      const svgMarkup = typeof Studio.renderLineSvgMarkup === 'function'
+        ? Studio.renderLineSvgMarkup(entry.lineStyle || 'solid', 'currentColor', entry.strokeWidth || 2, 220)
+        : '<div class="line-sample solid-medium"></div>';
+      tile.innerHTML = showLineLabel
+        ? `${svgMarkup}<span class="graphics-line-label">${entry.label || ''}</span>`
+        : svgMarkup;
+
+      tile.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'preset-line-style', lineStyle: entry.lineStyle || 'solid', strokeWidth: entry.strokeWidth || 2 };
+        if (typeof window.__SMARTCV_PREPARE_DRAG === 'function') window.__SMARTCV_PREPARE_DRAG(e, payload);
+      });
+      tile.addEventListener('click', () => {
+        const linePreset = Studio.buildLinePresetByStyle(entry.lineStyle || 'solid', entry.strokeWidth || 2, appState.theme?.primaryColor || '#2563eb');
+        insertShapePreset(linePreset, null, null, appState.activePageId);
+        recordRecentGraphic({ kind: 'line', lineStyle: entry.lineStyle || 'solid', strokeWidth: entry.strokeWidth || 2, label: entry.label });
+      });
+    } else {
+      const shapeKind = entry.shapeKind || entry.kind || 'rectangle';
+      tile.innerHTML = typeof Studio.renderShapePreviewSvg === 'function'
+        ? Studio.renderShapePreviewSvg(shapeKind)
+        : '<i class="fa-solid fa-shapes"></i>';
+
+      tile.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'preset-shape-kind', shapeKind };
+        if (typeof window.__SMARTCV_PREPARE_DRAG === 'function') window.__SMARTCV_PREPARE_DRAG(e, payload);
+      });
+      tile.addEventListener('click', () => {
+        const accentColor = appState.theme?.primaryColor || '#2563eb';
+        const accentBg = appState.theme?.accentBgColor || '#eff6ff';
+        const shapePreset = Studio.buildShapePresetByKind(shapeKind, accentColor, accentBg);
+        insertShapePreset(shapePreset, null, null, appState.activePageId);
+        recordRecentGraphic({ kind: 'shape', shapeKind, label: entry.label });
+      });
+    }
+
+    return tile;
+  }
+
+  // =========================================================================
+  // MÀN HÌNH CHI TIẾT FULL PANEL TÁCH RIÊNG: ĐƯỜNG KẺ | HÌNH DẠNG (+ DRILL-DOWN)
+  // =========================================================================
+  const graphicsLibState = {
+    mode: 'shapes',
+    activeGroupId: null,
+    searchQuery: ''
+  };
+
+  const SHAPE_GROUPS_META = [
+    { id: 'basic',   title: 'Hình dạng cơ bản' },
+    { id: 'polygon', title: 'Đa giác & Khung thẻ' },
+    { id: 'arrow',   title: 'Mũi tên & Tiến độ' },
+    { id: 'star',    title: 'Ngôi sao & Huy hiệu' },
+    { id: 'callout', title: 'Ghi chú & Bong bóng' },
+    { id: 'decor',   title: 'Trang trí tinh tế' }
+  ];
+
+  const LINE_GROUPS_META = [
+    { id: 'basic',     title: 'Đường kẻ cơ bản' },
+    { id: 'decorated', title: 'Mũi tên & Điểm đầu cuối' },
+    { id: 'divider',   title: 'Đường kẻ chia cột' }
+  ];
+
+  function openGraphicsLibrary(mode = 'shapes') {
+    const overview = document.getElementById('graphicsOverviewView');
+    const libView = document.getElementById('graphicsLibraryView');
+    const subtabsNav = document.querySelector('#sidebarPane_blocks .blocks-subtabs-nav');
+    if (!overview || !libView) return;
+
+    graphicsLibState.mode = mode === 'lines' ? 'lines' : 'shapes';
+    graphicsLibState.activeGroupId = null;
+    graphicsLibState.searchQuery = '';
+
+    const searchInput = document.getElementById('inputSearchGraphicsLib');
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.placeholder = graphicsLibState.mode === 'lines'
+        ? 'Tìm đường kẻ (VD: nét đứt, mũi tên, chấm tròn)...'
+        : 'Tìm hình dạng (VD: sao, mũi tên, khung vòm, đám mây)...';
+    }
+
+    overview.style.display = 'none';
+    libView.style.display = 'block';
+    if (subtabsNav) subtabsNav.style.display = 'none';
+
+    renderGraphicsLibrary();
+  }
+
+  function closeGraphicsLibrary() {
+    if (graphicsLibState.activeGroupId) {
+      graphicsLibState.activeGroupId = null;
+      renderGraphicsLibrary();
+      return;
+    }
+    const overview = document.getElementById('graphicsOverviewView');
+    const libView = document.getElementById('graphicsLibraryView');
+    const subtabsNav = document.querySelector('#sidebarPane_blocks .blocks-subtabs-nav');
+    if (overview) overview.style.display = 'block';
+    if (libView) libView.style.display = 'none';
+    if (subtabsNav) subtabsNav.style.display = '';
+  }
+
+  function renderGraphicsLibrary() {
+    const container = document.getElementById('graphicsLibrarySections');
+    const titleEl = document.getElementById('graphicsLibraryTitle');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const q = (graphicsLibState.searchQuery || '').trim().toLowerCase();
+    const isLinesMode = graphicsLibState.mode === 'lines';
+    const activeGrpId = graphicsLibState.activeGroupId;
+
+    const matchQuery = (item) => {
+      if (!q) return true;
+      const text = `${item.label || ''} ${item.keywords || ''} ${item.shapeKind || ''} ${item.lineStyle || ''}`.toLowerCase();
+      return text.includes(q);
+    };
+
+    if (titleEl) {
+      if (activeGrpId) {
+        const metaList = isLinesMode ? LINE_GROUPS_META : SHAPE_GROUPS_META;
+        const found = metaList.find(m => m.id === activeGrpId);
+        titleEl.textContent = found ? found.title : (isLinesMode ? 'Đường kẻ' : 'Hình dạng');
+      } else {
+        titleEl.textContent = isLinesMode ? 'Đường kẻ' : 'Hình dạng';
+      }
+    }
+
+    if (isLinesMode) {
+      const linesAll = (Studio.linesCatalog || []).map(l => ({ ...l, kind: 'line' }));
+      let rendered = 0;
+
+      if (!q) {
+        const recentLines = loadRecentList('graphics').filter(x => x.kind === 'line');
+        if (recentLines.length > 0) {
+          rendered++;
+          appendGraphicsGroupSection(container, {
+            id: 'recent-lines',
+            title: 'Dùng gần đây',
+            items: recentLines.slice(0, 4),
+            isLineGroup: true,
+            isRecent: true
+          });
+        }
+      }
+
+      LINE_GROUPS_META.forEach(meta => {
+        const items = linesAll.filter(l => l.group === meta.id && matchQuery(l));
+        if (items.length === 0) return;
+        rendered++;
+        appendGraphicsGroupSection(container, {
+          id: meta.id,
+          title: meta.title,
+          items,
+          isLineGroup: true
+        });
+      });
+
+      if (rendered === 0) {
+        container.innerHTML = '<div class="text-center text-muted small py-3">Không tìm thấy kiểu đường kẻ phù hợp.</div>';
+      }
+      return;
+    }
+
+    const shapesAll = (Studio.shapesCatalog || []).map(s => ({ ...s, shapeKind: s.kind, kind: 'shape' }));
+
+    if (activeGrpId && !q) {
+      const items = shapesAll.filter(s => s.group === activeGrpId);
+      const grid = document.createElement('div');
+      grid.className = 'graphics-shapes-grid is-detail-grid';
+      items.forEach(item => grid.appendChild(createGraphicTileButton(item, 'graphics-tile', false)));
+      container.appendChild(grid);
+      return;
+    }
+
+    let rendered = 0;
+    if (!q) {
+      const recentShapes = loadRecentList('graphics').filter(x => x.kind !== 'line');
+      if (recentShapes.length > 0) {
+        rendered++;
+        appendGraphicsGroupSection(container, {
+          id: 'recent-shapes',
+          title: 'Dùng gần đây',
+          items: recentShapes.slice(0, 4),
+          isLineGroup: false,
+          isRecent: true
+        });
+      }
+    }
+
+    SHAPE_GROUPS_META.forEach(meta => {
+      const items = shapesAll.filter(s => s.group === meta.id && matchQuery(s));
+      if (items.length === 0) return;
+      rendered++;
+      appendGraphicsGroupSection(container, {
+        id: meta.id,
+        title: meta.title,
+        items,
+        isLineGroup: false,
+        previewLimit: q ? items.length : 4,
+        onSeeAll: (!q && items.length > 4) ? () => {
+          graphicsLibState.activeGroupId = meta.id;
+          renderGraphicsLibrary();
+        } : null
+      });
+    });
+
+    if (rendered === 0) {
+      container.innerHTML = '<div class="text-center text-muted small py-3">Không tìm thấy hình dạng phù hợp.</div>';
+    }
+  }
+
+  function appendGraphicsGroupSection(container, cfg) {
+    const wrap = document.createElement('div');
+    wrap.className = 'graphics-group';
+
+    const head = document.createElement('div');
+    head.className = 'graphics-group-head';
+
+    const title = document.createElement('span');
+    title.className = 'graphics-group-title';
+    title.textContent = cfg.title;
+    head.appendChild(title);
+
+    if (cfg.isRecent) {
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'recent-clear-btn';
+      clearBtn.textContent = 'Xóa';
+      clearBtn.addEventListener('click', () => {
+        const keep = loadRecentList('graphics').filter(x => cfg.isLineGroup ? x.kind !== 'line' : x.kind === 'line');
+        saveRecentList('graphics', keep);
+        renderRecentGraphics();
+      });
+      head.appendChild(clearBtn);
+    } else if (typeof cfg.onSeeAll === 'function') {
+      const seeAllBtn = document.createElement('button');
+      seeAllBtn.type = 'button';
+      seeAllBtn.className = 'graphics-see-all-btn';
+      seeAllBtn.textContent = `Xem tất cả (${cfg.items.length})`;
+      seeAllBtn.addEventListener('click', cfg.onSeeAll);
+      head.appendChild(seeAllBtn);
+    }
+
+    wrap.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.className = cfg.isLineGroup ? 'graphics-lines-grid' : 'graphics-shapes-grid';
+    const limit = cfg.previewLimit || cfg.items.length;
+    cfg.items.slice(0, limit).forEach(item => {
+      grid.appendChild(createGraphicTileButton(item, 'graphics-tile', !!cfg.isLineGroup));
+    });
+
+    wrap.appendChild(grid);
+    container.appendChild(wrap);
+  }
+
+  function renderRecentIcons() {
+    const section = document.getElementById('recentIconsSection');
+    const grid = document.getElementById('recentIconsGrid');
+    if (!section || !grid) return;
+
+    const list = loadRecentList('icons');
+    if (list.length === 0) {
+      section.style.display = 'none';
+      grid.innerHTML = '';
+      return;
+    }
+
+    section.style.display = 'block';
+    grid.innerHTML = '';
+
+    list.forEach(entry => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sb-icon-tile';
+      btn.draggable = true;
+      btn.title = `${entry.label || 'Biểu tượng'} — nhấp hoặc kéo thả vào CV`;
+      btn.setAttribute('aria-label', entry.label || 'Biểu tượng');
+      btn.innerHTML = `<i class="${entry.iconClass}"></i>`;
+
+      btn.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'preset-icon', iconClass: entry.iconClass };
+        if (typeof window.__SMARTCV_PREPARE_DRAG === 'function') window.__SMARTCV_PREPARE_DRAG(e, payload);
+      });
+      btn.addEventListener('click', () => {
+        insertIconPreset(entry.iconClass, null, null, appState.activePageId);
+        recordRecentIcon(entry.iconClass, entry.label);
+      });
+
+      grid.appendChild(btn);
+    });
+  }
+
+  function bindGraphicsLibraryControls() {
+    const btnBack = document.getElementById('btnBackGraphicsOverview');
+    if (btnBack && !btnBack.dataset.bound) {
+      btnBack.dataset.bound = '1';
+      btnBack.addEventListener('click', () => closeGraphicsLibrary());
+    }
+    const searchInput = document.getElementById('inputSearchGraphicsLib');
+    if (searchInput && !searchInput.dataset.bound) {
+      searchInput.dataset.bound = '1';
+      searchInput.addEventListener('input', (e) => {
+        graphicsLibState.searchQuery = e.target.value || '';
+        renderGraphicsLibrary();
+      });
+    }
+  }
+
+  function bindRecentUsedControls() {
+    const btnClearGraphics = document.getElementById('btnClearRecentGraphics');
+    if (btnClearGraphics && !btnClearGraphics.dataset.bound) {
+      btnClearGraphics.dataset.bound = '1';
+      btnClearGraphics.addEventListener('click', () => {
+        saveRecentList('graphics', []);
+        renderRecentGraphics();
+      });
+    }
+    const btnClearIcons = document.getElementById('btnClearRecentIcons');
+    if (btnClearIcons && !btnClearIcons.dataset.bound) {
+      btnClearIcons.dataset.bound = '1';
+      btnClearIcons.addEventListener('click', () => {
+        saveRecentList('icons', []);
+        renderRecentIcons();
+      });
+    }
+    renderRecentGraphics();
+    renderRecentIcons();
+    bindGraphicsLibraryControls();
   }
 
   // Gắn sự kiện chuyển 3 sub-tab (Mục CV / Đồ họa / Biểu tượng) và bộ lọc biểu tượng (chạy 1 lần)
@@ -3126,6 +3708,7 @@
     const pane = document.getElementById('sidebarPane_blocks');
     if (!pane || pane.dataset.subtabsBound) return;
     pane.dataset.subtabsBound = '1';
+    bindRecentUsedControls();
 
     const subtabBtns = pane.querySelectorAll('.blocks-subtab-btn[data-blocks-subtab]');
     subtabBtns.forEach(btn => {
@@ -4542,6 +5125,10 @@
     syncDataModeSwitchUi,
     switchCvDataMode,
     renderBlocksCatalog,
+    recordRecentGraphic,
+    recordRecentIcon,
+    renderRecentGraphics,
+    renderRecentIcons,
     renderRightPanelContent,
     renderLayersTree,
     moveLayer,

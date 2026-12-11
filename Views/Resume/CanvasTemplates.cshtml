@@ -77,6 +77,8 @@
             <button type="button" class="scv-filter-chip" data-filter="Sáng tạo"><i class="fas fa-palette" aria-hidden="true"></i> Sáng tạo</button>
             <button type="button" class="scv-filter-chip" data-filter="Thực tập"><i class="fas fa-user-graduate" aria-hidden="true"></i> Thực tập</button>
             <button type="button" class="scv-filter-chip" data-filter="Chuyên nghiệp"><i class="fas fa-briefcase" aria-hidden="true"></i> Chuyên nghiệp</button>
+            <button type="button" class="scv-filter-chip" data-filter="photo:yes"><i class="fas fa-portrait" aria-hidden="true"></i> Có ảnh</button>
+            <button type="button" class="scv-filter-chip" data-filter="photo:no"><i class="fas fa-file-alt" aria-hidden="true"></i> Không ảnh</button>
             <button type="button" class="scv-filter-chip" data-filter="layout:single-column"><i class="fas fa-align-justify" aria-hidden="true"></i> 1 cột</button>
             <button type="button" class="scv-filter-chip" data-filter="layout:two-column"><i class="fas fa-columns" aria-hidden="true"></i> 2 cột</button>
         </div>
@@ -151,9 +153,11 @@
             {
                 var catLabel = string.IsNullOrWhiteSpace(item.Category) ? "Đa ngành" : item.Category;
                 var isPremiumJs = item.IsPremium.ToString().ToLower();
+                bool hasPhoto = item.Blueprint?.ToString(Formatting.None).Contains("\"type\":\"image\"", StringComparison.OrdinalIgnoreCase) == true;
                 <div class="col template-item"
                      data-category="@(item.Category ?? "")"
                      data-layout="@(item.LayoutType ?? "")"
+                     data-photo="@(hasPhoto ? "yes" : "no")"
                      data-name="@item.Name">
                     <article class="scv-tpl-item-card @(item.IsPremium ? "is-pro" : "")">
                         <div class="scv-tpl-stage">
@@ -342,6 +346,7 @@
                 items.forEach(item => {
                     const catStr = item.getAttribute('data-category') || '';
                     const layoutStr = item.getAttribute('data-layout') || '';
+                    const photoStr = item.getAttribute('data-photo') || 'no';
                     const nameStr = item.getAttribute('data-name') || '';
 
                     let matchFilter = false;
@@ -351,6 +356,8 @@
                         activeFilters.forEach(f => {
                             if (f.startsWith('layout:')) {
                                 if (layoutStr === f.substring(7)) matchFilter = true;
+                            } else if (f.startsWith('photo:')) {
+                                if (photoStr === f.substring(6)) matchFilter = true;
                             } else if (catStr.toLowerCase().includes(f.toLowerCase())) {
                                 matchFilter = true;
                             }
