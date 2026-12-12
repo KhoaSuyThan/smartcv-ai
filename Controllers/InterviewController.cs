@@ -24,6 +24,7 @@ namespace DoAnCS.Controllers
         private readonly IFillerWordAnalysisService _fillerAnalysisService;
         private readonly ISpeechWpmService _speechWpmService;
         private readonly IAiQuotaService _aiQuotaService;
+        private readonly IInterviewQuestionBankService _questionBankService;
 
         public InterviewController(
             AppDbContext context,
@@ -31,7 +32,8 @@ namespace DoAnCS.Controllers
             IOllamaService ollamaService,
             IFillerWordAnalysisService fillerAnalysisService,
             ISpeechWpmService speechWpmService,
-            IAiQuotaService aiQuotaService)
+            IAiQuotaService aiQuotaService,
+            IInterviewQuestionBankService questionBankService)
         {
             _context = context;
             _aiService = aiService;
@@ -39,6 +41,7 @@ namespace DoAnCS.Controllers
             _fillerAnalysisService = fillerAnalysisService;
             _speechWpmService = speechWpmService;
             _aiQuotaService = aiQuotaService;
+            _questionBankService = questionBankService;
         }
 
         /// <summary>
@@ -345,30 +348,39 @@ namespace DoAnCS.Controllers
         public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = false)
         {
             int userId = CurrentUserId;
+            bool isZeroAiBankMode = interviewType == 3 || interviewType == 4;
 
-            // AI-02: Kiểm tra hạn mức gọi AI hằng ngày dùng chung
-            var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
-            if (!aiQuota.Allowed)
+            if (interviewType != 0 && interviewType != 1 && interviewType != 3 && interviewType != 4)
             {
-                TempData["ErrorMessage"] = aiQuota.Message;
+                TempData["ErrorMessage"] = "Hình thức phỏng vấn không hợp lệ.";
                 return RedirectToAction(nameof(Practice));
             }
 
-            // 1. Kiểm tra giới hạn lượt phỏng vấn hàng ngày (Free tối đa 3 lần/ngày, Pro 5 lần/ngày)
+            // 1. Chỉ áp dụng hạn mức gọi AI & giới hạn lượt/ngày cho chế độ dùng AI (Type 0: STAR, Type 1: Quiz)
             var user = await _context.Users.FindAsync(userId);
             bool isPro = user != null && user.IsPro;
-            int maxDailySessions = isPro ? 5 : 3;
 
-            var today = DateTime.Today;
-            var todaySessionsCount = await _context.InterviewSessions
-                .CountAsync(s => s.UserID == userId && 
-                                 (s.InterviewType == 0 || s.InterviewType == 1) && 
-                                 s.CreatedAt >= today);
-
-            if (todaySessionsCount >= maxDailySessions)
+            if (!isZeroAiBankMode)
             {
-                TempData["ErrorMessage"] = $"Bạn đã đạt giới hạn tối đa {maxDailySessions} lượt phỏng vấn trong ngày hôm nay. Hãy nâng cấp Pro để nhận thêm lượt hoặc quay lại vào ngày mai.";
-                return RedirectToAction(nameof(Practice));
+                var aiQuota = await _aiQuotaService.CheckQuotaAsync(userId, User);
+                if (!aiQuota.Allowed)
+                {
+                    TempData["ErrorMessage"] = aiQuota.Message;
+                    return RedirectToAction(nameof(Practice));
+                }
+
+                int maxDailySessions = isPro ? 5 : 3;
+                var today = DateTime.Today;
+                var todaySessionsCount = await _context.InterviewSessions
+                    .CountAsync(s => s.UserID == userId &&
+                                     (s.InterviewType == 0 || s.InterviewType == 1) &&
+                                     s.CreatedAt >= today);
+
+                if (todaySessionsCount >= maxDailySessions)
+                {
+                    TempData["ErrorMessage"] = $"Bạn đã đạt giới hạn tối đa {maxDailySessions} lượt phỏng vấn AI trong ngày hôm nay. Bạn vẫn có thể luyện không giới hạn ở mục Thực chiến Code & Tình huống Thực tế, hoặc nâng cấp Pro.";
+                    return RedirectToAction(nameof(Practice));
+                }
             }
 
             // 2. Kiểm tra CV có tồn tại và thuộc về user không
@@ -443,6 +455,16 @@ namespace DoAnCS.Controllers
                 {
                     questionCount = minQ;
                 }
+            }
+            else if (interviewType == 3) // Thực chiến Code & Săn lỗi (Zero-AI Bank)
+            {
+                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
+                questionCount = Math.Clamp(questionCount, 1, maxPool);
+            }
+            else if (interviewType == 4) // Tình huống Thực tế / Case Study (Zero-AI Bank)
+            {
+                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CaseStudyPoolCount));
+                questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
 
             // Rút gọn thông tin CV theo nguyên tắc Privacy by Design (Bảo vệ dữ liệu ngay từ gốc)
@@ -550,7 +572,67 @@ namespace DoAnCS.Controllers
                 _context.InterviewSessions.Add(session);
                 await _context.SaveChangesAsync();
 
-                if (interviewType == 1)
+                if (interviewType == 3)
+                {
+                    // CHẾ ĐỘ 3: THỰC CHIẾN CODE & SĂN LỖI (ZERO-AI BANK)
+                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo);
+                    var selectedChallenges = _questionBankService.SelectCodeAndBugHuntItems(questionCount, bankContext, out var detectedTags);
+
+                    int bankTimeLimitSec = Math.Clamp(selectedChallenges.Count * 3, 5, 90) * 60;
+                    session.AiEvaluation = $"TimeLimit:{bankTimeLimitSec}|Deadline:{DateTime.Now.AddSeconds(bankTimeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    await _context.SaveChangesAsync();
+
+                    int idx = 1;
+                    foreach (var item in selectedChallenges)
+                    {
+                        var msg = new InterviewMessage
+                        {
+                            SessionID = session.SessionID,
+                            Role = "interviewer",
+                            Content = item.Title,
+                            ChoicesJson = JsonSerializer.Serialize(item),
+                            AiProvider = "offline_bank",
+                            CreatedAt = DateTime.Now.AddSeconds(idx)
+                        };
+                        _context.InterviewMessages.Add(msg);
+                        idx++;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                    return RedirectToAction(nameof(PracticeCode), new { sessionId = session.SessionID });
+                }
+                else if (interviewType == 4)
+                {
+                    // CHẾ ĐỘ 4: TÌNH HUỐNG THỰC TẾ / CASE STUDY (ZERO-AI BANK)
+                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo);
+                    var selectedScenarios = _questionBankService.SelectCaseStudyItems(questionCount, bankContext, out var detectedTags);
+
+                    int bankTimeLimitSec = Math.Clamp(selectedScenarios.Count * 4, 5, 90) * 60;
+                    session.AiEvaluation = $"TimeLimit:{bankTimeLimitSec}|Deadline:{DateTime.Now.AddSeconds(bankTimeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    await _context.SaveChangesAsync();
+
+                    int idx = 1;
+                    foreach (var sc in selectedScenarios)
+                    {
+                        var msg = new InterviewMessage
+                        {
+                            SessionID = session.SessionID,
+                            Role = "interviewer",
+                            Content = sc.Title,
+                            ChoicesJson = JsonSerializer.Serialize(sc),
+                            AiProvider = "offline_bank",
+                            CreatedAt = DateTime.Now.AddSeconds(idx)
+                        };
+                        _context.InterviewMessages.Add(msg);
+                        idx++;
+                    }
+
+                    await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
+                    return RedirectToAction(nameof(PracticeCaseStudy), new { sessionId = session.SessionID });
+                }
+                else if (interviewType == 1)
                 {
                     // Gọi động cơ sinh đề Failover (Chạy theo chính sách người dùng đã chọn)
                     var (quizQuestions, aiProvider) = await GenerateQuizQuestionsWithFailoverAsync(cvSummary, questionCount, jobInfo, enableCloudFallback: enableCloudFallback, diagnostic: diagnostic);
@@ -3633,6 +3715,584 @@ THÔNG TIN ỨNG VIÊN:
             }
 
             return recs.Distinct().ToList();
+        }
+
+        #endregion
+
+        #region Zero-AI Practice Modes (Code & Bug Hunt + Case Study)
+
+        /// <summary>
+        /// Gom ngữ cảnh kỹ năng sạch từ CV (Vue/Canvas/PDF) và JD để chọn đề sát hồ sơ.
+        /// </summary>
+        private static string BuildBankMatchingContext(Resume resume, List<string> extractedSkills, string jobInfo)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(resume.JobTitle)) parts.Add(resume.JobTitle);
+            if (!string.IsNullOrWhiteSpace(resume.Title)) parts.Add(resume.Title);
+            if (!string.IsNullOrWhiteSpace(resume.Summary)) parts.Add(resume.Summary);
+            if (extractedSkills.Count > 0) parts.Add(string.Join(" ", extractedSkills));
+            if (!string.IsNullOrWhiteSpace(jobInfo)) parts.Add(jobInfo);
+
+            // Bổ sung quét nhanh từ khóa kỹ thuật trong JsonContent (hỗ trợ cả Canvas CV & PDF parsed)
+            if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+            {
+                string raw = resume.JsonContent.Length > 8000 ? resume.JsonContent.Substring(0, 8000) : resume.JsonContent;
+                parts.Add(raw);
+            }
+
+            return string.Join(" ", parts);
+        }
+
+        private static (int timeLimitSec, int remainingSec, List<string> tags) ParseBankSessionMetadata(InterviewSession session, int defaultSeconds)
+        {
+            int timeLimit = defaultSeconds;
+            int remaining = defaultSeconds;
+            var tags = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(session.AiEvaluation))
+            {
+                var segments = session.AiEvaluation.Split('|');
+                foreach (var seg in segments)
+                {
+                    if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
+                    {
+                        timeLimit = parsedLimit;
+                    }
+                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
+                             DateTime.TryParse(seg.Substring("Deadline:".Length), out DateTime deadline))
+                    {
+                        remaining = Math.Max(0, (int)(deadline - DateTime.Now).TotalSeconds);
+                    }
+                    else if (seg.StartsWith("Tags:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var rawTags = seg.Substring("Tags:".Length);
+                        if (!string.IsNullOrWhiteSpace(rawTags))
+                        {
+                            tags = rawTags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                        }
+                    }
+                }
+            }
+
+            return (timeLimit, remaining, tags);
+        }
+
+        private static string FormatSessionDuration(DateTime start, DateTime? end)
+        {
+            var span = (end ?? DateTime.Now) - start;
+            if (span.TotalSeconds < 0) span = TimeSpan.Zero;
+            return $"{(int)span.TotalMinutes:D2}:{span.Seconds:D2}";
+        }
+
+        /// <summary>
+        /// Phòng thi & Báo cáo kết quả: Thực chiến Code & Săn lỗi (InterviewType = 3).
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> PracticeCode(int sessionId)
+        {
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Resume)
+                .Include(s => s.Job)
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId && s.InterviewType == 3);
+
+            if (session == null)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy phiên thực chiến Code & Săn lỗi hợp lệ.";
+                return RedirectToAction(nameof(Practice));
+            }
+
+            bool isCompleted = session.Status == 1;
+            var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
+            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 180));
+
+            var vm = new PracticeCodeViewModel
+            {
+                SessionId = session.SessionID,
+                ResumeId = session.ResumeID,
+                ResumeTitle = session.Resume?.Title ?? "Hồ sơ CV",
+                JobTitle = session.Job?.Title,
+                Status = session.Status,
+                OverallScore = session.OverallScore,
+                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                CreatedAt = session.CreatedAt,
+                CompletedAt = session.CompletedAt,
+                TimeLimitSeconds = timeLimitSec,
+                RemainingSeconds = isCompleted ? 0 : remainingSec,
+                DetectedTags = detectedTags,
+                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+            };
+
+            var skillBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            int idx = 1;
+
+            foreach (var msg in orderedMessages)
+            {
+                CodeChallengeStoredItem? stored = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(msg.ChoicesJson))
+                    {
+                        stored = JsonSerializer.Deserialize<CodeChallengeStoredItem>(msg.ChoicesJson);
+                    }
+                }
+                catch { }
+
+                if (stored == null) continue;
+
+                CodeSubmissionItemDto? submitted = null;
+                if (!string.IsNullOrWhiteSpace(msg.SelectedAnswer))
+                {
+                    try { submitted = JsonSerializer.Deserialize<CodeSubmissionItemDto>(msg.SelectedAnswer); }
+                    catch { }
+                }
+
+                var qvm = new PracticeCodeQuestionViewModel
+                {
+                    MessageId = msg.MessageID,
+                    Index = idx++,
+                    Kind = stored.Kind,
+                    BankId = stored.BankId,
+                    Title = stored.Title,
+                    Difficulty = stored.Difficulty,
+                    Language = stored.Language,
+                    Tags = stored.Tags ?? new List<string>(),
+                    SubmittedCode = submitted?.SubmittedCode,
+                    PassedTests = submitted?.PassedTests,
+                    TotalTests = submitted?.TotalTests,
+                    SelectedLine = submitted?.SelectedLine,
+                    SelectedOptionIndex = submitted?.SelectedOptionIndex
+                };
+
+                if (stored.Kind == "code_js" && stored.CodeJs != null)
+                {
+                    vm.CodeJsCount++;
+                    qvm.Prompt = stored.CodeJs.Prompt;
+                    qvm.FunctionName = stored.CodeJs.FunctionName;
+                    qvm.StarterCode = stored.CodeJs.StarterCode;
+                    qvm.TestCases = stored.CodeJs.TestCases;
+                    if (isCompleted)
+                    {
+                        qvm.SolutionCode = stored.CodeJs.SolutionCode;
+                        qvm.Explanation = stored.CodeJs.Explanation;
+                    }
+                }
+                else if (stored.Kind == "code_python" && stored.CodePython != null)
+                {
+                    vm.CodePythonCount++;
+                    qvm.Prompt = stored.CodePython.Prompt;
+                    qvm.FunctionName = stored.CodePython.FunctionName;
+                    qvm.StarterCode = stored.CodePython.StarterCode;
+                    qvm.TestCases = stored.CodePython.TestCases;
+                    if (isCompleted)
+                    {
+                        qvm.SolutionCode = stored.CodePython.SolutionCode;
+                        qvm.Explanation = stored.CodePython.Explanation;
+                    }
+                }
+                else if (stored.Kind == "code_sql" && stored.CodeSql != null)
+                {
+                    vm.CodeSqlCount++;
+                    qvm.Prompt = stored.CodeSql.Prompt;
+                    qvm.StarterCode = stored.CodeSql.StarterSql;
+                    qvm.SetupSql = stored.CodeSql.SetupSql;
+                    qvm.OrderSensitive = stored.CodeSql.OrderSensitive;
+                    qvm.ExpectedColumns = stored.CodeSql.ExpectedColumns;
+                    qvm.ExpectedRows = stored.CodeSql.ExpectedRows;
+                    if (isCompleted)
+                    {
+                        qvm.SolutionCode = stored.CodeSql.SolutionSql;
+                        qvm.Explanation = stored.CodeSql.Explanation;
+                    }
+                }
+                else if (stored.Kind == "bughunt" && stored.BugHunt != null)
+                {
+                    vm.BugHuntCount++;
+                    qvm.Prompt = stored.BugHunt.Prompt;
+                    qvm.CodeLines = stored.BugHunt.CodeLines;
+                    qvm.BugOptions = stored.BugHunt.Options;
+                    // Chỉ lộ đáp án dòng lỗi, phương án đúng và mã sửa khi đã nộp bài
+                    if (isCompleted)
+                    {
+                        qvm.CorrectBugLine = stored.BugHunt.BugLine;
+                        qvm.CorrectOptionIndex = stored.BugHunt.CorrectOptionIndex;
+                        qvm.FixedCode = stored.BugHunt.FixedCode;
+                        qvm.Explanation = stored.BugHunt.Explanation;
+                    }
+                }
+
+                if (isCompleted)
+                {
+                    qvm.Score = msg.Score ?? 0;
+                    qvm.Feedback = msg.Feedback;
+                    if (qvm.Score >= 70) vm.PassedCount++;
+
+                    string bucketName = stored.Kind switch
+                    {
+                        "code_js" => "Code JavaScript",
+                        "code_python" => "Code Python",
+                        "code_sql" => "Truy vấn SQL",
+                        _ => $"Săn lỗi ({stored.Language.ToUpperInvariant()})"
+                    };
+                    if (!skillBuckets.ContainsKey(bucketName)) skillBuckets[bucketName] = new List<int>();
+                    skillBuckets[bucketName].Add(qvm.Score.Value);
+                }
+
+                vm.Questions.Add(qvm);
+            }
+
+            if (isCompleted)
+            {
+                vm.SkillBreakdown = skillBuckets.Select(kv => new BankSkillBreakdownItem
+                {
+                    SkillName = kv.Key,
+                    TotalItems = kv.Value.Count,
+                    AverageScore = (int)Math.Round(kv.Value.Average()),
+                    PassedItems = kv.Value.Count(s => s >= 70)
+                }).OrderByDescending(x => x.AverageScore).ToList();
+            }
+
+            return View(vm);
+        }
+
+        /// <summary>
+        /// Nộp bài và chấm điểm phiên Thực chiến Code & Săn lỗi (InterviewType = 3).
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SubmitPracticeCode([FromBody] SubmitPracticeCodeRequest request)
+        {
+            if (request == null || request.SessionId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu nộp bài không hợp lệ." });
+            }
+
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == request.SessionId && s.UserID == userId && s.InterviewType == 3);
+
+            if (session == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy phiên làm bài." });
+            }
+
+            string redirectUrl = Url.Action(nameof(PracticeCode), new { sessionId = session.SessionID }) ?? "/Interview/Practice";
+            if (session.Status == 1)
+            {
+                return Ok(new { success = true, alreadyCompleted = true, overallScore = session.OverallScore ?? 0, redirectUrl });
+            }
+
+            var answerMap = (request.Answers ?? new List<CodeSubmissionItemDto>())
+                .GroupBy(a => a.MessageId)
+                .ToDictionary(g => g.Key, g => g.Last());
+
+            var scores = new List<int>();
+            int passedCount = 0;
+
+            foreach (var msg in session.Messages)
+            {
+                CodeChallengeStoredItem? stored = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(msg.ChoicesJson))
+                    {
+                        stored = JsonSerializer.Deserialize<CodeChallengeStoredItem>(msg.ChoicesJson);
+                    }
+                }
+                catch { }
+
+                if (stored == null) continue;
+
+                answerMap.TryGetValue(msg.MessageID, out var submission);
+                var (score, feedback) = _questionBankService.GradeCodeChallenge(stored, submission);
+
+                if (submission != null)
+                {
+                    // Cắt gọn code quá dài phòng ngừa lưu payload khổng lồ vào DB
+                    if (submission.SubmittedCode != null && submission.SubmittedCode.Length > 12000)
+                    {
+                        submission.SubmittedCode = submission.SubmittedCode.Substring(0, 12000);
+                    }
+                    submission.RunOutput = null;
+                    msg.SelectedAnswer = JsonSerializer.Serialize(submission);
+                }
+
+                msg.Score = score;
+                msg.Feedback = feedback;
+                scores.Add(score);
+                if (score >= 70) passedCount++;
+            }
+
+            int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
+            session.OverallScore = overall;
+            session.Status = 1;
+            session.CompletedAt = DateTime.Now;
+            session.AiEvaluation = overall >= 80
+                ? $"Năng lực thực chiến xuất sắc! Đạt yêu cầu {passedCount}/{scores.Count} bài Code & Săn lỗi (Điểm tổng: {overall}/100)."
+                : overall >= 55
+                    ? $"Nắm được nền tảng lập trình & gỡ lỗi ({passedCount}/{scores.Count} bài đạt). Cần luyện thêm trường hợp biên và tối ưu truy vấn."
+                    : $"Cần củng cố lại kỹ năng đọc mã, tìm nguyên nhân gốc và kiểm thử trường hợp biên ({passedCount}/{scores.Count} bài đạt).";
+
+            if (request.IsAutoSubmit)
+            {
+                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, overallScore = overall, redirectUrl });
+        }
+
+        /// <summary>
+        /// Phòng thi & Báo cáo kết quả: Tình huống Thực tế / Case Study (InterviewType = 4).
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> PracticeCaseStudy(int sessionId)
+        {
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Resume)
+                .Include(s => s.Job)
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId && s.InterviewType == 4);
+
+            if (session == null)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy phiên Tình huống Thực tế hợp lệ.";
+                return RedirectToAction(nameof(Practice));
+            }
+
+            bool isCompleted = session.Status == 1;
+            var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
+            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 240));
+
+            var vm = new PracticeCaseStudyViewModel
+            {
+                SessionId = session.SessionID,
+                ResumeId = session.ResumeID,
+                ResumeTitle = session.Resume?.Title ?? "Hồ sơ CV",
+                JobTitle = session.Job?.Title,
+                Status = session.Status,
+                OverallScore = session.OverallScore,
+                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                CreatedAt = session.CreatedAt,
+                CompletedAt = session.CompletedAt,
+                TimeLimitSeconds = timeLimitSec,
+                RemainingSeconds = isCompleted ? 0 : remainingSec,
+                DetectedTags = detectedTags,
+                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+            };
+
+            var domainBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            var pillarA = new List<int>();
+            var pillarF = new List<int>();
+            var pillarR = new List<int>();
+            var pillarI = new List<int>();
+            int idx = 1;
+
+            foreach (var msg in orderedMessages)
+            {
+                CaseStudyBankItem? stored = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(msg.ChoicesJson))
+                    {
+                        stored = JsonSerializer.Deserialize<CaseStudyBankItem>(msg.ChoicesJson);
+                    }
+                }
+                catch { }
+
+                if (stored == null) continue;
+
+                List<int>? selectedOptions = null;
+                if (!string.IsNullOrWhiteSpace(msg.SelectedAnswer))
+                {
+                    try { selectedOptions = JsonSerializer.Deserialize<List<int>>(msg.SelectedAnswer); }
+                    catch { }
+                }
+
+                var scVm = new PracticeCaseStudyScenarioViewModel
+                {
+                    MessageId = msg.MessageID,
+                    Index = idx++,
+                    BankId = stored.Id,
+                    Title = stored.Title,
+                    Domain = stored.Domain,
+                    Difficulty = stored.Difficulty,
+                    Tags = stored.Tags ?? new List<string>(),
+                    Context = stored.Context,
+                    Constraints = stored.Constraints ?? new List<string>()
+                };
+
+                for (int sIdx = 0; sIdx < stored.Steps.Count; sIdx++)
+                {
+                    var st = stored.Steps[sIdx];
+                    var stepVm = new PracticeCaseStudyStepViewModel
+                    {
+                        StepIndex = sIdx,
+                        Question = st.Question,
+                        OptionTexts = st.Options.Select(o => o.Text).ToList()
+                    };
+
+                    if (isCompleted)
+                    {
+                        int chosen = (selectedOptions != null && sIdx < selectedOptions.Count) ? selectedOptions[sIdx] : -1;
+                        int bestIdx = 0;
+                        int bestAvg = -1;
+                        for (int oi = 0; oi < st.Options.Count; oi++)
+                        {
+                            int avg = st.Options[oi].Scores.Average;
+                            if (avg > bestAvg)
+                            {
+                                bestAvg = avg;
+                                bestIdx = oi;
+                            }
+                        }
+
+                        stepVm.SelectedOptionIndex = chosen >= 0 && chosen < st.Options.Count ? chosen : null;
+                        stepVm.BestOptionIndex = bestIdx;
+                        stepVm.BestConsequence = st.Options[bestIdx].Consequence;
+
+                        if (stepVm.SelectedOptionIndex.HasValue)
+                        {
+                            var chosenOpt = st.Options[stepVm.SelectedOptionIndex.Value];
+                            stepVm.StepScore = chosenOpt.Scores.Average;
+                            stepVm.SelectedConsequence = chosenOpt.Consequence;
+                            stepVm.SelectedPillarScores = chosenOpt.Scores;
+                            pillarA.Add(chosenOpt.Scores.Analysis);
+                            pillarF.Add(chosenOpt.Scores.Feasibility);
+                            pillarR.Add(chosenOpt.Scores.Risk);
+                            pillarI.Add(chosenOpt.Scores.Impact);
+                        }
+                        else
+                        {
+                            stepVm.StepScore = 0;
+                            stepVm.SelectedConsequence = "Chưa chọn phương án ở bước này.";
+                            pillarA.Add(0);
+                            pillarF.Add(0);
+                            pillarR.Add(0);
+                            pillarI.Add(0);
+                        }
+                    }
+
+                    scVm.Steps.Add(stepVm);
+                }
+
+                if (isCompleted)
+                {
+                    scVm.Score = msg.Score ?? 0;
+                    scVm.Feedback = msg.Feedback;
+                    scVm.BestSummary = stored.BestSummary;
+
+                    if (!domainBuckets.ContainsKey(stored.Domain)) domainBuckets[stored.Domain] = new List<int>();
+                    domainBuckets[stored.Domain].Add(scVm.Score.Value);
+                }
+
+                vm.Scenarios.Add(scVm);
+            }
+
+            if (isCompleted)
+            {
+                vm.PillarAnalysis = pillarA.Count > 0 ? (int)Math.Round(pillarA.Average()) : 0;
+                vm.PillarFeasibility = pillarF.Count > 0 ? (int)Math.Round(pillarF.Average()) : 0;
+                vm.PillarRisk = pillarR.Count > 0 ? (int)Math.Round(pillarR.Average()) : 0;
+                vm.PillarImpact = pillarI.Count > 0 ? (int)Math.Round(pillarI.Average()) : 0;
+
+                vm.DomainBreakdown = domainBuckets.Select(kv => new BankSkillBreakdownItem
+                {
+                    SkillName = kv.Key,
+                    TotalItems = kv.Value.Count,
+                    AverageScore = (int)Math.Round(kv.Value.Average()),
+                    PassedItems = kv.Value.Count(s => s >= 70)
+                }).OrderByDescending(x => x.AverageScore).ToList();
+            }
+
+            return View(vm);
+        }
+
+        /// <summary>
+        /// Nộp bài và chấm điểm 4 trụ cột cho phiên Tình huống Thực tế (InterviewType = 4).
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SubmitPracticeCaseStudy([FromBody] SubmitPracticeCaseStudyRequest request)
+        {
+            if (request == null || request.SessionId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu nộp bài không hợp lệ." });
+            }
+
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == request.SessionId && s.UserID == userId && s.InterviewType == 4);
+
+            if (session == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy phiên xử lý tình huống." });
+            }
+
+            string redirectUrl = Url.Action(nameof(PracticeCaseStudy), new { sessionId = session.SessionID }) ?? "/Interview/Practice";
+            if (session.Status == 1)
+            {
+                return Ok(new { success = true, alreadyCompleted = true, overallScore = session.OverallScore ?? 0, redirectUrl });
+            }
+
+            var answerMap = (request.Answers ?? new List<CaseStudyAnswerItemDto>())
+                .GroupBy(a => a.MessageId)
+                .ToDictionary(g => g.Key, g => g.Last());
+
+            var scores = new List<int>();
+            int strongCount = 0;
+
+            foreach (var msg in session.Messages)
+            {
+                CaseStudyBankItem? stored = null;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(msg.ChoicesJson))
+                    {
+                        stored = JsonSerializer.Deserialize<CaseStudyBankItem>(msg.ChoicesJson);
+                    }
+                }
+                catch { }
+
+                if (stored == null) continue;
+
+                answerMap.TryGetValue(msg.MessageID, out var submission);
+                var (score, feedback, _) = _questionBankService.GradeCaseStudy(stored, submission);
+
+                var normalizedChoices = submission?.SelectedOptions ?? new List<int>();
+                msg.SelectedAnswer = JsonSerializer.Serialize(normalizedChoices);
+                msg.Score = score;
+                msg.Feedback = feedback;
+                scores.Add(score);
+                if (score >= 75) strongCount++;
+            }
+
+            int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
+            session.OverallScore = overall;
+            session.Status = 1;
+            session.CompletedAt = DateTime.Now;
+            session.AiEvaluation = overall >= 80
+                ? $"Tư duy giải quyết vấn đề & ra quyết định rất vững ({strongCount}/{scores.Count} tình huống đạt mức tốt, tổng {overall}/100)."
+                : overall >= 55
+                    ? $"Quyết định ở mức hợp lý ({overall}/100). Hãy chú ý cân bằng hơn giữa tính khả thi ngắn hạn và quản trị rủi ro dài hạn."
+                    : $"Cần rèn luyện thêm kỹ năng phân tích nguyên nhân gốc và đánh giá ràng buộc trước khi hành động ({overall}/100).";
+
+            if (request.IsAutoSubmit)
+            {
+                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { success = true, overallScore = overall, redirectUrl });
         }
 
         #endregion

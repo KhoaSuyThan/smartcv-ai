@@ -61,6 +61,7 @@ builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(
 builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)
 builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configuration.GetSection("VoiceWpm"));
 builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
+builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập Zero-AI (Code, Bug Hunt & Case Study)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai

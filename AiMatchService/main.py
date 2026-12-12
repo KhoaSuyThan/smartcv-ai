@@ -776,8 +776,16 @@ def api_sync_jobs_index(req: JobIndexSyncRequest):
 
 @app.post("/api/match/rank-job-ids")
 def api_rank_job_ids(req: JobRankRequest):
-    """Xếp hạng toàn bộ danh sách JobID theo độ tương thích ngữ nghĩa với CV (< 50ms)."""
-    return job_vector_index.rank_job_ids(model, req.resume_id, req.cv_text, req.candidate_job_ids)
+    """Xếp hạng toàn bộ danh sách JobID theo đúng điểm Hybrid (Cosine + Evidence + Knockout Rules) trong < 20ms."""
+    return job_vector_index.rank_job_ids(
+        model,
+        req.resume_id,
+        req.cv_text,
+        req.candidate_job_ids,
+        cv_title=req.cv_title,
+        cv_skills=req.cv_skills,
+        cv_experience=req.cv_experience,
+    )
 
 # =========================================================================
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)

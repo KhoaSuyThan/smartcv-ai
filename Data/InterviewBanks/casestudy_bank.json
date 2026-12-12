@@ -1,0 +1,4768 @@
+[
+  {
+    "id": "cs-it-01",
+    "title": "Trang Tìm việc làm chậm 6 giây vào giờ cao điểm",
+    "domain": "IT / Backend",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Backend",
+      "SQL",
+      "Performance",
+      "Cache",
+      "ASP.NET Core"
+    ],
+    "context": "Cổng tuyển dụng có 50.000 tin tuyển dụng. Vào khung giờ 9h–11h sáng, trang `/Home/Jobs` mất trung bình 6 giây để tải và CPU SQL Server chạm 95%.",
+    "constraints": [
+      "Ngân sách hạ tầng giữ nguyên (VPS 2 vCPU / 4GB RAM)",
+      "Không được làm mất tính năng tìm kiếm & lọc cơ bản",
+      "Cần khắc phục trong 1 tuần"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Khoanh vùng nguyên nhân gốc rễ",
+        "question": "Bạn sẽ làm gì đầu tiên trước khi sửa code?",
+        "options": [
+          {
+            "text": "Bật Profiling/Query Store kiểm tra Slow Query & Execution Plan, kết hợp đo thời gian từng chặng (DB vs AI vs Render).",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 90
+            },
+            "consequence": "Phát hiện ngay truy vấn `LIKE '%...%'` + thiếu Composite Index trên `(Status, CreatedAt)` chiếm 85% độ trễ."
+          },
+          {
+            "text": "Đề xuất nâng cấp ngay server lên 16GB RAM rồi tính tiếp.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 30,
+              "risk": 50,
+              "impact": 40
+            },
+            "consequence": "Vi phạm ràng buộc ngân sách và chỉ che giấu nút cổ chai truy vấn, vấn đề sẽ sớm quay lại."
+          },
+          {
+            "text": "Xóa bớt 30.000 tin tuyển dụng cũ cho bảng nhẹ đi.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 60,
+              "risk": 20,
+              "impact": 35
+            },
+            "consequence": "Làm mất dữ liệu lịch sử ứng tuyển và gây lỗi khóa ngoại."
+          },
+          {
+            "text": "Viết lại toàn bộ hệ thống từ .NET sang Go để chạy nhanh hơn.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 10,
+              "risk": 15,
+              "impact": 30
+            },
+            "consequence": "Bất khả thi trong 1 tuần và không giải quyết gốc rễ ở tầng SQL Server."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Thiết kế phương án tối ưu kỹ thuật",
+        "question": "Sau khi thấy 85% độ trễ đến từ SQL Server + lặp tính điểm AI, bạn chọn giải pháp nào?",
+        "options": [
+          {
+            "text": "Đánh Composite Index `(Status, CreatedAt DESC, JobID DESC)`, dùng Projection chỉ lấy cột cần hiển thị, và thêm Cache ngắn hạn (IMemoryCache/Redis 2–5 phút) cho danh sách phổ biến & kết quả xếp hạng AI.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 90,
+              "impact": 100
+            },
+            "consequence": "Giảm CPU SQL từ 95% xuống dưới 20%, thời gian tải trang rơi từ 6s xuống dưới 150ms."
+          },
+          {
+            "text": "Cache toàn bộ HTML trang chủ 24 giờ cho mọi người dùng.",
+            "scores": {
+              "analysis": 40,
+              "feasibility": 70,
+              "risk": 25,
+              "impact": 45
+            },
+            "consequence": "Làm lộ thông tin đăng nhập/CV cá nhân hóa của người dùng này sang người dùng khác."
+          },
+          {
+            "text": "Tắt luôn tính năng lọc theo địa điểm và mức lương.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 80,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Vi phạm ràng buộc giữ tính năng lọc và làm hỏng trải nghiệm ứng viên."
+          },
+          {
+            "text": "Tải toàn bộ 50.000 tin về trình duyệt bằng JSON rồi lọc bằng JavaScript.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 20,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Payload > 50MB làm treo trình duyệt di động ngay lập tức."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Xác minh và phòng ngừa tái diễn",
+        "question": "Làm thế nào chứng minh bản sửa đạt hiệu quả trước khi lên Production?",
+        "options": [
+          {
+            "text": "Chạy load test (k6/JMeter) mô phỏng 100 người dùng đồng thời trên môi trường Staging, so sánh P95 latency & CPU DB trước/sau và gắn cảnh báo Slow Query > 300ms.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Xác nhận định lượng P95 giảm từ 6.1s xuống 120ms, an toàn tuyệt đối khi triển khai."
+          },
+          {
+            "text": "Tự bấm F5 3 lần trên máy cá nhân thấy nhanh hơn là đẩy thẳng lên Production.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 35
+            },
+            "consequence": "Không phát hiện được lỗi tranh chấp cache hay nghẽn kết nối khi có tải đồng thời."
+          },
+          {
+            "text": "Đợi người dùng phàn nàn tiếp thì mới kiểm tra lại.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Thụ động, ảnh hưởng trực tiếp uy tín hệ thống."
+          },
+          {
+            "text": "Tắt toàn bộ log để giảm tải đĩa cứng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Mất hoàn toàn khả năng quan sát hệ thống khi xảy ra sự cố."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Luôn đo đạc trước khi sửa (Profiling/Execution Plan) -> tối ưu đúng nút cổ chai (Index + Projection + Cache có TTL & phân tách theo user) -> kiểm chứng bằng Load Test (P95) trước khi phát hành."
+  },
+  {
+    "id": "cs-it-02",
+    "title": "Triển khai Dịch vụ AI Embedding trên VPS nhỏ 2GB RAM",
+    "domain": "IT / AI & DevOps",
+    "difficulty": "Khó",
+    "tags": [
+      "IT",
+      "AI",
+      "Python",
+      "Docker",
+      "DevOps",
+      "ONNX"
+    ],
+    "context": "Hệ thống tuyển dụng cần chạy mô hình Embedding so khớp CV–JD bằng Python FastAPI cùng với ASP.NET Core trên 1 máy AWS EC2 `t3.small` (2 vCPU, 2GB RAM, không GPU). Bản thử nghiệm dùng PyTorch ngốn 1.5GB RAM và liên tục bị OOM Killed.",
+    "constraints": [
+      "Tổng RAM 2 container <= 1.7GB",
+      "Độ trễ mỗi request < 100ms",
+      "Không thay đổi Database"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Giảm dung lượng mô hình & runtime",
+        "question": "Phương án kỹ thuật nào giảm RAM mạnh nhất mà vẫn giữ độ chính xác?",
+        "options": [
+          {
+            "text": "Gỡ PyTorch, chuyển sang ONNX Runtime quantized int8 (`fastembed`), tắt `enable_cpu_mem_arena`, giới hạn `threads=1` và giữ đúng 1 Uvicorn worker.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "RAM Private Commit giảm hơn 50% (xuống ~550MB), độ tương đồng vector giữ > 0.9999."
+          },
+          {
+            "text": "Tăng lên 4 Uvicorn workers để xử lý nhanh hơn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 40,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Nhân 4 bản sao mô hình trong RAM (~6GB) làm container chết OOM ngay khi khởi động."
+          },
+          {
+            "text": "Đổi sang mô hình LLM 7B chạy local trên CPU.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 5,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "LLM 7B cần tối thiểu 5–8GB RAM và mất > 20s/request."
+          },
+          {
+            "text": "Bỏ luôn AI Embedding, thay bằng so sánh khớp chuỗi `==`.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Đánh mất hoàn toàn khả năng so khớp ngữ nghĩa đồng nghĩa."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu chi phí lặp tính toán vector JD",
+        "question": "Có 336 tin tuyển dụng cố định; làm sao không phải encode lại toàn bộ mỗi lần user mở trang?",
+        "options": [
+          {
+            "text": "Lập chỉ mục vector JD 1 lần lưu đĩa atomic (`.npz` + metadata MD5) gắn Docker volume, warm-up nền theo lô 20 tin và cache kết quả xếp hạng.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Chỉ encode tin mới/đổi nội dung, truy vấn xếp hạng toàn bộ 336 tin chỉ mất < 20ms."
+          },
+          {
+            "text": "Encode lại toàn bộ 336 tin mỗi lần người dùng F5.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 50,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Mỗi lượt truy cập tốn 5–8 giây CPU, dễ sập server khi có 3 người dùng cùng lúc."
+          },
+          {
+            "text": "Chỉ chấm 10 tin mới nhất và bỏ qua 326 tin còn lại.",
+            "scores": {
+              "analysis": 40,
+              "feasibility": 90,
+              "risk": 60,
+              "impact": 35
+            },
+            "consequence": "Làm ứng viên bỏ lỡ các tin phù hợp nhất nằm ở các trang sau."
+          },
+          {
+            "text": "Lưu 336 vector dạng chuỗi JSON khổng lồ vào Cookie trình duyệt.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 10,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Vượt giới hạn 4KB của Cookie và làm hỏng mọi HTTP Header."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Bảo vệ ổn định Production",
+        "question": "Cần bổ sung hàng rào bảo vệ nào trong `docker-compose` và FastAPI?",
+        "options": [
+          {
+            "text": "Đặt `mem_limit` rõ ràng cho từng container, khóa port 8000 chỉ giao tiếp nội bộ kèm `X-Internal-Api-Key`, đọc file upload theo chunk 64KB chặn > 5MB.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Chống OOM đột biến, chặn truy cập trái phép từ Internet vào AI service."
+          },
+          {
+            "text": "Mở công khai port 8000 ra Internet cho tiện gọi trực tiếp từ trình duyệt.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 20
+            },
+            "consequence": "Bị bot/kẻ xấu spam gọi miễn phí làm sập CPU/RAM trong vài phút."
+          },
+          {
+            "text": "Tắt cơ chế restart container để đỡ tốn tài nguyên.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 20
+            },
+            "consequence": "Dịch vụ chết hẳn không tự phục hồi nếu gặp sự cố tạm thời."
+          },
+          {
+            "text": "Tải lại file mô hình 220MB từ mạng mỗi lần restart container.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 70,
+              "risk": 30,
+              "impact": 25
+            },
+            "consequence": "Làm khởi động chậm 1–2 phút và hỏng dịch vụ nếu HuggingFace/mạng chập chờn."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "ONNX int8 tối ưu CPU/RAM + chỉ mục vector lưu đĩa theo hash MD5 + khóa mạng nội bộ `X-Internal-Api-Key` + giới hạn chunk upload là công thức chuẩn để chạy AI mượt trên VPS 2GB RAM."
+  },
+  {
+    "id": "cs-it-03",
+    "title": "Xử lý sự cố tràn RAM khi nhiều người xuất CV PDF cùng lúc",
+    "domain": "IT / System Design",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Backend",
+      "PDF",
+      "Playwright",
+      "Performance"
+    ],
+    "context": "Tính năng xuất CV PDF dùng Playwright Chromium headless. Mỗi tiến trình Chromium tốn ~350MB RAM. Khi 10 sinh viên bấm 'Tải PDF' cùng lúc trong ngày hội việc làm, server 4GB RAM lập tức sập.",
+    "constraints": [
+      "Giữ chất lượng xuất Vector PDF sắc nét",
+      "Không làm mất yêu cầu của sinh viên"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Kiểm soát mức độ đồng thời (Concurrency Control)",
+        "question": "Giải pháp tức thời nào ngăn server mở 10 trình duyệt Chromium cùng lúc?",
+        "options": [
+          {
+            "text": "Dùng `SemaphoreSlim(2, 2)` kết hợp tái sử dụng 1 instance `IBrowser` duy nhất (chỉ mở/đóng `IBrowserContext` nhẹ ~30MB cho từng request) và hàng đợi có timeout rõ ràng.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Đỉnh RAM luôn nằm gọn dưới ~500MB, tốc độ xuất PDF mỗi lượt còn nhanh hơn vì không khởi động lại Chromium."
+          },
+          {
+            "text": "Chặn hoàn toàn tính năng xuất PDF vào giờ cao điểm.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 30,
+              "impact": 10
+            },
+            "consequence": "Làm gián đoạn trải nghiệm cốt lõi đúng lúc sự kiện cần nhất."
+          },
+          {
+            "text": "Mỗi request tạo mới `IPlaywright` và `LaunchAsync()` nhưng không cần `Dispose()`.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 30,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Gây zombie Chromium processes làm đầy RAM chỉ sau vài phút."
+          },
+          {
+            "text": "Tăng timeout HTTP lên 10 phút và để 10 Chromium chạy song song.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 40,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Vẫn gây OOM Killed ngay lập tức."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu tải tài nguyên khi dựng trang in",
+        "question": "Làm sao rút ngắn thời gian mở trang `PrintRender` trong Chromium headless?",
+        "options": [
+          {
+            "text": "Gọi qua loopback nội bộ `127.0.0.1`, chặn các tài nguyên ngoài không cần thiết (analytics/chatbox), đợi `document.fonts.ready` thay vì `sleep` cứng 5 giây.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Thời gian render PDF giảm từ ~6s xuống ~1.2s, giải phóng slot hàng đợi nhanh gấp 5 lần."
+          },
+          {
+            "text": "Thêm `Task.Delay(10000)` cho chắc chắn tải đủ font.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 80,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Giữ chặt slot Chromium quá lâu gây tắc nghẽn hàng đợi."
+          },
+          {
+            "text": "Chụp ảnh màn hình JPEG chất lượng thấp rồi nhúng vào PDF.",
+            "scores": {
+              "analysis": 40,
+              "feasibility": 75,
+              "risk": 50,
+              "impact": 35
+            },
+            "consequence": "Mất khả năng bôi đen chữ (ATS không đọc được) và chữ bị mờ vỡ."
+          },
+          {
+            "text": "Để trình duyệt tải cả chatbot, quảng cáo và ảnh nền 4K.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Tăng thời gian render và dung lượng file PDF không cần thiết."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Trải nghiệm người dùng & Dự phòng lỗi",
+        "question": "Nếu hàng đợi quá đông hoặc Chromium gặp sự cố tạm thời, giao diện nên phản hồi thế nào?",
+        "options": [
+          {
+            "text": "Hiển thị trạng thái đang tạo PDF, tự động hồi phục instance browser nếu crash, và cung cấp nút dự phòng 'In trực tiếp từ trình duyệt (Ctrl+P)' kèm mã lỗi thân thiện.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Người dùng luôn tải được CV trong mọi tình huống, không gặp màn hình lỗi 500 trắng."
+          },
+          {
+            "text": "Trả nguyên mã lỗi 500 Exception cho người dùng tự hiểu.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây hoang mang và lộ thông tin hệ thống."
+          },
+          {
+            "text": "Cho nút tải bấm liên tục 10 lần không khóa `disabled`.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Người dùng bấm liên tiếp tạo thêm 10 request trùng lặp làm nghẽn server."
+          },
+          {
+            "text": "Tự động đăng xuất người dùng nếu quá 5 giây.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Phá hỏng trải nghiệm và làm mất phiên làm việc."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Tái sử dụng 1 Browser instance + `SemaphoreSlim` giới hạn concurrency + loopback `127.0.0.1` + fallback in trình duyệt giúp xuất PDF sắc nét, nhanh và không bao giờ OOM."
+  },
+  {
+    "id": "cs-it-04",
+    "title": "Thiết kế tính năng Chia sẻ Portfolio công khai an toàn PII",
+    "domain": "IT / Security",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Security",
+      "OWASP",
+      "Privacy",
+      "Backend"
+    ],
+    "context": "Bạn cần cho phép ứng viên chia sẻ trang Portfolio qua link công khai `/p/{slug}` để gửi nhà tuyển dụng, nhưng phải chống bot cào Email/SĐT cá nhân và chống gian lận lượt xem.",
+    "constraints": [
+      "Nhà tuyển dụng vẫn liên hệ được ứng viên",
+      "Không lưu IP thô gây vi phạm quyền riêng tư",
+      "Không bắt nhà tuyển dụng giải CAPTCHA khó chịu ở lần xem đầu"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Bảo vệ thông tin liên hệ (PII)",
+        "question": "Cách hiển thị Email và SĐT trên trang công khai hợp lý nhất là gì?",
+        "options": [
+          {
+            "text": "Che một phần Email/SĐT (`a***@gmail.com`, `098 ••• ••34`) với khách chưa đăng nhập, chỉ mở khóa đầy đủ cho tài khoản đã xác thực (hoặc chính chủ) và gắn `noindex` mặc định cho SEO.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Chặn crawler thu thập hàng loạt SĐT/Email rác mà vẫn thuận tiện cho nhà tuyển dụng thật."
+          },
+          {
+            "text": "Hiển thị công khai nguyên văn Email, SĐT và địa chỉ nhà riêng cho mọi bot.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 100,
+              "risk": 5,
+              "impact": 20
+            },
+            "consequence": "Dễ bị crawler cào dữ liệu spam lừa đảo, vi phạm an toàn thông tin cá nhân."
+          },
+          {
+            "text": "Ẩn vĩnh viễn mọi cách liên hệ kể cả khi đã đăng nhập.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 90,
+              "risk": 80,
+              "impact": 15
+            },
+            "consequence": "Nhà tuyển dụng không thể liên hệ phỏng vấn ứng viên."
+          },
+          {
+            "text": "Chuyển đường dẫn sang số tự tăng `/portfolio/1`, `/portfolio/2`.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Tạo lỗ hổng ID Enumeration cho phép quét toàn bộ tài khoản hệ thống."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Ghi nhận lượt xem chuẩn Privacy-by-Design",
+        "question": "Làm sao đếm Unique View chính xác mà không lưu địa chỉ IP nguyên bản của người xem?",
+        "options": [
+          {
+            "text": "Lọc bot/crawler & chính chủ trước, sau đó băm một chiều `HMAC-SHA256` trên tiền tố mạng ẩn danh + User-Agent + muối xoay vòng theo ngày (Daily Rotating Salt) và tự xóa sau 48h.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Chống F5 spam và đếm Unique View chính xác theo ngày mà không thể suy ngược IP thật."
+          },
+          {
+            "text": "Lưu nguyên địa chỉ IP thật và tọa độ GPS vĩnh viễn trong CSDL.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 30
+            },
+            "consequence": "Vi phạm trực tiếp ràng buộc không lưu IP thô và rủi ro lộ dữ liệu cá nhân."
+          },
+          {
+            "text": "Mỗi lần F5 cộng thêm 1 lượt xem không cần lọc gì cả.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 100,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Số liệu ảo bị thổi phồng bởi bot và chính chủ tự xem."
+          },
+          {
+            "text": "Không đếm lượt xem nữa để đỡ phải xử lý.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 100,
+              "risk": 90,
+              "impact": 5
+            },
+            "consequence": "Mất tính năng thống kê giá trị cho ứng viên."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chống chia sẻ nhầm hồ sơ riêng tư",
+        "question": "Ứng viên muốn chỉ gửi CV cho 1 công ty cụ thể rồi thu hồi link sau phỏng vấn. Bạn thiết kế thêm gì?",
+        "options": [
+          {
+            "text": "Bổ sung công tắc bật/tắt công khai tức thì (tắt -> trả 404 ngay), tùy chọn đặt Passcode bảo vệ và nút xoay vòng/đổi Slug.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Ứng viên kiểm soát 100% quyền riêng tư hồ sơ trong toàn bộ vòng đời tìm việc."
+          },
+          {
+            "text": "Bắt ứng viên xóa luôn CV khỏi tài khoản nếu muốn thu hồi link.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 85,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Làm mất công sức soạn CV của người dùng."
+          },
+          {
+            "text": "Đặt mật khẩu cố định chung `123456` cho tất cả mọi người.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Không có giá trị bảo mật thực tế."
+          },
+          {
+            "text": "Chỉ cho tắt công khai sau 30 ngày kể từ lúc tạo.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây bức xúc khi ứng viên cần ẩn thông tin khẩn cấp."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Kết hợp Slug chống dò ID + che PII với khách vãng lai + HMAC muối xoay vòng hằng ngày + công tắc 404 tức thì & Passcode đảm bảo chuẩn bảo mật hiện đại."
+  },
+  {
+    "id": "cs-it-05",
+    "title": "Xử lý lỗi Race Condition khi duyệt đơn & đặt lịch phỏng vấn",
+    "domain": "IT / Backend",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Backend",
+      "Database",
+      "Concurrency",
+      "SQL"
+    ],
+    "context": "Hai chuyên viên HR cùng mở một hồ sơ ứng viên đang ở trạng thái 'Chờ duyệt' và cùng bấm 'Duyệt & Đặt lịch' gần như đồng thời, dẫn đến ứng viên nhận 2 email mời phỏng vấn với 2 khung giờ khác nhau.",
+    "constraints": [
+      "Không được gửi email trùng lặp",
+      "Đảm bảo dữ liệu trạng thái nhất quán 100%"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Ngăn cập nhật chồng chéo ở tầng Database",
+        "question": "Cơ chế nào chặn 2 request cập nhật đồng thời cùng 1 đơn ứng tuyển?",
+        "options": [
+          {
+            "text": "Áp dụng Optimistic Concurrency (`RowVersion` hoặc điều kiện cập nhật nguyên tử `WHERE ApplicationID = @id AND Status = 'Pending'`) trong transaction; request thứ 2 nhận 0 dòng ảnh hưởng và trả `409 Conflict`.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Chặn tuyệt đối ghi đè đồng thời ở tầng DB, không bị khóa bảng diện rộng."
+          },
+          {
+            "text": "Chỉ vô hiệu hóa nút bấm bằng JavaScript trên trình duyệt.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 90,
+              "risk": 25,
+              "impact": 30
+            },
+            "consequence": "Không ngăn được 2 HR mở trên 2 máy tính khác nhau cùng bấm."
+          },
+          {
+            "text": "Đặt `Thread.Sleep(2000)` trước khi lưu vào DB.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 70,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Chỉ làm chậm hệ thống chứ không giải quyết race condition."
+          },
+          {
+            "text": "Cho phép lưu cả 2 lịch rồi nhờ ứng viên tự chọn 1 cái.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Thiếu chuyên nghiệp và làm sai lệch dữ liệu lịch phỏng vấn."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Đảm bảo chỉ gửi đúng 1 email mời phỏng vấn",
+        "question": "Khi nào mới được kích hoạt gửi email và tạo thông báo cho ứng viên?",
+        "options": [
+          {
+            "text": "Chỉ gửi email SAU KHI transaction cập nhật trạng thái DB commit thành công (kèm Idempotency Key theo `ScheduleID`), tuyệt đối không gửi trước khi commit.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Loại bỏ hoàn toàn trường hợp gửi email ma khi DB rollback hoặc bị trùng."
+          },
+          {
+            "text": "Gửi email trước rồi mới chạy `SaveChangesAsync()`.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Nếu DB lỗi hoặc conflict, ứng viên vẫn nhận email mời dù chưa có lịch."
+          },
+          {
+            "text": "Gửi email ngay trong vòng lặp retry không có khóa chống trùng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Có thể spam nhiều email giống nhau khi mạng chập chờn."
+          },
+          {
+            "text": "Không gửi email nữa, bắt ứng viên tự lên web kiểm tra mỗi ngày.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 60,
+              "impact": 20
+            },
+            "consequence": "Làm giảm tỷ lệ ứng viên tham gia phỏng vấn."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Phản hồi giao diện cho HR thứ 2",
+        "question": "HR thứ 2 (bị trả về `409 Conflict`) nên thấy thông báo gì?",
+        "options": [
+          {
+            "text": "Hiển thị thông báo rõ ràng: 'Hồ sơ này vừa được đồng nghiệp xử lý trước đó' kèm nút tải lại trạng thái mới nhất của bảng Kanban.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "HR hiểu ngay tình huống và cập nhật đúng dữ liệu thực tế."
+          },
+          {
+            "text": "Báo thành công giả để HR không lo lắng.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Làm HR tưởng lịch của mình đã được gửi."
+          },
+          {
+            "text": "Chuyển trang trắng lỗi 500.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Trải nghiệm kém và làm HR thử bấm lại nhiều lần."
+          },
+          {
+            "text": "Khóa tài khoản HR thứ 2 trong 15 phút.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Gây gián đoạn công việc vô lý."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Cập nhật có điều kiện nguyên tử (`RowVersion`/CAS) -> trả `409 Conflict` cho người đến sau -> chỉ gửi email sau khi DB commit thành công kèm Idempotency Key."
+  },
+  {
+    "id": "cs-it-06",
+    "title": "Thiết kế luồng Fallback Hybrid giữa Local LLM (Ollama) và Cloud API",
+    "domain": "IT / AI Pipeline",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "AI",
+      "LLM",
+      "Ollama",
+      "Backend",
+      "Resilience"
+    ],
+    "context": "Tính năng viết Cover Letter và chấm điểm phỏng vấn ưu tiên chạy Local LLM (Ollama) để miễn phí và bảo mật, nhưng đôi khi máy chủ Ollama quá tải (timeout > 25s) hoặc bị tắt bảo trì.",
+    "constraints": [
+      "Không được làm rò rỉ PII (Email, SĐT, Tên thật) khi fallback lên Cloud",
+      "Người dùng không phải chờ treo quá lâu"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Cấu trúc chuỗi Fallback an toàn",
+        "question": "Luồng gọi mô hình hợp lý nhất khi Ollama bận hoặc offline là gì?",
+        "options": [
+          {
+            "text": "Đặt timeout hợp lý + Circuit Breaker cho Ollama; chỉ chuyển sang Cloud API (Groq/Gemini) khi người dùng cho phép và BẮT BUỘC đi qua bước `SanitizePiiText` che Email/SĐT/CCCD trước khi rời máy chủ.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Đảm bảo tỷ lệ thành công ~99.5% mà vẫn tôn trọng tuyệt đối quyền riêng tư dữ liệu."
+          },
+          {
+            "text": "Gửi thẳng nguyên văn CV gốc (gồm cả SĐT, địa chỉ nhà) lên mọi Cloud API ngay khi Ollama chậm.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 40
+            },
+            "consequence": "Vi phạm ràng buộc bảo mật PII và quyền đồng ý của người dùng."
+          },
+          {
+            "text": "Retry Ollama 20 lần liên tiếp, mỗi lần chờ 60 giây.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Treo request 20 phút và làm cạn thread pool ASP.NET Core."
+          },
+          {
+            "text": "Bỏ Local LLM hoàn toàn, chỉ dùng 1 khóa Cloud API duy nhất không dự phòng.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 80,
+              "risk": 30,
+              "impact": 45
+            },
+            "consequence": "Đội chi phí API và chết tính năng ngay khi hết quota/rate-limit."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Chuẩn hóa đầu ra JSON từ nhiều mô hình khác nhau",
+        "question": "Ollama 3B và Gemini đôi khi trả về JSON bọc trong markdown ```json ... ``` hoặc thiếu trường. Bạn xử lý ra sao?",
+        "options": [
+          {
+            "text": "Xây lớp chuẩn hóa chung: bóc markdown fence, parse linh hoạt với giá trị mặc định an toàn, validate schema và chỉ lưu sau khi hợp lệ.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Frontend nhận đúng 1 hợp đồng DTO thống nhất bất kể nguồn là Local hay Cloud."
+          },
+          {
+            "text": "Để mỗi Controller tự regex chuỗi JSON thô theo từng model.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 70,
+              "risk": 40,
+              "impact": 35
+            },
+            "consequence": "Trùng lặp code, dễ vỡ khi nâng cấp model."
+          },
+          {
+            "text": "Hiển thị nguyên văn chuỗi lỗi JSON lên giao diện.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Phá hỏng UI và trải nghiệm người dùng."
+          },
+          {
+            "text": "Ép model trả về HTML rồi chèn thẳng vào `innerHTML`.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 50,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Mở lỗ hổng XSS nghiêm trọng từ prompt injection."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Giám sát & Minh bạch nguồn AI",
+        "question": "Cần ghi nhận gì vào hệ thống giám sát để tối ưu vận hành?",
+        "options": [
+          {
+            "text": "Ghi log ẩn danh (không log PII) gồm: `EngineUsed`, độ trễ `ms`, tỷ lệ fallback, mã lỗi HTTP và hiển thị badge nhỏ cho người dùng biết đang dùng Local hay Cloud dự phòng.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Minh bạch học thuật/vận hành và dễ dàng phát hiện sớm khi Ollama quá tải."
+          },
+          {
+            "text": "Ghi toàn bộ nội dung CV nguyên bản của người dùng vào file text công khai.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Rò rỉ nghiêm trọng dữ liệu người dùng."
+          },
+          {
+            "text": "Không ghi bất kỳ số liệu độ trễ hay tỷ lệ lỗi nào.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Không có cơ sở đo đạc hiệu năng khi tối ưu hoặc bảo vệ đề tài."
+          },
+          {
+            "text": "Tự động ẩn thông báo lỗi và trả về văn bản rỗng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Gây silent failure khiến người dùng tưởng hệ thống bị đơ."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Timeout + Circuit Breaker + Sanitize PII bắt buộc trước Cloud + lớp parser JSON thống nhất + telemetry ẩn danh tạo nên AI Pipeline bền vững."
+  },
+  {
+    "id": "cs-it-07",
+    "title": "Chuyển đổi dữ liệu CV từ Vue sang Canvas không làm hỏng AI Matching",
+    "domain": "IT / Architecture",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Architecture",
+      "JSON",
+      "Data Contract",
+      "Full-Stack"
+    ],
+    "context": "Hệ thống có 2 trình tạo CV: bản Vue (lưu JSON có cấu trúc `general`, `sections`) và bản Canvas kéo-thả tự do (lưu tọa độ `x, y, width, height, elements`). Các tính năng AI So khớp việc làm, Portfolio và Phỏng vấn đều đang đọc `Resumes.JsonContent`.",
+    "constraints": [
+      "Không làm hỏng dữ liệu của 1.000 CV Vue cũ",
+      "AI Matching & Portfolio phải đọc được ngay CV Canvas mới"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Thiết kế hợp đồng dữ liệu (Data Contract)",
+        "question": "Cách tổ chức dữ liệu nào sạch và ít rủi ro nhất?",
+        "options": [
+          {
+            "text": "Tách 2 tầng: lưu bảng thiết kế tọa độ (`designDocument`) ở bảng riêng `ResumeCanvasDocuments`, đồng thời chiếu (project) dữ liệu ngữ nghĩa chuẩn (`general`, `sections`, `skills`) về `Resumes.JsonContent`.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Toàn bộ consumer cũ (AI Matching, Portfolio, Interview) đọc mượt CV Canvas mà không cần viết lại."
+          },
+          {
+            "text": "Xóa hết trường cũ trong `JsonContent`, chỉ lưu mảng tọa độ `{x, y, text}`.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 60,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Phá vỡ toàn bộ AI Matching, Portfolio Timeline và Mock Interview."
+          },
+          {
+            "text": "Nhân đôi toàn bộ Controller AI/Portfolio riêng cho Canvas.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 50,
+              "risk": 40,
+              "impact": 35
+            },
+            "consequence": "Nhân đôi nợ kỹ thuật và cực kỳ khó đồng bộ khi sửa bug."
+          },
+          {
+            "text": "Bắt người dùng tự gõ lại nội dung CV lần thứ 2 cho AI đọc.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 30,
+              "impact": 10
+            },
+            "consequence": "Trải nghiệm tệ hại, người dùng sẽ bỏ trang ngay."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Bảo toàn dữ liệu khi lưu tự động (Autosave)",
+        "question": "Làm sao tránh mất dữ liệu khi mạng chập chờn lúc người dùng kéo thả trên Canvas?",
+        "options": [
+          {
+            "text": "Debounce autosave 1.5–2s, kiểm tra `response.ok` tường minh, hiển thị trạng thái 'Đang lưu / Đã lưu / Lỗi lưu' rõ ràng và thử lại có giới hạn (exponential retry).",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Loại bỏ hoàn toàn lỗi lưu ngầm thất bại (silent failure) và giảm tải request thừa."
+          },
+          {
+            "text": "Gọi API lưu sau mỗi pixel di chuyển chuột (`mousemove`).",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Bắn hàng trăm request/giây làm sập backend."
+          },
+          {
+            "text": "Gọi `fetch` nhưng không kiểm tra `response.ok` và luôn báo 'Đã lưu'.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Gây mất sạch bài làm khi hết phiên đăng nhập hoặc rớt mạng."
+          },
+          {
+            "text": "Chỉ lưu vào biến RAM JS, tắt tab là mất.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Không đáp ứng yêu cầu lưu trữ bền vững."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chống payload bất thường từ trình duyệt",
+        "question": "Server cần kiểm định gì trước khi lưu `designDocument` từ client?",
+        "options": [
+          {
+            "text": "Validate kích thước payload tối đa, whitelist loại phần tử/hình dạng hợp lệ, chặn URL `javascript:` trong ảnh/link và kiểm tra quyền sở hữu `Resume.UserID == currentUserId`.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Chặn XSS, DoS payload lớn và IDOR ngay tại cổng API."
+          },
+          {
+            "text": "Tin tưởng tuyệt đối dữ liệu JSON gửi từ trình duyệt.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 100,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Dễ bị chèn XSS hoặc ghi đè CV của người khác."
+          },
+          {
+            "text": "Khóa không cho người dùng thêm bất kỳ hình khối hay ảnh nào.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 70,
+              "impact": 15
+            },
+            "consequence": "Làm mất tính năng thiết kế tự do của Canvas Studio."
+          },
+          {
+            "text": "Chuyển toàn bộ JSON sang ảnh PNG lưu trong cột `NVARCHAR(MAX)`.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 40,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Phình to Database và không thể mở lại chỉnh sửa chữ."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Mô hình Two-Tier Data Contract (tách Design Document và chiếu Canonical Content) kết hợp Autosave tin cậy và Payload Validator giúp mở rộng trình thiết kế mà giữ nguyên 100% tương thích hệ sinh thái."
+  },
+  {
+    "id": "cs-it-08",
+    "title": "Khắc phục lỗi lệ thuộc trình duyệt trong Phòng phỏng vấn Giọng nói",
+    "domain": "IT / Frontend & AI",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Frontend",
+      "Voice",
+      "Web Speech",
+      "UX"
+    ],
+    "context": "Phòng phỏng vấn giọng nói dùng Web Speech API trên Chrome nhận tiếng Việt rất nhanh (~0ms), nhưng trên Firefox lại không hỗ trợ; còn dùng Whisper server cho mọi người thì chậm 2–3 giây và tốn băng thông.",
+    "constraints": [
+      "Người dùng Chrome/Edge có trải nghiệm nhanh nhất",
+      "Người dùng Firefox vẫn dùng được giọng nói",
+      "Không tự gửi bài nháp khi đang xử lý âm thanh"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Thiết kế chiến lược Hybrid STT",
+        "question": "Kiến trúc nhận dạng giọng nói nào cân bằng tốt nhất giữa tốc độ và độ phủ trình duyệt?",
+        "options": [
+          {
+            "text": "Ưu tiên Web Speech API ngay trên trình duyệt (0ms) cho Chrome/Edge; tự động fallback sang thu âm WAV 16kHz gửi API Whisper (Groq/Server) khi trình duyệt không hỗ trợ Web Speech.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "90% người dùng đạt độ trễ 0ms không tốn tài nguyên server, 100% trình duyệt còn lại vẫn chạy mượt."
+          },
+          {
+            "text": "Chặn người dùng Firefox vào trang phỏng vấn.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Vi phạm yêu cầu hỗ trợ đa trình duyệt."
+          },
+          {
+            "text": "Bắt mọi người dùng gửi file WAV không nén 48kHz stereo lên server.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 60,
+              "risk": 30,
+              "impact": 25
+            },
+            "consequence": "Tốn băng thông gấp 6 lần và tăng độ trễ trên mọi trình duyệt."
+          },
+          {
+            "text": "Bỏ luôn tính năng giọng nói, chỉ cho gõ phím.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 70,
+              "impact": 10
+            },
+            "consequence": "Mất lợi thế cạnh tranh của phòng phỏng vấn giả lập."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Phòng chống gửi nhầm bản nháp khi đang chuyển giọng nói",
+        "question": "Ứng viên bấm Dừng ghi âm rồi bấm phím `Enter` ngay lập tức khi Whisper chưa trả kết quả. Cần xử lý thế nào?",
+        "options": [
+          {
+            "text": "Duy trì cờ trạng thái `isProcessing()`, khóa tạm nút Gửi lẫn handler phím `Enter` trong lúc chờ Whisper, hiển thị trạng thái rõ ràng và chỉ mở khóa khi transcript hoàn tất (hoặc fallback giữ bản nháp nếu lỗi).",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Không bao giờ gửi câu trả lời dở dang lên AI chấm điểm sai."
+          },
+          {
+            "text": "Cứ để phím Enter gửi câu trống rồi báo lỗi sau.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Làm mất lượt trả lời và bị chấm 0 điểm oan."
+          },
+          {
+            "text": "Xóa sạch toàn bộ nội dung ô nhập nếu Whisper lỗi mạng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Mất công sức câu trả lời dài của ứng viên."
+          },
+          {
+            "text": "Tắt luôn phím Enter trên toàn trang web.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 85,
+              "risk": 50,
+              "impact": 35
+            },
+            "consequence": "Gây bất tiện lớn cho thao tác chat bình thường."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Tối ưu tốc độ đọc câu hỏi (TTS)",
+        "question": "Các câu hỏi phỏng vấn lặp lại thường tốn ~900ms để sinh âm thanh Edge Neural TTS. Cách tối ưu nhẹ nhất là gì?",
+        "options": [
+          {
+            "text": "Cache file MP3 theo mã băm `SHA256(voice|rate|text)` có giới hạn LRU (VD 500 file) và hủy request cũ bằng `AbortController` khi người dùng chuyển câu.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Cache HIT phản hồi trong ~10ms (nhanh hơn ~80 lần) và không bị chồng tiếng 2 câu cùng lúc."
+          },
+          {
+            "text": "Lưu âm thanh vô hạn không xóa cho đến khi đầy ổ cứng.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 40
+            },
+            "consequence": "Dẫn đến hết dung lượng ổ đĩa VPS."
+          },
+          {
+            "text": "Ép giọng tiếng Anh đọc văn bản tiếng Việt để khỏi gọi API.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 5
+            },
+            "consequence": "Âm thanh biến dạng hoàn toàn không thể nghe hiểu."
+          },
+          {
+            "text": "Phát song song tất cả các câu hỏi ngay khi vừa mở trang.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Gây hỗn loạn âm thanh ngay khi vào phòng."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Hybrid STT (Web Speech ưu tiên + Whisper fallback) + khóa trạng thái chống submit nháp + TTS LRU Cache theo SHA256 & AbortController mang lại trải nghiệm giọng nói mượt và tiết kiệm tài nguyên."
+  },
+  {
+    "id": "cs-it-09",
+    "title": "Di chuyển CSDL có thêm cột mới không gây downtime",
+    "domain": "IT / Database",
+    "difficulty": "Khó",
+    "tags": [
+      "IT",
+      "Database",
+      "SQL",
+      "DevOps",
+      "Backend"
+    ],
+    "context": "Bạn cần thêm cột `PrimaryPortfolioResumeId` và đổi kiểu một cột đang có trên bảng `Users` (500.000 dòng) ở môi trường Production đang có người dùng hoạt động 24/7.",
+    "constraints": [
+      "Không mất dữ liệu",
+      "Không làm lỗi ứng dụng phiên bản cũ trong lúc rolling update"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Chiến lược thay đổi Schema an toàn (Expand & Contract)",
+        "question": "Thứ tự triển khai nào đảm bảo không gây lỗi trong lúc cập nhật?",
+        "options": [
+          {
+            "text": "Bước 1 (Expand): thêm cột mới cho phép `NULL` (metadata-only, tức thì), cập nhật code ghi cả 2/đọc có fallback; Bước 2: backfill theo từng lô nhỏ; Bước 3 (Contract): mới dọn cột cũ khi mọi instance đã lên bản mới.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Triển khai Zero-downtime, có thể rollback code tức thì mà không hỏng DB."
+          },
+          {
+            "text": "Xóa cột cũ và đổi tên trực tiếp ngay trước khi deploy code mới.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 15
+            },
+            "consequence": "Toàn bộ instance code cũ đang chạy lập tức sập 500 vì lỗi `Invalid column name`."
+          },
+          {
+            "text": "Chạy 1 lệnh `UPDATE` 500.000 dòng trong 1 transaction duy nhất giờ cao điểm.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 20
+            },
+            "consequence": "Gây Lock Escalation khóa toàn bảng `Users`, chặn đăng nhập toàn hệ thống."
+          },
+          {
+            "text": "Drop bảng `Users` tạo lại rồi import từ file Excel backup.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 20,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Gây downtime dài và mất toàn bộ giao dịch phát sinh sau thời điểm backup."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Đồng bộ Script SQL và Auto-Migration idempotent",
+        "question": "Làm sao đảm bảo chạy lại script migration nhiều lần trên Dev/Staging/Prod không bao giờ lỗi?",
+        "options": [
+          {
+            "text": "Viết câu lệnh kiểm tra tồn tại `IF COL_LENGTH('Users', 'PrimaryPortfolioResumeId') IS NULL ALTER TABLE ...` và cập nhật đồng bộ cả file DDL gốc lẫn bộ khởi tạo lúc startup.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Script mang tính lũy đẳng (idempotent), chạy 1 lần hay 100 lần đều an toàn tuyệt đối."
+          },
+          {
+            "text": "Chỉ chạy tay lệnh `ALTER TABLE` trực tiếp trên SSMS rồi quên cập nhật repo.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Môi trường mới/đồng đội pull code về sẽ sập ngay vì lệch schema."
+          },
+          {
+            "text": "Tắt kiểm tra khóa ngoại vĩnh viễn trên toàn Database.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Phá hủy toàn vẹn tham chiếu (Referential Integrity) của dữ liệu."
+          },
+          {
+            "text": "Bỏ qua lỗi migration bằng `catch {}` rỗng.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Ẩn lỗi schema để đến lúc người dùng bấm tính năng mới văng lỗi 500."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Sao lưu & Kiểm thử trước khi chạy thật",
+        "question": "Hành động bắt buộc ngay trước khi áp dụng migration lên Production là gì?",
+        "options": [
+          {
+            "text": "Chụp snapshot/backup Database, chạy thử trọn vẹn script trên bản sao Staging có dữ liệu tương đương và đo thời gian thực thi + chuẩn bị kịch bản rollback.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Loại bỏ bất ngờ về hiệu năng và đảm bảo luôn có đường lùi an toàn."
+          },
+          {
+            "text": "Chạy thẳng lên Production vào giữa trưa thứ 6.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Rủi ro sự cố nghiêm trọng đúng lúc ít người trực hỗ trợ nhất."
+          },
+          {
+            "text": "Chỉ đọc qua script bằng mắt thường là đủ.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 95,
+              "risk": 20,
+              "impact": 25
+            },
+            "consequence": "Rất dễ bỏ sót lỗi ràng buộc khóa ngoại hoặc dữ liệu NULL bất thường."
+          },
+          {
+            "text": "Khởi động lại máy chủ SQL trước khi kiểm tra lỗi.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây gián đoạn kết nối toàn bộ người dùng không cần thiết."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Expand & Contract + Backfill theo lô nhỏ + Script Idempotent (`IF COL_LENGTH IS NULL`) + Backup & thử nghiệm trên Staging là tiêu chuẩn vàng cho Zero-Downtime Migration."
+  },
+  {
+    "id": "cs-it-10",
+    "title": "Chống spam & giả mạo dữ liệu trên API công khai không cần đăng nhập",
+    "domain": "IT / Security",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Security",
+      "API",
+      "Rate Limit",
+      "Backend"
+    ],
+    "context": "Trang nộp phản hồi & liên hệ công khai bị bot gửi 10.000 request rác trong 10 phút làm đầy bảng Database và nghẽn dịch vụ gửi email.",
+    "constraints": [
+      "Người dùng thật vẫn gửi được dễ dàng",
+      "Không làm sập DB",
+      "Chi phí 0 đồng"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Chặn lưu lượng bất thường ngay lớp ngoài",
+        "question": "Biện pháp kỹ thuật nào chặn ngay cơn bão 10.000 request/10 phút?",
+        "options": [
+          {
+            "text": "Kích hoạt Rate Limiting theo IP/endpoint (VD tối đa 5 request/phút trên ASP.NET Core `AddRateLimiter` hoặc Nginx `limit_req`) trả HTTP `429 Too Many Requests`.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Cắt ngay > 99% lưu lượng spam trước khi chạm vào SQL Server và SMTP."
+          },
+          {
+            "text": "Tăng kích thước ổ cứng Database để chứa hết tin rác.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 50,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Tốn tiền và làm hỏng dữ liệu thật lẫn uy tín hộp thư."
+          },
+          {
+            "text": "Chặn toàn bộ địa chỉ IP từ Việt Nam.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Chặn nhầm gần như 100% người dùng thật."
+          },
+          {
+            "text": "Chỉ kiểm tra độ dài chuỗi bằng JavaScript trên trình duyệt.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Bot gọi thẳng API bằng `curl`/Python bỏ qua hoàn toàn JS."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Lọc bot tinh vi mà vẫn thân thiện UX",
+        "question": "Ngoài Rate Limit, lớp phòng thủ nhẹ nào giúp tách bot khỏi người thật?",
+        "options": [
+          {
+            "text": "Kết hợp AntiForgeryToken, trường Honeypot ẩn (bot tự điền -> bỏ qua ngầm), kiểm tra thời gian điền form tối thiểu (>= 2s) và validate chặt độ dài/định dạng ở server.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Không làm phiền người dùng thật nhưng loại bỏ hầu hết bot tự động."
+          },
+          {
+            "text": "Bắt người dùng giải 5 bài toán tích phân trước khi gửi liên hệ.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 30,
+              "impact": 10
+            },
+            "consequence": "Người dùng thật bỏ đi 95%."
+          },
+          {
+            "text": "Cho phép gửi 10MB văn bản trong 1 tin nhắn liên hệ.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Tạo lỗ hổng DoS bộ nhớ và DB."
+          },
+          {
+            "text": "Bỏ luôn trang liên hệ khỏi website.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 10
+            },
+            "consequence": "Mất kênh hỗ trợ khách hàng."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Bảo vệ dịch vụ gửi Email (SMTP)",
+        "question": "Làm sao tránh việc tin rác làm khóa tài khoản SMTP gửi email của hệ thống?",
+        "options": [
+          {
+            "text": "Tách việc gửi email sang hàng đợi nền có giới hạn tốc độ gửi (throttling) và gom thông báo admin theo chu kỳ thay vì bắn 1 email tức thì cho từng request công khai.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 90,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Bảo vệ danh tiếng tên miền gửi thư và giữ thời gian phản hồi API dưới 50ms."
+          },
+          {
+            "text": "Gửi đồng thời 10 email CC cho toàn bộ nhân viên công ty mỗi khi có 1 liên hệ.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Khuếch đại đợt tấn công spam gấp 10 lần."
+          },
+          {
+            "text": "Đặt mật khẩu Gmail cá nhân trực tiếp vào code JavaScript frontend.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 30,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Lộ hoàn toàn tài khoản email ra công khai."
+          },
+          {
+            "text": "Không giới hạn số lượng email gửi mỗi phút.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Nhanh chóng bị nhà cung cấp SMTP khóa tài khoản."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Phòng thủ đa lớp: Rate Limit 429 -> AntiForgery + Honeypot + Server Validation -> Hàng đợi email có throttling bảo vệ toàn diện API công khai."
+  },
+  {
+    "id": "cs-it-11",
+    "title": "Tối ưu Core Web Vitals (LCP chậm 4.8s) cho trang chủ",
+    "domain": "IT / Frontend",
+    "difficulty": "Trung bình",
+    "tags": [
+      "IT",
+      "Frontend",
+      "Performance",
+      "Web",
+      "UX"
+    ],
+    "context": "Điểm Lighthouse Mobile của trang chủ chỉ đạt 48/100 với Largest Contentful Paint (LCP) lên tới 4.8 giây. Người dùng di động thoát trang trước khi kịp thấy nút 'Tạo CV ngay'.",
+    "constraints": [
+      "Giữ nguyên thẩm mỹ giao diện",
+      "Không cần viết lại framework"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Đo đạc xác định phần tử LCP",
+        "question": "Bạn kiểm tra nguyên nhân LCP 4.8s bằng cách nào?",
+        "options": [
+          {
+            "text": "Mở Chrome DevTools Performance / Lighthouse xác định đúng phần tử LCP (ảnh Hero hay khối chữ), kiểm tra 4 pha: TTFB, Resource Load Delay, Load Time và Render Delay.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện ảnh Hero PNG nặng 2.4MB bị tải trễ sau 6 file CSS/JS render-blocking."
+          },
+          {
+            "text": "Đoán do server chậm rồi yêu cầu nâng băng thông mạng.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 50,
+              "risk": 40,
+              "impact": 25
+            },
+            "consequence": "Không xử lý được ảnh 2.4MB và CSS/JS chặn render trên mạng 4G."
+          },
+          {
+            "text": "Xóa hết hình ảnh trên toàn website.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 85,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Vi phạm ràng buộc giữ thẩm mỹ giao diện."
+          },
+          {
+            "text": "Tắt chế độ xem trên điện thoại.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Mất hơn 60% lưu lượng người dùng di động."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu tải ảnh Hero và tài nguyên chặn render",
+        "question": "Tổ hợp giải pháp nào kéo LCP từ 4.8s xuống dưới 2.0s hiệu quả nhất?",
+        "options": [
+          {
+            "text": "Nén ảnh Hero sang WebP/AVIF (< 120KB) kèm `width/height` và `fetchpriority='high'` (KHÔNG gắn `loading='lazy'` cho ảnh LCP), dùng `defer` cho script không thiết yếu và `font-display: swap`.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "LCP giảm mạnh xuống ~1.4s và CLS về 0 nhờ khai báo sẵn kích thước ảnh."
+          },
+          {
+            "text": "Gắn `loading='lazy'` lên ảnh Hero đầu trang.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Phản tác dụng: `loading='lazy'` làm trì hoãn việc tải chính phần tử LCP!"
+          },
+          {
+            "text": "Chuyển toàn bộ ảnh sang chuỗi Base64 nhúng thẳng vào file HTML.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 70,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Phình to kích thước HTML ban đầu, chậm TTFB và không tận dụng cache ảnh."
+          },
+          {
+            "text": "Đưa toàn bộ script vào thẻ `<head>` không có `defer`/`async`.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Chặn hoàn toàn trình duyệt dựng cây DOM."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Duy trì hiệu năng lâu dài",
+        "question": "Làm sao ngăn các đợt cập nhật sau làm LCP chậm trở lại?",
+        "options": [
+          {
+            "text": "Thiết lập ngân sách hiệu năng (Performance Budget: ảnh Hero < 150KB, bật nén Gzip/Brotli & Cache-Control với `asp-append-version`) và kiểm tra Lighthouse trước mỗi bản release.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Duy trì ổn định điểm Lighthouse > 90 qua nhiều phiên bản."
+          },
+          {
+            "text": "Tắt hoàn toàn cache trình duyệt để luôn tải bản mới.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Mỗi lần quay lại trang đều phải tải lại 100% tài nguyên tĩnh."
+          },
+          {
+            "text": "Không nén HTTP response vì sợ tốn CPU.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 25
+            },
+            "consequence": "Tăng dung lượng truyền tải CSS/JS gấp 3–4 lần."
+          },
+          {
+            "text": "Chỉ đo Lighthouse 1 lần trên máy phát triển có mạng cáp quang nội bộ.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 90,
+              "risk": 35,
+              "impact": 30
+            },
+            "consequence": "Không phản ánh đúng trải nghiệm người dùng trên 4G."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Đo 4 pha LCP -> WebP/AVIF + `fetchpriority='high'` (không lazy-load ảnh đầu trang) + `defer` JS + `font-display: swap` + Brotli/Cache-Control là bộ kỹ thuật tối ưu LCP chuẩn web.dev."
+  },
+  {
+    "id": "cs-it-12",
+    "title": "Xử lý xung đột phiên bản & lỗi hỏng build khi nhiều người cùng làm nhánh Git",
+    "domain": "IT / Engineering Process",
+    "difficulty": "Dễ",
+    "tags": [
+      "IT",
+      "Git",
+      "CI/CD",
+      "Teamwork",
+      "Backend"
+    ],
+    "context": "Nhóm 4 sinh viên cùng push thẳng lên nhánh `main` trước ngày bảo vệ, dẫn đến ghi đè mất code của nhau và bản build bị lỗi biên dịch không chạy được demo.",
+    "constraints": [
+      "Khôi phục code đã mất ngay lập tức",
+      "Thiết lập quy trình gọn nhẹ phù hợp nhóm 4 người"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Khôi phục an toàn mà không làm mất thêm lịch sử",
+        "question": "Khi phát hiện commit mới làm hỏng build trên `main`, xử lý chuẩn nhất là gì?",
+        "options": [
+          {
+            "text": "Kiểm tra `git log` / `git reflog` tìm commit sạch gần nhất, dùng `git revert` để hoàn tác an toàn lịch sử chung (không `push --force` lên nhánh dùng chung) rồi tách nhánh sửa lỗi.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Khôi phục bản chạy ổn định trong 2 phút mà vẫn bảo toàn toàn bộ vết lịch sử."
+          },
+          {
+            "text": "Chạy `git reset --hard` và `git push --force` lên `main` không báo ai.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 20
+            },
+            "consequence": "Xóa lịch sử công việc đồng đội và làm hỏng cây Git của cả 3 máy còn lại."
+          },
+          {
+            "text": "Xóa thư mục `.git` rồi tạo repository mới từ đầu.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 60,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Mất sạch toàn bộ lịch sử commit và bằng chứng đóng góp."
+          },
+          {
+            "text": "Copy file qua Zalo để gộp bằng tay.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 50,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Dễ ghi đè sót dòng và cực kỳ rối phiên bản."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Thiết lập quy trình phân nhánh gọn nhẹ",
+        "question": "Quy trình Git nào hiệu quả nhất cho nhóm 4 người làm đồ án?",
+        "options": [
+          {
+            "text": "Bật Branch Protection cho `main`/`develop`: mỗi đầu việc tách nhánh feature ngắn gọn (`SMARTCV-xx-slug`), bắt buộc tạo Pull Request có tối thiểu 1 người review trước khi merge.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Chặn hoàn toàn lỗi push đè trực tiếp và tăng chất lượng code chéo."
+          },
+          {
+            "text": "Quy định mỗi ngày chỉ đúng 1 người được phép code.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 60,
+              "risk": 60,
+              "impact": 15
+            },
+            "consequence": "Làm giảm 75% năng suất cả nhóm."
+          },
+          {
+            "text": "Mỗi người tạo 1 repo GitHub riêng đến ngày cuối mới gộp.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 40,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Tạo ra hàng trăm xung đột khổng lồ vào phút chót (Integration Hell)."
+          },
+          {
+            "text": "Tiếp tục push thẳng vào `main` nhưng dặn nhau cẩn thận hơn.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Lỗi con người chắc chắn sẽ lặp lại."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chốt chặn chất lượng tự động (CI)",
+        "question": "Cần gắn kiểm tra tự động nào trên Pull Request để không bao giờ merge code lỗi build?",
+        "options": [
+          {
+            "text": "Cấu hình GitHub Actions chạy tự động `dotnet build` + `npm run build` + unit tests trên mỗi Pull Request; chỉ cho phép Merge khi mọi check đều xanh.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Đảm bảo nhánh `main` luôn ở trạng thái sẵn sàng demo 100%."
+          },
+          {
+            "text": "Tắt cảnh báo biên dịch và bỏ qua unit tests cho nhanh.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Đưa lỗi tiềm ẩn thẳng vào buổi bảo vệ."
+          },
+          {
+            "text": "Chỉ chạy build kiểm tra vào sáng ngày bảo vệ.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Không còn đủ thời gian khắc phục nếu lỗi phát sinh."
+          },
+          {
+            "text": "Commit luôn cả thư mục `bin/`, `obj/`, `node_modules/` lên Git.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 60,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Làm nặng repo hàng trăm MB và xung đột nhị phân liên tục."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "`git revert` khôi phục an toàn -> Branch Protection + Feature Branch + PR Review -> GitHub Actions CI (`build` + `test`) giữ nhánh chính luôn sạch."
+  },
+  {
+    "id": "cs-ba-01",
+    "title": "Khách hàng liên tục thay đổi yêu cầu giữa Sprint (Scope Creep)",
+    "domain": "BA / Product",
+    "difficulty": "Trung bình",
+    "tags": [
+      "BA",
+      "Product",
+      "Agile",
+      "Scrum",
+      "Management"
+    ],
+    "context": "Dự án phát triển nền tảng tuyển dụng đang ở ngày thứ 6 của Sprint 2 tuần. Khách hàng gọi điện yêu cầu bổ sung gấp tính năng 'Chat video trực tiếp' vào ngay Sprint hiện tại dù không có trong kế hoạch ban đầu.",
+    "constraints": [
+      "Hạn bàn giao Sprint cố định sau 4 ngày",
+      "Đội Dev 3 người đã kín 100% workload"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Tiếp nhận và đánh giá tác động",
+        "question": "Phản ứng đầu tiên của bạn với tư cách BA/PO là gì?",
+        "options": [
+          {
+            "text": "Ghi nhận nhu cầu, hỏi rõ mục tiêu kinh doanh & mức độ khẩn cấp thật sự, đồng thời trao đổi nhanh với Tech Lead để ước lượng nỗ lực và tác động đến cam kết Sprint hiện tại.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Phát hiện khách hàng thực chất chỉ cần gắn link Google Meet/Zoom cho tuần tới chứ chưa cần tự dựng hệ thống WebRTC phức tạp."
+          },
+          {
+            "text": "Đồng ý ngay lập tức và nhắn Dev làm tăng ca đêm cho kịp.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 20
+            },
+            "consequence": "Làm vỡ toàn bộ Sprint hiện tại, sinh lỗi hàng loạt và làm kiệt sức đội kỹ thuật."
+          },
+          {
+            "text": "Từ chối thẳng thừng không cần nghe lý do của khách hàng.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 25,
+              "impact": 20
+            },
+            "consequence": "Gây căng thẳng quan hệ đối tác và bỏ lỡ nhu cầu kinh doanh hợp lý."
+          },
+          {
+            "text": "Im lặng không trả lời để đợi hết Sprint rồi mới phản hồi.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Mất uy tín quản trị dự án nghiêm trọng."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Đề xuất giải pháp Trade-off & MVP",
+        "question": "Khi biết khách hàng chỉ cần tổ chức phỏng vấn online trong tuần tới, bạn đề xuất phương án nào?",
+        "options": [
+          {
+            "text": "Đưa giải pháp MVP gọn (thêm ô nhập link Google Meet/Zoom vào lịch hẹn — tốn 0.5 ngày) hoặc đổi 1 hạng mục độ ưu tiên thấp trong Sprint; còn WebRTC nội bộ đưa vào Product Backlog cho giai đoạn sau.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Giải quyết 100% bài toán nghiệp vụ đúng hạn mà không phá vỡ chất lượng Sprint."
+          },
+          {
+            "text": "Cắt toàn bộ giai đoạn kiểm thử QA để lấy thời gian code WebRTC.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 30,
+              "risk": 5,
+              "impact": 15
+            },
+            "consequence": "Sản phẩm đầy lỗi nghiêm trọng khi ra mắt."
+          },
+          {
+            "text": "Lùi hạn bàn giao Sprint thêm 3 tuần không thông qua các bên liên quan.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 40,
+              "risk": 20,
+              "impact": 20
+            },
+            "consequence": "Ảnh hưởng kế hoạch ra mắt và vi phạm cam kết."
+          },
+          {
+            "text": "Làm tạm giao diện giả không bấm được để đối phó.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Làm mất hoàn toàn niềm tin của khách hàng."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chuẩn hóa quy trình quản lý thay đổi (Change Request)",
+        "question": "Để hạn chế Scope Creep ở các Sprint sau, bạn thiết lập bước nào?",
+        "options": [
+          {
+            "text": "Thống nhất quy tắc Change Request minh bạch: mọi yêu cầu mới đều vào Backlog, định giá điểm/chi phí và chỉ đưa vào Sprint mới (hoặc đánh đổi rõ phạm vi tương đương nếu thực sự khẩn cấp).",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Khách hàng và đội phát triển cùng kiểm soát được tiến độ và ngân sách."
+          },
+          {
+            "text": "Cấm khách hàng đề xuất bất kỳ ý tưởng mới nào đến khi kết thúc dự án.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 50,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Đi ngược tinh thần thích ứng của Agile."
+          },
+          {
+            "text": "Chỉ trao đổi miệng qua điện thoại cho nhanh, không cần ghi tài liệu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Gây tranh cãi nghiệm thu vì không có bằng chứng thống nhất."
+          },
+          {
+            "text": "Tăng thời lượng mỗi Sprint lên 3 tháng.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 60,
+              "risk": 25,
+              "impact": 20
+            },
+            "consequence": "Làm chậm vòng phản hồi và tăng rủi ro lệch yêu cầu."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Làm rõ nhu cầu kinh doanh thực sự -> đề xuất MVP + đánh đổi phạm vi minh bạch -> quản trị bằng Backlog & Change Request chuẩn Agile."
+  },
+  {
+    "id": "cs-ba-02",
+    "title": "Tỷ lệ bỏ dở ở bước Tạo CV lên tới 65%",
+    "domain": "BA / Product",
+    "difficulty": "Trung bình",
+    "tags": [
+      "BA",
+      "Product",
+      "UX",
+      "Analytics",
+      "Conversion"
+    ],
+    "context": "Dữ liệu phễu (Funnel) cho thấy 1.000 ứng viên vào trang Chọn mẫu CV mỗi ngày, 700 người bấm mở trình tạo CV, nhưng chỉ 245 người lưu hoặc tải xuống thành công (tỷ lệ bỏ dở 65%).",
+    "constraints": [
+      "Cải thiện tỷ lệ hoàn tất lên >= 50% trong 1 tháng",
+      "Giữ nguyên các trường dữ liệu cần cho AI Matching"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Phân tích điểm rơi chính xác",
+        "question": "Bạn thu thập dữ liệu nào để biết người dùng bỏ dở vì lý do gì?",
+        "options": [
+          {
+            "text": "Đo phân đoạn phễu chi tiết từng bước (Mở editor -> Nhập thông tin -> Lưu -> Xuất PDF), xem bản ghi lỗi JS/API và phỏng vấn nhanh 8–10 người dùng thật.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Phát hiện 2 điểm nghẽn: form trống gây choáng (nhiều người không biết viết gì) và lỗi tải chậm trên màn hình nhỏ."
+          },
+          {
+            "text": "Đổi toàn bộ màu nút bấm từ xanh sang đỏ theo cảm tính.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 60,
+              "impact": 15
+            },
+            "consequence": "Không tác động vào nguyên nhân gốc rễ gây bỏ dở."
+          },
+          {
+            "text": "Bắt người dùng trả phí trước khi mở trình tạo CV để lọc người nghiêm túc.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Làm sụt giảm hơn 90% lượng người dùng mới."
+          },
+          {
+            "text": "Tăng tiền quảng cáo để kéo thêm 5.000 người vào phễu hỏng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 60,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Đốt ngân sách vào phễu đang rò rỉ nặng."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Đề xuất giải pháp cải tiến sản phẩm",
+        "question": "Giải pháp nào giảm ma sát mạnh nhất cho người lần đầu tạo CV?",
+        "options": [
+          {
+            "text": "Cung cấp sẵn nội dung mẫu chuẩn ngành (có nút chuyển nhanh 'Nội dung mẫu | Trống'), cho phép Import từ file PDF có sẵn bằng AI, và thêm thanh 'Độ hoàn thiện CV' dẫn đường rõ ràng.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Giảm thời gian hoàn thiện CV đầu tiên từ 25 phút xuống 6 phút."
+          },
+          {
+            "text": "Xóa bỏ các mục Kinh nghiệm và Kỹ năng để form ngắn lại.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Vi phạm ràng buộc và làm AI Matching không có dữ liệu phân tích."
+          },
+          {
+            "text": "Hiện popup dài 2 trang chữ hướng dẫn ngay khi mở trang.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 50,
+              "impact": 20
+            },
+            "consequence": "Gây rối mắt khiến người dùng tắt ngay từ giây đầu."
+          },
+          {
+            "text": "Bắt buộc điền đủ 100% mọi trường kể cả Giải thưởng mới cho lưu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Làm tỷ lệ bỏ dở tăng vọt lên > 85%."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Đo lường hiệu quả cải tiến",
+        "question": "Bạn triển khai và kiểm chứng kết quả bằng phương pháp nào?",
+        "options": [
+          {
+            "text": "Chạy A/B Testing (50% luồng mới vs 50% luồng cũ) trong 2 tuần, theo dõi tỷ lệ hoàn tất lưu/tải PDF, thời gian hoàn thành trung bình và tỷ lệ quay lại.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 90,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Chứng minh khách quan luồng mới tăng tỷ lệ hoàn tất từ 35% lên 58%."
+          },
+          {
+            "text": "Hỏi 2 người bạn thân xem giao diện mới có đẹp không rồi kết luận.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 100,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Mẫu quá nhỏ và thiên vị, không có giá trị thống kê."
+          },
+          {
+            "text": "Không cần đo sau khi ra mắt vì thấy giao diện đã đẹp hơn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 100,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Không biết cải tiến có thực sự đạt mục tiêu 50% hay không."
+          },
+          {
+            "text": "Chỉ đo tổng lượt truy cập trang chủ.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Sai chỉ số mục tiêu (Vanity Metric), không phản ánh bước Tạo CV."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Phân tích phễu kết hợp định tính -> giảm ma sát bằng dữ liệu mẫu + AI Import PDF + thanh tiến độ -> kiểm chứng bằng A/B Testing."
+  },
+  {
+    "id": "cs-ba-03",
+    "title": "Xung đột ưu tiên tính năng giữa 2 nhóm người dùng (Ứng viên vs HR)",
+    "domain": "BA / Product",
+    "difficulty": "Trung bình",
+    "tags": [
+      "BA",
+      "Product",
+      "Prioritization",
+      "Roadmap"
+    ],
+    "context": "Còn 1 tháng tới sự kiện ra mắt nhưng tồn đọng 2 đề xuất lớn: (A) Làm mới bộ lọc tìm việc & AI So khớp cho ứng viên; (B) Xây dựng hệ thống chấm công nhân sự cho doanh nghiệp.",
+    "constraints": [
+      "Chỉ đủ nguồn lực làm 1 hạng mục trước sự kiện",
+      "Mục tiêu sự kiện là thu hút sinh viên nộp CV vào 100+ vị trí thực tập"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Áp dụng khung chấm điểm ưu tiên",
+        "question": "Bạn dùng tiêu chí nào để ra quyết định khách quan thay vì tranh cãi cảm tính?",
+        "options": [
+          {
+            "text": "Chấm điểm bằng mô hình RICE (Reach, Impact, Confidence, Effort) bám sát mục tiêu sự kiện là tăng lượt sinh viên tìm việc & nộp CV.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Phương án A đạt điểm RICE vượt trội vì phục vụ trực tiếp 100% đối tượng sự kiện với nỗ lực phù hợp 1 tháng."
+          },
+          {
+            "text": "Chọn tính năng nào có người yêu cầu nói to nhất trong cuộc họp.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Quyết định cảm tính (HiPPO), lệch mục tiêu kinh doanh."
+          },
+          {
+            "text": "Làm song song nửa vời cả A và B để làm hài lòng cả hai bên.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 30,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Cả 2 tính năng đều dang dở, không cái nào dùng được vào ngày sự kiện."
+          },
+          {
+            "text": "Tung đồng xu chọn ngẫu nhiên.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 100,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Thiếu trách nhiệm quản trị sản phẩm."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Giải quyết nhu cầu của bên chưa được ưu tiên (HR)",
+        "question": "Làm sao thuyết phục nhóm HR đồng thuận với quyết định ưu tiên A trước?",
+        "options": [
+          {
+            "text": "Trình bày bảng RICE và dữ liệu mục tiêu sự kiện: A giúp mang lại nhiều hồ sơ chất lượng hơn cho chính HR; đồng thời đặt mốc rõ ràng cho nhu cầu HR ở Phase 2 (và bổ sung tính năng nhỏ xuất Excel ứng viên tốn 1 ngày).",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Đạt đồng thuận cao giữa các bên liên quan mà vẫn giữ đúng tiến độ."
+          },
+          {
+            "text": "Gửi email ngắn gọn: 'Tính năng của HR bị hủy'.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây mâu thuẫn nội bộ giữa các phòng ban."
+          },
+          {
+            "text": "Hứa suông sẽ làm xong cả B trong tuần tới dù biết không kịp.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Phá vỡ uy tín của BA/PO khi trễ hẹn."
+          },
+          {
+            "text": "Giấu lộ trình sản phẩm không cho HR xem.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Tăng sự ngờ vực và thiếu phối hợp."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Xác định tiêu chí thành công (KPI) cho hạng mục A",
+        "question": "Chỉ số nào đo đúng giá trị của tính năng AI So khớp & Bộ lọc sau sự kiện?",
+        "options": [
+          {
+            "text": "Tỷ lệ ứng viên bấm xem chi tiết việc làm phù hợp (CTR), tỷ lệ chuyển đổi nộp đơn (Apply Rate) và mức độ hài lòng với gợi ý việc làm.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Đo lường trực diện hiệu quả kết nối ứng viên – doanh nghiệp."
+          },
+          {
+            "text": "Tổng số dòng code đội lập trình viết ra.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 10
+            },
+            "consequence": "Không phản ánh giá trị người dùng."
+          },
+          {
+            "text": "Số lượng màu sắc sử dụng trên trang.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 95,
+              "risk": 50,
+              "impact": 5
+            },
+            "consequence": "Không liên quan đến mục tiêu sản phẩm."
+          },
+          {
+            "text": "Số lượt nhân viên nội bộ tự mở trang kiểm tra.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Dữ liệu nhiễu không đại diện người dùng thật."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Dùng khung định lượng RICE bám sát North Star Goal -> thuyết phục bằng giá trị chung & Quick Win -> đo lường bằng KPI chuyển đổi thực tế."
+  },
+  {
+    "id": "cs-ba-04",
+    "title": "Đặc tả sai nghiệp vụ giữa BA và Dev gây lỗi nghiệm thu UAT",
+    "domain": "BA / Product",
+    "difficulty": "Dễ",
+    "tags": [
+      "BA",
+      "SRS",
+      "UAT",
+      "Agile",
+      "QA"
+    ],
+    "context": "Tới buổi nghiệm thu UAT tính năng 'Nâng cấp gói Pro', khách hàng báo sai logic: khi gói Pro hết hạn, hệ thống lại khóa luôn cả các CV cũ khiến ứng viên không tải được CV mình đã tạo.",
+    "constraints": [
+      "Khắc phục trong 2 ngày",
+      "Ngăn tái diễn lỗi hiểu nhầm tài liệu ở các module sau"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Xử lý sai lệch nghiệp vụ ngay lập tức",
+        "question": "Bạn làm gì ngay sau khi ghi nhận lỗi tại buổi UAT?",
+        "options": [
+          {
+            "text": "Xác nhận lại đúng quy tắc nghiệp vụ mong muốn với khách hàng (hết hạn Pro vẫn cho xem/tải CV đã tạo, chỉ khóa tạo mới bằng mẫu Pro), cập nhật Acceptance Criteria và phân loại bug mức Cao để Dev sửa ngay.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Chốt rõ ranh giới quyền lợi Free/Pro, sửa đúng mục tiêu trong 1 ngày."
+          },
+          {
+            "text": "Đổ lỗi hoàn toàn cho Dev vì không tự suy luận ra trường hợp hết hạn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Làm rạn nứt đội nhóm trong khi thiếu sót nằm ở Acceptance Criteria chưa ghi rõ edge case."
+          },
+          {
+            "text": "Thuyết phục khách hàng chấp nhận khóa luôn CV cũ cho đỡ phải sửa code.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 60,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây phản ứng dữ dội từ người dùng cuối khi ra mắt."
+          },
+          {
+            "text": "Chờ sang tháng sau mới sửa vì coi đây là lỗi nhỏ.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Vi phạm ràng buộc khắc phục trong 2 ngày."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Chuẩn hóa tài liệu User Story & Acceptance Criteria",
+        "question": "Làm sao viết đặc tả để Dev và QA không bao giờ hiểu nhầm các trường hợp biên (Edge Cases)?",
+        "options": [
+          {
+            "text": "Viết Acceptance Criteria theo chuẩn Given-When-Then bao phủ cả Happy Path lẫn Edge Cases (hết hạn, hủy gói, hoàn tiền) kèm bảng ma trận phân quyền rõ ràng.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "QA có thể chuyển thẳng Acceptance Criteria thành Test Case, giảm > 40% lỗi UAT."
+          },
+          {
+            "text": "Viết 1 dòng mô tả chung: 'Làm tính năng gói Pro giống các web khác'.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Mỗi người hiểu một kiểu, chắc chắn phát sinh lỗi nghiệm thu."
+          },
+          {
+            "text": "Viết tài liệu dài 80 trang chữ đặc không có sơ đồ hay bảng ví dụ.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 50,
+              "risk": 40,
+              "impact": 30
+            },
+            "consequence": "Khó đọc, dễ bỏ sót yêu cầu quan trọng."
+          },
+          {
+            "text": "Bỏ viết tài liệu, chỉ nhắn chat rời rạc từng câu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Trôi thông tin và không thể đối chiếu khi nghiệm thu."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Đồng bộ ba bên (Three Amigos)",
+        "question": "Hoạt động ngắn nào trước khi bắt đầu code giúp bắt sớm 80% lỗ hổng nghiệp vụ?",
+        "options": [
+          {
+            "text": "Tổ chức phiên 'Three Amigos' 15 phút (BA + Dev + QA) rà soát User Story, sơ đồ luồng và edge cases trước khi kéo task vào thực hiện.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Cả 3 vai trò đồng nhất cách hiểu ngay từ đầu, tiết kiệm đáng kể công sức sửa lỗi."
+          },
+          {
+            "text": "Chỉ để QA biết về tính năng vào ngày cuối cùng trước khi bàn giao.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Phát hiện lỗi quá muộn, không kịp sửa."
+          },
+          {
+            "text": "Không cho Dev đặt câu hỏi về nghiệp vụ.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Bỏ lỡ góc nhìn kỹ thuật quan trọng về giới hạn hệ thống."
+          },
+          {
+            "text": "Họp kéo dài 4 tiếng mỗi ngày để đọc lại toàn bộ tài liệu.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 30,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Lãng phí thời gian phát triển."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Ghi nhận & sửa ngay theo quy tắc nghiệp vụ đúng -> chuẩn hóa Acceptance Criteria (Given-When-Then + Edge Cases) -> duy trì phiên Three Amigos 15 phút."
+  },
+  {
+    "id": "cs-ba-05",
+    "title": "Thiết kế luồng đăng tải CV PDF khi có file scan không đọc được chữ",
+    "domain": "BA / Product",
+    "difficulty": "Dễ",
+    "tags": [
+      "BA",
+      "UX",
+      "Product",
+      "PDF"
+    ],
+    "context": "Nhiều ứng viên tải lên file CV PDF xuất dạng ảnh chụp (scan), khiến hệ thống trích xuất text ra rỗng và AI So khớp việc làm báo điểm `0%` làm ứng viên hiểu nhầm hệ thống lỗi.",
+    "constraints": [
+      "Giữ trung thực kết quả AI (không bịa điểm)",
+      "Hướng dẫn người dùng tự khắc phục dễ hiểu"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Xác định ngưỡng kiểm định chất lượng đầu vào",
+        "question": "Hệ thống nên xử lý file PDF scan không có text như thế nào ngay khi upload?",
+        "options": [
+          {
+            "text": "Kiểm tra số lượng ký tự trích xuất hợp lệ ngay lúc tải lên; nếu quá thấp (< 80 ký tự) vẫn giải thích rõ đây là PDF ảnh/scan chưa có lớp văn bản để AI đọc, thay vì im lặng trả về 0%.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Ứng viên hiểu ngay lý do và không còn nghĩ AI bị hỏng."
+          },
+          {
+            "text": "Tự động gán điểm giả 75% cho mọi file PDF không đọc được.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Vi phạm ràng buộc trung thực, phá hỏng hoàn toàn độ tin cậy của AI."
+          },
+          {
+            "text": "Hiển thị mã lỗi kỹ thuật `PDF_PARSE_LOW_QUALITY_ERR_422`.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Người dùng phổ thông không hiểu mã lỗi lập trình."
+          },
+          {
+            "text": "Báo tải lên thành công rồi tự ý xóa file sau 1 phút.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Gây mất dữ liệu và bức xúc lớn."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Cung cấp lối thoát UX rõ ràng",
+        "question": "Khi phát hiện PDF scan, màn hình nên gợi ý hành động tiếp theo nào cho ứng viên?",
+        "options": [
+          {
+            "text": "Đưa 2 lựa chọn rõ ràng: (1) Tải lại bản PDF xuất chữ từ Word/Canva/Google Docs; hoặc (2) Tạo nhanh CV chuẩn ATS ngay trên Canvas Studio chỉ trong 3 phút.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Biến tình huống lỗi thành cơ hội chuyển đổi ứng viên sang dùng trình tạo CV chuẩn ATS."
+          },
+          {
+            "text": "Chặn tài khoản ứng viên 24 giờ vì tải sai định dạng.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 85,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Phản ứng cực đoan gây mất người dùng vĩnh viễn."
+          },
+          {
+            "text": "Bắt ứng viên tự cài phần mềm OCR trên máy tính rồi quay lại.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 70,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Tạo rào cản kỹ thuật quá lớn khiến người dùng thoát trang."
+          },
+          {
+            "text": "Chỉ hiển thị dấu chấm than đỏ không có chữ giải thích.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Người dùng không biết phải làm gì tiếp theo."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Xử lý hiển thị ở trang So khớp việc làm",
+        "question": "Với CV chưa đủ dữ liệu chữ, thẻ điểm AI trên danh sách việc làm nên hiển thị gì?",
+        "options": [
+          {
+            "text": "Hiển thị nhãn trung thực `'Chưa đủ dữ liệu'` kèm nút dẫn về trang cập nhật CV thay vì hiện thanh điểm đỏ `0%` gây hiểu nhầm.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phân biệt rõ 'chưa đủ thông tin phân tích' với 'không phù hợp chuyên môn'."
+          },
+          {
+            "text": "Ẩn toàn bộ danh sách 336 việc làm không cho xem.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Làm ứng viên không thể tìm việc thủ công."
+          },
+          {
+            "text": "Hiển thị `0% - Không phù hợp` trên tất cả 336 việc làm.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Gây nhầm lẫn ứng viên tưởng mình không hợp bất kỳ công việc nào."
+          },
+          {
+            "text": "Hiện `NaN%`.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 95,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Lỗi giao diện thiếu chuyên nghiệp."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Kiểm định chất lượng đầu vào ngay lúc upload + thông báo dễ hiểu + lối thoát sang trình tạo CV ATS + trạng thái trung thực 'Chưa đủ dữ liệu'."
+  },
+  {
+    "id": "cs-ba-06",
+    "title": "Thiết kế bảng thống kê (Analytics) hữu ích cho ứng viên mà không gây rối",
+    "domain": "BA / Product",
+    "difficulty": "Dễ",
+    "tags": [
+      "BA",
+      "Product",
+      "UX",
+      "Analytics"
+    ],
+    "context": "Trang Thống kê lượt xem CV hiện hiển thị quá nhiều thuật ngữ kỹ thuật (HMAC, UTC, k-anonymity, Referrer Group) và 12 bảng nhỏ khiến sinh viên mới ra trường cảm thấy choáng và không biết hành động gì.",
+    "constraints": [
+      "Giữ nguyên tính minh bạch quyền riêng tư",
+      "Giúp ứng viên hiểu ngay trong 5 giây"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Sắp xếp thứ bậc thông tin (Information Hierarchy)",
+        "question": "Nhóm thông tin nào nên đặt nổi bật trên cùng màn hình?",
+        "options": [
+          {
+            "text": "Đặt 3–4 chỉ số dễ hiểu nhất ở trên cùng (Tổng lượt xem, Người xem duy nhất, Nhà tuyển dụng xem, Kênh hiệu quả nhất) + biểu đồ xu hướng theo ngày, dùng ngôn ngữ đời thường thay cho thuật ngữ kỹ thuật.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Ứng viên nắm trọn tình hình hồ sơ chỉ trong 5 giây đầu tiên."
+          },
+          {
+            "text": "Đưa toàn bộ chính sách mã hóa SHA-256 và bảng log chi tiết lên đầu trang.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 60,
+              "impact": 20
+            },
+            "consequence": "Đẩy biểu đồ và số liệu quan trọng xuống tận đáy màn hình."
+          },
+          {
+            "text": "Chỉ hiển thị 1 con số duy nhất và xóa sạch mọi biểu đồ.",
+            "scores": {
+              "analysis": 30,
+              "feasibility": 95,
+              "risk": 70,
+              "impact": 30
+            },
+            "consequence": "Thiếu ngữ cảnh xu hướng để biết CV có đang hiệu quả sau khi sửa không."
+          },
+          {
+            "text": "Xuất bảng dữ liệu thô JSON để người dùng tự đọc.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 5
+            },
+            "consequence": "Không thân thiện với người dùng cuối."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Xử lý phần cài đặt quyền riêng tư & kỹ thuật (Progressive Disclosure)",
+        "question": "Các tùy chọn nâng cao (thống kê vùng, xóa lịch sử, giải thích ẩn danh) nên bố trí thế nào?",
+        "options": [
+          {
+            "text": "Gom gọn vào 1 khối thu gọn (`<details>` / Accordion) ở cuối trang kèm link tới trang Chính sách quyền riêng tư, giữ màn hình chính sạch sẽ mà vẫn đầy đủ tính năng khi cần.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Cân bằng hoàn hảo giữa sự tối giản và tính minh bạch quyền riêng tư."
+          },
+          {
+            "text": "Xóa luôn các cài đặt quyền riêng tư và nút xóa lịch sử.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 20
+            },
+            "consequence": "Vi phạm nguyên tắc kiểm soát dữ liệu của người dùng."
+          },
+          {
+            "text": "Mở sẵn 5 hộp thoại popup liên tiếp giải thích thuật toán khi vừa vào trang.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Gây khó chịu và khiến người dùng đóng trang ngay."
+          },
+          {
+            "text": "Thu nhỏ cỡ chữ xuống 8px để nhét hết vào 1 màn hình.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Vi phạm chuẩn khả năng đọc (Accessibility)."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Gắn hành động tiếp theo (Actionable Insight)",
+        "question": "Khi số lượt xem CV bằng 0 trong 7 ngày qua, trang nên gợi ý điều gì?",
+        "options": [
+          {
+            "text": "Hiển thị hộp gợi ý hữu ích kèm nút hành động trực tiếp: 'Bật công khai Portfolio / Chia sẻ mã QR / Tối ưu từ khóa ATS cho CV'.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Chuyển trạng thái trống (Zero State) thành động lực để ứng viên tối ưu và chia sẻ CV."
+          },
+          {
+            "text": "Hiển thị thông báo: 'Hồ sơ của bạn không ai quan tâm'.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Gây nản lòng và thiếu tinh tế."
+          },
+          {
+            "text": "Tự động cộng ảo 50 lượt xem cho đẹp mắt.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Gian lận số liệu, phá hủy niềm tin sản phẩm."
+          },
+          {
+            "text": "Để trắng trơn nửa trang không hiển thị gì.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 15
+            },
+            "consequence": "Người dùng tưởng biểu đồ bị lỗi không tải được."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Phân cấp KPI đời thường -> Progressive Disclosure thu gọn phần nâng cao -> Zero State có nút hành động giúp trang Analytics vừa đơn giản vừa giá trị."
+  },
+  {
+    "id": "cs-mkt-01",
+    "title": "Chi phí thu hút người dùng mới (CAC) tăng gấp đôi sau 2 tuần chạy Ads",
+    "domain": "Marketing",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Marketing",
+      "Performance",
+      "Ads",
+      "Analytics",
+      "Growth"
+    ],
+    "context": "Chiến dịch Facebook/TikTok Ads kéo sinh viên tạo CV miễn phí ban đầu có CPA = 8.000đ/đăng ký, nhưng sang tuần thứ 3 tăng vọt lên 17.000đ dù ngân sách không đổi.",
+    "constraints": [
+      "Ngân sách còn lại 10 triệu VNĐ cho 2 tuần cuối",
+      "Mục tiêu kéo tối thiểu 1.000 tài khoản mới chất lượng"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Chẩn đoán nguyên nhân CPA tăng gấp đôi",
+        "question": "Bạn đọc bộ chỉ số nào trước tiên để tìm điểm gãy?",
+        "options": [
+          {
+            "text": "Phân rã chuỗi chỉ số: Frequency (tần suất lặp), CTR (tỷ lệ nhấp), CPM (giá hiển thị) và CVR Landing Page (tỷ lệ đăng ký sau khi nhấp) để biết lỗi ở mẫu quảng cáo hay ở trang đích.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Phát hiện Frequency đã chạm 4.8 khiến CTR tụt từ 2.4% xuống 0.9% (Ad Fatigue — bão hòa nội dung quảng cáo)."
+          },
+          {
+            "text": "Tắt toàn bộ chiến dịch ngay lập tức và ngừng chạy quảng cáo.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 30,
+              "impact": 10
+            },
+            "consequence": "Không đạt mục tiêu 1.000 tài khoản mới."
+          },
+          {
+            "text": "Nhân đôi ngân sách lên 20 triệu để ép thuật toán phân phối lại.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Vượt ngân sách và càng đốt tiền nhanh hơn vào mẫu quảng cáo đã bão hòa."
+          },
+          {
+            "text": "Đổi màu logo thương hiệu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 40,
+              "impact": 10
+            },
+            "consequence": "Không liên quan đến vấn đề Ad Fatigue."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu chiến dịch khắc phục Ad Fatigue",
+        "question": "Khi xác định do bão hòa nội dung (Frequency 4.8, CTR giảm mạnh), bạn hành động thế nào?",
+        "options": [
+          {
+            "text": "Làm mới 3 biến thể creative theo các góc tiếp cận khác nhau (VD: Video 15s demo xuất PDF chuẩn ATS, Review sửa CV lỗi sai thực tế, So khớp việc làm AI), mở rộng tệp Lookalike/Interest và loại trừ tệp đã đăng ký.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "CTR hồi phục lên 2.6%, Frequency giảm về 1.6 và CPA quay lại mức ~7.500đ."
+          },
+          {
+            "text": "Giữ nguyên mẫu quảng cáo cũ nhưng đổi mỗi dấu chấm than ở tiêu đề.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Thay đổi quá nhỏ, người dùng vẫn lướt qua vì nhận ra hình cũ."
+          },
+          {
+            "text": "Chạy quảng cáo rộng cho mọi độ tuổi 13–65 trên toàn cầu.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Tốn tiền vào tệp không có nhu cầu tìm việc/tạo CV."
+          },
+          {
+            "text": "Giật tít sai sự thật 'Tạo CV nhận ngay 500.000đ tiền mặt'.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Thu hút toàn tài khoản ảo và hủy hoại uy tín thương hiệu."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Kết hợp kênh tự nhiên (Organic) tối ưu tổng CAC",
+        "question": "Cách nào giúp kéo thêm người dùng chất lượng mà không tốn thêm tiền Ads?",
+        "options": [
+          {
+            "text": "Triển khai cơ chế chia sẻ tự nhiên qua CLB sinh viên/Cổng việc làm trường + chương trình giới thiệu bạn bè tặng thêm lượt phỏng vấn AI, gắn UTM theo dõi chính xác từng nguồn.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Kéo giảm CAC trung bình xuống ~5.800đ và vượt mốc 1.400 tài khoản chất lượng."
+          },
+          {
+            "text": "Mua 10.000 like/tài khoản ảo giá rẻ cho đẹp báo cáo.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Làm bẩn dữ liệu người dùng và không mang lại giá trị thật."
+          },
+          {
+            "text": "Spam bình luận link vào mọi bài viết tin tức không liên quan.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Bị báo cáo spam và bị khóa tên miền trên Facebook."
+          },
+          {
+            "text": "Không gắn UTM để khỏi mất công cấu hình.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 35,
+              "impact": 20
+            },
+            "consequence": "Không biết kênh nào hiệu quả để phân bổ ngân sách lần sau."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Chẩn đoán phễu Ads (Frequency/CTR/CPM/CVR) -> làm mới Creative & loại trừ tệp đã chuyển đổi -> kết hợp kênh Organic gắn UTM để tối ưu CAC bền vững."
+  },
+  {
+    "id": "cs-mkt-02",
+    "title": "Tăng traffic SEO tự nhiên cho nền tảng Tạo CV & Việc làm",
+    "domain": "Marketing",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Marketing",
+      "SEO",
+      "Content",
+      "Growth"
+    ],
+    "context": "Website mới ra mắt nên 90% lưu lượng đang phụ thuộc quảng cáo trả phí. Ban lãnh đạo muốn xây dựng kênh SEO tự nhiên đạt 15.000 lượt truy cập/tháng sau 4 tháng.",
+    "constraints": [
+      "Đội Content chỉ có 2 người",
+      "Cạnh tranh rất cao ở các từ khóa ngắn như 'tạo CV'"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Chiến lược chọn bộ từ khóa (Keyword Strategy)",
+        "question": "Với đội 2 người và web mới, nên đánh nhóm từ khóa nào trước?",
+        "options": [
+          {
+            "text": "Đánh nhóm từ khóa đuôi dài có ý định chuyển đổi cao (Long-tail Intent) theo từng chuyên ngành & vị trí cụ thể (VD: 'mẫu CV thực tập sinh .NET', 'câu hỏi phỏng vấn BA Fresher') trước khi cạnh tranh từ khóa ngắn.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Lên Top nhanh trong 4–8 tuần và tỷ lệ chuyển đổi tạo CV cao gấp 3 lần từ khóa chung chung."
+          },
+          {
+            "text": "Chỉ tập trung viết 100 bài nhồi duy nhất từ khóa 'tạo CV'.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Gây Keyword Cannibalization (tự ăn thịt từ khóa) và không cạnh tranh nổi các ông lớn lâu năm."
+          },
+          {
+            "text": "Copy nguyên văn bài viết từ trang đối thủ về đăng lại.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Bị Google phạt Duplicate Content, mất index toàn trang."
+          },
+          {
+            "text": "Viết các bài giải trí showbiz không liên quan tuyển dụng để câu view.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Traffic rác, tỷ lệ thoát > 90% và 0 chuyển đổi."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu Technical SEO & Liên kết nội bộ",
+        "question": "Cần phối hợp với đội kỹ thuật làm gì để bài viết và trang mẫu CV lên hạng tốt?",
+        "options": [
+          {
+            "text": "Chuẩn hóa Title/Meta Description, URL sạch, Sitemap XML, Schema Markup (`JobPosting`/`Article`), tối ưu tốc độ di động và đặt CTA liên kết nội bộ từ bài viết thẳng sang đúng mẫu CV ngành đó.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Tăng cả tỷ lệ index, CTR trên Google Search lẫn tỷ lệ chuyển đổi sang trang Mẫu CV."
+          },
+          {
+            "text": "Bật `noindex` trên toàn bộ trang Blog và Mẫu CV.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 95,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Chặn Google lập chỉ mục toàn bộ website!"
+          },
+          {
+            "text": "Ẩn 500 từ khóa màu chữ trắng trùng màu nền dưới chân trang.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Kỹ thuật Black-hat SEO bị Google phạt nặng."
+          },
+          {
+            "text": "Để toàn bộ URL dạng `/page?id=123&x=9` không có tiêu đề riêng.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Giảm mạnh độ liên quan SEO và CTR tìm kiếm."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Theo dõi & Tối ưu liên tục",
+        "question": "Sau 2 tháng, bạn dùng công cụ và hành động nào để nhân đôi hiệu quả?",
+        "options": [
+          {
+            "text": "Dùng Google Search Console lọc các bài đang đứng hạng 6–15 có lượng hiển thị cao, cập nhật nội dung sâu hơn, tối ưu lại tiêu đề/CTA và bổ sung liên kết nội bộ.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Đẩy nhanh nhóm bài tiềm năng vào Top 3 — nơi chiếm hơn 60% lượt nhấp."
+          },
+          {
+            "text": "Đăng bài xong là bỏ quên không bao giờ xem lại số liệu.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Lãng phí cơ hội đẩy các bài gần lên Top."
+          },
+          {
+            "text": "Xóa toàn bộ bài viết sau 1 tháng nếu chưa đứng Top 1.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "SEO cần thời gian tích lũy; xóa sớm phá hủy luôn đà tăng trưởng."
+          },
+          {
+            "text": "Mua 5.000 backlink từ các trang cá độ nước ngoài.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Dính án phạt Spam Link từ Google."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Long-tail Intent theo chuyên ngành -> Technical SEO & Internal Link chuyển đổi -> Tối ưu các bài hạng 6–15 qua Google Search Console."
+  },
+  {
+    "id": "cs-mkt-03",
+    "title": "Lập kế hoạch truyền thông cho Sự kiện HUTECH IT Open Day",
+    "domain": "Marketing",
+    "difficulty": "Dễ",
+    "tags": [
+      "Marketing",
+      "Event",
+      "Campaign",
+      "Social Media"
+    ],
+    "context": "Còn 3 tuần tới ngày hội việc làm CNTT có 40 doanh nghiệp tham gia. Bạn cần thu hút ít nhất 1.500 sinh viên chuẩn bị sẵn CV số và mang mã QR đến quầy tuyển dụng.",
+    "constraints": [
+      "Ngân sách truyền thông giới hạn 5 triệu VNĐ",
+      "Sinh viên hay để nước đến chân mới làm CV"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Chia giai đoạn chiến dịch (Teasing -> Boom -> Reminder)",
+        "question": "Cấu trúc lịch truyền thông 3 tuần nào thúc đẩy sinh viên tạo CV sớm nhất?",
+        "options": [
+          {
+            "text": "Tuần 1 (Awareness): công bố danh sách 40 DN & mức lương thực tập; Tuần 2 (Action): minigame/thử thách 'Tạo CV nhận điểm AI >= 75%' tặng quà check-in; Tuần 3 (Urgency): đếm ngược + nhắc lưu sẵn mã QR Portfolio.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Rải đều lượng tạo CV từ tuần 2, tránh nghẽn hệ thống vào sáng sự kiện."
+          },
+          {
+            "text": "Chỉ đăng đúng 1 bài thông báo duy nhất vào tối trước ngày sự kiện.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Sinh viên không kịp chuẩn bị CV, lượng tham gia rất thấp."
+          },
+          {
+            "text": "Chi hết 5 triệu in tờ rơi phát ngoài ngã tư.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Sai tệp đối tượng mục tiêu và lãng phí ngân sách."
+          },
+          {
+            "text": "Chỉ gửi email văn bản dài 3 trang không có hình ảnh hay link đăng ký.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 35,
+              "impact": 20
+            },
+            "consequence": "Tỷ lệ mở và hành động cực thấp."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Chọn kênh tiếp cận sinh viên hiệu quả nhất với 5 triệu",
+        "question": "Bạn phân bổ nguồn lực ưu tiên vào những kênh nào?",
+        "options": [
+          {
+            "text": "Tận dụng kênh nội bộ chi phí 0đ (Fanpage Khoa, nhóm lớp, CLB sinh viên, màn hình LCD sảnh trường có mã QR), trích ngân sách nhỏ cho quà check-in & video ngắn TikTok/Reels.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Tiếp cận đúng 100% sinh viên CNTT với chi phí cực thấp."
+          },
+          {
+            "text": "Thuê 1 biển quảng cáo ngoài trời ở sân bay.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 5,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Vượt xa ngân sách và sai hoàn toàn đối tượng."
+          },
+          {
+            "text": "Mua bài PR trên báo giấy tài chính.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 30,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Sinh viên CNTT gần như không đọc báo giấy tài chính."
+          },
+          {
+            "text": "Không cần truyền thông vì tới ngày sinh viên tự biết.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 100,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Sự kiện vắng người tham dự."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chốt chuyển đổi tại ngày hội (On-site Activation)",
+        "question": "Tại sự kiện, làm sao xử lý các sinh viên đến tham gia nhưng chưa kịp tạo CV?",
+        "options": [
+          {
+            "text": "Bố trí bàn 'Cấp tốc tạo CV 3 phút' có tình nguyện viên hỗ trợ quét QR tạo CV từ mẫu ATS hoặc import PDF cũ để in mã QR nộp ngay cho doanh nghiệp.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Vớt trọn 100% sinh viên đến trực tiếp và tạo ấn tượng mạnh về công nghệ của nền tảng."
+          },
+          {
+            "text": "Từ chối không cho sinh viên chưa có CV vào khu vực doanh nghiệp.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây phản cảm và mất cơ hội cho cả sinh viên lẫn doanh nghiệp."
+          },
+          {
+            "text": "Bắt sinh viên đứng viết tay CV ra giấy trắng.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 85,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Đi ngược thông điệp chuyển đổi số của sự kiện."
+          },
+          {
+            "text": "Bỏ qua không hỗ trợ.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 25,
+              "impact": 10
+            },
+            "consequence": "Lãng phí lượng khách tham dự tại chỗ."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Lộ trình 3 chặng (Awareness -> Action -> Urgency) + kênh nội bộ trường chi phí 0đ + điểm hỗ trợ tạo CV nhanh tại sự kiện."
+  },
+  {
+    "id": "cs-mkt-04",
+    "title": "Email Marketing có tỷ lệ mở (Open Rate) thấp kỷ lục 6%",
+    "domain": "Marketing",
+    "difficulty": "Dễ",
+    "tags": [
+      "Marketing",
+      "Email",
+      "CRM",
+      "Retention"
+    ],
+    "context": "Chiến dịch gửi email gợi ý việc làm phù hợp hằng tuần cho 8.000 ứng viên chỉ đạt tỷ lệ mở 6% và tỷ lệ nhấp (CTR) 0.4% (mức chuẩn ngành là 20–25% Open Rate).",
+    "constraints": [
+      "Không thay đổi công cụ gửi email",
+      "Tránh bị đánh dấu Spam làm hỏng uy tín tên miền"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Kiểm tra kỹ thuật gửi thư & chất lượng danh sách",
+        "question": "Nguyên nhân đầu tiên cần kiểm tra khi Open Rate tụt xuống 6% là gì?",
+        "options": [
+          {
+            "text": "Kiểm tra bản ghi xác thực tên miền (SPF, DKIM, DMARC) xem thư có rơi vào mục Spam/Promotions không, và làm sạch danh sách loại bỏ email bounce/không hoạt động lâu ngày.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện thiếu DKIM khiến 70% thư rơi thẳng vào hộp Spam Gmail."
+          },
+          {
+            "text": "Gửi lặp lại cùng 1 email đó 3 lần/ngày để ép người dùng mở.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 85,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Tăng vọt tỷ lệ báo cáo Spam và làm tên miền bị chặn vĩnh viễn."
+          },
+          {
+            "text": "Ghi tiêu đề toàn chữ IN HOA kèm nhiều dấu chấm than 'VIỆC LÀM LƯƠNG KHỦNG!!!'.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Kích hoạt bộ lọc Spam mạnh hơn nữa."
+          },
+          {
+            "text": "Gửi thêm cho 20.000 email mua trên mạng.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 60,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Vi phạm quyền riêng tư và bị khóa dịch vụ SMTP ngay lập tức."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Cá nhân hóa nội dung & Tiêu đề (Subject Line)",
+        "question": "Sau khi xử lý kỹ thuật vào Inbox, làm sao tăng mạnh tỷ lệ mở và nhấp?",
+        "options": [
+          {
+            "text": "Phân nhóm theo chuyên ngành trong CV và cá nhân hóa tiêu đề (VD: '[Tên], 3 vị trí .NET Intern phù hợp >80% với CV của bạn tuần này'), kèm nút xem trực tiếp từng việc làm.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Tăng Open Rate lên 28% và CTR tăng gấp 5 lần vì đúng nhu cầu từng ứng viên."
+          },
+          {
+            "text": "Gửi chung 1 danh sách 50 việc làm đủ mọi ngành (kế toán, lái xe, IT...) cho tất cả mọi người.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 35,
+              "impact": 20
+            },
+            "consequence": "Nội dung loãng, người dùng nhanh chóng bấm Hủy đăng ký."
+          },
+          {
+            "text": "Chèn 1 ảnh banner nặng 5MB không có chữ text nào.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Nhiều ứng dụng email chặn tải ảnh mặc định khiến thư hiện trắng trơn."
+          },
+          {
+            "text": "Ẩn nút Hủy đăng ký (Unsubscribe) để giữ danh sách.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Buộc người dùng bấm 'Báo cáo Spam' thay vì hủy nhận tin."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Thử nghiệm khung giờ & Tiêu đề (A/B Test)",
+        "question": "Cách kiểm chứng tối ưu tốt nhất cho các tuần tiếp theo?",
+        "options": [
+          {
+            "text": "A/B test 2 biến thể tiêu đề trên 20% danh sách rồi tự động gửi phiên bản thắng cuộc cho 80% còn lại vào khung giờ ứng viên hay mở mail (VD: 8h30 sáng hoặc 20h tối).",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Liên tục cải thiện hiệu quả dựa trên hành vi thực tế."
+          },
+          {
+            "text": "Gửi cố định vào 3 giờ sáng Chủ Nhật.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Email bị chìm dưới hàng chục thư khác khi người dùng thức dậy."
+          },
+          {
+            "text": "Đổi cùng lúc 10 yếu tố trong 1 lần gửi rồi đoán yếu tố nào hiệu quả.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 25
+            },
+            "consequence": "Không tách bạch được nguyên nhân tăng/giảm."
+          },
+          {
+            "text": "Không theo dõi tỷ lệ Hủy đăng ký và Bounce Rate.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Chất lượng danh sách dần xuống cấp không kiểm soát."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "SPF/DKIM/DMARC & lọc bounce vào Inbox -> Cá nhân hóa theo chuyên ngành CV -> A/B Test tiêu đề & khung giờ gửi."
+  },
+  {
+    "id": "cs-mkt-05",
+    "title": "Xử lý khủng hoảng bình luận tiêu cực trên mạng xã hội",
+    "domain": "Marketing",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Marketing",
+      "PR",
+      "Communication",
+      "Crisis"
+    ],
+    "context": "Một bài đăng trên group sinh viên (200 lượt tương tác) phàn nàn rằng ứng viên tải CV PDF từ nền tảng bị lỗi font chữ tiếng Việt ngay trước giờ nộp cho công ty lớn.",
+    "constraints": [
+      "Bảo vệ uy tín thương hiệu",
+      "Xử lý nhanh trong vòng 2 giờ"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Xác minh lỗi kỹ thuật và phản hồi ban đầu",
+        "question": "Hành động chuẩn mực nhất trong 30 phút đầu tiên là gì?",
+        "options": [
+          {
+            "text": "Phối hợp ngay đội kỹ thuật tái hiện lỗi (kiểm tra font tiếng Việt khi xuất PDF), đồng thời đại diện chính thức bình luận cầu thị: xin lỗi trải nghiệm không tốt, nhắn riêng hỗ trợ xuất lại bản PDF chuẩn ngay cho bạn đó.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Xoa dịu ngay bức xúc, chuyển bình luận cộng đồng từ chỉ trích sang đánh giá cao thái độ hỗ trợ."
+          },
+          {
+            "text": "Lập 10 tài khoản ảo vào công kích ngược lại người đăng bài.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Thổi bùng khủng hoảng truyền thông khi bị phát hiện seeding bẩn."
+          },
+          {
+            "text": "Yêu cầu admin xóa bài và giữ im lặng hoàn toàn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 50,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Người đăng càng bức xúc chụp màn hình đăng sang nhiều group lớn hơn."
+          },
+          {
+            "text": "Trả lời đổ lỗi cho máy tính của người dùng bị hỏng.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Tạo hình ảnh thương hiệu thiếu trách nhiệm."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Cập nhật khắc phục công khai minh bạch",
+        "question": "Sau khi đội kỹ thuật vá xong lỗi font tiếng Việt sau 1 giờ, bạn làm gì tiếp?",
+        "options": [
+          {
+            "text": "Cập nhật công khai ngay dưới bài đăng: nêu ngắn gọn nguyên nhân đã khắc phục (nhúng đầy đủ Google Fonts tiếng Việt vào engine xuất PDF), gửi lời cảm ơn người góp ý và tặng gói Pro trải nghiệm.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Biến sự cố thành điểm cộng lớn về tốc độ xử lý và sự lắng nghe người dùng."
+          },
+          {
+            "text": "Sửa xong im lặng không báo lại cho người phản ánh.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 95,
+              "risk": 50,
+              "impact": 35
+            },
+            "consequence": "Cộng đồng đọc bài vẫn nghĩ nền tảng chưa sửa lỗi."
+          },
+          {
+            "text": "Viết bài dài 2.000 chữ biện minh kỹ thuật đổ cho thư viện mã nguồn mở.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 85,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Người dùng không quan tâm lý do bào chữa."
+          },
+          {
+            "text": "Khóa bình luận fanpage chính thức trong 1 tuần.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Tạo cảm giác né tránh sự thật."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Phòng ngừa sự cố tương tự",
+        "question": "Quy trình phối hợp giữa Marketing/CSKH và Kỹ thuật cần bổ sung gì?",
+        "options": [
+          {
+            "text": "Thiết lập kênh cảnh báo nhanh CSKH <-> Dev cho các lỗi ảnh hưởng trực tiếp tới chức năng cốt lõi (Tạo/Tải CV, Nộp đơn) và bổ sung test case tiếng Việt có dấu trước khi phát hành.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Rút ngắn thời gian xử lý sự cố và giảm tối đa lỗi lặp lại."
+          },
+          {
+            "text": "Cấm sinh viên đánh giá công khai sản phẩm.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 30,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Bất khả thi và phản tác dụng."
+          },
+          {
+            "text": "Không cần làm gì thêm vì sự cố đã qua.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Dễ lặp lại khủng hoảng tương tự."
+          },
+          {
+            "text": "Chỉ hỗ trợ người dùng trả phí, bỏ qua người dùng miễn phí.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Người dùng miễn phí chính là tệp lan truyền mạnh nhất trên mạng xã hội."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Lắng nghe cầu thị & hỗ trợ ngay -> sửa dứt điểm lỗi gốc -> công khai kết quả khắc phục & thiết lập luồng cảnh báo nhanh CSKH-Dev."
+  },
+  {
+    "id": "cs-mkt-06",
+    "title": "Tối ưu tỷ lệ chuyển đổi từ gói Free lên gói Pro (Freemium)",
+    "domain": "Marketing",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Marketing",
+      "Pricing",
+      "Growth",
+      "Product"
+    ],
+    "context": "Nền tảng có 10.000 người dùng Free hoạt động hàng tháng nhưng chỉ 0.8% nâng cấp lên gói Pro (49.000đ/tháng). Mục tiêu nâng lên 2.5% mà không làm người dùng Free quay lưng.",
+    "constraints": [
+      "Giữ miễn phí tính năng tạo CV cơ bản & nộp việc",
+      "Không dùng chiêu trò tự động trừ tiền ẩn"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Xác định đúng giá trị sẵn sàng chi trả (Value Metric)",
+        "question": "Cách tìm ra tính năng nào thực sự khiến ứng viên sẵn sàng trả 49.000đ là gì?",
+        "options": [
+          {
+            "text": "Phân tích dữ liệu tính năng được dùng nhiều nhất trước khi nâng cấp + khảo sát nhanh nhóm đã mua Pro và nhóm từng bấm vào trang Giá nhưng thoát ra.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 95
+            },
+            "consequence": "Phát hiện nhu cầu trả phí mạnh nhất là: không giới hạn lượt Phỏng vấn AI STAR/Voice, chấm điểm ATS chuyên sâu và mở khóa bộ mẫu CV cao cấp."
+          },
+          {
+            "text": "Khóa luôn nút tải PDF cơ bản bắt đóng tiền mới cho tải.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Vi phạm ràng buộc và gây làn sóng đánh giá 1 sao."
+          },
+          {
+            "text": "Tăng giá lên 499.000đ/tháng để bù doanh thu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Vượt quá khả năng chi trả của sinh viên/người mới đi làm."
+          },
+          {
+            "text": "Giảm giá xuống 0đ toàn bộ tính năng Pro vĩnh viễn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 20,
+              "impact": 5
+            },
+            "consequence": "Doanh thu bằng 0, không thể duy trì chi phí máy chủ."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Thiết kế điểm chạm nâng cấp đúng ngữ cảnh (Contextual Upsell)",
+        "question": "Thời điểm nào hiển thị lời mời nâng cấp Pro mang lại tỷ lệ chuyển đổi cao nhất?",
+        "options": [
+          {
+            "text": "Hiển thị tinh tế ngay tại 'khoảnh khắc giá trị' (Aha Moment) — VD: sau khi ứng viên hoàn thành hết 3 lượt phỏng vấn AI miễn phí trong ngày hoặc khi xem bản xem trước mẫu CV Pro, kèm thanh toán QR tức thì.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Người dùng thấy rõ giá trị trước khi trả tiền, tăng chuyển đổi mà không gây khó chịu."
+          },
+          {
+            "text": "Hiện popup toàn màn hình mời mua Pro mỗi 30 giây liên tục.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Phá hủy trải nghiệm sử dụng và tăng tỷ lệ rời bỏ."
+          },
+          {
+            "text": "Giấu trang Bảng giá ở góc khuất chân trang không có nút dẫn nào.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 60,
+              "impact": 15
+            },
+            "consequence": "Người có nhu cầu không tìm thấy chỗ nâng cấp."
+          },
+          {
+            "text": "Bắt gửi form đăng ký giấy rồi chờ duyệt thủ công 5 ngày.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 70,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Đánh mất động lực mua ngay thời điểm cần gấp trước buổi phỏng vấn."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Đóng gói linh hoạt theo hành vi tìm việc",
+        "question": "Ứng viên thường chỉ tìm việc tập trung trong 1–2 tháng. Gói nào dễ thuyết phục hơn?",
+        "options": [
+          {
+            "text": "Thiết kế gói ngắn hạn linh hoạt (VD: Gói Tăng tốc 14 ngày / 1 tháng không tự gia hạn ẩn, hoặc ưu đãi sinh viên), minh bạch quyền lợi so sánh Free vs Pro.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Loại bỏ nỗi sợ bị trừ tiền định kỳ, đẩy tỷ lệ nâng cấp vượt mốc 2.8%."
+          },
+          {
+            "text": "Chỉ bán gói cam kết 2 năm trả trước 1 lần.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Rào cản tâm lý và tài chính quá cao với người tìm việc."
+          },
+          {
+            "text": "Mặc định tích sẵn tự động gia hạn không thông báo.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Vi phạm ràng buộc minh bạch và gây khiếu nại hoàn tiền."
+          },
+          {
+            "text": "Không ghi rõ sự khác biệt giữa Free và Pro.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 30,
+              "impact": 15
+            },
+            "consequence": "Người dùng không thấy lý do để nâng cấp."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Tìm đúng Value Metric -> đặt Upsell ngay khoảnh khắc Aha Moment kèm thanh toán QR nhanh -> gói ngắn hạn minh bạch không tự gia hạn ẩn."
+  },
+  {
+    "id": "cs-biz-01",
+    "title": "Khách hàng doanh nghiệp B2B yêu cầu giảm giá 40% gói tuyển dụng",
+    "domain": "Kinh doanh / B2B Sales",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Kinh doanh",
+      "Sales",
+      "B2B",
+      "Negotiation"
+    ],
+    "context": "Một công ty phần mềm 150 nhân sự muốn mua gói đăng tin + lọc hồ sơ AI (niêm yết 20 triệu/năm) nhưng đề nghị giảm 40% còn 12 triệu vì đối thủ đang chào giá thấp hơn.",
+    "constraints": [
+      "Chính sách công ty chỉ cho phép chiết khấu tối đa 15%",
+      "Khách hàng có tiềm năng tuyển đều 30 vị trí/năm"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Khai thác giá trị thực thay vì chạy đua giảm giá",
+        "question": "Bạn phản hồi thế nào ngay khi khách hàng so sánh giá với đối thủ?",
+        "options": [
+          {
+            "text": "Ghi nhận ngân sách khách hàng, hỏi rõ điểm yếu họ đang gặp ở kênh tuyển dụng cũ (tỷ lệ hồ sơ rác, thời gian lọc tay) và lượng hóa chi phí tiết kiệm được khi dùng AI So khớp + Phỏng vấn sơ loại.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Chứng minh tiết kiệm được ~40 giờ lọc CV/tháng cho HR — giá trị vượt xa khoản chênh lệch 8 triệu."
+          },
+          {
+            "text": "Tự ý hứa giảm ngay 40% rồi về xin sếp sau.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Vi phạm chính sách giá, phá vỡ biên lợi nhuận và dễ mất uy tín nếu sếp không duyệt."
+          },
+          {
+            "text": "Chê bai đối thủ lừa đảo, kém chất lượng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 15
+            },
+            "consequence": "Thiếu chuyên nghiệp và tạo phản cảm với người mua hàng B2B."
+          },
+          {
+            "text": "Cắt cuộc đàm phán ngay lập tức vì không đúng giá niêm yết.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 90,
+              "risk": 40,
+              "impact": 15
+            },
+            "consequence": "Bỏ lỡ khách hàng tiềm năng lớn."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Đề xuất gói thỏa thuận đôi bên cùng có lợi (Give-Get)",
+        "question": "Làm sao chốt hợp đồng trong giới hạn chiết khấu tối đa 15%?",
+        "options": [
+          {
+            "text": "Giữ chiết khấu tối đa 15% (17 triệu/năm) nếu khách thanh toán sớm/ký 12 tháng, tặng thêm giá trị chi phí biên thấp (tài trợ nổi bật 2 tin tuyển dụng + hỗ trợ onboarding), hoặc đề xuất gói dùng thử 3 tháng để chứng minh hiệu quả.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Bảo vệ khung giá công ty mà khách hàng vẫn cảm thấy nhận được tổng giá trị hời."
+          },
+          {
+            "text": "Lén bớt số lượng tin của khách mà không ghi vào hợp đồng.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 50,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Gian lận thương mại và gây kiện tụng."
+          },
+          {
+            "text": "Cho dùng miễn phí hoàn toàn cả năm không điều kiện.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 20,
+              "impact": 10
+            },
+            "consequence": "Không tạo doanh thu và tạo tiền lệ xấu."
+          },
+          {
+            "text": "Giữ cứng giá 20 triệu không kèm bất kỳ phương án linh hoạt nào.",
+            "scores": {
+              "analysis": 35,
+              "feasibility": 90,
+              "risk": 45,
+              "impact": 35
+            },
+            "consequence": "Dễ mất hợp đồng vào tay đối thủ khi khách bị kẹt ngân sách quý."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Giữ chân và mở rộng (Account Retention)",
+        "question": "Sau khi ký gói 3 tháng/1 năm, bước nào quyết định khách hàng tái ký năm sau?",
+        "options": [
+          {
+            "text": "Đặt lịch check-in sau 30 ngày gửi báo cáo ROI cụ thể (số hồ sơ phù hợp > 70%, số ứng viên nhận việc, thời gian tuyển giảm bao nhiêu ngày) để chứng minh hiệu quả thực tế.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Tăng tỷ lệ gia hạn lên > 90% và mở cơ hội bán thêm (upsell) sang năm sau."
+          },
+          {
+            "text": "Thu tiền xong thì cắt liên lạc cho đến ngày hết hạn.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Khách hàng không khai thác hết tính năng và sẽ rời bỏ khi hết gói."
+          },
+          {
+            "text": "Liên tục chào bán thêm gói đắt hơn mỗi tuần dù khách chưa tuyển được ai.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 85,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Gây phiền toái và mất thiện cảm."
+          },
+          {
+            "text": "Không cần lưu lịch sử trao đổi lên CRM.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Đứt gãy thông tin khi bàn giao cho CSKH."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Chuyển từ đàm phán giá sang lượng hóa ROI -> nguyên tắc Give-Get trong khung chiết khấu kèm giá trị gia tăng -> báo cáo ROI sau 30 ngày để giữ tỷ lệ tái ký."
+  },
+  {
+    "id": "cs-biz-02",
+    "title": "Dòng tiền công ty âm tạm thời do khách hàng B2B chậm thanh toán 60 ngày",
+    "domain": "Tài chính / Kế toán",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Tài chính",
+      "Kế toán",
+      "Cashflow",
+      "Management"
+    ],
+    "context": "Báo cáo lãi lỗ (P&L) quý này công ty vẫn có lãi 300 triệu, nhưng số dư tiền mặt chỉ đủ trả lương tháng tới vì 4 hợp đồng lớn (tổng 650 triệu) đang quá hạn thanh toán 45–60 ngày.",
+    "constraints": [
+      "Phải trả lương nhân viên đúng hạn ngày mùng 5",
+      "Không làm mất quan hệ với 4 khách hàng lớn"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Đánh giá bức tranh dòng tiền ngắn hạn",
+        "question": "Bước đầu tiên của phòng Tài chính là gì?",
+        "options": [
+          {
+            "text": "Lập ngay bảng dự báo dòng tiền 13 tuần (13-Week Cash Flow Forecast), phân loại công nợ theo tuổi nợ (AR Aging) và xác định chính xác khoản thiếu hụt trước ngày mùng 5.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Nắm rõ con số thiếu hụt thực tế và mức độ ưu tiên từng khoản thu/chi."
+          },
+          {
+            "text": "Báo ban giám đốc cứ yên tâm vì báo cáo P&L vẫn đang có lãi 300 triệu.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Nhầm lẫn nghiêm trọng giữa lợi nhuận kế toán (Accrual) và tiền mặt thực tế (Cash)."
+          },
+          {
+            "text": "Thông báo cắt giảm 50% lương nhân viên ngay lập tức.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 50,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Gây khủng hoảng nhân sự và vi phạm luật lao động."
+          },
+          {
+            "text": "Vay tín dụng đen lãi suất cao bên ngoài.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 40,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Rủi ro pháp lý và phá hủy tài chính doanh nghiệp."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Thu hồi công nợ khéo léo & Cân đối chi",
+        "question": "Giải pháp song song nào vừa thu được tiền nhanh vừa giữ quan hệ khách hàng?",
+        "options": [
+          {
+            "text": "Liên hệ trực tiếp kế toán/đầu mối của 4 khách hàng đối chiếu chứng từ nghiệm thu (đề xuất chiết khấu thanh toán sớm 1–2% hoặc chia thanh toán đợt 1 ngay 50%), đồng thời giãn các khoản chi chưa thiết yếu không ảnh hưởng vận hành.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Thu về kịp 380 triệu trước ngày mùng 3, trả đủ lương đúng hạn và giữ trọn quan hệ đối tác."
+          },
+          {
+            "text": "Cắt ngay hệ thống dịch vụ của 4 khách hàng không báo trước.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 80,
+              "risk": 15,
+              "impact": 20
+            },
+            "consequence": "Gây xung đột hợp đồng và mất khách hàng lớn vĩnh viễn."
+          },
+          {
+            "text": "Chậm đóng bảo hiểm/thuế nhà nước nhiều tháng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Bị phạt chậm nộp và rủi ro pháp lý nghiêm trọng."
+          },
+          {
+            "text": "Không nhắc nợ vì ngại làm phiền khách hàng.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Cạn tiền mặt trả lương."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Phòng ngừa đứt gãy dòng tiền trong tương lai",
+        "question": "Cần sửa đổi quy trình thương mại nào để không lặp lại tình trạng này?",
+        "options": [
+          {
+            "text": "Chuẩn hóa điều khoản thanh toán theo mốc (tạm ứng 30–50% khi ký), thiết lập nhắc nợ tự động trước hạn 7 ngày và duy trì quỹ dự phòng dòng tiền tối thiểu 2–3 tháng chi phí cố định.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Rút ngắn kỳ thu tiền bình quân (DSO) từ 60 ngày xuống dưới 25 ngày."
+          },
+          {
+            "text": "Chỉ bán cho khách chịu trả tiền mặt 100% tại chỗ, từ chối mọi hợp đồng doanh nghiệp.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 40,
+              "risk": 30,
+              "impact": 20
+            },
+            "consequence": "Đánh mất phần lớn thị trường B2B."
+          },
+          {
+            "text": "Không cần lập kế hoạch dòng tiền nữa sau khi đã qua tháng này.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Khủng hoảng chắc chắn sẽ tái diễn."
+          },
+          {
+            "text": "Xuất hóa đơn chậm 2 tháng sau khi hoàn thành dịch vụ.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 85,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Càng kéo dài thời gian thu tiền."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Lập dự báo dòng tiền 13 tuần & AR Aging -> thu hồi công nợ mềm dẻo (đối chiếu chứng từ, chia đợt/chiết khấu sớm) -> chuẩn hóa tạm ứng & quỹ dự phòng."
+  },
+  {
+    "id": "cs-biz-03",
+    "title": "Điều phối dự án đa phòng ban đang trễ tiến độ 1 tuần",
+    "domain": "Vận hành / Project Management",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Vận hành",
+      "Project Management",
+      "Operations",
+      "Leadership"
+    ],
+    "context": "Dự án ra mắt phiên bản mới gồm 3 nhóm (Thiết kế, Lập trình, Marketing) đang bị trễ 1 tuần do khâu Thiết kế bàn giao muộn, trong khi ngày ra mắt không thể dời vì đã ký truyền thông.",
+    "constraints": [
+      "Ngày ra mắt cố định",
+      "Không giảm chuẩn bảo mật & chất lượng lõi"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Xác định đường găng (Critical Path)",
+        "question": "Là Project Coordinator, bạn làm gì đầu tiên?",
+        "options": [
+          {
+            "text": "Rà soát lại toàn bộ hạng mục trên đường găng (Critical Path), phân loại rõ đâu là tính năng bắt buộc có ngày ra mắt (Must-have) và đâu có thể phát hành sau 1 tuần (Nice-to-have).",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Tách được 30% hạng mục phụ không ảnh hưởng ngày ra mắt sang bản cập nhật kế tiếp."
+          },
+          {
+            "text": "Gửi email khiển trách nhóm Thiết kế trước toàn công ty.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Phá hủy tinh thần phối hợp trong giai đoạn nước rút."
+          },
+          {
+            "text": "Hủy toàn bộ kế hoạch kiểm thử để kịp ngày ra mắt.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 15
+            },
+            "consequence": "Vi phạm ràng buộc chất lượng, dễ sập hệ thống ngay ngày ra mắt."
+          },
+          {
+            "text": "Giấu thông tin trễ tiến độ với lãnh đạo cho đến sát ngày ra mắt.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 85,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Mất hoàn toàn cơ hội điều phối nguồn lực cứu dự án."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Phối hợp song song (Fast-Tracking)",
+        "question": "Làm sao giúp nhóm Lập trình và Marketing không phải ngồi chờ Thiết kế xong 100% mới chạy?",
+        "options": [
+          {
+            "text": "Áp dụng Fast-Tracking: chia nhỏ bàn giao theo từng màn hình ưu tiên (Thiết kế chốt xong màn hình nào Dev & Marketing làm song song màn hình đó) và họp đồng bộ ngắn 10 phút đầu mỗi sáng.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Rút ngắn 5 ngày chờ đợi liên phòng ban, bắt kịp tiến độ mà không cần OT quá sức."
+          },
+          {
+            "text": "Để Dev tự bịa giao diện không cần đồng bộ với Thiết kế.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 70,
+              "risk": 30,
+              "impact": 25
+            },
+            "consequence": "Phải đập đi làm lại khi giao diện không khớp nhận diện thương hiệu."
+          },
+          {
+            "text": "Chuyển toàn bộ nhân sự Marketing sang viết code phụ Dev.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 5,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Sai chuyên môn, làm tăng lỗi và chậm thêm tiến độ."
+          },
+          {
+            "text": "Tổ chức họp 3 tiếng mỗi chiều để hỏi từng người làm tới đâu.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 60,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Chiếm mất thời gian làm việc thực tế của cả 3 nhóm."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Rút kinh nghiệm sau ra mắt (Retrospective)",
+        "question": "Sau khi ra mắt đúng hẹn, bạn chốt cải tiến gì cho dự án sau?",
+        "options": [
+          {
+            "text": "Tổ chức buổi Retrospective không đổ lỗi, đặt mốc bàn giao phụ thuộc (Dependency Milestone) sớm hơn 3 ngày kèm đệm rủi ro (Buffer) và theo dõi trực quan trên bảng Kanban chung.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện sớm nút thắt giữa các phòng ban ngay từ tuần đầu."
+          },
+          {
+            "text": "Bỏ qua Retrospective vì dự án đã kịp tiến độ.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Nút thắt tương tự sẽ lặp lại ở dự án kế tiếp."
+          },
+          {
+            "text": "Tách 3 nhóm làm hoàn toàn độc lập không liên lạc với nhau.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Càng dễ lệch sản phẩm khi ghép lại."
+          },
+          {
+            "text": "Cắt toàn bộ thời gian thiết kế xuống còn 1 buổi.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 60,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Làm sụt giảm mạnh chất lượng UX sản phẩm."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Cắt gọn phạm vi theo Critical Path (Must-have vs Nice-to-have) -> Fast-Tracking bàn giao từng phần + Daily Standup 10 phút -> Retrospective bổ sung Dependency Buffer."
+  },
+  {
+    "id": "cs-biz-04",
+    "title": "Tỷ lệ ứng viên bỏ buổi phỏng vấn (No-Show) lên tới 35%",
+    "domain": "Nhân sự / Tuyển dụng",
+    "difficulty": "Dễ",
+    "tags": [
+      "HR",
+      "Tuyển dụng",
+      "Operations",
+      "Kinh doanh"
+    ],
+    "context": "Đội tuyển dụng sắp xếp 60 buổi phỏng vấn/tháng cho các trưởng phòng kỹ thuật, nhưng có tới 21 ứng viên (35%) không xuất hiện mà không báo trước, gây lãng phí rất lớn thời gian của hội đồng phỏng vấn.",
+    "constraints": [
+      "Giảm tỷ lệ No-Show xuống dưới 12%",
+      "Giữ hình ảnh chuyên nghiệp với ứng viên"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Tìm nguyên nhân ứng viên bỏ lịch",
+        "question": "Bạn kiểm tra điều gì trước khi thay đổi quy trình?",
+        "options": [
+          {
+            "text": "Thống kê thời gian chờ từ lúc nộp đơn đến lúc mời phỏng vấn, kênh gửi lịch và gọi/nhắn khảo sát nhẹ các ứng viên đã hủy để nắm nguyên nhân thực.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện 2 nguyên nhân chính: mời lịch quá xa (sau 10 ngày mới phản hồi nên ứng viên đã nhận chỗ khác) và chỉ gửi 1 email duy nhất dễ bị trôi."
+          },
+          {
+            "text": "Đưa toàn bộ ứng viên vắng mặt vào danh sách đen chia sẻ lên mạng xã hội.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Vi phạm quyền riêng tư và hủy hoại thương hiệu tuyển dụng."
+          },
+          {
+            "text": "Thu tiền đặt cọc 500.000đ của ứng viên trước khi phỏng vấn.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 20,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Bị coi là lừa đảo tuyển dụng, mất 100% ứng viên."
+          },
+          {
+            "text": "Mời gấp đôi số ứng viên vào cùng 1 khung giờ cho chắc ăn.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 70,
+              "risk": 20,
+              "impact": 20
+            },
+            "consequence": "Nếu cả hai cùng đến sẽ gây hỗn loạn và mất uy tín nặng."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu quy trình xác nhận & nhắc lịch tự động",
+        "question": "Cải tiến quy trình nào giảm No-Show mạnh và ít tốn công HR nhất?",
+        "options": [
+          {
+            "text": "Rút ngắn thời gian phản hồi hồ sơ xuống <= 48h, gửi lịch kèm nút 'Xác nhận / Đổi lịch 1-click' và bật nhắc lịch tự động trước 24h & 2h qua Email/Notification.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Tỷ lệ No-Show giảm từ 35% xuống còn ~9%, những ứng viên bận đều chủ động báo đổi lịch sớm."
+          },
+          {
+            "text": "Gọi điện cho ứng viên 5 lần mỗi ngày suốt 1 tuần trước phỏng vấn.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 40,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Làm phiền ứng viên và tốn toàn bộ thời gian của HR."
+          },
+          {
+            "text": "Gửi lịch phỏng vấn không ghi rõ địa điểm hay link họp.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 90,
+              "risk": 10,
+              "impact": 5
+            },
+            "consequence": "Càng làm ứng viên bỏ lịch nhiều hơn."
+          },
+          {
+            "text": "Chỉ xếp lịch phỏng vấn vào 7h sáng Thứ 7.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 80,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Không phù hợp lịch sinh hoạt đa số ứng viên."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Chuẩn bị kỹ thông tin trước buổi phỏng vấn",
+        "question": "Thông tin bổ sung nào trong thư mời giúp ứng viên hào hứng và cam kết tham gia cao hơn?",
+        "options": [
+          {
+            "text": "Đính kèm mô tả ngắn nội dung buổi phỏng vấn (thời lượng, người phỏng vấn, chủ đề trao đổi) và gợi ý link luyện thử trước, giúp ứng viên thấy được tôn trọng và tự tin hơn.",
+            "scores": {
+              "analysis": 95,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Nâng chất lượng buổi phỏng vấn và tăng điểm trải nghiệm ứng viên (Candidate Experience)."
+          },
+          {
+            "text": "Viết thư mời đe dọa 'Đến trễ 1 phút sẽ bị loại ngay'.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Tạo ấn tượng môi trường làm việc độc hại."
+          },
+          {
+            "text": "Không giới thiệu vị trí hay công ty vì sợ lộ thông tin.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 20,
+              "impact": 15
+            },
+            "consequence": "Ứng viên nghi ngờ tính minh bạch của công ty."
+          },
+          {
+            "text": "Đổi giờ phỏng vấn đột ngột trước 15 phút.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Gây mất thiện cảm nặng nề."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Rút ngắn thời gian phản hồi <= 48h -> Xác nhận/Đổi lịch 1-click + nhắc tự động 24h & 2h -> minh bạch nội dung buổi phỏng vấn để nâng Candidate Experience."
+  },
+  {
+    "id": "cs-biz-05",
+    "title": "Kiểm soát chi phí hạ tầng Cloud tăng đột biến 250% trong tháng",
+    "domain": "Tài chính / Vận hành",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Tài chính",
+      "Vận hành",
+      "Cloud",
+      "Cost Optimization"
+    ],
+    "context": "Hóa đơn Cloud (AWS + AI API) tháng này bất ngờ nhảy từ 4 triệu lên 10 triệu VNĐ trong khi lượng người dùng tăng chỉ 20%.",
+    "constraints": [
+      "Đưa chi phí về dưới 5 triệu/tháng",
+      "Không làm gián đoạn người dùng đang hoạt động"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Bóc tách nguồn phát sinh chi phí (Cost Breakdown)",
+        "question": "Bạn làm gì ngay khi nhận hóa đơn tăng 250%?",
+        "options": [
+          {
+            "text": "Mở Billing / Cost Explorer bóc tách theo từng dịch vụ & ngày phát sinh (EC2, RDS, Bandwidth, Cloud AI API) để khoanh đúng hạng mục gây vọt chi phí.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện 2 nguyên nhân: một instance Staging quên tắt 24/7 và Cloud LLM API bị gọi lặp không có cache."
+          },
+          {
+            "text": "Tắt toàn bộ server Production ngay để không tốn thêm tiền.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Vi phạm ràng buộc giữ dịch vụ hoạt động, gây mất khách hàng."
+          },
+          {
+            "text": "Thanh toán im lặng không báo cáo và hy vọng tháng sau giảm.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Chi phí tiếp tục phình to ngoài tầm kiểm soát."
+          },
+          {
+            "text": "Cắt giảm 50% nhân sự kỹ thuật để bù 6 triệu tiền Cloud.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 20,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Phản ứng cực đoan không giải quyết gốc rễ kỹ thuật."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Tối ưu chi phí tức thì (FinOps Quick Wins)",
+        "question": "Tổ hợp hành động nào cắt giảm chi phí nhanh mà vẫn giữ nguyên chất lượng?",
+        "options": [
+          {
+            "text": "Lập lịch tự động tắt môi trường Dev/Staging ngoài giờ hành chính, chuyển các tính năng ngân hàng đề/embedding sang Local/0-AI, và đặt hạn mức lượt dùng AI/ngày cho tài khoản Free.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Kéo chi phí tháng sau xuống còn 3.8 triệu VNĐ dù lượng người dùng tiếp tục tăng."
+          },
+          {
+            "text": "Hạ cấu hình DB Production xuống gói nhỏ nhất không kiểm tra RAM.",
+            "scores": {
+              "analysis": 25,
+              "feasibility": 80,
+              "risk": 20,
+              "impact": 30
+            },
+            "consequence": "Có nguy cơ gây sập hoặc chậm toàn bộ website."
+          },
+          {
+            "text": "Xóa toàn bộ bản sao lưu (Backup) tự động để tiết kiệm dung lượng.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 90,
+              "risk": 5,
+              "impact": 15
+            },
+            "consequence": "Mất sạch dữ liệu nếu gặp sự cố ổ cứng/nhầm lệnh."
+          },
+          {
+            "text": "Chuyển sang dùng thẻ ngân hàng hết tiền để nhà cung cấp tự khóa.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 70,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Bị tạm ngưng toàn bộ tài khoản Cloud và mất dữ liệu."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Thiết lập cảnh báo ngân sách tự động",
+        "question": "Cơ chế nào giúp không bao giờ bị bất ngờ ở cuối tháng nữa?",
+        "options": [
+          {
+            "text": "Cài đặt AWS Budgets / Billing Alert gửi cảnh báo tự động khi chi phí chạm 50%, 80%, 100% ngân sách dự kiến và gắn Tag chi phí theo từng môi trường.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 100,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Phát hiện bất thường ngay trong ngày đầu tiên thay vì đợi cuối tháng."
+          },
+          {
+            "text": "Chỉ xem hóa đơn 1 lần mỗi quý.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 95,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Khi phát hiện thì đã tốn gấp nhiều lần ngân sách."
+          },
+          {
+            "text": "Tắt hết email thông báo từ nhà cung cấp Cloud.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 95,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Bỏ lỡ cả cảnh báo chi phí lẫn cảnh báo bảo mật."
+          },
+          {
+            "text": "Tạo 10 tài khoản miễn phí mới mỗi tháng rồi chuyển dữ liệu qua lại.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 20,
+              "risk": 10,
+              "impact": 10
+            },
+            "consequence": "Vi phạm điều khoản dịch vụ và cực kỳ rủi ro vận hành."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Cost Explorer khoanh đúng nguồn -> tắt Staging theo lịch + chuyển tải sang 0-AI/cache + hạn mức hợp lý -> cài đặt Billing Alert ở ngưỡng 50%/80%/100%."
+  },
+  {
+    "id": "cs-biz-06",
+    "title": "Đánh giá phương án mở rộng sản phẩm sang trường đại học đối tác mới",
+    "domain": "Kinh doanh / Chiến lược",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Kinh doanh",
+      "Strategy",
+      "B2B",
+      "Product",
+      "Operations"
+    ],
+    "context": "Sau khi triển khai thành công tại HUTECH (2.000 sinh viên dùng), 2 trường đại học khác ngỏ ý muốn tích hợp hệ thống SmartCV cho ngày hội việc làm của họ vào tháng tới, nhưng mỗi trường có hệ thống đăng nhập sinh viên (SSO) khác nhau.",
+    "constraints": [
+      "Đội ngũ chỉ có 3 kỹ sư",
+      "Thời gian chuẩn bị 4 tuần",
+      "Muốn mở rộng bền vững thay vì sửa code cứng cho từng trường"
+    ],
+    "steps": [
+      {
+        "stepTitle": "Bước 1: Đánh giá tính khả thi & Chuẩn hóa kiến trúc tích hợp",
+        "question": "Cách tiếp cận kiến trúc nào giúp mở rộng cho nhiều trường mà không phải nhân bản code?",
+        "options": [
+          {
+            "text": "Thiết kế lớp xác thực theo chuẩn mở (OAuth2 / Signed JWT SSO Token cấu hình qua biến môi trường) và cấu hình đa đối tác (tenant config) thay vì hard-code từng trường.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 95,
+              "impact": 100
+            },
+            "consequence": "Tích hợp thêm trường mới chỉ mất 1–2 ngày cấu hình thay vì 3 tuần sửa code."
+          },
+          {
+            "text": "Copy nguyên source code thành 3 thư mục dự án riêng biệt rồi sửa tay từng chỗ.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 60,
+              "risk": 15,
+              "impact": 20
+            },
+            "consequence": "Khi có 1 lỗi bảo mật phải sửa và deploy lại 3 nơi rời rạc."
+          },
+          {
+            "text": "Bắt cả 2 trường mới phải đổi toàn bộ hệ thống quản lý sinh viên của họ sang giống HUTECH.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 5,
+              "risk": 15,
+              "impact": 10
+            },
+            "consequence": "Không trường nào chấp nhận, mất toàn bộ đối tác."
+          },
+          {
+            "text": "Từ chối mở rộng vĩnh viễn vì ngại tích hợp SSO.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 90,
+              "risk": 60,
+              "impact": 10
+            },
+            "consequence": "Bỏ lỡ cơ hội tăng trưởng lớn nhất của sản phẩm."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 2: Chọn chiến lược triển khai theo lộ trình (Phased Rollout)",
+        "question": "Với 4 tuần và 3 kỹ sư, kế hoạch triển khai nào an toàn nhất?",
+        "options": [
+          {
+            "text": "Thống nhất phạm vi Pilot gọn (Tạo CV Canvas + Xuất PDF + Ẩn danh dữ liệu mẫu chuẩn bảo mật), triển khai thí điểm Trường 1 trong 2 tuần đầu, rút kinh nghiệm rồi nhân bản sang Trường 2 ở tuần 3–4.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 95
+            },
+            "consequence": "Giảm thiểu rủi ro vận hành đồng loạt và hoàn thành đúng tiến độ cả 2 đối tác."
+          },
+          {
+            "text": "Cam kết làm thêm 15 tính năng tùy biến riêng cho từng trường trong 4 tuần.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 10,
+              "risk": 10,
+              "impact": 15
+            },
+            "consequence": "Chắc chắn trễ hạn và vỡ chất lượng cả 2 trường."
+          },
+          {
+            "text": "Triển khai đồng loạt không thử nghiệm tải trước ngày hội.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 70,
+              "risk": 15,
+              "impact": 20
+            },
+            "consequence": "Rủi ro sập sự cố đúng giờ cao điểm."
+          },
+          {
+            "text": "Dùng chung 1 cơ sở dữ liệu lẫn lộn hồ sơ sinh viên của cả 3 trường không phân tách quyền.",
+            "scores": {
+              "analysis": 10,
+              "feasibility": 80,
+              "risk": 5,
+              "impact": 10
+            },
+            "consequence": "Lộ chéo dữ liệu sinh viên giữa các trường (vi phạm bảo mật nghiêm trọng)."
+          }
+        ]
+      },
+      {
+        "stepTitle": "Bước 3: Cam kết bảo mật & Báo cáo giá trị cho nhà trường",
+        "question": "Tài liệu bàn giao nào giúp nhà trường yên tâm hợp tác lâu dài?",
+        "options": [
+          {
+            "text": "Cung cấp tài liệu minh bạch bảo mật dữ liệu (không lưu/lộ PII sinh viên, tách biệt dữ liệu theo trường) + báo cáo tổng hợp sau ngày hội (số CV tạo mới, tỷ lệ khớp việc làm) để ký hợp tác thường niên.",
+            "scores": {
+              "analysis": 100,
+              "feasibility": 95,
+              "risk": 100,
+              "impact": 100
+            },
+            "consequence": "Xây dựng lòng tin vững chắc với Ban Giám hiệu và doanh nghiệp tài trợ."
+          },
+          {
+            "text": "Gửi link trang web qua tin nhắn là xong, không cần tài liệu hướng dẫn hay bảo mật.",
+            "scores": {
+              "analysis": 15,
+              "feasibility": 95,
+              "risk": 25,
+              "impact": 15
+            },
+            "consequence": "Khó vượt qua bước thẩm định CNTT của nhà trường."
+          },
+          {
+            "text": "Thu thập danh sách SĐT sinh viên của trường đem bán cho bên thứ ba.",
+            "scores": {
+              "analysis": 5,
+              "feasibility": 50,
+              "risk": 5,
+              "impact": 5
+            },
+            "consequence": "Vi phạm pháp luật và chấm dứt toàn bộ dự án."
+          },
+          {
+            "text": "Không tổng kết số liệu sau sự kiện.",
+            "scores": {
+              "analysis": 20,
+              "feasibility": 95,
+              "risk": 40,
+              "impact": 20
+            },
+            "consequence": "Mất dữ liệu chứng minh giá trị để nhân rộng."
+          }
+        ]
+      }
+    ],
+    "bestSummary": "Chuẩn hóa giao diện tích hợp SSO + cấu hình đa đối tác -> Phased Rollout Pilot gọn -> minh bạch bảo mật dữ liệu & báo cáo tổng kết giá trị."
+  }
+]

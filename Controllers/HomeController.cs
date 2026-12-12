@@ -137,10 +137,10 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 4. Sắp xếp (nếu không chọn salary thì sắp xếp theo ngày tạo mới nhất trên Database)
+            // 4. Sắp xếp (nếu không chọn salary thì sắp xếp theo ngày tạo mới nhất + JobID giảm dần để cố định phân trang toàn cục)
             if (sortBy != "salary")
             {
-                query = query.OrderByDescending(j => j.CreatedAt);
+                query = query.OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.JobID);
             }
 
             // === MATCHING LOGIC: So khớp kỹ năng CV với yêu cầu công việc ===
@@ -164,10 +164,26 @@ namespace DoAnCS.Controllers
                 ViewBag.HasAnyResumeInAccount = userResumes.Any()
                     || await _context.Resumes.AnyAsync(r => r.UserID == userId);
 
-                // Xác định CV được chọn trong tập CV đã đẩy lên Profile (nếu selectedResumeId không thuộc Profile thì lấy CV công khai mới nhất)
+                // Xác định CV được chọn trong tập CV đã đẩy lên Profile (ưu tiên query -> Cookie ghi nhớ theo userId -> CV mới nhất)
+                string prefCookieKey = $"SmartCV_PreferredMatchResume_{userId}";
                 if (selectedResumeId.HasValue)
                 {
                     selectedResume = userResumes.FirstOrDefault(r => r.ResumeID == selectedResumeId.Value);
+                    if (selectedResume != null)
+                    {
+                        Response.Cookies.Append(prefCookieKey, selectedResume.ResumeID.ToString(), new CookieOptions
+                        {
+                            HttpOnly = true,
+                            SameSite = SameSiteMode.Lax,
+                            IsEssential = true,
+                            Expires = DateTimeOffset.UtcNow.AddDays(30)
+                        });
+                    }
+                }
+                else if (Request.Cookies.TryGetValue(prefCookieKey, out string? savedResumeIdStr)
+                         && int.TryParse(savedResumeIdStr, out int savedResumeId))
+                {
+                    selectedResume = userResumes.FirstOrDefault(r => r.ResumeID == savedResumeId);
                 }
                 selectedResume ??= userResumes.FirstOrDefault();
 
@@ -228,6 +244,7 @@ namespace DoAnCS.Controllers
                 // Vòng 1 Toàn cục: lấy danh sách JobID thỏa mãn bộ lọc hiện tại (chỉ select ID, cực nhẹ)
                 var filteredIds = await query
                     .OrderByDescending(j => j.CreatedAt)
+                    .ThenByDescending(j => j.JobID)
                     .Select(j => j.JobID)
                     .ToListAsync();
 
@@ -283,6 +300,7 @@ namespace DoAnCS.Controllers
                 var sortedIds = candidateSummary
                     .OrderByDescending(j => ParseMaxSalary(j.Salary))
                     .ThenByDescending(j => j.CreatedAt)
+                    .ThenByDescending(j => j.JobID)
                     .Select(j => j.JobID)
                     .ToList();
 
@@ -605,9 +623,18 @@ namespace DoAnCS.Controllers
                         .Take(4)
                         .ToList();
 
-                    var latestResume = selectedResumeId.HasValue
-                        ? profilePublicResumes.FirstOrDefault(r => r.ResumeID == selectedResumeId.Value) ?? profilePublicResumes.FirstOrDefault()
-                        : profilePublicResumes.FirstOrDefault();
+                    string prefCookieKey = $"SmartCV_PreferredMatchResume_{userId}";
+                    Resume? latestResume = null;
+                    if (selectedResumeId.HasValue)
+                    {
+                        latestResume = profilePublicResumes.FirstOrDefault(r => r.ResumeID == selectedResumeId.Value);
+                    }
+                    else if (Request.Cookies.TryGetValue(prefCookieKey, out string? savedResumeIdStr)
+                             && int.TryParse(savedResumeIdStr, out int savedResumeId))
+                    {
+                        latestResume = profilePublicResumes.FirstOrDefault(r => r.ResumeID == savedResumeId);
+                    }
+                    latestResume ??= profilePublicResumes.FirstOrDefault();
                     if (latestResume != null)
                     {
                         matchCardVm.ResumeId = latestResume.ResumeID;
