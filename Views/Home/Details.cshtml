@@ -260,10 +260,42 @@
 
                         @if (User.Identity?.IsAuthenticated == true && User.IsInRole("User"))
                         {
-                            <button type="button" class="scv-jd-btn-apply mb-2" data-bs-toggle="modal" data-bs-target="#applyModal">
-                                <i class="fas fa-paper-plane" aria-hidden="true"></i>
-                                <span>Ứng tuyển nhanh 1-Click</span>
-                            </button>
+                            bool hasActiveApplication = ViewBag.HasActiveApplication == true;
+                            bool isJobClosed = ViewBag.IsJobClosed == true;
+                            bool isJobExpired = ViewBag.IsJobExpired == true;
+                            string activeAppStatus = ViewBag.ActiveApplicationStatus as string ?? "";
+                            string appliedLabel = activeAppStatus switch
+                            {
+                                "Interviewing" => "Đã ứng tuyển • Đang phỏng vấn",
+                                "Offered" => "Đã ứng tuyển • Đã nhận Offer",
+                                "Accepted" => "Đã nhận việc vị trí này",
+                                "Reviewing" => "Đã ứng tuyển • Đang xem xét",
+                                _ => "Đã ứng tuyển • Chờ phản hồi"
+                            };
+
+                            if (hasActiveApplication)
+                            {
+                                <button type="button" id="btnOpenApplyModal" class="scv-jd-btn-apply mb-2" disabled
+                                        style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); opacity: 0.92; cursor: not-allowed;">
+                                    <i class="fas fa-check-circle" aria-hidden="true"></i>
+                                    <span>@appliedLabel</span>
+                                </button>
+                            }
+                            else if (isJobClosed || isJobExpired)
+                            {
+                                <button type="button" id="btnOpenApplyModal" class="scv-jd-btn-apply mb-2" disabled
+                                        style="background: linear-gradient(135deg, #64748b 0%, #475569 100%); opacity: 0.85; cursor: not-allowed;">
+                                    <i class="fas fa-calendar-times" aria-hidden="true"></i>
+                                    <span>@(isJobClosed ? "Tin tuyển dụng đã đóng" : "Đã hết hạn nộp hồ sơ")</span>
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" id="btnOpenApplyModal" class="scv-jd-btn-apply mb-2" data-bs-toggle="modal" data-bs-target="#applyModal">
+                                    <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                                    <span>Ứng tuyển nhanh 1-Click</span>
+                                </button>
+                            }
                         }
                         else if (User.Identity?.IsAuthenticated != true)
                         {
@@ -300,7 +332,8 @@
                         @if (User.Identity?.IsAuthenticated == true && (User.IsInRole("User") || User.IsInRole("Admin")))
                         {
                             bool isJobSaved = ViewBag.IsJobSaved == true;
-                            <div id="detailsKanbanQuickLink" class="text-center mt-2 @(isJobSaved ? "" : "d-none")">
+                            bool hasActiveApplication = ViewBag.HasActiveApplication == true;
+                            <div id="detailsKanbanQuickLink" class="text-center mt-2 @((isJobSaved || hasActiveApplication) ? "" : "d-none")">
                                 <a href="/Account/Applications" class="small fw-semibold text-decoration-none" style="color: var(--scv-accent);">
                                     <i class="fas fa-columns me-1" aria-hidden="true"></i>Mở Theo dõi ứng tuyển →
                                 </a>
@@ -514,6 +547,36 @@
     </div>
 </div>
 
+<!-- Modal thông báo ứng tuyển thành công (giữ nguyên tại trang việc làm, có nút Tới Kanban / Ứng tuyển tiếp / X) -->
+<div class="modal fade" id="applySuccessModal" tabindex="-1" aria-labelledby="applySuccessModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="background: var(--scv-surface, #ffffff); color: var(--scv-text, #0f172a); border: 1px solid var(--scv-border, #e2e8f0); border-top: 4px solid #10b981; border-radius: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);">
+            <div class="modal-header border-0 pb-0">
+                <span class="visually-hidden" id="applySuccessModalLabel">Ứng tuyển thành công</span>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body text-center px-4 pt-1 pb-4">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                     style="width: 64px; height: 64px; background: rgba(16, 185, 129, 0.14); border: 2px solid rgba(16, 185, 129, 0.4); color: #10b981; font-size: 1.75rem;">
+                    <i class="fas fa-check"></i>
+                </div>
+                <h5 class="fw-bold mb-2" style="color: var(--scv-text, #0f172a);">Ứng tuyển thành công!</h5>
+                <p class="small mb-4" id="applySuccessModalMsg" style="color: var(--scv-muted, #64748b); line-height: 1.6;">
+                    Hồ sơ của bạn đã được gửi tới nhà tuyển dụng cho vị trí <strong>@Model.job_title</strong> và tự động cập nhật vào bảng Kanban.
+                </p>
+                <div class="d-flex flex-column flex-sm-row gap-2 justify-content-center">
+                    <a href="/Account/Applications" class="btn btn-primary rounded-pill px-4 py-2 fw-bold flex-fill">
+                        <i class="fas fa-columns me-1"></i> Tới Kanban
+                    </a>
+                    <a href="/Home/Jobs" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold flex-fill">
+                        <i class="fas fa-briefcase me-1"></i> Ứng tuyển tiếp
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -570,17 +633,34 @@
 
                         const result = await response.json();
                         if (result.success) {
-                            if (typeof Swal !== 'undefined') {
-                                Swal.fire({
-                                    icon: 'success',
-                                    title: 'Thành công!',
-                                    text: result.message || 'Ứng tuyển thành công!',
-                                    timer: 2000,
-                                    showConfirmButton: false
-                                }).then(() => { location.href = '/Account/Applications'; });
+                            // Đóng modal chọn CV trước khi mở hộp thoại thông báo thành công
+                            const applyModalEl = document.getElementById('applyModal');
+                            if (applyModalEl && window.bootstrap) {
+                                bootstrap.Modal.getInstance(applyModalEl)?.hide();
+                            }
+
+                            // Cập nhật nút trên trang thành trạng thái Đã ứng tuyển & hiện link nhanh Kanban
+                            const openBtn = document.getElementById('btnOpenApplyModal');
+                            if (openBtn) {
+                                openBtn.disabled = true;
+                                openBtn.removeAttribute('data-bs-toggle');
+                                openBtn.removeAttribute('data-bs-target');
+                                openBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                                openBtn.innerHTML = '<i class="fas fa-check-circle" aria-hidden="true"></i><span>Đã ứng tuyển vị trí này</span>';
+                            }
+                            const quickLink = document.getElementById('detailsKanbanQuickLink');
+                            if (quickLink) quickLink.classList.remove('d-none');
+
+                            const msgEl = document.getElementById('applySuccessModalMsg');
+                            if (msgEl && result.message) {
+                                msgEl.textContent = result.message;
+                            }
+
+                            const successModalEl = document.getElementById('applySuccessModal');
+                            if (successModalEl && window.bootstrap) {
+                                bootstrap.Modal.getOrCreateInstance(successModalEl).show();
                             } else {
                                 alert(result.message || 'Ứng tuyển thành công!');
-                                location.href = '/Account/Applications';
                             }
                         } else {
                             if (typeof Swal !== 'undefined') Swal.fire('Lỗi', result.message || 'Có lỗi xảy ra', 'error');

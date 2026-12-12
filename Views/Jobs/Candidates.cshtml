@@ -2,6 +2,13 @@
 @{
     ViewData["Title"] = "Quản lý Ứng viên";
     var interviewScheduleSuccess = TempData[$"InterviewScheduleSuccess:{ViewBag.JobId}"] as string;
+    var appList = Model?.ToList() ?? new List<DoAnCS.Models.Application>();
+    int allCount = appList.Count;
+    int pendingCount = appList.Count(a => a.Status == "Pending");
+    int reviewingCount = appList.Count(a => a.Status == "Reviewing");
+    int interviewCount = appList.Count(a => a.Status == "Interviewing");
+    int offerCount = appList.Count(a => a.Status == "Offered" || a.Status == "Accepted");
+    int rejectedCount = appList.Count(a => a.Status == "Rejected" || a.Status == "Từ chối" || a.Status == "DeclinedOffer");
 }
 
 @if (!string.IsNullOrEmpty(interviewScheduleSuccess))
@@ -16,7 +23,7 @@
     </div>
 }
 
-<div class="container py-5 mt-3">
+<div class="container-fluid px-3 px-lg-4 py-4 mt-2" style="max-width: 1760px;">
     @if (TempData["SuccessMessage"] != null)
     {
         <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4 border-0 d-flex align-items-center" role="alert">
@@ -34,57 +41,86 @@
         </div>
     }
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
         <div>
             <h2 class="fw-bold text-primary mb-1"><i class="fas fa-users-cog me-2"></i>Danh sách Ứng viên</h2>
-            <p class="text-muted mb-0">Việc làm: <strong class="text-dark">@ViewBag.JobTitle</strong> (#@ViewBag.JobId)</p>
+            <p class="text-muted mb-0">Việc làm: <strong class="scv-cand-jobtitle">@ViewBag.JobTitle</strong> (#@ViewBag.JobId)</p>
         </div>
         <a href="/Jobs/Manage" class="btn btn-outline-secondary rounded-pill fw-bold"><i class="fas fa-arrow-left me-2"></i>Quay lại</a>
     </div>
 
+    <!-- Thanh lọc nhanh theo giai đoạn ATS Pipeline & tìm kiếm ứng viên -->
+    <div class="scv-ats-filter-bar mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2" id="atsStageFilterGroup">
+            <button type="button" class="scv-stage-pill active" data-filter-stage="all">Tất cả <span class="scv-stage-cnt">@allCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="pending">Chờ xử lý <span class="scv-stage-cnt">@pendingCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="reviewing">Đang xem xét <span class="scv-stage-cnt">@reviewingCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="interviewing">Phỏng vấn <span class="scv-stage-cnt">@interviewCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="offer">Offer / Nhận việc <span class="scv-stage-cnt">@offerCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="rejected">Từ chối <span class="scv-stage-cnt">@rejectedCount</span></button>
+        </div>
+        <div class="scv-ats-search-wrap">
+            <i class="fas fa-search"></i>
+            <input type="text" id="atsCandidateSearch" class="form-control form-control-sm" placeholder="Tìm theo tên ứng viên, CV hoặc email..." />
+        </div>
+    </div>
+
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
         <div class="card-body p-0">
-            @if (Model != null && Model.Any())
+            @if (appList.Any())
             {
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0" id="atsCandidatesTable">
                         <thead class="bg-light">
                             <tr>
                                 <th class="px-4 py-3 text-muted fw-bold">Ứng viên</th>
                                 <th class="py-3 text-muted fw-bold">Liên hệ</th>
                                 <th class="py-3 text-muted fw-bold">Ngày nộp</th>
-                                <th class="py-3 text-muted fw-bold">Trạng thái</th>
-                                <th class="px-4 py-3 text-muted fw-bold text-end" style="min-width: 200px;">Thao tác</th>
+                                <th class="py-3 text-muted fw-bold" style="min-width: 220px;">Trạng thái &amp; Lịch trình</th>
+                                <th class="px-4 py-3 text-muted fw-bold text-end" style="min-width: 340px;">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var app in Model)
+                            @foreach (var app in appList)
                             {
-                                <tr>
-                                    <td class="px-4 py-4">
+                                string stageKey = app.Status switch
+                                {
+                                    "Pending" => "pending",
+                                    "Reviewing" => "reviewing",
+                                    "Interviewing" => "interviewing",
+                                    "Offered" or "Accepted" => "offer",
+                                    "Rejected" or "Từ chối" or "DeclinedOffer" => "rejected",
+                                    _ => "pending"
+                                };
+                                string candName = app.Resume?.User?.FullName ?? "Ứng viên Tự do";
+                                string candCvTitle = app.Resume?.Title ?? "Chưa đặt tên";
+                                string candEmail = app.Resume?.User?.Email ?? app.Resume?.Email ?? "";
+                                string searchIndex = $"{candName} {candCvTitle} {candEmail}".ToLowerInvariant();
+                                <tr class="scv-cand-row" data-stage="@stageKey" data-search="@searchIndex">
+                                    <td class="px-4 py-3">
                                         <div class="d-flex align-items-center">
-                                            <div class="rounded-circle bg-primary text-white d-flex justify-content-center align-items-center me-3" style="width: 48px; height: 48px; font-weight: bold; font-size: 1.2rem;">
-                                                @(string.IsNullOrEmpty(app.Resume?.User?.FullName) ? "U" : app.Resume.User.FullName.Substring(0, 1).ToUpper())
+                                            <div class="rounded-circle bg-primary text-white d-flex justify-content-center align-items-center me-3 flex-shrink-0" style="width: 44px; height: 44px; font-weight: bold; font-size: 1.1rem;">
+                                                @(string.IsNullOrEmpty(candName) ? "U" : candName.Substring(0, 1).ToUpper())
                                             </div>
                                             <div>
-                                                <h6 class="mb-1 fw-bold text-dark">@(app.Resume?.User?.FullName ?? "Ứng viên Tự do")</h6>
-                                                <span class="text-muted small"><i class="fas fa-file-alt me-1"></i>CV: @(app.Resume?.Title ?? "Chưa đặt tên")</span>
+                                                <h6 class="mb-1 fw-bold scv-cand-name">@candName</h6>
+                                                <span class="text-muted small"><i class="fas fa-file-alt me-1"></i>CV: @candCvTitle</span>
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="py-4">
+                                    <td class="py-3">
                                         <div class="text-secondary small">
-                                            <div><i class="fas fa-envelope me-1"></i> @(app.Resume?.User?.Email ?? app.Resume?.Email ?? "N/A")</div>
+                                            <div><i class="fas fa-envelope me-1"></i> @(string.IsNullOrEmpty(candEmail) ? "N/A" : candEmail)</div>
                                             @if (!string.IsNullOrEmpty(app.Resume?.Phone))
                                             {
                                                 <div class="mt-1"><i class="fas fa-phone me-1"></i> @app.Resume.Phone</div>
                                             }
                                         </div>
                                     </td>
-                                    <td class="py-4 text-muted small">
+                                    <td class="py-3 text-muted small">
                                         @app.AppliedAt.ToString("dd/MM/yyyy HH:mm")
                                     </td>
-                                    <td class="py-4">
+                                    <td class="py-3">
                                         @if (app.Status == "Pending")
                                         {
                                             <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i>Chờ xử lý</span>
@@ -95,15 +131,58 @@
                                         }
                                         else if (app.Status == "Interviewing")
                                         {
-                                            <span class="badge bg-purple text-white px-3 py-2 rounded-pill cursor-pointer" onclick="showInterviewDetail(@app.ApplicationID, '@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")', '@(app.InterviewSchedule?.LocationType ?? "")', '@(app.InterviewSchedule?.Location ?? "")', '@(app.InterviewSchedule?.Notes ?? "")')" title="Click để xem chi tiết lịch phỏng vấn"><i class="fas fa-calendar-alt me-1"></i>Lịch phỏng vấn</span>
+                                            <span class="badge bg-purple text-white px-3 py-2 rounded-pill cursor-pointer js-show-interview"
+                                                  data-app-id="@app.ApplicationID"
+                                                  data-time="@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")"
+                                                  data-type="@(app.InterviewSchedule?.LocationType ?? "")"
+                                                  data-location="@(app.InterviewSchedule?.Location ?? "")"
+                                                  data-notes="@(app.InterviewSchedule?.Notes ?? "")"
+                                                  title="Bấm để xem chi tiết lịch phỏng vấn">
+                                                <i class="fas fa-calendar-alt me-1"></i>Đang phỏng vấn
+                                            </span>
+                                            @if (app.InterviewSchedule != null)
+                                            {
+                                                <div class="small text-muted mt-1" style="line-height: 1.4;">
+                                                    <span class="badge @(app.InterviewSchedule.LocationType == "Online" ? "bg-primary" : "bg-secondary") bg-opacity-75 me-1">
+                                                        @(app.InterviewSchedule.LocationType == "Online" ? "Trực tuyến" : "Trực tiếp")
+                                                    </span>
+                                                    <span class="fw-semibold">@app.InterviewSchedule.InterviewTime.ToString("HH:mm dd/MM/yyyy")</span>
+                                                    @if (!string.IsNullOrWhiteSpace(app.InterviewSchedule.Location))
+                                                    {
+                                                        <div class="text-truncate" style="max-width: 240px;" title="@app.InterviewSchedule.Location">
+                                                            <i class="fas @(app.InterviewSchedule.LocationType == "Online" ? "fa-video" : "fa-map-marker-alt") me-1"></i>@app.InterviewSchedule.Location
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
                                         }
                                         else if (app.Status == "Offered")
                                         {
-                                            <span class="badge bg-orange text-white px-3 py-2 rounded-pill cursor-pointer" style="background-color: #fd7e14 !important;" onclick="showOfferDetail(@app.ApplicationID, '@(app.JobOffer?.Salary ?? "")', '@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")', '@(app.JobOffer?.Notes ?? "")', '@(app.JobOffer?.Status ?? "")', '@(app.JobOffer?.WorkLocation ?? "")')" title="Click để xem chi tiết Offer đã gửi"><i class="fas fa-envelope-open-text me-1"></i>Đã gửi Offer</span>
+                                            <span class="badge bg-orange text-white px-3 py-2 rounded-pill cursor-pointer js-show-offer"
+                                                  style="background-color: #fd7e14 !important;"
+                                                  data-app-id="@app.ApplicationID"
+                                                  data-salary="@(app.JobOffer?.Salary ?? "")"
+                                                  data-start="@(app.JobOffer?.StartDate.ToString("yyyy-MM-dd") ?? "")"
+                                                  data-notes="@(app.JobOffer?.Notes ?? "")"
+                                                  data-status="@(app.JobOffer?.Status ?? "")"
+                                                  data-location="@(app.JobOffer?.WorkLocation ?? "")"
+                                                  title="Bấm để xem chi tiết Offer đã gửi">
+                                                <i class="fas fa-envelope-open-text me-1"></i>Đã gửi Offer
+                                            </span>
+                                            @if (app.JobOffer != null)
+                                            {
+                                                <div class="small text-muted mt-1">
+                                                    <span class="fw-semibold text-success">@app.JobOffer.Salary</span> • Nhận việc: @app.JobOffer.StartDate.ToString("dd/MM/yyyy")
+                                                </div>
+                                            }
                                         }
                                         else if (app.Status == "Accepted")
                                         {
                                             <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i>Đã nhận việc</span>
+                                            @if (app.JobOffer != null)
+                                            {
+                                                <div class="small text-muted mt-1">@app.JobOffer.Salary • Bắt đầu: @app.JobOffer.StartDate.ToString("dd/MM/yyyy")</div>
+                                            }
                                         }
                                         else if (app.Status == "Rejected" || app.Status == "Từ chối")
                                         {
@@ -118,53 +197,91 @@
                                             <span class="badge bg-secondary px-3 py-2 rounded-pill">@app.Status</span>
                                         }
                                     </td>
-                                    <td class="px-4 py-4 text-end">
-                                        <div class="d-flex justify-content-end align-items-center gap-2">
+                                    <td class="px-4 py-3 text-end">
+                                        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2">
                                             @{
                                                 var sessions = ViewBag.InterviewSessions as IEnumerable<DoAnCS.Models.InterviewSession>;
                                                 var isession = sessions?.FirstOrDefault(s => s.ResumeID == app.ResumeID);
                                             }
 
-                                            @if (isession == null)
-                                            {
-                                                <button onclick="openAssignInterviewModal(@app.JobID, @app.ResumeID, '@(app.Resume?.User?.FullName ?? "Ứng viên")')" class="btn btn-sm btn-outline-purple rounded-pill fw-bold" title="Giao bài phỏng vấn tự luận do AI gợi ý">
-                                                    <i class="fas fa-robot me-1"></i> Giao phỏng vấn
-                                                </button>
-                                            }
-                                            else if (isession.Status == 0)
-                                            {
-                                                <span class="badge bg-purple-light text-purple py-2 px-3 rounded-pill fw-bold small me-1" title="Đang chờ ứng viên hoàn thành trả lời phỏng vấn tự luận">
-                                                    <i class="fas fa-spinner fa-spin me-1"></i> Đang làm bài
-                                                </span>
-                                            }
-                                            else if (!isession.OverallScore.HasValue)
-                                            {
-                                                <button onclick="openEvaluateInterviewModal(@isession.SessionID)" class="btn btn-sm btn-purple text-white rounded-pill fw-bold" title="Bài làm tự luận đã được nộp. Bấm để chấm điểm">
-                                                    <i class="fas fa-star me-1"></i> Chấm điểm phỏng vấn
-                                                </button>
-                                            }
-                                            else
-                                            {
-                                                <button onclick="openEvaluateInterviewModal(@isession.SessionID)" class="btn btn-sm btn-outline-success rounded-pill fw-bold" title="Xem kết quả đánh giá phỏng vấn">
-                                                    <i class="fas fa-poll-h me-1"></i> Kết quả: @isession.OverallScore/100
-                                                </button>
-                                            }
-
                                             @if (app.Status == "Pending" || app.Status == "Reviewing")
                                             {
-                                                <button onclick="openApproveActionModal(@app.ApplicationID, '@(app.Resume?.User?.FullName ?? "Ứng viên")')" class="btn btn-sm btn-success rounded-pill fw-bold" title="Duyệt hồ sơ (Đặt lịch phỏng vấn hoặc Gửi Offer)">
-                                                    <i class="fas fa-check me-1"></i> Duyệt
-                                                </button>
-                                                <button onclick="quickUpdateStatus(@app.ApplicationID, 'Rejected')" class="btn btn-sm btn-danger rounded-pill fw-bold" title="Từ chối">
-                                                    <i class="fas fa-times me-1"></i> Từ chối
+                                                <button type="button"
+                                                        class="btn btn-sm btn-success rounded-pill fw-bold js-open-schedule"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Đặt lịch phỏng vấn Trực tuyến (Online) hoặc Trực tiếp (Offline)">
+                                                    <i class="fas fa-calendar-check me-1"></i> Hẹn phỏng vấn
                                                 </button>
                                             }
                                             else if (app.Status == "Interviewing")
                                             {
-                                                <button onclick="openSendOfferDirectModal(@app.ApplicationID, '@(app.Resume?.User?.FullName ?? "Ứng viên")')" class="btn btn-sm text-white rounded-pill fw-bold" style="background-color: #fd7e14; border-color: #fd7e14;" title="Mời nhận việc (Gửi Offer)">
-                                                    <i class="fas fa-paper-plane me-1"></i> Mời nhận việc
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary rounded-pill fw-bold js-open-reschedule"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        data-time="@(app.InterviewSchedule?.InterviewTime.ToString("yyyy-MM-ddTHH:mm") ?? "")"
+                                                        data-type="@(app.InterviewSchedule?.LocationType ?? "Online")"
+                                                        data-location="@(app.InterviewSchedule?.Location ?? "")"
+                                                        data-notes="@(app.InterviewSchedule?.Notes ?? "")"
+                                                        title="Đặt hoặc cập nhật lịch phỏng vấn Online/Offline">
+                                                    <i class="fas fa-calendar-alt me-1"></i> @(app.InterviewSchedule != null ? "Đổi lịch" : "Hẹn lịch PV")
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm text-white rounded-pill fw-bold js-open-offer"
+                                                        style="background-color: #fd7e14; border-color: #fd7e14;"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Mời nhận việc (Gửi Offer)">
+                                                    <i class="fas fa-paper-plane me-1"></i> Gửi Offer
                                                 </button>
                                             }
+
+                                            @if (isession == null && (app.Status == "Pending" || app.Status == "Reviewing" || app.Status == "Interviewing"))
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-purple rounded-pill fw-bold js-open-assign-test"
+                                                        data-job-id="@app.JobID"
+                                                        data-resume-id="@app.ResumeID"
+                                                        data-candidate="@candName"
+                                                        title="Giao bài test tự luận sơ loại (Ollama Local / Cloud AI)">
+                                                    <i class="fas fa-robot me-1"></i> Bài test
+                                                </button>
+                                            }
+                                            else if (isession != null && isession.Status == 0)
+                                            {
+                                                <span class="badge bg-purple-light text-purple py-2 px-3 rounded-pill fw-bold small" title="Đang chờ ứng viên hoàn thành bài test sơ loại">
+                                                    <i class="fas fa-spinner fa-spin me-1"></i> Đang làm test
+                                                </span>
+                                            }
+                                            else if (isession != null && !isession.OverallScore.HasValue)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-purple text-white rounded-pill fw-bold js-open-eval-test"
+                                                        data-session-id="@isession.SessionID"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Bài làm đã được nộp. Bấm để chấm điểm">
+                                                    <i class="fas fa-star me-1"></i> Chấm bài test
+                                                </button>
+                                            }
+                                            else if (isession != null)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill fw-bold js-open-eval-test"
+                                                        data-session-id="@isession.SessionID"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Xem kết quả đánh giá bài test">
+                                                    <i class="fas fa-poll-h me-1"></i> Test: @isession.OverallScore/100
+                                                </button>
+                                            }
+
+                                            @if (app.Status == "Pending" || app.Status == "Reviewing" || app.Status == "Interviewing")
+                                            {
+                                                <button type="button" onclick="quickUpdateStatus(@app.ApplicationID, 'Rejected')" class="btn btn-sm btn-danger rounded-pill fw-bold" title="Từ chối ứng viên">
+                                                    <i class="fas fa-times me-1"></i> Từ chối
+                                                </button>
+                                            }
+
                                             <a href="/Jobs/PreviewCV?applicationId=@app.ApplicationID" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill fw-bold hover-primary">
                                                 <i class="fas fa-eye me-1"></i> Xem CV
                                             </a>
@@ -258,6 +375,7 @@
                                         <button type="button" onclick="generateSuggestedQuestions()" class="btn btn-sm btn-purple text-white rounded-pill px-3 fw-bold text-nowrap d-flex align-items-center" style="height: 35px;">
                                             <i class="fas fa-magic me-1"></i> Tạo bằng AI
                                         </button>
+                                        <span id="aiQuestionSourceBadge" class="badge rounded-pill d-none" style="font-size: 0.72rem;"></span>
                                     </div>
                                 </div>
                                 <div class="col-md-5 text-md-end">
@@ -357,21 +475,26 @@
                                     <div id="hiddenQuestionsInputs"></div>
 
                                     <div class="mb-3">
-                                        <label class="form-label fw-bold text-secondary small">Điểm chung cuộc (0 - 100):</label>
+                                        <label class="form-label fw-bold text-secondary small">Điểm chung cuộc (Trung bình cộng 0 - 100):</label>
                                         <div class="input-group">
-                                            <input type="number" name="overallScore" id="evalOverallScore" class="form-control text-center fw-bold fs-5 border-secondary" min="0" max="100" required />
+                                            <input type="number" name="overallScore" id="evalOverallScore" class="form-control text-center fw-bold fs-5 border-secondary" min="0" max="100" readonly required />
                                             <span class="input-group-text bg-light fw-bold text-secondary">/100</span>
                                         </div>
                                     </div>
 
                                     <div class="mb-4">
-                                        <label class="form-label fw-bold text-secondary small">Nhận xét & Đánh giá chính thức:</label>
-                                        <textarea name="overallEvaluation" id="evalOverallComment" class="form-control small border-secondary" rows="8" placeholder="Nhập nhận xét tổng quan về buổi phỏng vấn tự luận của ứng viên..." required></textarea>
+                                        <label class="form-label fw-bold text-secondary small">Nhận xét &amp; Đánh giá chính thức:</label>
+                                        <textarea name="overallEvaluation" id="evalOverallComment" class="form-control small border-secondary" rows="7" placeholder="Nhập nhận xét tổng quan về buổi phỏng vấn tự luận của ứng viên..." required></textarea>
                                     </div>
 
-                                    <div class="d-flex gap-2">
-                                        <button type="button" class="btn btn-outline-secondary w-50 rounded-pill py-2" data-bs-dismiss="modal">Hủy</button>
-                                        <button type="submit" class="btn btn-primary w-50 rounded-pill py-2 fw-bold" id="btnSaveEvaluation">Lưu kết quả</button>
+                                    <div class="d-flex flex-column gap-2">
+                                        <div class="d-flex gap-2">
+                                            <button type="button" class="btn btn-outline-secondary w-50 rounded-pill py-2" data-bs-dismiss="modal">Hủy</button>
+                                            <button type="submit" class="btn btn-primary w-50 rounded-pill py-2 fw-bold" id="btnSaveEvaluation">Lưu kết quả</button>
+                                        </div>
+                                        <button type="button" class="btn text-white w-100 rounded-pill py-2 fw-bold" id="btnSaveAndSendOffer" style="background-color: #fd7e14; border-color: #fd7e14;">
+                                            <i class="fas fa-paper-plane me-1"></i> Lưu &amp; Gửi Offer ngay
+                                        </button>
                                     </div>
                                 </form>
                             </div>
@@ -417,11 +540,26 @@
                         <form id="scheduleInterviewForm">
                             <input type="hidden" name="applicationId" id="interviewAppId" />
                             <div class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="form-label fw-bold text-secondary small">Thời gian phỏng vấn:</label>
-                                    <input type="datetime-local" name="interviewTime" id="interviewTime" class="form-control rounded-3 border-secondary-subtle" required />
+                                <div class="col-md-7">
+                                    <label class="form-label fw-bold text-secondary small">Thời gian phỏng vấn (dd/mm/yyyy &amp; giờ 24h):</label>
+                                    <input type="hidden" name="interviewTime" id="interviewTime" />
+                                    <div class="d-flex gap-2">
+                                        <input type="date" id="interviewDate" class="form-control rounded-3 border-secondary-subtle" min="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                                        <input type="text" id="interviewClock" list="interviewClockOptions" class="form-control rounded-3 border-secondary-subtle text-center fw-semibold" style="max-width: 120px;" placeholder="09:00" maxlength="5" inputmode="numeric" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" title="Nhập giờ 24h dạng HH:mm (ví dụ: 09:00 hoặc 14:30)" required />
+                                        <datalist id="interviewClockOptions">
+                                            <option value="08:00"></option><option value="08:30"></option>
+                                            <option value="09:00"></option><option value="09:30"></option>
+                                            <option value="10:00"></option><option value="10:30"></option>
+                                            <option value="11:00"></option><option value="13:30"></option>
+                                            <option value="14:00"></option><option value="14:30"></option>
+                                            <option value="15:00"></option><option value="15:30"></option>
+                                            <option value="16:00"></option><option value="16:30"></option>
+                                            <option value="17:00"></option><option value="19:00"></option>
+                                            <option value="20:00"></option>
+                                        </datalist>
+                                    </div>
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-5">
                                     <label class="form-label fw-bold text-secondary small">Hình thức:</label>
                                     <select name="locationType" id="interviewLocationType" class="form-select rounded-3 border-secondary-subtle" onchange="toggleLocationPlaceholder(this.value)">
                                         <option value="Online">Phỏng vấn trực tuyến (Online)</option>
@@ -701,6 +839,13 @@
                             var html = renderQuestionBlock(index + 1, q.question, q.expectedAnswer || q.expectedCriteria || '');
                             container.append(html);
                         });
+
+                        var srcBadge = $('#aiQuestionSourceBadge');
+                        if (res.provider === 'ollama_local') {
+                            srcBadge.removeClass('d-none bg-primary').addClass('bg-success text-white').html('<i class="fas fa-microchip me-1"></i>Ollama Local');
+                        } else {
+                            srcBadge.removeClass('d-none bg-success').addClass('bg-primary text-white').html('<i class="fas fa-cloud me-1"></i>Cloud AI');
+                        }
                     } catch (e) {
                         console.error("Lỗi parse JSON câu hỏi AI:", e, res.questions);
                         alert("Không thể phân tích định dạng câu hỏi do AI phản hồi không đúng cấu trúc JSON.");
@@ -791,7 +936,12 @@
 
 
     // ============ LOGIC MỞ MODAL CHẤM ĐIỂM BÀI LÀM ============
-    function openEvaluateInterviewModal(sessionId) {
+    let currentEvalAppId = null;
+    let currentEvalCandidateName = '';
+
+    function openEvaluateInterviewModal(sessionId, applicationId, candidateName) {
+        currentEvalAppId = applicationId || null;
+        currentEvalCandidateName = candidateName || 'Ứng viên';
         $('#evalSessionId').val(sessionId);
         $('#evalLoadingSection').show();
         $('#evalMainSection').hide();
@@ -812,23 +962,36 @@
                     container.empty();
                     hiddenInputs.empty();
 
-                    $('#evalOverallScore').val(data.overallScore || "");
+                    $('#evalOverallScore').val(data.overallScore !== null && data.overallScore !== undefined ? data.overallScore : "");
                     $('#evalOverallComment').val(data.aiEvaluation || "");
 
-                    // Nếu đã hoàn tất chấm điểm, disable nút lưu và form để chỉ xem
+                    // Nếu đã hoàn tất chấm điểm, ẩn nút Lưu kết quả (vẫn cho bấm Gửi Offer nếu có appId)
                     if (data.status === 1 && data.overallScore !== null) {
                         $('#btnSaveEvaluation').hide();
+                        if (currentEvalAppId) {
+                            $('#btnSaveAndSendOffer').show().html('<i class="fas fa-paper-plane me-1"></i> Gửi Offer cho ứng viên này');
+                        } else {
+                            $('#btnSaveAndSendOffer').hide();
+                        }
                     } else {
                         $('#btnSaveEvaluation').show();
+                        if (currentEvalAppId) {
+                            $('#btnSaveAndSendOffer').show().html('<i class="fas fa-paper-plane me-1"></i> Lưu &amp; Gửi Offer ngay');
+                        } else {
+                            $('#btnSaveAndSendOffer').hide();
+                        }
                     }
 
-                    // Tách các câu hỏi và câu trả lời
+                    // Tách các câu hỏi và câu trả lời (ghép đúng từng câu theo thứ tự, tránh trùng messageId khi 2 câu có nội dung giống nhau)
                     var interviewers = data.messages.filter(m => m.role === 'interviewer');
                     var candidates = data.messages.filter(m => m.role === 'candidate');
+                    var usedCandidateIds = new Set();
 
                     interviewers.forEach(function (q, index) {
-                        // Tìm câu trả lời tương ứng
-                        var ans = candidates.find(c => c.choicesJson === q.content);
+                        var ans = (candidates[index] && !usedCandidateIds.has(candidates[index].messageId))
+                            ? candidates[index]
+                            : candidates.find(c => c.choicesJson === q.content && !usedCandidateIds.has(c.messageId));
+                        if (ans) usedCandidateIds.add(ans.messageId);
                         var ansText = ans ? ans.content : "(Không có câu trả lời)";
                         var ansScore = ans && ans.score !== null ? ans.score : "";
                         var ansFeedback = ans && ans.feedback !== null ? ans.feedback : "";
@@ -854,13 +1017,13 @@
                                     <div class="col-md-3">
                                         <label class="form-label fw-bold text-secondary small mb-1">Điểm số:</label>
                                         <div class="input-group input-group-sm">
-                                            <input type="number" class="form-control text-center score-input-${ansMsgId} border-secondary-subtle fw-bold text-purple" value="${ansScore}" min="0" max="100" onchange="updateHiddenInput(${ansMsgId}, this.value, null)" ${data.overallScore !== null ? 'disabled' : ''} required />
+                                            <input type="number" class="form-control text-center score-input-${ansMsgId} border-secondary-subtle fw-bold text-purple" value="${ansScore}" min="0" max="100" oninput="updateHiddenInput(${ansMsgId}, this.value, null)" onchange="updateHiddenInput(${ansMsgId}, this.value, null)" ${data.overallScore !== null ? 'disabled' : ''} required />
                                             <span class="input-group-text bg-light text-secondary border-secondary-subtle font-monospace" style="font-size: 0.7rem;">/100</span>
                                         </div>
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label fw-bold text-secondary small mb-1">Nhận xét chi tiết (STAR):</label>
-                                        <textarea class="form-control feedback-input-${ansMsgId} eval-feedback-textarea border-secondary-subtle small py-1" rows="1" oninput="autoResizeTextarea(this)" onchange="updateHiddenInput(${ansMsgId}, null, this.value)" ${data.overallScore !== null ? 'disabled' : ''} placeholder="Nhập nhận xét chi tiết..." required>${ansFeedback}</textarea>
+                                        <textarea class="form-control feedback-input-${ansMsgId} eval-feedback-textarea border-secondary-subtle small py-1" rows="1" oninput="autoResizeTextarea(this); updateHiddenInput(${ansMsgId}, null, this.value);" onchange="updateHiddenInput(${ansMsgId}, null, this.value)" ${data.overallScore !== null ? 'disabled' : ''} placeholder="Nhập nhận xét chi tiết..." required>${ansFeedback}</textarea>
                                     </div>
                                     <div class="col-md-3 text-end">
                                         <label class="form-label d-block mb-1">&nbsp;</label>
@@ -1093,15 +1256,19 @@
         // Reset form
         document.getElementById('scheduleInterviewForm').reset();
         document.getElementById('sendOfferForm').reset();
+        $('#interviewClock').val('09:00');
+        $('#interviewTime').val('');
         $('#interviewAppId').val(applicationId);
         $('#offerAppId').val(applicationId);
         
         // Hiển thị lại tab 1 (Lịch hẹn) và kích hoạt cả 2 tab
+        $('#interview-tab').closest('li').show();
         $('#interview-tab').show();
         var triggerEl = document.querySelector('#approveActionTabs button[data-bs-target="#interview-pane"]');
         if (triggerEl) {
             bootstrap.Tab.getOrCreateInstance(triggerEl).show();
         }
+        $('#offer-tab').closest('li').show();
         $('#offer-tab').show();
         
         // Cập nhật lại placeholder hình thức
@@ -1121,8 +1288,10 @@
         $('#interviewAppId').val(applicationId);
         $('#offerAppId').val(applicationId);
         
-        // Ẩn tab Đặt lịch hẹn, chỉ hiện tab Offer
-        $('#interview-tab').hide();
+        // Ẩn luôn thẻ <li> của tab Đặt lịch hẹn để tab Gửi Offer tràn đầy 100% chiều ngang
+        $('#interview-tab').closest('li').hide();
+        $('#offer-tab').closest('li').show();
+        $('#offer-tab').show();
         var triggerEl = document.querySelector('#approveActionTabs button[data-bs-target="#offer-pane"]');
         if (triggerEl) {
             bootstrap.Tab.getOrCreateInstance(triggerEl).show();
@@ -1192,14 +1361,178 @@
         modal.show();
     }
 
+    // Mở trực tiếp modal Đặt lịch / Đổi lịch phỏng vấn (Online hoặc Offline)
+    function openRescheduleInterviewModal(applicationId, candidateName, time, type, location, notes) {
+        $('#approveCandidateName').text(candidateName);
+        document.getElementById('scheduleInterviewForm').reset();
+        document.getElementById('sendOfferForm').reset();
+        $('#interviewAppId').val(applicationId);
+        $('#offerAppId').val(applicationId);
+
+        $('#interview-tab').closest('li').show();
+        $('#interview-tab').show();
+        $('#offer-tab').closest('li').show();
+        $('#offer-tab').show();
+        var triggerEl = document.querySelector('#approveActionTabs button[data-bs-target="#interview-pane"]');
+        if (triggerEl) {
+            bootstrap.Tab.getOrCreateInstance(triggerEl).show();
+        }
+
+        const resolvedType = type === 'Offline' ? 'Offline' : 'Online';
+        $('#interviewLocationType').val(resolvedType);
+        toggleLocationPlaceholder(resolvedType);
+        if (time && time.includes('T')) {
+            const parts = time.split('T');
+            $('#interviewDate').val(parts[0] || '');
+            $('#interviewClock').val((parts[1] || '09:00').substring(0, 5));
+        } else {
+            $('#interviewDate').val('');
+            $('#interviewClock').val('09:00');
+        }
+        if (location) $('#interviewLocation').val(location);
+        if (notes) $('#interviewNotes').val(notes);
+
+        var modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('approveActionModal'));
+        modal.show();
+    }
+
+    // Lọc nhanh ứng viên theo giai đoạn ATS & tìm kiếm
+    let activeAtsStage = 'all';
+    function applyAtsCandidateFilters() {
+        const keyword = (document.getElementById('atsCandidateSearch')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#atsCandidatesTable tbody tr.scv-cand-row').forEach(row => {
+            const rowStage = row.getAttribute('data-stage') || '';
+            const rowSearch = row.getAttribute('data-search') || '';
+            const matchStage = activeAtsStage === 'all' || rowStage === activeAtsStage;
+            const matchSearch = !keyword || rowSearch.includes(keyword);
+            row.style.display = (matchStage && matchSearch) ? '' : 'none';
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         const successToast = document.getElementById('interviewScheduleSuccessToast');
         if (successToast) bootstrap.Toast.getOrCreateInstance(successToast).show();
+
+        document.querySelectorAll('#atsStageFilterGroup .scv-stage-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#atsStageFilterGroup .scv-stage-pill').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeAtsStage = btn.getAttribute('data-filter-stage') || 'all';
+                applyAtsCandidateFilters();
+            });
+        });
+
+        const searchEl = document.getElementById('atsCandidateSearch');
+        if (searchEl) searchEl.addEventListener('input', applyAtsCandidateFilters);
+
+        // Gắn sự kiện click an toàn bằng data-* attribute (tránh lỗi escape tên/ghi chú có dấu nháy)
+        document.addEventListener('click', (e) => {
+            const schedBtn = e.target.closest('.js-open-schedule');
+            if (schedBtn) {
+                openApproveActionModal(schedBtn.dataset.appId, schedBtn.dataset.candidate || 'Ứng viên');
+                return;
+            }
+            const reschedBtn = e.target.closest('.js-open-reschedule');
+            if (reschedBtn) {
+                openRescheduleInterviewModal(
+                    reschedBtn.dataset.appId,
+                    reschedBtn.dataset.candidate || 'Ứng viên',
+                    reschedBtn.dataset.time || '',
+                    reschedBtn.dataset.type || 'Online',
+                    reschedBtn.dataset.location || '',
+                    reschedBtn.dataset.notes || ''
+                );
+                return;
+            }
+            const offerBtn = e.target.closest('.js-open-offer');
+            if (offerBtn) {
+                openSendOfferDirectModal(offerBtn.dataset.appId, offerBtn.dataset.candidate || 'Ứng viên');
+                return;
+            }
+            const testBtn = e.target.closest('.js-open-assign-test');
+            if (testBtn) {
+                $('#aiQuestionSourceBadge').addClass('d-none');
+                openAssignInterviewModal(testBtn.dataset.jobId, testBtn.dataset.resumeId, testBtn.dataset.candidate || 'Ứng viên');
+                return;
+            }
+            const evalBtn = e.target.closest('.js-open-eval-test');
+            if (evalBtn) {
+                openEvaluateInterviewModal(evalBtn.dataset.sessionId, evalBtn.dataset.appId, evalBtn.dataset.candidate || 'Ứng viên');
+                return;
+            }
+            const viewIv = e.target.closest('.js-show-interview');
+            if (viewIv) {
+                showInterviewDetail(viewIv.dataset.appId, viewIv.dataset.time, viewIv.dataset.type, viewIv.dataset.location, viewIv.dataset.notes);
+                return;
+            }
+            const viewOf = e.target.closest('.js-show-offer');
+            if (viewOf) {
+                showOfferDetail(viewOf.dataset.appId, viewOf.dataset.salary, viewOf.dataset.start, viewOf.dataset.notes, viewOf.dataset.status, viewOf.dataset.location);
+            }
+        });
+    });
+
+    // Tự động định dạng giờ HH:mm khi gõ tay (chỉ nhận số, không cần nhập giây)
+    document.getElementById('interviewClock')?.addEventListener('input', function () {
+        let digits = this.value.replace(/\D/g, '').slice(0, 4);
+        if (digits.length >= 3) {
+            this.value = digits.slice(0, 2) + ':' + digits.slice(2);
+        } else {
+            this.value = digits;
+        }
+    });
+
+    // Nút Lưu & Gửi Offer ngay sau khi chấm bài test
+    document.getElementById('btnSaveAndSendOffer')?.addEventListener('click', async function () {
+        if (!currentEvalAppId) return;
+        const saveBtnVisible = $('#btnSaveEvaluation').is(':visible');
+        if (!saveBtnVisible) {
+            bootstrap.Modal.getInstance(document.getElementById('evaluateInterviewModal'))?.hide();
+            openSendOfferDirectModal(currentEvalAppId, currentEvalCandidateName);
+            return;
+        }
+
+        const form = document.getElementById('evaluationForm');
+        if (!form) return;
+
+        // Đồng bộ lại điểm trung bình & kiểm tra các ô bắt buộc
+        calculateAverageScore();
+        if (!form.reportValidity()) return;
+
+        const btn = this;
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang lưu điểm...';
+        try {
+            const resp = await fetch(form.getAttribute('action') || '/Interview/SubmitRecruiterEvaluation', {
+                method: 'POST',
+                body: new FormData(form)
+            });
+            if (resp.ok) {
+                bootstrap.Modal.getInstance(document.getElementById('evaluateInterviewModal'))?.hide();
+                openSendOfferDirectModal(currentEvalAppId, currentEvalCandidateName);
+            } else {
+                alert('Không thể lưu kết quả chấm điểm. Vui lòng kiểm tra lại.');
+            }
+        } catch {
+            alert('Lỗi kết nối máy chủ khi lưu điểm.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
     });
 
     // Gắn sự kiện ngay khi có biểu mẫu, kể cả khi jQuery chưa tải xong.
     document.getElementById('scheduleInterviewForm').addEventListener('submit', async function (e) {
         e.preventDefault();
+        const dateVal = (document.getElementById('interviewDate')?.value || '').trim();
+        const clockVal = (document.getElementById('interviewClock')?.value || '').trim();
+        if (!dateVal || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clockVal)) {
+            alert('Vui lòng chọn ngày và nhập giờ hợp lệ theo định dạng 24h (ví dụ: 09:00 hoặc 14:30).');
+            return;
+        }
+        document.getElementById('interviewTime').value = `${dateVal}T${clockVal}`;
+
         const btn = $(this).find('button[type="submit"]');
         const oldText = btn.text();
         btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span> Đang gửi...');
@@ -1511,5 +1844,94 @@
         background-color: #1e293b !important;
         border-color: #8b5cf6 !important;
         box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25) !important;
+    }
+
+    /* Thanh lọc giai đoạn ATS Pipeline & Dark Mode đầy đủ cho Modal Đặt lịch / Offer */
+    .scv-ats-filter-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: var(--scv-surface, #ffffff);
+        border: 1px solid var(--scv-border, #e2e8f0);
+    }
+    .scv-stage-pill {
+        border: 1px solid var(--scv-border, #e2e8f0);
+        background: var(--scv-surface-muted, #f8fafc);
+        color: var(--scv-text-secondary, #475569);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font-size: 0.83rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .scv-stage-pill:hover { border-color: #3b82f6; color: #2563eb; }
+    .scv-stage-pill.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+    }
+    .scv-stage-cnt {
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        background: rgba(148, 163, 184, 0.22);
+    }
+    .scv-stage-pill.active .scv-stage-cnt {
+        background: rgba(255, 255, 255, 0.25);
+        color: #ffffff;
+    }
+    .scv-ats-search-wrap {
+        position: relative;
+        min-width: 260px;
+        flex: 0 1 320px;
+    }
+    .scv-ats-search-wrap i {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        font-size: 0.82rem;
+    }
+    .scv-ats-search-wrap input {
+        padding-left: 34px;
+        border-radius: 10px;
+    }
+    .scv-cand-jobtitle, .scv-cand-name { color: var(--scv-text, #0f172a); }
+
+    [data-bs-theme="dark"] #approveActionModal .modal-content,
+    [data-bs-theme="dark"] #interviewDetailModal .modal-content,
+    [data-bs-theme="dark"] #offerDetailModal .modal-content {
+        background-color: #1e293b !important;
+        color: #f1f5f9 !important;
+        border: 1px solid #334155 !important;
+    }
+    [data-bs-theme="dark"] #approveActionModal .bg-light,
+    [data-bs-theme="dark"] #interviewDetailModal .bg-light,
+    [data-bs-theme="dark"] #offerDetailModal .bg-light {
+        background-color: #0f172a !important;
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] #approveActionModal .text-dark,
+    [data-bs-theme="dark"] #interviewDetailModal .text-dark,
+    [data-bs-theme="dark"] #offerDetailModal .text-dark {
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] #approveActionModal .form-control,
+    [data-bs-theme="dark"] #approveActionModal .form-select {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] #approveActionModal .nav-pills .nav-link:not(.active) {
+        color: #cbd5e1 !important;
     }
 </style>

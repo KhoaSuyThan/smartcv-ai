@@ -12,11 +12,12 @@
       "Cache",
       "ASP.NET Core"
     ],
-    "context": "Cổng tuyển dụng có 50.000 tin tuyển dụng. Vào khung giờ 9h–11h sáng, trang `/Home/Jobs` mất trung bình 6 giây để tải và CPU SQL Server chạm 95%.",
+    "context": "Cổng tuyển dụng có 50.000 tin tuyển dụng. Vào khung giờ 9h–11h sáng, trang `/Home/Jobs` mất trung bình 6 giây để tải và CPU SQL Server chạm 95%. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Ngân sách hạ tầng giữ nguyên (VPS 2 vCPU / 4GB RAM)",
       "Không được làm mất tính năng tìm kiếm & lọc cơ bản",
-      "Cần khắc phục trong 1 tuần"
+      "Cần khắc phục trong 1 tuần",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -34,7 +35,7 @@
             "consequence": "Phát hiện ngay truy vấn `LIKE '%...%'` + thiếu Composite Index trên `(Status, CreatedAt)` chiếm 85% độ trễ."
           },
           {
-            "text": "Đề xuất nâng cấp ngay server lên 16GB RAM rồi tính tiếp.",
+            "text": "Đề xuất nâng cấp ngay server lên 16GB RAM rồi tính tiếp với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 35,
               "feasibility": 30,
@@ -44,7 +45,7 @@
             "consequence": "Vi phạm ràng buộc ngân sách và chỉ che giấu nút cổ chai truy vấn, vấn đề sẽ sớm quay lại."
           },
           {
-            "text": "Xóa bớt 30.000 tin tuyển dụng cũ cho bảng nhẹ đi.",
+            "text": "Xóa bớt 30.000 tin tuyển dụng cũ cho bảng nhẹ đi để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 25,
               "feasibility": 60,
@@ -54,7 +55,7 @@
             "consequence": "Làm mất dữ liệu lịch sử ứng tuyển và gây lỗi khóa ngoại."
           },
           {
-            "text": "Viết lại toàn bộ hệ thống từ .NET sang Go để chạy nhanh hơn.",
+            "text": "Viết lại toàn bộ hệ thống từ .NET sang Go để chạy nhanh hơn nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 10,
@@ -80,7 +81,7 @@
             "consequence": "Giảm CPU SQL từ 95% xuống dưới 20%, thời gian tải trang rơi từ 6s xuống dưới 150ms."
           },
           {
-            "text": "Cache toàn bộ HTML trang chủ 24 giờ cho mọi người dùng.",
+            "text": "Cache toàn bộ HTML trang chủ 24 giờ cho mọi người dùng để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 40,
               "feasibility": 70,
@@ -90,7 +91,7 @@
             "consequence": "Làm lộ thông tin đăng nhập/CV cá nhân hóa của người dùng này sang người dùng khác."
           },
           {
-            "text": "Tắt luôn tính năng lọc theo địa điểm và mức lương.",
+            "text": "Tắt luôn tính năng lọc theo địa điểm và mức lương với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 30,
               "feasibility": 80,
@@ -100,7 +101,7 @@
             "consequence": "Vi phạm ràng buộc giữ tính năng lọc và làm hỏng trải nghiệm ứng viên."
           },
           {
-            "text": "Tải toàn bộ 50.000 tin về trình duyệt bằng JSON rồi lọc bằng JavaScript.",
+            "text": "Tải toàn bộ 50.000 tin về trình duyệt bằng JSON rồi lọc bằng JavaScript nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 20,
@@ -126,7 +127,7 @@
             "consequence": "Xác nhận định lượng P95 giảm từ 6.1s xuống 120ms, an toàn tuyệt đối khi triển khai."
           },
           {
-            "text": "Tự bấm F5 3 lần trên máy cá nhân thấy nhanh hơn là đẩy thẳng lên Production.",
+            "text": "Tự bấm F5 3 lần trên máy cá nhân thấy nhanh hơn là đẩy thẳng lên Production để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 30,
               "feasibility": 90,
@@ -136,7 +137,7 @@
             "consequence": "Không phát hiện được lỗi tranh chấp cache hay nghẽn kết nối khi có tải đồng thời."
           },
           {
-            "text": "Đợi người dùng phàn nàn tiếp thì mới kiểm tra lại.",
+            "text": "Đợi người dùng phàn nàn tiếp thì mới kiểm tra lại với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -146,7 +147,7 @@
             "consequence": "Thụ động, ảnh hưởng trực tiếp uy tín hệ thống."
           },
           {
-            "text": "Tắt toàn bộ log để giảm tải đĩa cứng.",
+            "text": "Tắt toàn bộ log để giảm tải đĩa cứng để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -173,11 +174,12 @@
       "DevOps",
       "ONNX"
     ],
-    "context": "Hệ thống tuyển dụng cần chạy mô hình Embedding so khớp CV–JD bằng Python FastAPI cùng với ASP.NET Core trên 1 máy AWS EC2 `t3.small` (2 vCPU, 2GB RAM, không GPU). Bản thử nghiệm dùng PyTorch ngốn 1.5GB RAM và liên tục bị OOM Killed.",
+    "context": "Hệ thống tuyển dụng cần chạy mô hình Embedding so khớp CV–JD bằng Python FastAPI cùng với ASP.NET Core trên 1 máy AWS EC2 `t3.small` (2 vCPU, 2GB RAM, không GPU). Bản thử nghiệm dùng PyTorch ngốn 1.5GB RAM và liên tục bị OOM Killed. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Tổng RAM 2 container <= 1.7GB",
       "Độ trễ mỗi request < 100ms",
-      "Không thay đổi Database"
+      "Không thay đổi Database",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -195,7 +197,7 @@
             "consequence": "RAM Private Commit giảm hơn 50% (xuống ~550MB), độ tương đồng vector giữ > 0.9999."
           },
           {
-            "text": "Tăng lên 4 Uvicorn workers để xử lý nhanh hơn.",
+            "text": "Tăng lên 4 Uvicorn workers để xử lý nhanh hơn để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 40,
@@ -205,7 +207,7 @@
             "consequence": "Nhân 4 bản sao mô hình trong RAM (~6GB) làm container chết OOM ngay khi khởi động."
           },
           {
-            "text": "Đổi sang mô hình LLM 7B chạy local trên CPU.",
+            "text": "Đổi sang mô hình LLM 7B chạy local trên CPU với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 5,
@@ -215,7 +217,7 @@
             "consequence": "LLM 7B cần tối thiểu 5–8GB RAM và mất > 20s/request."
           },
           {
-            "text": "Bỏ luôn AI Embedding, thay bằng so sánh khớp chuỗi `==`.",
+            "text": "Bỏ luôn AI Embedding, thay bằng so sánh khớp chuỗi `==` với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -241,7 +243,7 @@
             "consequence": "Chỉ encode tin mới/đổi nội dung, truy vấn xếp hạng toàn bộ 336 tin chỉ mất < 20ms."
           },
           {
-            "text": "Encode lại toàn bộ 336 tin mỗi lần người dùng F5.",
+            "text": "Encode lại toàn bộ 336 tin mỗi lần người dùng F5 để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 50,
@@ -251,7 +253,7 @@
             "consequence": "Mỗi lượt truy cập tốn 5–8 giây CPU, dễ sập server khi có 3 người dùng cùng lúc."
           },
           {
-            "text": "Chỉ chấm 10 tin mới nhất và bỏ qua 326 tin còn lại.",
+            "text": "Chỉ chấm 10 tin mới nhất và bỏ qua 326 tin còn lại nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 40,
               "feasibility": 90,
@@ -261,7 +263,7 @@
             "consequence": "Làm ứng viên bỏ lỡ các tin phù hợp nhất nằm ở các trang sau."
           },
           {
-            "text": "Lưu 336 vector dạng chuỗi JSON khổng lồ vào Cookie trình duyệt.",
+            "text": "Lưu 336 vector dạng chuỗi JSON khổng lồ vào Cookie trình duyệt nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 10,
@@ -287,7 +289,7 @@
             "consequence": "Chống OOM đột biến, chặn truy cập trái phép từ Internet vào AI service."
           },
           {
-            "text": "Mở công khai port 8000 ra Internet cho tiện gọi trực tiếp từ trình duyệt.",
+            "text": "Mở công khai port 8000 ra Internet cho tiện gọi trực tiếp từ trình duyệt để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -297,7 +299,7 @@
             "consequence": "Bị bot/kẻ xấu spam gọi miễn phí làm sập CPU/RAM trong vài phút."
           },
           {
-            "text": "Tắt cơ chế restart container để đỡ tốn tài nguyên.",
+            "text": "Tắt cơ chế restart container để đỡ tốn tài nguyên với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 25,
               "feasibility": 80,
@@ -307,7 +309,7 @@
             "consequence": "Dịch vụ chết hẳn không tự phục hồi nếu gặp sự cố tạm thời."
           },
           {
-            "text": "Tải lại file mô hình 220MB từ mạng mỗi lần restart container.",
+            "text": "Tải lại file mô hình 220MB từ mạng mỗi lần restart container để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 30,
               "feasibility": 70,
@@ -333,10 +335,11 @@
       "Playwright",
       "Performance"
     ],
-    "context": "Tính năng xuất CV PDF dùng Playwright Chromium headless. Mỗi tiến trình Chromium tốn ~350MB RAM. Khi 10 sinh viên bấm 'Tải PDF' cùng lúc trong ngày hội việc làm, server 4GB RAM lập tức sập.",
+    "context": "Tính năng xuất CV PDF dùng Playwright Chromium headless. Mỗi tiến trình Chromium tốn ~350MB RAM. Khi 10 sinh viên bấm 'Tải PDF' cùng lúc trong ngày hội việc làm, server 4GB RAM lập tức sập. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Giữ chất lượng xuất Vector PDF sắc nét",
-      "Không làm mất yêu cầu của sinh viên"
+      "Không làm mất yêu cầu của sinh viên",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -354,7 +357,7 @@
             "consequence": "Đỉnh RAM luôn nằm gọn dưới ~500MB, tốc độ xuất PDF mỗi lượt còn nhanh hơn vì không khởi động lại Chromium."
           },
           {
-            "text": "Chặn hoàn toàn tính năng xuất PDF vào giờ cao điểm.",
+            "text": "Chặn hoàn toàn tính năng xuất PDF vào giờ cao điểm nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -364,7 +367,7 @@
             "consequence": "Làm gián đoạn trải nghiệm cốt lõi đúng lúc sự kiện cần nhất."
           },
           {
-            "text": "Mỗi request tạo mới `IPlaywright` và `LaunchAsync()` nhưng không cần `Dispose()`.",
+            "text": "Mỗi request tạo mới `IPlaywright` và `LaunchAsync()` nhưng không cần `Dispose()` nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 30,
@@ -374,7 +377,7 @@
             "consequence": "Gây zombie Chromium processes làm đầy RAM chỉ sau vài phút."
           },
           {
-            "text": "Tăng timeout HTTP lên 10 phút và để 10 Chromium chạy song song.",
+            "text": "Tăng timeout HTTP lên 10 phút và để 10 Chromium chạy song song nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 40,
@@ -400,7 +403,7 @@
             "consequence": "Thời gian render PDF giảm từ ~6s xuống ~1.2s, giải phóng slot hàng đợi nhanh gấp 5 lần."
           },
           {
-            "text": "Thêm `Task.Delay(10000)` cho chắc chắn tải đủ font.",
+            "text": "Thêm `Task.Delay(10000)` cho chắc chắn tải đủ font nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 25,
               "feasibility": 80,
@@ -410,7 +413,7 @@
             "consequence": "Giữ chặt slot Chromium quá lâu gây tắc nghẽn hàng đợi."
           },
           {
-            "text": "Chụp ảnh màn hình JPEG chất lượng thấp rồi nhúng vào PDF.",
+            "text": "Chụp ảnh màn hình JPEG chất lượng thấp rồi nhúng vào PDF nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 40,
               "feasibility": 75,
@@ -420,7 +423,7 @@
             "consequence": "Mất khả năng bôi đen chữ (ATS không đọc được) và chữ bị mờ vỡ."
           },
           {
-            "text": "Để trình duyệt tải cả chatbot, quảng cáo và ảnh nền 4K.",
+            "text": "Để trình duyệt tải cả chatbot, quảng cáo và ảnh nền 4K để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -446,7 +449,7 @@
             "consequence": "Người dùng luôn tải được CV trong mọi tình huống, không gặp màn hình lỗi 500 trắng."
           },
           {
-            "text": "Trả nguyên mã lỗi 500 Exception cho người dùng tự hiểu.",
+            "text": "Trả nguyên mã lỗi 500 Exception cho người dùng tự hiểu để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -456,7 +459,7 @@
             "consequence": "Gây hoang mang và lộ thông tin hệ thống."
           },
           {
-            "text": "Cho nút tải bấm liên tục 10 lần không khóa `disabled`.",
+            "text": "Cho nút tải bấm liên tục 10 lần không khóa `disabled` nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -466,7 +469,7 @@
             "consequence": "Người dùng bấm liên tiếp tạo thêm 10 request trùng lặp làm nghẽn server."
           },
           {
-            "text": "Tự động đăng xuất người dùng nếu quá 5 giây.",
+            "text": "Tự động đăng xuất người dùng nếu quá 5 giây với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -492,11 +495,12 @@
       "Privacy",
       "Backend"
     ],
-    "context": "Bạn cần cho phép ứng viên chia sẻ trang Portfolio qua link công khai `/p/{slug}` để gửi nhà tuyển dụng, nhưng phải chống bot cào Email/SĐT cá nhân và chống gian lận lượt xem.",
+    "context": "Bạn cần cho phép ứng viên chia sẻ trang Portfolio qua link công khai `/p/{slug}` để gửi nhà tuyển dụng, nhưng phải chống bot cào Email/SĐT cá nhân và chống gian lận lượt xem. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Nhà tuyển dụng vẫn liên hệ được ứng viên",
       "Không lưu IP thô gây vi phạm quyền riêng tư",
-      "Không bắt nhà tuyển dụng giải CAPTCHA khó chịu ở lần xem đầu"
+      "Không bắt nhà tuyển dụng giải CAPTCHA khó chịu ở lần xem đầu",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -514,7 +518,7 @@
             "consequence": "Chặn crawler thu thập hàng loạt SĐT/Email rác mà vẫn thuận tiện cho nhà tuyển dụng thật."
           },
           {
-            "text": "Hiển thị công khai nguyên văn Email, SĐT và địa chỉ nhà riêng cho mọi bot.",
+            "text": "Hiển thị công khai nguyên văn Email, SĐT và địa chỉ nhà riêng cho mọi bot với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 100,
@@ -524,7 +528,7 @@
             "consequence": "Dễ bị crawler cào dữ liệu spam lừa đảo, vi phạm an toàn thông tin cá nhân."
           },
           {
-            "text": "Ẩn vĩnh viễn mọi cách liên hệ kể cả khi đã đăng nhập.",
+            "text": "Ẩn vĩnh viễn mọi cách liên hệ kể cả khi đã đăng nhập với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 30,
               "feasibility": 90,
@@ -534,7 +538,7 @@
             "consequence": "Nhà tuyển dụng không thể liên hệ phỏng vấn ứng viên."
           },
           {
-            "text": "Chuyển đường dẫn sang số tự tăng `/portfolio/1`, `/portfolio/2`.",
+            "text": "Chuyển đường dẫn sang số tự tăng `/portfolio/1`, `/portfolio/2` để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -560,7 +564,7 @@
             "consequence": "Chống F5 spam và đếm Unique View chính xác theo ngày mà không thể suy ngược IP thật."
           },
           {
-            "text": "Lưu nguyên địa chỉ IP thật và tọa độ GPS vĩnh viễn trong CSDL.",
+            "text": "Lưu nguyên địa chỉ IP thật và tọa độ GPS vĩnh viễn trong CSDL với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -570,7 +574,7 @@
             "consequence": "Vi phạm trực tiếp ràng buộc không lưu IP thô và rủi ro lộ dữ liệu cá nhân."
           },
           {
-            "text": "Mỗi lần F5 cộng thêm 1 lượt xem không cần lọc gì cả.",
+            "text": "Mỗi lần F5 cộng thêm 1 lượt xem không cần lọc gì cả để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 20,
               "feasibility": 100,
@@ -580,7 +584,7 @@
             "consequence": "Số liệu ảo bị thổi phồng bởi bot và chính chủ tự xem."
           },
           {
-            "text": "Không đếm lượt xem nữa để đỡ phải xử lý.",
+            "text": "Không đếm lượt xem nữa để đỡ phải xử lý để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 100,
@@ -606,7 +610,7 @@
             "consequence": "Ứng viên kiểm soát 100% quyền riêng tư hồ sơ trong toàn bộ vòng đời tìm việc."
           },
           {
-            "text": "Bắt ứng viên xóa luôn CV khỏi tài khoản nếu muốn thu hồi link.",
+            "text": "Bắt ứng viên xóa luôn CV khỏi tài khoản nếu muốn thu hồi link với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 85,
@@ -616,7 +620,7 @@
             "consequence": "Làm mất công sức soạn CV của người dùng."
           },
           {
-            "text": "Đặt mật khẩu cố định chung `123456` cho tất cả mọi người.",
+            "text": "Đặt mật khẩu cố định chung `123456` cho tất cả mọi người nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -626,7 +630,7 @@
             "consequence": "Không có giá trị bảo mật thực tế."
           },
           {
-            "text": "Chỉ cho tắt công khai sau 30 ngày kể từ lúc tạo.",
+            "text": "Chỉ cho tắt công khai sau 30 ngày kể từ lúc tạo nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -652,10 +656,11 @@
       "Concurrency",
       "SQL"
     ],
-    "context": "Hai chuyên viên HR cùng mở một hồ sơ ứng viên đang ở trạng thái 'Chờ duyệt' và cùng bấm 'Duyệt & Đặt lịch' gần như đồng thời, dẫn đến ứng viên nhận 2 email mời phỏng vấn với 2 khung giờ khác nhau.",
+    "context": "Hai chuyên viên HR cùng mở một hồ sơ ứng viên đang ở trạng thái 'Chờ duyệt' và cùng bấm 'Duyệt & Đặt lịch' gần như đồng thời, dẫn đến ứng viên nhận 2 email mời phỏng vấn với 2 khung giờ khác nhau. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Không được gửi email trùng lặp",
-      "Đảm bảo dữ liệu trạng thái nhất quán 100%"
+      "Đảm bảo dữ liệu trạng thái nhất quán 100%",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -673,7 +678,7 @@
             "consequence": "Chặn tuyệt đối ghi đè đồng thời ở tầng DB, không bị khóa bảng diện rộng."
           },
           {
-            "text": "Chỉ vô hiệu hóa nút bấm bằng JavaScript trên trình duyệt.",
+            "text": "Chỉ vô hiệu hóa nút bấm bằng JavaScript trên trình duyệt nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 35,
               "feasibility": 90,
@@ -683,7 +688,7 @@
             "consequence": "Không ngăn được 2 HR mở trên 2 máy tính khác nhau cùng bấm."
           },
           {
-            "text": "Đặt `Thread.Sleep(2000)` trước khi lưu vào DB.",
+            "text": "Đặt `Thread.Sleep(2000)` trước khi lưu vào DB để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 70,
@@ -693,7 +698,7 @@
             "consequence": "Chỉ làm chậm hệ thống chứ không giải quyết race condition."
           },
           {
-            "text": "Cho phép lưu cả 2 lịch rồi nhờ ứng viên tự chọn 1 cái.",
+            "text": "Cho phép lưu cả 2 lịch rồi nhờ ứng viên tự chọn 1 cái nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -719,7 +724,7 @@
             "consequence": "Loại bỏ hoàn toàn trường hợp gửi email ma khi DB rollback hoặc bị trùng."
           },
           {
-            "text": "Gửi email trước rồi mới chạy `SaveChangesAsync()`.",
+            "text": "Gửi email trước rồi mới chạy `SaveChangesAsync()` với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -729,7 +734,7 @@
             "consequence": "Nếu DB lỗi hoặc conflict, ứng viên vẫn nhận email mời dù chưa có lịch."
           },
           {
-            "text": "Gửi email ngay trong vòng lặp retry không có khóa chống trùng.",
+            "text": "Gửi email ngay trong vòng lặp retry không có khóa chống trùng với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -739,7 +744,7 @@
             "consequence": "Có thể spam nhiều email giống nhau khi mạng chập chờn."
           },
           {
-            "text": "Không gửi email nữa, bắt ứng viên tự lên web kiểm tra mỗi ngày.",
+            "text": "Không gửi email nữa, bắt ứng viên tự lên web kiểm tra mỗi ngày nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -765,7 +770,7 @@
             "consequence": "HR hiểu ngay tình huống và cập nhật đúng dữ liệu thực tế."
           },
           {
-            "text": "Báo thành công giả để HR không lo lắng.",
+            "text": "Báo thành công giả để HR không lo lắng nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -775,7 +780,7 @@
             "consequence": "Làm HR tưởng lịch của mình đã được gửi."
           },
           {
-            "text": "Chuyển trang trắng lỗi 500.",
+            "text": "Chuyển trang trắng lỗi 500 nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -785,7 +790,7 @@
             "consequence": "Trải nghiệm kém và làm HR thử bấm lại nhiều lần."
           },
           {
-            "text": "Khóa tài khoản HR thứ 2 trong 15 phút.",
+            "text": "Khóa tài khoản HR thứ 2 trong 15 phút với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -812,10 +817,11 @@
       "Backend",
       "Resilience"
     ],
-    "context": "Tính năng viết Cover Letter và chấm điểm phỏng vấn ưu tiên chạy Local LLM (Ollama) để miễn phí và bảo mật, nhưng đôi khi máy chủ Ollama quá tải (timeout > 25s) hoặc bị tắt bảo trì.",
+    "context": "Tính năng viết Cover Letter và chấm điểm phỏng vấn ưu tiên chạy Local LLM (Ollama) để miễn phí và bảo mật, nhưng đôi khi máy chủ Ollama quá tải (timeout > 25s) hoặc bị tắt bảo trì. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Không được làm rò rỉ PII (Email, SĐT, Tên thật) khi fallback lên Cloud",
-      "Người dùng không phải chờ treo quá lâu"
+      "Người dùng không phải chờ treo quá lâu",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -833,7 +839,7 @@
             "consequence": "Đảm bảo tỷ lệ thành công ~99.5% mà vẫn tôn trọng tuyệt đối quyền riêng tư dữ liệu."
           },
           {
-            "text": "Gửi thẳng nguyên văn CV gốc (gồm cả SĐT, địa chỉ nhà) lên mọi Cloud API ngay khi Ollama chậm.",
+            "text": "Gửi thẳng nguyên văn CV gốc (gồm cả SĐT, địa chỉ nhà) lên mọi Cloud API ngay khi Ollama chậm nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -843,7 +849,7 @@
             "consequence": "Vi phạm ràng buộc bảo mật PII và quyền đồng ý của người dùng."
           },
           {
-            "text": "Retry Ollama 20 lần liên tiếp, mỗi lần chờ 60 giây.",
+            "text": "Retry Ollama 20 lần liên tiếp, mỗi lần chờ 60 giây nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -853,7 +859,7 @@
             "consequence": "Treo request 20 phút và làm cạn thread pool ASP.NET Core."
           },
           {
-            "text": "Bỏ Local LLM hoàn toàn, chỉ dùng 1 khóa Cloud API duy nhất không dự phòng.",
+            "text": "Bỏ Local LLM hoàn toàn, chỉ dùng 1 khóa Cloud API duy nhất không dự phòng với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 35,
               "feasibility": 80,
@@ -879,7 +885,7 @@
             "consequence": "Frontend nhận đúng 1 hợp đồng DTO thống nhất bất kể nguồn là Local hay Cloud."
           },
           {
-            "text": "Để mỗi Controller tự regex chuỗi JSON thô theo từng model.",
+            "text": "Để mỗi Controller tự regex chuỗi JSON thô theo từng model để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 35,
               "feasibility": 70,
@@ -889,7 +895,7 @@
             "consequence": "Trùng lặp code, dễ vỡ khi nâng cấp model."
           },
           {
-            "text": "Hiển thị nguyên văn chuỗi lỗi JSON lên giao diện.",
+            "text": "Hiển thị nguyên văn chuỗi lỗi JSON lên giao diện để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -899,7 +905,7 @@
             "consequence": "Phá hỏng UI và trải nghiệm người dùng."
           },
           {
-            "text": "Ép model trả về HTML rồi chèn thẳng vào `innerHTML`.",
+            "text": "Ép model trả về HTML rồi chèn thẳng vào `innerHTML` để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 50,
@@ -925,7 +931,7 @@
             "consequence": "Minh bạch học thuật/vận hành và dễ dàng phát hiện sớm khi Ollama quá tải."
           },
           {
-            "text": "Ghi toàn bộ nội dung CV nguyên bản của người dùng vào file text công khai.",
+            "text": "Ghi toàn bộ nội dung CV nguyên bản của người dùng vào file text công khai với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -935,7 +941,7 @@
             "consequence": "Rò rỉ nghiêm trọng dữ liệu người dùng."
           },
           {
-            "text": "Không ghi bất kỳ số liệu độ trễ hay tỷ lệ lỗi nào.",
+            "text": "Không ghi bất kỳ số liệu độ trễ hay tỷ lệ lỗi nào với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -945,7 +951,7 @@
             "consequence": "Không có cơ sở đo đạc hiệu năng khi tối ưu hoặc bảo vệ đề tài."
           },
           {
-            "text": "Tự động ẩn thông báo lỗi và trả về văn bản rỗng.",
+            "text": "Tự động ẩn thông báo lỗi và trả về văn bản rỗng nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -974,7 +980,8 @@
     "context": "Hệ thống có 2 trình tạo CV: bản Vue (lưu JSON có cấu trúc `general`, `sections`) và bản Canvas kéo-thả tự do (lưu tọa độ `x, y, width, height, elements`). Các tính năng AI So khớp việc làm, Portfolio và Phỏng vấn đều đang đọc `Resumes.JsonContent`.",
     "constraints": [
       "Không làm hỏng dữ liệu của 1.000 CV Vue cũ",
-      "AI Matching & Portfolio phải đọc được ngay CV Canvas mới"
+      "AI Matching & Portfolio phải đọc được ngay CV Canvas mới",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -992,7 +999,7 @@
             "consequence": "Toàn bộ consumer cũ (AI Matching, Portfolio, Interview) đọc mượt CV Canvas mà không cần viết lại."
           },
           {
-            "text": "Xóa hết trường cũ trong `JsonContent`, chỉ lưu mảng tọa độ `{x, y, text}`.",
+            "text": "Xóa hết trường cũ trong `JsonContent`, chỉ lưu mảng tọa độ `{x, y, text}` với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 60,
@@ -1002,7 +1009,7 @@
             "consequence": "Phá vỡ toàn bộ AI Matching, Portfolio Timeline và Mock Interview."
           },
           {
-            "text": "Nhân đôi toàn bộ Controller AI/Portfolio riêng cho Canvas.",
+            "text": "Nhân đôi toàn bộ Controller AI/Portfolio riêng cho Canvas để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 35,
               "feasibility": 50,
@@ -1012,7 +1019,7 @@
             "consequence": "Nhân đôi nợ kỹ thuật và cực kỳ khó đồng bộ khi sửa bug."
           },
           {
-            "text": "Bắt người dùng tự gõ lại nội dung CV lần thứ 2 cho AI đọc.",
+            "text": "Bắt người dùng tự gõ lại nội dung CV lần thứ 2 cho AI đọc để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -1038,7 +1045,7 @@
             "consequence": "Loại bỏ hoàn toàn lỗi lưu ngầm thất bại (silent failure) và giảm tải request thừa."
           },
           {
-            "text": "Gọi API lưu sau mỗi pixel di chuyển chuột (`mousemove`).",
+            "text": "Gọi API lưu sau mỗi pixel di chuyển chuột (`mousemove`) với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 20,
@@ -1048,7 +1055,7 @@
             "consequence": "Bắn hàng trăm request/giây làm sập backend."
           },
           {
-            "text": "Gọi `fetch` nhưng không kiểm tra `response.ok` và luôn báo 'Đã lưu'.",
+            "text": "Gọi `fetch` nhưng không kiểm tra `response.ok` và luôn báo 'Đã lưu' với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -1058,7 +1065,7 @@
             "consequence": "Gây mất sạch bài làm khi hết phiên đăng nhập hoặc rớt mạng."
           },
           {
-            "text": "Chỉ lưu vào biến RAM JS, tắt tab là mất.",
+            "text": "Chỉ lưu vào biến RAM JS, tắt tab là mất để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -1084,7 +1091,7 @@
             "consequence": "Chặn XSS, DoS payload lớn và IDOR ngay tại cổng API."
           },
           {
-            "text": "Tin tưởng tuyệt đối dữ liệu JSON gửi từ trình duyệt.",
+            "text": "Tin tưởng tuyệt đối dữ liệu JSON gửi từ trình duyệt để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 100,
@@ -1094,7 +1101,7 @@
             "consequence": "Dễ bị chèn XSS hoặc ghi đè CV của người khác."
           },
           {
-            "text": "Khóa không cho người dùng thêm bất kỳ hình khối hay ảnh nào.",
+            "text": "Khóa không cho người dùng thêm bất kỳ hình khối hay ảnh nào nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -1104,7 +1111,7 @@
             "consequence": "Làm mất tính năng thiết kế tự do của Canvas Studio."
           },
           {
-            "text": "Chuyển toàn bộ JSON sang ảnh PNG lưu trong cột `NVARCHAR(MAX)`.",
+            "text": "Chuyển toàn bộ JSON sang ảnh PNG lưu trong cột `NVARCHAR(MAX)` nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 40,
@@ -1130,11 +1137,12 @@
       "Web Speech",
       "UX"
     ],
-    "context": "Phòng phỏng vấn giọng nói dùng Web Speech API trên Chrome nhận tiếng Việt rất nhanh (~0ms), nhưng trên Firefox lại không hỗ trợ; còn dùng Whisper server cho mọi người thì chậm 2–3 giây và tốn băng thông.",
+    "context": "Phòng phỏng vấn giọng nói dùng Web Speech API trên Chrome nhận tiếng Việt rất nhanh (~0ms), nhưng trên Firefox lại không hỗ trợ; còn dùng Whisper server cho mọi người thì chậm 2–3 giây và tốn băng thông. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Người dùng Chrome/Edge có trải nghiệm nhanh nhất",
       "Người dùng Firefox vẫn dùng được giọng nói",
-      "Không tự gửi bài nháp khi đang xử lý âm thanh"
+      "Không tự gửi bài nháp khi đang xử lý âm thanh",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -1152,7 +1160,7 @@
             "consequence": "90% người dùng đạt độ trễ 0ms không tốn tài nguyên server, 100% trình duyệt còn lại vẫn chạy mượt."
           },
           {
-            "text": "Chặn người dùng Firefox vào trang phỏng vấn.",
+            "text": "Chặn người dùng Firefox vào trang phỏng vấn với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -1162,7 +1170,7 @@
             "consequence": "Vi phạm yêu cầu hỗ trợ đa trình duyệt."
           },
           {
-            "text": "Bắt mọi người dùng gửi file WAV không nén 48kHz stereo lên server.",
+            "text": "Bắt mọi người dùng gửi file WAV không nén 48kHz stereo lên server nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 25,
               "feasibility": 60,
@@ -1172,7 +1180,7 @@
             "consequence": "Tốn băng thông gấp 6 lần và tăng độ trễ trên mọi trình duyệt."
           },
           {
-            "text": "Bỏ luôn tính năng giọng nói, chỉ cho gõ phím.",
+            "text": "Bỏ luôn tính năng giọng nói, chỉ cho gõ phím nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -1198,7 +1206,7 @@
             "consequence": "Không bao giờ gửi câu trả lời dở dang lên AI chấm điểm sai."
           },
           {
-            "text": "Cứ để phím Enter gửi câu trống rồi báo lỗi sau.",
+            "text": "Cứ để phím Enter gửi câu trống rồi báo lỗi sau với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -1208,7 +1216,7 @@
             "consequence": "Làm mất lượt trả lời và bị chấm 0 điểm oan."
           },
           {
-            "text": "Xóa sạch toàn bộ nội dung ô nhập nếu Whisper lỗi mạng.",
+            "text": "Xóa sạch toàn bộ nội dung ô nhập nếu Whisper lỗi mạng nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -1218,7 +1226,7 @@
             "consequence": "Mất công sức câu trả lời dài của ứng viên."
           },
           {
-            "text": "Tắt luôn phím Enter trên toàn trang web.",
+            "text": "Tắt luôn phím Enter trên toàn trang web để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 30,
               "feasibility": 85,
@@ -1244,7 +1252,7 @@
             "consequence": "Cache HIT phản hồi trong ~10ms (nhanh hơn ~80 lần) và không bị chồng tiếng 2 câu cùng lúc."
           },
           {
-            "text": "Lưu âm thanh vô hạn không xóa cho đến khi đầy ổ cứng.",
+            "text": "Lưu âm thanh vô hạn không xóa cho đến khi đầy ổ cứng với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 30,
               "feasibility": 80,
@@ -1254,7 +1262,7 @@
             "consequence": "Dẫn đến hết dung lượng ổ đĩa VPS."
           },
           {
-            "text": "Ép giọng tiếng Anh đọc văn bản tiếng Việt để khỏi gọi API.",
+            "text": "Ép giọng tiếng Anh đọc văn bản tiếng Việt để khỏi gọi API để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -1264,7 +1272,7 @@
             "consequence": "Âm thanh biến dạng hoàn toàn không thể nghe hiểu."
           },
           {
-            "text": "Phát song song tất cả các câu hỏi ngay khi vừa mở trang.",
+            "text": "Phát song song tất cả các câu hỏi ngay khi vừa mở trang với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -1290,10 +1298,11 @@
       "DevOps",
       "Backend"
     ],
-    "context": "Bạn cần thêm cột `PrimaryPortfolioResumeId` và đổi kiểu một cột đang có trên bảng `Users` (500.000 dòng) ở môi trường Production đang có người dùng hoạt động 24/7.",
+    "context": "Bạn cần thêm cột `PrimaryPortfolioResumeId` và đổi kiểu một cột đang có trên bảng `Users` (500.000 dòng) ở môi trường Production đang có người dùng hoạt động 24/7. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Không mất dữ liệu",
-      "Không làm lỗi ứng dụng phiên bản cũ trong lúc rolling update"
+      "Không làm lỗi ứng dụng phiên bản cũ trong lúc rolling update",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -1311,7 +1320,7 @@
             "consequence": "Triển khai Zero-downtime, có thể rollback code tức thì mà không hỏng DB."
           },
           {
-            "text": "Xóa cột cũ và đổi tên trực tiếp ngay trước khi deploy code mới.",
+            "text": "Xóa cột cũ và đổi tên trực tiếp ngay trước khi deploy code mới nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -1321,7 +1330,7 @@
             "consequence": "Toàn bộ instance code cũ đang chạy lập tức sập 500 vì lỗi `Invalid column name`."
           },
           {
-            "text": "Chạy 1 lệnh `UPDATE` 500.000 dòng trong 1 transaction duy nhất giờ cao điểm.",
+            "text": "Chạy 1 lệnh `UPDATE` 500.000 dòng trong 1 transaction duy nhất giờ cao điểm để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 25,
               "feasibility": 70,
@@ -1331,7 +1340,7 @@
             "consequence": "Gây Lock Escalation khóa toàn bảng `Users`, chặn đăng nhập toàn hệ thống."
           },
           {
-            "text": "Drop bảng `Users` tạo lại rồi import từ file Excel backup.",
+            "text": "Drop bảng `Users` tạo lại rồi import từ file Excel backup để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 5,
               "feasibility": 20,
@@ -1357,7 +1366,7 @@
             "consequence": "Script mang tính lũy đẳng (idempotent), chạy 1 lần hay 100 lần đều an toàn tuyệt đối."
           },
           {
-            "text": "Chỉ chạy tay lệnh `ALTER TABLE` trực tiếp trên SSMS rồi quên cập nhật repo.",
+            "text": "Chỉ chạy tay lệnh `ALTER TABLE` trực tiếp trên SSMS rồi quên cập nhật repo nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -1367,7 +1376,7 @@
             "consequence": "Môi trường mới/đồng đội pull code về sẽ sập ngay vì lệch schema."
           },
           {
-            "text": "Tắt kiểm tra khóa ngoại vĩnh viễn trên toàn Database.",
+            "text": "Tắt kiểm tra khóa ngoại vĩnh viễn trên toàn Database với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -1377,7 +1386,7 @@
             "consequence": "Phá hủy toàn vẹn tham chiếu (Referential Integrity) của dữ liệu."
           },
           {
-            "text": "Bỏ qua lỗi migration bằng `catch {}` rỗng.",
+            "text": "Bỏ qua lỗi migration bằng `catch {}` rỗng nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 20,
               "feasibility": 85,
@@ -1403,7 +1412,7 @@
             "consequence": "Loại bỏ bất ngờ về hiệu năng và đảm bảo luôn có đường lùi an toàn."
           },
           {
-            "text": "Chạy thẳng lên Production vào giữa trưa thứ 6.",
+            "text": "Chạy thẳng lên Production vào giữa trưa thứ 6 để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -1413,7 +1422,7 @@
             "consequence": "Rủi ro sự cố nghiêm trọng đúng lúc ít người trực hỗ trợ nhất."
           },
           {
-            "text": "Chỉ đọc qua script bằng mắt thường là đủ.",
+            "text": "Chỉ đọc qua script bằng mắt thường là đủ với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 25,
               "feasibility": 95,
@@ -1423,7 +1432,7 @@
             "consequence": "Rất dễ bỏ sót lỗi ràng buộc khóa ngoại hoặc dữ liệu NULL bất thường."
           },
           {
-            "text": "Khởi động lại máy chủ SQL trước khi kiểm tra lỗi.",
+            "text": "Khởi động lại máy chủ SQL trước khi kiểm tra lỗi để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -1449,11 +1458,12 @@
       "Rate Limit",
       "Backend"
     ],
-    "context": "Trang nộp phản hồi & liên hệ công khai bị bot gửi 10.000 request rác trong 10 phút làm đầy bảng Database và nghẽn dịch vụ gửi email.",
+    "context": "Trang nộp phản hồi & liên hệ công khai bị bot gửi 10.000 request rác trong 10 phút làm đầy bảng Database và nghẽn dịch vụ gửi email. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Người dùng thật vẫn gửi được dễ dàng",
       "Không làm sập DB",
-      "Chi phí 0 đồng"
+      "Chi phí 0 đồng",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -1471,7 +1481,7 @@
             "consequence": "Cắt ngay > 99% lưu lượng spam trước khi chạm vào SQL Server và SMTP."
           },
           {
-            "text": "Tăng kích thước ổ cứng Database để chứa hết tin rác.",
+            "text": "Tăng kích thước ổ cứng Database để chứa hết tin rác để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 50,
@@ -1481,7 +1491,7 @@
             "consequence": "Tốn tiền và làm hỏng dữ liệu thật lẫn uy tín hộp thư."
           },
           {
-            "text": "Chặn toàn bộ địa chỉ IP từ Việt Nam.",
+            "text": "Chặn toàn bộ địa chỉ IP từ Việt Nam nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -1491,7 +1501,7 @@
             "consequence": "Chặn nhầm gần như 100% người dùng thật."
           },
           {
-            "text": "Chỉ kiểm tra độ dài chuỗi bằng JavaScript trên trình duyệt.",
+            "text": "Chỉ kiểm tra độ dài chuỗi bằng JavaScript trên trình duyệt với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -1517,7 +1527,7 @@
             "consequence": "Không làm phiền người dùng thật nhưng loại bỏ hầu hết bot tự động."
           },
           {
-            "text": "Bắt người dùng giải 5 bài toán tích phân trước khi gửi liên hệ.",
+            "text": "Bắt người dùng giải 5 bài toán tích phân trước khi gửi liên hệ nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -1527,7 +1537,7 @@
             "consequence": "Người dùng thật bỏ đi 95%."
           },
           {
-            "text": "Cho phép gửi 10MB văn bản trong 1 tin nhắn liên hệ.",
+            "text": "Cho phép gửi 10MB văn bản trong 1 tin nhắn liên hệ nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -1537,7 +1547,7 @@
             "consequence": "Tạo lỗ hổng DoS bộ nhớ và DB."
           },
           {
-            "text": "Bỏ luôn trang liên hệ khỏi website.",
+            "text": "Bỏ luôn trang liên hệ khỏi website với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -1563,7 +1573,7 @@
             "consequence": "Bảo vệ danh tiếng tên miền gửi thư và giữ thời gian phản hồi API dưới 50ms."
           },
           {
-            "text": "Gửi đồng thời 10 email CC cho toàn bộ nhân viên công ty mỗi khi có 1 liên hệ.",
+            "text": "Gửi đồng thời 10 email CC cho toàn bộ nhân viên công ty mỗi khi có 1 liên hệ với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -1573,7 +1583,7 @@
             "consequence": "Khuếch đại đợt tấn công spam gấp 10 lần."
           },
           {
-            "text": "Đặt mật khẩu Gmail cá nhân trực tiếp vào code JavaScript frontend.",
+            "text": "Đặt mật khẩu Gmail cá nhân trực tiếp vào code JavaScript frontend nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 5,
               "feasibility": 30,
@@ -1583,7 +1593,7 @@
             "consequence": "Lộ hoàn toàn tài khoản email ra công khai."
           },
           {
-            "text": "Không giới hạn số lượng email gửi mỗi phút.",
+            "text": "Không giới hạn số lượng email gửi mỗi phút để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -1609,10 +1619,11 @@
       "Web",
       "UX"
     ],
-    "context": "Điểm Lighthouse Mobile của trang chủ chỉ đạt 48/100 với Largest Contentful Paint (LCP) lên tới 4.8 giây. Người dùng di động thoát trang trước khi kịp thấy nút 'Tạo CV ngay'.",
+    "context": "Điểm Lighthouse Mobile của trang chủ chỉ đạt 48/100 với Largest Contentful Paint (LCP) lên tới 4.8 giây. Người dùng di động thoát trang trước khi kịp thấy nút 'Tạo CV ngay'. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Giữ nguyên thẩm mỹ giao diện",
-      "Không cần viết lại framework"
+      "Không cần viết lại framework",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -1630,7 +1641,7 @@
             "consequence": "Phát hiện ảnh Hero PNG nặng 2.4MB bị tải trễ sau 6 file CSS/JS render-blocking."
           },
           {
-            "text": "Đoán do server chậm rồi yêu cầu nâng băng thông mạng.",
+            "text": "Đoán do server chậm rồi yêu cầu nâng băng thông mạng với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 25,
               "feasibility": 50,
@@ -1640,7 +1651,7 @@
             "consequence": "Không xử lý được ảnh 2.4MB và CSS/JS chặn render trên mạng 4G."
           },
           {
-            "text": "Xóa hết hình ảnh trên toàn website.",
+            "text": "Xóa hết hình ảnh trên toàn website với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 85,
@@ -1650,7 +1661,7 @@
             "consequence": "Vi phạm ràng buộc giữ thẩm mỹ giao diện."
           },
           {
-            "text": "Tắt chế độ xem trên điện thoại.",
+            "text": "Tắt chế độ xem trên điện thoại để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 5,
               "feasibility": 80,
@@ -1676,7 +1687,7 @@
             "consequence": "LCP giảm mạnh xuống ~1.4s và CLS về 0 nhờ khai báo sẵn kích thước ảnh."
           },
           {
-            "text": "Gắn `loading='lazy'` lên ảnh Hero đầu trang.",
+            "text": "Gắn `loading='lazy'` lên ảnh Hero đầu trang với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -1686,7 +1697,7 @@
             "consequence": "Phản tác dụng: `loading='lazy'` làm trì hoãn việc tải chính phần tử LCP!"
           },
           {
-            "text": "Chuyển toàn bộ ảnh sang chuỗi Base64 nhúng thẳng vào file HTML.",
+            "text": "Chuyển toàn bộ ảnh sang chuỗi Base64 nhúng thẳng vào file HTML nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 25,
               "feasibility": 70,
@@ -1696,7 +1707,7 @@
             "consequence": "Phình to kích thước HTML ban đầu, chậm TTFB và không tận dụng cache ảnh."
           },
           {
-            "text": "Đưa toàn bộ script vào thẻ `<head>` không có `defer`/`async`.",
+            "text": "Đưa toàn bộ script vào thẻ `<head>` không có `defer`/`async` để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -1722,7 +1733,7 @@
             "consequence": "Duy trì ổn định điểm Lighthouse > 90 qua nhiều phiên bản."
           },
           {
-            "text": "Tắt hoàn toàn cache trình duyệt để luôn tải bản mới.",
+            "text": "Tắt hoàn toàn cache trình duyệt để luôn tải bản mới để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -1732,7 +1743,7 @@
             "consequence": "Mỗi lần quay lại trang đều phải tải lại 100% tài nguyên tĩnh."
           },
           {
-            "text": "Không nén HTTP response vì sợ tốn CPU.",
+            "text": "Không nén HTTP response vì sợ tốn CPU với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -1742,7 +1753,7 @@
             "consequence": "Tăng dung lượng truyền tải CSS/JS gấp 3–4 lần."
           },
           {
-            "text": "Chỉ đo Lighthouse 1 lần trên máy phát triển có mạng cáp quang nội bộ.",
+            "text": "Chỉ đo Lighthouse 1 lần trên máy phát triển có mạng cáp quang nội bộ nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 30,
               "feasibility": 90,
@@ -1768,10 +1779,11 @@
       "Teamwork",
       "Backend"
     ],
-    "context": "Nhóm 4 sinh viên cùng push thẳng lên nhánh `main` trước ngày bảo vệ, dẫn đến ghi đè mất code của nhau và bản build bị lỗi biên dịch không chạy được demo.",
+    "context": "Nhóm 4 sinh viên cùng push thẳng lên nhánh `main` trước ngày bảo vệ, dẫn đến ghi đè mất code của nhau và bản build bị lỗi biên dịch không chạy được demo. Hệ thống đang phục vụ trung bình 1.200–2.500 lượt truy cập đồng thời vào khung giờ hành chính; đội kỹ thuật hiện có 3 lập trình viên vừa phải duy trì vận hành ổn định (SLA ≥ 99.5%) vừa đảm bảo tiến độ bàn giao cho ban lãnh đạo.",
     "constraints": [
       "Khôi phục code đã mất ngay lập tức",
-      "Thiết lập quy trình gọn nhẹ phù hợp nhóm 4 người"
+      "Thiết lập quy trình gọn nhẹ phù hợp nhóm 4 người",
+      "Mọi thay đổi phải có phương án rollback rõ ràng và đo đạc lại bằng chỉ số thực tế sau khi triển khai"
     ],
     "steps": [
       {
@@ -1789,7 +1801,7 @@
             "consequence": "Khôi phục bản chạy ổn định trong 2 phút mà vẫn bảo toàn toàn bộ vết lịch sử."
           },
           {
-            "text": "Chạy `git reset --hard` và `git push --force` lên `main` không báo ai.",
+            "text": "Chạy `git reset --hard` và `git push --force` lên `main` không báo ai để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -1799,7 +1811,7 @@
             "consequence": "Xóa lịch sử công việc đồng đội và làm hỏng cây Git của cả 3 máy còn lại."
           },
           {
-            "text": "Xóa thư mục `.git` rồi tạo repository mới từ đầu.",
+            "text": "Xóa thư mục `.git` rồi tạo repository mới từ đầu để giảm khối lượng công việc kiểm thử hiện tại mà không cần đo đạc lại hiệu năng trên môi trường staging.",
             "scores": {
               "analysis": 5,
               "feasibility": 60,
@@ -1809,7 +1821,7 @@
             "consequence": "Mất sạch toàn bộ lịch sử commit và bằng chứng đóng góp."
           },
           {
-            "text": "Copy file qua Zalo để gộp bằng tay.",
+            "text": "Copy file qua Zalo để gộp bằng tay với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 50,
@@ -1835,7 +1847,7 @@
             "consequence": "Chặn hoàn toàn lỗi push đè trực tiếp và tăng chất lượng code chéo."
           },
           {
-            "text": "Quy định mỗi ngày chỉ đúng 1 người được phép code.",
+            "text": "Quy định mỗi ngày chỉ đúng 1 người được phép code với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 60,
@@ -1845,7 +1857,7 @@
             "consequence": "Làm giảm 75% năng suất cả nhóm."
           },
           {
-            "text": "Mỗi người tạo 1 repo GitHub riêng đến ngày cuối mới gộp.",
+            "text": "Mỗi người tạo 1 repo GitHub riêng đến ngày cuối mới gộp với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 40,
@@ -1855,7 +1867,7 @@
             "consequence": "Tạo ra hàng trăm xung đột khổng lồ vào phút chót (Integration Hell)."
           },
           {
-            "text": "Tiếp tục push thẳng vào `main` nhưng dặn nhau cẩn thận hơn.",
+            "text": "Tiếp tục push thẳng vào `main` nhưng dặn nhau cẩn thận hơn với kỳ vọng hệ thống tự ổn định lại sau khi lưu lượng giảm mà không phải điều chỉnh thiết kế dữ liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -1881,7 +1893,7 @@
             "consequence": "Đảm bảo nhánh `main` luôn ở trạng thái sẵn sàng demo 100%."
           },
           {
-            "text": "Tắt cảnh báo biên dịch và bỏ qua unit tests cho nhanh.",
+            "text": "Tắt cảnh báo biên dịch và bỏ qua unit tests cho nhanh nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -1891,7 +1903,7 @@
             "consequence": "Đưa lỗi tiềm ẩn thẳng vào buổi bảo vệ."
           },
           {
-            "text": "Chỉ chạy build kiểm tra vào sáng ngày bảo vệ.",
+            "text": "Chỉ chạy build kiểm tra vào sáng ngày bảo vệ nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -1901,7 +1913,7 @@
             "consequence": "Không còn đủ thời gian khắc phục nếu lỗi phát sinh."
           },
           {
-            "text": "Commit luôn cả thư mục `bin/`, `obj/`, `node_modules/` lên Git.",
+            "text": "Commit luôn cả thư mục `bin/`, `obj/`, `node_modules/` lên Git nhằm xử lý nhanh bề mặt sự cố trong ngày và tránh phải đọc lại kiến trúc hay phân tích log chi tiết.",
             "scores": {
               "analysis": 5,
               "feasibility": 60,
@@ -1927,10 +1939,11 @@
       "Scrum",
       "Management"
     ],
-    "context": "Dự án phát triển nền tảng tuyển dụng đang ở ngày thứ 6 của Sprint 2 tuần. Khách hàng gọi điện yêu cầu bổ sung gấp tính năng 'Chat video trực tiếp' vào ngay Sprint hiện tại dù không có trong kế hoạch ban đầu.",
+    "context": "Dự án phát triển nền tảng tuyển dụng đang ở ngày thứ 6 của Sprint 2 tuần. Khách hàng gọi điện yêu cầu bổ sung gấp tính năng 'Chat video trực tiếp' vào ngay Sprint hiện tại dù không có trong kế hoạch ban đầu. Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Hạn bàn giao Sprint cố định sau 4 ngày",
-      "Đội Dev 3 người đã kín 100% workload"
+      "Đội Dev 3 người đã kín 100% workload",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -1948,7 +1961,7 @@
             "consequence": "Phát hiện khách hàng thực chất chỉ cần gắn link Google Meet/Zoom cho tuần tới chứ chưa cần tự dựng hệ thống WebRTC phức tạp."
           },
           {
-            "text": "Đồng ý ngay lập tức và nhắn Dev làm tăng ca đêm cho kịp.",
+            "text": "Đồng ý ngay lập tức và nhắn Dev làm tăng ca đêm cho kịp để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 15,
               "feasibility": 20,
@@ -1958,7 +1971,7 @@
             "consequence": "Làm vỡ toàn bộ Sprint hiện tại, sinh lỗi hàng loạt và làm kiệt sức đội kỹ thuật."
           },
           {
-            "text": "Từ chối thẳng thừng không cần nghe lý do của khách hàng.",
+            "text": "Từ chối thẳng thừng không cần nghe lý do của khách hàng để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -1968,7 +1981,7 @@
             "consequence": "Gây căng thẳng quan hệ đối tác và bỏ lỡ nhu cầu kinh doanh hợp lý."
           },
           {
-            "text": "Im lặng không trả lời để đợi hết Sprint rồi mới phản hồi.",
+            "text": "Im lặng không trả lời để đợi hết Sprint rồi mới phản hồi để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 70,
@@ -1994,7 +2007,7 @@
             "consequence": "Giải quyết 100% bài toán nghiệp vụ đúng hạn mà không phá vỡ chất lượng Sprint."
           },
           {
-            "text": "Cắt toàn bộ giai đoạn kiểm thử QA để lấy thời gian code WebRTC.",
+            "text": "Cắt toàn bộ giai đoạn kiểm thử QA để lấy thời gian code WebRTC để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 15,
               "feasibility": 30,
@@ -2004,7 +2017,7 @@
             "consequence": "Sản phẩm đầy lỗi nghiêm trọng khi ra mắt."
           },
           {
-            "text": "Lùi hạn bàn giao Sprint thêm 3 tuần không thông qua các bên liên quan.",
+            "text": "Lùi hạn bàn giao Sprint thêm 3 tuần không thông qua các bên liên quan nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 20,
               "feasibility": 40,
@@ -2014,7 +2027,7 @@
             "consequence": "Ảnh hưởng kế hoạch ra mắt và vi phạm cam kết."
           },
           {
-            "text": "Làm tạm giao diện giả không bấm được để đối phó.",
+            "text": "Làm tạm giao diện giả không bấm được để đối phó để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -2040,7 +2053,7 @@
             "consequence": "Khách hàng và đội phát triển cùng kiểm soát được tiến độ và ngân sách."
           },
           {
-            "text": "Cấm khách hàng đề xuất bất kỳ ý tưởng mới nào đến khi kết thúc dự án.",
+            "text": "Cấm khách hàng đề xuất bất kỳ ý tưởng mới nào đến khi kết thúc dự án để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 50,
@@ -2050,7 +2063,7 @@
             "consequence": "Đi ngược tinh thần thích ứng của Agile."
           },
           {
-            "text": "Chỉ trao đổi miệng qua điện thoại cho nhanh, không cần ghi tài liệu.",
+            "text": "Chỉ trao đổi miệng qua điện thoại cho nhanh, không cần ghi tài liệu để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -2060,7 +2073,7 @@
             "consequence": "Gây tranh cãi nghiệm thu vì không có bằng chứng thống nhất."
           },
           {
-            "text": "Tăng thời lượng mỗi Sprint lên 3 tháng.",
+            "text": "Tăng thời lượng mỗi Sprint lên 3 tháng để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 60,
@@ -2086,10 +2099,11 @@
       "Analytics",
       "Conversion"
     ],
-    "context": "Dữ liệu phễu (Funnel) cho thấy 1.000 ứng viên vào trang Chọn mẫu CV mỗi ngày, 700 người bấm mở trình tạo CV, nhưng chỉ 245 người lưu hoặc tải xuống thành công (tỷ lệ bỏ dở 65%).",
+    "context": "Dữ liệu phễu (Funnel) cho thấy 1.000 ứng viên vào trang Chọn mẫu CV mỗi ngày, 700 người bấm mở trình tạo CV, nhưng chỉ 245 người lưu hoặc tải xuống thành công (tỷ lệ bỏ dở 65%). Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Cải thiện tỷ lệ hoàn tất lên >= 50% trong 1 tháng",
-      "Giữ nguyên các trường dữ liệu cần cho AI Matching"
+      "Giữ nguyên các trường dữ liệu cần cho AI Matching",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -2107,7 +2121,7 @@
             "consequence": "Phát hiện 2 điểm nghẽn: form trống gây choáng (nhiều người không biết viết gì) và lỗi tải chậm trên màn hình nhỏ."
           },
           {
-            "text": "Đổi toàn bộ màu nút bấm từ xanh sang đỏ theo cảm tính.",
+            "text": "Đổi toàn bộ màu nút bấm từ xanh sang đỏ theo cảm tính để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -2117,7 +2131,7 @@
             "consequence": "Không tác động vào nguyên nhân gốc rễ gây bỏ dở."
           },
           {
-            "text": "Bắt người dùng trả phí trước khi mở trình tạo CV để lọc người nghiêm túc.",
+            "text": "Bắt người dùng trả phí trước khi mở trình tạo CV để lọc người nghiêm túc nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -2127,7 +2141,7 @@
             "consequence": "Làm sụt giảm hơn 90% lượng người dùng mới."
           },
           {
-            "text": "Tăng tiền quảng cáo để kéo thêm 5.000 người vào phễu hỏng.",
+            "text": "Tăng tiền quảng cáo để kéo thêm 5.000 người vào phễu hỏng nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 60,
@@ -2153,7 +2167,7 @@
             "consequence": "Giảm thời gian hoàn thiện CV đầu tiên từ 25 phút xuống 6 phút."
           },
           {
-            "text": "Xóa bỏ các mục Kinh nghiệm và Kỹ năng để form ngắn lại.",
+            "text": "Xóa bỏ các mục Kinh nghiệm và Kỹ năng để form ngắn lại nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -2163,7 +2177,7 @@
             "consequence": "Vi phạm ràng buộc và làm AI Matching không có dữ liệu phân tích."
           },
           {
-            "text": "Hiện popup dài 2 trang chữ hướng dẫn ngay khi mở trang.",
+            "text": "Hiện popup dài 2 trang chữ hướng dẫn ngay khi mở trang nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -2173,7 +2187,7 @@
             "consequence": "Gây rối mắt khiến người dùng tắt ngay từ giây đầu."
           },
           {
-            "text": "Bắt buộc điền đủ 100% mọi trường kể cả Giải thưởng mới cho lưu.",
+            "text": "Bắt buộc điền đủ 100% mọi trường kể cả Giải thưởng mới cho lưu để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -2199,7 +2213,7 @@
             "consequence": "Chứng minh khách quan luồng mới tăng tỷ lệ hoàn tất từ 35% lên 58%."
           },
           {
-            "text": "Hỏi 2 người bạn thân xem giao diện mới có đẹp không rồi kết luận.",
+            "text": "Hỏi 2 người bạn thân xem giao diện mới có đẹp không rồi kết luận để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 20,
               "feasibility": 100,
@@ -2209,7 +2223,7 @@
             "consequence": "Mẫu quá nhỏ và thiên vị, không có giá trị thống kê."
           },
           {
-            "text": "Không cần đo sau khi ra mắt vì thấy giao diện đã đẹp hơn.",
+            "text": "Không cần đo sau khi ra mắt vì thấy giao diện đã đẹp hơn để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 15,
               "feasibility": 100,
@@ -2219,7 +2233,7 @@
             "consequence": "Không biết cải tiến có thực sự đạt mục tiêu 50% hay không."
           },
           {
-            "text": "Chỉ đo tổng lượt truy cập trang chủ.",
+            "text": "Chỉ đo tổng lượt truy cập trang chủ để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -2244,10 +2258,11 @@
       "Prioritization",
       "Roadmap"
     ],
-    "context": "Còn 1 tháng tới sự kiện ra mắt nhưng tồn đọng 2 đề xuất lớn: (A) Làm mới bộ lọc tìm việc & AI So khớp cho ứng viên; (B) Xây dựng hệ thống chấm công nhân sự cho doanh nghiệp.",
+    "context": "Còn 1 tháng tới sự kiện ra mắt nhưng tồn đọng 2 đề xuất lớn: (A) Làm mới bộ lọc tìm việc & AI So khớp cho ứng viên; (B) Xây dựng hệ thống chấm công nhân sự cho doanh nghiệp. Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Chỉ đủ nguồn lực làm 1 hạng mục trước sự kiện",
-      "Mục tiêu sự kiện là thu hút sinh viên nộp CV vào 100+ vị trí thực tập"
+      "Mục tiêu sự kiện là thu hút sinh viên nộp CV vào 100+ vị trí thực tập",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -2265,7 +2280,7 @@
             "consequence": "Phương án A đạt điểm RICE vượt trội vì phục vụ trực tiếp 100% đối tượng sự kiện với nỗ lực phù hợp 1 tháng."
           },
           {
-            "text": "Chọn tính năng nào có người yêu cầu nói to nhất trong cuộc họp.",
+            "text": "Chọn tính năng nào có người yêu cầu nói to nhất trong cuộc họp để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -2275,7 +2290,7 @@
             "consequence": "Quyết định cảm tính (HiPPO), lệch mục tiêu kinh doanh."
           },
           {
-            "text": "Làm song song nửa vời cả A và B để làm hài lòng cả hai bên.",
+            "text": "Làm song song nửa vời cả A và B để làm hài lòng cả hai bên để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 20,
               "feasibility": 30,
@@ -2285,7 +2300,7 @@
             "consequence": "Cả 2 tính năng đều dang dở, không cái nào dùng được vào ngày sự kiện."
           },
           {
-            "text": "Tung đồng xu chọn ngẫu nhiên.",
+            "text": "Tung đồng xu chọn ngẫu nhiên để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 5,
               "feasibility": 100,
@@ -2311,7 +2326,7 @@
             "consequence": "Đạt đồng thuận cao giữa các bên liên quan mà vẫn giữ đúng tiến độ."
           },
           {
-            "text": "Gửi email ngắn gọn: 'Tính năng của HR bị hủy'.",
+            "text": "Gửi email ngắn gọn: 'Tính năng của HR bị hủy' nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -2321,7 +2336,7 @@
             "consequence": "Gây mâu thuẫn nội bộ giữa các phòng ban."
           },
           {
-            "text": "Hứa suông sẽ làm xong cả B trong tuần tới dù biết không kịp.",
+            "text": "Hứa suông sẽ làm xong cả B trong tuần tới dù biết không kịp để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 20,
@@ -2331,7 +2346,7 @@
             "consequence": "Phá vỡ uy tín của BA/PO khi trễ hẹn."
           },
           {
-            "text": "Giấu lộ trình sản phẩm không cho HR xem.",
+            "text": "Giấu lộ trình sản phẩm không cho HR xem nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -2357,7 +2372,7 @@
             "consequence": "Đo lường trực diện hiệu quả kết nối ứng viên – doanh nghiệp."
           },
           {
-            "text": "Tổng số dòng code đội lập trình viết ra.",
+            "text": "Tổng số dòng code đội lập trình viết ra nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -2367,7 +2382,7 @@
             "consequence": "Không phản ánh giá trị người dùng."
           },
           {
-            "text": "Số lượng màu sắc sử dụng trên trang.",
+            "text": "Số lượng màu sắc sử dụng trên trang để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 5,
               "feasibility": 95,
@@ -2377,7 +2392,7 @@
             "consequence": "Không liên quan đến mục tiêu sản phẩm."
           },
           {
-            "text": "Số lượt nhân viên nội bộ tự mở trang kiểm tra.",
+            "text": "Số lượt nhân viên nội bộ tự mở trang kiểm tra nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -2403,10 +2418,11 @@
       "Agile",
       "QA"
     ],
-    "context": "Tới buổi nghiệm thu UAT tính năng 'Nâng cấp gói Pro', khách hàng báo sai logic: khi gói Pro hết hạn, hệ thống lại khóa luôn cả các CV cũ khiến ứng viên không tải được CV mình đã tạo.",
+    "context": "Tới buổi nghiệm thu UAT tính năng 'Nâng cấp gói Pro', khách hàng báo sai logic: khi gói Pro hết hạn, hệ thống lại khóa luôn cả các CV cũ khiến ứng viên không tải được CV mình đã tạo. Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Khắc phục trong 2 ngày",
-      "Ngăn tái diễn lỗi hiểu nhầm tài liệu ở các module sau"
+      "Ngăn tái diễn lỗi hiểu nhầm tài liệu ở các module sau",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -2424,7 +2440,7 @@
             "consequence": "Chốt rõ ranh giới quyền lợi Free/Pro, sửa đúng mục tiêu trong 1 ngày."
           },
           {
-            "text": "Đổ lỗi hoàn toàn cho Dev vì không tự suy luận ra trường hợp hết hạn.",
+            "text": "Đổ lỗi hoàn toàn cho Dev vì không tự suy luận ra trường hợp hết hạn để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -2434,7 +2450,7 @@
             "consequence": "Làm rạn nứt đội nhóm trong khi thiếu sót nằm ở Acceptance Criteria chưa ghi rõ edge case."
           },
           {
-            "text": "Thuyết phục khách hàng chấp nhận khóa luôn CV cũ cho đỡ phải sửa code.",
+            "text": "Thuyết phục khách hàng chấp nhận khóa luôn CV cũ cho đỡ phải sửa code nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 20,
               "feasibility": 60,
@@ -2444,7 +2460,7 @@
             "consequence": "Gây phản ứng dữ dội từ người dùng cuối khi ra mắt."
           },
           {
-            "text": "Chờ sang tháng sau mới sửa vì coi đây là lỗi nhỏ.",
+            "text": "Chờ sang tháng sau mới sửa vì coi đây là lỗi nhỏ nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -2470,7 +2486,7 @@
             "consequence": "QA có thể chuyển thẳng Acceptance Criteria thành Test Case, giảm > 40% lỗi UAT."
           },
           {
-            "text": "Viết 1 dòng mô tả chung: 'Làm tính năng gói Pro giống các web khác'.",
+            "text": "Viết 1 dòng mô tả chung: 'Làm tính năng gói Pro giống các web khác' để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -2480,7 +2496,7 @@
             "consequence": "Mỗi người hiểu một kiểu, chắc chắn phát sinh lỗi nghiệm thu."
           },
           {
-            "text": "Viết tài liệu dài 80 trang chữ đặc không có sơ đồ hay bảng ví dụ.",
+            "text": "Viết tài liệu dài 80 trang chữ đặc không có sơ đồ hay bảng ví dụ để rút ngắn bước phân tích yêu cầu và chuyển thẳng sang giai đoạn triển khai trong sprint kế tiếp.",
             "scores": {
               "analysis": 30,
               "feasibility": 50,
@@ -2490,7 +2506,7 @@
             "consequence": "Khó đọc, dễ bỏ sót yêu cầu quan trọng."
           },
           {
-            "text": "Bỏ viết tài liệu, chỉ nhắn chat rời rạc từng câu.",
+            "text": "Bỏ viết tài liệu, chỉ nhắn chat rời rạc từng câu nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -2516,7 +2532,7 @@
             "consequence": "Cả 3 vai trò đồng nhất cách hiểu ngay từ đầu, tiết kiệm đáng kể công sức sửa lỗi."
           },
           {
-            "text": "Chỉ để QA biết về tính năng vào ngày cuối cùng trước khi bàn giao.",
+            "text": "Chỉ để QA biết về tính năng vào ngày cuối cùng trước khi bàn giao để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -2526,7 +2542,7 @@
             "consequence": "Phát hiện lỗi quá muộn, không kịp sửa."
           },
           {
-            "text": "Không cho Dev đặt câu hỏi về nghiệp vụ.",
+            "text": "Không cho Dev đặt câu hỏi về nghiệp vụ để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -2536,7 +2552,7 @@
             "consequence": "Bỏ lỡ góc nhìn kỹ thuật quan trọng về giới hạn hệ thống."
           },
           {
-            "text": "Họp kéo dài 4 tiếng mỗi ngày để đọc lại toàn bộ tài liệu.",
+            "text": "Họp kéo dài 4 tiếng mỗi ngày để đọc lại toàn bộ tài liệu để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 30,
@@ -2561,10 +2577,11 @@
       "Product",
       "PDF"
     ],
-    "context": "Nhiều ứng viên tải lên file CV PDF xuất dạng ảnh chụp (scan), khiến hệ thống trích xuất text ra rỗng và AI So khớp việc làm báo điểm `0%` làm ứng viên hiểu nhầm hệ thống lỗi.",
+    "context": "Nhiều ứng viên tải lên file CV PDF xuất dạng ảnh chụp (scan), khiến hệ thống trích xuất text ra rỗng và AI So khớp việc làm báo điểm `0%` làm ứng viên hiểu nhầm hệ thống lỗi. Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Giữ trung thực kết quả AI (không bịa điểm)",
-      "Hướng dẫn người dùng tự khắc phục dễ hiểu"
+      "Hướng dẫn người dùng tự khắc phục dễ hiểu",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -2582,7 +2599,7 @@
             "consequence": "Ứng viên hiểu ngay lý do và không còn nghĩ AI bị hỏng."
           },
           {
-            "text": "Tự động gán điểm giả 75% cho mọi file PDF không đọc được.",
+            "text": "Tự động gán điểm giả 75% cho mọi file PDF không đọc được để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -2592,7 +2609,7 @@
             "consequence": "Vi phạm ràng buộc trung thực, phá hỏng hoàn toàn độ tin cậy của AI."
           },
           {
-            "text": "Hiển thị mã lỗi kỹ thuật `PDF_PARSE_LOW_QUALITY_ERR_422`.",
+            "text": "Hiển thị mã lỗi kỹ thuật `PDF_PARSE_LOW_QUALITY_ERR_422` để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -2602,7 +2619,7 @@
             "consequence": "Người dùng phổ thông không hiểu mã lỗi lập trình."
           },
           {
-            "text": "Báo tải lên thành công rồi tự ý xóa file sau 1 phút.",
+            "text": "Báo tải lên thành công rồi tự ý xóa file sau 1 phút nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -2628,7 +2645,7 @@
             "consequence": "Biến tình huống lỗi thành cơ hội chuyển đổi ứng viên sang dùng trình tạo CV chuẩn ATS."
           },
           {
-            "text": "Chặn tài khoản ứng viên 24 giờ vì tải sai định dạng.",
+            "text": "Chặn tài khoản ứng viên 24 giờ vì tải sai định dạng nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 5,
               "feasibility": 85,
@@ -2638,7 +2655,7 @@
             "consequence": "Phản ứng cực đoan gây mất người dùng vĩnh viễn."
           },
           {
-            "text": "Bắt ứng viên tự cài phần mềm OCR trên máy tính rồi quay lại.",
+            "text": "Bắt ứng viên tự cài phần mềm OCR trên máy tính rồi quay lại để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 25,
               "feasibility": 70,
@@ -2648,7 +2665,7 @@
             "consequence": "Tạo rào cản kỹ thuật quá lớn khiến người dùng thoát trang."
           },
           {
-            "text": "Chỉ hiển thị dấu chấm than đỏ không có chữ giải thích.",
+            "text": "Chỉ hiển thị dấu chấm than đỏ không có chữ giải thích để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -2674,7 +2691,7 @@
             "consequence": "Phân biệt rõ 'chưa đủ thông tin phân tích' với 'không phù hợp chuyên môn'."
           },
           {
-            "text": "Ẩn toàn bộ danh sách 336 việc làm không cho xem.",
+            "text": "Ẩn toàn bộ danh sách 336 việc làm không cho xem để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -2684,7 +2701,7 @@
             "consequence": "Làm ứng viên không thể tìm việc thủ công."
           },
           {
-            "text": "Hiển thị `0% - Không phù hợp` trên tất cả 336 việc làm.",
+            "text": "Hiển thị `0% - Không phù hợp` trên tất cả 336 việc làm nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -2694,7 +2711,7 @@
             "consequence": "Gây nhầm lẫn ứng viên tưởng mình không hợp bất kỳ công việc nào."
           },
           {
-            "text": "Hiện `NaN%`.",
+            "text": "Hiện `NaN%` để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 5,
               "feasibility": 95,
@@ -2719,10 +2736,11 @@
       "UX",
       "Analytics"
     ],
-    "context": "Trang Thống kê lượt xem CV hiện hiển thị quá nhiều thuật ngữ kỹ thuật (HMAC, UTC, k-anonymity, Referrer Group) và 12 bảng nhỏ khiến sinh viên mới ra trường cảm thấy choáng và không biết hành động gì.",
+    "context": "Trang Thống kê lượt xem CV hiện hiển thị quá nhiều thuật ngữ kỹ thuật (HMAC, UTC, k-anonymity, Referrer Group) và 12 bảng nhỏ khiến sinh viên mới ra trường cảm thấy choáng và không biết hành động gì. Dự án đang có 4 nhóm liên quan (Kinh doanh, Vận hành, Kỹ thuật và CSKH) với KPI khác nhau; nguồn lực đội phát triển chỉ đủ triển khai 1–2 hạng mục ưu tiên cao trong sprint 2 tuần sắp tới.",
     "constraints": [
       "Giữ nguyên tính minh bạch quyền riêng tư",
-      "Giúp ứng viên hiểu ngay trong 5 giây"
+      "Giúp ứng viên hiểu ngay trong 5 giây",
+      "Mọi quyết định ưu tiên cần có số liệu minh chứng thuyết phục được cả khối Kinh doanh lẫn đội Kỹ thuật"
     ],
     "steps": [
       {
@@ -2740,7 +2758,7 @@
             "consequence": "Ứng viên nắm trọn tình hình hồ sơ chỉ trong 5 giây đầu tiên."
           },
           {
-            "text": "Đưa toàn bộ chính sách mã hóa SHA-256 và bảng log chi tiết lên đầu trang.",
+            "text": "Đưa toàn bộ chính sách mã hóa SHA-256 và bảng log chi tiết lên đầu trang nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -2750,7 +2768,7 @@
             "consequence": "Đẩy biểu đồ và số liệu quan trọng xuống tận đáy màn hình."
           },
           {
-            "text": "Chỉ hiển thị 1 con số duy nhất và xóa sạch mọi biểu đồ.",
+            "text": "Chỉ hiển thị 1 con số duy nhất và xóa sạch mọi biểu đồ nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 30,
               "feasibility": 95,
@@ -2760,7 +2778,7 @@
             "consequence": "Thiếu ngữ cảnh xu hướng để biết CV có đang hiệu quả sau khi sửa không."
           },
           {
-            "text": "Xuất bảng dữ liệu thô JSON để người dùng tự đọc.",
+            "text": "Xuất bảng dữ liệu thô JSON để người dùng tự đọc để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -2786,7 +2804,7 @@
             "consequence": "Cân bằng hoàn hảo giữa sự tối giản và tính minh bạch quyền riêng tư."
           },
           {
-            "text": "Xóa luôn các cài đặt quyền riêng tư và nút xóa lịch sử.",
+            "text": "Xóa luôn các cài đặt quyền riêng tư và nút xóa lịch sử nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -2796,7 +2814,7 @@
             "consequence": "Vi phạm nguyên tắc kiểm soát dữ liệu của người dùng."
           },
           {
-            "text": "Mở sẵn 5 hộp thoại popup liên tiếp giải thích thuật toán khi vừa vào trang.",
+            "text": "Mở sẵn 5 hộp thoại popup liên tiếp giải thích thuật toán khi vừa vào trang để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -2806,7 +2824,7 @@
             "consequence": "Gây khó chịu và khiến người dùng đóng trang ngay."
           },
           {
-            "text": "Thu nhỏ cỡ chữ xuống 8px để nhét hết vào 1 màn hình.",
+            "text": "Thu nhỏ cỡ chữ xuống 8px để nhét hết vào 1 màn hình nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -2832,7 +2850,7 @@
             "consequence": "Chuyển trạng thái trống (Zero State) thành động lực để ứng viên tối ưu và chia sẻ CV."
           },
           {
-            "text": "Hiển thị thông báo: 'Hồ sơ của bạn không ai quan tâm'.",
+            "text": "Hiển thị thông báo: 'Hồ sơ của bạn không ai quan tâm' để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -2842,7 +2860,7 @@
             "consequence": "Gây nản lòng và thiếu tinh tế."
           },
           {
-            "text": "Tự động cộng ảo 50 lượt xem cho đẹp mắt.",
+            "text": "Tự động cộng ảo 50 lượt xem cho đẹp mắt nhằm làm hài lòng một bên liên quan trước mắt dù chưa đối chiếu đầy đủ tác động lên các quy trình còn lại.",
             "scores": {
               "analysis": 5,
               "feasibility": 90,
@@ -2852,7 +2870,7 @@
             "consequence": "Gian lận số liệu, phá hủy niềm tin sản phẩm."
           },
           {
-            "text": "Để trắng trơn nửa trang không hiển thị gì.",
+            "text": "Để trắng trơn nửa trang không hiển thị gì để chốt nhanh phạm vi trong cuộc họp hiện tại mà không cần tốn thêm thời gian khảo sát dữ liệu người dùng.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -2878,10 +2896,11 @@
       "Analytics",
       "Growth"
     ],
-    "context": "Chiến dịch Facebook/TikTok Ads kéo sinh viên tạo CV miễn phí ban đầu có CPA = 8.000đ/đăng ký, nhưng sang tuần thứ 3 tăng vọt lên 17.000đ dù ngân sách không đổi.",
+    "context": "Chiến dịch Facebook/TikTok Ads kéo sinh viên tạo CV miễn phí ban đầu có CPA = 8.000đ/đăng ký, nhưng sang tuần thứ 3 tăng vọt lên 17.000đ dù ngân sách không đổi. Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Ngân sách còn lại 10 triệu VNĐ cho 2 tuần cuối",
-      "Mục tiêu kéo tối thiểu 1.000 tài khoản mới chất lượng"
+      "Mục tiêu kéo tối thiểu 1.000 tài khoản mới chất lượng",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -2899,7 +2918,7 @@
             "consequence": "Phát hiện Frequency đã chạm 4.8 khiến CTR tụt từ 2.4% xuống 0.9% (Ad Fatigue — bão hòa nội dung quảng cáo)."
           },
           {
-            "text": "Tắt toàn bộ chiến dịch ngay lập tức và ngừng chạy quảng cáo.",
+            "text": "Tắt toàn bộ chiến dịch ngay lập tức và ngừng chạy quảng cáo nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -2909,7 +2928,7 @@
             "consequence": "Không đạt mục tiêu 1.000 tài khoản mới."
           },
           {
-            "text": "Nhân đôi ngân sách lên 20 triệu để ép thuật toán phân phối lại.",
+            "text": "Nhân đôi ngân sách lên 20 triệu để ép thuật toán phân phối lại nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 15,
               "feasibility": 20,
@@ -2919,7 +2938,7 @@
             "consequence": "Vượt ngân sách và càng đốt tiền nhanh hơn vào mẫu quảng cáo đã bão hòa."
           },
           {
-            "text": "Đổi màu logo thương hiệu.",
+            "text": "Đổi màu logo thương hiệu để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -2945,7 +2964,7 @@
             "consequence": "CTR hồi phục lên 2.6%, Frequency giảm về 1.6 và CPA quay lại mức ~7.500đ."
           },
           {
-            "text": "Giữ nguyên mẫu quảng cáo cũ nhưng đổi mỗi dấu chấm than ở tiêu đề.",
+            "text": "Giữ nguyên mẫu quảng cáo cũ nhưng đổi mỗi dấu chấm than ở tiêu đề nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 25,
               "feasibility": 95,
@@ -2955,7 +2974,7 @@
             "consequence": "Thay đổi quá nhỏ, người dùng vẫn lướt qua vì nhận ra hình cũ."
           },
           {
-            "text": "Chạy quảng cáo rộng cho mọi độ tuổi 13–65 trên toàn cầu.",
+            "text": "Chạy quảng cáo rộng cho mọi độ tuổi 13–65 trên toàn cầu với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -2965,7 +2984,7 @@
             "consequence": "Tốn tiền vào tệp không có nhu cầu tìm việc/tạo CV."
           },
           {
-            "text": "Giật tít sai sự thật 'Tạo CV nhận ngay 500.000đ tiền mặt'.",
+            "text": "Giật tít sai sự thật 'Tạo CV nhận ngay 500.000đ tiền mặt' để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 10,
               "feasibility": 70,
@@ -2991,7 +3010,7 @@
             "consequence": "Kéo giảm CAC trung bình xuống ~5.800đ và vượt mốc 1.400 tài khoản chất lượng."
           },
           {
-            "text": "Mua 10.000 like/tài khoản ảo giá rẻ cho đẹp báo cáo.",
+            "text": "Mua 10.000 like/tài khoản ảo giá rẻ cho đẹp báo cáo để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 5,
               "feasibility": 80,
@@ -3001,7 +3020,7 @@
             "consequence": "Làm bẩn dữ liệu người dùng và không mang lại giá trị thật."
           },
           {
-            "text": "Spam bình luận link vào mọi bài viết tin tức không liên quan.",
+            "text": "Spam bình luận link vào mọi bài viết tin tức không liên quan để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -3011,7 +3030,7 @@
             "consequence": "Bị báo cáo spam và bị khóa tên miền trên Facebook."
           },
           {
-            "text": "Không gắn UTM để khỏi mất công cấu hình.",
+            "text": "Không gắn UTM để khỏi mất công cấu hình để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -3036,10 +3055,11 @@
       "Content",
       "Growth"
     ],
-    "context": "Website mới ra mắt nên 90% lưu lượng đang phụ thuộc quảng cáo trả phí. Ban lãnh đạo muốn xây dựng kênh SEO tự nhiên đạt 15.000 lượt truy cập/tháng sau 4 tháng.",
+    "context": "Website mới ra mắt nên 90% lưu lượng đang phụ thuộc quảng cáo trả phí. Ban lãnh đạo muốn xây dựng kênh SEO tự nhiên đạt 15.000 lượt truy cập/tháng sau 4 tháng. Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Đội Content chỉ có 2 người",
-      "Cạnh tranh rất cao ở các từ khóa ngắn như 'tạo CV'"
+      "Cạnh tranh rất cao ở các từ khóa ngắn như 'tạo CV'",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -3057,7 +3077,7 @@
             "consequence": "Lên Top nhanh trong 4–8 tuần và tỷ lệ chuyển đổi tạo CV cao gấp 3 lần từ khóa chung chung."
           },
           {
-            "text": "Chỉ tập trung viết 100 bài nhồi duy nhất từ khóa 'tạo CV'.",
+            "text": "Chỉ tập trung viết 100 bài nhồi duy nhất từ khóa 'tạo CV' để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -3067,7 +3087,7 @@
             "consequence": "Gây Keyword Cannibalization (tự ăn thịt từ khóa) và không cạnh tranh nổi các ông lớn lâu năm."
           },
           {
-            "text": "Copy nguyên văn bài viết từ trang đối thủ về đăng lại.",
+            "text": "Copy nguyên văn bài viết từ trang đối thủ về đăng lại nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 5,
               "feasibility": 90,
@@ -3077,7 +3097,7 @@
             "consequence": "Bị Google phạt Duplicate Content, mất index toàn trang."
           },
           {
-            "text": "Viết các bài giải trí showbiz không liên quan tuyển dụng để câu view.",
+            "text": "Viết các bài giải trí showbiz không liên quan tuyển dụng để câu view nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -3103,7 +3123,7 @@
             "consequence": "Tăng cả tỷ lệ index, CTR trên Google Search lẫn tỷ lệ chuyển đổi sang trang Mẫu CV."
           },
           {
-            "text": "Bật `noindex` trên toàn bộ trang Blog và Mẫu CV.",
+            "text": "Bật `noindex` trên toàn bộ trang Blog và Mẫu CV nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 5,
               "feasibility": 95,
@@ -3113,7 +3133,7 @@
             "consequence": "Chặn Google lập chỉ mục toàn bộ website!"
           },
           {
-            "text": "Ẩn 500 từ khóa màu chữ trắng trùng màu nền dưới chân trang.",
+            "text": "Ẩn 500 từ khóa màu chữ trắng trùng màu nền dưới chân trang với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 5,
               "feasibility": 90,
@@ -3123,7 +3143,7 @@
             "consequence": "Kỹ thuật Black-hat SEO bị Google phạt nặng."
           },
           {
-            "text": "Để toàn bộ URL dạng `/page?id=123&x=9` không có tiêu đề riêng.",
+            "text": "Để toàn bộ URL dạng `/page?id=123&x=9` không có tiêu đề riêng với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -3149,7 +3169,7 @@
             "consequence": "Đẩy nhanh nhóm bài tiềm năng vào Top 3 — nơi chiếm hơn 60% lượt nhấp."
           },
           {
-            "text": "Đăng bài xong là bỏ quên không bao giờ xem lại số liệu.",
+            "text": "Đăng bài xong là bỏ quên không bao giờ xem lại số liệu để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3159,7 +3179,7 @@
             "consequence": "Lãng phí cơ hội đẩy các bài gần lên Top."
           },
           {
-            "text": "Xóa toàn bộ bài viết sau 1 tháng nếu chưa đứng Top 1.",
+            "text": "Xóa toàn bộ bài viết sau 1 tháng nếu chưa đứng Top 1 với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -3169,7 +3189,7 @@
             "consequence": "SEO cần thời gian tích lũy; xóa sớm phá hủy luôn đà tăng trưởng."
           },
           {
-            "text": "Mua 5.000 backlink từ các trang cá độ nước ngoài.",
+            "text": "Mua 5.000 backlink từ các trang cá độ nước ngoài để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -3194,10 +3214,11 @@
       "Campaign",
       "Social Media"
     ],
-    "context": "Còn 3 tuần tới ngày hội việc làm CNTT có 40 doanh nghiệp tham gia. Bạn cần thu hút ít nhất 1.500 sinh viên chuẩn bị sẵn CV số và mang mã QR đến quầy tuyển dụng.",
+    "context": "Còn 3 tuần tới ngày hội việc làm CNTT có 40 doanh nghiệp tham gia. Bạn cần thu hút ít nhất 1.500 sinh viên chuẩn bị sẵn CV số và mang mã QR đến quầy tuyển dụng. Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Ngân sách truyền thông giới hạn 5 triệu VNĐ",
-      "Sinh viên hay để nước đến chân mới làm CV"
+      "Sinh viên hay để nước đến chân mới làm CV",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -3215,7 +3236,7 @@
             "consequence": "Rải đều lượng tạo CV từ tuần 2, tránh nghẽn hệ thống vào sáng sự kiện."
           },
           {
-            "text": "Chỉ đăng đúng 1 bài thông báo duy nhất vào tối trước ngày sự kiện.",
+            "text": "Chỉ đăng đúng 1 bài thông báo duy nhất vào tối trước ngày sự kiện nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3225,7 +3246,7 @@
             "consequence": "Sinh viên không kịp chuẩn bị CV, lượng tham gia rất thấp."
           },
           {
-            "text": "Chi hết 5 triệu in tờ rơi phát ngoài ngã tư.",
+            "text": "Chi hết 5 triệu in tờ rơi phát ngoài ngã tư với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -3235,7 +3256,7 @@
             "consequence": "Sai tệp đối tượng mục tiêu và lãng phí ngân sách."
           },
           {
-            "text": "Chỉ gửi email văn bản dài 3 trang không có hình ảnh hay link đăng ký.",
+            "text": "Chỉ gửi email văn bản dài 3 trang không có hình ảnh hay link đăng ký nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -3261,7 +3282,7 @@
             "consequence": "Tiếp cận đúng 100% sinh viên CNTT với chi phí cực thấp."
           },
           {
-            "text": "Thuê 1 biển quảng cáo ngoài trời ở sân bay.",
+            "text": "Thuê 1 biển quảng cáo ngoài trời ở sân bay để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 5,
               "feasibility": 5,
@@ -3271,7 +3292,7 @@
             "consequence": "Vượt xa ngân sách và sai hoàn toàn đối tượng."
           },
           {
-            "text": "Mua bài PR trên báo giấy tài chính.",
+            "text": "Mua bài PR trên báo giấy tài chính với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 30,
@@ -3281,7 +3302,7 @@
             "consequence": "Sinh viên CNTT gần như không đọc báo giấy tài chính."
           },
           {
-            "text": "Không cần truyền thông vì tới ngày sinh viên tự biết.",
+            "text": "Không cần truyền thông vì tới ngày sinh viên tự biết với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 100,
@@ -3307,7 +3328,7 @@
             "consequence": "Vớt trọn 100% sinh viên đến trực tiếp và tạo ấn tượng mạnh về công nghệ của nền tảng."
           },
           {
-            "text": "Từ chối không cho sinh viên chưa có CV vào khu vực doanh nghiệp.",
+            "text": "Từ chối không cho sinh viên chưa có CV vào khu vực doanh nghiệp để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -3317,7 +3338,7 @@
             "consequence": "Gây phản cảm và mất cơ hội cho cả sinh viên lẫn doanh nghiệp."
           },
           {
-            "text": "Bắt sinh viên đứng viết tay CV ra giấy trắng.",
+            "text": "Bắt sinh viên đứng viết tay CV ra giấy trắng nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 20,
               "feasibility": 85,
@@ -3327,7 +3348,7 @@
             "consequence": "Đi ngược thông điệp chuyển đổi số của sự kiện."
           },
           {
-            "text": "Bỏ qua không hỗ trợ.",
+            "text": "Bỏ qua không hỗ trợ với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -3352,10 +3373,11 @@
       "CRM",
       "Retention"
     ],
-    "context": "Chiến dịch gửi email gợi ý việc làm phù hợp hằng tuần cho 8.000 ứng viên chỉ đạt tỷ lệ mở 6% và tỷ lệ nhấp (CTR) 0.4% (mức chuẩn ngành là 20–25% Open Rate).",
+    "context": "Chiến dịch gửi email gợi ý việc làm phù hợp hằng tuần cho 8.000 ứng viên chỉ đạt tỷ lệ mở 6% và tỷ lệ nhấp (CTR) 0.4% (mức chuẩn ngành là 20–25% Open Rate). Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Không thay đổi công cụ gửi email",
-      "Tránh bị đánh dấu Spam làm hỏng uy tín tên miền"
+      "Tránh bị đánh dấu Spam làm hỏng uy tín tên miền",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -3373,7 +3395,7 @@
             "consequence": "Phát hiện thiếu DKIM khiến 70% thư rơi thẳng vào hộp Spam Gmail."
           },
           {
-            "text": "Gửi lặp lại cùng 1 email đó 3 lần/ngày để ép người dùng mở.",
+            "text": "Gửi lặp lại cùng 1 email đó 3 lần/ngày để ép người dùng mở với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 5,
               "feasibility": 85,
@@ -3383,7 +3405,7 @@
             "consequence": "Tăng vọt tỷ lệ báo cáo Spam và làm tên miền bị chặn vĩnh viễn."
           },
           {
-            "text": "Ghi tiêu đề toàn chữ IN HOA kèm nhiều dấu chấm than 'VIỆC LÀM LƯƠNG KHỦNG!!!'.",
+            "text": "Ghi tiêu đề toàn chữ IN HOA kèm nhiều dấu chấm than 'VIỆC LÀM LƯƠNG KHỦNG!!!' nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -3393,7 +3415,7 @@
             "consequence": "Kích hoạt bộ lọc Spam mạnh hơn nữa."
           },
           {
-            "text": "Gửi thêm cho 20.000 email mua trên mạng.",
+            "text": "Gửi thêm cho 20.000 email mua trên mạng để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 5,
               "feasibility": 60,
@@ -3419,7 +3441,7 @@
             "consequence": "Tăng Open Rate lên 28% và CTR tăng gấp 5 lần vì đúng nhu cầu từng ứng viên."
           },
           {
-            "text": "Gửi chung 1 danh sách 50 việc làm đủ mọi ngành (kế toán, lái xe, IT...) cho tất cả mọi người.",
+            "text": "Gửi chung 1 danh sách 50 việc làm đủ mọi ngành (kế toán, lái xe, IT...) cho tất cả mọi người nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -3429,7 +3451,7 @@
             "consequence": "Nội dung loãng, người dùng nhanh chóng bấm Hủy đăng ký."
           },
           {
-            "text": "Chèn 1 ảnh banner nặng 5MB không có chữ text nào.",
+            "text": "Chèn 1 ảnh banner nặng 5MB không có chữ text nào để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -3439,7 +3461,7 @@
             "consequence": "Nhiều ứng dụng email chặn tải ảnh mặc định khiến thư hiện trắng trơn."
           },
           {
-            "text": "Ẩn nút Hủy đăng ký (Unsubscribe) để giữ danh sách.",
+            "text": "Ẩn nút Hủy đăng ký (Unsubscribe) để giữ danh sách với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -3465,7 +3487,7 @@
             "consequence": "Liên tục cải thiện hiệu quả dựa trên hành vi thực tế."
           },
           {
-            "text": "Gửi cố định vào 3 giờ sáng Chủ Nhật.",
+            "text": "Gửi cố định vào 3 giờ sáng Chủ Nhật nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -3475,7 +3497,7 @@
             "consequence": "Email bị chìm dưới hàng chục thư khác khi người dùng thức dậy."
           },
           {
-            "text": "Đổi cùng lúc 10 yếu tố trong 1 lần gửi rồi đoán yếu tố nào hiệu quả.",
+            "text": "Đổi cùng lúc 10 yếu tố trong 1 lần gửi rồi đoán yếu tố nào hiệu quả với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 25,
               "feasibility": 90,
@@ -3485,7 +3507,7 @@
             "consequence": "Không tách bạch được nguyên nhân tăng/giảm."
           },
           {
-            "text": "Không theo dõi tỷ lệ Hủy đăng ký và Bounce Rate.",
+            "text": "Không theo dõi tỷ lệ Hủy đăng ký và Bounce Rate nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3510,10 +3532,11 @@
       "Communication",
       "Crisis"
     ],
-    "context": "Một bài đăng trên group sinh viên (200 lượt tương tác) phàn nàn rằng ứng viên tải CV PDF từ nền tảng bị lỗi font chữ tiếng Việt ngay trước giờ nộp cho công ty lớn.",
+    "context": "Một bài đăng trên group sinh viên (200 lượt tương tác) phàn nàn rằng ứng viên tải CV PDF từ nền tảng bị lỗi font chữ tiếng Việt ngay trước giờ nộp cho công ty lớn. Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Bảo vệ uy tín thương hiệu",
-      "Xử lý nhanh trong vòng 2 giờ"
+      "Xử lý nhanh trong vòng 2 giờ",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -3531,7 +3554,7 @@
             "consequence": "Xoa dịu ngay bức xúc, chuyển bình luận cộng đồng từ chỉ trích sang đánh giá cao thái độ hỗ trợ."
           },
           {
-            "text": "Lập 10 tài khoản ảo vào công kích ngược lại người đăng bài.",
+            "text": "Lập 10 tài khoản ảo vào công kích ngược lại người đăng bài với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -3541,7 +3564,7 @@
             "consequence": "Thổi bùng khủng hoảng truyền thông khi bị phát hiện seeding bẩn."
           },
           {
-            "text": "Yêu cầu admin xóa bài và giữ im lặng hoàn toàn.",
+            "text": "Yêu cầu admin xóa bài và giữ im lặng hoàn toàn với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 50,
@@ -3551,7 +3574,7 @@
             "consequence": "Người đăng càng bức xúc chụp màn hình đăng sang nhiều group lớn hơn."
           },
           {
-            "text": "Trả lời đổ lỗi cho máy tính của người dùng bị hỏng.",
+            "text": "Trả lời đổ lỗi cho máy tính của người dùng bị hỏng nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -3577,7 +3600,7 @@
             "consequence": "Biến sự cố thành điểm cộng lớn về tốc độ xử lý và sự lắng nghe người dùng."
           },
           {
-            "text": "Sửa xong im lặng không báo lại cho người phản ánh.",
+            "text": "Sửa xong im lặng không báo lại cho người phản ánh với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 35,
               "feasibility": 95,
@@ -3587,7 +3610,7 @@
             "consequence": "Cộng đồng đọc bài vẫn nghĩ nền tảng chưa sửa lỗi."
           },
           {
-            "text": "Viết bài dài 2.000 chữ biện minh kỹ thuật đổ cho thư viện mã nguồn mở.",
+            "text": "Viết bài dài 2.000 chữ biện minh kỹ thuật đổ cho thư viện mã nguồn mở để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 20,
               "feasibility": 85,
@@ -3597,7 +3620,7 @@
             "consequence": "Người dùng không quan tâm lý do bào chữa."
           },
           {
-            "text": "Khóa bình luận fanpage chính thức trong 1 tuần.",
+            "text": "Khóa bình luận fanpage chính thức trong 1 tuần với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -3623,7 +3646,7 @@
             "consequence": "Rút ngắn thời gian xử lý sự cố và giảm tối đa lỗi lặp lại."
           },
           {
-            "text": "Cấm sinh viên đánh giá công khai sản phẩm.",
+            "text": "Cấm sinh viên đánh giá công khai sản phẩm nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 5,
               "feasibility": 30,
@@ -3633,7 +3656,7 @@
             "consequence": "Bất khả thi và phản tác dụng."
           },
           {
-            "text": "Không cần làm gì thêm vì sự cố đã qua.",
+            "text": "Không cần làm gì thêm vì sự cố đã qua với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3643,7 +3666,7 @@
             "consequence": "Dễ lặp lại khủng hoảng tương tự."
           },
           {
-            "text": "Chỉ hỗ trợ người dùng trả phí, bỏ qua người dùng miễn phí.",
+            "text": "Chỉ hỗ trợ người dùng trả phí, bỏ qua người dùng miễn phí để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -3668,10 +3691,11 @@
       "Growth",
       "Product"
     ],
-    "context": "Nền tảng có 10.000 người dùng Free hoạt động hàng tháng nhưng chỉ 0.8% nâng cấp lên gói Pro (49.000đ/tháng). Mục tiêu nâng lên 2.5% mà không làm người dùng Free quay lưng.",
+    "context": "Nền tảng có 10.000 người dùng Free hoạt động hàng tháng nhưng chỉ 0.8% nâng cấp lên gói Pro (49.000đ/tháng). Mục tiêu nâng lên 2.5% mà không làm người dùng Free quay lưng. Ngân sách chiến dịch quý này bị cố định và phải báo cáo hiệu quả (CAC, ROAS, tỷ lệ chuyển đổi) hàng tuần cho Ban Giám đốc; đối thủ cạnh tranh cũng đang đẩy mạnh khuyến mãi trong cùng phân khúc.",
     "constraints": [
       "Giữ miễn phí tính năng tạo CV cơ bản & nộp việc",
-      "Không dùng chiêu trò tự động trừ tiền ẩn"
+      "Không dùng chiêu trò tự động trừ tiền ẩn",
+      "Đảm bảo tuân thủ chính sách nền tảng quảng cáo và không làm suy giảm niềm tin thương hiệu dài hạn"
     ],
     "steps": [
       {
@@ -3689,7 +3713,7 @@
             "consequence": "Phát hiện nhu cầu trả phí mạnh nhất là: không giới hạn lượt Phỏng vấn AI STAR/Voice, chấm điểm ATS chuyên sâu và mở khóa bộ mẫu CV cao cấp."
           },
           {
-            "text": "Khóa luôn nút tải PDF cơ bản bắt đóng tiền mới cho tải.",
+            "text": "Khóa luôn nút tải PDF cơ bản bắt đóng tiền mới cho tải để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -3699,7 +3723,7 @@
             "consequence": "Vi phạm ràng buộc và gây làn sóng đánh giá 1 sao."
           },
           {
-            "text": "Tăng giá lên 499.000đ/tháng để bù doanh thu.",
+            "text": "Tăng giá lên 499.000đ/tháng để bù doanh thu với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -3709,7 +3733,7 @@
             "consequence": "Vượt quá khả năng chi trả của sinh viên/người mới đi làm."
           },
           {
-            "text": "Giảm giá xuống 0đ toàn bộ tính năng Pro vĩnh viễn.",
+            "text": "Giảm giá xuống 0đ toàn bộ tính năng Pro vĩnh viễn với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3735,7 +3759,7 @@
             "consequence": "Người dùng thấy rõ giá trị trước khi trả tiền, tăng chuyển đổi mà không gây khó chịu."
           },
           {
-            "text": "Hiện popup toàn màn hình mời mua Pro mỗi 30 giây liên tục.",
+            "text": "Hiện popup toàn màn hình mời mua Pro mỗi 30 giây liên tục để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -3745,7 +3769,7 @@
             "consequence": "Phá hủy trải nghiệm sử dụng và tăng tỷ lệ rời bỏ."
           },
           {
-            "text": "Giấu trang Bảng giá ở góc khuất chân trang không có nút dẫn nào.",
+            "text": "Giấu trang Bảng giá ở góc khuất chân trang không có nút dẫn nào để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,
@@ -3755,7 +3779,7 @@
             "consequence": "Người có nhu cầu không tìm thấy chỗ nâng cấp."
           },
           {
-            "text": "Bắt gửi form đăng ký giấy rồi chờ duyệt thủ công 5 ngày.",
+            "text": "Bắt gửi form đăng ký giấy rồi chờ duyệt thủ công 5 ngày với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 10,
               "feasibility": 70,
@@ -3781,7 +3805,7 @@
             "consequence": "Loại bỏ nỗi sợ bị trừ tiền định kỳ, đẩy tỷ lệ nâng cấp vượt mốc 2.8%."
           },
           {
-            "text": "Chỉ bán gói cam kết 2 năm trả trước 1 lần.",
+            "text": "Chỉ bán gói cam kết 2 năm trả trước 1 lần nhằm kéo nhanh chỉ số bề mặt trong vài ngày đầu mà chưa cần tách nhóm đối tượng hay kiểm tra lại phễu chuyển đổi.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -3791,7 +3815,7 @@
             "consequence": "Rào cản tâm lý và tài chính quá cao với người tìm việc."
           },
           {
-            "text": "Mặc định tích sẵn tự động gia hạn không thông báo.",
+            "text": "Mặc định tích sẵn tự động gia hạn không thông báo với kỳ vọng tăng độ phủ tức thì dù chưa đánh giá kỹ tỷ lệ hoàn vốn (ROAS) và chất lượng khách hàng mục tiêu.",
             "scores": {
               "analysis": 5,
               "feasibility": 80,
@@ -3801,7 +3825,7 @@
             "consequence": "Vi phạm ràng buộc minh bạch và gây khiếu nại hoàn tiền."
           },
           {
-            "text": "Không ghi rõ sự khác biệt giữa Free và Pro.",
+            "text": "Không ghi rõ sự khác biệt giữa Free và Pro để tiết kiệm thời gian sản xuất nội dung và thử nghiệm A/B cho từng kênh phân phối cụ thể.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -3826,10 +3850,11 @@
       "B2B",
       "Negotiation"
     ],
-    "context": "Một công ty phần mềm 150 nhân sự muốn mua gói đăng tin + lọc hồ sơ AI (niêm yết 20 triệu/năm) nhưng đề nghị giảm 40% còn 12 triệu vì đối thủ đang chào giá thấp hơn.",
+    "context": "Một công ty phần mềm 150 nhân sự muốn mua gói đăng tin + lọc hồ sơ AI (niêm yết 20 triệu/năm) nhưng đề nghị giảm 40% còn 12 triệu vì đối thủ đang chào giá thấp hơn. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Chính sách công ty chỉ cho phép chiết khấu tối đa 15%",
-      "Khách hàng có tiềm năng tuyển đều 30 vị trí/năm"
+      "Khách hàng có tiềm năng tuyển đều 30 vị trí/năm",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -3847,7 +3872,7 @@
             "consequence": "Chứng minh tiết kiệm được ~40 giờ lọc CV/tháng cho HR — giá trị vượt xa khoản chênh lệch 8 triệu."
           },
           {
-            "text": "Tự ý hứa giảm ngay 40% rồi về xin sếp sau.",
+            "text": "Tự ý hứa giảm ngay 40% rồi về xin sếp sau nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 10,
               "feasibility": 20,
@@ -3857,7 +3882,7 @@
             "consequence": "Vi phạm chính sách giá, phá vỡ biên lợi nhuận và dễ mất uy tín nếu sếp không duyệt."
           },
           {
-            "text": "Chê bai đối thủ lừa đảo, kém chất lượng.",
+            "text": "Chê bai đối thủ lừa đảo, kém chất lượng để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -3867,7 +3892,7 @@
             "consequence": "Thiếu chuyên nghiệp và tạo phản cảm với người mua hàng B2B."
           },
           {
-            "text": "Cắt cuộc đàm phán ngay lập tức vì không đúng giá niêm yết.",
+            "text": "Cắt cuộc đàm phán ngay lập tức vì không đúng giá niêm yết để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 20,
               "feasibility": 90,
@@ -3893,7 +3918,7 @@
             "consequence": "Bảo vệ khung giá công ty mà khách hàng vẫn cảm thấy nhận được tổng giá trị hời."
           },
           {
-            "text": "Lén bớt số lượng tin của khách mà không ghi vào hợp đồng.",
+            "text": "Lén bớt số lượng tin của khách mà không ghi vào hợp đồng nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 5,
               "feasibility": 50,
@@ -3903,7 +3928,7 @@
             "consequence": "Gian lận thương mại và gây kiện tụng."
           },
           {
-            "text": "Cho dùng miễn phí hoàn toàn cả năm không điều kiện.",
+            "text": "Cho dùng miễn phí hoàn toàn cả năm không điều kiện nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -3913,7 +3938,7 @@
             "consequence": "Không tạo doanh thu và tạo tiền lệ xấu."
           },
           {
-            "text": "Giữ cứng giá 20 triệu không kèm bất kỳ phương án linh hoạt nào.",
+            "text": "Giữ cứng giá 20 triệu không kèm bất kỳ phương án linh hoạt nào nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 35,
               "feasibility": 90,
@@ -3939,7 +3964,7 @@
             "consequence": "Tăng tỷ lệ gia hạn lên > 90% và mở cơ hội bán thêm (upsell) sang năm sau."
           },
           {
-            "text": "Thu tiền xong thì cắt liên lạc cho đến ngày hết hạn.",
+            "text": "Thu tiền xong thì cắt liên lạc cho đến ngày hết hạn để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -3949,7 +3974,7 @@
             "consequence": "Khách hàng không khai thác hết tính năng và sẽ rời bỏ khi hết gói."
           },
           {
-            "text": "Liên tục chào bán thêm gói đắt hơn mỗi tuần dù khách chưa tuyển được ai.",
+            "text": "Liên tục chào bán thêm gói đắt hơn mỗi tuần dù khách chưa tuyển được ai nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 85,
@@ -3959,7 +3984,7 @@
             "consequence": "Gây phiền toái và mất thiện cảm."
           },
           {
-            "text": "Không cần lưu lịch sử trao đổi lên CRM.",
+            "text": "Không cần lưu lịch sử trao đổi lên CRM nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -3984,10 +4009,11 @@
       "Cashflow",
       "Management"
     ],
-    "context": "Báo cáo lãi lỗ (P&L) quý này công ty vẫn có lãi 300 triệu, nhưng số dư tiền mặt chỉ đủ trả lương tháng tới vì 4 hợp đồng lớn (tổng 650 triệu) đang quá hạn thanh toán 45–60 ngày.",
+    "context": "Báo cáo lãi lỗ (P&L) quý này công ty vẫn có lãi 300 triệu, nhưng số dư tiền mặt chỉ đủ trả lương tháng tới vì 4 hợp đồng lớn (tổng 650 triệu) đang quá hạn thanh toán 45–60 ngày. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Phải trả lương nhân viên đúng hạn ngày mùng 5",
-      "Không làm mất quan hệ với 4 khách hàng lớn"
+      "Không làm mất quan hệ với 4 khách hàng lớn",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -4005,7 +4031,7 @@
             "consequence": "Nắm rõ con số thiếu hụt thực tế và mức độ ưu tiên từng khoản thu/chi."
           },
           {
-            "text": "Báo ban giám đốc cứ yên tâm vì báo cáo P&L vẫn đang có lãi 300 triệu.",
+            "text": "Báo ban giám đốc cứ yên tâm vì báo cáo P&L vẫn đang có lãi 300 triệu nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -4015,7 +4041,7 @@
             "consequence": "Nhầm lẫn nghiêm trọng giữa lợi nhuận kế toán (Accrual) và tiền mặt thực tế (Cash)."
           },
           {
-            "text": "Thông báo cắt giảm 50% lương nhân viên ngay lập tức.",
+            "text": "Thông báo cắt giảm 50% lương nhân viên ngay lập tức để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 50,
@@ -4025,7 +4051,7 @@
             "consequence": "Gây khủng hoảng nhân sự và vi phạm luật lao động."
           },
           {
-            "text": "Vay tín dụng đen lãi suất cao bên ngoài.",
+            "text": "Vay tín dụng đen lãi suất cao bên ngoài để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 40,
@@ -4051,7 +4077,7 @@
             "consequence": "Thu về kịp 380 triệu trước ngày mùng 3, trả đủ lương đúng hạn và giữ trọn quan hệ đối tác."
           },
           {
-            "text": "Cắt ngay hệ thống dịch vụ của 4 khách hàng không báo trước.",
+            "text": "Cắt ngay hệ thống dịch vụ của 4 khách hàng không báo trước với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 80,
@@ -4061,7 +4087,7 @@
             "consequence": "Gây xung đột hợp đồng và mất khách hàng lớn vĩnh viễn."
           },
           {
-            "text": "Chậm đóng bảo hiểm/thuế nhà nước nhiều tháng.",
+            "text": "Chậm đóng bảo hiểm/thuế nhà nước nhiều tháng nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -4071,7 +4097,7 @@
             "consequence": "Bị phạt chậm nộp và rủi ro pháp lý nghiêm trọng."
           },
           {
-            "text": "Không nhắc nợ vì ngại làm phiền khách hàng.",
+            "text": "Không nhắc nợ vì ngại làm phiền khách hàng để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -4097,7 +4123,7 @@
             "consequence": "Rút ngắn kỳ thu tiền bình quân (DSO) từ 60 ngày xuống dưới 25 ngày."
           },
           {
-            "text": "Chỉ bán cho khách chịu trả tiền mặt 100% tại chỗ, từ chối mọi hợp đồng doanh nghiệp.",
+            "text": "Chỉ bán cho khách chịu trả tiền mặt 100% tại chỗ, từ chối mọi hợp đồng doanh nghiệp nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 20,
               "feasibility": 40,
@@ -4107,7 +4133,7 @@
             "consequence": "Đánh mất phần lớn thị trường B2B."
           },
           {
-            "text": "Không cần lập kế hoạch dòng tiền nữa sau khi đã qua tháng này.",
+            "text": "Không cần lập kế hoạch dòng tiền nữa sau khi đã qua tháng này với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -4117,7 +4143,7 @@
             "consequence": "Khủng hoảng chắc chắn sẽ tái diễn."
           },
           {
-            "text": "Xuất hóa đơn chậm 2 tháng sau khi hoàn thành dịch vụ.",
+            "text": "Xuất hóa đơn chậm 2 tháng sau khi hoàn thành dịch vụ với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 85,
@@ -4142,10 +4168,11 @@
       "Operations",
       "Leadership"
     ],
-    "context": "Dự án ra mắt phiên bản mới gồm 3 nhóm (Thiết kế, Lập trình, Marketing) đang bị trễ 1 tuần do khâu Thiết kế bàn giao muộn, trong khi ngày ra mắt không thể dời vì đã ký truyền thông.",
+    "context": "Dự án ra mắt phiên bản mới gồm 3 nhóm (Thiết kế, Lập trình, Marketing) đang bị trễ 1 tuần do khâu Thiết kế bàn giao muộn, trong khi ngày ra mắt không thể dời vì đã ký truyền thông. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Ngày ra mắt cố định",
-      "Không giảm chuẩn bảo mật & chất lượng lõi"
+      "Không giảm chuẩn bảo mật & chất lượng lõi",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -4163,7 +4190,7 @@
             "consequence": "Tách được 30% hạng mục phụ không ảnh hưởng ngày ra mắt sang bản cập nhật kế tiếp."
           },
           {
-            "text": "Gửi email khiển trách nhóm Thiết kế trước toàn công ty.",
+            "text": "Gửi email khiển trách nhóm Thiết kế trước toàn công ty để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -4173,7 +4200,7 @@
             "consequence": "Phá hủy tinh thần phối hợp trong giai đoạn nước rút."
           },
           {
-            "text": "Hủy toàn bộ kế hoạch kiểm thử để kịp ngày ra mắt.",
+            "text": "Hủy toàn bộ kế hoạch kiểm thử để kịp ngày ra mắt để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 15,
               "feasibility": 70,
@@ -4183,7 +4210,7 @@
             "consequence": "Vi phạm ràng buộc chất lượng, dễ sập hệ thống ngay ngày ra mắt."
           },
           {
-            "text": "Giấu thông tin trễ tiến độ với lãnh đạo cho đến sát ngày ra mắt.",
+            "text": "Giấu thông tin trễ tiến độ với lãnh đạo cho đến sát ngày ra mắt để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 85,
@@ -4209,7 +4236,7 @@
             "consequence": "Rút ngắn 5 ngày chờ đợi liên phòng ban, bắt kịp tiến độ mà không cần OT quá sức."
           },
           {
-            "text": "Để Dev tự bịa giao diện không cần đồng bộ với Thiết kế.",
+            "text": "Để Dev tự bịa giao diện không cần đồng bộ với Thiết kế để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 25,
               "feasibility": 70,
@@ -4219,7 +4246,7 @@
             "consequence": "Phải đập đi làm lại khi giao diện không khớp nhận diện thương hiệu."
           },
           {
-            "text": "Chuyển toàn bộ nhân sự Marketing sang viết code phụ Dev.",
+            "text": "Chuyển toàn bộ nhân sự Marketing sang viết code phụ Dev với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 5,
               "feasibility": 5,
@@ -4229,7 +4256,7 @@
             "consequence": "Sai chuyên môn, làm tăng lỗi và chậm thêm tiến độ."
           },
           {
-            "text": "Tổ chức họp 3 tiếng mỗi chiều để hỏi từng người làm tới đâu.",
+            "text": "Tổ chức họp 3 tiếng mỗi chiều để hỏi từng người làm tới đâu nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 60,
@@ -4255,7 +4282,7 @@
             "consequence": "Phát hiện sớm nút thắt giữa các phòng ban ngay từ tuần đầu."
           },
           {
-            "text": "Bỏ qua Retrospective vì dự án đã kịp tiến độ.",
+            "text": "Bỏ qua Retrospective vì dự án đã kịp tiến độ nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 25,
               "feasibility": 95,
@@ -4265,7 +4292,7 @@
             "consequence": "Nút thắt tương tự sẽ lặp lại ở dự án kế tiếp."
           },
           {
-            "text": "Tách 3 nhóm làm hoàn toàn độc lập không liên lạc với nhau.",
+            "text": "Tách 3 nhóm làm hoàn toàn độc lập không liên lạc với nhau để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 70,
@@ -4275,7 +4302,7 @@
             "consequence": "Càng dễ lệch sản phẩm khi ghép lại."
           },
           {
-            "text": "Cắt toàn bộ thời gian thiết kế xuống còn 1 buổi.",
+            "text": "Cắt toàn bộ thời gian thiết kế xuống còn 1 buổi nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 15,
               "feasibility": 60,
@@ -4300,10 +4327,11 @@
       "Operations",
       "Kinh doanh"
     ],
-    "context": "Đội tuyển dụng sắp xếp 60 buổi phỏng vấn/tháng cho các trưởng phòng kỹ thuật, nhưng có tới 21 ứng viên (35%) không xuất hiện mà không báo trước, gây lãng phí rất lớn thời gian của hội đồng phỏng vấn.",
+    "context": "Đội tuyển dụng sắp xếp 60 buổi phỏng vấn/tháng cho các trưởng phòng kỹ thuật, nhưng có tới 21 ứng viên (35%) không xuất hiện mà không báo trước, gây lãng phí rất lớn thời gian của hội đồng phỏng vấn. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Giảm tỷ lệ No-Show xuống dưới 12%",
-      "Giữ hình ảnh chuyên nghiệp với ứng viên"
+      "Giữ hình ảnh chuyên nghiệp với ứng viên",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -4321,7 +4349,7 @@
             "consequence": "Phát hiện 2 nguyên nhân chính: mời lịch quá xa (sau 10 ngày mới phản hồi nên ứng viên đã nhận chỗ khác) và chỉ gửi 1 email duy nhất dễ bị trôi."
           },
           {
-            "text": "Đưa toàn bộ ứng viên vắng mặt vào danh sách đen chia sẻ lên mạng xã hội.",
+            "text": "Đưa toàn bộ ứng viên vắng mặt vào danh sách đen chia sẻ lên mạng xã hội nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -4331,7 +4359,7 @@
             "consequence": "Vi phạm quyền riêng tư và hủy hoại thương hiệu tuyển dụng."
           },
           {
-            "text": "Thu tiền đặt cọc 500.000đ của ứng viên trước khi phỏng vấn.",
+            "text": "Thu tiền đặt cọc 500.000đ của ứng viên trước khi phỏng vấn với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 5,
               "feasibility": 20,
@@ -4341,7 +4369,7 @@
             "consequence": "Bị coi là lừa đảo tuyển dụng, mất 100% ứng viên."
           },
           {
-            "text": "Mời gấp đôi số ứng viên vào cùng 1 khung giờ cho chắc ăn.",
+            "text": "Mời gấp đôi số ứng viên vào cùng 1 khung giờ cho chắc ăn nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 20,
               "feasibility": 70,
@@ -4367,7 +4395,7 @@
             "consequence": "Tỷ lệ No-Show giảm từ 35% xuống còn ~9%, những ứng viên bận đều chủ động báo đổi lịch sớm."
           },
           {
-            "text": "Gọi điện cho ứng viên 5 lần mỗi ngày suốt 1 tuần trước phỏng vấn.",
+            "text": "Gọi điện cho ứng viên 5 lần mỗi ngày suốt 1 tuần trước phỏng vấn với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 40,
@@ -4377,7 +4405,7 @@
             "consequence": "Làm phiền ứng viên và tốn toàn bộ thời gian của HR."
           },
           {
-            "text": "Gửi lịch phỏng vấn không ghi rõ địa điểm hay link họp.",
+            "text": "Gửi lịch phỏng vấn không ghi rõ địa điểm hay link họp nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 5,
               "feasibility": 90,
@@ -4387,7 +4415,7 @@
             "consequence": "Càng làm ứng viên bỏ lịch nhiều hơn."
           },
           {
-            "text": "Chỉ xếp lịch phỏng vấn vào 7h sáng Thứ 7.",
+            "text": "Chỉ xếp lịch phỏng vấn vào 7h sáng Thứ 7 với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 80,
@@ -4413,7 +4441,7 @@
             "consequence": "Nâng chất lượng buổi phỏng vấn và tăng điểm trải nghiệm ứng viên (Candidate Experience)."
           },
           {
-            "text": "Viết thư mời đe dọa 'Đến trễ 1 phút sẽ bị loại ngay'.",
+            "text": "Viết thư mời đe dọa 'Đến trễ 1 phút sẽ bị loại ngay' với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -4423,7 +4451,7 @@
             "consequence": "Tạo ấn tượng môi trường làm việc độc hại."
           },
           {
-            "text": "Không giới thiệu vị trí hay công ty vì sợ lộ thông tin.",
+            "text": "Không giới thiệu vị trí hay công ty vì sợ lộ thông tin để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -4433,7 +4461,7 @@
             "consequence": "Ứng viên nghi ngờ tính minh bạch của công ty."
           },
           {
-            "text": "Đổi giờ phỏng vấn đột ngột trước 15 phút.",
+            "text": "Đổi giờ phỏng vấn đột ngột trước 15 phút với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -4458,10 +4486,11 @@
       "Cloud",
       "Cost Optimization"
     ],
-    "context": "Hóa đơn Cloud (AWS + AI API) tháng này bất ngờ nhảy từ 4 triệu lên 10 triệu VNĐ trong khi lượng người dùng tăng chỉ 20%.",
+    "context": "Hóa đơn Cloud (AWS + AI API) tháng này bất ngờ nhảy từ 4 triệu lên 10 triệu VNĐ trong khi lượng người dùng tăng chỉ 20%. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Đưa chi phí về dưới 5 triệu/tháng",
-      "Không làm gián đoạn người dùng đang hoạt động"
+      "Không làm gián đoạn người dùng đang hoạt động",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -4479,7 +4508,7 @@
             "consequence": "Phát hiện 2 nguyên nhân: một instance Staging quên tắt 24/7 và Cloud LLM API bị gọi lặp không có cache."
           },
           {
-            "text": "Tắt toàn bộ server Production ngay để không tốn thêm tiền.",
+            "text": "Tắt toàn bộ server Production ngay để không tốn thêm tiền để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -4489,7 +4518,7 @@
             "consequence": "Vi phạm ràng buộc giữ dịch vụ hoạt động, gây mất khách hàng."
           },
           {
-            "text": "Thanh toán im lặng không báo cáo và hy vọng tháng sau giảm.",
+            "text": "Thanh toán im lặng không báo cáo và hy vọng tháng sau giảm với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -4499,7 +4528,7 @@
             "consequence": "Chi phí tiếp tục phình to ngoài tầm kiểm soát."
           },
           {
-            "text": "Cắt giảm 50% nhân sự kỹ thuật để bù 6 triệu tiền Cloud.",
+            "text": "Cắt giảm 50% nhân sự kỹ thuật để bù 6 triệu tiền Cloud để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 20,
@@ -4525,7 +4554,7 @@
             "consequence": "Kéo chi phí tháng sau xuống còn 3.8 triệu VNĐ dù lượng người dùng tiếp tục tăng."
           },
           {
-            "text": "Hạ cấu hình DB Production xuống gói nhỏ nhất không kiểm tra RAM.",
+            "text": "Hạ cấu hình DB Production xuống gói nhỏ nhất không kiểm tra RAM để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 25,
               "feasibility": 80,
@@ -4535,7 +4564,7 @@
             "consequence": "Có nguy cơ gây sập hoặc chậm toàn bộ website."
           },
           {
-            "text": "Xóa toàn bộ bản sao lưu (Backup) tự động để tiết kiệm dung lượng.",
+            "text": "Xóa toàn bộ bản sao lưu (Backup) tự động để tiết kiệm dung lượng với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 90,
@@ -4545,7 +4574,7 @@
             "consequence": "Mất sạch dữ liệu nếu gặp sự cố ổ cứng/nhầm lệnh."
           },
           {
-            "text": "Chuyển sang dùng thẻ ngân hàng hết tiền để nhà cung cấp tự khóa.",
+            "text": "Chuyển sang dùng thẻ ngân hàng hết tiền để nhà cung cấp tự khóa để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 70,
@@ -4571,7 +4600,7 @@
             "consequence": "Phát hiện bất thường ngay trong ngày đầu tiên thay vì đợi cuối tháng."
           },
           {
-            "text": "Chỉ xem hóa đơn 1 lần mỗi quý.",
+            "text": "Chỉ xem hóa đơn 1 lần mỗi quý nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 10,
               "feasibility": 95,
@@ -4581,7 +4610,7 @@
             "consequence": "Khi phát hiện thì đã tốn gấp nhiều lần ngân sách."
           },
           {
-            "text": "Tắt hết email thông báo từ nhà cung cấp Cloud.",
+            "text": "Tắt hết email thông báo từ nhà cung cấp Cloud để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 95,
@@ -4591,7 +4620,7 @@
             "consequence": "Bỏ lỡ cả cảnh báo chi phí lẫn cảnh báo bảo mật."
           },
           {
-            "text": "Tạo 10 tài khoản miễn phí mới mỗi tháng rồi chuyển dữ liệu qua lại.",
+            "text": "Tạo 10 tài khoản miễn phí mới mỗi tháng rồi chuyển dữ liệu qua lại để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 10,
               "feasibility": 20,
@@ -4617,11 +4646,12 @@
       "Product",
       "Operations"
     ],
-    "context": "Sau khi triển khai thành công tại HUTECH (2.000 sinh viên dùng), 2 trường đại học khác ngỏ ý muốn tích hợp hệ thống SmartCV cho ngày hội việc làm của họ vào tháng tới, nhưng mỗi trường có hệ thống đăng nhập sinh viên (SSO) khác nhau.",
+    "context": "Sau khi triển khai thành công tại HUTECH (2.000 sinh viên dùng), 2 trường đại học khác ngỏ ý muốn tích hợp hệ thống SmartCV cho ngày hội việc làm của họ vào tháng tới, nhưng mỗi trường có hệ thống đăng nhập sinh viên (SSO) khác nhau. Doanh nghiệp quy mô vừa (80–150 nhân sự), dòng tiền và biên lợi nhuận đang được kiểm soát chặt theo tháng; mọi quyết định thay đổi quy trình đều ảnh hưởng trực tiếp tới khách hàng hiện hữu và uy tín thương hiệu.",
     "constraints": [
       "Đội ngũ chỉ có 3 kỹ sư",
       "Thời gian chuẩn bị 4 tuần",
-      "Muốn mở rộng bền vững thay vì sửa code cứng cho từng trường"
+      "Muốn mở rộng bền vững thay vì sửa code cứng cho từng trường",
+      "Cân bằng giữa mục tiêu doanh thu/chi phí ngắn hạn và sự ổn định vận hành trong 6–12 tháng tới"
     ],
     "steps": [
       {
@@ -4639,7 +4669,7 @@
             "consequence": "Tích hợp thêm trường mới chỉ mất 1–2 ngày cấu hình thay vì 3 tuần sửa code."
           },
           {
-            "text": "Copy nguyên source code thành 3 thư mục dự án riêng biệt rồi sửa tay từng chỗ.",
+            "text": "Copy nguyên source code thành 3 thư mục dự án riêng biệt rồi sửa tay từng chỗ nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 20,
               "feasibility": 60,
@@ -4649,7 +4679,7 @@
             "consequence": "Khi có 1 lỗi bảo mật phải sửa và deploy lại 3 nơi rời rạc."
           },
           {
-            "text": "Bắt cả 2 trường mới phải đổi toàn bộ hệ thống quản lý sinh viên của họ sang giống HUTECH.",
+            "text": "Bắt cả 2 trường mới phải đổi toàn bộ hệ thống quản lý sinh viên của họ sang giống HUTECH với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 5,
@@ -4659,7 +4689,7 @@
             "consequence": "Không trường nào chấp nhận, mất toàn bộ đối tác."
           },
           {
-            "text": "Từ chối mở rộng vĩnh viễn vì ngại tích hợp SSO.",
+            "text": "Từ chối mở rộng vĩnh viễn vì ngại tích hợp SSO với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 90,
@@ -4685,7 +4715,7 @@
             "consequence": "Giảm thiểu rủi ro vận hành đồng loạt và hoàn thành đúng tiến độ cả 2 đối tác."
           },
           {
-            "text": "Cam kết làm thêm 15 tính năng tùy biến riêng cho từng trường trong 4 tuần.",
+            "text": "Cam kết làm thêm 15 tính năng tùy biến riêng cho từng trường trong 4 tuần với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 15,
               "feasibility": 10,
@@ -4695,7 +4725,7 @@
             "consequence": "Chắc chắn trễ hạn và vỡ chất lượng cả 2 trường."
           },
           {
-            "text": "Triển khai đồng loạt không thử nghiệm tải trước ngày hội.",
+            "text": "Triển khai đồng loạt không thử nghiệm tải trước ngày hội nhằm giải quyết nhanh áp lực ngắn hạn của bộ phận mà chưa đánh giá đầy đủ tác động chéo lên dòng tiền và vận hành.",
             "scores": {
               "analysis": 20,
               "feasibility": 70,
@@ -4705,7 +4735,7 @@
             "consequence": "Rủi ro sập sự cố đúng giờ cao điểm."
           },
           {
-            "text": "Dùng chung 1 cơ sở dữ liệu lẫn lộn hồ sơ sinh viên của cả 3 trường không phân tách quyền.",
+            "text": "Dùng chung 1 cơ sở dữ liệu lẫn lộn hồ sơ sinh viên của cả 3 trường không phân tách quyền với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 10,
               "feasibility": 80,
@@ -4731,7 +4761,7 @@
             "consequence": "Xây dựng lòng tin vững chắc với Ban Giám hiệu và doanh nghiệp tài trợ."
           },
           {
-            "text": "Gửi link trang web qua tin nhắn là xong, không cần tài liệu hướng dẫn hay bảo mật.",
+            "text": "Gửi link trang web qua tin nhắn là xong, không cần tài liệu hướng dẫn hay bảo mật để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 15,
               "feasibility": 95,
@@ -4741,7 +4771,7 @@
             "consequence": "Khó vượt qua bước thẩm định CNTT của nhà trường."
           },
           {
-            "text": "Thu thập danh sách SĐT sinh viên của trường đem bán cho bên thứ ba.",
+            "text": "Thu thập danh sách SĐT sinh viên của trường đem bán cho bên thứ ba để giảm thủ tục phối hợp giữa các phòng ban trong tuần này dù có thể phát sinh rủi ro khi mở rộng quy mô.",
             "scores": {
               "analysis": 5,
               "feasibility": 50,
@@ -4751,7 +4781,7 @@
             "consequence": "Vi phạm pháp luật và chấm dứt toàn bộ dự án."
           },
           {
-            "text": "Không tổng kết số liệu sau sự kiện.",
+            "text": "Không tổng kết số liệu sau sự kiện với giả định tình hình thị trường sẽ tự cải thiện mà không cần xây dựng kịch bản dự phòng bằng số liệu.",
             "scores": {
               "analysis": 20,
               "feasibility": 95,

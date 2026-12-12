@@ -177,46 +177,41 @@ namespace DoAnCS.Services
 
             if (isPythonAiBias && !isFrontendBias)
             {
+                // Hồ sơ Python / AI: tập trung Python, Săn lỗi & SQL, không ép JS
                 bugRatio = 0.30;
-                pyRatio = 0.40;
-                jsRatio = 0.05;
-                sqlRatio = 0.25;
+                pyRatio = 0.50;
+                jsRatio = 0.00;
+                sqlRatio = 0.20;
             }
             else if (isFrontendBias && !isPythonAiBias && !isSystemLangBias)
             {
-                bugRatio = 0.35;
-                pyRatio = 0.05;
-                jsRatio = 0.45;
-                sqlRatio = 0.15;
+                // Hồ sơ thuần Frontend: tập trung JS & Săn lỗi JS/Vue/React/TS, không ép Python
+                bugRatio = 0.40;
+                pyRatio = 0.00;
+                jsRatio = 0.55;
+                sqlRatio = 0.05;
             }
-            else if (isSystemLangBias)
+            else if (isSystemLangBias && !isFrontendBias && !isPythonAiBias)
             {
-                bugRatio = 0.50;
-                pyRatio = 0.15;
-                jsRatio = 0.10;
+                // Hồ sơ C# / Java / C++ / DevOps: tập trung Săn lỗi đa ngôn ngữ & SQL
+                bugRatio = 0.65;
+                pyRatio = 0.10;
+                jsRatio = 0.00;
                 sqlRatio = 0.25;
             }
-            else if (isDataSqlBias)
+            else if (isDataSqlBias && !isFrontendBias)
             {
-                bugRatio = 0.25;
-                pyRatio = 0.30;
-                jsRatio = 0.05;
-                sqlRatio = 0.40;
+                // Hồ sơ Data / SQL: tập trung SQL, Python & Săn lỗi SQL/Python
+                bugRatio = 0.20;
+                pyRatio = 0.25;
+                jsRatio = 0.00;
+                sqlRatio = 0.55;
             }
 
             int wantBug = Math.Min(_bugHuntBank.Count, (int)Math.Round(targetCount * bugRatio));
             int wantPy = Math.Min(_pythonBank.Count, (int)Math.Round(targetCount * pyRatio));
             int wantJs = Math.Min(_jsBank.Count, (int)Math.Round(targetCount * jsRatio));
             int wantSql = Math.Min(_sqlBank.Count, Math.Max(0, targetCount - wantBug - wantPy - wantJs));
-
-            // Khi chọn >= 4 câu, đảm bảo có sự đa dạng giữa các nhóm (nếu ngân hàng có)
-            if (targetCount >= 4)
-            {
-                if (wantBug == 0 && _bugHuntBank.Count > 0) wantBug = 1;
-                if (wantPy == 0 && _pythonBank.Count > 0) wantPy = 1;
-                if (wantJs == 0 && _jsBank.Count > 0) wantJs = 1;
-                if (wantSql == 0 && _sqlBank.Count > 0) wantSql = 1;
-            }
 
             while (wantBug + wantPy + wantJs + wantSql > targetCount)
             {
@@ -313,7 +308,12 @@ namespace DoAnCS.Services
             var picked = PickWeighted(_caseStudyBank, targetCount, x =>
             {
                 int score = ScoreTags(x.Tags, tagSet);
-                if (tagSet.Contains(x.Domain)) score += 3;
+                // Kiểm tra khớp linh hoạt theo từng phân mảnh của Domain (VD: "IT / Frontend", "Kinh doanh / B2B Sales")
+                if (!string.IsNullOrWhiteSpace(x.Domain))
+                {
+                    var domainParts = x.Domain.Split(new[] { '/', ',', '-', '&', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (domainParts.Any(p => tagSet.Contains(p))) score += 3;
+                }
                 return score;
             });
 
@@ -401,6 +401,7 @@ namespace DoAnCS.Services
             }
 
             int sumA = 0, sumF = 0, sumR = 0, sumI = 0;
+            int sumNormalizedStepScores = 0;
             int stepCount = stored.Steps.Count;
             int answeredSteps = 0;
 
@@ -411,6 +412,9 @@ namespace DoAnCS.Services
                     : -1;
 
                 var step = stored.Steps[i];
+                int bestAvg = step.Options.Count > 0 ? step.Options.Max(o => o.Scores.Average) : 100;
+                int bestIdx = step.Options.FindIndex(o => o.Scores.Average == bestAvg);
+
                 if (chosenIdx >= 0 && chosenIdx < step.Options.Count)
                 {
                     answeredSteps++;
@@ -419,6 +423,12 @@ namespace DoAnCS.Services
                     sumF += sc.Feasibility;
                     sumR += sc.Risk;
                     sumI += sc.Impact;
+
+                    // Chọn đúng phương án tối ưu nhất đạt tròn 100/100; các phương án khác chuẩn hóa theo tỷ lệ so với phương án tối ưu
+                    int normStep = chosenIdx == bestIdx
+                        ? 100
+                        : (bestAvg > 0 ? Math.Clamp((int)Math.Round(sc.Average * 100.0 / bestAvg), 0, 95) : sc.Average);
+                    sumNormalizedStepScores += normStep;
                 }
             }
 
@@ -430,7 +440,7 @@ namespace DoAnCS.Services
                 Impact = (int)Math.Round((double)sumI / stepCount)
             };
 
-            int overall = avgPillars.Average;
+            int overall = (int)Math.Round((double)sumNormalizedStepScores / stepCount);
             string feedback = answeredSteps == 0
                 ? "Bạn chưa chọn phương án xử lý cho tình huống này."
                 : overall >= 80
@@ -467,9 +477,7 @@ namespace DoAnCS.Services
                 return all;
             }
 
-            // 70% ưu tiên câu khớp kỹ năng CV/JD, 30% câu nền tảng ngẫu nhiên để đảm bảo đa dạng
-            int matchedQuota = (int)Math.Ceiling(count * 0.7);
-
+            // Ưu tiên 100% câu khớp kỹ năng/ngành từ CV hoặc JD (vẫn xáo trộn các câu cùng điểm khớp), chỉ bù ngẫu nhiên khi hết câu khớp
             var scored = source
                 .Select(item => (Item: item, Score: scoreSelector(item), TieBreak: Random.Shared.Next()))
                 .OrderByDescending(x => x.Score)
@@ -480,7 +488,7 @@ namespace DoAnCS.Services
             var selected = new List<T>(count);
             var selectedSet = new HashSet<T>();
 
-            foreach (var item in matchedCandidates.Take(matchedQuota))
+            foreach (var item in matchedCandidates.Take(count))
             {
                 if (selectedSet.Add(item)) selected.Add(item);
             }

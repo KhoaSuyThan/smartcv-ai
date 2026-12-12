@@ -141,20 +141,26 @@
 
         .scv-q-pill {
             min-width: 48px;
-            height: 36px;
+            height: 38px;
             padding: 0 10px;
-            border-radius: 10px;
+            border-radius: 9px;
             border: 1px solid var(--scv-card-border);
             background: var(--scv-surface-muted);
             color: var(--scv-text-main);
-            font-weight: 600;
-            font-size: 0.82rem;
+            font-weight: 700;
+            font-size: 0.9rem;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
             cursor: pointer;
             transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .scv-q-pill.is-ellipsis {
+            border-style: dashed;
+            opacity: 0.75;
+            font-weight: 600;
         }
 
         .scv-q-pill.is-active {
@@ -168,6 +174,79 @@
             border-color: #10b981;
             background: rgba(16, 185, 129, 0.14);
             color: #10b981;
+        }
+
+        /* Ô màu vàng cho câu Săn lỗi mới làm 1/2 bước */
+        .scv-q-pill.is-partial:not(.is-active) {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.16);
+            color: #d97706;
+        }
+
+        [data-bs-theme="dark"] .scv-q-pill.is-partial:not(.is-active),
+        [data-theme="dark"] .scv-q-pill.is-partial:not(.is-active),
+        .dark-theme .scv-q-pill.is-partial:not(.is-active) {
+            color: #fbbf24;
+        }
+
+        /* Hộp thoại cảnh báo nổi bật khi còn câu chưa làm */
+        .scv-warn-modal-content {
+            background: var(--scv-card-bg);
+            color: var(--scv-text-main);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            border-top: 4px solid #ef4444;
+            border-radius: 18px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+        .scv-warn-icon-ring {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.14);
+            border: 2px solid rgba(239, 68, 68, 0.4);
+            color: #ef4444;
+            font-size: 1.65rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .scv-warn-title {
+            color: #dc2626;
+            font-weight: 800;
+            font-size: 1.2rem;
+        }
+        [data-bs-theme="dark"] .scv-warn-title,
+        [data-theme="dark"] .scv-warn-title,
+        .dark-theme .scv-warn-title {
+            color: #f87171;
+        }
+        .scv-missing-chip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 14px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #dc2626;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-missing-chip:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .scv-missing-chip,
+        [data-theme="dark"] .scv-missing-chip,
+        .dark-theme .scv-missing-chip {
+            color: #fca5a5;
+        }
+        [data-bs-theme="dark"] .scv-missing-chip:hover,
+        [data-theme="dark"] .scv-missing-chip:hover,
+        .dark-theme .scv-missing-chip:hover {
+            color: #ffffff;
         }
 
         /* Khung phòng thi mở rộng toàn màn hình khi đang làm bài */
@@ -372,28 +451,142 @@
             50% { opacity: 0.55; }
         }
 
-        /* Chế độ In / Xuất PDF chuẩn A4 */
+        /* Thẻ Tổng kết kết quả tối giản kiểu QuickQuiz (căn giữa, gọn đẹp & in đúng 1 trang A4) */
+        .scv-report-wrap { max-width: 780px; margin: 0 auto; }
+        .scv-review-wide { max-width: 1520px; margin: 0 auto; }
+        .scv-report-sheet {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 18px;
+            padding: 32px 30px;
+            color: var(--scv-text-main);
+        }
+        .scv-trophy-badge {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 14px;
+        }
+        .scv-kpi-tile {
+            border-radius: 12px;
+            padding: 14px 12px;
+            text-align: center;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+        }
+        .scv-kpi-tile.is-ok {
+            background: rgba(16, 185, 129, 0.1);
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+        .scv-kpi-tile.is-warn {
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(239, 68, 68, 0.35);
+        }
+        .scv-clean-row {
+            padding: 8px 0;
+            border-bottom: 1px solid var(--scv-card-border);
+        }
+        .scv-clean-row:last-child { border-bottom: none; }
+        .scv-print-only { display: none; }
+
+        .scv-btn-print-a4 {
+            background: #f59e0b !important;
+            border: 1px solid #d97706 !important;
+            color: #111827 !important;
+            font-weight: 700 !important;
+        }
+        .scv-btn-print-a4:hover { background: #eab308 !important; color: #111827 !important; }
+
+        .scv-review-dot {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-main);
+            font-weight: 700;
+            font-size: 0.84rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-review-dot.is-pass { border-color: #10b981; color: #10b981; background: rgba(16, 185, 129, 0.1); }
+        .scv-review-dot.is-mid { border-color: #f59e0b; color: #d97706; background: rgba(245, 158, 11, 0.12); }
+        .scv-review-dot.is-low { border-color: #ef4444; color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+        .scv-review-dot.is-active {
+            background: #2563eb !important;
+            border-color: #2563eb !important;
+            color: #ffffff !important;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+            transform: scale(1.06);
+        }
+        .scv-bottom-nav {
+            margin-top: 14px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: var(--scv-surface-muted);
+            border: 1px solid var(--scv-card-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        /* Chế độ In / Xuất PDF chuẩn 1 trang A4 (giấy trắng chữ đen cả khi bật Dark Mode) */
         @@media print {
-            @@page { size: A4; margin: 12mm; }
-            header, nav, footer, .navbar, .scv-no-print, #chatbot-widget, .chatbot-fab {
+            @@page { size: A4 portrait; margin: 10mm; }
+            header, nav, footer, .navbar, .scv-no-print, #ai-chatbox, #chatbot-widget, .chatbot-fab {
                 display: none !important;
             }
-            body, .scv-code-shell {
+            .scv-print-only { display: block !important; }
+            html, body, main, .content-wrapper,
+            [data-bs-theme="dark"],
+            [data-bs-theme="dark"] html,
+            [data-bs-theme="dark"] body,
+            [data-bs-theme="dark"] main,
+            [data-bs-theme="dark"] .content-wrapper,
+            [data-bs-theme="dark"] .scv-code-shell,
+            [data-theme="dark"] .scv-code-shell,
+            .dark-theme .scv-code-shell,
+            .scv-code-shell {
                 background: #ffffff !important;
-                color: #111827 !important;
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                min-height: 0 !important;
+                --scv-card-bg: #ffffff !important;
+                --scv-card-border: #cbd5e1 !important;
+                --scv-surface-muted: #f8fafc !important;
+                --scv-text-main: #0f172a !important;
+                --scv-text-sub: #475569 !important;
             }
-            .scv-card, .scv-muted-box, .scv-bughunt-viewer, .scv-ide-pre {
+            .scv-report-sheet h1, .scv-report-sheet h2, .scv-report-sheet h3, .scv-report-sheet h4, .scv-report-sheet h5, .scv-report-sheet h6 {
+                color: #0f172a !important;
+            }
+            .scv-report-wrap { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
+            .scv-report-sheet {
                 background: #ffffff !important;
-                color: #111827 !important;
+                color: #0f172a !important;
                 border: 1px solid #cbd5e1 !important;
+                border-radius: 10px !important;
+                padding: 18px 22px !important;
                 box-shadow: none !important;
+                margin: 0 !important;
                 break-inside: avoid;
                 page-break-inside: avoid;
             }
-            .scv-subtext { color: #475569 !important; }
-            .scv-print-hero {
-                background: #1e3a8a !important;
-                color: #ffffff !important;
+            .scv-kpi-tile { background: #f8fafc !important; color: #0f172a !important; padding: 10px 8px !important; }
+            .scv-kpi-tile.is-ok { background: #f0fdf4 !important; border-color: #86efac !important; }
+            .scv-kpi-tile.is-warn { background: #fef2f2 !important; border-color: #fca5a5 !important; }
+            .progress, .progress-bar, .badge, .scv-kpi-tile, .scv-trophy-badge {
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
@@ -402,8 +595,8 @@
     @if (!isCompleted)
     {
         <style>
-            /* Ẩn footer khi đang làm bài để mở rộng trọn vẹn khung thi */
-            footer, .footer { display: none !important; }
+            /* Ẩn footer & AI Chatbot khi đang làm bài để mở rộng khung thi và chống che nút */
+            footer, .footer, #ai-chatbox { display: none !important; }
         </style>
     }
 }
@@ -413,122 +606,144 @@
 
     @if (isCompleted)
     {
-        <!-- Thanh điều hướng đầu trang (Chế độ xem báo cáo) -->
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 scv-no-print">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <a asp-action="Practice" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
-                    <i class="fas fa-arrow-left me-1"></i> Quay lại
-                </a>
-                <span class="scv-tag-pill px-3 py-2" style="font-size: 0.82rem;">
-                    <i class="fas fa-laptop-code me-1"></i> Thực hành Code &amp; Săn lỗi
-                </span>
-            </div>
-            <div class="text-end">
-                <div class="fw-bold small">Hồ sơ: <span class="text-primary">@Model.ResumeTitle</span></div>
-                @if (!string.IsNullOrEmpty(Model.JobTitle))
-                {
-                    <div class="scv-subtext" style="font-size: 0.78rem;"><i class="fas fa-briefcase me-1"></i>@Model.JobTitle</div>
-                }
-            </div>
-        </div>
-    }
+        int overallVal = Model.OverallScore ?? 0;
+        string rankColor = overallVal >= 80 ? "#10b981" : overallVal >= 55 ? "#f59e0b" : "#ef4444";
+        string trophyBg = overallVal >= 80 ? "rgba(16,185,129,0.14)" : overallVal >= 55 ? "rgba(245,158,11,0.14)" : "rgba(239,68,68,0.14)";
+        int failedCount = Math.Max(0, Model.Questions.Count - Model.PassedCount);
+        var bestSkill = Model.SkillBreakdown.FirstOrDefault();
+        var weakSkill = Model.SkillBreakdown.LastOrDefault();
 
-    @if (isCompleted)
-    {
-        <!-- ==================== BÁO CÁO KẾT QUẢ & IN PDF A4 ==================== -->
-        <div class="card border-0 shadow-lg rounded-4 p-4 mb-4 text-center text-white scv-print-hero"
-             style="background: linear-gradient(135deg, #1e3a8a 0%, #0f766e 100%);">
-            <span class="badge bg-warning text-dark fw-bold mb-2 px-3 py-1 rounded-pill text-uppercase align-self-center" style="font-size: 0.78rem;">
-                Báo cáo Thực hành Code &amp; Săn lỗi — Phiên #@Model.SessionId
-            </span>
-            <h1 class="display-3 fw-bold mb-1">
-                @(Model.OverallScore ?? 0)<span style="font-size: 1.4rem;">/100</span>
-            </h1>
-            <p class="mb-3 opacity-90 mx-auto" style="max-width: 720px;">@Model.AiEvaluation</p>
-            <div class="small opacity-75 mb-3">
-                Hồ sơ: <strong>@Model.ResumeTitle</strong>
-                @if (!string.IsNullOrEmpty(Model.JobTitle))
-                {
-                    <span> • Mục tiêu: <strong>@Model.JobTitle</strong></span>
-                }
-                <span> • Ngày thi: @Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")</span>
-            </div>
-            <div class="d-flex justify-content-center gap-2 flex-wrap scv-no-print">
-                <a asp-action="Practice" class="btn btn-warning rounded-pill px-4 fw-bold">
-                    <i class="fas fa-redo me-1"></i> Luyện phiên mới
-                </a>
-                <button type="button" onclick="window.print()" class="btn btn-light text-dark rounded-pill px-4 fw-bold">
-                    <i class="fas fa-file-pdf me-1 text-danger"></i> Xuất báo cáo PDF (A4)
-                </button>
-                <a href="#codeReviewSection" class="btn btn-outline-light rounded-pill px-4 fw-bold">
-                    <i class="fas fa-code me-1"></i> Xem đáp án chi tiết
-                </a>
-            </div>
-        </div>
+        <div class="scv-report-wrap py-2">
+            <!-- ==================== THẺ TỔNG KẾT KẾT QUẢ GỌN KIỂU QUICKQUIZ (IN ĐÚNG 1 TRANG A4) ==================== -->
+            <div class="scv-report-sheet mb-4">
+                <div class="text-center mb-4">
+                    <div class="scv-trophy-badge" style="background: @trophyBg; color: @rankColor;">
+                        <i class="fas fa-trophy"></i>
+                    </div>
+                    <div class="text-uppercase fw-bold scv-subtext" style="font-size: 0.72rem; letter-spacing: 0.08em;">
+                        Tổng kết kết quả
+                    </div>
+                    <h4 class="fw-bold mt-1 mb-1">Thực hành Code &amp; Săn lỗi • @Model.ResumeTitle</h4>
+                    <div class="small scv-subtext mb-3">
+                        Phiên #@Model.SessionId • @Model.CreatedAt.ToString("dd/MM/yyyy HH:mm") • Thời gian: @Model.DurationFormatted
+                    </div>
 
-        <!-- 4 Thẻ KPI -->
-        <div class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
-                <div class="scv-card p-3 text-center h-100">
-                    <div class="text-success fs-4 mb-1"><i class="fas fa-check-circle"></i></div>
-                    <h4 class="fw-bold mb-0">@Model.PassedCount / @Model.Questions.Count</h4>
-                    <span class="small scv-subtext">Bài đạt yêu cầu (≥70đ)</span>
+                    <div class="fw-bold lh-1 mb-2" style="font-size: 3.1rem; color: @rankColor;">
+                        @overallVal<span style="font-size: 1.4rem; opacity: 0.75;">/100</span>
+                    </div>
+                    <p class="small scv-subtext mx-auto mb-0" style="max-width: 540px;">
+                        @Model.AiEvaluation
+                    </p>
                 </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="scv-card p-3 text-center h-100">
-                    <div class="text-warning fs-4 mb-1"><i class="fas fa-code"></i></div>
-                    <h4 class="fw-bold mb-0">@(Model.CodeJsCount + Model.CodePythonCount + Model.CodeSqlCount) bài</h4>
-                    <span class="small scv-subtext">@Model.CodePythonCount Python • @Model.CodeJsCount JS • @Model.CodeSqlCount SQL</span>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="scv-card p-3 text-center h-100">
-                    <div class="text-danger fs-4 mb-1"><i class="fas fa-bug"></i></div>
-                    <h4 class="fw-bold mb-0">@Model.BugHuntCount bài</h4>
-                    <span class="small scv-subtext">Săn lỗi đa ngôn ngữ</span>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="scv-card p-3 text-center h-100">
-                    <div class="text-primary fs-4 mb-1"><i class="fas fa-stopwatch"></i></div>
-                    <h4 class="fw-bold mb-0">@Model.DurationFormatted</h4>
-                    <span class="small scv-subtext">Thời gian hoàn thành</span>
-                </div>
-            </div>
-        </div>
 
-        <!-- Phân tích theo nhóm kỹ năng -->
-        @if (Model.SkillBreakdown.Any())
-        {
-            <div class="scv-card p-4 mb-4">
-                <h5 class="fw-bold mb-3"><i class="fas fa-chart-bar text-primary me-2"></i>Phân tích năng lực theo nhóm bài</h5>
-                <div class="row g-3">
-                    @foreach (var sk in Model.SkillBreakdown)
-                    {
-                        string barClass = sk.AverageScore >= 80 ? "bg-success" : sk.AverageScore >= 55 ? "bg-warning" : "bg-danger";
-                        <div class="col-md-6">
-                            <div class="d-flex justify-content-between small fw-semibold mb-1">
-                                <span>@sk.SkillName (@sk.PassedItems/@sk.TotalItems đạt)</span>
-                                <span>@sk.AverageScore/100</span>
-                            </div>
-                            <div class="progress" style="height: 10px;">
-                                <div class="progress-bar @barClass" style="width: @sk.AverageScore%;"></div>
-                            </div>
+                <!-- 3 Ô KPI gọn ngang kiểu QuickQuiz -->
+                <div class="row g-3 mb-4">
+                    <div class="col-4">
+                        <div class="scv-kpi-tile">
+                            <div class="small scv-subtext mb-1">Đã làm</div>
+                            <div class="fw-bold fs-4">@Model.Questions.Count câu</div>
                         </div>
-                    }
+                    </div>
+                    <div class="col-4">
+                        <div class="scv-kpi-tile is-ok">
+                            <div class="small text-success mb-1">Đạt (≥70đ)</div>
+                            <div class="fw-bold fs-4 text-success">@Model.PassedCount</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="scv-kpi-tile is-warn">
+                            <div class="small text-danger mb-1">Chưa đạt</div>
+                            <div class="fw-bold fs-4 text-danger">@failedCount</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Điểm theo nhóm kỹ năng gọn gàng -->
+                @if (Model.SkillBreakdown.Any())
+                {
+                    <div class="py-3 border-top border-bottom mb-4" style="border-color: var(--scv-card-border) !important;">
+                        @foreach (var sk in Model.SkillBreakdown)
+                        {
+                            string barClass = sk.AverageScore >= 80 ? "bg-success" : sk.AverageScore >= 55 ? "bg-warning" : "bg-danger";
+                            <div class="scv-clean-row">
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="fw-semibold">@sk.SkillName <span class="scv-subtext fw-normal">(@sk.PassedItems/@sk.TotalItems đạt)</span></span>
+                                    <span class="fw-bold">@sk.AverageScore/100</span>
+                                </div>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar @barClass" style="width: @sk.AverageScore%;"></div>
+                                </div>
+                            </div>
+                        }
+                        @if (bestSkill != null)
+                        {
+                            <div class="small scv-subtext mt-3">
+                                <div><strong class="text-success">• Tốt nhất:</strong> @bestSkill.SkillName (@bestSkill.AverageScore/100)</div>
+                                @if (weakSkill != null && weakSkill.AverageScore < 85)
+                                {
+                                    <div><strong class="text-warning">• Cần rèn thêm:</strong> @weakSkill.SkillName (@weakSkill.AverageScore/100)</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
+                <!-- Các nút hành động xếp tầng gọn kiểu QuickQuiz (ẩn khi in PDF) -->
+                <div class="d-flex flex-column gap-2 scv-no-print">
+                    <a asp-action="Practice" class="btn btn-primary fw-bold py-2 rounded-3">
+                        <i class="fas fa-redo me-1"></i> Luyện phiên mới
+                    </a>
+                    <button type="button" onclick="window.scvPrintAssessmentA4()" class="btn scv-btn-print-a4 py-2 rounded-3">
+                        <i class="fas fa-print me-1"></i> In kết quả đánh giá (1 trang A4)
+                    </button>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <a href="#codeReviewSection" class="btn btn-outline-secondary w-100 py-2 rounded-3 small fw-semibold">
+                                <i class="fas fa-code me-1"></i> Xem đáp án chi tiết
+                            </a>
+                        </div>
+                        <div class="col-6">
+                            <a asp-action="Practice" class="btn btn-outline-secondary w-100 py-2 rounded-3 small fw-semibold">
+                                <i class="fas fa-arrow-left me-1"></i> Quay lại Luyện tập
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="scv-print-only text-center small scv-subtext mt-3">
+                    Báo cáo tổng kết kết quả đánh giá • SmartCV (Bản in gọn 1 trang A4)
                 </div>
             </div>
-        }
+        </div>
 
-        <!-- Chi tiết lời giải từng bài -->
-        <div id="codeReviewSection" class="d-flex flex-column gap-4">
-            @foreach (var q in Model.Questions)
-            {
-                string scoreBadge = (q.Score ?? 0) >= 80 ? "bg-success" : (q.Score ?? 0) >= 50 ? "bg-warning text-dark" : "bg-danger";
-                string kindLabel = q.Kind == "code_js" ? "Code JavaScript" : q.Kind == "code_python" ? "Code Python" : q.Kind == "code_sql" ? "Truy vấn SQL" : $"Săn lỗi ({q.Language.ToUpper()})";
-                string diffCls = q.Difficulty == "Dễ" ? "scv-diff-easy" : q.Difficulty == "Khó" ? "scv-diff-hard" : "scv-diff-mid";
-                <div class="scv-card p-4">
+        <!-- ==================== CHI TIẾT TỪNG BÀI DẠNG BẢNG Ô TRÒN (MỞ RỘNG 2 BÊN, ẨN KHI IN PDF) ==================== -->
+        <div id="codeReviewSection" class="scv-review-wide scv-no-print">
+                <div class="scv-card p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold mb-0"><i class="fas fa-th text-primary me-2"></i>Chọn câu để xem đáp án &amp; đánh giá (@Model.Questions.Count câu)</h6>
+                        <span class="small scv-subtext">Xanh: ≥70đ • Vàng: 40–69đ • Đỏ: &lt;40đ</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2" id="codeReviewDots">
+                        @for (int i = 0; i < Model.Questions.Count; i++)
+                        {
+                            var qItem = Model.Questions[i];
+                            int qScore = qItem.Score ?? 0;
+                            string dotCls = qScore >= 70 ? "is-pass" : qScore >= 40 ? "is-mid" : "is-low";
+                            <button type="button" class="scv-review-dot @dotCls @(i == 0 ? "is-active" : "")"
+                                    data-review-idx="@i" title="Câu @(i + 1): @qItem.Title (@qScore/100)">
+                                @(i + 1)
+                            </button>
+                        }
+                    </div>
+                </div>
+                <div id="codeReviewPanels">
+                    @for (int i = 0; i < Model.Questions.Count; i++)
+                    {
+                        var q = Model.Questions[i];
+                        string scoreBadge = (q.Score ?? 0) >= 80 ? "bg-success" : (q.Score ?? 0) >= 50 ? "bg-warning text-dark" : "bg-danger";
+                        string kindLabel = q.Kind == "code_js" ? "Code JavaScript" : q.Kind == "code_python" ? "Code Python" : q.Kind == "code_sql" ? "Truy vấn SQL" : $"Săn lỗi ({q.Language.ToUpper()})";
+                        string diffCls = q.Difficulty == "Dễ" ? "scv-diff-easy" : q.Difficulty == "Khó" ? "scv-diff-hard" : "scv-diff-mid";
+                        <div class="scv-card p-4 scv-review-panel @(i == 0 ? "" : "d-none")" data-panel-idx="@i">
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                         <div>
                             <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
@@ -590,11 +805,11 @@
                         <div class="row g-3 mb-2">
                             <div class="col-md-6">
                                 <div class="small fw-bold mb-1">Bài làm của bạn (@(q.PassedTests ?? 0)/@(q.TotalTests ?? 0) test đạt):</div>
-                                <pre class="scv-ide-pre scv-ide-surface" style="max-height: 240px; overflow: auto;"><code class="scv-highlight-block" data-lang="@q.Language">@(string.IsNullOrWhiteSpace(q.SubmittedCode) ? "(Chưa nộp mã nguồn)" : q.SubmittedCode)</code></pre>
+                                <pre class="scv-ide-pre scv-ide-surface"><code class="scv-highlight-block" data-lang="@q.Language">@(string.IsNullOrWhiteSpace(q.SubmittedCode) ? "(Chưa nộp mã nguồn)" : q.SubmittedCode)</code></pre>
                             </div>
                             <div class="col-md-6">
                                 <div class="small fw-bold text-success mb-1">Lời giải tham khảo chuẩn:</div>
-                                <pre class="scv-ide-pre scv-ide-surface border-success" style="max-height: 240px; overflow: auto;"><code class="scv-highlight-block" data-lang="@q.Language">@q.SolutionCode</code></pre>
+                                <pre class="scv-ide-pre scv-ide-surface border-success"><code class="scv-highlight-block" data-lang="@q.Language">@q.SolutionCode</code></pre>
                             </div>
                         </div>
                     }
@@ -608,6 +823,7 @@
                     }
                 </div>
             }
+            </div>
         </div>
     }
     else
@@ -674,7 +890,7 @@
                             <textarea id="codeEditorTextarea"></textarea>
                         </div>
 
-                        <div id="testResultPanel" class="scv-muted-box p-3 mt-3 flex-grow-1" style="min-height: 110px; max-height: 240px; overflow-y: auto;">
+                        <div id="testResultPanel" class="scv-muted-box p-3 mt-3">
                             <div class="small scv-subtext">
                                 <i class="fas fa-flask me-1"></i> Nhấn <strong>Chạy kiểm thử</strong> để kiểm tra kết quả trực tiếp trên trình duyệt.
                             </div>
@@ -692,6 +908,61 @@
 
                         <div class="fw-bold small mb-2"><i class="fas fa-wrench text-primary me-1"></i>Bước 2: Chọn nguyên nhân &amp; cách khắc phục đúng nhất</div>
                         <div id="bugOptionsBox"></div>
+                    </div>
+
+                    <!-- Thanh chuyển câu rõ ràng ngay dưới đáy khung làm bài -->
+                    <div class="scv-bottom-nav mt-auto">
+                        <button type="button" id="btnBottomPrevQ" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-arrow-left me-1"></i> Câu trước
+                        </button>
+                        <span class="small fw-semibold scv-subtext" id="bottomQCounter">Câu 1 / @Model.Questions.Count</span>
+                        <button type="button" id="btnBottomNextQ" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold">
+                            Câu tiếp theo <i class="fas fa-arrow-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal cảnh báo nổi bật khi còn câu chưa hoàn thành -->
+        <div class="modal fade" id="codeMissingModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content scv-warn-modal-content">
+                    <div class="modal-body text-center px-4 pt-4 pb-3">
+                        <div class="scv-warn-icon-ring mb-3">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <h5 class="scv-warn-title mb-2">Chưa thể nộp bài!</h5>
+                        <p class="small mb-3" id="codeMissingSummary"></p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2 mb-3" id="codeMissingList"></div>
+                        <div class="small scv-subtext mb-4">Vui lòng hoàn thành đầy đủ trước khi nộp bài.</div>
+                        <button type="button" class="btn btn-danger rounded-pill px-4 py-2 fw-bold w-100" data-bs-dismiss="modal">
+                            <i class="fas fa-arrow-left me-1"></i> Quay lại hoàn thành
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal cảnh báo xác nhận trước khi nộp bài -->
+        <div class="modal fade" id="codeSubmitConfirmModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background: var(--scv-card-bg); color: var(--scv-text-main); border: 1px solid var(--scv-card-border); border-radius: 16px;">
+                    <div class="modal-header border-bottom" style="border-color: var(--scv-card-border) !important;">
+                        <h5 class="modal-title fw-bold"><i class="fas fa-exclamation-circle text-warning me-2"></i>Xác nhận nộp bài</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body small">
+                        <p class="mb-2">Bạn đã hoàn thành đầy đủ <strong id="modalCodeSummary"></strong> (thời gian còn lại: <strong id="modalCodeTimeLeft"></strong>).</p>
+                        <div class="alert alert-warning py-2 px-3 mb-0 small">
+                            <i class="fas fa-lock me-1"></i> <strong>Lưu ý:</strong> Sau khi nộp bài, hệ thống sẽ tự động chạy toàn bộ test cases (kể cả test ẩn) và lưu kết quả. Bạn không thể chỉnh sửa lại sau khi nộp.
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top" style="border-color: var(--scv-card-border) !important;">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Kiểm tra lại</button>
+                        <button type="button" id="btnConfirmSubmitCode" class="btn btn-success rounded-pill px-4 fw-bold">
+                            <i class="fas fa-paper-plane me-1"></i> Xác nhận nộp bài
+                        </button>
                     </div>
                 </div>
             </div>
@@ -750,14 +1021,17 @@
                     .replace(/"/g, '&quot;');
             }
 
-            // Tô màu cú pháp cho đoạn code ngắn bên trong dấu backtick `...`
+            // Tô màu cú pháp cho đoạn code ngắn bên trong dấu backtick `...` (single-pass tránh regex đè lên thẻ <span>)
             function colorizeInlineCode(raw) {
-                let s = escapeHtml(raw);
-                s = s.replace(/(&quot;[^&]*?&quot;|'[^']*?')/g, '<span class="tok-str">$1</span>');
-                s = s.replace(/\b(SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|GROUP BY|ORDER BY|HAVING|LIMIT|AS|AND|OR|NOT|NULL|IN|IS|ASC|DESC|COUNT|SUM|AVG|MAX|MIN|DISTINCT|INSERT|UPDATE|DELETE|CREATE|TABLE|INDEX|async|await|function|def|return|const|let|var|class|public|private|virtual|new|try|catch|except|for|while|if|else|True|False|None|true|false|null|undefined)\b/gi, '<span class="tok-kw">$1</span>');
-                s = s.replace(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*(?=\()/g, '<span class="tok-fn">$1</span>');
-                s = s.replace(/(?<![a-zA-Z0-9_#])(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
-                return s;
+                const escaped = escapeHtml(raw);
+                const tokenRx = /(&quot;[^&]*?&quot;|'[^']*?')|\b(SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|GROUP BY|ORDER BY|HAVING|LIMIT|AS|AND|OR|NOT|NULL|IN|IS|ASC|DESC|COUNT|SUM|AVG|MAX|MIN|DISTINCT|INSERT|UPDATE|DELETE|CREATE|TABLE|INDEX|async|await|function|def|return|const|let|var|class|public|private|virtual|new|try|catch|except|for|while|if|else|True|False|None|true|false|null|undefined)\b|\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\()|(?<![a-zA-Z0-9_#])(\d+(?:\.\d+)?)\b/gi;
+                return escaped.replace(tokenRx, (m, strTok, kwTok, fnTok, numTok) => {
+                    if (strTok) return `<span class="tok-str">${strTok}</span>`;
+                    if (kwTok) return `<span class="tok-kw">${kwTok}</span>`;
+                    if (fnTok) return `<span class="tok-fn">${fnTok}</span>`;
+                    if (numTok) return `<span class="tok-num">${numTok}</span>`;
+                    return m;
+                });
             }
 
             // Định dạng đề bài & giải thích: tô màu backtick `code`, chữ đậm **...** và thuật ngữ chuyên ngành
@@ -820,6 +1094,21 @@
 
             decorateStaticElements();
 
+            // Điều hướng bảng ô tròn chọn câu trên trang kết quả Code & Săn lỗi
+            const codeReviewDots = document.querySelectorAll('#codeReviewDots .scv-review-dot');
+            const codeReviewPanels = document.querySelectorAll('#codeReviewPanels .scv-review-panel');
+            codeReviewDots.forEach(dot => {
+                dot.addEventListener('click', () => {
+                    const idx = dot.getAttribute('data-review-idx');
+                    codeReviewDots.forEach(d => d.classList.remove('is-active'));
+                    dot.classList.add('is-active');
+                    codeReviewPanels.forEach(p => {
+                        if (p.getAttribute('data-panel-idx') === idx) p.classList.remove('d-none');
+                        else p.classList.add('d-none');
+                    });
+                });
+            });
+
             // Theo dõi đổi Light/Dark mode toàn cục trên cả html và body
             let activeCmEditor = null;
             const themeObserver = new MutationObserver(() => {
@@ -830,6 +1119,57 @@
             if (document.body) {
                 themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-bs-theme', 'data-theme', 'class'] });
             }
+
+            // In kết quả đánh giá qua iframe ẩn độc lập: giữ nguyên 100% Dark Mode trên trang chính, không chớp đổi theme
+            window.scvPrintAssessmentA4 = function () {
+                const sheet = document.querySelector('.scv-report-sheet');
+                if (!sheet) { window.print(); return; }
+
+                const clone = sheet.cloneNode(true);
+                clone.querySelectorAll('.scv-no-print').forEach(el => el.remove());
+
+                const iframe = document.createElement('iframe');
+                iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+                document.body.appendChild(iframe);
+
+                const doc = iframe.contentDocument || iframe.contentWindow.document;
+                doc.open();
+                doc.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Ket-qua-danh-gia-Code-Phien-@Model.SessionId</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<style>
+  @@page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { background: #ffffff !important; color: #0f172a !important; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  .scv-report-sheet { background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px 28px; }
+  .scv-subtext { color: #475569 !important; }
+  .scv-trophy-badge { width: 50px; height: 50px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.35rem; margin-bottom: 10px; }
+  .scv-kpi-tile { border-radius: 10px; padding: 12px 10px; text-align: center; border: 1px solid #cbd5e1; background: #f8fafc; }
+  .scv-kpi-tile.is-ok { background: #f0fdf4; border-color: #86efac; }
+  .scv-kpi-tile.is-warn { background: #fef2f2; border-color: #fca5a5; }
+  .scv-clean-row { padding: 8px 0; border-bottom: 1px solid #e2e8f0; }
+  .scv-clean-row:last-child { border-bottom: none; }
+  .scv-print-only { display: block !important; }
+</style>
+</head>
+<body>${clone.outerHTML}</body>
+</html>`);
+                doc.close();
+
+                const runPrint = () => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } finally {
+                        setTimeout(() => { try { iframe.remove(); } catch { } }, 1000);
+                    }
+                };
+                iframe.onload = () => setTimeout(runPrint, 180);
+            };
 
             window.__ScvIdeHelpers = {
                 getIdeThemeName,
@@ -934,23 +1274,55 @@
                     return cmEditor;
                 }
 
+                function buildPagedIndices(total, activeIdx) {
+                    if (total <= 15) return Array.from({ length: total }, (_, i) => i);
+                    const items = [0];
+                    let start = Math.max(1, activeIdx - 5);
+                    let end = Math.min(total - 2, activeIdx + 5);
+                    if (activeIdx <= 6) { start = 1; end = 12; }
+                    else if (activeIdx >= total - 7) { start = total - 13; end = total - 2; }
+                    if (start > 1) items.push('prev-jump');
+                    for (let i = start; i <= end; i++) items.push(i);
+                    if (end < total - 2) items.push('next-jump');
+                    items.push(total - 1);
+                    return items;
+                }
+
                 function renderNavPills() {
                     const box = document.getElementById('questionNavPills');
                     box.innerHTML = '';
                     let doneCount = 0;
 
-                    questions.forEach((q, idx) => {
-                        const done = isQuestionAnswered(q);
-                        if (done) doneCount++;
-                        const shortTag = q.kind === 'code_js' ? 'JS' : q.kind === 'code_python' ? 'Py' : q.kind === 'code_sql' ? 'SQL' : 'Bug';
+                    questions.forEach((q) => { if (isQuestionAnswered(q)) doneCount++; });
+
+                    const visibleItems = buildPagedIndices(questions.length, currentIdx);
+                    visibleItems.forEach((entry) => {
                         const btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = `scv-q-pill ${idx === currentIdx ? 'is-active' : ''} ${done ? 'is-done' : ''}`;
-                        btn.innerHTML = `<span>${idx + 1}</span><small style="font-size:0.68rem;opacity:0.85;">${shortTag}</small>`;
-                        btn.addEventListener('click', () => {
-                            currentIdx = idx;
-                            renderActiveQuestion();
-                        });
+                        if (entry === 'prev-jump' || entry === 'next-jump') {
+                            btn.className = 'scv-q-pill is-ellipsis';
+                            btn.textContent = '...';
+                            btn.title = entry === 'prev-jump' ? 'Lùi nhóm trước' : 'Xem nhóm tiếp theo';
+                            btn.addEventListener('click', () => {
+                                currentIdx = entry === 'prev-jump'
+                                    ? Math.max(0, currentIdx - 5)
+                                    : Math.min(questions.length - 1, currentIdx + 5);
+                                renderActiveQuestion();
+                            });
+                        } else {
+                            const q = questions[entry];
+                            const st = state[q.messageId];
+                            const done = isQuestionAnswered(q);
+                            const isPartial = !done && q.kind === 'bughunt' && ((st.selectedLine !== null) !== (st.selectedOptionIndex !== null));
+                            const shortTag = q.kind === 'code_js' ? 'JS' : q.kind === 'code_python' ? 'Python' : q.kind === 'code_sql' ? 'SQL' : 'Săn lỗi';
+                            btn.className = `scv-q-pill ${entry === currentIdx ? 'is-active' : ''} ${done ? 'is-done' : isPartial ? 'is-partial' : ''}`;
+                            btn.textContent = String(entry + 1);
+                            btn.title = `Câu ${entry + 1} • ${shortTag}`;
+                            btn.addEventListener('click', () => {
+                                currentIdx = entry;
+                                renderActiveQuestion();
+                            });
+                        }
                         box.appendChild(btn);
                     });
 
@@ -959,6 +1331,21 @@
 
                     document.getElementById('btnPrevQ').disabled = currentIdx === 0;
                     document.getElementById('btnNextQ').disabled = currentIdx === questions.length - 1;
+
+                    const bPrev = document.getElementById('btnBottomPrevQ');
+                    const bNext = document.getElementById('btnBottomNextQ');
+                    const bCnt = document.getElementById('bottomQCounter');
+                    if (bPrev) bPrev.disabled = currentIdx === 0;
+                    if (bCnt) bCnt.textContent = `Câu ${currentIdx + 1} / ${questions.length}`;
+                    if (bNext) {
+                        const isLast = currentIdx === questions.length - 1;
+                        bNext.className = isLast
+                            ? 'btn btn-success btn-sm rounded-pill px-3 fw-bold'
+                            : 'btn btn-primary btn-sm rounded-pill px-3 fw-bold';
+                        bNext.innerHTML = isLast
+                            ? '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'
+                            : 'Câu tiếp theo <i class="fas fa-arrow-right ms-1"></i>';
+                    }
                 }
 
                 function renderRunReport(q) {
@@ -1223,13 +1610,95 @@
                 document.getElementById('btnNextQ').addEventListener('click', () => {
                     if (currentIdx < questions.length - 1) { currentIdx++; renderActiveQuestion(); }
                 });
+                document.getElementById('btnBottomPrevQ')?.addEventListener('click', () => {
+                    if (currentIdx > 0) { currentIdx--; renderActiveQuestion(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+                });
+                document.getElementById('btnBottomNextQ')?.addEventListener('click', () => {
+                    if (currentIdx < questions.length - 1) {
+                        currentIdx++;
+                        renderActiveQuestion();
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    } else {
+                        submitSession(false);
+                    }
+                });
 
-                async function submitSession(isAutoSubmit) {
+                function findMissingQuestions() {
+                    const missing = [];
+                    questions.forEach((q, idx) => {
+                        const st = state[q.messageId];
+                        if (q.kind === 'bughunt') {
+                            if (st.selectedLine === null || st.selectedOptionIndex === null) {
+                                const detail = st.selectedLine === null && st.selectedOptionIndex === null
+                                    ? 'chưa chọn dòng lỗi & phương án'
+                                    : st.selectedLine === null ? 'chưa chọn dòng lỗi' : 'chưa chọn phương án sửa';
+                                missing.push({ idx, label: `Câu ${idx + 1} (${detail})` });
+                            }
+                        } else {
+                            const unchanged = !st.submittedCode || st.submittedCode.trim() === (q.starterCode || '').trim();
+                            if (unchanged && !st.hasRun) {
+                                missing.push({ idx, label: `Câu ${idx + 1} (chưa viết mã lời giải)` });
+                            }
+                        }
+                    });
+                    return missing;
+                }
+
+                function requestManualSubmit() {
                     if (isSubmitting) return;
-                    if (!isAutoSubmit && !confirm('Xác nhận nộp toàn bộ bài Thực hành Code & Săn lỗi để chấm điểm?')) {
+                    const missing = findMissingQuestions();
+
+                    if (missing.length > 0) {
+                        currentIdx = missing[0].idx;
+                        renderActiveQuestion();
+
+                        const sumEl = document.getElementById('codeMissingSummary');
+                        const listEl = document.getElementById('codeMissingList');
+                        if (sumEl) sumEl.innerHTML = `Còn <strong class="text-danger">${missing.length} câu</strong> chưa hoàn thành:`;
+                        if (listEl) {
+                            listEl.innerHTML = '';
+                            missing.forEach(m => {
+                                const chip = document.createElement('button');
+                                chip.type = 'button';
+                                chip.className = 'scv-missing-chip';
+                                chip.textContent = `Câu ${m.idx + 1}`;
+                                chip.addEventListener('click', () => {
+                                    currentIdx = m.idx;
+                                    renderActiveQuestion();
+                                    const mEl = document.getElementById('codeMissingModal');
+                                    if (mEl && window.bootstrap) bootstrap.Modal.getInstance(mEl)?.hide();
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                });
+                                listEl.appendChild(chip);
+                            });
+                        }
+                        const missModalEl = document.getElementById('codeMissingModal');
+                        if (missModalEl && window.bootstrap) {
+                            bootstrap.Modal.getOrCreateInstance(missModalEl).show();
+                        } else {
+                            const preview = missing.map(m => `Câu ${m.idx + 1}`).join(', ');
+                            alert(`Chưa thể nộp bài! Còn ${missing.length} câu chưa hoàn thành: ${preview}.`);
+                        }
                         return;
                     }
+
+                    document.getElementById('modalCodeSummary').textContent = `${questions.length}/${questions.length} câu`;
+                    document.getElementById('modalCodeTimeLeft').textContent = document.getElementById('codeTimerText')?.textContent || '--:--';
+                    const modalEl = document.getElementById('codeSubmitConfirmModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                    } else if (confirm('Xác nhận nộp toàn bộ bài Thực hành Code & Săn lỗi? Sau khi nộp không thể sửa lại.')) {
+                        executeSubmit(false);
+                    }
+                }
+
+                async function executeSubmit(isAutoSubmit) {
+                    if (isSubmitting) return;
                     isSubmitting = true;
+                    const modalEl = document.getElementById('codeSubmitConfirmModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
+                    }
                     const btn = document.getElementById('btnSubmitCodeSession');
                     if (btn) {
                         btn.disabled = true;
@@ -1287,7 +1756,13 @@
                     }
                 }
 
-                document.getElementById('btnSubmitCodeSession').addEventListener('click', () => submitSession(false));
+                function submitSession(isAutoSubmit) {
+                    if (isAutoSubmit) executeSubmit(true);
+                    else requestManualSubmit();
+                }
+
+                document.getElementById('btnSubmitCodeSession').addEventListener('click', () => requestManualSubmit());
+                document.getElementById('btnConfirmSubmitCode')?.addEventListener('click', () => executeSubmit(false));
 
                 // Đồng hồ đếm ngược: chỉ tự nộp khi đếm từ > 0 về 0 (tránh khóa khi mở lại phiên đã quá giờ)
                 const startedWithTime = remainingSeconds > 0;

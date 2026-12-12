@@ -167,10 +167,32 @@
         if (card.kanbanStatus === 'Interview' && card.interviewSchedule) {
             const timeText = formatDateTime(card.interviewSchedule.interviewTime);
             const modeText = card.interviewSchedule.locationType === 'Online' ? 'Phỏng vấn Online' : 'Phỏng vấn Offline';
+            const testBadge = card.assignedInterviewSessionId
+                ? ('<div class="mt-1 small fw-semibold">' + (card.assignedInterviewStatus === 0
+                    ? '<i class="fas fa-edit me-1 text-warning"></i>Có bài test sơ loại chưa làm'
+                    : (card.assignedInterviewScore != null
+                        ? '<i class="fas fa-check-circle me-1 text-success"></i>Bài test: ' + card.assignedInterviewScore + '/100'
+                        : '<i class="fas fa-check-circle me-1 text-info"></i>Đã nộp bài test (chờ chấm)')) + '</div>')
+                : '';
             return (
                 '<div class="kanban-stage-box kanban-stage-interview">' +
                 '  <div class="fw-bold"><i class="fas fa-video me-1"></i>' + core.escapeHtml(modeText) + '</div>' +
                 '  <div class="mt-1">' + core.escapeHtml(timeText) + '</div>' +
+                   testBadge +
+                '</div>'
+            );
+        }
+
+        if (card.kanbanStatus === 'Interview' && card.assignedInterviewSessionId) {
+            const testStatusText = card.assignedInterviewStatus === 0
+                ? 'Chưa làm bài • Bấm để làm ngay'
+                : (card.assignedInterviewScore != null
+                    ? 'Đã chấm điểm: ' + card.assignedInterviewScore + '/100'
+                    : 'Đã nộp bài • Đang chờ NTD chấm');
+            return (
+                '<div class="kanban-stage-box kanban-stage-interview">' +
+                '  <div class="fw-bold"><i class="fas fa-robot me-1"></i>Bài test từ Nhà tuyển dụng</div>' +
+                '  <div class="mt-1">' + core.escapeHtml(testStatusText) + '</div>' +
                 '</div>'
             );
         }
@@ -185,6 +207,11 @@
                 '  <div class="mt-1">' + core.escapeHtml(offerStateText) + '</div>' +
                 '</div>'
             );
+        }
+
+        // Cột Đã nộp (Pending) không cần hiện badge "Chờ phản hồi" để thẻ gọn hơn
+        if (card.kanbanStatus === 'Applied' && (!card.officialStatus || card.officialStatus === 'Pending')) {
+            return '';
         }
 
         if (card.officialStatus) {
@@ -212,11 +239,23 @@
             const practiceHref = card.resumeId
                 ? ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)) + '&resumeId=' + encodeURIComponent(String(card.resumeId)))
                 : ('/Interview/Practice?jobId=' + encodeURIComponent(String(card.jobId)));
+            const assignedBtn = card.assignedInterviewSessionId
+                ? ('  <a href="/Interview/AssignedInterview?sessionId=' + encodeURIComponent(String(card.assignedInterviewSessionId)) +
+                   '" class="kanban-btn kanban-btn-primary" title="Mở bài test do NTD giao"><i class="fas fa-edit"></i>' +
+                   (card.assignedInterviewStatus === 0 ? 'Làm test' : 'Xem test') + '</a>')
+                : ('  <a href="' + practiceHref + '" class="kanban-btn kanban-btn-primary" title="Luyện phỏng vấn đúng Job và CV"><i class="fas fa-robot"></i>Luyện PV</a>');
             primaryAction =
                 '<div class="d-flex align-items-center gap-1">' +
                 '  <button type="button" class="kanban-btn kanban-btn-purple js-btn-view-interview" data-tracker-id="' + card.trackerId + '"><i class="fas fa-calendar-alt"></i>Xem lịch PV</button>' +
-                '  <a href="' + practiceHref + '" class="kanban-btn kanban-btn-primary" title="Luyện phỏng vấn đúng Job và CV"><i class="fas fa-robot"></i>Luyện PV</a>' +
+                   assignedBtn +
                 '</div>';
+        } else if (card.kanbanStatus === 'Interview' && card.assignedInterviewSessionId) {
+            const assignedHref = '/Interview/AssignedInterview?sessionId=' + encodeURIComponent(String(card.assignedInterviewSessionId));
+            primaryAction =
+                '<a href="' + assignedHref + '" class="kanban-btn kanban-btn-purple" title="Làm bài test đánh giá năng lực do NTD giao">' +
+                '  <i class="fas ' + (card.assignedInterviewStatus === 0 ? 'fa-edit' : 'fa-eye') + '"></i>' +
+                   (card.assignedInterviewStatus === 0 ? 'Làm bài test' : 'Xem bài test') +
+                '</a>';
         } else if (card.kanbanStatus === 'Offer' && card.jobOffer) {
             primaryAction = '<button type="button" class="kanban-btn kanban-btn-orange js-btn-view-offer" data-tracker-id="' +
                 card.trackerId + '"><i class="fas fa-file-signature"></i>Xem Offer</button>';
@@ -227,13 +266,20 @@
             primaryAction = '<a href="' + safeJobUrl + '" class="kanban-btn kanban-btn-ghost"><i class="fas fa-external-link-alt"></i>Xem tin</a>';
         }
 
+        // Ở cột Đã nộp, nút Chi tiết đẩy thẳng tới trang chi tiết công việc
+        const detailAction = card.kanbanStatus === 'Applied'
+            ? '<a href="' + safeJobUrl + '" class="kanban-btn kanban-btn-ghost ms-auto" title="Xem chi tiết công việc">' +
+              '  <i class="fas fa-external-link-alt"></i>Chi tiết' +
+              '</a>'
+            : '<button type="button" class="kanban-btn kanban-btn-ghost ms-auto js-btn-card-detail" data-tracker-id="' +
+              card.trackerId + '" title="Xem lịch sử tự động & ghi chú">' +
+              '  <i class="fas fa-history"></i>Chi tiết' +
+              '</button>';
+
         return (
             '<div class="kanban-card-footer">' +
                primaryAction +
-            '  <button type="button" class="kanban-btn kanban-btn-ghost ms-auto js-btn-card-detail" data-tracker-id="' +
-                 card.trackerId + '" title="Xem lịch sử tự động & ghi chú">' +
-            '    <i class="fas fa-history"></i>Chi tiết' +
-            '  </button>' +
+               detailAction +
             '</div>'
         );
     }
@@ -243,11 +289,6 @@
         const logoHtml = core.isSafeHttpUrl(card.companyLogoUrl)
             ? '<img src="' + core.escapeHtml(card.companyLogoUrl) + '" alt="Logo" class="kanban-card-logo">'
             : '<div class="kanban-card-monogram">' + core.escapeHtml(core.getCompanyInitials(card.companyName)) + '</div>';
-
-        const salaryLine = card.salary
-            ? '<div class="kanban-card-meta-item"><i class="fas fa-coins"></i><span class="text-truncate fw-semibold text-success">' +
-              core.escapeHtml(card.salary) + '</span></div>'
-            : '';
 
         const resumeLine = '<div class="kanban-card-meta-item"><i class="far fa-file-alt"></i><span class="text-truncate">' +
             core.escapeHtml(card.resumeTitle || 'Chưa gắn CV') + '</span></div>';
@@ -274,7 +315,7 @@
             '    </div>' +
             '  </div>' +
                stageHighlightHtml +
-            '  <div class="kanban-card-meta">' + salaryLine + resumeLine + '</div>' +
+            '  <div class="kanban-card-meta">' + resumeLine + '</div>' +
                noteHtml +
                footerHtml +
             '</article>'

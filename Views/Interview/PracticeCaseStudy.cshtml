@@ -139,9 +139,113 @@
             border-color: rgba(56, 189, 248, 0.3);
         }
 
+        /* Thẻ Tổng kết kết quả tối giản kiểu QuickQuiz (căn giữa, gọn đẹp & in đúng 1 trang A4) */
+        .scv-report-wrap {
+            max-width: 780px;
+            margin: 0 auto;
+        }
+        .scv-review-wide {
+            max-width: 1520px;
+            margin: 0 auto;
+        }
+
+        .scv-report-sheet {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 18px;
+            padding: 32px 30px;
+            color: var(--scv-text-main);
+        }
+
+        .scv-trophy-badge {
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 14px;
+        }
+
+        .scv-kpi-tile {
+            border-radius: 12px;
+            padding: 14px 12px;
+            text-align: center;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+        }
+
+        .scv-kpi-tile.is-ok {
+            background: var(--scv-step-ok-bg);
+            border-color: var(--scv-step-ok-border);
+        }
+
+        .scv-kpi-tile.is-warn {
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(239, 68, 68, 0.35);
+        }
+
+        .scv-clean-row {
+            padding: 8px 0;
+            border-bottom: 1px solid var(--scv-card-border);
+        }
+
+        .scv-clean-row:last-child { border-bottom: none; }
+        .scv-print-only { display: none; }
+
+        /* Nút In A4 màu vàng chữ đen tương phản cao ở cả Light & Dark Mode */
+        .scv-btn-print-a4 {
+            background: #f59e0b !important;
+            border: 1px solid #d97706 !important;
+            color: #111827 !important;
+            font-weight: 700 !important;
+        }
+        .scv-btn-print-a4:hover { background: #eab308 !important; color: #111827 !important; }
+
+        /* Bảng ô tròn chọn số thứ tự câu/tình huống khi xem lại đáp án */
+        .scv-review-dot {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-main);
+            font-weight: 700;
+            font-size: 0.84rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-review-dot.is-pass { border-color: #10b981; color: #10b981; background: rgba(16, 185, 129, 0.1); }
+        .scv-review-dot.is-mid { border-color: #f59e0b; color: #d97706; background: rgba(245, 158, 11, 0.12); }
+        .scv-review-dot.is-low { border-color: #ef4444; color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+        .scv-review-dot.is-active {
+            background: #2563eb !important;
+            border-color: #2563eb !important;
+            color: #ffffff !important;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+            transform: scale(1.06);
+        }
+
+        .scv-bottom-nav {
+            margin-top: 16px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
         .scv-radar-svg {
             width: 100%;
-            max-width: 460px;
+            max-width: 340px;
             height: auto;
             display: block;
             margin: 0 auto;
@@ -167,21 +271,27 @@
         }
 
         .scv-sc-pill {
-            min-width: 108px;
-            height: 36px;
-            padding: 0 12px;
-            border-radius: 10px;
+            min-width: 48px;
+            height: 38px;
+            padding: 0 10px;
+            border-radius: 9px;
             border: 1px solid var(--scv-card-border);
             background: var(--scv-surface-muted);
             color: var(--scv-text-main);
-            font-weight: 600;
-            font-size: 0.82rem;
+            font-weight: 700;
+            font-size: 0.9rem;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
             cursor: pointer;
             transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .scv-sc-pill.is-ellipsis {
+            border-style: dashed;
+            opacity: 0.75;
+            font-weight: 600;
         }
 
         .scv-sc-pill.is-active {
@@ -195,6 +305,79 @@
             border-color: #10b981;
             background: rgba(16, 185, 129, 0.12);
             color: #10b981;
+        }
+
+        /* Ô màu vàng cho tình huống mới làm dở 1-2 bước */
+        .scv-sc-pill.is-partial:not(.is-active) {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.16);
+            color: #d97706;
+        }
+
+        [data-bs-theme="dark"] .scv-sc-pill.is-partial:not(.is-active),
+        [data-theme="dark"] .scv-sc-pill.is-partial:not(.is-active),
+        .dark-theme .scv-sc-pill.is-partial:not(.is-active) {
+            color: #fbbf24;
+        }
+
+        /* Hộp thoại cảnh báo nổi bật khi còn câu chưa làm */
+        .scv-warn-modal-content {
+            background: var(--scv-card-bg);
+            color: var(--scv-text-main);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            border-top: 4px solid #ef4444;
+            border-radius: 18px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+        .scv-warn-icon-ring {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.14);
+            border: 2px solid rgba(239, 68, 68, 0.4);
+            color: #ef4444;
+            font-size: 1.65rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .scv-warn-title {
+            color: #dc2626;
+            font-weight: 800;
+            font-size: 1.2rem;
+        }
+        [data-bs-theme="dark"] .scv-warn-title,
+        [data-theme="dark"] .scv-warn-title,
+        .dark-theme .scv-warn-title {
+            color: #f87171;
+        }
+        .scv-missing-chip {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 14px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #dc2626;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-missing-chip:hover {
+            background: #ef4444;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .scv-missing-chip,
+        [data-theme="dark"] .scv-missing-chip,
+        .dark-theme .scv-missing-chip {
+            color: #fca5a5;
+        }
+        [data-bs-theme="dark"] .scv-missing-chip:hover,
+        [data-theme="dark"] .scv-missing-chip:hover,
+        .dark-theme .scv-missing-chip:hover {
+            color: #ffffff;
         }
 
         .scv-choice-card {
@@ -213,6 +396,11 @@
         .scv-choice-card.is-picked {
             border-color: #3b82f6;
             background: rgba(37, 99, 235, 0.12);
+        }
+
+        .scv-step-missing {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25);
         }
 
         .scv-step-badge {
@@ -254,30 +442,76 @@
         }
 
         @@media print {
-            @@page { size: A4; margin: 12mm; }
-            header, nav, footer, .navbar, .scv-no-print, #chatbot-widget, .chatbot-fab {
+            @@page { size: A4 portrait; margin: 10mm; }
+            header, nav, footer, .navbar, .scv-no-print, #ai-chatbox, #chatbot-widget, .chatbot-fab {
                 display: none !important;
             }
-            body, .scv-case-shell {
+            .scv-print-only { display: block !important; }
+            html, body, main, .content-wrapper,
+            [data-bs-theme="dark"],
+            [data-bs-theme="dark"] html,
+            [data-bs-theme="dark"] body,
+            [data-bs-theme="dark"] main,
+            [data-bs-theme="dark"] .content-wrapper,
+            [data-bs-theme="dark"] .scv-case-shell,
+            [data-theme="dark"] .scv-case-shell,
+            .dark-theme .scv-case-shell,
+            .scv-case-shell {
                 background: #ffffff !important;
-                color: #111827 !important;
-                --scv-radar-label: #0f172a;
-                --scv-radar-grid: #cbd5e1;
-                --scv-radar-axis: #94a3b8;
-                --scv-radar-tick: #475569;
+                background-color: #ffffff !important;
+                color: #0f172a !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                min-height: 0 !important;
+                --scv-card-bg: #ffffff !important;
+                --scv-card-border: #cbd5e1 !important;
+                --scv-surface-muted: #f8fafc !important;
+                --scv-text-main: #0f172a !important;
+                --scv-text-sub: #475569 !important;
+                --scv-radar-label: #0f172a !important;
+                --scv-radar-grid: #cbd5e1 !important;
+                --scv-radar-axis: #94a3b8 !important;
+                --scv-radar-tick: #475569 !important;
+                --scv-radar-fill: rgba(37, 99, 235, 0.18) !important;
+                --scv-radar-stroke: #1d4ed8 !important;
+                --scv-step-ok-bg: #f0fdf4 !important;
+                --scv-step-ok-border: #86efac !important;
             }
-            .scv-card, .scv-muted-box, .scv-step-decision-ok, .scv-step-decision-warn, .scv-summary-box {
+            .scv-report-sheet h1, .scv-report-sheet h2, .scv-report-sheet h3, .scv-report-sheet h4, .scv-report-sheet h5, .scv-report-sheet h6 {
+                color: #0f172a !important;
+            }
+            .scv-report-wrap { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
+            .scv-report-sheet {
                 background: #ffffff !important;
-                color: #111827 !important;
+                color: #0f172a !important;
                 border: 1px solid #cbd5e1 !important;
+                border-radius: 10px !important;
+                padding: 18px 22px !important;
                 box-shadow: none !important;
+                margin: 0 !important;
                 break-inside: avoid;
                 page-break-inside: avoid;
             }
-            .scv-subtext { color: #475569 !important; }
-            .scv-print-hero {
-                background: #1e3a8a !important;
-                color: #ffffff !important;
+            .scv-kpi-tile {
+                background: #f8fafc !important;
+                color: #0f172a !important;
+                padding: 10px 8px !important;
+            }
+            .scv-kpi-tile.is-ok { background: #f0fdf4 !important; border-color: #86efac !important; }
+            .scv-kpi-tile.is-warn { background: #fef2f2 !important; border-color: #fca5a5 !important; }
+            /* Giữ nguyên bố cục 2 cột Radar + 4 thanh điểm trên 1 hàng khi in A4 để vừa khít 1 trang */
+            .scv-print-two-col {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                align-items: center !important;
+                gap: 16px !important;
+            }
+            .scv-print-two-col > .scv-print-col-radar { width: 44% !important; flex: 0 0 44% !important; }
+            .scv-print-two-col > .scv-print-col-bars { width: 54% !important; flex: 0 0 54% !important; }
+            .scv-radar-svg { max-width: 260px !important; }
+            .scv-trophy-badge { width: 44px !important; height: 44px !important; font-size: 1.2rem !important; margin-bottom: 8px !important; }
+            .progress, .progress-bar, .badge, .scv-kpi-tile, .scv-trophy-badge {
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
@@ -286,7 +520,8 @@
     @if (!isCompleted)
     {
         <style>
-            footer, .footer { display: none !important; }
+            /* Ẩn footer & AI Chatbot khi đang làm bài để không che nút và đảm bảo công bằng phòng thi */
+            footer, .footer, #ai-chatbox { display: none !important; }
         </style>
     }
 }
@@ -296,254 +531,252 @@
 
     @if (isCompleted)
     {
-        <!-- Header chế độ Báo cáo -->
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3 scv-no-print">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <a asp-action="Practice" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
-                    <i class="fas fa-arrow-left me-1"></i> Quay lại
-                </a>
-                <span class="scv-tag-pill px-3 py-1" style="font-size: 0.8rem;">
-                    <i class="fas fa-chess-knight me-1"></i> Tình huống Thực tế
-                </span>
-            </div>
-            <div class="text-end small">
-                <span class="fw-bold">Hồ sơ: <span class="text-primary">@Model.ResumeTitle</span></span>
-                @if (!string.IsNullOrEmpty(Model.JobTitle))
-                {
-                    <span class="scv-subtext ms-2"><i class="fas fa-briefcase me-1"></i>@Model.JobTitle</span>
-                }
-            </div>
-        </div>
+        int overallVal = Model.OverallScore ?? 0;
+        string rankColor = overallVal >= 80 ? "#10b981" : overallVal >= 55 ? "#f59e0b" : "#ef4444";
+        string trophyBg = overallVal >= 80 ? "rgba(16,185,129,0.14)" : overallVal >= 55 ? "rgba(245,158,11,0.14)" : "rgba(239,68,68,0.14)";
+        int weakStepsCount = Math.Max(0, totalStepsCount - strongStepsCount);
 
-        <!-- ==================== BANNER ĐIỂM TỔNG KẾT ==================== -->
-        <div class="card border-0 shadow rounded-4 px-4 py-3 mb-4 text-white scv-print-hero"
-             style="background: linear-gradient(135deg, #1e3a8a 0%, #6d28d9 100%);">
-            <div class="row align-items-center g-3">
-                <div class="col-md-auto text-center text-md-start pe-md-4 border-md-end">
-                    <span class="badge bg-warning text-dark fw-bold mb-1 px-3 py-1 rounded-pill text-uppercase" style="font-size: 0.72rem;">
-                        Phiên #@Model.SessionId
-                    </span>
-                    <div class="display-4 fw-bold lh-1">
-                        @(Model.OverallScore ?? 0)<span style="font-size: 1.2rem; opacity: 0.85;">/100</span>
+        <div class="scv-report-wrap py-2">
+            <!-- ==================== THẺ TỔNG KẾT KẾT QUẢ GỌN KIỂU QUICKQUIZ (IN ĐÚNG 1 TRANG A4) ==================== -->
+            <div class="scv-report-sheet mb-4">
+                <div class="text-center mb-4">
+                    <div class="scv-trophy-badge" style="background: @trophyBg; color: @rankColor;">
+                        <i class="fas fa-trophy"></i>
                     </div>
-                </div>
-                <div class="col-md">
-                    <h5 class="fw-bold mb-1 text-white">Báo cáo Tư duy Xử lý Tình huống</h5>
-                    <p class="mb-2 opacity-90 small">@Model.AiEvaluation</p>
-                    <div class="small opacity-75">
-                        <i class="far fa-clock me-1"></i>Thời gian: <strong>@Model.DurationFormatted</strong>
-                        <span class="mx-2">•</span>
-                        <i class="far fa-calendar-alt me-1"></i>@Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")
-                        <span class="mx-2">•</span>
-                        Bước tối ưu: <strong>@strongStepsCount / @totalStepsCount</strong>
+                    <div class="text-uppercase fw-bold scv-subtext" style="font-size: 0.72rem; letter-spacing: 0.08em;">
+                        Tổng kết kết quả
                     </div>
-                </div>
-                <div class="col-md-auto d-flex flex-wrap gap-2 justify-content-center scv-no-print">
-                    <a asp-action="Practice" class="btn btn-warning btn-sm rounded-pill px-3 py-2 fw-bold">
-                        <i class="fas fa-redo me-1"></i> Luyện phiên mới
-                    </a>
-                    <button type="button" onclick="window.print()" class="btn btn-light text-dark btn-sm rounded-pill px-3 py-2 fw-bold">
-                        <i class="fas fa-file-pdf me-1 text-danger"></i> Xuất PDF (A4)
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- ==================== DASHBOARD 4 TRỤ CỘT (SVG RADAR LỚN + PHÂN TÍCH ĐẦY ĐẶN) ==================== -->
-        <div class="row g-4 mb-4">
-            <!-- Cột Trái (7/12): SVG Radar cỡ lớn + 4 trụ cột chi tiết sát cạnh -->
-            <div class="col-xl-7">
-                <div class="scv-card p-4 h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="fw-bold mb-0"><i class="fas fa-chart-area text-primary me-2"></i>Hồ sơ Năng lực 4 Trụ cột</h5>
-                        <span class="small scv-subtext">Thang điểm 0 – 100</span>
+                    <h4 class="fw-bold mt-1 mb-1">Tình huống Thực tế • @Model.ResumeTitle</h4>
+                    <div class="small scv-subtext mb-3">
+                        Phiên #@Model.SessionId • @Model.CreatedAt.ToString("dd/MM/yyyy HH:mm") • Thời gian: @Model.DurationFormatted
                     </div>
-                    <div class="row align-items-center g-3">
-                        <div class="col-md-6">
-                            <!-- Biểu đồ Radar SVG vector sắc nét, tự động đồng bộ 100% Light/Dark Mode -->
-                            <svg class="scv-radar-svg" viewBox="0 0 460 350" role="img" aria-label="Biểu đồ Radar 4 trụ cột năng lực">
-                                @for (int ring = 1; ring <= 5; ring++)
-                                {
-                                    double r = maxR * ring / 5.0;
-                                    string pts = $"{F(cx)},{F(cy - r)} {F(cx + r)},{F(cy)} {F(cx)},{F(cy + r)} {F(cx - r)},{F(cy)}";
-                                    <polygon points="@pts" fill="none" stroke="var(--scv-radar-grid)" stroke-width="1.2" />
-                                    @Html.Raw($"<text x=\"{F(cx + 5)}\" y=\"{F(cy - r + 4)}\" fill=\"var(--scv-radar-tick)\" font-size=\"10.5\" font-weight=\"600\">{ring * 20}</text>")
-                                }
-                                <!-- 2 trục chéo -->
-                                <line x1="@F(cx)" y1="@F(cy - maxR)" x2="@F(cx)" y2="@F(cy + maxR)" stroke="var(--scv-radar-axis)" stroke-width="1.2" />
-                                <line x1="@F(cx - maxR)" y1="@F(cy)" x2="@F(cx + maxR)" y2="@F(cy)" stroke="var(--scv-radar-axis)" stroke-width="1.2" />
 
-                                <!-- Đa giác điểm thực tế -->
-                                <polygon points="@dataPolygon" fill="var(--scv-radar-fill)" stroke="var(--scv-radar-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+                    <div class="fw-bold lh-1 mb-2" style="font-size: 3.1rem; color: @rankColor;">
+                        @overallVal<span style="font-size: 1.4rem; opacity: 0.75;">/100</span>
+                    </div>
+                    <p class="small scv-subtext mx-auto mb-0" style="max-width: 540px;">
+                        @Model.AiEvaluation
+                    </p>
+                </div>
 
-                                <!-- 4 chấm đỉnh -->
-                                <circle cx="@F(ax)" cy="@F(ay)" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="2" />
-                                <circle cx="@F(fx)" cy="@F(fy)" r="5" fill="#10b981" stroke="#ffffff" stroke-width="2" />
-                                <circle cx="@F(rx)" cy="@F(ry)" r="5" fill="#f59e0b" stroke="#ffffff" stroke-width="2" />
-                                <circle cx="@F(ix)" cy="@F(iy)" r="5" fill="#8b5cf6" stroke="#ffffff" stroke-width="2" />
-
-                                <!-- Nhãn 4 trục rõ ràng, không bao giờ bị cắt -->
-                                <text x="@F(cx)" y="30" text-anchor="middle" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Phân tích gốc rễ</text>
-                                <text x="@F(cx)" y="47" text-anchor="middle" fill="#3b82f6" font-size="12.5" font-weight="700">@Model.PillarAnalysis/100</text>
-
-                                <text x="@F(cx + maxR + 14)" y="@F(cy - 4)" text-anchor="start" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Tính khả thi</text>
-                                <text x="@F(cx + maxR + 14)" y="@F(cy + 14)" text-anchor="start" fill="#10b981" font-size="12.5" font-weight="700">@Model.PillarFeasibility/100</text>
-
-                                <text x="@F(cx)" y="318" text-anchor="middle" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Quản trị rủi ro</text>
-                                <text x="@F(cx)" y="336" text-anchor="middle" fill="#f59e0b" font-size="12.5" font-weight="700">@Model.PillarRisk/100</text>
-
-                                <text x="@F(cx - maxR - 14)" y="@F(cy - 4)" text-anchor="end" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Hiệu quả</text>
-                                <text x="@F(cx - maxR - 14)" y="@F(cy + 14)" text-anchor="end" fill="#8b5cf6" font-size="12.5" font-weight="700">@Model.PillarImpact/100</text>
-                            </svg>
+                <!-- 3 Ô KPI gọn ngang kiểu QuickQuiz -->
+                <div class="row g-3 mb-4">
+                    <div class="col-4">
+                        <div class="scv-kpi-tile">
+                            <div class="small scv-subtext mb-1">Đã làm</div>
+                            <div class="fw-bold fs-4">@totalStepsCount bước</div>
                         </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="scv-kpi-tile is-ok">
+                            <div class="small text-success mb-1">Tối ưu (≥80đ)</div>
+                            <div class="fw-bold fs-4 text-success">@strongStepsCount</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="scv-kpi-tile is-warn">
+                            <div class="small text-danger mb-1">Cần cải thiện</div>
+                            <div class="fw-bold fs-4 text-danger">@weakStepsCount</div>
+                        </div>
+                    </div>
+                </div>
 
-                        <div class="col-md-6 d-flex flex-column gap-2">
-                            @foreach (var p in pillarList)
+                <!-- Phân tích 4 trụ cột gọn đẹp (SVG Radar + 4 thanh điểm, giữ 2 cột khi in A4) -->
+                <div class="row g-3 align-items-center py-3 border-top border-bottom mb-3 scv-print-two-col" style="border-color: var(--scv-card-border) !important;">
+                    <div class="col-md-5 scv-print-col-radar">
+                        <svg class="scv-radar-svg" viewBox="0 0 460 350" role="img" aria-label="Biểu đồ Radar 4 trụ cột năng lực">
+                            @for (int ring = 1; ring <= 5; ring++)
                             {
-                                <div class="scv-muted-box p-3">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="fw-bold small">@p.Name</span>
-                                        <span class="fw-bold small" style="color: @p.Color;">@p.Score/100</span>
-                                    </div>
-                                    <div class="progress mb-1" style="height: 7px;">
-                                        <div class="progress-bar" style="width: @p.Score%; background-color: @p.Color;"></div>
-                                    </div>
-                                    <div class="scv-subtext" style="font-size: 0.76rem;">@p.Desc</div>
+                                double r = maxR * ring / 5.0;
+                                string pts = $"{F(cx)},{F(cy - r)} {F(cx + r)},{F(cy)} {F(cx)},{F(cy + r)} {F(cx - r)},{F(cy)}";
+                                <polygon points="@pts" fill="none" stroke="var(--scv-radar-grid)" stroke-width="1.2" />
+                                @Html.Raw($"<text x=\"{F(cx + 5)}\" y=\"{F(cy - r + 4)}\" fill=\"var(--scv-radar-tick)\" font-size=\"10.5\" font-weight=\"600\">{ring * 20}</text>")
+                            }
+                            <line x1="@F(cx)" y1="@F(cy - maxR)" x2="@F(cx)" y2="@F(cy + maxR)" stroke="var(--scv-radar-axis)" stroke-width="1.2" />
+                            <line x1="@F(cx - maxR)" y1="@F(cy)" x2="@F(cx + maxR)" y2="@F(cy)" stroke="var(--scv-radar-axis)" stroke-width="1.2" />
+                            <polygon points="@dataPolygon" fill="var(--scv-radar-fill)" stroke="var(--scv-radar-stroke)" stroke-width="2.5" stroke-linejoin="round" />
+
+                            <circle cx="@F(ax)" cy="@F(ay)" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.8" />
+                            <circle cx="@F(fx)" cy="@F(fy)" r="4.5" fill="#10b981" stroke="#ffffff" stroke-width="1.8" />
+                            <circle cx="@F(rx)" cy="@F(ry)" r="4.5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.8" />
+                            <circle cx="@F(ix)" cy="@F(iy)" r="4.5" fill="#8b5cf6" stroke="#ffffff" stroke-width="1.8" />
+
+                            <text x="@F(cx)" y="30" text-anchor="middle" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Phân tích gốc rễ</text>
+                            <text x="@F(cx)" y="47" text-anchor="middle" fill="#3b82f6" font-size="12.5" font-weight="700">@Model.PillarAnalysis/100</text>
+
+                            <text x="@F(cx + maxR + 14)" y="@F(cy - 4)" text-anchor="start" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Tính khả thi</text>
+                            <text x="@F(cx + maxR + 14)" y="@F(cy + 14)" text-anchor="start" fill="#10b981" font-size="12.5" font-weight="700">@Model.PillarFeasibility/100</text>
+
+                            <text x="@F(cx)" y="318" text-anchor="middle" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Quản trị rủi ro</text>
+                            <text x="@F(cx)" y="336" text-anchor="middle" fill="#f59e0b" font-size="12.5" font-weight="700">@Model.PillarRisk/100</text>
+
+                            <text x="@F(cx - maxR - 14)" y="@F(cy - 4)" text-anchor="end" fill="var(--scv-radar-label)" font-size="13.5" font-weight="700">Hiệu quả</text>
+                            <text x="@F(cx - maxR - 14)" y="@F(cy + 14)" text-anchor="end" fill="#8b5cf6" font-size="12.5" font-weight="700">@Model.PillarImpact/100</text>
+                        </svg>
+                    </div>
+
+                    <div class="col-md-7 scv-print-col-bars">
+                        @foreach (var p in pillarList)
+                        {
+                            <div class="scv-clean-row">
+                                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                                    <span class="fw-semibold small">@p.Name</span>
+                                    <span class="fw-bold small" style="color: @p.Color;">@p.Score/100</span>
                                 </div>
+                                <div class="progress" style="height: 6px;">
+                                    <div class="progress-bar" style="width: @p.Score%; background-color: @p.Color;"></div>
+                                </div>
+                            </div>
+                        }
+                        <div class="small scv-subtext mt-3">
+                            <div><strong class="text-success">• Mạnh nhất:</strong> @strongestPillar.Name (@strongestPillar.Score/100)</div>
+                            @if (weakestPillar.Score < 85)
+                            {
+                                <div><strong class="text-warning">• Cần ưu tiên:</strong> @weakestPillar.Name (@weakestPillar.Score/100)</div>
                             }
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Cột Phải (5/12): Hiệu suất lĩnh vực + KPI + Nhận xét điểm mạnh / cần cải thiện -->
-            <div class="col-xl-5">
-                <div class="scv-card p-4 h-100 d-flex flex-column gap-3">
-                    <h5 class="fw-bold mb-0"><i class="fas fa-layer-group text-primary me-2"></i>Tổng quan &amp; Lĩnh vực</h5>
-
-                    <div class="row g-2 text-center">
-                        <div class="col-4">
-                            <div class="scv-muted-box p-2">
-                                <div class="fw-bold fs-5 text-primary">@Model.Scenarios.Count</div>
-                                <div class="scv-subtext" style="font-size: 0.74rem;">Tình huống</div>
-                            </div>
+                <!-- Các nút hành động xếp tầng gọn kiểu QuickQuiz (ẩn khi in PDF) -->
+                <div class="d-flex flex-column gap-2 scv-no-print">
+                    <a asp-action="Practice" class="btn btn-primary fw-bold py-2 rounded-3">
+                        <i class="fas fa-redo me-1"></i> Luyện phiên mới
+                    </a>
+                    <button type="button" onclick="window.scvPrintAssessmentA4()" class="btn scv-btn-print-a4 py-2 rounded-3">
+                        <i class="fas fa-print me-1"></i> In kết quả đánh giá (1 trang A4)
+                    </button>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <a href="#caseReviewSection" class="btn btn-outline-secondary w-100 py-2 rounded-3 small fw-semibold">
+                                <i class="fas fa-list-check me-1"></i> Xem đáp án chi tiết
+                            </a>
                         </div>
-                        <div class="col-4">
-                            <div class="scv-muted-box p-2">
-                                <div class="fw-bold fs-5 text-success">@strongStepsCount/@totalStepsCount</div>
-                                <div class="scv-subtext" style="font-size: 0.74rem;">Bước tối ưu</div>
-                            </div>
-                        </div>
-                        <div class="col-4">
-                            <div class="scv-muted-box p-2">
-                                <div class="fw-bold fs-5 text-warning">@Model.DurationFormatted</div>
-                                <div class="scv-subtext" style="font-size: 0.74rem;">Thời gian</div>
-                            </div>
+                        <div class="col-6">
+                            <a asp-action="Practice" class="btn btn-outline-secondary w-100 py-2 rounded-3 small fw-semibold">
+                                <i class="fas fa-arrow-left me-1"></i> Quay lại Luyện tập
+                            </a>
                         </div>
                     </div>
+                </div>
 
-                    <div class="d-flex flex-column gap-2">
-                        @foreach (var dom in Model.DomainBreakdown)
-                        {
-                            string barClass = dom.AverageScore >= 80 ? "bg-success" : dom.AverageScore >= 55 ? "bg-warning" : "bg-danger";
-                            <div class="scv-muted-box p-3">
-                                <div class="d-flex justify-content-between small fw-semibold mb-1">
-                                    <span>@dom.SkillName (@dom.TotalItems tình huống)</span>
-                                    <span>@dom.AverageScore/100</span>
-                                </div>
-                                <div class="progress" style="height: 8px;">
-                                    <div class="progress-bar @barClass" style="width: @dom.AverageScore%;"></div>
-                                </div>
-                            </div>
-                        }
-                    </div>
-
-                    <div class="scv-muted-box p-3 mt-auto small">
-                        <div class="fw-bold mb-2"><i class="fas fa-bullseye text-primary me-1"></i>Định hướng cải thiện nhanh</div>
-                        <div class="mb-2">
-                            <span class="badge bg-success-subtle text-success border border-success-subtle me-1">Điểm nổi trội</span>
-                            <strong>@strongestPillar.Name (@strongestPillar.Score/100)</strong> — @strongestPillar.Desc.
-                        </div>
-                        <div>
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle me-1">Cần ưu tiên</span>
-                            <strong>@weakestPillar.Name (@weakestPillar.Score/100)</strong> — hãy đối chiếu hệ quả từng bước bên dưới để rèn thêm tiêu chí này.
-                        </div>
-                    </div>
+                <div class="scv-print-only text-center small scv-subtext mt-3">
+                    Báo cáo tổng kết kết quả đánh giá • SmartCV (Bản in gọn 1 trang A4)
                 </div>
             </div>
         </div>
 
-        <!-- Phân tích chi tiết từng tình huống -->
-        <div id="caseReviewSection" class="d-flex flex-column gap-4">
-            @foreach (var sc in Model.Scenarios)
-            {
-                string scBadge = (sc.Score ?? 0) >= 80 ? "bg-success" : (sc.Score ?? 0) >= 55 ? "bg-warning text-dark" : "bg-danger";
-                <div class="scv-card p-4">
-                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-                        <div>
-                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                                <span class="badge bg-primary">Tình huống @sc.Index</span>
-                                <span class="scv-tag-pill">@sc.Domain</span>
-                                <span class="scv-tag-pill">@sc.Difficulty</span>
-                            </div>
-                            <h5 class="fw-bold mb-1">@sc.Title</h5>
-                            <p class="small scv-subtext mb-0 scv-rich-case">@sc.Context</p>
-                        </div>
-                        <span class="badge @scBadge fs-6 px-3 py-2 rounded-pill">@(sc.Score ?? 0)/100</span>
+        <!-- ==================== CHI TIẾT TỪNG TÌNH HUỐNG DẠNG BẢNG Ô TRÒN (MỞ RỘNG 2 BÊN, ẨN KHI IN PDF) ==================== -->
+        <div id="caseReviewSection" class="scv-review-wide scv-no-print">
+                <div class="scv-card p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold mb-0"><i class="fas fa-th text-primary me-2"></i>Chọn tình huống để xem đáp án &amp; đánh giá (@Model.Scenarios.Count tình huống)</h6>
+                        <span class="small scv-subtext">Xanh: ≥80đ • Vàng: 50–79đ • Đỏ: &lt;50đ</span>
                     </div>
-
-                    <div class="d-flex flex-column gap-3 mb-3">
-                        @foreach (var st in sc.Steps)
+                    <div class="d-flex flex-wrap gap-2" id="caseReviewDots">
+                        @for (int i = 0; i < Model.Scenarios.Count; i++)
                         {
-                            bool pickedBest = st.SelectedOptionIndex.HasValue && st.SelectedOptionIndex == st.BestOptionIndex;
-                            <div class="scv-muted-box p-3">
-                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                                    <div class="fw-bold small">
-                                        <span class="badge bg-primary me-1">Bước @(st.StepIndex + 1)</span>
-                                        <span class="scv-rich-case">@st.Question</span>
-                                    </div>
-                                    <span class="badge @((st.StepScore ?? 0) >= 80 ? "bg-success" : (st.StepScore ?? 0) >= 55 ? "bg-warning text-dark" : "bg-danger")">
-                                        @(st.StepScore ?? 0)/100 điểm
-                                    </span>
-                                </div>
-
-                                <div class="row g-2 small">
-                                    <div class="col-md-6">
-                                        <div class="p-3 h-100 @(pickedBest ? "scv-step-decision-ok" : "scv-step-decision-warn")">
-                                            <div class="fw-bold mb-1">Quyết định của bạn:</div>
-                                            <div class="mb-2 scv-rich-case">
-                                                @(st.SelectedOptionIndex.HasValue && st.SelectedOptionIndex.Value < st.OptionTexts.Count
-                                                    ? st.OptionTexts[st.SelectedOptionIndex.Value]
-                                                    : "(Bỏ trống)")
-                                            </div>
-                                            <div class="scv-subtext"><i class="fas fa-arrow-right me-1"></i><strong>Hệ quả:</strong> <span class="scv-rich-case">@st.SelectedConsequence</span></div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="p-3 h-100 scv-step-decision-ok">
-                                            <div class="fw-bold text-success mb-1">Phương án tối ưu khuyến nghị:</div>
-                                            <div class="mb-2 scv-rich-case">
-                                                @(st.BestOptionIndex.HasValue && st.BestOptionIndex.Value < st.OptionTexts.Count
-                                                    ? st.OptionTexts[st.BestOptionIndex.Value]
-                                                    : "")
-                                            </div>
-                                            <div class="scv-subtext"><i class="fas fa-check text-success me-1"></i><strong>Vì sao tối ưu:</strong> <span class="scv-rich-case">@st.BestConsequence</span></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            var scItem = Model.Scenarios[i];
+                            int scScore = scItem.Score ?? 0;
+                            string dotCls = scScore >= 80 ? "is-pass" : scScore >= 50 ? "is-mid" : "is-low";
+                            <button type="button" class="scv-review-dot @dotCls @(i == 0 ? "is-active" : "")"
+                                    data-review-idx="@i" title="Tình huống @(i + 1): @scItem.Title (@scScore/100)">
+                                @(i + 1)
+                            </button>
                         }
                     </div>
+                </div>
 
-                    @if (!string.IsNullOrWhiteSpace(sc.BestSummary))
+                <div id="caseReviewPanels">
+                    @for (int i = 0; i < Model.Scenarios.Count; i++)
                     {
-                        <div class="scv-summary-box py-2 px-3 small mb-0">
-                            <strong><i class="fas fa-award me-1"></i>Bài học tổng kết chuyên gia:</strong>
-                            <span class="scv-rich-case">@sc.BestSummary</span>
+                        var sc = Model.Scenarios[i];
+                        string scBadge = (sc.Score ?? 0) >= 80 ? "bg-success" : (sc.Score ?? 0) >= 55 ? "bg-warning text-dark" : "bg-danger";
+                        <div class="scv-card p-4 scv-review-panel @(i == 0 ? "" : "d-none")" data-panel-idx="@i">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                        <span class="badge bg-primary">Tình huống @sc.Index / @Model.Scenarios.Count</span>
+                                        <span class="scv-tag-pill">@sc.Domain</span>
+                                        <span class="scv-tag-pill">@sc.Difficulty</span>
+                                    </div>
+                                    <h5 class="fw-bold mb-1">@sc.Title</h5>
+                                    <p class="small scv-subtext mb-0 scv-rich-case">@sc.Context</p>
+                                </div>
+                                <span class="badge @scBadge fs-6 px-3 py-2 rounded-pill">@(sc.Score ?? 0)/100</span>
+                            </div>
+
+                            <div class="d-flex flex-column gap-3 mb-3">
+                                @foreach (var st in sc.Steps)
+                                {
+                                    bool pickedBest = st.SelectedOptionIndex.HasValue && st.SelectedOptionIndex == st.BestOptionIndex;
+                                    <div class="scv-muted-box p-3">
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                            <div class="fw-bold small">
+                                                <span class="badge bg-primary me-1">Bước @(st.StepIndex + 1)</span>
+                                                <span class="scv-rich-case">@st.Question</span>
+                                            </div>
+                                            <span class="badge @((st.StepScore ?? 0) >= 80 ? "bg-success" : (st.StepScore ?? 0) >= 55 ? "bg-warning text-dark" : "bg-danger")">
+                                                @(st.StepScore ?? 0)/100 điểm
+                                            </span>
+                                        </div>
+
+                                        @if (pickedBest)
+                                        {
+                                            <!-- Chọn đúng phương án tối ưu: chỉ hiển thị 1 khung xanh gọn, không lặp lại 2 bên -->
+                                            <div class="p-3 scv-step-decision-ok small">
+                                                <div class="fw-bold text-success mb-1">
+                                                    <i class="fas fa-check-circle me-1"></i>Bạn đã chọn đúng phương án tối ưu (100/100 điểm):
+                                                </div>
+                                                <div class="mb-2 scv-rich-case">
+                                                    @(st.SelectedOptionIndex.HasValue && st.SelectedOptionIndex.Value < st.OptionTexts.Count
+                                                        ? st.OptionTexts[st.SelectedOptionIndex.Value]
+                                                        : "")
+                                                </div>
+                                                <div class="scv-subtext"><i class="fas fa-lightbulb text-success me-1"></i><strong>Hiệu quả đạt được:</strong> <span class="scv-rich-case">@st.BestConsequence</span></div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="row g-2 small">
+                                                <div class="col-md-6">
+                                                    <div class="p-3 h-100 scv-step-decision-warn">
+                                                        <div class="fw-bold mb-1">Quyết định của bạn:</div>
+                                                        <div class="mb-2 scv-rich-case">
+                                                            @(st.SelectedOptionIndex.HasValue && st.SelectedOptionIndex.Value < st.OptionTexts.Count
+                                                                ? st.OptionTexts[st.SelectedOptionIndex.Value]
+                                                                : "(Bỏ trống)")
+                                                        </div>
+                                                        <div class="scv-subtext"><i class="fas fa-arrow-right me-1"></i><strong>Hệ quả:</strong> <span class="scv-rich-case">@st.SelectedConsequence</span></div>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div class="p-3 h-100 scv-step-decision-ok">
+                                                        <div class="fw-bold text-success mb-1">Phương án tối ưu khuyến nghị:</div>
+                                                        <div class="mb-2 scv-rich-case">
+                                                            @(st.BestOptionIndex.HasValue && st.BestOptionIndex.Value < st.OptionTexts.Count
+                                                                ? st.OptionTexts[st.BestOptionIndex.Value]
+                                                                : "")
+                                                        </div>
+                                                        <div class="scv-subtext"><i class="fas fa-check text-success me-1"></i><strong>Vì sao tối ưu:</strong> <span class="scv-rich-case">@st.BestConsequence</span></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(sc.BestSummary))
+                            {
+                                <div class="scv-summary-box py-2 px-3 small mb-0">
+                                    <strong><i class="fas fa-award me-1"></i>Bài học tổng kết:</strong>
+                                    <span class="scv-rich-case">@sc.BestSummary</span>
+                                </div>
+                            }
                         </div>
                     }
                 </div>
-            }
         </div>
     }
     else
@@ -596,6 +829,61 @@
 
             <div class="col-lg-7">
                 <div id="scStepsContainer" class="d-flex flex-column gap-3"></div>
+
+                <!-- Thanh chuyển Tình huống rõ ràng ngay dưới đáy bài làm -->
+                <div class="scv-bottom-nav">
+                    <button type="button" id="btnBottomPrevSc" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold">
+                        <i class="fas fa-arrow-left me-1"></i> Tình huống trước
+                    </button>
+                    <span class="small fw-semibold scv-subtext" id="bottomScCounter">Tình huống 1 / @Model.Scenarios.Count</span>
+                    <button type="button" id="btnBottomNextSc" class="btn btn-primary rounded-pill px-4 fw-bold">
+                        Tình huống tiếp theo <i class="fas fa-arrow-right ms-1"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal cảnh báo nổi bật khi còn tình huống chưa hoàn thành -->
+        <div class="modal fade" id="caseMissingModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content scv-warn-modal-content">
+                    <div class="modal-body text-center px-4 pt-4 pb-3">
+                        <div class="scv-warn-icon-ring mb-3">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </div>
+                        <h5 class="scv-warn-title mb-2">Chưa thể nộp bài!</h5>
+                        <p class="small mb-3" id="caseMissingSummary"></p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2 mb-3" id="caseMissingList"></div>
+                        <div class="small scv-subtext mb-4">Vui lòng hoàn thành đầy đủ trước khi nộp bài.</div>
+                        <button type="button" class="btn btn-danger rounded-pill px-4 py-2 fw-bold w-100" data-bs-dismiss="modal">
+                            <i class="fas fa-arrow-left me-1"></i> Quay lại hoàn thành
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal cảnh báo xác nhận trước khi nộp bài -->
+        <div class="modal fade" id="caseSubmitConfirmModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background: var(--scv-card-bg); color: var(--scv-text-main); border: 1px solid var(--scv-card-border); border-radius: 16px;">
+                    <div class="modal-header border-bottom" style="border-color: var(--scv-card-border) !important;">
+                        <h5 class="modal-title fw-bold"><i class="fas fa-exclamation-circle text-warning me-2"></i>Xác nhận nộp bài</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body small">
+                        <p class="mb-2">Bạn đã hoàn thành đầy đủ <strong id="modalCaseSummary"></strong> (thời gian còn lại: <strong id="modalCaseTimeLeft"></strong>).</p>
+                        <div class="alert alert-warning py-2 px-3 mb-0 small">
+                            <i class="fas fa-lock me-1"></i> <strong>Lưu ý:</strong> Sau khi nộp bài, hệ thống sẽ chấm điểm và lưu kết quả vĩnh viễn. Bạn sẽ không thể chỉnh sửa lại đáp án đã chọn.
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top" style="border-color: var(--scv-card-border) !important;">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Kiểm tra lại</button>
+                        <button type="button" id="btnConfirmSubmitCase" class="btn btn-success rounded-pill px-4 fw-bold">
+                            <i class="fas fa-paper-plane me-1"></i> Xác nhận nộp bài
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     }
@@ -629,6 +917,84 @@
                 el.innerHTML = formatRichCaseText(el.textContent || '');
             });
 
+            // Điều hướng bảng ô tròn chọn tình huống trên trang kết quả
+            const reviewDots = document.querySelectorAll('#caseReviewDots .scv-review-dot');
+            const reviewPanels = document.querySelectorAll('#caseReviewPanels .scv-review-panel');
+            reviewDots.forEach(dot => {
+                dot.addEventListener('click', () => {
+                    const idx = dot.getAttribute('data-review-idx');
+                    reviewDots.forEach(d => d.classList.remove('is-active'));
+                    dot.classList.add('is-active');
+                    reviewPanels.forEach(p => {
+                        if (p.getAttribute('data-panel-idx') === idx) p.classList.remove('d-none');
+                        else p.classList.add('d-none');
+                    });
+                });
+            });
+
+            // In kết quả đánh giá qua iframe ẩn độc lập: giữ nguyên 100% Dark Mode trên trang chính, không chớp đổi theme
+            window.scvPrintAssessmentA4 = function () {
+                const sheet = document.querySelector('.scv-report-sheet');
+                if (!sheet) { window.print(); return; }
+
+                const clone = sheet.cloneNode(true);
+                clone.querySelectorAll('.scv-no-print').forEach(el => el.remove());
+
+                const iframe = document.createElement('iframe');
+                iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+                document.body.appendChild(iframe);
+
+                const doc = iframe.contentDocument || iframe.contentWindow.document;
+                doc.open();
+                doc.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<title>Ket-qua-danh-gia-Tinh-huong-Phien-@Model.SessionId</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<style>
+  @@page { size: A4 portrait; margin: 12mm; }
+  :root {
+    --scv-radar-label: #0f172a;
+    --scv-radar-grid: #cbd5e1;
+    --scv-radar-axis: #94a3b8;
+    --scv-radar-tick: #475569;
+    --scv-radar-fill: rgba(37, 99, 235, 0.2);
+    --scv-radar-stroke: #1d4ed8;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { background: #ffffff !important; color: #0f172a !important; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  .scv-report-sheet { background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 12px; padding: 22px 26px; }
+  .scv-subtext { color: #475569 !important; }
+  .scv-trophy-badge { width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; margin-bottom: 8px; }
+  .scv-kpi-tile { border-radius: 10px; padding: 12px 10px; text-align: center; border: 1px solid #cbd5e1; background: #f8fafc; }
+  .scv-kpi-tile.is-ok { background: #f0fdf4; border-color: #86efac; }
+  .scv-kpi-tile.is-warn { background: #fef2f2; border-color: #fca5a5; }
+  .scv-clean-row { padding: 7px 0; border-bottom: 1px solid #e2e8f0; }
+  .scv-clean-row:last-child { border-bottom: none; }
+  .scv-print-two-col { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 16px !important; }
+  .scv-print-two-col > .scv-print-col-radar { width: 44% !important; flex: 0 0 44% !important; }
+  .scv-print-two-col > .scv-print-col-bars { width: 54% !important; flex: 0 0 54% !important; }
+  .scv-radar-svg { width: 100%; max-width: 265px; height: auto; display: block; margin: 0 auto; }
+  .scv-print-only { display: block !important; }
+</style>
+</head>
+<body>${clone.outerHTML}</body>
+</html>`);
+                doc.close();
+
+                const runPrint = () => {
+                    try {
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                    } finally {
+                        setTimeout(() => { try { iframe.remove(); } catch { } }, 1000);
+                    }
+                };
+                iframe.onload = () => setTimeout(runPrint, 180);
+            };
+
             window.__ScvCaseHelpers = { escapeHtml, formatRichCaseText };
         })();
     </script>
@@ -658,27 +1024,61 @@
                     try { localStorage.setItem(storageKey, JSON.stringify(answers)); } catch { }
                 }
 
+                // Tính danh sách chỉ số hiển thị tối đa 15 ô dạng phân trang cửa sổ trượt
+                function buildPagedIndices(total, activeIdx) {
+                    if (total <= 15) return Array.from({ length: total }, (_, i) => i);
+                    const items = [0];
+                    let start = Math.max(1, activeIdx - 5);
+                    let end = Math.min(total - 2, activeIdx + 5);
+                    if (activeIdx <= 6) { start = 1; end = 12; }
+                    else if (activeIdx >= total - 7) { start = total - 13; end = total - 2; }
+                    if (start > 1) items.push('prev-jump');
+                    for (let i = start; i <= end; i++) items.push(i);
+                    if (end < total - 2) items.push('next-jump');
+                    items.push(total - 1);
+                    return items;
+                }
+
                 function renderNavPills() {
                     const box = document.getElementById('scenarioNavPills');
                     box.innerHTML = '';
                     let totalPicked = 0;
                     let totalSteps = 0;
 
-                    scenarios.forEach((sc, idx) => {
+                    scenarios.forEach((sc) => {
                         const arr = answers[sc.messageId] || [];
-                        const picked = arr.filter(x => x >= 0).length;
-                        totalPicked += picked;
+                        totalPicked += arr.filter(x => x >= 0).length;
                         totalSteps += arr.length;
-                        const isDone = picked === arr.length && arr.length > 0;
+                    });
 
+                    const visibleItems = buildPagedIndices(scenarios.length, currentIdx);
+                    visibleItems.forEach((entry) => {
                         const btn = document.createElement('button');
                         btn.type = 'button';
-                        btn.className = `scv-sc-pill ${idx === currentIdx ? 'is-active' : ''} ${isDone ? 'is-done' : ''}`;
-                        btn.innerHTML = `<span>Tình huống ${idx + 1}</span><small style="opacity:0.85;">(${picked}/${arr.length})</small>`;
-                        btn.addEventListener('click', () => {
-                            currentIdx = idx;
-                            renderActiveScenario();
-                        });
+                        if (entry === 'prev-jump' || entry === 'next-jump') {
+                            btn.className = 'scv-sc-pill is-ellipsis';
+                            btn.textContent = '...';
+                            btn.title = entry === 'prev-jump' ? 'Lùi nhóm trước' : 'Xem nhóm tiếp theo';
+                            btn.addEventListener('click', () => {
+                                currentIdx = entry === 'prev-jump'
+                                    ? Math.max(0, currentIdx - 5)
+                                    : Math.min(scenarios.length - 1, currentIdx + 5);
+                                renderActiveScenario();
+                            });
+                        } else {
+                            const sc = scenarios[entry];
+                            const arr = answers[sc.messageId] || [];
+                            const picked = arr.filter(x => x >= 0).length;
+                            const isDone = picked === arr.length && arr.length > 0;
+                            const isPartial = picked > 0 && picked < arr.length;
+                            btn.className = `scv-sc-pill ${entry === currentIdx ? 'is-active' : ''} ${isDone ? 'is-done' : isPartial ? 'is-partial' : ''}`;
+                            btn.textContent = String(entry + 1);
+                            btn.title = `Tình huống ${entry + 1} (${picked}/${arr.length} bước)`;
+                            btn.addEventListener('click', () => {
+                                currentIdx = entry;
+                                renderActiveScenario();
+                            });
+                        }
                         box.appendChild(btn);
                     });
 
@@ -687,6 +1087,21 @@
 
                     document.getElementById('btnPrevSc').disabled = currentIdx === 0;
                     document.getElementById('btnNextSc').disabled = currentIdx === scenarios.length - 1;
+
+                    const bPrev = document.getElementById('btnBottomPrevSc');
+                    const bNext = document.getElementById('btnBottomNextSc');
+                    const bCnt = document.getElementById('bottomScCounter');
+                    if (bPrev) bPrev.disabled = currentIdx === 0;
+                    if (bCnt) bCnt.textContent = `Tình huống ${currentIdx + 1} / ${scenarios.length}`;
+                    if (bNext) {
+                        const isLast = currentIdx === scenarios.length - 1;
+                        bNext.className = isLast
+                            ? 'btn btn-success rounded-pill px-4 fw-bold'
+                            : 'btn btn-primary rounded-pill px-4 fw-bold';
+                        bNext.innerHTML = isLast
+                            ? '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'
+                            : 'Tình huống tiếp theo <i class="fas fa-arrow-right ms-1"></i>';
+                    }
                 }
 
                 function renderActiveScenario() {
@@ -712,6 +1127,7 @@
                     (sc.steps || []).forEach((st, sIdx) => {
                         const card = document.createElement('div');
                         card.className = 'scv-card p-4';
+                        card.id = `scStepCard_${sc.messageId}_${sIdx}`;
 
                         let optsHtml = '';
                         (st.optionTexts || []).forEach((txt, oIdx) => {
@@ -752,13 +1168,97 @@
                 document.getElementById('btnNextSc').addEventListener('click', () => {
                     if (currentIdx < scenarios.length - 1) { currentIdx++; renderActiveScenario(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
                 });
+                document.getElementById('btnBottomPrevSc')?.addEventListener('click', () => {
+                    if (currentIdx > 0) { currentIdx--; renderActiveScenario(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+                });
+                document.getElementById('btnBottomNextSc')?.addEventListener('click', () => {
+                    if (currentIdx < scenarios.length - 1) {
+                        currentIdx++;
+                        renderActiveScenario();
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    } else {
+                        submitSession(false);
+                    }
+                });
 
-                async function submitSession(isAutoSubmit) {
+                function findMissingSteps() {
+                    const missing = [];
+                    scenarios.forEach((sc, scIdx) => {
+                        const arr = answers[sc.messageId] || [];
+                        arr.forEach((choice, sIdx) => {
+                            if (typeof choice !== 'number' || choice < 0) {
+                                missing.push({ scIdx, messageId: sc.messageId, sIdx, label: `Tình huống ${scIdx + 1} - Bước ${sIdx + 1}` });
+                            }
+                        });
+                    });
+                    return missing;
+                }
+
+                function requestManualSubmit() {
                     if (isSubmitting) return;
-                    if (!isAutoSubmit && !confirm('Xác nhận nộp toàn bộ bài Tình huống Thực tế để chấm điểm 4 trụ cột?')) {
+                    const missing = findMissingSteps();
+
+                    if (missing.length > 0) {
+                        // Tự động chuyển tới tình huống đầu tiên còn thiếu và tô viền đỏ bước thiếu
+                        currentIdx = missing[0].scIdx;
+                        renderActiveScenario();
+                        setTimeout(() => {
+                            missing.filter(m => m.scIdx === currentIdx).forEach(m => {
+                                document.getElementById(`scStepCard_${m.messageId}_${m.sIdx}`)?.classList.add('scv-step-missing');
+                            });
+                            document.getElementById(`scStepCard_${missing[0].messageId}_${missing[0].sIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 40);
+
+                        const sumEl = document.getElementById('caseMissingSummary');
+                        const listEl = document.getElementById('caseMissingList');
+                        // Chỉ gom theo số tình huống chưa làm xong, không liệt kê chi tiết từng bước
+                        const missingScenarioIndices = [...new Set(missing.map(m => m.scIdx))];
+                        if (sumEl) sumEl.innerHTML = `Còn <strong class="text-danger">${missingScenarioIndices.length} tình huống</strong> chưa làm xong:`;
+                        if (listEl) {
+                            listEl.innerHTML = '';
+                            missingScenarioIndices.forEach(scIdx => {
+                                const chip = document.createElement('button');
+                                chip.type = 'button';
+                                chip.className = 'scv-missing-chip';
+                                chip.textContent = `Tình huống ${scIdx + 1}`;
+                                chip.addEventListener('click', () => {
+                                    currentIdx = scIdx;
+                                    renderActiveScenario();
+                                    const mEl = document.getElementById('caseMissingModal');
+                                    if (mEl && window.bootstrap) bootstrap.Modal.getInstance(mEl)?.hide();
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                });
+                                listEl.appendChild(chip);
+                            });
+                        }
+                        const missModalEl = document.getElementById('caseMissingModal');
+                        if (missModalEl && window.bootstrap) {
+                            bootstrap.Modal.getOrCreateInstance(missModalEl).show();
+                        } else {
+                            const preview = missingScenarioIndices.map(i => `Tình huống ${i + 1}`).join(', ');
+                            alert(`Chưa thể nộp bài! Còn ${missingScenarioIndices.length} tình huống chưa làm xong: ${preview}.`);
+                        }
                         return;
                     }
+
+                    const totalSteps = scenarios.reduce((acc, s) => acc + (s.steps ? s.steps.length : 0), 0);
+                    document.getElementById('modalCaseSummary').textContent = `${totalSteps}/${totalSteps} bước (${scenarios.length} tình huống)`;
+                    document.getElementById('modalCaseTimeLeft').textContent = document.getElementById('caseTimerText')?.textContent || '--:--';
+                    const modalEl = document.getElementById('caseSubmitConfirmModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                    } else if (confirm('Xác nhận nộp toàn bộ bài Tình huống Thực tế? Sau khi nộp sẽ không thể chỉnh sửa.')) {
+                        executeSubmit(false);
+                    }
+                }
+
+                async function executeSubmit(isAutoSubmit) {
+                    if (isSubmitting) return;
                     isSubmitting = true;
+                    const modalEl = document.getElementById('caseSubmitConfirmModal');
+                    if (modalEl && window.bootstrap) {
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
+                    }
                     const btn = document.getElementById('btnSubmitCaseSession');
                     if (btn) {
                         btn.disabled = true;
@@ -800,7 +1300,13 @@
                     }
                 }
 
-                document.getElementById('btnSubmitCaseSession').addEventListener('click', () => submitSession(false));
+                function submitSession(isAutoSubmit) {
+                    if (isAutoSubmit) executeSubmit(true);
+                    else requestManualSubmit();
+                }
+
+                document.getElementById('btnSubmitCaseSession').addEventListener('click', () => requestManualSubmit());
+                document.getElementById('btnConfirmSubmitCase')?.addEventListener('click', () => executeSubmit(false));
 
                 const startedWithTime = remainingSeconds > 0;
                 function updateTimer() {

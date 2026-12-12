@@ -756,6 +756,94 @@
     [data-bs-theme="dark"] .guest-icon-circle {
         background: rgba(99, 102, 241, 0.2);
     }
+
+    /* Thanh tìm kiếm 1 khối thống nhất mượt mà (Light & Dark Mode) */
+    .scv-jobs-searchbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 5px 6px 5px 16px;
+        border-radius: 14px;
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .scv-jobs-searchbar:hover {
+        border-color: #a5b4fc;
+    }
+    .scv-jobs-searchbar:focus-within {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+    }
+    .scv-jobs-searchbar .scv-search-icon {
+        color: #6366f1;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+    }
+    .scv-jobs-searchbar .scv-jobs-search-input {
+        flex: 1 1 auto;
+        min-width: 0;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        padding: 8px 4px !important;
+        font-size: 0.95rem;
+        color: #0f172a;
+    }
+    .scv-jobs-searchbar .scv-jobs-search-input::placeholder {
+        color: #94a3b8;
+    }
+    .scv-jobs-searchbar .scv-jobs-search-btn {
+        border: none;
+        border-radius: 10px;
+        padding: 9px 20px;
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: #ffffff;
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    .scv-jobs-searchbar .scv-jobs-search-btn:hover {
+        filter: brightness(1.08);
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+    }
+
+    [data-bs-theme="dark"] .scv-jobs-searchbar {
+        background: #161b26;
+        border-color: #2d3748;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    }
+    [data-bs-theme="dark"] .scv-jobs-searchbar:hover {
+        border-color: #4f46e5;
+    }
+    [data-bs-theme="dark"] .scv-jobs-searchbar:focus-within {
+        border-color: #818cf8;
+        box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.22);
+    }
+    [data-bs-theme="dark"] .scv-jobs-searchbar .scv-search-icon {
+        color: #818cf8;
+    }
+    [data-bs-theme="dark"] .scv-jobs-searchbar .scv-jobs-search-input {
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] .scv-jobs-searchbar .scv-jobs-search-input::placeholder {
+        color: #64748b;
+    }
+
+    /* Mở rộng chiều cao danh sách Doanh nghiệp trong Bộ lọc tìm kiếm vừa khít màn hình */
+    .scv-company-filter-list {
+        max-height: clamp(260px, calc(125vh - 515px), 560px);
+        overflow-y: auto;
+    }
 </style>
 
 @{
@@ -837,26 +925,16 @@
                         </div>
                     }
 
-                    <h5 class="fw-bold mb-3"><i class='bx bx-filter-alt text-primary me-2'></i>Bộ lọc tìm kiếm</h5>
-
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label for="jobSearchQuery" class="form-label small fw-bold text-uppercase text-secondary mb-0">Từ khóa</label>
-                            
-                            <a href="@Url.Action("Jobs", "Home")" id="btnClearFilters" 
-                            class="text-danger small text-decoration-none d-none rounded px-2 py-1" 
-                            style="font-weight: 600; transition: all 0.2s ease;">
-                                <i class='bx bx-refresh'></i> Xóa
-                            </a>
-                        </div>
-                        <div class="position-relative">
-                            <input type="text" id="jobSearchQuery" name="searchQuery" class="form-control" 
-                                placeholder="C#, AI, Flutter..." value="@Model.SearchQuery" style="padding-left: 2.5rem;">
-                            <i class='bx bx-search position-absolute text-muted' style="left: 1rem; top: 50%; transform: translateY(-50%);"></i>
-                        </div>
-                        <input type="hidden" name="sortBy" id="hiddenSortBy" value="@Model.SortBy">
-                        <input type="hidden" name="selectedResumeId" id="hiddenSelectedResumeId" value="@(ViewBag.SelectedResumeId ?? "")">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0"><i class='bx bx-filter-alt text-primary me-2'></i>Bộ lọc tìm kiếm</h5>
+                        <a href="@Url.Action("Jobs", "Home")" id="btnClearFilters"
+                           class="text-danger small text-decoration-none d-none rounded px-2 py-1"
+                           style="font-weight: 600; transition: all 0.2s ease;">
+                            <i class='bx bx-refresh'></i> Xóa
+                        </a>
                     </div>
+                    <input type="hidden" name="sortBy" id="hiddenSortBy" value="@Model.SortBy">
+                    <input type="hidden" name="selectedResumeId" id="hiddenSelectedResumeId" value="@(ViewBag.SelectedResumeId ?? "")">
 
                     @if (Model.AllCompanies != null && Model.AllCompanies.Any())
                     {
@@ -864,7 +942,7 @@
                             <label for="companySearch" class="form-label small fw-bold text-uppercase text-secondary">Doanh nghiệp</label>
                             <input type="text" id="companySearch" class="form-control form-control-sm mb-2" placeholder="Tìm tên công ty...">
                             
-                            <div class="filter-scroll-container p-3" style="max-height: 150px; overflow-y: auto;">
+                            <div class="filter-scroll-container scv-company-filter-list p-3">
                                 @foreach (var comName in Model.AllCompanies)
                                 {
                                     <div class="form-check mb-2 company-item">
@@ -890,22 +968,28 @@
                 <h4 class="fw-bold mb-0">
                     <span class="text-primary">@(Model.RealJobs?.TotalItemCount ?? 0)</span> cơ hội việc làm
                 </h4>
-                <div class="d-flex align-items-center gap-2">
-                    <label for="sortBySelector" class="visually-hidden">Sắp xếp danh sách việc làm</label>
-                    <select id="sortBySelector" class="form-select form-select-sm w-auto rounded-pill px-3 py-1" style="cursor: pointer;">
-                        @if (User.Identity.IsAuthenticated && ViewBag.SelectedResumeId != null)
-                        {
-                            <option value="match" selected="@(Model.SortBy == "match")">Phù hợp nhất (AI)</option>
-                        }
-                        <option value="latest" selected="@(Model.SortBy == "latest")">Mới nhất</option>
-                        <option value="salary" selected="@(Model.SortBy == "salary")">Lương cao nhất</option>
-                    </select>
+            </div>
+
+            <!-- Thanh tìm kiếm từ khóa 1 khối thống nhất nằm ngay giữa bên dưới tổng số việc làm -->
+            <div class="mb-3">
+                <div class="scv-jobs-searchbar">
+                    <span class="scv-search-icon" aria-hidden="true">
+                        <i class='bx bx-search'></i>
+                    </span>
+                    <input type="text" id="jobSearchQuery" name="searchQuery" class="scv-jobs-search-input"
+                           placeholder="Tìm theo tên công việc, kỹ năng (C#, AI, React, BA...)" value="@Model.SearchQuery"
+                           aria-label="Tìm kiếm việc làm theo từ khóa">
+                    <button type="submit" class="scv-jobs-search-btn">
+                        <i class='bx bx-search-alt'></i>
+                        <span>Tìm kiếm</span>
+                    </button>
                 </div>
             </div>
-            <!-- Bộ lọc nằm ngang cho Vị trí công việc và Địa điểm -->
+
+            <!-- Bộ lọc nằm ngang 4 cột: Vị trí, Tỉnh/Thành, Quận/Huyện và Sắp xếp -->
             <div class="mb-3 p-3 horizontal-filter-card">
                 <div class="row g-3">
-                    <div class="col-md-4">
+                    <div class="col-sm-6 col-xl-3">
                         <label for="SpecialtyInput" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-briefcase text-primary me-2 fs-5'></i> Vị trí công việc
                         </label>
@@ -928,7 +1012,7 @@
                             </ul>
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-sm-6 col-xl-3">
                         <label for="ProvinceSelect" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-map-pin text-primary me-2 fs-5'></i> Tỉnh / Thành phố
                         </label>
@@ -936,12 +1020,25 @@
                             <option value="">Tất cả tỉnh/thành</option>
                         </select>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-sm-6 col-xl-3">
                         <label for="DistrictSelect" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
                             <i class='bx bx-navigation text-primary me-2 fs-5'></i> Quận / Huyện
                         </label>
                         <select id="DistrictSelect" name="selectedDistrict" class="form-select">
                             <option value="">Tất cả quận/huyện</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <label for="sortBySelector" class="form-label small fw-bold text-uppercase text-secondary mb-2 d-flex align-items-center">
+                            <i class='bx bx-sort-down text-primary me-2 fs-5'></i> Sắp xếp
+                        </label>
+                        <select id="sortBySelector" class="form-select" style="cursor: pointer;">
+                            @if (User.Identity.IsAuthenticated && ViewBag.SelectedResumeId != null)
+                            {
+                                <option value="match" selected="@(Model.SortBy == "match")">Phù hợp nhất (AI)</option>
+                            }
+                            <option value="latest" selected="@(Model.SortBy == "latest")">Mới nhất</option>
+                            <option value="salary" selected="@(Model.SortBy == "salary")">Lương cao nhất</option>
                         </select>
                     </div>
                 </div>

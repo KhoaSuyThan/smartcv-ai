@@ -458,11 +458,28 @@ namespace DoAnCS.Services
                 .Select(g => new { TrackerId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.TrackerId, x => x.Count);
 
+            // Nạp các bài test sơ loại do Nhà tuyển dụng giao (InterviewType == 2) theo từng JobID để hiển thị nút Làm bài test ngay trên thẻ Kanban
+            var assignedSessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Where(s => s.UserID == userId && s.InterviewType == 2 && s.JobID.HasValue)
+                .OrderByDescending(s => s.CreatedAt)
+                .Select(s => new { JobId = s.JobID!.Value, s.SessionID, s.Status, s.OverallScore })
+                .ToListAsync();
+            var assignedByJob = assignedSessions
+                .GroupBy(s => s.JobId)
+                .ToDictionary(g => g.Key, g => g.First());
+
             var cardDtos = trackers.Select(t =>
             {
                 var dto = MapToCardDto(t);
                 dto.UpcomingInterviewCount = interviewCounts.TryGetValue(t.TrackerID, out var ivCnt) ? ivCnt : 0;
                 dto.NotesCount = noteCounts.TryGetValue(t.TrackerID, out var nCnt) ? nCnt : 0;
+                if (assignedByJob.TryGetValue(t.JobID, out var assigned))
+                {
+                    dto.AssignedInterviewSessionId = assigned.SessionID;
+                    dto.AssignedInterviewStatus = assigned.Status;
+                    dto.AssignedInterviewScore = assigned.OverallScore;
+                }
                 return dto;
             }).ToList();
 

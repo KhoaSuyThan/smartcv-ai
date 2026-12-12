@@ -7,8 +7,10 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
+using DoAnCS.Hubs;
 using DoAnCS.Models;
 using DoAnCS.Models.Dtos;
 using DoAnCS.Services;
@@ -25,6 +27,7 @@ namespace DoAnCS.Controllers
         private readonly ISpeechWpmService _speechWpmService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IInterviewQuestionBankService _questionBankService;
+        private readonly IHubContext<UserSessionHub> _hubContext;
 
         public InterviewController(
             AppDbContext context,
@@ -33,7 +36,8 @@ namespace DoAnCS.Controllers
             IFillerWordAnalysisService fillerAnalysisService,
             ISpeechWpmService speechWpmService,
             IAiQuotaService aiQuotaService,
-            IInterviewQuestionBankService questionBankService)
+            IInterviewQuestionBankService questionBankService,
+            IHubContext<UserSessionHub> hubContext)
         {
             _context = context;
             _aiService = aiService;
@@ -42,6 +46,7 @@ namespace DoAnCS.Controllers
             _speechWpmService = speechWpmService;
             _aiQuotaService = aiQuotaService;
             _questionBankService = questionBankService;
+            _hubContext = hubContext;
         }
 
         /// <summary>
@@ -2121,7 +2126,7 @@ Yêu cầu bắt buộc:
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "Nộp bài phỏng vấn thành công! Vui lòng chờ nhà tuyển dụng đánh giá.";
-            return RedirectToAction(nameof(Assigned));
+            return RedirectToAction("Applications", "Account");
         }
 
         #endregion
@@ -2239,11 +2244,43 @@ Tóm tắt CV của Ứng viên:
 
             try
             {
-                string aiQuestions = await _aiService.GenerateContent(prompt, responseJson: true);
-                aiQuestions = CleanJson(aiQuestions);
-                await LogAiUsage("interview_recruiter_questions", prompt, aiQuestions);
+                string aiQuestions = string.Empty;
+                string providerUsed = "cloud_api";
 
-                return Json(new { success = true, questions = aiQuestions });
+                // Ưu tiên gọi Ollama Local trước (miễn phí, bảo mật CV/JD nội bộ); nếu offline/lỗi thì tự dự phòng sang Cloud AI provider đang cấu hình
+                if (await _ollamaService.IsAvailableAsync())
+                {
+                    try
+                    {
+                        string localRaw = await _ollamaService.GenerateJsonAsync(
+                            prompt,
+                            systemInstruction: "Bạn là chuyên gia tuyển dụng kỹ thuật. Chỉ trả về mảng JSON hợp lệ gồm các đối tượng có 2 khóa question và expectedAnswer, không kèm markdown.",
+                            temperature: 0.2,
+                            timeoutSeconds: 60);
+                        string cleanedLocal = CleanJson(localRaw);
+                        if (!string.IsNullOrWhiteSpace(cleanedLocal) && cleanedLocal.TrimStart().StartsWith("["))
+                        {
+                            using var _ = JsonDocument.Parse(cleanedLocal);
+                            aiQuestions = cleanedLocal;
+                            providerUsed = "ollama_local";
+                        }
+                    }
+                    catch
+                    {
+                        // Bỏ qua lỗi cục bộ để dự phòng sang Cloud AI đang cấu hình bên dưới
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(aiQuestions))
+                {
+                    aiQuestions = await _aiService.GenerateContent(prompt, responseJson: true);
+                    aiQuestions = CleanJson(aiQuestions);
+                    providerUsed = "cloud_api";
+                }
+
+                await LogAiUsage($"interview_recruiter_questions:{providerUsed}", prompt, aiQuestions);
+
+                return Json(new { success = true, questions = aiQuestions, provider = providerUsed });
             }
             catch (Exception ex)
             {
@@ -2337,14 +2374,79 @@ Tóm tắt CV của Ứng viên:
                 return RedirectToAction("Candidates", "Jobs", new { id = jobId });
             }
 
-            // Cập nhật trạng thái đơn ứng tuyển của ứng viên trong bảng Applications thành 'Reviewing' hoặc trạng thái khác nếu cần
+            // Cập nhật trạng thái đơn sang Interviewing & đồng bộ thẻ Kanban sang cột Phỏng vấn (Interview)
             var application = await _context.Applications
                 .FirstOrDefaultAsync(a => a.JobID == jobId && a.ResumeID == resumeId);
             if (application != null)
             {
-                application.Status = "Reviewing";
+                if (string.Equals(application.Status, "Pending", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(application.Status, "Reviewing", StringComparison.OrdinalIgnoreCase))
+                {
+                    application.Status = "Interviewing";
+                }
+
+                string targetKanban = ApplicationKanbanService.MapOfficialStatusToKanban(application.Status);
+                var tracker = await _context.ApplicationTrackers
+                    .FirstOrDefaultAsync(t => t.UserID == resume.UserID && t.JobID == jobId);
+                const string syncNote = "Nhà tuyển dụng đã giao bài phỏng vấn đánh giá năng lực";
+
+                if (tracker == null)
+                {
+                    tracker = new ApplicationTracker
+                    {
+                        UserID = resume.UserID,
+                        JobID = jobId,
+                        ResumeID = resumeId,
+                        ApplicationID = application.ApplicationID,
+                        KanbanStatus = targetKanban,
+                        LastSyncedOfficialStatus = application.Status,
+                        SortOrder = 0,
+                        CreatedAt = application.AppliedAt,
+                        UpdatedAt = DateTime.Now
+                    };
+                    tracker.StatusHistories.Add(new ApplicationStatusHistory
+                    {
+                        UserID = resume.UserID,
+                        FromStatus = null,
+                        ToStatus = targetKanban,
+                        ChangeSource = "OfficialUpdate",
+                        Note = syncNote,
+                        ChangedAt = DateTime.Now
+                    });
+                    _context.ApplicationTrackers.Add(tracker);
+                }
+                else
+                {
+                    string prevStatus = tracker.KanbanStatus;
+                    tracker.ApplicationID = application.ApplicationID;
+                    tracker.ResumeID = resumeId;
+                    tracker.LastSyncedOfficialStatus = application.Status;
+                    tracker.UpdatedAt = DateTime.Now;
+                    if (!string.Equals(prevStatus, targetKanban, StringComparison.OrdinalIgnoreCase))
+                    {
+                        tracker.KanbanStatus = targetKanban;
+                        _context.ApplicationStatusHistories.Add(new ApplicationStatusHistory
+                        {
+                            TrackerID = tracker.TrackerID,
+                            UserID = resume.UserID,
+                            FromStatus = prevStatus,
+                            ToStatus = targetKanban,
+                            ChangeSource = "OfficialUpdate",
+                            Note = syncNote,
+                            ChangedAt = DateTime.Now
+                        });
+                    }
+                }
+
                 await _context.SaveChangesAsync();
             }
+
+            // Gửi thông báo realtime cho ứng viên tới trang Lời mời phỏng vấn
+            await NotificationController.CreateNotification(
+                _context, _hubContext, resume.UserID, "Interview",
+                "Lời mời phỏng vấn đánh giá năng lực",
+                $"Nhà tuyển dụng đã giao bài phỏng vấn cho vị trí \"{job.Title}\".",
+                "/Interview/Assigned");
 
             TempData["SuccessMessage"] = "Đã gửi yêu cầu phỏng vấn thành công đến ứng viên!";
             return RedirectToAction("Candidates", "Jobs", new { id = jobId });
@@ -4161,7 +4263,10 @@ THÔNG TIN ỨNG VIÊN:
                         if (stepVm.SelectedOptionIndex.HasValue)
                         {
                             var chosenOpt = st.Options[stepVm.SelectedOptionIndex.Value];
-                            stepVm.StepScore = chosenOpt.Scores.Average;
+                            // Chọn đúng phương án tối ưu nhất hiển thị tròn 100/100 điểm
+                            stepVm.StepScore = stepVm.SelectedOptionIndex.Value == bestIdx
+                                ? 100
+                                : (bestAvg > 0 ? Math.Clamp((int)Math.Round(chosenOpt.Scores.Average * 100.0 / bestAvg), 0, 95) : chosenOpt.Scores.Average);
                             stepVm.SelectedConsequence = chosenOpt.Consequence;
                             stepVm.SelectedPillarScores = chosenOpt.Scores;
                             pillarA.Add(chosenOpt.Scores.Analysis);
