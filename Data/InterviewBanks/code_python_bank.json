@@ -1,0 +1,1715 @@
+[
+  {
+    "id": "py-01",
+    "title": "Chuẩn hóa tên kỹ năng & loại trùng (Normalize Skills)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "String",
+      "Data",
+      "AI",
+      "Backend"
+    ],
+    "prompt": "Viết hàm `normalize_skills(skills)` nhận danh sách chuỗi kỹ năng có khoảng trắng thừa và viết hoa/thường lẫn lộn. Trả về danh sách đã `strip()`, chuyển chữ thường và loại trùng nhưng vẫn giữ nguyên thứ tự xuất hiện đầu tiên (bỏ qua chuỗi rỗng).",
+    "functionName": "normalize_skills",
+    "starterCode": "def normalize_skills(skills):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def normalize_skills(skills):\n    seen = set()\n    res = []\n    for s in skills:\n        clean = s.strip().lower()\n        if clean and clean not in seen:\n            seen.add(clean)\n            res.append(clean)\n    return res",
+    "explanation": "Dùng `set` kiểm tra đã xuất hiện trong O(1) kết hợp list giữ thứ tự gốc, đạt độ phức tạp O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            " Python ",
+            "sql",
+            "PYTHON",
+            "",
+            "  SQL  ",
+            "Docker"
+          ]
+        ],
+        "expected": [
+          "python",
+          "sql",
+          "docker"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "  ",
+            "AI",
+            "ai"
+          ]
+        ],
+        "expected": [
+          "ai"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "FastAPI",
+            "fastapi ",
+            "Redis",
+            "FASTAPI"
+          ]
+        ],
+        "expected": [
+          "fastapi",
+          "redis"
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-02",
+    "title": "Đếm tần suất từ khóa (Word Frequency Top-K)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "NLP",
+      "Dictionary",
+      "Data"
+    ],
+    "prompt": "Viết hàm `top_k_words(text, k)` tách từ theo khoảng trắng (chuyển về chữ thường) và trả về danh sách `k` từ xuất hiện nhiều nhất. Nếu cùng tần suất thì ưu tiên từ đứng trước theo thứ tự bảng chữ cái.",
+    "functionName": "top_k_words",
+    "starterCode": "def top_k_words(text, k):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def top_k_words(text, k):\n    counts = {}\n    for w in text.lower().split():\n        counts[w] = counts.get(w, 0) + 1\n    ordered = sorted(counts.items(), key=lambda x: (-x[1], x[0]))\n    return [w for w, _ in ordered[:k]]",
+    "explanation": "Dùng dictionary đếm tần suất O(n) rồi sắp xếp với khóa tuple `(-count, word)` để xử lý hòa điểm chính xác.",
+    "testCases": [
+      {
+        "input": [
+          "python sql python ai sql python",
+          2
+        ],
+        "expected": [
+          "python",
+          "sql"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          "b a c a b c",
+          2
+        ],
+        "expected": [
+          "a",
+          "b"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          "",
+          3
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          "Docker docker git aws git",
+          3
+        ],
+        "expected": [
+          "docker",
+          "git",
+          "aws"
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-03",
+    "title": "Tìm số bị thiếu trong dãy 0..n",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Array",
+      "Math",
+      "Algorithm"
+    ],
+    "prompt": "Cho danh sách `nums` gồm `n` số nguyên phân biệt nằm trong đoạn `[0, n]`. Viết hàm `missing_number(nums)` trả về duy nhất số bị thiếu với độ phức tạp O(n) và bộ nhớ O(1).",
+    "functionName": "missing_number",
+    "starterCode": "def missing_number(nums):\n    # Viết lời giải của bạn tại đây\n    return 0",
+    "solutionCode": "def missing_number(nums):\n    n = len(nums)\n    return n * (n + 1) // 2 - sum(nums)",
+    "explanation": "Dùng công thức tổng cấp số cộng `n*(n+1)//2` trừ đi tổng thực tế `sum(nums)` cho kết quả ngay trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            3,
+            0,
+            1
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            1
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            9,
+            6,
+            4,
+            2,
+            3,
+            5,
+            7,
+            0,
+            1
+          ]
+        ],
+        "expected": 8,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1
+          ]
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-04",
+    "title": "Kiểm tra chuỗi đối xứng (Valid Palindrome)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "String",
+      "Two Pointers"
+    ],
+    "prompt": "Viết hàm `is_palindrome(s)` trả về `True` nếu chuỗi đối xứng sau khi chỉ giữ lại chữ cái & chữ số và chuyển về chữ thường, ngược lại trả về `False`.",
+    "functionName": "is_palindrome",
+    "starterCode": "def is_palindrome(s):\n    # Viết lời giải của bạn tại đây\n    return False",
+    "solutionCode": "def is_palindrome(s):\n    clean = [ch.lower() for ch in s if ch.isalnum()]\n    return clean == clean[::-1]",
+    "explanation": "Lọc ký tự `isalnum()`, chuẩn hóa chữ thường rồi so sánh với bản đảo ngược `[::-1]` trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          "A man, a plan, a canal: Panama"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "race a car"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          "   "
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          "0P"
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-05",
+    "title": "Tính điểm Jaccard giữa kỹ năng CV và JD",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "AI",
+      "NLP",
+      "Set",
+      "Data"
+    ],
+    "prompt": "Viết hàm `jaccard_score(cv_skills, jd_skills)` trả về độ tương đồng Jaccard `|A ∩ B| / |A ∪ B|` làm tròn 2 chữ số thập phân (không phân biệt hoa/thường). Nếu cả hai danh sách đều rỗng, trả về `0.0`.",
+    "functionName": "jaccard_score",
+    "starterCode": "def jaccard_score(cv_skills, jd_skills):\n    # Viết lời giải của bạn tại đây\n    return 0.0",
+    "solutionCode": "def jaccard_score(cv_skills, jd_skills):\n    a = {s.strip().lower() for s in cv_skills if s.strip()}\n    b = {s.strip().lower() for s in jd_skills if s.strip()}\n    union = a | b\n    if not union:\n        return 0.0\n    return round(len(a & b) / len(union), 2)",
+    "explanation": "Chuyển 2 danh sách sang `set` chữ thường và dùng phép giao `&`, hợp `|` có độ phức tạp O(m + n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            "Python",
+            "SQL",
+            "Docker"
+          ],
+          [
+            "python",
+            "SQL",
+            "AWS"
+          ]
+        ],
+        "expected": 0.5,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "React"
+          ],
+          [
+            "Python"
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          []
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "C#",
+            "SQL",
+            "c#"
+          ],
+          [
+            "sql",
+            "C#"
+          ]
+        ],
+        "expected": 1.0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-06",
+    "title": "Làm phẳng danh sách lồng nhau (Flatten List)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Recursion",
+      "Data"
+    ],
+    "prompt": "Viết hàm `flatten_list(nested)` nhận danh sách có thể chứa nhiều lớp danh sách con lồng nhau bất kỳ và trả về danh sách phẳng một chiều giữ nguyên thứ tự.",
+    "functionName": "flatten_list",
+    "starterCode": "def flatten_list(nested):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def flatten_list(nested):\n    res = []\n    for item in nested:\n        if isinstance(item, list):\n            res.extend(flatten_list(item))\n        else:\n            res.append(item)\n    return res",
+    "explanation": "Duyệt đệ quy kiểm tra `isinstance(item, list)` để mở rộng mọi độ sâu mảng con.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            [
+              2,
+              [
+                3,
+                4
+              ]
+            ],
+            5
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [],
+            [
+              1
+            ],
+            [
+              [
+                2
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          1,
+          2
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                [
+                  9
+                ]
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          9
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-07",
+    "title": "Tổng tích lũy doanh thu (Running Sum)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Array",
+      "Data"
+    ],
+    "prompt": "Viết hàm `running_sum(nums)` trả về danh sách mới trong đó phần tử tại chỉ số `i` bằng tổng các phần tử từ `0` đến `i` của `nums`.",
+    "functionName": "running_sum",
+    "starterCode": "def running_sum(nums):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def running_sum(nums):\n    res = []\n    total = 0\n    for n in nums:\n        total += n\n        res.append(total)\n    return res",
+    "explanation": "Tích lũy biến `total` trong 1 lượt duyệt O(n), không làm biến đổi danh sách đầu vào.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        "expected": [
+          1,
+          3,
+          6,
+          10
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            -2,
+            7
+          ]
+        ],
+        "expected": [
+          5,
+          3,
+          10
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            10
+          ]
+        ],
+        "expected": [
+          10
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-08",
+    "title": "Chia lô dữ liệu (Chunk Batching cho API/AI)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Backend",
+      "AI",
+      "FastAPI"
+    ],
+    "prompt": "Viết hàm `chunk_items(items, size)` chia danh sách `items` thành các danh sách con liên tiếp có tối đa `size` phần tử (`size > 0`).",
+    "functionName": "chunk_items",
+    "starterCode": "def chunk_items(items, size):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def chunk_items(items, size):\n    if size <= 0:\n        return []\n    return [items[i:i + size] for i in range(0, len(items), size)]",
+    "explanation": "Dùng list comprehension với bước nhảy `range(0, len(items), size)` cực gọn và chuẩn Pythonic.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          2
+        ],
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "a",
+            "b",
+            "c"
+          ],
+          5
+        ],
+        "expected": [
+          [
+            "a",
+            "b",
+            "c"
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          3
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4
+          ],
+          1
+        ],
+        "expected": [
+          [
+            1
+          ],
+          [
+            2
+          ],
+          [
+            3
+          ],
+          [
+            4
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-09",
+    "title": "Gom nhóm từ đảo chữ (Group Anagrams)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "HashMap",
+      "String",
+      "Algorithm"
+    ],
+    "prompt": "Viết hàm `group_anagrams(words)` gom các chuỗi là hoán vị của nhau thành từng nhóm. Sắp xếp các từ trong mỗi nhóm theo bảng chữ cái, và sắp xếp danh sách kết quả theo từ đầu tiên của mỗi nhóm.",
+    "functionName": "group_anagrams",
+    "starterCode": "def group_anagrams(words):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def group_anagrams(words):\n    groups = {}\n    for w in words:\n        key = ''.join(sorted(w))\n        groups.setdefault(key, []).append(w)\n    result = [sorted(g) for g in groups.values()]\n    result.sort(key=lambda g: g[0])\n    return result",
+    "explanation": "Dùng chuỗi ký tự đã sắp xếp làm khóa nhóm trong HashMap, tổng độ phức tạp O(n * k log k).",
+    "testCases": [
+      {
+        "input": [
+          [
+            "eat",
+            "tea",
+            "tan",
+            "ate",
+            "nat",
+            "bat"
+          ]
+        ],
+        "expected": [
+          [
+            "ate",
+            "eat",
+            "tea"
+          ],
+          [
+            "bat"
+          ],
+          [
+            "nat",
+            "tan"
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            ""
+          ]
+        ],
+        "expected": [
+          [
+            ""
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "a",
+            "b",
+            "a"
+          ]
+        ],
+        "expected": [
+          [
+            "a",
+            "a"
+          ],
+          [
+            "b"
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-10",
+    "title": "Hợp nhất các khoảng thời gian chồng lấn (Merge Intervals)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Intervals",
+      "Sorting",
+      "Backend"
+    ],
+    "prompt": "Cho danh sách các khoảng `[start, end]` biểu diễn lịch phỏng vấn. Viết hàm `merge_intervals(intervals)` hợp nhất các khoảng chồng lấn hoặc chạm biên và trả về danh sách tăng dần theo `start`.",
+    "functionName": "merge_intervals",
+    "starterCode": "def merge_intervals(intervals):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def merge_intervals(intervals):\n    if not intervals:\n        return []\n    sorted_iv = sorted(intervals, key=lambda x: x[0])\n    merged = [list(sorted_iv[0])]\n    for start, end in sorted_iv[1:]:\n        if start <= merged[-1][1]:\n            merged[-1][1] = max(merged[-1][1], end)\n        else:\n            merged.append([start, end])\n    return merged",
+    "explanation": "Sắp xếp tăng dần theo điểm đầu O(n log n) rồi gộp tuyến tính O(n) khi `start <= last_end`.",
+    "testCases": [
+      {
+        "input": [
+          [
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              6
+            ],
+            [
+              8,
+              10
+            ],
+            [
+              15,
+              18
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            6
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            15,
+            18
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              4
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            5
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              5,
+              7
+            ],
+            [
+              1,
+              10
+            ],
+            [
+              2,
+              3
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            10
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-11",
+    "title": "Kiểm tra ngoặc hợp lệ (Valid Parentheses)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Stack",
+      "String"
+    ],
+    "prompt": "Viết hàm `is_valid_brackets(s)` kiểm tra chuỗi chứa `()[]{}` có đóng mở đúng thứ tự và khớp cặp hay không (bỏ qua các ký tự khác nếu có).",
+    "functionName": "is_valid_brackets",
+    "starterCode": "def is_valid_brackets(s):\n    # Viết lời giải của bạn tại đây\n    return False",
+    "solutionCode": "def is_valid_brackets(s):\n    pairs = {')': '(', ']': '[', '}': '{'}\n    opens = set(pairs.values())\n    stack = []\n    for ch in s:\n        if ch in opens:\n            stack.append(ch)\n        elif ch in pairs:\n            if not stack or stack.pop() != pairs[ch]:\n                return False\n    return len(stack) == 0",
+    "explanation": "Dùng Stack LIFO đẩy ngoặc mở và đối chiếu khi gặp ngoặc đóng trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          "({[]})"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "(]"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          "fn(a[0]) { return 1; }"
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          "((("
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-12",
+    "title": "Tính Cosine Similarity của hai vector",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "AI",
+      "Math",
+      "ML",
+      "Data"
+    ],
+    "prompt": "Viết hàm `cosine_similarity(vec_a, vec_b)` tính độ tương đồng Cosine giữa 2 vector số cùng độ dài (không dùng thư viện ngoài), làm tròn 4 chữ số thập phân. Nếu một trong hai vector có chuẩn bằng 0, trả về `0.0`.",
+    "functionName": "cosine_similarity",
+    "starterCode": "def cosine_similarity(vec_a, vec_b):\n    # Viết lời giải của bạn tại đây\n    return 0.0",
+    "solutionCode": "def cosine_similarity(vec_a, vec_b):\n    dot = sum(a * b for a, b in zip(vec_a, vec_b))\n    norm_a = sum(a * a for a in vec_a) ** 0.5\n    norm_b = sum(b * b for b in vec_b) ** 0.5\n    if norm_a == 0 or norm_b == 0:\n        return 0.0\n    return round(dot / (norm_a * norm_b), 4)",
+    "explanation": "Công thức chuẩn `dot(a, b) / (||a|| * ||b||)` dùng tích vô hướng và chuẩn Euclidean, bảo vệ chia cho 0.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ],
+        "expected": 1.0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            4,
+            5,
+            6
+          ]
+        ],
+        "expected": 0.9746,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-13",
+    "title": "Ẩn danh Email & SĐT trong văn bản CV (PII Masking)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Regex",
+      "Security",
+      "AI",
+      "NLP"
+    ],
+    "prompt": "Viết hàm `mask_pii(text)` thay thế toàn bộ địa chỉ email thành `[EMAIL]` và số điện thoại Việt Nam (10 chữ số bắt đầu bằng `0`) thành `[PHONE]`.",
+    "functionName": "mask_pii",
+    "starterCode": "import re\n\ndef mask_pii(text):\n    # Viết lời giải của bạn tại đây\n    return text",
+    "solutionCode": "import re\n\ndef mask_pii(text):\n    masked = re.sub(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}', '[EMAIL]', text)\n    masked = re.sub(r'(?<!\\d)0\\d{9}(?!\\d)', '[PHONE]', masked)\n    return masked",
+    "explanation": "Dùng biểu thức chính quy email và ranh giới số `(?<!\\d)0\\d{9}(?!\\d)` tránh cắt nhầm chuỗi dài hơn 10 chữ số.",
+    "testCases": [
+      {
+        "input": [
+          "Liên hệ: an.nguyen@gmail.com hoặc 0912345678"
+        ],
+        "expected": "Liên hệ: [EMAIL] hoặc [PHONE]",
+        "hidden": false
+      },
+      {
+        "input": [
+          "Mã đơn 01234567891 không phải SĐT"
+        ],
+        "expected": "Mã đơn 01234567891 không phải SĐT",
+        "hidden": false
+      },
+      {
+        "input": [
+          "hr@company.vn - 0987654321"
+        ],
+        "expected": "[EMAIL] - [PHONE]",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-14",
+    "title": "Chuỗi con dài nhất không chứa ký tự lặp",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Sliding Window",
+      "String",
+      "Algorithm"
+    ],
+    "prompt": "Viết hàm `longest_unique_substring(s)` trả về độ dài chuỗi con liên tiếp dài nhất không có ký tự nào xuất hiện quá 1 lần.",
+    "functionName": "longest_unique_substring",
+    "starterCode": "def longest_unique_substring(s):\n    # Viết lời giải của bạn tại đây\n    return 0",
+    "solutionCode": "def longest_unique_substring(s):\n    last_pos = {}\n    left = 0\n    best = 0\n    for right, ch in enumerate(s):\n        if ch in last_pos and last_pos[ch] >= left:\n            left = last_pos[ch] + 1\n        last_pos[ch] = right\n        best = max(best, right - left + 1)\n    return best",
+    "explanation": "Kỹ thuật Sliding Window kết hợp HashMap lưu vị trí gần nhất của mỗi ký tự đạt O(n).",
+    "testCases": [
+      {
+        "input": [
+          "abcabcbb"
+        ],
+        "expected": 3,
+        "hidden": false
+      },
+      {
+        "input": [
+          "bbbbb"
+        ],
+        "expected": 1,
+        "hidden": false
+      },
+      {
+        "input": [
+          "pwwkew"
+        ],
+        "expected": 3,
+        "hidden": true
+      },
+      {
+        "input": [
+          ""
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-15",
+    "title": "Phân tích log HTTP và đếm mã lỗi theo endpoint",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Backend",
+      "Data",
+      "FastAPI",
+      "DevOps"
+    ],
+    "prompt": "Mỗi dòng log có dạng `'METHOD /path STATUS'` (VD: `'GET /api/jobs 500'`). Viết hàm `count_errors_by_path(logs)` trả về dict đếm số lần lỗi (`status >= 400`) theo từng `/path` (chỉ giữ path có ít nhất 1 lỗi).",
+    "functionName": "count_errors_by_path",
+    "starterCode": "def count_errors_by_path(logs):\n    # Viết lời giải của bạn tại đây\n    return {}",
+    "solutionCode": "def count_errors_by_path(logs):\n    res = {}\n    for line in logs:\n        parts = line.strip().split()\n        if len(parts) < 3:\n            continue\n        path = parts[1]\n        status = int(parts[2])\n        if status >= 400:\n            res[path] = res.get(path, 0) + 1\n    return res",
+    "explanation": "Tách cột theo khoảng trắng, lọc `status >= 400` và gom bộ đếm theo `path` trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            "GET /jobs 200",
+            "POST /login 401",
+            "GET /jobs 500",
+            "POST /login 429"
+          ]
+        ],
+        "expected": {
+          "/login": 2,
+          "/jobs": 1
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "GET /health 200"
+          ]
+        ],
+        "expected": {},
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "bad line",
+            "DELETE /cv 403"
+          ]
+        ],
+        "expected": {
+          "/cv": 1
+        },
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-16",
+    "title": "Tích mảng ngoại trừ chính nó (Product Except Self)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Array",
+      "Algorithm"
+    ],
+    "prompt": "Viết hàm `product_except_self(nums)` trả về danh sách `ans` sao cho `ans[i]` bằng tích tất cả phần tử của `nums` trừ `nums[i]`, **không dùng phép chia** và đạt độ phức tạp O(n).",
+    "functionName": "product_except_self",
+    "starterCode": "def product_except_self(nums):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def product_except_self(nums):\n    n = len(nums)\n    ans = [1] * n\n    prefix = 1\n    for i in range(n):\n        ans[i] = prefix\n        prefix *= nums[i]\n    suffix = 1\n    for i in range(n - 1, -1, -1):\n        ans[i] *= suffix\n        suffix *= nums[i]\n    return ans",
+    "explanation": "Nhân hai lượt tích tiền tố (trái → phải) và hậu tố (phải → trái), không dùng phép chia nên xử lý an toàn cả số 0.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        "expected": [
+          24,
+          12,
+          8,
+          6
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -1,
+            1,
+            0,
+            -3,
+            3
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          9,
+          0,
+          0
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            2,
+            5
+          ]
+        ],
+        "expected": [
+          5,
+          2
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-17",
+    "title": "Tìm kiếm nhị phân vị trí chèn (Search Insert Position)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Binary Search",
+      "Algorithm"
+    ],
+    "prompt": "Cho danh sách số nguyên tăng dần `nums` và số `target`. Viết hàm `search_insert(nums, target)` trả về chỉ số của `target` nếu có, hoặc chỉ số cần chèn để giữ nguyên thứ tự tăng dần với O(log n).",
+    "functionName": "search_insert",
+    "starterCode": "def search_insert(nums, target):\n    # Viết lời giải của bạn tại đây\n    return 0",
+    "solutionCode": "def search_insert(nums, target):\n    lo, hi = 0, len(nums)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if nums[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo",
+    "explanation": "Tìm cận dưới (lower bound) bằng tìm kiếm nhị phân đạt O(log n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            3,
+            5,
+            6
+          ],
+          5
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            5,
+            6
+          ],
+          2
+        ],
+        "expected": 1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            5,
+            6
+          ],
+          7
+        ],
+        "expected": 4,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            5,
+            6
+          ],
+          0
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-18",
+    "title": "Chuyển đổi Dict phẳng từ cấu trúc lồng nhau (Flatten Dict)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Dictionary",
+      "Recursion",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Viết hàm `flatten_dict(d)` làm phẳng một dictionary lồng nhau bằng dấu chấm `.` (VD: `{'a': {'b': 1}}` -> `{'a.b': 1}`). Các dict rỗng bị bỏ qua.",
+    "functionName": "flatten_dict",
+    "starterCode": "def flatten_dict(d):\n    # Viết lời giải của bạn tại đây\n    return {}",
+    "solutionCode": "def flatten_dict(d, prefix=''):\n    out = {}\n    for k, v in d.items():\n        full_key = f'{prefix}.{k}' if prefix else k\n        if isinstance(v, dict):\n            out.update(flatten_dict(v, full_key))\n        else:\n            out[full_key] = v\n    return out",
+    "explanation": "Duyệt đệ quy ghép tiền tố khóa `prefix.k` mỗi khi gặp giá trị là `dict`.",
+    "testCases": [
+      {
+        "input": [
+          {
+            "user": {
+              "name": "An",
+              "age": 22
+            },
+            "active": true
+          }
+        ],
+        "expected": {
+          "user.name": "An",
+          "user.age": 22,
+          "active": true
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          {
+            "a": {
+              "b": {
+                "c": 1
+              }
+            },
+            "empty": {}
+          }
+        ],
+        "expected": {
+          "a.b.c": 1
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          {}
+        ],
+        "expected": {},
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-19",
+    "title": "Tính trung bình trượt (Moving Average)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Sliding Window",
+      "Data",
+      "AI"
+    ],
+    "prompt": "Viết hàm `moving_average(values, window)` trả về danh sách trung bình trượt kích thước `window` làm tròn 2 chữ số thập phân. Nếu `window <= 0` hoặc `window > len(values)`, trả về `[]`.",
+    "functionName": "moving_average",
+    "starterCode": "def moving_average(values, window):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    win_sum = sum(values[:window])\n    res = [round(win_sum / window, 2)]\n    for i in range(window, len(values)):\n        win_sum += values[i] - values[i - window]\n        res.append(round(win_sum / window, 2))\n    return res",
+    "explanation": "Cập nhật tổng cửa sổ trượt bằng phép cộng phần tử mới và trừ phần tử cũ đạt O(n) thay vì O(n*k).",
+    "testCases": [
+      {
+        "input": [
+          [
+            10,
+            20,
+            30,
+            40,
+            50
+          ],
+          3
+        ],
+        "expected": [
+          20.0,
+          30.0,
+          40.0
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            4
+          ],
+          2
+        ],
+        "expected": [
+          1.5,
+          3.0
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2
+          ],
+          5
+        ],
+        "expected": [],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-20",
+    "title": "Mô phỏng bộ giới hạn tốc độ Rate Limiter (Sliding Window)",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "System Design",
+      "Backend",
+      "FastAPI",
+      "Algorithm"
+    ],
+    "prompt": "Viết hàm `filter_requests(timestamps, limit, window)` nhận danh sách mốc thời gian tăng dần (giây). Một request tại `t` được chấp nhận nếu số request đã chấp nhận trong khoảng `(t - window, t]` nhỏ hơn `limit`. Trả về danh sách `True`/`False` tương ứng.",
+    "functionName": "filter_requests",
+    "starterCode": "from collections import deque\n\ndef filter_requests(timestamps, limit, window):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "from collections import deque\n\ndef filter_requests(timestamps, limit, window):\n    q = deque()\n    res = []\n    for t in timestamps:\n        while q and q[0] <= t - window:\n            q.popleft()\n        if len(q) < limit:\n            q.append(t)\n            res.append(True)\n        else:\n            res.append(False)\n    return res",
+    "explanation": "Dùng `collections.deque` loại bỏ các mốc thời gian hết hạn ở đầu hàng đợi; mỗi phần tử vào/ra tối đa 1 lần nên đạt O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            11,
+            12
+          ],
+          3,
+          10
+        ],
+        "expected": [
+          true,
+          true,
+          true,
+          false,
+          true,
+          true
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            0,
+            0
+          ],
+          2,
+          5
+        ],
+        "expected": [
+          true,
+          true,
+          false
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            5,
+            10,
+            11
+          ],
+          1,
+          5
+        ],
+        "expected": [
+          true,
+          false,
+          true,
+          false
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-21",
+    "title": "Mảng con có tổng lớn nhất (Kadane's Algorithm)",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "DP",
+      "Algorithm"
+    ],
+    "prompt": "Cho danh sách số nguyên không rỗng `nums` (có thể chứa số âm). Viết hàm `max_subarray_sum(nums)` trả về tổng lớn nhất của một mảng con liên tiếp (ít nhất 1 phần tử).",
+    "functionName": "max_subarray_sum",
+    "starterCode": "def max_subarray_sum(nums):\n    # Viết lời giải của bạn tại đây\n    return 0",
+    "solutionCode": "def max_subarray_sum(nums):\n    cur = best = nums[0]\n    for x in nums[1:]:\n        cur = max(x, cur + x)\n        best = max(best, cur)\n    return best",
+    "explanation": "Thuật toán Kadane quy hoạch động O(n) thời gian, O(1) bộ nhớ, xử lý đúng cả mảng toàn số âm.",
+    "testCases": [
+      {
+        "input": [
+          [
+            -2,
+            1,
+            -3,
+            4,
+            -1,
+            2,
+            1,
+            -5,
+            4
+          ]
+        ],
+        "expected": 6,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -5,
+            -2,
+            -8
+          ]
+        ],
+        "expected": -2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            4,
+            -1,
+            7,
+            8
+          ]
+        ],
+        "expected": 23,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-22",
+    "title": "Xếp lịch khóa học tiên quyết (Cycle Detection / Topological Sort)",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "Graph",
+      "Algorithm",
+      "Backend"
+    ],
+    "prompt": "Có `num_courses` môn học đánh số `0..n-1` và danh sách cặp `[a, b]` nghĩa là phải học `b` trước khi học `a`. Viết hàm `can_finish(num_courses, prerequisites)` trả về `True` nếu có thể hoàn thành tất cả các môn (đồ thị không có chu trình).",
+    "functionName": "can_finish",
+    "starterCode": "from collections import deque\n\ndef can_finish(num_courses, prerequisites):\n    # Viết lời giải của bạn tại đây\n    return False",
+    "solutionCode": "from collections import deque\n\ndef can_finish(num_courses, prerequisites):\n    adj = [[] for _ in range(num_courses)]\n    indeg = [0] * num_courses\n    for a, b in prerequisites:\n        adj[b].append(a)\n        indeg[a] += 1\n    q = deque([i for i in range(num_courses) if indeg[i] == 0])\n    visited = 0\n    while q:\n        u = q.popleft()\n        visited += 1\n        for v in adj[u]:\n            indeg[v] -= 1\n            if indeg[v] == 0:\n                q.append(v)\n    return visited == num_courses",
+    "explanation": "Thuật toán Kahn (BFS Topological Sort) đếm số đỉnh có bậc vào giảm về 0 trong O(V + E).",
+    "testCases": [
+      {
+        "input": [
+          2,
+          [
+            [
+              1,
+              0
+            ]
+          ]
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          4,
+          [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              2
+            ]
+          ]
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          3,
+          [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              0
+            ]
+          ]
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-23",
+    "title": "Mô phỏng Bộ nhớ đệm LRU Cache",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "System Design",
+      "Backend",
+      "AI",
+      "Performance"
+    ],
+    "prompt": "Viết hàm `simulate_lru(capacity, ops)` nhận dung lượng `capacity` và danh sách thao tác `['put', k, v]` hoặc `['get', k]`. Trả về danh sách kết quả của các lệnh `get` (trả về `-1` nếu không tìm thấy).",
+    "functionName": "simulate_lru",
+    "starterCode": "from collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    # Viết lời giải của bạn tại đây\n    return []",
+    "solutionCode": "from collections import OrderedDict\n\ndef simulate_lru(capacity, ops):\n    cache = OrderedDict()\n    out = []\n    for op in ops:\n        if op[0] == 'get':\n            k = op[1]\n            if k not in cache:\n                out.append(-1)\n            else:\n                cache.move_to_end(k)\n                out.append(cache[k])\n        elif op[0] == 'put':\n            k, v = op[1], op[2]\n            if k in cache:\n                cache.move_to_end(k)\n            cache[k] = v\n            if len(cache) > capacity:\n                cache.popitem(last=False)\n    return out",
+    "explanation": "Dùng `OrderedDict` với `move_to_end` và `popitem(last=False)` đạt O(1) cho cả `get` và `put`.",
+    "testCases": [
+      {
+        "input": [
+          2,
+          [
+            [
+              "put",
+              1,
+              10
+            ],
+            [
+              "put",
+              2,
+              20
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "put",
+              3,
+              30
+            ],
+            [
+              "get",
+              2
+            ],
+            [
+              "get",
+              3
+            ]
+          ]
+        ],
+        "expected": [
+          10,
+          -1,
+          30
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          1,
+          [
+            [
+              "put",
+              1,
+              5
+            ],
+            [
+              "put",
+              2,
+              6
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              2
+            ]
+          ]
+        ],
+        "expected": [
+          -1,
+          6
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              "put",
+              1,
+              1
+            ],
+            [
+              "put",
+              1,
+              9
+            ],
+            [
+              "get",
+              1
+            ]
+          ]
+        ],
+        "expected": [
+          9
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-24",
+    "title": "Đổi tiền tối thiểu (Coin Change - DP)",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "DP",
+      "Algorithm"
+    ],
+    "prompt": "Cho danh sách mệnh giá xu `coins` và số tiền `amount`. Viết hàm `min_coins(coins, amount)` trả về số đồng xu ít nhất để ghép đúng `amount`, hoặc `-1` nếu không thể ghép.",
+    "functionName": "min_coins",
+    "starterCode": "def min_coins(coins, amount):\n    # Viết lời giải của bạn tại đây\n    return -1",
+    "solutionCode": "def min_coins(coins, amount):\n    dp = [amount + 1] * (amount + 1)\n    dp[0] = 0\n    for a in range(1, amount + 1):\n        for c in coins:\n            if a >= c and dp[a - c] + 1 < dp[a]:\n                dp[a] = dp[a - c] + 1\n    return dp[amount] if dp[amount] <= amount else -1",
+    "explanation": "Quy hoạch động Bottom-up `dp[a] = min(dp[a - c] + 1)` đạt O(amount * len(coins)).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            5
+          ],
+          11
+        ],
+        "expected": 3,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            2
+          ],
+          3
+        ],
+        "expected": -1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            4
+          ],
+          6
+        ],
+        "expected": 2,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1
+          ],
+          0
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-25",
+    "title": "Rút gọn đường dẫn Unix (Simplify Path)",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "Stack",
+      "String",
+      "Linux",
+      "Backend"
+    ],
+    "prompt": "Viết hàm `simplify_path(path)` chuẩn hóa đường dẫn kiểu Unix: bỏ dấu `/` thừa, bỏ `.`, xử lý `..` để quay về thư mục cha và luôn bắt đầu bằng `/`.",
+    "functionName": "simplify_path",
+    "starterCode": "def simplify_path(path):\n    # Viết lời giải của bạn tại đây\n    return '/'",
+    "solutionCode": "def simplify_path(path):\n    stack = []\n    for part in path.split('/'):\n        if not part or part == '.':\n            continue\n        if part == '..':\n            if stack:\n                stack.pop()\n        else:\n            stack.append(part)\n    return '/' + '/'.join(stack)",
+    "explanation": "Tách đường dẫn theo `/` và dùng Stack mô phỏng tiến/lùi thư mục trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          "/home//foo/"
+        ],
+        "expected": "/home/foo",
+        "hidden": false
+      },
+      {
+        "input": [
+          "/a/./b/../../c/"
+        ],
+        "expected": "/c",
+        "hidden": false
+      },
+      {
+        "input": [
+          "/../"
+        ],
+        "expected": "/",
+        "hidden": true
+      },
+      {
+        "input": [
+          "/a/b/c/.."
+        ],
+        "expected": "/a/b",
+        "hidden": true
+      }
+    ]
+  }
+]

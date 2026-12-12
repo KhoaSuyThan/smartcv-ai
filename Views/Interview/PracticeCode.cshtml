@@ -1,0 +1,1320 @@
+@model DoAnCS.Models.PracticeCodeViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Thực hành Code & Săn lỗi";
+    bool isCompleted = Model.Status == 1;
+    var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    string questionsJson = JsonSerializer.Serialize(Model.Questions, jsonOptions);
+}
+
+@section Styles {
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.css" />
+    <style>
+        .scv-code-shell {
+            --scv-card-bg: #ffffff;
+            --scv-card-border: #e2e8f0;
+            --scv-surface-muted: #f8fafc;
+            --scv-text-main: #0f172a;
+            --scv-text-sub: #475569;
+            --scv-code-bg: #f8fafc;
+            --scv-inline-bg: #eef2ff;
+            --scv-inline-border: #c7d2fe;
+            --scv-inline-text: #1e3a8a;
+            --scv-term-bg: rgba(37, 99, 235, 0.08);
+            --scv-term-text: #1d4ed8;
+            --scv-line-hover: rgba(37, 99, 235, 0.08);
+            --scv-line-selected: rgba(245, 158, 11, 0.22);
+            --scv-line-correct: rgba(16, 185, 129, 0.22);
+            --scv-line-wrong: rgba(239, 68, 68, 0.18);
+            color: var(--scv-text-main);
+        }
+
+        [data-bs-theme="dark"] .scv-code-shell,
+        [data-theme="dark"] .scv-code-shell,
+        .dark-theme .scv-code-shell {
+            --scv-card-bg: #111827;
+            --scv-card-border: #1f2937;
+            --scv-surface-muted: #0b1220;
+            --scv-text-main: #f1f5f9;
+            --scv-text-sub: #94a3b8;
+            --scv-code-bg: #1e1e1e;
+            --scv-inline-bg: #1e293b;
+            --scv-inline-border: #334155;
+            --scv-inline-text: #9cdcfe;
+            --scv-term-bg: rgba(56, 189, 248, 0.14);
+            --scv-term-text: #38bdf8;
+            --scv-line-hover: rgba(86, 156, 214, 0.16);
+            --scv-line-selected: rgba(245, 158, 11, 0.26);
+            --scv-line-correct: rgba(16, 185, 129, 0.26);
+            --scv-line-wrong: rgba(239, 68, 68, 0.26);
+        }
+
+        .scv-card {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 16px;
+            color: var(--scv-text-main);
+        }
+
+        .scv-card h4, .scv-card h5, .scv-card h6 {
+            color: var(--scv-text-main);
+        }
+
+        .scv-muted-box {
+            background: var(--scv-surface-muted);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 12px;
+            color: var(--scv-text-main);
+        }
+
+        .scv-subtext { color: var(--scv-text-sub); }
+
+        /* Inline code & thuật ngữ chuyên ngành trong đề bài */
+        .scv-inline-code {
+            display: inline-block;
+            font-family: 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.86em;
+            padding: 1px 6px;
+            border-radius: 6px;
+            background: var(--scv-inline-bg);
+            border: 1px solid var(--scv-inline-border);
+            color: var(--scv-inline-text);
+            vertical-align: baseline;
+        }
+
+        .scv-inline-code .tok-kw { color: #0000ff; font-weight: 600; }
+        .scv-inline-code .tok-num { color: #098658; font-weight: 600; }
+        .scv-inline-code .tok-str { color: #a31515; }
+        .scv-inline-code .tok-fn { color: #795e26; font-weight: 600; }
+        .scv-inline-code .tok-op { color: #af00db; font-weight: 600; }
+
+        [data-bs-theme="dark"] .scv-inline-code .tok-kw,
+        [data-theme="dark"] .scv-inline-code .tok-kw,
+        .dark-theme .scv-inline-code .tok-kw { color: #569cd6; }
+        [data-bs-theme="dark"] .scv-inline-code .tok-num,
+        [data-theme="dark"] .scv-inline-code .tok-num,
+        .dark-theme .scv-inline-code .tok-num { color: #b5cea8; }
+        [data-bs-theme="dark"] .scv-inline-code .tok-str,
+        [data-theme="dark"] .scv-inline-code .tok-str,
+        .dark-theme .scv-inline-code .tok-str { color: #ce9178; }
+        [data-bs-theme="dark"] .scv-inline-code .tok-fn,
+        [data-theme="dark"] .scv-inline-code .tok-fn,
+        .dark-theme .scv-inline-code .tok-fn { color: #dcdcaa; }
+        [data-bs-theme="dark"] .scv-inline-code .tok-op,
+        [data-theme="dark"] .scv-inline-code .tok-op,
+        .dark-theme .scv-inline-code .tok-op { color: #c586c0; }
+
+        .scv-tech-term {
+            display: inline-block;
+            padding: 0 5px;
+            border-radius: 5px;
+            background: var(--scv-term-bg);
+            color: var(--scv-term-text);
+            font-weight: 600;
+            font-size: 0.94em;
+        }
+
+        /* Badge kỹ năng & độ khó tương phản rõ cả Light/Dark */
+        .scv-tag-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 600;
+            background: rgba(59, 130, 246, 0.12);
+            color: #2563eb;
+            border: 1px solid rgba(59, 130, 246, 0.25);
+        }
+
+        [data-bs-theme="dark"] .scv-tag-pill,
+        [data-theme="dark"] .scv-tag-pill,
+        .dark-theme .scv-tag-pill {
+            background: rgba(56, 189, 248, 0.14);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+
+        .scv-diff-easy { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .scv-diff-mid { background: rgba(245, 158, 11, 0.16); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .scv-diff-hard { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+        .scv-q-pill {
+            min-width: 48px;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 10px;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-main);
+            font-weight: 600;
+            font-size: 0.82rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .scv-q-pill.is-active {
+            background: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+        }
+
+        .scv-q-pill.is-done:not(.is-active) {
+            border-color: #10b981;
+            background: rgba(16, 185, 129, 0.14);
+            color: #10b981;
+        }
+
+        /* Khung phòng thi mở rộng toàn màn hình khi đang làm bài */
+        .scv-exam-fullscreen {
+            padding: 10px 18px 16px 18px !important;
+            min-height: calc(125vh - 82px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .scv-exam-toolbar {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 12px;
+            padding: 8px 14px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .scv-exam-grid {
+            flex: 1 1 auto;
+            align-items: stretch;
+        }
+
+        /* Bù chính xác zoom: 80% của html (0.8 * 1.25 = 1.0) để tọa độ con trỏ chuột CodeMirror khớp 100% từng pixel */
+        .scv-cm-zoom-fix {
+            zoom: 125%;
+        }
+
+        /* ==================== CODEMIRROR VS CODE IDE THEMES ==================== */
+        .CodeMirror {
+            height: clamp(360px, calc(100vh - 255px), 680px);
+            border-radius: 10px;
+            border: 1px solid var(--scv-card-border);
+            font-family: 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 13.5px;
+            line-height: 1.55;
+            cursor: text;
+        }
+
+        .CodeMirror-lines { padding: 8px 0; cursor: text; }
+        .CodeMirror pre.CodeMirror-line,
+        .CodeMirror pre.CodeMirror-line-like { padding: 0 12px; }
+        .CodeMirror-linenumber { padding: 0 10px 0 6px; min-width: 30px; }
+
+        /* VS Code Dark+ chuẩn IDE (y như ảnh tham chiếu) */
+        .cm-s-vscode-dark.CodeMirror,
+        .cm-s-vscode-dark {
+            background: #1e1e1e;
+            color: #d4d4d4;
+        }
+        .cm-s-vscode-dark .CodeMirror-gutters {
+            background: #1e1e1e;
+            border-right: 1px solid #2d2d30;
+        }
+        .cm-s-vscode-dark .CodeMirror-linenumber { color: #858585; }
+        .cm-s-vscode-dark .CodeMirror-cursor { border-left: 2px solid #aeafad; }
+        .cm-s-vscode-dark div.CodeMirror-selected { background: #264f78; }
+        .cm-s-vscode-dark .CodeMirror-activeline-background { background: #2a2d2e; }
+        .cm-s-vscode-dark span.cm-keyword { color: #569cd6; font-weight: 500; }
+        .cm-s-vscode-dark span.cm-atom { color: #569cd6; }
+        .cm-s-vscode-dark span.cm-number { color: #b5cea8; }
+        .cm-s-vscode-dark span.cm-def { color: #dcdcaa; }
+        .cm-s-vscode-dark span.cm-variable { color: #9cdcfe; }
+        .cm-s-vscode-dark span.cm-variable-2 { color: #4ec9b0; }
+        .cm-s-vscode-dark span.cm-variable-3,
+        .cm-s-vscode-dark span.cm-type { color: #4ec9b0; }
+        .cm-s-vscode-dark span.cm-property { color: #9cdcfe; }
+        .cm-s-vscode-dark span.cm-operator { color: #d4d4d4; }
+        .cm-s-vscode-dark span.cm-comment { color: #6a9955; font-style: normal; }
+        .cm-s-vscode-dark span.cm-string,
+        .cm-s-vscode-dark span.cm-string-2 { color: #ce9178; }
+        .cm-s-vscode-dark span.cm-meta { color: #c586c0; }
+        .cm-s-vscode-dark span.cm-builtin { color: #c586c0; }
+        .cm-s-vscode-dark span.cm-tag { color: #569cd6; }
+        .cm-s-vscode-dark span.cm-attribute { color: #9cdcfe; }
+        .cm-s-vscode-dark span.cm-qualifier { color: #d7ba7d; }
+        .cm-s-vscode-dark span.cm-bracket { color: #ffd700; }
+        .cm-s-vscode-dark span.cm-error { color: #f44747; text-decoration: underline wavy #f44747; }
+
+        /* VS Code Light+ chuẩn IDE */
+        .cm-s-vscode-light.CodeMirror,
+        .cm-s-vscode-light {
+            background: #ffffff;
+            color: #1e293b;
+        }
+        .cm-s-vscode-light .CodeMirror-gutters {
+            background: #f8fafc;
+            border-right: 1px solid #e2e8f0;
+        }
+        .cm-s-vscode-light .CodeMirror-linenumber { color: #94a3b8; }
+        .cm-s-vscode-light .CodeMirror-cursor { border-left: 2px solid #0f172a; }
+        .cm-s-vscode-light div.CodeMirror-selected { background: #add6ff; }
+        .cm-s-vscode-light span.cm-keyword { color: #0000ff; font-weight: 500; }
+        .cm-s-vscode-light span.cm-atom { color: #0000ff; }
+        .cm-s-vscode-light span.cm-number { color: #098658; }
+        .cm-s-vscode-light span.cm-def { color: #795e26; }
+        .cm-s-vscode-light span.cm-variable { color: #001080; }
+        .cm-s-vscode-light span.cm-variable-2,
+        .cm-s-vscode-light span.cm-variable-3,
+        .cm-s-vscode-light span.cm-type { color: #267f99; }
+        .cm-s-vscode-light span.cm-property { color: #001080; }
+        .cm-s-vscode-light span.cm-comment { color: #008000; font-style: normal; }
+        .cm-s-vscode-light span.cm-string,
+        .cm-s-vscode-light span.cm-string-2 { color: #a31515; }
+        .cm-s-vscode-light span.cm-meta,
+        .cm-s-vscode-light span.cm-builtin { color: #af00db; }
+        .cm-s-vscode-light span.cm-tag { color: #800000; }
+        .cm-s-vscode-light span.cm-attribute { color: #ff0000; }
+
+        /* Khối hiển thị code Bug Hunt & Review chuẩn IDE */
+        .scv-bughunt-viewer,
+        .scv-ide-pre {
+            background: var(--scv-code-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 12px;
+            font-family: 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.88rem;
+            line-height: 1.6;
+            overflow-x: auto;
+        }
+
+        .scv-ide-pre {
+            padding: 12px 14px;
+            margin: 0;
+            white-space: pre-wrap;
+        }
+
+        .scv-code-line {
+            display: flex;
+            align-items: stretch;
+            padding: 4px 14px 4px 0;
+            cursor: pointer;
+            border-left: 3px solid transparent;
+            transition: background-color 0.12s ease;
+            user-select: none;
+        }
+
+        .scv-code-line:hover { background: var(--scv-line-hover); }
+        .scv-code-line.is-selected {
+            background: var(--scv-line-selected);
+            border-left-color: #f59e0b;
+        }
+        .scv-code-line.is-correct-line {
+            background: var(--scv-line-correct);
+            border-left-color: #10b981;
+        }
+        .scv-code-line.is-wrong-line {
+            background: var(--scv-line-wrong);
+            border-left-color: #ef4444;
+        }
+
+        .scv-line-num {
+            width: 44px;
+            flex-shrink: 0;
+            text-align: right;
+            padding-right: 12px;
+            color: #858585;
+            border-right: 1px solid rgba(148, 163, 184, 0.2);
+            margin-right: 12px;
+        }
+
+        .scv-line-text { white-space: pre; }
+
+        .scv-bug-option {
+            display: block;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-main);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            margin-bottom: 10px;
+        }
+
+        .scv-bug-option:hover { border-color: #3b82f6; }
+        .scv-bug-option.is-picked {
+            border-color: #3b82f6;
+            background: rgba(37, 99, 235, 0.14);
+        }
+
+        .scv-sql-table {
+            font-size: 0.82rem;
+            color: var(--scv-text-main);
+        }
+
+        .scv-sql-table th, .scv-sql-table td {
+            border-color: var(--scv-card-border);
+            padding: 6px 10px;
+            color: var(--scv-text-main);
+            background: transparent;
+        }
+
+        .scv-timer-warning { animation: scvPulse 1s infinite; }
+        @@keyframes scvPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.55; }
+        }
+
+        /* Chế độ In / Xuất PDF chuẩn A4 */
+        @@media print {
+            @@page { size: A4; margin: 12mm; }
+            header, nav, footer, .navbar, .scv-no-print, #chatbot-widget, .chatbot-fab {
+                display: none !important;
+            }
+            body, .scv-code-shell {
+                background: #ffffff !important;
+                color: #111827 !important;
+            }
+            .scv-card, .scv-muted-box, .scv-bughunt-viewer, .scv-ide-pre {
+                background: #ffffff !important;
+                color: #111827 !important;
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .scv-subtext { color: #475569 !important; }
+            .scv-print-hero {
+                background: #1e3a8a !important;
+                color: #ffffff !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+    </style>
+    @if (!isCompleted)
+    {
+        <style>
+            /* Ẩn footer khi đang làm bài để mở rộng trọn vẹn khung thi */
+            footer, .footer { display: none !important; }
+        </style>
+    }
+}
+
+<div class="container-fluid scv-code-shell @(isCompleted ? "px-lg-5 py-4" : "scv-exam-fullscreen")">
+    @Html.AntiForgeryToken()
+
+    @if (isCompleted)
+    {
+        <!-- Thanh điều hướng đầu trang (Chế độ xem báo cáo) -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 scv-no-print">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a asp-action="Practice" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold">
+                    <i class="fas fa-arrow-left me-1"></i> Quay lại
+                </a>
+                <span class="scv-tag-pill px-3 py-2" style="font-size: 0.82rem;">
+                    <i class="fas fa-laptop-code me-1"></i> Thực hành Code &amp; Săn lỗi
+                </span>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold small">Hồ sơ: <span class="text-primary">@Model.ResumeTitle</span></div>
+                @if (!string.IsNullOrEmpty(Model.JobTitle))
+                {
+                    <div class="scv-subtext" style="font-size: 0.78rem;"><i class="fas fa-briefcase me-1"></i>@Model.JobTitle</div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (isCompleted)
+    {
+        <!-- ==================== BÁO CÁO KẾT QUẢ & IN PDF A4 ==================== -->
+        <div class="card border-0 shadow-lg rounded-4 p-4 mb-4 text-center text-white scv-print-hero"
+             style="background: linear-gradient(135deg, #1e3a8a 0%, #0f766e 100%);">
+            <span class="badge bg-warning text-dark fw-bold mb-2 px-3 py-1 rounded-pill text-uppercase align-self-center" style="font-size: 0.78rem;">
+                Báo cáo Thực hành Code &amp; Săn lỗi — Phiên #@Model.SessionId
+            </span>
+            <h1 class="display-3 fw-bold mb-1">
+                @(Model.OverallScore ?? 0)<span style="font-size: 1.4rem;">/100</span>
+            </h1>
+            <p class="mb-3 opacity-90 mx-auto" style="max-width: 720px;">@Model.AiEvaluation</p>
+            <div class="small opacity-75 mb-3">
+                Hồ sơ: <strong>@Model.ResumeTitle</strong>
+                @if (!string.IsNullOrEmpty(Model.JobTitle))
+                {
+                    <span> • Mục tiêu: <strong>@Model.JobTitle</strong></span>
+                }
+                <span> • Ngày thi: @Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")</span>
+            </div>
+            <div class="d-flex justify-content-center gap-2 flex-wrap scv-no-print">
+                <a asp-action="Practice" class="btn btn-warning rounded-pill px-4 fw-bold">
+                    <i class="fas fa-redo me-1"></i> Luyện phiên mới
+                </a>
+                <button type="button" onclick="window.print()" class="btn btn-light text-dark rounded-pill px-4 fw-bold">
+                    <i class="fas fa-file-pdf me-1 text-danger"></i> Xuất báo cáo PDF (A4)
+                </button>
+                <a href="#codeReviewSection" class="btn btn-outline-light rounded-pill px-4 fw-bold">
+                    <i class="fas fa-code me-1"></i> Xem đáp án chi tiết
+                </a>
+            </div>
+        </div>
+
+        <!-- 4 Thẻ KPI -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="scv-card p-3 text-center h-100">
+                    <div class="text-success fs-4 mb-1"><i class="fas fa-check-circle"></i></div>
+                    <h4 class="fw-bold mb-0">@Model.PassedCount / @Model.Questions.Count</h4>
+                    <span class="small scv-subtext">Bài đạt yêu cầu (≥70đ)</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-card p-3 text-center h-100">
+                    <div class="text-warning fs-4 mb-1"><i class="fas fa-code"></i></div>
+                    <h4 class="fw-bold mb-0">@(Model.CodeJsCount + Model.CodePythonCount + Model.CodeSqlCount) bài</h4>
+                    <span class="small scv-subtext">@Model.CodePythonCount Python • @Model.CodeJsCount JS • @Model.CodeSqlCount SQL</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-card p-3 text-center h-100">
+                    <div class="text-danger fs-4 mb-1"><i class="fas fa-bug"></i></div>
+                    <h4 class="fw-bold mb-0">@Model.BugHuntCount bài</h4>
+                    <span class="small scv-subtext">Săn lỗi đa ngôn ngữ</span>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-card p-3 text-center h-100">
+                    <div class="text-primary fs-4 mb-1"><i class="fas fa-stopwatch"></i></div>
+                    <h4 class="fw-bold mb-0">@Model.DurationFormatted</h4>
+                    <span class="small scv-subtext">Thời gian hoàn thành</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Phân tích theo nhóm kỹ năng -->
+        @if (Model.SkillBreakdown.Any())
+        {
+            <div class="scv-card p-4 mb-4">
+                <h5 class="fw-bold mb-3"><i class="fas fa-chart-bar text-primary me-2"></i>Phân tích năng lực theo nhóm bài</h5>
+                <div class="row g-3">
+                    @foreach (var sk in Model.SkillBreakdown)
+                    {
+                        string barClass = sk.AverageScore >= 80 ? "bg-success" : sk.AverageScore >= 55 ? "bg-warning" : "bg-danger";
+                        <div class="col-md-6">
+                            <div class="d-flex justify-content-between small fw-semibold mb-1">
+                                <span>@sk.SkillName (@sk.PassedItems/@sk.TotalItems đạt)</span>
+                                <span>@sk.AverageScore/100</span>
+                            </div>
+                            <div class="progress" style="height: 10px;">
+                                <div class="progress-bar @barClass" style="width: @sk.AverageScore%;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Chi tiết lời giải từng bài -->
+        <div id="codeReviewSection" class="d-flex flex-column gap-4">
+            @foreach (var q in Model.Questions)
+            {
+                string scoreBadge = (q.Score ?? 0) >= 80 ? "bg-success" : (q.Score ?? 0) >= 50 ? "bg-warning text-dark" : "bg-danger";
+                string kindLabel = q.Kind == "code_js" ? "Code JavaScript" : q.Kind == "code_python" ? "Code Python" : q.Kind == "code_sql" ? "Truy vấn SQL" : $"Săn lỗi ({q.Language.ToUpper()})";
+                string diffCls = q.Difficulty == "Dễ" ? "scv-diff-easy" : q.Difficulty == "Khó" ? "scv-diff-hard" : "scv-diff-mid";
+                <div class="scv-card p-4">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <span class="badge bg-primary">Câu @q.Index</span>
+                                <span class="scv-tag-pill">@kindLabel</span>
+                                <span class="scv-tag-pill @diffCls">@q.Difficulty</span>
+                            </div>
+                            <h5 class="fw-bold mb-1">@q.Title</h5>
+                            <p class="small scv-subtext mb-0 scv-rich-text">@q.Prompt</p>
+                        </div>
+                        <span class="badge @scoreBadge fs-6 px-3 py-2 rounded-pill">@(q.Score ?? 0)/100</span>
+                    </div>
+
+                    <div class="alert @( (q.Score ?? 0) >= 70 ? "alert-success" : "alert-warning" ) py-2 px-3 small mb-3">
+                        <i class="fas fa-info-circle me-1"></i> @q.Feedback
+                    </div>
+
+                    @if (q.Kind == "bughunt" && q.CodeLines != null)
+                    {
+                        <div class="scv-bughunt-viewer mb-3 scv-ide-surface" data-lang="@q.Language">
+                            @for (int li = 0; li < q.CodeLines.Count; li++)
+                            {
+                                int lineNo = li + 1;
+                                string cls = "scv-code-line";
+                                if (q.CorrectBugLine == lineNo) cls += " is-correct-line";
+                                else if (q.SelectedLine == lineNo && q.SelectedLine != q.CorrectBugLine) cls += " is-wrong-line";
+                                <div class="@cls" style="cursor: default;">
+                                    <span class="scv-line-num">@lineNo</span>
+                                    <span class="scv-line-text scv-highlight-line" data-lang="@q.Language">@q.CodeLines[li]</span>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="row g-3 mb-3 small">
+                            <div class="col-md-6">
+                                <div class="scv-muted-box p-3 h-100">
+                                    <div class="fw-bold mb-1">Lựa chọn của bạn:</div>
+                                    <div>Dòng lỗi đã chọn: <strong>@(q.SelectedLine.HasValue ? $"Dòng #{q.SelectedLine}" : "Chưa chọn")</strong></div>
+                                    <div class="scv-rich-text">Phương án: @(q.SelectedOptionIndex.HasValue && q.BugOptions != null && q.SelectedOptionIndex.Value < q.BugOptions.Count ? q.BugOptions[q.SelectedOptionIndex.Value] : "Chưa chọn")</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="scv-muted-box p-3 h-100 border-success">
+                                    <div class="fw-bold text-success mb-1">Đáp án chuẩn:</div>
+                                    <div>Dòng lỗi thật: <strong>Dòng #@q.CorrectBugLine</strong></div>
+                                    <div class="scv-rich-text">Cách sửa đúng: @(q.CorrectOptionIndex.HasValue && q.BugOptions != null && q.CorrectOptionIndex.Value < q.BugOptions.Count ? q.BugOptions[q.CorrectOptionIndex.Value] : "")</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(q.FixedCode))
+                        {
+                            <div class="mb-2 small fw-bold text-success">Mã nguồn sau khi sửa:</div>
+                            <pre class="scv-ide-pre scv-ide-surface mb-2"><code class="scv-highlight-block" data-lang="@q.Language">@q.FixedCode</code></pre>
+                        }
+                    }
+                    else
+                    {
+                        <div class="row g-3 mb-2">
+                            <div class="col-md-6">
+                                <div class="small fw-bold mb-1">Bài làm của bạn (@(q.PassedTests ?? 0)/@(q.TotalTests ?? 0) test đạt):</div>
+                                <pre class="scv-ide-pre scv-ide-surface" style="max-height: 240px; overflow: auto;"><code class="scv-highlight-block" data-lang="@q.Language">@(string.IsNullOrWhiteSpace(q.SubmittedCode) ? "(Chưa nộp mã nguồn)" : q.SubmittedCode)</code></pre>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="small fw-bold text-success mb-1">Lời giải tham khảo chuẩn:</div>
+                                <pre class="scv-ide-pre scv-ide-surface border-success" style="max-height: 240px; overflow: auto;"><code class="scv-highlight-block" data-lang="@q.Language">@q.SolutionCode</code></pre>
+                            </div>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(q.Explanation))
+                    {
+                        <div class="scv-muted-box p-3 mt-2 small">
+                            <strong class="text-primary"><i class="fas fa-lightbulb me-1"></i>Giải thích kỹ thuật:</strong>
+                            <span class="scv-rich-text">@q.Explanation</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <!-- ==================== GIAO DIỆN PHÒNG THI TOÀN KHUNG (1 THANH TOOLBAR GỌN) ==================== -->
+        <div class="scv-exam-toolbar scv-no-print">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a asp-action="Practice" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+                    <i class="fas fa-arrow-left me-1"></i> Quay lại
+                </a>
+                <div class="vr mx-1 opacity-25"></div>
+                <div id="questionNavPills" class="d-flex flex-wrap gap-1"></div>
+                <div class="d-flex gap-1 ms-1">
+                    <button type="button" id="btnPrevQ" class="btn btn-outline-secondary btn-sm rounded-pill px-2" title="Câu trước">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <button type="button" id="btnNextQ" class="btn btn-outline-secondary btn-sm rounded-pill px-2" title="Câu tiếp">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="small scv-subtext fw-semibold me-1" id="codeProgressSummary">0 / @Model.Questions.Count câu</span>
+                <div id="codeTimerBadge" class="badge bg-dark text-white border border-secondary px-3 py-2 rounded-pill" style="font-size: 0.85rem;">
+                    <i class="fas fa-clock me-1 text-warning"></i> <span id="codeTimerText">--:--</span>
+                </div>
+                <button type="button" id="btnSubmitCodeSession" class="btn btn-success btn-sm rounded-pill px-3 py-2 fw-bold shadow-sm">
+                    <i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm
+                </button>
+            </div>
+        </div>
+
+        <!-- Vùng làm bài chính 2 cột mở rộng toàn màn hình -->
+        <div class="row g-3 scv-exam-grid" id="activeChallengeWorkspace">
+            <!-- Cột Trái: Đề bài & Ngữ cảnh -->
+            <div class="col-lg-5 d-flex flex-column">
+                <div class="scv-card p-4 flex-grow-1 d-flex flex-column" style="overflow-y: auto;">
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-3" id="qBadges"></div>
+                    <h4 class="fw-bold mb-3" id="qTitle"></h4>
+                    <div class="mb-3" id="qPrompt" style="white-space: pre-line; line-height: 1.75;"></div>
+                    <div id="qExtraPanel" class="mt-2"></div>
+                </div>
+            </div>
+
+            <!-- Cột Phải: CodeMirror Editor hoặc Bug Hunt Interactive -->
+            <div class="col-lg-7 d-flex flex-column">
+                <div class="scv-card p-3 p-lg-4 flex-grow-1 d-flex flex-column">
+                    <!-- Khu vực Code JS / Python / SQL -->
+                    <div id="codeEditorPane" class="flex-grow-1 flex-column" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <span class="fw-bold small"><i class="fas fa-terminal text-primary me-1"></i>Trình soạn thảo mã nguồn (<span id="editorLangLabel">JavaScript</span>)</span>
+                            <div class="d-flex gap-2">
+                                <button type="button" id="btnResetStarter" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                                    <i class="fas fa-undo me-1"></i> Khôi phục code gốc
+                                </button>
+                                <button type="button" id="btnRunTests" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold">
+                                    <i class="fas fa-play me-1"></i> Chạy kiểm thử
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="scv-cm-zoom-fix">
+                            <textarea id="codeEditorTextarea"></textarea>
+                        </div>
+
+                        <div id="testResultPanel" class="scv-muted-box p-3 mt-3 flex-grow-1" style="min-height: 110px; max-height: 240px; overflow-y: auto;">
+                            <div class="small scv-subtext">
+                                <i class="fas fa-flask me-1"></i> Nhấn <strong>Chạy kiểm thử</strong> để kiểm tra kết quả trực tiếp trên trình duyệt.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Khu vực Bug Hunt -->
+                    <div id="bugHuntPane" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                            <span class="fw-bold small"><i class="fas fa-crosshairs text-danger me-1"></i>Bước 1: Click vào dòng chứa lỗi trong đoạn mã</span>
+                            <span class="badge bg-warning text-dark" id="selectedLineBadge">Chưa chọn dòng lỗi</span>
+                        </div>
+
+                        <div id="bugCodeLinesBox" class="scv-bughunt-viewer scv-ide-surface mb-3"></div>
+
+                        <div class="fw-bold small mb-2"><i class="fas fa-wrench text-primary me-1"></i>Bước 2: Chọn nguyên nhân &amp; cách khắc phục đúng nhất</div>
+                        <div id="bugOptionsBox"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/runmode/runmode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/selection/active-line.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/javascript/javascript.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/sql/sql.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/clike/clike.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/shell/shell.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/dockerfile/dockerfile.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/http/http.min.js"></script>
+    @if (!isCompleted)
+    {
+        <script src="~/js/interview-code-runner.js" asp-append-version="true"></script>
+    }
+    <script>
+        (function () {
+            function isDarkThemeActive() {
+                const html = document.documentElement;
+                return html.getAttribute('data-bs-theme') === 'dark'
+                    || html.getAttribute('data-theme') === 'dark'
+                    || html.classList.contains('dark-theme')
+                    || (document.body && document.body.classList.contains('dark-theme'));
+            }
+
+            function getIdeThemeName() {
+                return isDarkThemeActive() ? 'vscode-dark' : 'vscode-light';
+            }
+
+            function resolveCmMode(lang) {
+                const l = String(lang || '').toLowerCase();
+                if (l === 'python' || l === 'code_python') return 'python';
+                if (l === 'sql' || l === 'code_sql') return 'text/x-sql';
+                if (l === 'csharp' || l === 'c#') return 'text/x-csharp';
+                if (l === 'java') return 'text/x-java';
+                if (l === 'cpp' || l === 'c++') return 'text/x-c++src';
+                if (l === 'typescript' || l === 'ts') return 'text/typescript';
+                if (l === 'dockerfile') return 'dockerfile';
+                if (l === 'bash' || l === 'shell') return 'shell';
+                if (l === 'http') return 'http';
+                return 'javascript';
+            }
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            // Tô màu cú pháp cho đoạn code ngắn bên trong dấu backtick `...`
+            function colorizeInlineCode(raw) {
+                let s = escapeHtml(raw);
+                s = s.replace(/(&quot;[^&]*?&quot;|'[^']*?')/g, '<span class="tok-str">$1</span>');
+                s = s.replace(/\b(SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|GROUP BY|ORDER BY|HAVING|LIMIT|AS|AND|OR|NOT|NULL|IN|IS|ASC|DESC|COUNT|SUM|AVG|MAX|MIN|DISTINCT|INSERT|UPDATE|DELETE|CREATE|TABLE|INDEX|async|await|function|def|return|const|let|var|class|public|private|virtual|new|try|catch|except|for|while|if|else|True|False|None|true|false|null|undefined)\b/gi, '<span class="tok-kw">$1</span>');
+                s = s.replace(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*(?=\()/g, '<span class="tok-fn">$1</span>');
+                s = s.replace(/(?<![a-zA-Z0-9_#])(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+                return s;
+            }
+
+            // Định dạng đề bài & giải thích: tô màu backtick `code`, chữ đậm **...** và thuật ngữ chuyên ngành
+            function formatRichTechText(raw) {
+                if (!raw) return '';
+                const codeTokens = [];
+                // Tách đoạn trong dấu `...` trước để không bị regex thuật ngữ can thiệp
+                let text = String(raw).replace(/`([^`]+)`/g, (_, inner) => {
+                    const idx = codeTokens.length;
+                    codeTokens.push(`<code class="scv-inline-code">${colorizeInlineCode(inner)}</code>`);
+                    return `@@CODE_TOKEN_${idx}@@`;
+                });
+
+                text = escapeHtml(text);
+                text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+                // Tô màu nhẹ các thuật ngữ kỹ thuật phổ biến ngoài backtick
+                const termRegex = /\b(O\([n1k\s\*\+\^²logV E]+\)|JavaScript|TypeScript|Python 3?|SQLite|PostgreSQL|SQL Server|SQL|ASP\.NET Core|EF Core|Spring Boot|FastAPI|Docker|Kubernetes|Linux|React|Vue\.js|Vue|REST API|CORS|CSRF|DOM XSS|XSS|OWASP|SQL Injection|HashMap|OrderedDict|Sliding Window|Binary Search|Two Pointers|Topological Sort|LRU Cache|Rate Limiter|Cosine Similarity|Jaccard|Promise|Garbage Collector|Dangling Pointer|Buffer Overflow|NullPointerException|Stale Closure|N\+1 Query|JOIN FETCH|ORDER BY|GROUP BY|Window Functions)\b/g;
+                text = text.replace(termRegex, '<span class="scv-tech-term">$1</span>');
+
+                // Khôi phục lại inline code
+                text = text.replace(/@@CODE_TOKEN_(\d+)@@/g, (_, idx) => codeTokens[Number(idx)] || '');
+                return text;
+            }
+
+            function syncIdeSurfaceThemes() {
+                const themeCls = 'cm-s-' + getIdeThemeName();
+                const otherCls = isDarkThemeActive() ? 'cm-s-vscode-light' : 'cm-s-vscode-dark';
+                document.querySelectorAll('.scv-ide-surface').forEach(el => {
+                    el.classList.remove(otherCls);
+                    el.classList.add(themeCls);
+                });
+            }
+
+            function highlightNodeWithCm(el, rawCode, lang) {
+                if (!el) return;
+                if (window.CodeMirror && typeof CodeMirror.runMode === 'function') {
+                    el.innerHTML = '';
+                    CodeMirror.runMode(rawCode || '', resolveCmMode(lang), el);
+                } else {
+                    el.textContent = rawCode || '';
+                }
+            }
+
+            // Áp dụng tô màu cho trang Báo cáo (Status == 1) hoặc các khối tĩnh
+            function decorateStaticElements() {
+                syncIdeSurfaceThemes();
+                document.querySelectorAll('.scv-rich-text').forEach(el => {
+                    if (el.dataset.formatted === '1') return;
+                    el.innerHTML = formatRichTechText(el.textContent || '');
+                    el.dataset.formatted = '1';
+                });
+                document.querySelectorAll('.scv-highlight-line, .scv-highlight-block').forEach(el => {
+                    if (el.dataset.highlighted === '1') return;
+                    const raw = el.textContent || '';
+                    highlightNodeWithCm(el, raw, el.dataset.lang);
+                    el.dataset.highlighted = '1';
+                });
+            }
+
+            decorateStaticElements();
+
+            // Theo dõi đổi Light/Dark mode toàn cục trên cả html và body
+            let activeCmEditor = null;
+            const themeObserver = new MutationObserver(() => {
+                syncIdeSurfaceThemes();
+                if (activeCmEditor) activeCmEditor.setOption('theme', getIdeThemeName());
+            });
+            themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme', 'data-theme', 'class'] });
+            if (document.body) {
+                themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-bs-theme', 'data-theme', 'class'] });
+            }
+
+            window.__ScvIdeHelpers = {
+                getIdeThemeName,
+                resolveCmMode,
+                escapeHtml,
+                colorizeInlineCode,
+                formatRichTechText,
+                syncIdeSurfaceThemes,
+                highlightNodeWithCm,
+                setEditorInstance: (ed) => { activeCmEditor = ed; }
+            };
+        })();
+    </script>
+    @if (!isCompleted)
+    {
+        <script>
+            (function () {
+                const {
+                    getIdeThemeName,
+                    resolveCmMode,
+                    escapeHtml,
+                    colorizeInlineCode,
+                    formatRichTechText,
+                    syncIdeSurfaceThemes,
+                    highlightNodeWithCm,
+                    setEditorInstance
+                } = window.__ScvIdeHelpers;
+
+                let cmEditor = null;
+                const sessionId = @Model.SessionId;
+                const questions = @Html.Raw(questionsJson);
+                let remainingSeconds = @Model.RemainingSeconds;
+                const storageKey = `scv_practice_code_${sessionId}`;
+
+                let currentIdx = 0;
+                let isSubmitting = false;
+
+                const state = {};
+                let savedDraft = {};
+                try { savedDraft = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch { savedDraft = {}; }
+
+                for (const q of questions) {
+                    const prev = savedDraft[q.messageId] || {};
+                    state[q.messageId] = {
+                        messageId: q.messageId,
+                        kind: q.kind,
+                        submittedCode: typeof prev.submittedCode === 'string' ? prev.submittedCode : (q.starterCode || ''),
+                        passedTests: typeof prev.passedTests === 'number' ? prev.passedTests : 0,
+                        totalTests: (q.kind === 'code_js' || q.kind === 'code_python') ? (q.testCases ? q.testCases.length : 0) : (q.kind === 'code_sql' ? 1 : 0),
+                        hasRun: !!prev.hasRun,
+                        lastRunReport: null,
+                        selectedLine: typeof prev.selectedLine === 'number' ? prev.selectedLine : null,
+                        selectedOptionIndex: typeof prev.selectedOptionIndex === 'number' ? prev.selectedOptionIndex : null
+                    };
+                }
+
+                function saveDraft() {
+                    try {
+                        const slim = {};
+                        for (const k of Object.keys(state)) {
+                            const s = state[k];
+                            slim[k] = {
+                                submittedCode: s.submittedCode,
+                                passedTests: s.passedTests,
+                                totalTests: s.totalTests,
+                                hasRun: s.hasRun,
+                                selectedLine: s.selectedLine,
+                                selectedOptionIndex: s.selectedOptionIndex
+                            };
+                        }
+                        localStorage.setItem(storageKey, JSON.stringify(slim));
+                    } catch { }
+                }
+
+                function isQuestionAnswered(q) {
+                    const st = state[q.messageId];
+                    if (!st) return false;
+                    if (q.kind === 'bughunt') {
+                        return st.selectedLine !== null && st.selectedOptionIndex !== null;
+                    }
+                    return st.hasRun || (st.submittedCode && st.submittedCode.trim() !== (q.starterCode || '').trim());
+                }
+
+                function ensureCodeMirror() {
+                    if (cmEditor) return cmEditor;
+                    cmEditor = CodeMirror.fromTextArea(document.getElementById('codeEditorTextarea'), {
+                        lineNumbers: true,
+                        styleActiveLine: true,
+                        indentUnit: 2,
+                        tabSize: 2,
+                        theme: getIdeThemeName(),
+                        mode: 'javascript'
+                    });
+                    setEditorInstance(cmEditor);
+                    cmEditor.on('change', () => {
+                        const q = questions[currentIdx];
+                        if (!q || q.kind === 'bughunt') return;
+                        state[q.messageId].submittedCode = cmEditor.getValue();
+                        saveDraft();
+                        renderNavPills();
+                    });
+                    return cmEditor;
+                }
+
+                function renderNavPills() {
+                    const box = document.getElementById('questionNavPills');
+                    box.innerHTML = '';
+                    let doneCount = 0;
+
+                    questions.forEach((q, idx) => {
+                        const done = isQuestionAnswered(q);
+                        if (done) doneCount++;
+                        const shortTag = q.kind === 'code_js' ? 'JS' : q.kind === 'code_python' ? 'Py' : q.kind === 'code_sql' ? 'SQL' : 'Bug';
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = `scv-q-pill ${idx === currentIdx ? 'is-active' : ''} ${done ? 'is-done' : ''}`;
+                        btn.innerHTML = `<span>${idx + 1}</span><small style="font-size:0.68rem;opacity:0.85;">${shortTag}</small>`;
+                        btn.addEventListener('click', () => {
+                            currentIdx = idx;
+                            renderActiveQuestion();
+                        });
+                        box.appendChild(btn);
+                    });
+
+                    const prog = document.getElementById('codeProgressSummary');
+                    if (prog) prog.textContent = `Đã hoàn thành: ${doneCount} / ${questions.length} câu`;
+
+                    document.getElementById('btnPrevQ').disabled = currentIdx === 0;
+                    document.getElementById('btnNextQ').disabled = currentIdx === questions.length - 1;
+                }
+
+                function renderRunReport(q) {
+                    const panel = document.getElementById('testResultPanel');
+                    const st = state[q.messageId];
+                    const rep = st.lastRunReport;
+                    if (!rep) {
+                        panel.innerHTML = `<div class="small scv-subtext"><i class="fas fa-flask me-1"></i> Nhấn <strong>Chạy kiểm thử</strong> để kiểm tra kết quả trực tiếp trên trình duyệt.</div>`;
+                        return;
+                    }
+
+                    if (q.kind === 'code_js' || q.kind === 'code_python') {
+                        const allPass = !rep.error && rep.passed === rep.total && rep.total > 0;
+                        let html = `<div class="d-flex justify-content-between align-items-center mb-2">
+                            <strong class="${allPass ? 'text-success' : 'text-warning'}">
+                                <i class="fas ${allPass ? 'fa-check-circle' : 'fa-exclamation-circle'} me-1"></i>
+                                Kết quả: ${rep.passed}/${rep.total} test đạt
+                            </strong>
+                        </div>`;
+                        if (rep.error) {
+                            html += `<div class="alert alert-danger py-2 px-3 small mb-2">${escapeHtml(rep.error)}</div>`;
+                        }
+                        if (rep.results && rep.results.length) {
+                            html += '<div class="d-flex flex-column gap-2">';
+                            for (const r of rep.results) {
+                                const badge = r.passed ? '<span class="badge bg-success">PASS</span>' : '<span class="badge bg-danger">FAIL</span>';
+                                if (r.hidden) {
+                                    html += `<div class="small d-flex justify-content-between align-items-center p-2 rounded border" style="border-color: var(--scv-card-border) !important;">
+                                        <span><i class="fas fa-lock me-1 scv-subtext"></i>Test ẩn #${r.index}</span>
+                                        ${badge}
+                                    </div>`;
+                                } else {
+                                    html += `<div class="small p-2 rounded border" style="border-color: var(--scv-card-border) !important;">
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <strong>Test #${r.index}</strong> ${badge}
+                                        </div>
+                                        <div class="scv-subtext">Input: <code class="scv-inline-code">${escapeHtml(JSON.stringify(r.input))}</code></div>
+                                        <div class="scv-subtext mt-1">Kỳ vọng: <code class="scv-inline-code">${escapeHtml(JSON.stringify(r.expected))}</code> • Thực tế: <code class="scv-inline-code">${escapeHtml(r.error ? r.error : JSON.stringify(r.actual))}</code></div>
+                                    </div>`;
+                                }
+                            }
+                            html += '</div>';
+                        }
+                        panel.innerHTML = html;
+                    } else if (q.kind === 'code_sql') {
+                        const isPass = rep.passed === 1;
+                        let html = `<div class="mb-2"><strong class="${isPass ? 'text-success' : 'text-danger'}">
+                            <i class="fas ${isPass ? 'fa-check-circle' : 'fa-times-circle'} me-1"></i>
+                            ${isPass ? 'Truy vấn chính xác 100%!' : 'Kết quả chưa khớp kỳ vọng'}
+                        </strong></div>`;
+                        if (rep.error) {
+                            html += `<div class="alert alert-warning py-2 px-3 small mb-2">${escapeHtml(rep.error)}</div>`;
+                        }
+                        if (rep.actualColumns && rep.actualColumns.length) {
+                            html += '<div class="small fw-semibold mb-1">Bảng kết quả từ câu SQL của bạn:</div><div class="table-responsive"><table class="table table-sm table-bordered scv-sql-table mb-0"><thead><tr>';
+                            for (const c of rep.actualColumns) html += `<th>${escapeHtml(c)}</th>`;
+                            html += '</tr></thead><tbody>';
+                            for (const row of (rep.actualRows || []).slice(0, 12)) {
+                                html += '<tr>' + row.map(v => `<td>${escapeHtml(v === null ? 'NULL' : v)}</td>`).join('') + '</tr>';
+                            }
+                            html += '</tbody></table></div>';
+                        }
+                        panel.innerHTML = html;
+                    }
+                }
+
+                function renderActiveQuestion() {
+                    const q = questions[currentIdx];
+                    if (!q) return;
+                    const st = state[q.messageId];
+
+                    const kindLabel = q.kind === 'code_js' ? 'Viết Code JavaScript' : q.kind === 'code_python' ? 'Viết Code Python' : q.kind === 'code_sql' ? 'Viết Truy vấn SQL' : `Săn lỗi (${q.language.toUpperCase()})`;
+                    const diffCls = q.difficulty === 'Dễ' ? 'scv-diff-easy' : q.difficulty === 'Khó' ? 'scv-diff-hard' : 'scv-diff-mid';
+                    const badgesHtml = `
+                        <span class="badge bg-primary px-2 py-1">Câu ${q.index}/${questions.length}</span>
+                        <span class="scv-tag-pill">${escapeHtml(kindLabel)}</span>
+                        <span class="scv-tag-pill ${diffCls}">${escapeHtml(q.difficulty)}</span>
+                        ${(q.tags || []).slice(0, 4).map(t => `<span class="scv-tag-pill">${escapeHtml(t)}</span>`).join('')}
+                    `;
+                    document.getElementById('qBadges').innerHTML = badgesHtml;
+                    document.getElementById('qTitle').textContent = q.title;
+                    document.getElementById('qPrompt').innerHTML = formatRichTechText(q.prompt);
+
+                    const extraPanel = document.getElementById('qExtraPanel');
+                    const codePane = document.getElementById('codeEditorPane');
+                    const bugPane = document.getElementById('bugHuntPane');
+
+                    if (q.kind === 'bughunt') {
+                        codePane.style.display = 'none';
+                        bugPane.style.display = 'block';
+                        extraPanel.innerHTML = `<div class="scv-muted-box p-3 small scv-subtext">
+                            <i class="fas fa-info-circle text-primary me-1"></i>
+                            <strong>Cách tính điểm (100đ):</strong> Chọn đúng dòng lỗi (+50đ) + chọn đúng phương án khắc phục (+50đ).
+                        </div>`;
+
+                        const linesBox = document.getElementById('bugCodeLinesBox');
+                        linesBox.innerHTML = '';
+                        syncIdeSurfaceThemes();
+
+                        (q.codeLines || []).forEach((line, idx) => {
+                            const lineNo = idx + 1;
+                            const row = document.createElement('div');
+                            row.className = `scv-code-line ${st.selectedLine === lineNo ? 'is-selected' : ''}`;
+                            const numSpan = document.createElement('span');
+                            numSpan.className = 'scv-line-num';
+                            numSpan.textContent = String(lineNo);
+                            const codeSpan = document.createElement('span');
+                            codeSpan.className = 'scv-line-text';
+                            highlightNodeWithCm(codeSpan, line, q.language);
+                            row.appendChild(numSpan);
+                            row.appendChild(codeSpan);
+                            row.addEventListener('click', () => {
+                                st.selectedLine = lineNo;
+                                saveDraft();
+                                renderActiveQuestion();
+                            });
+                            linesBox.appendChild(row);
+                        });
+
+                        const lineBadge = document.getElementById('selectedLineBadge');
+                        lineBadge.textContent = st.selectedLine ? `Đã chọn dòng #${st.selectedLine}` : 'Chưa chọn dòng lỗi';
+                        lineBadge.className = st.selectedLine ? 'badge bg-success text-white' : 'badge bg-warning text-dark';
+
+                        const optBox = document.getElementById('bugOptionsBox');
+                        optBox.innerHTML = '';
+                        const letters = ['A', 'B', 'C', 'D'];
+                        (q.bugOptions || []).forEach((optText, oIdx) => {
+                            const lbl = document.createElement('label');
+                            lbl.className = `scv-bug-option ${st.selectedOptionIndex === oIdx ? 'is-picked' : ''}`;
+                            lbl.innerHTML = `
+                                <div class="d-flex align-items-start gap-2">
+                                    <input type="radio" class="form-check-input mt-1 flex-shrink-0" name="bugOpt_${q.messageId}" value="${oIdx}" ${st.selectedOptionIndex === oIdx ? 'checked' : ''} />
+                                    <span class="small" style="line-height: 1.6;"><strong>${letters[oIdx]}.</strong> ${formatRichTechText(optText)}</span>
+                                </div>`;
+                            lbl.querySelector('input').addEventListener('change', () => {
+                                st.selectedOptionIndex = oIdx;
+                                saveDraft();
+                                renderActiveQuestion();
+                            });
+                            optBox.appendChild(lbl);
+                        });
+                    } else {
+                        bugPane.style.display = 'none';
+                        codePane.style.display = 'flex';
+                        document.getElementById('editorLangLabel').textContent =
+                            q.kind === 'code_js' ? `JavaScript • Hàm ${q.functionName}()`
+                            : q.kind === 'code_python' ? `Python 3 • Hàm ${q.functionName}()`
+                            : 'SQLite (SQL)';
+
+                        if (q.kind === 'code_js' || q.kind === 'code_python') {
+                            const pubTests = (q.testCases || []).filter(t => !t.hidden);
+                            const hidCount = (q.testCases || []).length - pubTests.length;
+                            let exHtml = '<div class="scv-muted-box p-3 small"><div class="fw-bold mb-2"><i class="fas fa-vial text-primary me-1"></i>Ví dụ kiểm thử công khai:</div>';
+                            pubTests.forEach((tc, i) => {
+                                const callStr = `${q.functionName}(${JSON.stringify(tc.input).slice(1, -1)})`;
+                                exHtml += `<div class="mb-2"><div><strong>Ví dụ ${i + 1}:</strong> <code class="scv-inline-code">${colorizeInlineCode(callStr)}</code></div>
+                                    <div class="scv-subtext mt-1">→ Kết quả: <code class="scv-inline-code">${colorizeInlineCode(JSON.stringify(tc.expected))}</code></div></div>`;
+                            });
+                            if (hidCount > 0) {
+                                exHtml += `<div class="scv-subtext mt-1"><i class="fas fa-lock me-1"></i>+ ${hidCount} test ẩn chấm tự động khi chạy &amp; nộp bài.</div>`;
+                            }
+                            exHtml += '</div>';
+                            extraPanel.innerHTML = exHtml;
+                        } else {
+                            extraPanel.innerHTML = `<div class="scv-muted-box p-3 small mb-2">
+                                <div class="fw-bold mb-1"><i class="fas fa-table text-primary me-1"></i>Cột kết quả yêu cầu:</div>
+                                <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
+                                    ${(q.expectedColumns || []).map(c => `<code class="scv-inline-code">${escapeHtml(c)}</code>`).join('')}
+                                    <span class="scv-subtext ms-1">(${(q.expectedRows || []).length} dòng${q.orderSensitive ? ' • Có yêu cầu thứ tự ORDER BY' : ''})</span>
+                                </div>
+                            </div>
+                            <details open class="scv-muted-box p-3 small">
+                                <summary class="fw-bold" style="cursor:pointer;"><i class="fas fa-database text-success me-1"></i>Cấu trúc bảng &amp; dữ liệu mẫu (SQLite)</summary>
+                                <pre class="scv-ide-pre scv-ide-surface mt-2" style="max-height:260px;overflow:auto;"><code id="sqlSetupCodePreview"></code></pre>
+                            </details>`;
+                            syncIdeSurfaceThemes();
+                            highlightNodeWithCm(document.getElementById('sqlSetupCodePreview'), q.setupSql || '', 'sql');
+                        }
+
+                        const ed = ensureCodeMirror();
+                        ed.setOption('theme', getIdeThemeName());
+                        ed.setOption('mode', resolveCmMode(q.kind));
+                        ed.setOption('indentUnit', q.kind === 'code_python' ? 4 : 2);
+                        ed.setOption('tabSize', q.kind === 'code_python' ? 4 : 2);
+                        if (ed.getValue() !== st.submittedCode) {
+                            ed.setValue(st.submittedCode || '');
+                        }
+                        setTimeout(() => ed.refresh(), 30);
+                        renderRunReport(q);
+                    }
+
+                    renderNavPills();
+                }
+
+                async function executeChallenge(q) {
+                    const st = state[q.messageId];
+                    if (q.kind === 'code_js') {
+                        const res = await window.SmartCvCodeRunner.runJavaScriptTests(st.submittedCode, q.functionName, q.testCases || [], 1500);
+                        st.passedTests = res.passed || 0;
+                        st.totalTests = res.total || (q.testCases ? q.testCases.length : 0);
+                        st.hasRun = true;
+                        st.lastRunReport = res;
+                        saveDraft();
+                        return res;
+                    } else if (q.kind === 'code_python') {
+                        const res = await window.SmartCvCodeRunner.runPythonTests(st.submittedCode, q.functionName, q.testCases || []);
+                        st.passedTests = res.passed || 0;
+                        st.totalTests = res.total || (q.testCases ? q.testCases.length : 0);
+                        st.hasRun = true;
+                        st.lastRunReport = res;
+                        saveDraft();
+                        return res;
+                    } else if (q.kind === 'code_sql') {
+                        const res = await window.SmartCvCodeRunner.runSqlTest(
+                            st.submittedCode,
+                            q.setupSql,
+                            q.expectedColumns || [],
+                            q.expectedRows || [],
+                            !!q.orderSensitive
+                        );
+                        st.passedTests = res.passed || 0;
+                        st.totalTests = 1;
+                        st.hasRun = true;
+                        st.lastRunReport = res;
+                        saveDraft();
+                        return res;
+                    }
+                    return null;
+                }
+
+                document.getElementById('btnRunTests').addEventListener('click', async () => {
+                    const q = questions[currentIdx];
+                    if (!q || q.kind === 'bughunt') return;
+                    const btn = document.getElementById('btnRunTests');
+                    btn.disabled = true;
+                    btn.innerHTML = q.kind === 'code_python'
+                        ? '<span class="spinner-border spinner-border-sm me-1"></span> Đang chạy Python...'
+                        : '<span class="spinner-border spinner-border-sm me-1"></span> Đang chạy...';
+                    try {
+                        await executeChallenge(q);
+                        renderRunReport(q);
+                        renderNavPills();
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-play me-1"></i> Chạy kiểm thử';
+                    }
+                });
+
+                document.getElementById('btnResetStarter').addEventListener('click', () => {
+                    const q = questions[currentIdx];
+                    if (!q || q.kind === 'bughunt') return;
+                    state[q.messageId].submittedCode = q.starterCode || '';
+                    state[q.messageId].lastRunReport = null;
+                    if (cmEditor) cmEditor.setValue(q.starterCode || '');
+                    saveDraft();
+                    renderRunReport(q);
+                });
+
+                document.getElementById('btnPrevQ').addEventListener('click', () => {
+                    if (currentIdx > 0) { currentIdx--; renderActiveQuestion(); }
+                });
+                document.getElementById('btnNextQ').addEventListener('click', () => {
+                    if (currentIdx < questions.length - 1) { currentIdx++; renderActiveQuestion(); }
+                });
+
+                async function submitSession(isAutoSubmit) {
+                    if (isSubmitting) return;
+                    if (!isAutoSubmit && !confirm('Xác nhận nộp toàn bộ bài Thực hành Code & Săn lỗi để chấm điểm?')) {
+                        return;
+                    }
+                    isSubmitting = true;
+                    const btn = document.getElementById('btnSubmitCodeSession');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang chấm test &amp; lưu...';
+                    }
+
+                    for (const q of questions) {
+                        const st = state[q.messageId];
+                        if ((q.kind === 'code_js' || q.kind === 'code_python' || q.kind === 'code_sql') &&
+                            st.submittedCode && st.submittedCode.trim() !== (q.starterCode || '').trim()) {
+                            try { await executeChallenge(q); } catch { }
+                        }
+                    }
+
+                    const payload = {
+                        sessionId: sessionId,
+                        isAutoSubmit: !!isAutoSubmit,
+                        answers: questions.map(q => {
+                            const st = state[q.messageId];
+                            return {
+                                messageId: q.messageId,
+                                kind: q.kind,
+                                submittedCode: q.kind === 'bughunt' ? null : st.submittedCode,
+                                passedTests: st.passedTests || 0,
+                                totalTests: st.totalTests || 0,
+                                selectedLine: st.selectedLine,
+                                selectedOptionIndex: st.selectedOptionIndex
+                            };
+                        })
+                    };
+
+                    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    try {
+                        const resp = await fetch('@Url.Action("SubmitPracticeCode", "Interview")', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'RequestVerificationToken': token
+                            },
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await resp.json();
+                        if (data && data.success) {
+                            try { localStorage.removeItem(storageKey); } catch { }
+                            window.location.href = data.redirectUrl || window.location.href;
+                        } else {
+                            alert((data && data.message) || 'Có lỗi xảy ra khi nộp bài.');
+                            isSubmitting = false;
+                            if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
+                        }
+                    } catch (err) {
+                        alert('Không thể kết nối máy chủ để nộp bài. Vui lòng thử lại.');
+                        isSubmitting = false;
+                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
+                    }
+                }
+
+                document.getElementById('btnSubmitCodeSession').addEventListener('click', () => submitSession(false));
+
+                // Đồng hồ đếm ngược: chỉ tự nộp khi đếm từ > 0 về 0 (tránh khóa khi mở lại phiên đã quá giờ)
+                const startedWithTime = remainingSeconds > 0;
+                function updateTimer() {
+                    const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
+                    const secs = Math.max(0, remainingSeconds) % 60;
+                    const textEl = document.getElementById('codeTimerText');
+                    const badgeEl = document.getElementById('codeTimerBadge');
+                    if (textEl) textEl.textContent = remainingSeconds > 0
+                        ? `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+                        : 'Hết giờ';
+                    if (badgeEl && remainingSeconds <= 120) {
+                        badgeEl.classList.remove('bg-dark');
+                        badgeEl.classList.add('bg-danger', 'scv-timer-warning');
+                    }
+                    if (remainingSeconds <= 0) {
+                        clearInterval(timerHandle);
+                        if (startedWithTime) submitSession(true);
+                        return;
+                    }
+                    remainingSeconds--;
+                }
+
+                renderActiveQuestion();
+                updateTimer();
+                const timerHandle = setInterval(updateTimer, 1000);
+            })();
+        </script>
+    }
+}

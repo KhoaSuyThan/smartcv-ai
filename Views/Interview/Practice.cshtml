@@ -215,6 +215,30 @@
                                         </div>
                                     </label>
                                 </div>
+
+                                <!-- Card Thực hành Code & Săn lỗi -->
+                                <div class="col-md-6">
+                                    <label class="w-100 m-0">
+                                        <input type="radio" name="interviewType" value="3" class="card-radio-input" />
+                                        <div class="card-radio-box p-3 h-100 text-center py-4">
+                                            <i class="fas fa-laptop-code scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
+                                            <h6 class="fw-bold mb-1">Thực hành Code &amp; Săn lỗi</h6>
+                                            <p class="text-muted small mb-0">Viết code, truy vấn dữ liệu và tìm lỗi trên nhiều ngôn ngữ theo hồ sơ.</p>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <!-- Card Tình huống Thực tế -->
+                                <div class="col-md-6">
+                                    <label class="w-100 m-0">
+                                        <input type="radio" name="interviewType" value="4" class="card-radio-input" />
+                                        <div class="card-radio-box p-3 h-100 text-center py-4">
+                                            <i class="fas fa-chess-knight scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
+                                            <h6 class="fw-bold mb-1">Tình huống Thực tế</h6>
+                                            <p class="text-muted small mb-0">Xử lý bài toán công việc nhiều bước và đánh giá tư duy ra quyết định.</p>
+                                        </div>
+                                    </label>
+                                </div>
                             </div>
                         </div>
 
@@ -236,8 +260,8 @@
                             </div>
                         </div>
 
-                        <!-- 4. Tùy chọn nâng cao: Dự phòng Cloud AI -->
-                        <div class="mb-4 scv-iv-panel-muted">
+                        <!-- 4. Tùy chọn nâng cao: Dự phòng Cloud AI (Ẩn khi chọn chế độ ngân hàng đề Zero-AI) -->
+                        <div class="mb-4 scv-iv-panel-muted" id="aiAdvancedOptions">
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" name="enableCloudFallback" id="enableCloudFallback" value="true" role="switch">
                                 <label class="form-check-label small fw-semibold" for="enableCloudFallback" style="cursor: pointer;">
@@ -285,12 +309,40 @@
                         <div class="d-flex flex-column gap-3">
                             @foreach (var s in history)
                             {
+                                string badgeClass = s.InterviewType switch
+                                {
+                                    1 => "bg-info text-dark",
+                                    3 => "bg-primary text-white",
+                                    4 => "bg-warning text-dark",
+                                    _ => "bg-success text-white"
+                                };
+                                string badgeIcon = s.InterviewType switch
+                                {
+                                    1 => "fas fa-tasks",
+                                    3 => "fas fa-laptop-code",
+                                    4 => "fas fa-chess-knight",
+                                    _ => "fas fa-comments"
+                                };
+                                string badgeLabel = s.InterviewType switch
+                                {
+                                    1 => "Trắc nghiệm",
+                                    3 => "Code & Săn lỗi",
+                                    4 => "Case Study",
+                                    _ => "Tự luận"
+                                };
+                                string targetAction = s.InterviewType switch
+                                {
+                                    1 => "PracticeQuiz",
+                                    3 => "PracticeCode",
+                                    4 => "PracticeCaseStudy",
+                                    _ => "PracticeChat"
+                                };
                                 <div class="scv-iv-history-item">
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         <div>
-                                            <span class="badge @(s.InterviewType == 1 ? "bg-info text-dark" : "bg-success text-white") mb-2">
-                                                <i class="@(s.InterviewType == 1 ? "fas fa-tasks" : "fas fa-comments") me-1" aria-hidden="true"></i>
-                                                @(s.InterviewType == 1 ? "Trắc nghiệm" : "Tự luận")
+                                            <span class="badge @badgeClass mb-2">
+                                                <i class="@badgeIcon me-1" aria-hidden="true"></i>
+                                                @badgeLabel
                                             </span>
                                             <h6 class="fw-bold mb-0 text-truncate" style="max-width: 210px;">@s.Resume?.Title</h6>
                                             <small class="text-muted d-block" style="font-size: 0.75rem;">
@@ -315,14 +367,12 @@
                                     <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
                                         @if (s.Status == 0)
                                         {
-                                            string targetAction = s.InterviewType == 1 ? "PracticeQuiz" : "PracticeChat";
                                             <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="btn btn-warning btn-sm px-3 rounded-pill fw-bold">
                                                 <i class="fas fa-play me-1"></i> Tiếp tục làm
                                             </a>
                                         }
                                         else
                                         {
-                                            string targetAction = s.InterviewType == 1 ? "PracticeQuiz" : "PracticeChat";
                                             <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="scv-iv-btn-outline py-1 px-3" style="font-size: 0.8rem;">
                                                 <i class="fas fa-eye" aria-hidden="true"></i>
                                                 <span>Xem lại chi tiết</span>
@@ -344,9 +394,12 @@
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             const isPro = @(ViewBag.IsPro ? "true" : "false");
+            const isAiQuotaReached = @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "true" : "false");
             const interviewTypeInputs = document.querySelectorAll('input[name="interviewType"]');
             const questionCountInput = document.getElementById('questionCountInput');
             const proLimitBadge = document.getElementById('proLimitBadge');
+            const aiAdvancedOptions = document.getElementById('aiAdvancedOptions');
+            const btnStartPractice = document.getElementById('btnStartPractice');
 
             function updateQuestionCountOptions() {
                 const checkedType = document.querySelector('input[name="interviewType"]:checked');
@@ -355,6 +408,7 @@
 
                 let min = 3, max = 5, defaultValue = 3;
                 let label = "";
+                let isZeroAiBank = (selectedType === "3" || selectedType === "4");
 
                 if (selectedType === "0") {
                     min = 3;
@@ -363,13 +417,23 @@
                     label = isPro
                         ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 3 - 10 câu)</span>'
                         : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 3 - 5 câu). Nâng Pro để mở 10 câu!</span>';
-                } else {
+                } else if (selectedType === "1") {
                     min = 5;
                     max = isPro ? 20 : 10;
                     defaultValue = 5;
                     label = isPro
                         ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 5 - 20 câu)</span>'
                         : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 5 - 10 câu). Nâng Pro để mở 20 câu!</span>';
+                } else if (selectedType === "3") {
+                    min = 1;
+                    max = 30;
+                    defaultValue = 5;
+                    label = '<span class="badge bg-primary text-white px-2 py-1 rounded-pill"><i class="fas fa-infinity me-1"></i>Luyện tập tự do (1 - 30 câu • Không giới hạn lượt)</span>';
+                } else {
+                    min = 1;
+                    max = 30;
+                    defaultValue = 3;
+                    label = '<span class="badge bg-warning text-dark px-2 py-1 rounded-pill"><i class="fas fa-infinity me-1"></i>Luyện tập tự do (1 - 30 bài • Không giới hạn lượt)</span>';
                 }
 
                 questionCountInput.min = min;
@@ -381,6 +445,22 @@
                 }
 
                 proLimitBadge.innerHTML = label;
+
+                // Ẩn khối dự phòng Cloud AI & Webcam khi chọn chế độ ngân hàng đề Zero-AI
+                if (aiAdvancedOptions) {
+                    aiAdvancedOptions.style.display = isZeroAiBank ? 'none' : '';
+                }
+
+                // Mở khóa nút Bắt đầu nếu chọn chế độ Zero-AI (không tính vào hạn mức 3 lượt AI/ngày)
+                if (btnStartPractice) {
+                    btnStartPractice.disabled = !isZeroAiBank && isAiQuotaReached;
+                    const spanText = btnStartPractice.querySelector('span');
+                    if (spanText) {
+                        if (selectedType === "3") spanText.textContent = "Bắt đầu Thực hành Code & Săn lỗi";
+                        else if (selectedType === "4") spanText.textContent = "Bắt đầu Xử lý Tình huống";
+                        else spanText.textContent = "Bắt đầu Phòng phỏng vấn AI";
+                    }
+                }
             }
 
             // Null-check an toàn khi người dùng chưa có CV hoàn thiện (tránh lỗi Uncaught TypeError)

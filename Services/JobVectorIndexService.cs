@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using DoAnCS.Data;
 using DoAnCS.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -54,17 +57,21 @@ namespace DoAnCS.Services
     {
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IConfiguration _config;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<JobVectorIndexService> _logger;
         private volatile bool _isWarmingUp;
         private volatile bool _isWarmupCompleted;
+        private long _indexVersion;
 
         public JobVectorIndexService(
             IHttpClientFactory httpClientFactory,
             IConfiguration config,
+            IMemoryCache cache,
             ILogger<JobVectorIndexService> logger)
         {
             _httpClientFactory = httpClientFactory;
             _config = config;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -75,6 +82,10 @@ namespace DoAnCS.Services
         {
             _isWarmingUp = isWarmingUp;
             _isWarmupCompleted = isCompleted;
+            if (isCompleted)
+            {
+                Interlocked.Increment(ref _indexVersion);
+            }
         }
 
         public async Task<bool> SyncJobsBatchAsync(IEnumerable<Job> jobs, CancellationToken cancellationToken = default)
@@ -102,13 +113,24 @@ namespace DoAnCS.Services
                 };
 
                 var response = await client.PostAsJsonAsync($"{baseUrl}/api/jobs/index-sync", payload, cancellationToken);
-                return response.IsSuccessStatusCode;
+                if (response.IsSuccessStatusCode)
+                {
+                    Interlocked.Increment(ref _indexVersion);
+                    return true;
+                }
+                return false;
             }
             catch (Exception ex)
             {
                 _logger.LogDebug(ex, "[JobVectorIndexService] Không thể đồng bộ lô {Count} tin sang AiMatchService.", jobList.Count);
                 return false;
             }
+        }
+
+        private static string ComputeShortHash(string input)
+        {
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input ?? string.Empty));
+            return Convert.ToHexString(bytes.AsSpan(0, 8));
         }
 
         public async Task<JobRankResponseDto?> RankJobIdsAsync(
@@ -119,6 +141,22 @@ namespace DoAnCS.Services
             if (profile == null || !profile.HasSufficientData || candidateJobIds == null || candidateJobIds.Count == 0)
             {
                 return null;
+            }
+
+            string cvExpForMatch = !string.IsNullOrWhiteSpace(profile.ProjectEvidenceText)
+                ? profile.ProjectEvidenceText
+                : (profile.ExperienceSummary ?? string.Empty);
+
+            // Cache bảng xếp hạng toàn cục 3 phút theo (IndexVersion, ResumeId, CvFingerprint, FilterJobIdsHash)
+            // -> chuyển trang 1 -> 2 -> 3... đạt 0ms ở Vòng 1 và giữ thứ tự điểm giảm dần nhất quán 100%
+            long version = Interlocked.Read(ref _indexVersion);
+            string cvFingerprint = ComputeShortHash($"{profile.Title}|{string.Join(",", profile.Skills)}|{profile.CleanTextForEmbedding}|{cvExpForMatch}");
+            string idsFingerprint = ComputeShortHash(string.Join(",", candidateJobIds));
+            string cacheKey = $"global_job_rank:v{version}:r{profile.ResumeId}:{cvFingerprint}:{idsFingerprint}";
+
+            if (_cache.TryGetValue(cacheKey, out JobRankResponseDto? cached) && cached != null)
+            {
+                return cached;
             }
 
             try
@@ -132,7 +170,10 @@ namespace DoAnCS.Services
                 var payload = new
                 {
                     resume_id = profile.ResumeId,
+                    cv_title = profile.Title ?? string.Empty,
                     cv_text = profile.CleanTextForEmbedding ?? string.Empty,
+                    cv_skills = profile.Skills ?? new List<string>(),
+                    cv_experience = cvExpForMatch,
                     candidate_job_ids = candidateJobIds.Select(id => id.ToString()).ToList()
                 };
 
@@ -142,7 +183,12 @@ namespace DoAnCS.Services
                     return null;
                 }
 
-                return await response.Content.ReadFromJsonAsync<JobRankResponseDto>(cancellationToken: cancellationToken);
+                var result = await response.Content.ReadFromJsonAsync<JobRankResponseDto>(cancellationToken: cancellationToken);
+                if (result != null && result.Success && result.IndexedCount > 0 && result.IndexedCount * 2 >= candidateJobIds.Count)
+                {
+                    _cache.Set(cacheKey, result, TimeSpan.FromMinutes(3));
+                }
+                return result;
             }
             catch (Exception ex)
             {

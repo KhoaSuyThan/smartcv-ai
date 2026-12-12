@@ -331,6 +331,84 @@ class TestOnnxMemoryOptimization(unittest.TestCase):
             rank_warm = store.rank_job_ids(ai_main.model, 479, ai_cv, ["1", "2", "3", "4"])
             self.assertLess(rank_warm["latency_ms"], 50.0)
 
+    def test_09_global_hybrid_rank_exact_monotonic_parity_with_stage2(self):
+        """Kiểm chứng Vòng 1 Hybrid khớp 100% điểm MatchScore Vòng 2 (đơn điệu giảm dần qua mọi trang)."""
+        import tempfile
+        import main as ai_main
+
+        jobs = [
+            cjm.JobInputDto(
+                job_id="10",
+                title="Frontend Developer (Vue.js / React)",
+                requirements="Vue.js, React, TypeScript, Tailwind CSS, Figma",
+                description="Xây dựng giao diện SPA hiện đại và tối ưu UX.",
+            ),
+            cjm.JobInputDto(
+                job_id="11",
+                title="Backend Developer (.NET Core / SQL Server)",
+                requirements="C#, ASP.NET Core, SQL Server, REST API, Docker, Redis",
+                description="Thiết kế và tối ưu hệ thống Backend quy mô lớn bằng .NET Core.",
+            ),
+            cjm.JobInputDto(
+                job_id="12",
+                title="Full-Stack .NET & Vue Developer",
+                requirements="C#, ASP.NET Core, Vue.js, SQL Server, Git",
+                description="Phát triển sản phẩm web full-stack trên ASP.NET Core và Vue.js.",
+            ),
+            cjm.JobInputDto(
+                job_id="13",
+                title="Nhân Viên Kinh Doanh B2B",
+                requirements="Giao tiếp, đàm phán, lập kế hoạch bán hàng",
+                description="Phát triển khách hàng doanh nghiệp mới.",
+            ),
+            cjm.JobInputDto(
+                job_id="14",
+                title="Backend Developer Intern (C# / .NET)",
+                requirements="C#, ASP.NET Core, SQL Server, Entity Framework, Git",
+                description="Tham gia phát triển Web API bằng C# ASP.NET Core và SQL Server.",
+            ),
+        ]
+
+        cv_title = "Backend Developer Intern"
+        cv_skills = ["C#", "ASP.NET Core", "SQL Server", "Docker", "REST API", "Git"]
+        cv_exp = "Xây dựng REST API bằng C#, ASP.NET Core, SQL Server và triển khai Docker trên dự án SmartCV."
+        cv_text = f"{cv_title}. Kỹ năng: {', '.join(cv_skills)}. Kinh nghiệm: {cv_exp}"
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = cjm.JobVectorIndexStore(
+                npz_path=Path(tmpdir) / "jd_hybrid.npz",
+                meta_path=Path(tmpdir) / "jd_hybrid.json",
+            )
+            store.sync_jobs(ai_main.model, jobs)
+
+            rank = store.rank_job_ids(
+                ai_main.model,
+                resume_id=480,
+                cv_text=cv_text,
+                candidate_job_ids=[j.job_id for j in jobs],
+                cv_title=cv_title,
+                cv_skills=cv_skills,
+                cv_experience=cv_exp,
+            )
+            self.assertTrue(rank["success"])
+
+            # Đối chiếu điểm Vòng 2 cho toàn bộ danh sách theo đúng thứ tự Vòng 1 trả về
+            ordered_jobs = [next(j for j in jobs if j.job_id == jid) for jid in rank["ranked_job_ids"]]
+            stage2 = cjm.match_candidate_with_jobs(
+                ai_main.model,
+                cjm.CandidateJobMatchRequest(
+                    resume_id=480,
+                    cv_title=cv_title,
+                    cv_text=cv_text,
+                    cv_skills=cv_skills,
+                    cv_experience=cv_exp,
+                    jobs=ordered_jobs,
+                ),
+            )
+            scores = [r.match_score for r in stage2.results]
+            # Điểm Vòng 2 phải giảm dần đơn điệu 100% theo đúng thứ tự Vòng 1 (không bao giờ trang sau > trang trước)
+            self.assertEqual(scores, sorted(scores, reverse=True), f"Thứ tự điểm không đơn điệu: {scores}")
+
 
 if __name__ == "__main__":
     unittest.main()

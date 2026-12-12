@@ -1,0 +1,2197 @@
+[
+  {
+    "id": "js-01",
+    "title": "Tìm hai số có tổng bằng Target (Two Sum)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "HashMap",
+      "Frontend",
+      "Backend",
+      "Full-Stack"
+    ],
+    "prompt": "Cho mảng số nguyên `nums` và số nguyên `target`. Trả về mảng gồm 2 chỉ số `[i, j]` (`i < j`) sao cho `nums[i] + nums[j] === target`. Giả sử luôn có đúng 1 đáp án.",
+    "functionName": "twoSum",
+    "starterCode": "function twoSum(nums, target) {\n  // Viết lời giải của bạn tại đây\n  return [];\n}",
+    "solutionCode": "function twoSum(nums, target) {\n  const map = new Map();\n  for (let i = 0; i < nums.length; i++) {\n    const need = target - nums[i];\n    if (map.has(need)) return [map.get(need), i];\n    map.set(nums[i], i);\n  }\n  return [];\n}",
+    "explanation": "Dùng HashMap lưu giá trị đã duyệt cùng chỉ số của nó để tra cứu phần bù `target - nums[i]` trong O(1), tổng độ phức tạp O(n) thay vì hai vòng lặp lồng nhau O(n²).",
+    "testCases": [
+      {
+        "input": [
+          [
+            2,
+            7,
+            11,
+            15
+          ],
+          9
+        ],
+        "expected": [
+          0,
+          1
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            3,
+            2,
+            4
+          ],
+          6
+        ],
+        "expected": [
+          1,
+          2
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            3,
+            3
+          ],
+          6
+        ],
+        "expected": [
+          0,
+          1
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -3,
+            4,
+            3,
+            90
+          ],
+          0
+        ],
+        "expected": [
+          0,
+          2
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-02",
+    "title": "Kiểm tra chuỗi đối xứng (Valid Palindrome)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "String",
+      "Two Pointers",
+      "Frontend"
+    ],
+    "prompt": "Cho chuỗi `s`. Kiểm tra xem sau khi bỏ toàn bộ ký tự không phải chữ/số và chuyển về chữ thường, chuỗi có đọc xuôi ngược giống nhau hay không (trả về `true` hoặc `false`).",
+    "functionName": "isPalindrome",
+    "starterCode": "function isPalindrome(s) {\n  // Bỏ ký tự đặc biệt, không phân biệt hoa thường\n  return false;\n}",
+    "solutionCode": "function isPalindrome(s) {\n  const clean = s.toLowerCase().replace(/[^a-z0-9]/g, '');\n  let l = 0, r = clean.length - 1;\n  while (l < r) {\n    if (clean[l] !== clean[r]) return false;\n    l++; r--;\n  }\n  return true;\n}",
+    "explanation": "Chuẩn hóa chuỗi bằng regex `/[^a-z0-9]/g` rồi dùng kỹ thuật hai con trỏ từ hai đầu tiến vào giữa, độ phức tạp O(n).",
+    "testCases": [
+      {
+        "input": [
+          "A man, a plan, a canal: Panama"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "race a car"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          " "
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "0P"
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-03",
+    "title": "Loại bỏ phần tử trùng lặp giữ nguyên thứ tự",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Set",
+      "Frontend",
+      "Vue",
+      "React"
+    ],
+    "prompt": "Viết hàm `uniqueArray(arr)` trả về mảng mới chỉ giữ lần xuất hiện đầu tiên của mỗi phần tử theo đúng thứ tự ban đầu.",
+    "functionName": "uniqueArray",
+    "starterCode": "function uniqueArray(arr) {\n  // Trả về mảng đã khử trùng lặp\n  return [];\n}",
+    "solutionCode": "function uniqueArray(arr) {\n  return [...new Set(arr)];\n}",
+    "explanation": "`Set` trong JavaScript duy trì thứ tự chèn (insertion order) và khử trùng theo chuẩn SameValueZero trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            2,
+            3,
+            1,
+            4
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "a",
+            "b",
+            "a",
+            "c"
+          ]
+        ],
+        "expected": [
+          "a",
+          "b",
+          "c"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            5,
+            5,
+            5
+          ]
+        ],
+        "expected": [
+          5
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-04",
+    "title": "Đếm tần suất xuất hiện của từng từ",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "String",
+      "HashMap",
+      "Backend"
+    ],
+    "prompt": "Cho chuỗi văn bản `text` gồm các từ cách nhau bởi khoảng trắng. Trả về object đếm số lần xuất hiện của mỗi từ (không phân biệt hoa thường, bỏ khoảng trắng thừa).",
+    "functionName": "countWords",
+    "starterCode": "function countWords(text) {\n  // Trả về object { word: count }\n  return {};\n}",
+    "solutionCode": "function countWords(text) {\n  const res = {};\n  const words = text.trim().toLowerCase().split(/\\s+/).filter(Boolean);\n  for (const w of words) res[w] = (res[w] || 0) + 1;\n  return res;\n}",
+    "explanation": "Dùng `.trim().toLowerCase().split(/\\s+/).filter(Boolean)` để xử lý an toàn chuỗi rỗng và nhiều khoảng trắng liên tiếp.",
+    "testCases": [
+      {
+        "input": [
+          "JS is great and js is fast"
+        ],
+        "expected": {
+          "js": 2,
+          "is": 2,
+          "great": 1,
+          "and": 1,
+          "fast": 1
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          "  Hello   hello  "
+        ],
+        "expected": {
+          "hello": 2
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          "   "
+        ],
+        "expected": {},
+        "hidden": false
+      },
+      {
+        "input": [
+          "API rest api REST"
+        ],
+        "expected": {
+          "api": 2,
+          "rest": 2
+        },
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-05",
+    "title": "Kiểm tra đảo chữ (Valid Anagram)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "String",
+      "HashMap"
+    ],
+    "prompt": "Cho 2 chuỗi `s` và `t`. Trả về `true` nếu `t` là một phép hoán vị ký tự (anagram) của `s`, ngược lại trả về `false`.",
+    "functionName": "isAnagram",
+    "starterCode": "function isAnagram(s, t) {\n  // Kiểm tra 2 chuỗi có cùng tần suất ký tự không\n  return false;\n}",
+    "solutionCode": "function isAnagram(s, t) {\n  if (s.length !== t.length) return false;\n  const freq = {};\n  for (const ch of s) freq[ch] = (freq[ch] || 0) + 1;\n  for (const ch of t) {\n    if (!freq[ch]) return false;\n    freq[ch]--;\n  }\n  return true;\n}",
+    "explanation": "Đếm tần suất ký tự bằng bảng băm trong O(n), nhanh hơn sắp xếp O(n log n).",
+    "testCases": [
+      {
+        "input": [
+          "anagram",
+          "nagaram"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "rat",
+          "car"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          "aacc",
+          "ccac"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          "listen",
+          "silent"
+        ],
+        "expected": true,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-06",
+    "title": "Tìm phần tử lớn thứ hai trong mảng",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Logic"
+    ],
+    "prompt": "Cho mảng số `nums`. Tìm giá trị lớn thứ hai (khác giá trị lớn nhất). Nếu không tồn tại (mảng < 2 giá trị phân biệt), trả về `null`.",
+    "functionName": "secondLargest",
+    "starterCode": "function secondLargest(nums) {\n  // Trả về số lớn thứ hai hoặc null\n  return null;\n}",
+    "solutionCode": "function secondLargest(nums) {\n  let first = -Infinity, second = -Infinity;\n  for (const n of nums) {\n    if (n > first) { second = first; first = n; }\n    else if (n > second && n < first) { second = n; }\n  }\n  return second === -Infinity ? null : second;\n}",
+    "explanation": "Chỉ cần duyệt 1 vòng O(n) với 2 biến `first` và `second`, xử lý đúng cả số âm và phần tử trùng lặp.",
+    "testCases": [
+      {
+        "input": [
+          [
+            10,
+            5,
+            20,
+            8
+          ]
+        ],
+        "expected": 10,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            5,
+            5
+          ]
+        ],
+        "expected": null,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -10,
+            -3,
+            -20,
+            -3
+          ]
+        ],
+        "expected": -10,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            42
+          ]
+        ],
+        "expected": null,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-07",
+    "title": "Chia mảng thành các nhóm kích thước k (Chunk Array)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Frontend",
+      "Pagination"
+    ],
+    "prompt": "Viết hàm `chunkArray(arr, size)` chia mảng `arr` thành mảng các mảng con có độ dài tối đa `size` (`size >= 1`).",
+    "functionName": "chunkArray",
+    "starterCode": "function chunkArray(arr, size) {\n  // Chia arr thành từng lô kích thước size\n  return [];\n}",
+    "solutionCode": "function chunkArray(arr, size) {\n  if (size <= 0) return [];\n  const out = [];\n  for (let i = 0; i < arr.length; i += size) {\n    out.push(arr.slice(i, i + size));\n  }\n  return out;\n}",
+    "explanation": "Duyệt bước nhảy `size` và cắt lát `arr.slice(i, i + size)`, thường dùng khi phân lô gửi API hoặc dựng lưới UI.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          2
+        ],
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4
+          ],
+          2
+        ],
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            3,
+            4
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          3
+        ],
+        "expected": [],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2
+          ],
+          5
+        ],
+        "expected": [
+          [
+            1,
+            2
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-08",
+    "title": "Tìm số bị thiếu trong dãy 0..n (Missing Number)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Math"
+    ],
+    "prompt": "Cho mảng `nums` gồm `n` số nguyên phân biệt nằm trong đoạn `[0, n]`. Tìm số duy nhất bị thiếu trong đoạn đó.",
+    "functionName": "missingNumber",
+    "starterCode": "function missingNumber(nums) {\n  // Tìm số bị thiếu trong đoạn 0..n\n  return 0;\n}",
+    "solutionCode": "function missingNumber(nums) {\n  const n = nums.length;\n  const expected = (n * (n + 1)) / 2;\n  const actual = nums.reduce((acc, v) => acc + v, 0);\n  return expected - actual;\n}",
+    "explanation": "Dùng công thức tổng cấp số cộng `n*(n+1)/2` trừ đi tổng thực tế của mảng, độ phức tạp O(n) thời gian và O(1) bộ nhớ.",
+    "testCases": [
+      {
+        "input": [
+          [
+            3,
+            0,
+            1
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            1
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            9,
+            6,
+            4,
+            2,
+            3,
+            5,
+            7,
+            0,
+            1
+          ]
+        ],
+        "expected": 8,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1
+          ]
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-09",
+    "title": "Kiểm tra cặp ngoặc hợp lệ (Valid Parentheses)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Stack",
+      "String",
+      "Backend"
+    ],
+    "prompt": "Cho chuỗi `s` chỉ gồm các ký tự `(`, `)`, `{`, `}`, `[`, `]`. Kiểm tra các dấu ngoặc có đóng mở đúng cặp và đúng thứ tự hay không.",
+    "functionName": "isValidBrackets",
+    "starterCode": "function isValidBrackets(s) {\n  // Sử dụng Stack kiểm tra ngoặc hợp lệ\n  return false;\n}",
+    "solutionCode": "function isValidBrackets(s) {\n  const pairs = { ')': '(', '}': '{', ']': '[' };\n  const stack = [];\n  for (const ch of s) {\n    if (ch in pairs) {\n      if (stack.pop() !== pairs[ch]) return false;\n    } else {\n      stack.push(ch);\n    }\n  }\n  return stack.length === 0;\n}",
+    "explanation": "Đẩy ngoặc mở vào ngăn xếp (Stack); khi gặp ngoặc đóng thì pop phần tử đỉnh để đối chiếu cặp tương ứng.",
+    "testCases": [
+      {
+        "input": [
+          "()[]{}"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "(]"
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          "({[]})"
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          "((("
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-10",
+    "title": "Gộp 2 mảng đã sắp xếp tăng dần",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Two Pointers"
+    ],
+    "prompt": "Cho 2 mảng số nguyên `a` và `b` đều đã sắp xếp tăng dần. Trả về mảng mới gộp cả hai vẫn giữ thứ tự tăng dần trong O(m + n).",
+    "functionName": "mergeSorted",
+    "starterCode": "function mergeSorted(a, b) {\n  // Gộp 2 mảng đã sort không dùng .sort()\n  return [];\n}",
+    "solutionCode": "function mergeSorted(a, b) {\n  const res = [];\n  let i = 0, j = 0;\n  while (i < a.length && j < b.length) {\n    if (a[i] <= b[j]) res.push(a[i++]);\n    else res.push(b[j++]);\n  }\n  while (i < a.length) res.push(a[i++]);\n  while (j < b.length) res.push(b[j++]);\n  return res;\n}",
+    "explanation": "Kỹ thuật 2 con trỏ `i`, `j` giống bước Merge trong Merge Sort, đạt O(m + n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            3,
+            5
+          ],
+          [
+            2,
+            4,
+            6
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          [
+            1,
+            2
+          ]
+        ],
+        "expected": [
+          1,
+          2
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            2
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          2,
+          2,
+          3
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -5,
+            0
+          ],
+          [
+            -3,
+            4
+          ]
+        ],
+        "expected": [
+          -5,
+          -3,
+          0,
+          4
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-11",
+    "title": "Gom nhóm danh sách đối tượng theo khóa (GroupBy)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Frontend",
+      "Backend",
+      "Vue",
+      "React"
+    ],
+    "prompt": "Viết hàm `groupBy(items, key)` gom mảng đối tượng `items` thành object có key là giá trị của `item[key]` và value là mảng các phần tử tương ứng.",
+    "functionName": "groupBy",
+    "starterCode": "function groupBy(items, key) {\n  // Gom nhóm items theo thuộc tính key\n  return {};\n}",
+    "solutionCode": "function groupBy(items, key) {\n  return items.reduce((acc, item) => {\n    const k = String(item[key]);\n    if (!acc[k]) acc[k] = [];\n    acc[k].push(item);\n    return acc;\n  }, {});\n}",
+    "explanation": "Dùng `reduce` khởi tạo mảng theo từng khóa trong O(n), rất phổ biến khi nhóm dữ liệu từ API cho UI.",
+    "testCases": [
+      {
+        "input": [
+          [
+            {
+              "name": "A",
+              "dept": "IT"
+            },
+            {
+              "name": "B",
+              "dept": "HR"
+            },
+            {
+              "name": "C",
+              "dept": "IT"
+            }
+          ],
+          "dept"
+        ],
+        "expected": {
+          "IT": [
+            {
+              "name": "A",
+              "dept": "IT"
+            },
+            {
+              "name": "C",
+              "dept": "IT"
+            }
+          ],
+          "HR": [
+            {
+              "name": "B",
+              "dept": "HR"
+            }
+          ]
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          "dept"
+        ],
+        "expected": {},
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            {
+              "id": 1,
+              "level": 2
+            },
+            {
+              "id": 2,
+              "level": 2
+            }
+          ],
+          "level"
+        ],
+        "expected": {
+          "2": [
+            {
+              "id": 1,
+              "level": 2
+            },
+            {
+              "id": 2,
+              "level": 2
+            }
+          ]
+        },
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-12",
+    "title": "Làm phẳng mảng lồng nhau nhiều cấp (Deep Flatten)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Recursion",
+      "Array",
+      "Frontend"
+    ],
+    "prompt": "Viết hàm `flattenDeep(arr)` biến mảng lồng nhau bất kỳ độ sâu nào thành mảng 1 chiều (không dùng `.flat(Infinity)`).",
+    "functionName": "flattenDeep",
+    "starterCode": "function flattenDeep(arr) {\n  // Làm phẳng mảng nhiều cấp bằng đệ quy hoặc stack\n  return [];\n}",
+    "solutionCode": "function flattenDeep(arr) {\n  const res = [];\n  for (const item of arr) {\n    if (Array.isArray(item)) res.push(...flattenDeep(item));\n    else res.push(item);\n  }\n  return res;\n}",
+    "explanation": "Kiểm tra `Array.isArray(item)` và đệ quy mở từng lớp mảng con, độ phức tạp O(N) theo tổng số phần tử.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            [
+              2,
+              [
+                3,
+                [
+                  4
+                ]
+              ],
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [],
+            [
+              1
+            ],
+            [
+              [
+                2
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          1,
+          2
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                [
+                  "a"
+                ]
+              ]
+            ],
+            "b"
+          ]
+        ],
+        "expected": [
+          "a",
+          "b"
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-13",
+    "title": "Lợi nhuận mua bán cổ phiếu tối đa (1 lần giao dịch)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Greedy"
+    ],
+    "prompt": "Cho mảng `prices` là giá cổ phiếu theo từng ngày. Bạn chỉ được mua vào 1 ngày và bán vào 1 ngày sau đó. Trả về lợi nhuận tối đa (nếu không có lãi trả về `0`).",
+    "functionName": "maxProfit",
+    "starterCode": "function maxProfit(prices) {\n  // Tìm lợi nhuận lớn nhất khi mua trước bán sau\n  return 0;\n}",
+    "solutionCode": "function maxProfit(prices) {\n  let minPrice = Infinity, best = 0;\n  for (const p of prices) {\n    if (p < minPrice) minPrice = p;\n    else if (p - minPrice > best) best = p - minPrice;\n  }\n  return best;\n}",
+    "explanation": "Cập nhật giá thấp nhất tính tới hiện tại `minPrice` và lợi nhuận tốt nhất `p - minPrice` chỉ trong 1 lần duyệt O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            7,
+            1,
+            5,
+            3,
+            6,
+            4
+          ]
+        ],
+        "expected": 5,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            7,
+            6,
+            4,
+            3,
+            1
+          ]
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            2,
+            4,
+            1
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            10
+          ]
+        ],
+        "expected": 9,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-14",
+    "title": "Chuỗi con dài nhất không có ký tự lặp lại",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "String",
+      "Sliding Window",
+      "HashMap"
+    ],
+    "prompt": "Cho chuỗi `s`, trả về độ dài của chuỗi con liên tiếp dài nhất không chứa bất kỳ ký tự nào bị lặp lại.",
+    "functionName": "lengthOfLongestSubstring",
+    "starterCode": "function lengthOfLongestSubstring(s) {\n  // Dùng kỹ thuật cửa sổ trượt (Sliding Window)\n  return 0;\n}",
+    "solutionCode": "function lengthOfLongestSubstring(s) {\n  const lastSeen = new Map();\n  let left = 0, best = 0;\n  for (let right = 0; right < s.length; right++) {\n    const ch = s[right];\n    if (lastSeen.has(ch) && lastSeen.get(ch) >= left) {\n      left = lastSeen.get(ch) + 1;\n    }\n    lastSeen.set(ch, right);\n    best = Math.max(best, right - left + 1);\n  }\n  return best;\n}",
+    "explanation": "Cửa sổ trượt (Sliding Window) kết hợp Map lưu vị trí xuất hiện cuối cùng của ký tự giúp dịch `left` tức thì trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          "abcabcbb"
+        ],
+        "expected": 3,
+        "hidden": false
+      },
+      {
+        "input": [
+          "bbbbb"
+        ],
+        "expected": 1,
+        "hidden": false
+      },
+      {
+        "input": [
+          "pwwkew"
+        ],
+        "expected": 3,
+        "hidden": false
+      },
+      {
+        "input": [
+          ""
+        ],
+        "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          "abba"
+        ],
+        "expected": 2,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-15",
+    "title": "Gộp các khoảng thời gian giao nhau (Merge Intervals)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Sorting",
+      "Backend"
+    ],
+    "prompt": "Cho danh sách khoảng `[start, end]`. Gộp toàn bộ các khoảng giao nhau hoặc chạm nhau và trả về danh sách kết quả đã sắp xếp tăng dần theo `start`.",
+    "functionName": "mergeIntervals",
+    "starterCode": "function mergeIntervals(intervals) {\n  // Sắp xếp rồi gộp các khoảng chồng lấn\n  return [];\n}",
+    "solutionCode": "function mergeIntervals(intervals) {\n  if (!intervals.length) return [];\n  const sorted = intervals.map(x => [x[0], x[1]]).sort((a, b) => a[0] - b[0]);\n  const res = [sorted[0]];\n  for (let i = 1; i < sorted.length; i++) {\n    const last = res[res.length - 1];\n    if (sorted[i][0] <= last[1]) last[1] = Math.max(last[1], sorted[i][1]);\n    else res.push(sorted[i]);\n  }\n  return res;\n}",
+    "explanation": "Sắp xếp tăng dần theo điểm đầu `O(n log n)`, sau đó so sánh đầu khoảng mới với cuối khoảng gần nhất để gộp.",
+    "testCases": [
+      {
+        "input": [
+          [
+            [
+              1,
+              3
+            ],
+            [
+              2,
+              6
+            ],
+            [
+              8,
+              10
+            ],
+            [
+              15,
+              18
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            6
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            15,
+            18
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              4
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            5
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              4,
+              7
+            ],
+            [
+              1,
+              4
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            7
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              10
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              4,
+              8
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            10
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-16",
+    "title": "Tổng mảng con liên tiếp lớn nhất (Kadane)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Dynamic Programming"
+    ],
+    "prompt": "Cho mảng số nguyên `nums` (có ít nhất 1 phần tử, có thể chứa số âm). Tìm tổng lớn nhất của một mảng con liên tiếp khác rỗng.",
+    "functionName": "maxSubArray",
+    "starterCode": "function maxSubArray(nums) {\n  // Thuật toán Kadane O(n)\n  return 0;\n}",
+    "solutionCode": "function maxSubArray(nums) {\n  let cur = nums[0], best = nums[0];\n  for (let i = 1; i < nums.length; i++) {\n    cur = Math.max(nums[i], cur + nums[i]);\n    best = Math.max(best, cur);\n  }\n  return best;\n}",
+    "explanation": "Thuật toán Kadane: tại mỗi vị trí chọn nối tiếp mảng con trước hoặc bắt đầu lại từ chính phần tử hiện tại.",
+    "testCases": [
+      {
+        "input": [
+          [
+            -2,
+            1,
+            -3,
+            4,
+            -1,
+            2,
+            1,
+            -5,
+            4
+          ]
+        ],
+        "expected": 6,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1
+          ]
+        ],
+        "expected": 1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -5,
+            -2,
+            -8
+          ]
+        ],
+        "expected": -2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            4,
+            -1,
+            7,
+            8
+          ]
+        ],
+        "expected": 23,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-17",
+    "title": "Top K phần tử xuất hiện nhiều nhất",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "HashMap",
+      "Sorting"
+    ],
+    "prompt": "Cho mảng số nguyên `nums` và số nguyên dương `k`. Trả về mảng gồm `k` phần tử xuất hiện nhiều nhất, sắp xếp theo tần suất giảm dần (nếu bằng tần suất thì số nhỏ hơn đứng trước).",
+    "functionName": "topKFrequent",
+    "starterCode": "function topKFrequent(nums, k) {\n  // Trả về top k phần tử phổ biến nhất\n  return [];\n}",
+    "solutionCode": "function topKFrequent(nums, k) {\n  const freq = new Map();\n  for (const n of nums) freq.set(n, (freq.get(n) || 0) + 1);\n  return [...freq.entries()]\n    .sort((a, b) => b[1] - a[1] || a[0] - b[0])\n    .slice(0, k)\n    .map(e => e[0]);\n}",
+    "explanation": "Đếm tần suất bằng `Map` rồi sắp xếp theo `(freq desc, value asc)` và cắt lấy `k` phần tử đầu.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            1,
+            1,
+            2,
+            2,
+            3
+          ],
+          2
+        ],
+        "expected": [
+          1,
+          2
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            4,
+            4,
+            2,
+            2,
+            1
+          ],
+          2
+        ],
+        "expected": [
+          2,
+          4
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            7
+          ],
+          1
+        ],
+        "expected": [
+          7
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            3,
+            0,
+            1,
+            0
+          ],
+          1
+        ],
+        "expected": [
+          0
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-18",
+    "title": "Sao chép sâu đối tượng JSON (Deep Clone)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Object",
+      "Recursion",
+      "Frontend",
+      "Vue"
+    ],
+    "prompt": "Viết hàm `deepClone(value)` sao chép sâu dữ liệu gồm primitive, mảng và plain object (không dùng `structuredClone` hay `JSON.parse`).",
+    "functionName": "deepClone",
+    "starterCode": "function deepClone(value) {\n  // Sao chép sâu mảng và object lồng nhau\n  return value;\n}",
+    "solutionCode": "function deepClone(value) {\n  if (value === null || typeof value !== 'object') return value;\n  if (Array.isArray(value)) return value.map(deepClone);\n  const out = {};\n  for (const k of Object.keys(value)) out[k] = deepClone(value[k]);\n  return out;\n}",
+    "explanation": "Phân nhánh primitive/null trả thẳng, mảng dùng `.map(deepClone)`, object duyệt `Object.keys` đệ quy để tránh chia sẻ tham chiếu.",
+    "testCases": [
+      {
+        "input": [
+          {
+            "a": 1,
+            "b": {
+              "c": [
+                2,
+                3
+              ]
+            }
+          }
+        ],
+        "expected": {
+          "a": 1,
+          "b": {
+            "c": [
+              2,
+              3
+            ]
+          }
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            {
+              "x": 10
+            }
+          ]
+        ],
+        "expected": [
+          1,
+          {
+            "x": 10
+          }
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          null
+        ],
+        "expected": null,
+        "hidden": false
+      },
+      {
+        "input": [
+          {
+            "nested": {
+              "empty": []
+            }
+          }
+        ],
+        "expected": {
+          "nested": {
+            "empty": []
+          }
+        },
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-19",
+    "title": "Tìm kiếm nhị phân (Binary Search)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Binary Search",
+      "Array"
+    ],
+    "prompt": "Cho mảng số nguyên `nums` đã sắp xếp tăng dần và số `target`. Trả về chỉ số của `target` trong O(log n), hoặc `-1` nếu không tồn tại.",
+    "functionName": "binarySearch",
+    "starterCode": "function binarySearch(nums, target) {\n  // Tìm kiếm nhị phân O(log n)\n  return -1;\n}",
+    "solutionCode": "function binarySearch(nums, target) {\n  let l = 0, r = nums.length - 1;\n  while (l <= r) {\n    const mid = (l + r) >> 1;\n    if (nums[mid] === target) return mid;\n    if (nums[mid] < target) l = mid + 1;\n    else r = mid - 1;\n  }\n  return -1;\n}",
+    "explanation": "Thu hẹp nửa khoảng tìm kiếm sau mỗi lần so sánh với phần tử giữa `mid`, đạt độ phức tạp O(log n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            -1,
+            0,
+            3,
+            5,
+            9,
+            12
+          ],
+          9
+        ],
+        "expected": 4,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -1,
+            0,
+            3,
+            5,
+            9,
+            12
+          ],
+          2
+        ],
+        "expected": -1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5
+          ],
+          5
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          1
+        ],
+        "expected": -1,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-20",
+    "title": "Gom nhóm các từ đảo chữ (Group Anagrams)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "String",
+      "HashMap"
+    ],
+    "prompt": "Cho mảng chuỗi `strs`. Gom các từ là đảo chữ (anagram) của nhau vào cùng một nhóm. Mỗi nhóm sắp xếp từ theo thứ tự bảng chữ cái và các nhóm sắp xếp theo phần tử đầu tiên của nhóm.",
+    "functionName": "groupAnagrams",
+    "starterCode": "function groupAnagrams(strs) {\n  // Gom các từ anagram vào cùng nhóm\n  return [];\n}",
+    "solutionCode": "function groupAnagrams(strs) {\n  const map = new Map();\n  for (const s of strs) {\n    const key = s.split('').sort().join('');\n    if (!map.has(key)) map.set(key, []);\n    map.get(key).push(s);\n  }\n  return [...map.values()]\n    .map(g => g.sort())\n    .sort((a, b) => a[0].localeCompare(b[0]));\n}",
+    "explanation": "Chuẩn hóa mỗi từ bằng cách sắp xếp ký tự làm khóa đại diện (canonical key) trong Map.",
+    "testCases": [
+      {
+        "input": [
+          [
+            "eat",
+            "tea",
+            "tan",
+            "ate",
+            "nat",
+            "bat"
+          ]
+        ],
+        "expected": [
+          [
+            "ate",
+            "eat",
+            "tea"
+          ],
+          [
+            "bat"
+          ],
+          [
+            "nat",
+            "tan"
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            ""
+          ]
+        ],
+        "expected": [
+          [
+            ""
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "abc",
+            "bca",
+            "xyz"
+          ]
+        ],
+        "expected": [
+          [
+            "abc",
+            "bca"
+          ],
+          [
+            "xyz"
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-21",
+    "title": "Truy xuất giá trị lồng nhau theo đường dẫn (Safe Get)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Object",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Viết hàm `getByPath(obj, path, defaultValue)` đọc giá trị từ `obj` theo chuỗi `path` phân tách bằng dấu chấm (VD: `'user.profile.name'`). Nếu bất kỳ nhánh nào là `null`/`undefined`, trả về `defaultValue`.",
+    "functionName": "getByPath",
+    "starterCode": "function getByPath(obj, path, defaultValue) {\n  // Truy xuất an toàn giống lodash _.get\n  return defaultValue;\n}",
+    "solutionCode": "function getByPath(obj, path, defaultValue) {\n  if (!path) return defaultValue;\n  const keys = path.split('.');\n  let cur = obj;\n  for (const k of keys) {\n    if (cur == null || !(k in Object(cur))) return defaultValue;\n    cur = cur[k];\n  }\n  return cur === undefined ? defaultValue : cur;\n}",
+    "explanation": "Duyệt lần lượt từng segment của `path`, kiểm tra `cur == null` để tránh lỗi `TypeError: Cannot read properties of undefined`.",
+    "testCases": [
+      {
+        "input": [
+          {
+            "a": {
+              "b": {
+                "c": 42
+              }
+            }
+          },
+          "a.b.c",
+          null
+        ],
+        "expected": 42,
+        "hidden": false
+      },
+      {
+        "input": [
+          {
+            "a": {
+              "b": null
+            }
+          },
+          "a.b.c",
+          "fallback"
+        ],
+        "expected": "fallback",
+        "hidden": false
+      },
+      {
+        "input": [
+          {
+            "a": {
+              "count": 0
+            }
+          },
+          "a.count",
+          99
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          null,
+          "a.b",
+          "none"
+        ],
+        "expected": "none",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-22",
+    "title": "Chuyển đổi danh sách phẳng thành cây phân cấp (Array to Tree)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Tree",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Cho mảng node `{ id, parentId, name }` (node gốc có `parentId === null`). Xây dựng mảng cây gồm các node gốc, mỗi node có thêm thuộc tính `children: [...]`.",
+    "functionName": "buildTree",
+    "starterCode": "function buildTree(items) {\n  // Chuyển mảng phẳng thành cấu trúc cây trong O(n)\n  return [];\n}",
+    "solutionCode": "function buildTree(items) {\n  const map = new Map();\n  const roots = [];\n  for (const it of items) map.set(it.id, { ...it, children: [] });\n  for (const node of map.values()) {\n    if (node.parentId === null || !map.has(node.parentId)) roots.push(node);\n    else map.get(node.parentId).children.push(node);\n  }\n  return roots;\n}",
+    "explanation": "Dùng Map ánh xạ `id -> node` trong lần duyệt 1, sau đó nối mỗi node vào `children` của node cha trong lần duyệt 2 — tổng O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            {
+              "id": 1,
+              "parentId": null,
+              "name": "Root"
+            },
+            {
+              "id": 2,
+              "parentId": 1,
+              "name": "Child"
+            }
+          ]
+        ],
+        "expected": [
+          {
+            "id": 1,
+            "parentId": null,
+            "name": "Root",
+            "children": [
+              {
+                "id": 2,
+                "parentId": 1,
+                "name": "Child",
+                "children": []
+              }
+            ]
+          }
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            {
+              "id": 2,
+              "parentId": 1,
+              "name": "B"
+            },
+            {
+              "id": 1,
+              "parentId": null,
+              "name": "A"
+            }
+          ]
+        ],
+        "expected": [
+          {
+            "id": 1,
+            "parentId": null,
+            "name": "A",
+            "children": [
+              {
+                "id": 2,
+                "parentId": 1,
+                "name": "B",
+                "children": []
+              }
+            ]
+          }
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-23",
+    "title": "Tích các phần tử trừ chính nó (không dùng phép chia)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Prefix Sum",
+      "Algorithm"
+    ],
+    "prompt": "Cho mảng số nguyên `nums`. Trả về mảng `answer` sao cho `answer[i]` bằng tích toàn bộ phần tử trong `nums` ngoại trừ `nums[i]`, chạy trong O(n) và không dùng phép chia.",
+    "functionName": "productExceptSelf",
+    "starterCode": "function productExceptSelf(nums) {\n  // Dùng tích tiền tố (prefix) và hậu tố (suffix)\n  return [];\n}",
+    "solutionCode": "function productExceptSelf(nums) {\n  const n = nums.length;\n  const ans = new Array(n).fill(1);\n  let prefix = 1;\n  for (let i = 0; i < n; i++) { ans[i] = prefix; prefix *= nums[i]; }\n  let suffix = 1;\n  for (let i = n - 1; i >= 0; i--) { ans[i] *= suffix; suffix *= nums[i]; }\n  return ans.map(v => (Object.is(v, -0) ? 0 : v));\n}",
+    "explanation": "Lượt đi nhân tích bên trái (`prefix`), lượt về nhân thêm tích bên phải (`suffix`), xử lý an toàn phần tử `0` mà không cần chia.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ],
+        "expected": [
+          24,
+          12,
+          8,
+          6
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            -1,
+            1,
+            0,
+            -3,
+            3
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          9,
+          0,
+          0
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            2,
+            5
+          ]
+        ],
+        "expected": [
+          5,
+          2
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-24",
+    "title": "Dãy số nguyên liên tiếp dài nhất (Longest Consecutive)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "HashSet",
+      "Algorithm"
+    ],
+    "prompt": "Cho mảng số nguyên chưa sắp xếp `nums`. Trả về độ dài dãy số nguyên liên tiếp dài nhất (VD: `[100,4,200,1,3,2]` có dãy `1,2,3,4` dài `4`) trong O(n).",
+    "functionName": "longestConsecutive",
+    "starterCode": "function longestConsecutive(nums) {\n  // Dùng Set kiểm tra điểm bắt đầu dãy trong O(n)\n  return 0;\n}",
+    "solutionCode": "function longestConsecutive(nums) {\n  const set = new Set(nums);\n  let best = 0;\n  for (const n of set) {\n    if (!set.has(n - 1)) {\n      let cur = n, len = 1;\n      while (set.has(cur + 1)) { cur++; len++; }\n      if (len > best) best = len;\n    }\n  }\n  return best;\n}",
+    "explanation": "Chỉ đếm mở rộng từ các phần tử `n` không có `n - 1` trong Set, nhờ đó mỗi phần tử chỉ bị chạm tối đa 2 lần → O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            100,
+            4,
+            200,
+            1,
+            3,
+            2
+          ]
+        ],
+        "expected": 4,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            3,
+            7,
+            2,
+            5,
+            8,
+            4,
+            6,
+            0,
+            1
+          ]
+        ],
+        "expected": 9,
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            10,
+            10,
+            11
+          ]
+        ],
+        "expected": 2,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-25",
+    "title": "Đếm số mảng con có tổng bằng K (Subarray Sum Equals K)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Prefix Sum",
+      "HashMap",
+      "Algorithm"
+    ],
+    "prompt": "Cho mảng số nguyên `nums` (có thể có số âm) và số nguyên `k`. Trả về tổng số mảng con liên tiếp có tổng đúng bằng `k`.",
+    "functionName": "subarraySum",
+    "starterCode": "function subarraySum(nums, k) {\n  // Prefix Sum + HashMap O(n)\n  return 0;\n}",
+    "solutionCode": "function subarraySum(nums, k) {\n  const map = new Map([[0, 1]]);\n  let sum = 0, count = 0;\n  for (const n of nums) {\n    sum += n;\n    count += map.get(sum - k) || 0;\n    map.set(sum, (map.get(sum) || 0) + 1);\n  }\n  return count;\n}",
+    "explanation": "Nếu `prefixSum[j] - prefixSum[i] === k` thì đoạn `(i, j]` có tổng bằng `k`. Lưu tần suất `prefixSum` trong Map giúp đếm trong O(n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            1,
+            1
+          ],
+          2
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3
+          ],
+          3
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            -1,
+            0
+          ],
+          0
+        ],
+        "expected": 3,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-26",
+    "title": "Đổi tiền bằng ít đồng xu nhất (Coin Change)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Dynamic Programming",
+      "Algorithm"
+    ],
+    "prompt": "Cho mảng mệnh giá xu `coins` và tổng tiền `amount`. Trả về số lượng xu ít nhất để tạo thành `amount` (số lượng mỗi loại xu không giới hạn), hoặc `-1` nếu không thể đổi.",
+    "functionName": "coinChange",
+    "starterCode": "function coinChange(coins, amount) {\n  // Quy hoạch động bottom-up\n  return -1;\n}",
+    "solutionCode": "function coinChange(coins, amount) {\n  const dp = new Array(amount + 1).fill(Infinity);\n  dp[0] = 0;\n  for (let a = 1; a <= amount; a++) {\n    for (const c of coins) {\n      if (a - c >= 0 && dp[a - c] + 1 < dp[a]) dp[a] = dp[a - c] + 1;\n    }\n  }\n  return dp[amount] === Infinity ? -1 : dp[amount];\n}",
+    "explanation": "Quy hoạch động `dp[a] = min(dp[a - c] + 1)` với mọi mệnh giá `c <= a`, độ phức tạp O(amount * coins.length).",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            2,
+            5
+          ],
+          11
+        ],
+        "expected": 3,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            2
+          ],
+          3
+        ],
+        "expected": -1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1
+          ],
+          0
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            4
+          ],
+          6
+        ],
+        "expected": 2,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-27",
+    "title": "Mô phỏng bộ nhớ đệm LRU Cache",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Data Structures",
+      "Backend",
+      "System Design"
+    ],
+    "prompt": "Cho sức chứa `capacity` và mảng thao tác `ops` gồm `['put', key, val]` hoặc `['get', key]`. Trả về mảng kết quả của toàn bộ lệnh `get` (trả `-1` nếu cache miss), áp dụng chính sách loại bỏ LRU (ít dùng gần đây nhất).",
+    "functionName": "runLruCache",
+    "starterCode": "function runLruCache(capacity, ops) {\n  // Dùng Map giữ thứ tự truy cập gần nhất\n  return [];\n}",
+    "solutionCode": "function runLruCache(capacity, ops) {\n  const cache = new Map();\n  const out = [];\n  for (const op of ops) {\n    if (op[0] === 'get') {\n      const k = op[1];\n      if (!cache.has(k)) { out.push(-1); continue; }\n      const v = cache.get(k);\n      cache.delete(k); cache.set(k, v);\n      out.push(v);\n    } else if (op[0] === 'put') {\n      const [, k, v] = op;\n      if (cache.has(k)) cache.delete(k);\n      cache.set(k, v);\n      if (cache.size > capacity) cache.delete(cache.keys().next().value);\n    }\n  }\n  return out;\n}",
+    "explanation": "`Map` trong JS giữ nguyên thứ tự chèn: xóa rồi `set` lại sẽ đẩy phần tử về cuối (MRU), còn `cache.keys().next().value` chính là khóa LRU cần đuổi trong O(1).",
+    "testCases": [
+      {
+        "input": [
+          2,
+          [
+            [
+              "put",
+              1,
+              1
+            ],
+            [
+              "put",
+              2,
+              2
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "put",
+              3,
+              3
+            ],
+            [
+              "get",
+              2
+            ],
+            [
+              "get",
+              3
+            ]
+          ]
+        ],
+        "expected": [
+          1,
+          -1,
+          3
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          1,
+          [
+            [
+              "put",
+              1,
+              10
+            ],
+            [
+              "put",
+              2,
+              20
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              2
+            ]
+          ]
+        ],
+        "expected": [
+          -1,
+          20
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              "put",
+              1,
+              1
+            ],
+            [
+              "put",
+              2,
+              2
+            ],
+            [
+              "put",
+              1,
+              10
+            ],
+            [
+              "put",
+              3,
+              3
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              2
+            ]
+          ]
+        ],
+        "expected": [
+          10,
+          -1
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-28",
+    "title": "Kiểm tra điều kiện hoàn thành khóa học (Cycle Detection)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Graph",
+      "Topological Sort",
+      "Algorithm"
+    ],
+    "prompt": "Có `numCourses` môn học đánh số `0..n-1` và mảng điều kiện tiên quyết `prerequisites` gồm các cặp `[a, b]` (phải học `b` trước khi học `a`). Trả về `true` nếu có thể học hết tất cả môn (đồ thị không có chu trình).",
+    "functionName": "canFinish",
+    "starterCode": "function canFinish(numCourses, prerequisites) {\n  // Thuật toán Kahn (Topological Sort)\n  return false;\n}",
+    "solutionCode": "function canFinish(numCourses, prerequisites) {\n  const indeg = new Array(numCourses).fill(0);\n  const adj = Array.from({ length: numCourses }, () => []);\n  for (const [a, b] of prerequisites) { adj[b].push(a); indeg[a]++; }\n  const q = [];\n  for (let i = 0; i < numCourses; i++) if (indeg[i] === 0) q.push(i);\n  let visited = 0;\n  while (q.length) {\n    const u = q.shift(); visited++;\n    for (const v of adj[u]) { if (--indeg[v] === 0) q.push(v); }\n  }\n  return visited === numCourses;\n}",
+    "explanation": "Thuật toán Kahn (BFS theo bậc vào `indegree`): nếu số đỉnh duyệt được bằng `numCourses` thì đồ thị không chứa chu trình.",
+    "testCases": [
+      {
+        "input": [
+          2,
+          [
+            [
+              1,
+              0
+            ]
+          ]
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          4,
+          [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              2
+            ]
+          ]
+        ],
+        "expected": true,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-29",
+    "title": "Đánh giá biểu thức hậu tố (Reverse Polish Notation)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Stack",
+      "Backend"
+    ],
+    "prompt": "Cho mảng token `tokens` biểu diễn biểu thức hậu tố gồm số nguyên và toán tử `+`, `-`, `*`, `/` (phép chia lấy phần nguyên hướng về 0). Trả về kết quả số nguyên.",
+    "functionName": "evalRPN",
+    "starterCode": "function evalRPN(tokens) {\n  // Dùng Stack tính biểu thức hậu tố\n  return 0;\n}",
+    "solutionCode": "function evalRPN(tokens) {\n  const st = [];\n  for (const t of tokens) {\n    if (t === '+' || t === '-' || t === '*' || t === '/') {\n      const b = st.pop(), a = st.pop();\n      if (t === '+') st.push(a + b);\n      else if (t === '-') st.push(a - b);\n      else if (t === '*') st.push(a * b);\n      else st.push(Math.trunc(a / b));\n    } else st.push(Number(t));\n  }\n  return st[0];\n}",
+    "explanation": "Khi gặp toán tử, pop `b` rồi `a` (chú ý thứ tự phép trừ/chia), dùng `Math.trunc(a / b)` để làm tròn hướng về 0 đúng chuẩn.",
+    "testCases": [
+      {
+        "input": [
+          [
+            "2",
+            "1",
+            "+",
+            "3",
+            "*"
+          ]
+        ],
+        "expected": 9,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "4",
+            "13",
+            "5",
+            "/",
+            "+"
+          ]
+        ],
+        "expected": 6,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "10",
+            "6",
+            "9",
+            "3",
+            "+",
+            "-11",
+            "*",
+            "/",
+            "*",
+            "17",
+            "+",
+            "5",
+            "+"
+          ]
+        ],
+        "expected": 22,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-30",
+    "title": "Biến đổi chuỗi truy vấn URL thành Object (Parse Query String)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "String",
+      "Web",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Viết hàm `parseQuery(qs)` chuyển chuỗi query (có thể bắt đầu bằng `?`) thành object. Nếu 1 khóa xuất hiện nhiều lần, gộp giá trị thành mảng theo thứ tự xuất hiện; giải mã URI (`decodeURIComponent`) và bỏ cặp khóa rỗng.",
+    "functionName": "parseQuery",
+    "starterCode": "function parseQuery(qs) {\n  // Phân tích query string xử lý cả khóa lặp\n  return {};\n}",
+    "solutionCode": "function parseQuery(qs) {\n  const out = {};\n  const clean = (qs || '').replace(/^\\?/, '').trim();\n  if (!clean) return out;\n  for (const part of clean.split('&')) {\n    if (!part) continue;\n    const eq = part.indexOf('=');\n    const k = decodeURIComponent(eq === -1 ? part : part.slice(0, eq));\n    const v = decodeURIComponent(eq === -1 ? '' : part.slice(eq + 1));\n    if (!k) continue;\n    if (!(k in out)) out[k] = v;\n    else if (Array.isArray(out[k])) out[k].push(v);\n    else out[k] = [out[k], v];\n  }\n  return out;\n}",
+    "explanation": "Dùng `indexOf('=')` thay vì `split('=')` để không cắt mất dấu `=` nằm trong giá trị (như token base64), và gộp mảng khi khóa lặp.",
+    "testCases": [
+      {
+        "input": [
+          "?page=2&sort=match"
+        ],
+        "expected": {
+          "page": "2",
+          "sort": "match"
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          "tag=js&tag=sql&q=hello%20world"
+        ],
+        "expected": {
+          "tag": [
+            "js",
+            "sql"
+          ],
+          "q": "hello world"
+        },
+        "hidden": false
+      },
+      {
+        "input": [
+          ""
+        ],
+        "expected": {},
+        "hidden": false
+      },
+      {
+        "input": [
+          "?token=abc==&a=1&a=2&a=3"
+        ],
+        "expected": {
+          "token": "abc==",
+          "a": [
+            "1",
+            "2",
+            "3"
+          ]
+        },
+        "hidden": true
+      }
+    ]
+  }
+]
