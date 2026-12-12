@@ -967,6 +967,17 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
+            // Tự động chuyển trạng thái từ Chờ xử lý (Pending) sang Đang xem xét (Reviewing) khi NTD mở xem CV
+            if (string.Equals(application.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+            {
+                application.Status = "Reviewing";
+                if (application.Resume != null && application.Resume.UserID > 0)
+                {
+                    await SyncTrackerForApplicationAsync(application, application.Resume.UserID, "Nhà tuyển dụng đã xem hồ sơ CV của bạn");
+                }
+                await _context.SaveChangesAsync();
+            }
+
             if (application.Resume != null)
             {
                 var candidateUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == application.Resume.UserID);
@@ -1002,9 +1013,15 @@ namespace DoAnCS.Controllers
                     var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == request.ResumeId && r.UserID == userId);
                     if (resume == null) return Json(new { success = false, message = "Lỗi: Không tìm thấy CV hoặc CV không thuộc về bạn." });
 
-                    // Validate Job
+                    // Validate Job (chặn tin không còn mở hoặc đã quá hạn nộp hồ sơ)
                     var job = await _context.Jobs.FindAsync(request.JobId);
                     if (job == null) return Json(new { success = false, message = "Lỗi: Tin tuyển dụng không tồn tại hoặc đã bị xóa." });
+
+                    if (job.Status != 1)
+                        return Json(new { success = false, message = "Tin tuyển dụng này hiện không còn mở nhận hồ sơ." });
+
+                    if (job.Deadline.HasValue && job.Deadline.Value.Date < DateTime.Today)
+                        return Json(new { success = false, message = $"Tin tuyển dụng này đã hết hạn nộp hồ sơ (hạn nộp: {job.Deadline.Value:dd/MM/yyyy})." });
 
                     // Kiểm tra đơn đang hoạt động (chặn mọi trạng thái trừ Rejected / Withdrawn / DeclinedOffer)
                     bool alreadyApplied = await _context.Applications
@@ -1086,6 +1103,27 @@ namespace DoAnCS.Controllers
                         $"Ứng tuyển thành công",
                         $"Bạn đã nộp đơn ứng tuyển vị trí \"{job.Title}\". Hãy chờ nhà tuyển dụng phản hồi.",
                         "/Account/Applications");
+
+                    // Gửi thông báo realtime cho các Nhà tuyển dụng thuộc công ty đăng tin, click vào mở thẳng /Jobs/Candidates/{jobId}
+                    var candidateName = await _context.Users
+                        .Where(u => u.UserID == userId)
+                        .Select(u => u.FullName)
+                        .FirstOrDefaultAsync();
+                    string displayCandidate = !string.IsNullOrWhiteSpace(candidateName) ? candidateName : "Một ứng viên";
+
+                    var companyRecruiterIds = await _context.Users
+                        .Where(u => u.CompanyID == job.CompanyID && u.Role == "Recruiter" && u.UserID != userId)
+                        .Select(u => u.UserID)
+                        .ToListAsync();
+
+                    foreach (var recruiterId in companyRecruiterIds)
+                    {
+                        await NotificationController.CreateNotification(
+                            _context, _hubContext, recruiterId, "Application",
+                            "Ứng viên mới ứng tuyển",
+                            $"{displayCandidate} vừa nộp hồ sơ vào vị trí \"{job.Title}\".",
+                            $"/Jobs/Candidates/{job.JobID}");
+                    }
 
                     return Json(new { success = true, message = "Ứng tuyển thành công!" });
                 }

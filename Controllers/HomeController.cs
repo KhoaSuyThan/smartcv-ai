@@ -602,6 +602,10 @@ namespace DoAnCS.Controllers
             // Lấy danh sách CV của người dùng (nếu đã đăng nhập) và xử lý Thẻ AI So khớp
             var matchCardVm = new JobMatchCardViewModel();
             ViewBag.IsJobSaved = false;
+            ViewBag.HasActiveApplication = false;
+            ViewBag.ActiveApplicationStatus = null;
+            ViewBag.IsJobClosed = jobDb.Status != 1;
+            ViewBag.IsJobExpired = jobDb.Deadline.HasValue && jobDb.Deadline.Value.Date < DateTime.Today;
 
             if (User.Identity?.IsAuthenticated == true)
             {
@@ -609,6 +613,17 @@ namespace DoAnCS.Controllers
                 if (int.TryParse(userIdClaim, out int userId))
                 {
                     ViewBag.IsJobSaved = await _context.SavedJobs.AnyAsync(s => s.UserId == userId && s.JobId == id);
+
+                    // Kiểm tra đơn ứng tuyển đang hoạt động để khóa nút ứng tuyển trùng trên UI
+                    var inactiveAppStatuses = new[] { "Rejected", "Từ chối", "Withdrawn", "DeclinedOffer" };
+                    var activeApp = await _context.Applications
+                        .AsNoTracking()
+                        .Where(a => a.JobID == id && a.Resume.UserID == userId && !inactiveAppStatuses.Contains(a.Status))
+                        .OrderByDescending(a => a.AppliedAt)
+                        .Select(a => new { a.Status })
+                        .FirstOrDefaultAsync();
+                    ViewBag.HasActiveApplication = activeApp != null;
+                    ViewBag.ActiveApplicationStatus = activeApp?.Status;
                     var userResumes = await _context.Resumes
                         .Where(r => r.UserID == userId)
                         .OrderByDescending(r => r.IsPublic)

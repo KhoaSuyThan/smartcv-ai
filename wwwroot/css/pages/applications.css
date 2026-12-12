@@ -121,18 +121,86 @@
     }
 }
 
-/* Cột & Thẻ Kanban đồng bộ --scv-* */
+/* Cột & Thẻ Kanban đồng bộ --scv-*, thu gọn chiều cao thẻ & cuộn dọc 3 thẻ + 1 phần thẻ thứ 4 */
 .scv-apps-page .kanban-column {
     background-color: var(--scv-surface-muted) !important;
     border: 1px solid var(--scv-border) !important;
     border-radius: var(--scv-radius-md) !important;
+    min-height: 490px;
+}
+
+.scv-apps-page .kanban-column-list {
+    padding: 0.55rem;
+    gap: 0.5rem;
+    max-height: 440px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.55);
 }
 
 .scv-apps-page .kanban-card {
     background-color: var(--scv-surface) !important;
     border: 1px solid var(--scv-border) !important;
     border-radius: 10px !important;
+    padding: 0.62rem 0.72rem !important;
     box-shadow: var(--scv-shadow-sm) !important;
+    flex-shrink: 0;
+}
+
+.scv-apps-page .kanban-card-logo,
+.scv-apps-page .kanban-card-monogram {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.scv-apps-page .kanban-card-job-title {
+    font-size: 0.84rem;
+    line-height: 1.28;
+}
+
+.scv-apps-page .kanban-card-company {
+    font-size: 0.74rem;
+    margin-top: 1px;
+}
+
+.scv-apps-page .kanban-card-meta {
+    gap: 0.14rem;
+    margin-top: 0.35rem;
+    font-size: 0.73rem;
+}
+
+.scv-apps-page .kanban-stage-box {
+    margin-top: 0.38rem;
+    padding: 0.36rem 0.5rem;
+}
+
+.scv-apps-page .kanban-pill {
+    padding: 0.14rem 0.5rem;
+    font-size: 0.68rem;
+}
+
+.scv-apps-page .kanban-card-footer {
+    padding-top: 0.42rem;
+    margin-top: 0.45rem;
 }
 
 .scv-apps-page .kanban-card:hover {
