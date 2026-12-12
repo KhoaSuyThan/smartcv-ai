@@ -79,7 +79,7 @@
             @foreach (var item in Model)
             {
                 <div class="col">
-                    <div class="card h-100 border-0 shadow-sm template-card rounded-4 overflow-hidden mx-auto" style="max-width: 96%; background-color: #ffffff !important;">
+                    <div class="card h-100 shadow-sm admin-tpl-card rounded-4 overflow-hidden mx-auto" style="max-width: 96%;">
                         <div class="cv-preview-box position-relative" id="preview-box-@item.Id">
                             @if (!string.IsNullOrWhiteSpace(item.BlueprintJson))
                             {
@@ -123,12 +123,12 @@
                             }
                         </div>
 
-                        <div class="card-body p-3">
-                            <h6 class="fw-bold text-dark text-truncate mb-2" style="font-size: 0.9rem;" title="@item.TemplateName">@item.TemplateName</h6>
-                            <p class="text-muted small text-truncate mb-2">@(string.IsNullOrEmpty(item.IndustryCategory) ? "N/A" : item.IndustryCategory)</p>
+                        <div class="card-body p-3 admin-tpl-body">
+                            <h6 class="fw-bold text-truncate mb-2 admin-tpl-title" title="@item.TemplateName">@item.TemplateName</h6>
+                            <p class="small text-truncate mb-2 admin-tpl-cat">@(string.IsNullOrEmpty(item.IndustryCategory) ? "N/A" : item.IndustryCategory)</p>
 
                             <div class="d-flex justify-content-between align-items-center">
-                                <span class="badge bg-light text-muted border px-2 py-1" style="font-size: 0.65rem;">ID: #@item.Id</span>
+                                <span class="badge px-2 py-1 admin-tpl-id">ID: #@item.Id</span>
 
                                 <div class="d-flex gap-1 align-items-center">
                                     @* Nút Mở trực tiếp trong Studio *@
@@ -409,9 +409,14 @@
     .scv-admin-a4-stage .a4-preview-skeleton { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #94a3b8; }
     .svg-fallback-box { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #f8fafc; }
     .svg-fallback-box svg { width: 82%; height: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-    .template-card { transition: all 0.3s ease; border: 1px solid rgba(0,0,0,0.05) !important; }
-    .template-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important; }
-    .template-card:hover .cv-preview-box > img { transform: scale(1.06); }
+    /* Thoát khỏi .template-card của site.css (đang ép chữ đen #212529 !important trên Dark Mode) */
+    .admin-tpl-card { transition: all 0.25s ease; background-color: var(--scv-surface) !important; border: 1px solid var(--scv-border) !important; }
+    .admin-tpl-card:hover { transform: translateY(-4px); border-color: var(--scv-accent-border) !important; box-shadow: var(--scv-shadow-md) !important; }
+    .admin-tpl-card:hover .cv-preview-box > img { transform: scale(1.06); }
+    .admin-tpl-body { background-color: var(--scv-surface) !important; border-top: 1px solid var(--scv-border); }
+    .admin-tpl-title { font-size: 0.9rem; color: var(--scv-text) !important; }
+    .admin-tpl-cat { color: var(--scv-text-muted) !important; }
+    .admin-tpl-id { font-size: 0.65rem; background-color: var(--scv-surface-muted) !important; color: var(--scv-text-secondary) !important; border: 1px solid var(--scv-border) !important; }
     .status-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); display: flex; justify-content: center; align-items: center; z-index: 10; }
     .btn-white { background: #ffffff; }
     .cursor-pointer { cursor: pointer; }

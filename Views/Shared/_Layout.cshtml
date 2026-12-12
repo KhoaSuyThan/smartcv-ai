@@ -542,42 +542,32 @@
                             </a>
                         </li>
 
-                        @* Menu Mẫu CV: Điều hướng Kho Mẫu Vue và Kho Mẫu Canvas Studio *@
+                        @* Menu Mẫu CV: Hiển thị CV Canvas (Chính thức) ở trên và CV Vue (Cổ điển/Đối chiếu) ở dưới cho mọi người *@
                         @if (!User.IsInRole("Recruiter"))
                         {
-                            @if (User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item dropdown dropdown-hover">
-                                    <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder" || ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active" : "")"
-                                       id="templatesDropdown" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="fas fa-id-card me-1"></i> Mẫu CV <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
-                                    </a>
-                                    <ul class="dropdown-menu dropdown-menu-hover shadow border-0 mt-0" aria-labelledby="templatesDropdown">
-                                        <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active-item" : "")"
-                                               asp-controller="Resume" asp-action="VueTemplates">
-                                                <i class="fas fa-layer-group text-primary me-2"></i> Mẫu CV Vue chính thức
-                                            </a>
-                                        </li>
-                                        <li><hr class="dropdown-divider my-1 opacity-10"></li>
-                                        <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active-item" : "")"
-                                               asp-controller="Resume" asp-action="CanvasTemplates" style="color: #0284c7 !important;">
-                                                <i class="fas fa-wand-magic-sparkles me-2"></i> Mẫu CV Canvas Studio
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </li>
-                            }
-                            else
-                            {
-                                <li class="nav-item">
-                                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active" : "")"
-                                       asp-controller="Resume" asp-action="VueTemplates">
-                                        <i class="fas fa-id-card me-1"></i> Mẫu CV
-                                    </a>
-                                </li>
-                            }
+                            <li class="nav-item dropdown dropdown-hover">
+                                <a class="nav-link d-inline-flex align-items-center @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio" || ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active" : "")"
+                                   id="templatesDropdown" asp-controller="Resume" asp-action="CanvasTemplates">
+                                    <i class="fas fa-id-card me-1"></i> Mẫu CV <i class="fas fa-chevron-down ms-1" style="font-size: 0.7rem; opacity: 0.85;"></i>
+                                </a>
+                                <ul class="dropdown-menu dropdown-menu-hover shadow border-0 mt-0" aria-labelledby="templatesDropdown">
+                                    <li>
+                                        <a class="dropdown-item py-2 px-3 fw-bold d-flex align-items-center justify-content-between gap-2 @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "CanvasTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Studio") ? "active-item" : "")"
+                                           asp-controller="Resume" asp-action="CanvasTemplates">
+                                            <span><i class="fas fa-wand-magic-sparkles text-primary me-2"></i>Mẫu CV Canvas</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="font-size: 0.65rem;">Chính thức</span>
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider my-1 opacity-10"></li>
+                                    <li>
+                                        <a class="dropdown-item py-2 px-3 fw-medium text-secondary d-flex align-items-center justify-content-between gap-2 @(ViewContext.RouteData.Values["controller"]?.ToString() == "Resume" && (ViewContext.RouteData.Values["action"]?.ToString() == "VueTemplates" || ViewContext.RouteData.Values["action"]?.ToString() == "Builder") ? "active-item" : "")"
+                                           asp-controller="Resume" asp-action="VueTemplates">
+                                            <span><i class="fas fa-layer-group me-2 opacity-75"></i>Mẫu CV Vue</span>
+                                            <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.65rem;">Cổ điển</span>
+                                        </a>
+                                    </li>
+                                </ul>
+                            </li>
                         }
 
                         @if (User.Identity != null && User.Identity.IsAuthenticated && (User.IsInRole("User") || User.IsInRole("Admin")))
@@ -932,8 +922,8 @@
                             <!-- Nhóm Dữ liệu -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                                <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu thiết kế CV</a>
-                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette' style="color: #0284c7;"></i> Mẫu CV Canvas</a>
+                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                                <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                                 <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                                 <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
                                 <a href="/Admin/UpgradeRequests" class="menu-item @(currentAction == "UpgradeRequests" ? "active" : "")"><i class='bx bxs-crown text-warning'></i> Yêu cầu nâng cấp</a>
@@ -984,8 +974,8 @@
                 <!-- Nhóm Dữ liệu -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <div class="menu-label mb-2 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                    <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu thiết kế CV</a>
-                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette' style="color: #0284c7;"></i> Mẫu CV Canvas</a>
+                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                    <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                     <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                     <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
                     <a href="/Admin/UpgradeRequests" class="menu-item @(currentAction == "UpgradeRequests" ? "active" : "")"><i class='bx bxs-crown text-warning'></i> Yêu cầu nâng cấp</a>
@@ -1019,7 +1009,7 @@
                 <div class="col-lg-2 col-md-6">
                     <h6 class="fw-bold mb-3">Dịch vụ</h6>
                     <ul class="list-unstyled">
-                        <li><a asp-controller="Resume" asp-action="VueTemplates" class="footer-link">Kho mẫu CV</a></li>
+                        <li><a asp-controller="Resume" asp-action="CanvasTemplates" class="footer-link">Kho mẫu CV</a></li>
                         <li><a asp-controller="Home" asp-action="Jobs" class="footer-link">Tìm việc làm</a></li>
                         <li>
                             @if (User.Identity.IsAuthenticated)

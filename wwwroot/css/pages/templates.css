@@ -1,7 +1,7 @@
 /* ============================================================================
    SMARTCV TEMPLATES CATALOG STYLES (Tầng 2 — Cô lập 100% trong .scv-tpl-page)
-   - .scv-tpl-vue    : Chủ đạo Xanh dương (Sản phẩm chính)
-   - .scv-tpl-canvas : Chủ đạo Xanh lá (Bản thử nghiệm Beta)
+   - .scv-tpl-canvas : Chủ đạo Xanh dương Technical Blue (Kho mẫu CV chính thức)
+   - .scv-tpl-vue    : Chủ đạo Slate trung tính (Kho mẫu CV Vue cổ điển / đối chiếu)
    Thoát hoàn toàn khỏi rule .card / .template-card đè màu của site.css
    ============================================================================ */
 
@@ -12,8 +12,8 @@
     padding: 1.25rem 0 3.5rem;
 }
 
-/* Chủ đề 1: VueTemplates — Xanh dương */
-.scv-tpl-vue {
+/* Chủ đề 1: CanvasTemplates — Technical Blue (Kho mẫu CV chính thức) */
+.scv-tpl-canvas {
     --tpl-accent: var(--scv-accent);
     --tpl-accent-hover: var(--scv-accent-hover);
     --tpl-accent-soft: var(--scv-accent-soft);
@@ -25,34 +25,31 @@
     --tpl-header-desc: #475569;
 }
 
-[data-bs-theme="dark"] .scv-tpl-vue {
+[data-bs-theme="dark"] .scv-tpl-canvas {
     --tpl-header-bg: linear-gradient(135deg, rgba(30, 58, 138, 0.28) 0%, rgba(15, 23, 42, 0.96) 100%);
     --tpl-header-border: rgba(96, 165, 250, 0.32);
     --tpl-header-title: #f8fafc;
     --tpl-header-desc: #cbd5e1;
 }
 
-/* Chủ đề 2: CanvasTemplates — Xanh lá (Bản thử nghiệm Beta) */
-.scv-tpl-canvas {
-    --tpl-accent: #16a34a;
-    --tpl-accent-hover: #15803d;
-    --tpl-accent-soft: var(--scv-success-bg);
-    --tpl-accent-border: var(--scv-success-border);
-    --tpl-accent-text: var(--scv-success);
-    --tpl-header-bg: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
-    --tpl-header-border: #bbf7d0;
-    --tpl-header-title: #0f172a;
-    --tpl-header-desc: #475569;
+/* Chủ đề 2: VueTemplates — Slate trung tính (Phiên bản cổ điển để đối chiếu) */
+.scv-tpl-vue {
+    --tpl-accent: var(--scv-accent);
+    --tpl-accent-hover: var(--scv-accent-hover);
+    --tpl-accent-soft: var(--scv-accent-soft);
+    --tpl-accent-border: var(--scv-accent-border);
+    --tpl-accent-text: var(--scv-accent);
+    --tpl-header-bg: var(--scv-surface);
+    --tpl-header-border: var(--scv-border);
+    --tpl-header-title: var(--scv-text);
+    --tpl-header-desc: var(--scv-text-secondary);
 }
 
-[data-bs-theme="dark"] .scv-tpl-canvas {
-    --tpl-accent: #22c55e;
-    --tpl-accent-hover: #16a34a;
-    --tpl-accent-text: #4ade80;
-    --tpl-header-bg: linear-gradient(135deg, rgba(20, 83, 45, 0.32) 0%, rgba(15, 23, 42, 0.96) 100%);
-    --tpl-header-border: rgba(74, 222, 128, 0.32);
-    --tpl-header-title: #f8fafc;
-    --tpl-header-desc: #cbd5e1;
+[data-bs-theme="dark"] .scv-tpl-vue {
+    --tpl-header-bg: var(--scv-surface);
+    --tpl-header-border: var(--scv-border);
+    --tpl-header-title: var(--scv-text);
+    --tpl-header-desc: var(--scv-text-secondary);
 }
 
 /* ============================================================================

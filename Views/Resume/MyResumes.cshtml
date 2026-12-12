@@ -68,17 +68,17 @@
                             </li>
                             <li><hr class="dropdown-divider my-1"></li>
                             <li>
-                                <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "vue" ? "active fw-semibold" : "")"
-                                   href="@Url.Action("MyResumes", "Resume", new { editor = "vue", page = 1 })">
-                                    <span><i class="bi bi-magic me-2 text-primary"></i>CV Vue / Truyền thống</span>
-                                    <span class="badge bg-secondary bg-opacity-25 text-reset rounded-pill">@vueCount</span>
+                                <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "canvas" ? "active fw-semibold" : "")"
+                                   href="@Url.Action("MyResumes", "Resume", new { editor = "canvas", page = 1 })">
+                                    <span><i class="bi bi-vector-pen me-2 text-primary"></i>CV Canvas (Chính thức)</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-reset rounded-pill">@canvasCount</span>
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "canvas" ? "active fw-semibold" : "")"
-                                   href="@Url.Action("MyResumes", "Resume", new { editor = "canvas", page = 1 })">
-                                    <span><i class="bi bi-vector-pen me-2 text-success"></i>CV Canvas Studio</span>
-                                    <span class="badge bg-secondary bg-opacity-25 text-reset rounded-pill">@canvasCount</span>
+                                <a class="dropdown-item d-flex justify-content-between align-items-center py-2 @(selectedEditor == "vue" ? "active fw-semibold" : "")"
+                                   href="@Url.Action("MyResumes", "Resume", new { editor = "vue", page = 1 })">
+                                    <span><i class="bi bi-magic me-2 text-secondary"></i>CV Vue (Cổ điển)</span>
+                                    <span class="badge bg-secondary bg-opacity-25 text-reset rounded-pill">@vueCount</span>
                                 </a>
                             </li>
                         </ul>
@@ -106,13 +106,13 @@
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end py-2" aria-labelledby="createCvDropdown">
                             <li>
-                                <a class="dropdown-item py-2" href="@Url.Action("VueTemplates", "Resume")">
-                                    <i class="bi bi-magic me-2 text-primary"></i>Tạo từ Mẫu CV Vue
+                                <a class="dropdown-item py-2 fw-semibold" href="@Url.Action("CanvasTemplates", "Resume")">
+                                    <i class="bi bi-vector-pen me-2 text-primary"></i>Tạo từ Mẫu CV Canvas (Chính thức)
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item py-2" href="@Url.Action("CanvasTemplates", "Resume")">
-                                    <i class="bi bi-vector-pen me-2 text-success"></i>Tạo từ Mẫu CV Canvas Studio
+                                <a class="dropdown-item py-2 text-secondary" href="@Url.Action("VueTemplates", "Resume")">
+                                    <i class="bi bi-magic me-2"></i>Tạo từ Mẫu CV Vue (Cổ điển)
                                 </a>
                             </li>
                         </ul>
@@ -153,7 +153,7 @@
                 {
                     <h2 class="h5 fw-bold mb-2">Bạn chưa có bản CV nào</h2>
                     <p class="small mb-3" style="color: var(--scv-text-muted);">Bắt đầu tạo bản CV chuyên nghiệp đầu tiên của bạn trên SmartCV.</p>
-                    <a href="@Url.Action("VueTemplates", "Resume")" class="scv-btn scv-btn-primary">Bắt đầu ngay</a>
+                    <a href="@Url.Action("CanvasTemplates", "Resume")" class="scv-btn scv-btn-primary">Bắt đầu ngay</a>
                 }
             </div>
         }
@@ -346,7 +346,7 @@
                                         }
                                         else
                                         {
-                                            <a href="@Url.Action("VueTemplates", "Resume")" class="scv-btn scv-btn-surface scv-btn-main" title="Định dạng cũ không còn hỗ trợ chỉnh sửa">
+                                            <a href="@Url.Action("CanvasTemplates", "Resume")" class="scv-btn scv-btn-surface scv-btn-main" title="Định dạng cũ không còn hỗ trợ chỉnh sửa">
                                                 <i class="bi bi-plus-circle" aria-hidden="true"></i>
                                                 <span>Tạo CV mới</span>
                                             </a>

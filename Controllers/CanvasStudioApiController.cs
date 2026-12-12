@@ -876,7 +876,20 @@ namespace DoAnCS.Controllers
                 {
                     hasValidPrintToken = true;
                 }
-                if (!hasValidPrintToken)
+
+                // Cho phép Nhà tuyển dụng xem ảnh đính kèm trong CV Canvas đã nộp vào tin tuyển dụng của công ty mình
+                bool isAuthorizedRecruiter = false;
+                if (!hasValidPrintToken && User.IsInRole("Recruiter"))
+                {
+                    var companyIdClaim = User.FindFirst("CompanyID")?.Value;
+                    if (int.TryParse(companyIdClaim, out int recruiterCompanyId) && recruiterCompanyId > 0)
+                    {
+                        isAuthorizedRecruiter = await _context.Applications
+                            .AnyAsync(a => a.ResumeID == resumeId && a.Job.CompanyID == recruiterCompanyId);
+                    }
+                }
+
+                if (!hasValidPrintToken && !isAuthorizedRecruiter)
                 {
                     return StatusCode(StatusCodes.Status403Forbidden);
                 }

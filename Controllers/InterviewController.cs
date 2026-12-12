@@ -28,6 +28,10 @@ namespace DoAnCS.Controllers
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IInterviewQuestionBankService _questionBankService;
         private readonly IHubContext<UserSessionHub> _hubContext;
+        private readonly IResumeDataExtractor _resumeDataExtractor;
+        private readonly ICvParsingService _cvParsingService;
+        private readonly IWebHostEnvironment _env;
+        private readonly IConfiguration _config;
 
         public InterviewController(
             AppDbContext context,
@@ -37,7 +41,11 @@ namespace DoAnCS.Controllers
             ISpeechWpmService speechWpmService,
             IAiQuotaService aiQuotaService,
             IInterviewQuestionBankService questionBankService,
-            IHubContext<UserSessionHub> hubContext)
+            IHubContext<UserSessionHub> hubContext,
+            IResumeDataExtractor resumeDataExtractor,
+            ICvParsingService cvParsingService,
+            IWebHostEnvironment env,
+            IConfiguration config)
         {
             _context = context;
             _aiService = aiService;
@@ -47,18 +55,89 @@ namespace DoAnCS.Controllers
             _aiQuotaService = aiQuotaService;
             _questionBankService = questionBankService;
             _hubContext = hubContext;
+            _resumeDataExtractor = resumeDataExtractor;
+            _cvParsingService = cvParsingService;
+            _env = env;
+            _config = config;
+        }
+
+        /// <summary>
+        /// Trích xuất hồ sơ sạch (Vue, Canvas, PDF). Nếu CV PDF chưa có clean_text (tải lên khi Python AI tắt),
+        /// tự động quét cứu hộ từ tệp PDF gốc trên đĩa và lưu lại vào DB để tái sử dụng cho phỏng vấn & so khớp.
+        /// </summary>
+        private async Task<CandidateMatchProfile> EnsureAndExtractResumeProfileAsync(Resume resume)
+        {
+            var profile = _resumeDataExtractor.ExtractProfile(resume);
+            bool isPdfResume = string.Equals(resume.EditorType, "pdf", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(profile.InsufficientReason, "PDF_NOT_PARSED", StringComparison.OrdinalIgnoreCase);
+
+            if (isPdfResume && !profile.HasSufficientData && !string.IsNullOrWhiteSpace(resume.FileUploadUrl))
+            {
+                try
+                {
+                    string relPath = resume.FileUploadUrl.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+                    string uploadsRoot = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
+                    string physicalPath = Path.Combine(uploadsRoot, relPath);
+
+                    if (!System.IO.File.Exists(physicalPath) && !string.IsNullOrWhiteSpace(_env.WebRootPath))
+                    {
+                        physicalPath = Path.Combine(_env.WebRootPath, relPath);
+                    }
+
+                    if (System.IO.File.Exists(physicalPath))
+                    {
+                        using var fs = new FileStream(physicalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        var extractRes = await _cvParsingService.ExtractRawTextFromPdfAsync(fs, Path.GetFileName(physicalPath));
+                        if (extractRes.Success && !string.IsNullOrWhiteSpace(extractRes.RawText) && extractRes.RawText.Trim().Length >= 50)
+                        {
+                            var refreshedPayload = new
+                            {
+                                is_pdf_upload = true,
+                                clean_text = extractRes.RawText.Trim(),
+                                language = "auto",
+                                word_count = extractRes.WordCount,
+                                original_file_name = Path.GetFileName(physicalPath)
+                            };
+                            resume.JsonContent = JsonSerializer.Serialize(refreshedPayload);
+                            if (string.IsNullOrWhiteSpace(resume.JobTitle) && !string.IsNullOrWhiteSpace(resume.Title))
+                            {
+                                resume.JobTitle = resume.Title.Length > 100 ? resume.Title.Substring(0, 100) : resume.Title;
+                            }
+                            resume.UpdatedAt = DateTime.Now;
+                            await _context.SaveChangesAsync();
+
+                            profile = _resumeDataExtractor.ExtractProfile(resume);
+                        }
+                        else
+                        {
+                            TempData["WarningMessage"] = "Không thể trích xuất nội dung chi tiết từ tệp CV PDF (có thể là file scan hoặc dịch vụ AI trích xuất PDF đang tắt). Hệ thống tạm dùng tiêu đề hồ sơ để tạo câu hỏi.";
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[Interview PDF Auto-Extract Warning] {ex.Message}");
+                }
+            }
+
+            return profile;
         }
 
         /// <summary>
         /// Trích xuất chẩn đoán kỹ năng từ SmartMatch Cache (Data/JobMatchResults/{jobId}.json)
-        /// hoặc từ chính nội dung CV nếu chưa từng quét qua Job cụ thể.
+        /// hoặc từ chính nội dung CV (hỗ trợ đồng nhất Vue, Canvas và PDF) nếu chưa từng quét qua Job cụ thể.
         /// </summary>
-        private async Task<(List<string> unverifiedSkills, List<string> missingSkills, string seniority, string jobTitle)> ExtractSkillDiagnosticsAsync(Resume resume, int? jobId, Job? jobEntity = null)
+        private async Task<(List<string> unverifiedSkills, List<string> missingSkills, string seniority, string jobTitle)> ExtractSkillDiagnosticsAsync(Resume resume, int? jobId, Job? jobEntity = null, CandidateMatchProfile? preExtractedProfile = null)
         {
+            var profile = preExtractedProfile ?? _resumeDataExtractor.ExtractProfile(resume);
             var unverifiedSkills = new List<string>();
             var missingSkills = new List<string>();
             string seniority = "Mid-level";
-            string jobTitle = resume.JobTitle ?? "Kỹ sư phần mềm";
+            string fallbackRoleTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
+                ? resume.JobTitle.Trim()
+                : (!string.IsNullOrWhiteSpace(profile.Title) ? profile.Title.Trim()
+                : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title.Trim() : "Kỹ sư phần mềm"));
+            string jobTitle = fallbackRoleTitle;
 
             // 1. Thử lấy từ cache SmartMatch nếu có JobID
             if (jobId.HasValue && jobId.Value > 0)
@@ -115,7 +194,7 @@ namespace DoAnCS.Controllers
             }
 
             // 2. Nếu có Job (từ database) và chưa có đủ chẩn đoán kỹ năng từ cache
-            if (jobId.HasValue && jobId.Value > 0 && (!unverifiedSkills.Any() || string.IsNullOrWhiteSpace(jobTitle) || jobTitle == (resume.JobTitle ?? "Kỹ sư phần mềm")))
+            if (jobId.HasValue && jobId.Value > 0 && (!unverifiedSkills.Any() || string.IsNullOrWhiteSpace(jobTitle) || jobTitle == fallbackRoleTitle))
             {
                 if (jobEntity == null)
                 {
@@ -126,28 +205,11 @@ namespace DoAnCS.Controllers
                 {
                     jobTitle = jobEntity.Title;
 
-                    var cvSkillsList = new List<string>();
-                    if (!string.IsNullOrEmpty(resume.JsonContent))
-                    {
-                        try
-                        {
-                            using (JsonDocument doc = JsonDocument.Parse(resume.JsonContent))
-                            {
-                                var root = doc.RootElement;
-                                if (root.TryGetProperty("skills", out var skillsProp) && skillsProp.ValueKind == JsonValueKind.Array)
-                                {
-                                    foreach (var s in skillsProp.EnumerateArray())
-                                    {
-                                        if (s.TryGetProperty("name", out var sName) && !string.IsNullOrWhiteSpace(sName.GetString()))
-                                        {
-                                            cvSkillsList.Add(sName.GetString()!.Trim());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
-                    }
+                    // Dùng bộ trích xuất chuẩn để lấy đủ kỹ năng từ cả CV Vue, CV Canvas và CV PDF tải lên
+                    var cvSkillsList = profile.Skills
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
 
                     string jobContext = BuildJobProfessionalContext(jobEntity);
                     var diag = DiagnoseSkillGaps(cvSkillsList, jobContext);
@@ -163,31 +225,13 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 3. Nếu chưa có unverifiedSkills từ cache/JD, tự động trích xuất từ CV JsonContent
+            // 3. Nếu chưa có unverifiedSkills từ cache/JD, tự động trích xuất từ hồ sơ CV đã chuẩn hóa (Vue/Canvas/PDF)
             if (!unverifiedSkills.Any())
             {
-                var cvSkills = new List<string>();
-                if (!string.IsNullOrEmpty(resume.JsonContent))
-                {
-                    try
-                    {
-                        using (JsonDocument doc = JsonDocument.Parse(resume.JsonContent))
-                        {
-                            var root = doc.RootElement;
-                            if (root.TryGetProperty("skills", out var skillsProp) && skillsProp.ValueKind == JsonValueKind.Array)
-                            {
-                                foreach (var s in skillsProp.EnumerateArray())
-                                {
-                                    if (s.TryGetProperty("name", out var sName) && !string.IsNullOrWhiteSpace(sName.GetString()))
-                                    {
-                                        cvSkills.Add(sName.GetString()!.Trim());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    catch { }
-                }
+                var cvSkills = profile.Skills
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
 
                 if (cvSkills.Any())
                 {
@@ -350,10 +394,12 @@ namespace DoAnCS.Controllers
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AiApiPolicy")]
-        public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = false)
+        public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = true, int? durationMinutes = null)
         {
             int userId = CurrentUserId;
             bool isZeroAiBankMode = interviewType == 3 || interviewType == 4;
+            // User thường luôn mặc định bật dự phòng Cloud AI khi Local AI bận; chỉ Admin được phép tắt để kiểm thử Local AI
+            bool effectiveCloudFallback = User.IsInRole("Admin") ? enableCloudFallback : true;
 
             if (interviewType != 0 && interviewType != 1 && interviewType != 3 && interviewType != 4)
             {
@@ -472,64 +518,55 @@ namespace DoAnCS.Controllers
                 questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
 
-            // Rút gọn thông tin CV theo nguyên tắc Privacy by Design (Bảo vệ dữ liệu ngay từ gốc)
+            // Trích xuất hồ sơ sạch thống nhất cho cả CV Vue, CV Canvas và CV PDF (tự động quét cứu hộ PDF nếu thiếu clean_text)
+            var resumeProfile = await EnsureAndExtractResumeProfileAsync(resume);
+            string effectiveJobTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
+                ? resume.JobTitle.Trim()
+                : (!string.IsNullOrWhiteSpace(resumeProfile.Title) ? resumeProfile.Title.Trim()
+                : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title.Trim() : "Ứng viên chuyên môn"));
+
+            var extractedSkills = resumeProfile.Skills
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             string cvSummary = "";
-            var extractedSkills = new List<string>();
-
-            if (!string.IsNullOrEmpty(resume.JsonContent))
-            {
-                try
-                {
-                    using (JsonDocument doc = JsonDocument.Parse(resume.JsonContent))
-                    {
-                        var root = doc.RootElement;
-                        if (root.TryGetProperty("skills", out var skillsProp) && skillsProp.ValueKind == JsonValueKind.Array)
-                        {
-                            foreach (var item in skillsProp.EnumerateArray())
-                            {
-                                if (item.TryGetProperty("name", out var sName))
-                                {
-                                    extractedSkills.Add(sName.GetString() ?? "");
-                                }
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
-
             if (interviewType == 1)
             {
-                // CHẾ ĐỘ TRẮC NGHIỆM: Chỉ truyền Vị trí chuyên môn và Danh sách Kỹ năng kỹ thuật
-                // Tuyệt đối KHÔNG truyền tiểu sử cá nhân (Summary) và lịch sử công ty cũ (Work Experience) để bảo vệ quyền riêng tư
-                cvSummary = $"Vị trí chuyên môn: {resume.JobTitle}. Kỹ năng công nghệ: {string.Join(", ", extractedSkills.Where(s => !string.IsNullOrWhiteSpace(s)))}.";
+                // CHẾ ĐỘ TRẮC NGHIỆM: Chỉ truyền Vị trí chuyên môn, Kỹ năng (và trích đoạn chuyên môn đã lọc PII với CV PDF/đa ngành)
+                cvSummary = $"Vị trí chuyên môn: {effectiveJobTitle}. Kỹ năng công nghệ: {string.Join(", ", extractedSkills)}.";
+                if (extractedSkills.Count < 3 && !string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
+                {
+                    string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 600
+                        ? resumeProfile.CleanTextForEmbedding.Substring(0, 600)
+                        : resumeProfile.CleanTextForEmbedding;
+                    cvSummary += $" Nội dung chuyên môn (đã lọc PII): {cleanExcerpt}";
+                }
             }
             else
             {
-                // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Cần thêm bối cảnh dự án để hỏi đào sâu theo chuẩn STAR (chạy trên Local AI)
-                cvSummary = $"Vị trí ứng tuyển: {resume.JobTitle}. Giới thiệu: {resume.Summary}.";
-                if (!string.IsNullOrEmpty(resume.JsonContent))
+                // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Đầy đủ ngữ cảnh dự án/kinh nghiệm sạch cho cả Vue, Canvas và PDF
+                string summaryPart = !string.IsNullOrWhiteSpace(resumeProfile.Summary) ? resumeProfile.Summary : (resume.Summary ?? "");
+                cvSummary = $"Vị trí ứng tuyển: {effectiveJobTitle}.";
+                if (!string.IsNullOrWhiteSpace(summaryPart))
                 {
-                    try
-                    {
-                        using (JsonDocument doc = JsonDocument.Parse(resume.JsonContent))
-                        {
-                            var root = doc.RootElement;
-                            if (root.TryGetProperty("work", out var workProp) && workProp.ValueKind == JsonValueKind.Array)
-                            {
-                                cvSummary += " Kinh nghiệm làm việc: ";
-                                foreach (var item in workProp.EnumerateArray())
-                                {
-                                    string position = item.TryGetProperty("position", out var pos) ? pos.GetString() : "";
-                                    string desc = item.TryGetProperty("summary", out var sName) ? sName.GetString() : "";
-                                    cvSummary += $"- Vị trí {position}: {desc}. ";
-                                }
-                            }
-                        }
-                    }
-                    catch { }
+                    cvSummary += $" Giới thiệu: {summaryPart}.";
                 }
-                cvSummary += $" Kỹ năng công nghệ: {string.Join(", ", extractedSkills)}.";
+                if (!string.IsNullOrWhiteSpace(resumeProfile.ExperienceSummary))
+                {
+                    string expExcerpt = resumeProfile.ExperienceSummary.Length > 1500
+                        ? resumeProfile.ExperienceSummary.Substring(0, 1500)
+                        : resumeProfile.ExperienceSummary;
+                    cvSummary += $" Kinh nghiệm & Dự án: {expExcerpt}.";
+                }
+                else if (!string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
+                {
+                    string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 1500
+                        ? resumeProfile.CleanTextForEmbedding.Substring(0, 1500)
+                        : resumeProfile.CleanTextForEmbedding;
+                    cvSummary += $" Nội dung hồ sơ (đã lọc PII): {cleanExcerpt}.";
+                }
+                cvSummary += $" Kỹ năng chuyên môn: {string.Join(", ", extractedSkills)}.";
             }
 
             // Bắt đầu Transaction bảo vệ toàn vẹn dữ liệu: Không bao giờ để lại session dở dang nếu có lỗi
@@ -559,19 +596,31 @@ namespace DoAnCS.Controllers
                     diagnostic = DiagnoseSkillGaps(extractedSkills, targetMode == "jd" ? jobInfo : null);
                 }
 
-                int timeLimitSec = questionCount * 60; // Chuẩn 1 phút/câu theo yêu cầu (5 câu = 5 phút, 7 câu = 7 phút,...)
+                // Tính thời gian làm bài (1 - 60 phút): ưu tiên giá trị người dùng chọn, mặc định theo gợi ý từng hình thức
+                int suggestedMinutes = interviewType switch
+                {
+                    0 => questionCount * 4,
+                    1 => questionCount * 1,
+                    3 => Math.Max(5, questionCount * 3),
+                    4 => Math.Max(5, questionCount * 4),
+                    _ => 15
+                };
+                int effectiveDurationMinutes = Math.Clamp(durationMinutes ?? suggestedMinutes, 1, 60);
+                int timeLimitSec = effectiveDurationMinutes * 60;
+                DateTime sessionDeadline = DateTime.Now.AddSeconds(timeLimitSec);
+
                 string diagJson = diagnostic != null ? JsonSerializer.Serialize(diagnostic) : "";
                 var session = new InterviewSession
                 {
                     UserID = userId,
                     JobID = jobId,
                     ResumeID = resumeId,
-                    InterviewType = interviewType, // 0: Tự luận chat 1-1, 1: Trắc nghiệm
+                    InterviewType = interviewType, // 0: Tự luận chat 1-1, 1: Trắc nghiệm, 3: Code & Săn lỗi, 4: Case Study
                     Status = 0, // Đang diễn ra
                     CreatedAt = DateTime.Now,
                     AiEvaluation = interviewType == 1 
-                        ? $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Diagnostic:{diagJson}"
-                        : ("MaxQuestions:" + questionCount)
+                        ? $"TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}|Diagnostic:{diagJson}"
+                        : $"MaxQuestions:{questionCount}|TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}"
                 };
 
                 _context.InterviewSessions.Add(session);
@@ -580,11 +629,10 @@ namespace DoAnCS.Controllers
                 if (interviewType == 3)
                 {
                     // CHẾ ĐỘ 3: THỰC CHIẾN CODE & SĂN LỖI (ZERO-AI BANK)
-                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo);
+                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
                     var selectedChallenges = _questionBankService.SelectCodeAndBugHuntItems(questionCount, bankContext, out var detectedTags);
 
-                    int bankTimeLimitSec = Math.Clamp(selectedChallenges.Count * 3, 5, 90) * 60;
-                    session.AiEvaluation = $"TimeLimit:{bankTimeLimitSec}|Deadline:{DateTime.Now.AddSeconds(bankTimeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -610,11 +658,10 @@ namespace DoAnCS.Controllers
                 else if (interviewType == 4)
                 {
                     // CHẾ ĐỘ 4: TÌNH HUỐNG THỰC TẾ / CASE STUDY (ZERO-AI BANK)
-                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo);
+                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
                     var selectedScenarios = _questionBankService.SelectCaseStudyItems(questionCount, bankContext, out var detectedTags);
 
-                    int bankTimeLimitSec = Math.Clamp(selectedScenarios.Count * 4, 5, 90) * 60;
-                    session.AiEvaluation = $"TimeLimit:{bankTimeLimitSec}|Deadline:{DateTime.Now.AddSeconds(bankTimeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -639,8 +686,8 @@ namespace DoAnCS.Controllers
                 }
                 else if (interviewType == 1)
                 {
-                    // Gọi động cơ sinh đề Failover (Chạy theo chính sách người dùng đã chọn)
-                    var (quizQuestions, aiProvider) = await GenerateQuizQuestionsWithFailoverAsync(cvSummary, questionCount, jobInfo, enableCloudFallback: enableCloudFallback, diagnostic: diagnostic);
+                    // Gọi động cơ sinh đề Failover (User mặc định tự dự phòng Cloud AI; chỉ Admin được tắt)
+                    var (quizQuestions, aiProvider) = await GenerateQuizQuestionsWithFailoverAsync(cvSummary, questionCount, jobInfo, enableCloudFallback: effectiveCloudFallback, diagnostic: diagnostic);
 
                     int index = 1;
                     foreach (var q in quizQuestions)
@@ -676,7 +723,7 @@ namespace DoAnCS.Controllers
                 else
                 {
                     // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Phỏng vấn chuyên sâu chuẩn STAR với Local AI (Qwen 2.5 3B)
-                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = await ExtractSkillDiagnosticsAsync(resume, jobId, targetJob);
+                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = await ExtractSkillDiagnosticsAsync(resume, jobId, targetJob, resumeProfile);
 
                     // Tổng hợp danh sách kỹ năng mục tiêu (ưu tiên unverified -> missing -> technical skills)
                     var targetSkillsList = new List<string>();
@@ -687,8 +734,8 @@ namespace DoAnCS.Controllers
                         targetSkillsList.Add("Kiến trúc ứng dụng và giải quyết bài toán kỹ thuật");
                     }
 
-                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:Skill1,Skill2,...
-                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}";
+                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|Deadline:ISO
+                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}";
                     await _context.SaveChangesAsync();
 
                     string primaryTarget = targetSkillsList.First();
@@ -721,17 +768,25 @@ Yêu cầu bắt buộc:
                     }
                     catch (Exception ollamaEx)
                     {
-                        // 2. Fallback sang Groq Cloud (hoặc provider đang chọn trên Admin) nếu Ollama tắt/lỗi
+                        // 2. Fallback sang Cloud AI (mặc định luôn bật cho User; chỉ Admin có thể tắt để test thuần Local)
                         Console.WriteLine($"[Interview Local AI Fallback to Cloud] {ollamaEx.Message}");
-                        try
+                        if (effectiveCloudFallback)
                         {
-                            var cloudRes = await _aiService.GenerateContentWithMetadataAsync(leadTechPrompt, preferGroqFallback: true);
-                            if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
-                                throw new Exception(cloudRes.Content);
-                            firstQuestion = CleanAiQuestionContent(cloudRes.Content);
-                            aiProvider = cloudRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudRes.Provider}";
+                            try
+                            {
+                                var cloudRes = await _aiService.GenerateContentWithMetadataAsync(leadTechPrompt, preferGroqFallback: true);
+                                if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
+                                    throw new Exception(cloudRes.Content);
+                                firstQuestion = CleanAiQuestionContent(cloudRes.Content);
+                                aiProvider = cloudRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudRes.Provider}";
+                            }
+                            catch (Exception)
+                            {
+                                firstQuestion = $"Dựa trên hồ sơ của bạn với vị trí {matchedJobTitle}, bạn có thể chia sẻ một tình huống thực tế khó khăn nhất khi làm việc với {primaryTarget} mà bạn đã trực tiếp giải quyết không? Hãy nêu rõ bối cảnh, nhiệm vụ, giải pháp kỹ thuật cụ thể và kết quả đo lường đạt được.";
+                                aiProvider = "system_template";
+                            }
                         }
-                        catch (Exception)
+                        else
                         {
                             firstQuestion = $"Dựa trên hồ sơ của bạn với vị trí {matchedJobTitle}, bạn có thể chia sẻ một tình huống thực tế khó khăn nhất khi làm việc với {primaryTarget} mà bạn đã trực tiếp giải quyết không? Hãy nêu rõ bối cảnh, nhiệm vụ, giải pháp kỹ thuật cụ thể và kết quả đo lường đạt được.";
                             aiProvider = "system_template";
@@ -782,6 +837,36 @@ Yêu cầu bắt buộc:
 
             // Sắp xếp các tin nhắn theo thời gian gửi tăng dần
             session.Messages = session.Messages.OrderBy(m => m.CreatedAt).ToList();
+
+            // Đọc cấu hình số câu hỏi & giới hạn thời gian từ AiEvaluation (nếu phiên đang diễn ra)
+            int maxQuestions = 3;
+            int chatTimeLimitSec = 0;
+            int chatRemainingSec = 0;
+            if (session.Status == 0 && !string.IsNullOrWhiteSpace(session.AiEvaluation))
+            {
+                var segments = session.AiEvaluation.Split('|');
+                foreach (var seg in segments)
+                {
+                    if (seg.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(seg.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
+                    {
+                        maxQuestions = parsedMax;
+                    }
+                    else if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
+                             int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
+                    {
+                        chatTimeLimitSec = parsedLimit;
+                    }
+                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
+                             DateTime.TryParse(seg.Substring("Deadline:".Length), null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime parsedDl))
+                    {
+                        chatRemainingSec = Math.Max(0, (int)(parsedDl - DateTime.Now).TotalSeconds);
+                    }
+                }
+            }
+            ViewBag.MaxQuestions = maxQuestions;
+            ViewBag.TimeLimitSeconds = chatTimeLimitSec;
+            ViewBag.RemainingSeconds = chatRemainingSec;
 
             // Tổng hợp số liệu phân tích từ ngập ngừng & tốc độ nói WPM trên các câu trả lời đã lưu (SMARTCV-25, SMARTCV-24)
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
@@ -1715,21 +1800,41 @@ Yêu cầu bắt buộc:
             var candidateMsgs = session.Messages.Where(m => m.Role == "candidate").OrderBy(m => m.CreatedAt).ToList();
 
             DateTime? parsedDeadline = null;
-            if (!string.IsNullOrEmpty(session.AiEvaluation) && session.AiEvaluation.Contains("Deadline:"))
+            int parsedTimeLimitSec = 0;
+            if (!string.IsNullOrEmpty(session.AiEvaluation))
             {
-                try
+                if (session.AiEvaluation.Contains("TimeLimit:"))
                 {
-                    int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
-                    string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
-                    int endIdx = dlStr.IndexOf("|");
-                    if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
-
-                    if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dl))
+                    try
                     {
-                        parsedDeadline = dl;
+                        int tlIdx = session.AiEvaluation.IndexOf("TimeLimit:") + "TimeLimit:".Length;
+                        string tlStr = session.AiEvaluation.Substring(tlIdx).Trim();
+                        int endIdx = tlStr.IndexOf("|");
+                        if (endIdx > 0) tlStr = tlStr.Substring(0, endIdx);
+                        if (int.TryParse(tlStr, out int parsedLimit) && parsedLimit > 0)
+                        {
+                            parsedTimeLimitSec = parsedLimit;
+                        }
                     }
+                    catch { }
                 }
-                catch { }
+
+                if (session.AiEvaluation.Contains("Deadline:"))
+                {
+                    try
+                    {
+                        int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
+                        string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
+                        int endIdx = dlStr.IndexOf("|");
+                        if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
+
+                        if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dl))
+                        {
+                            parsedDeadline = dl;
+                        }
+                    }
+                    catch { }
+                }
             }
 
             // KIỂM SOÁT THỜI GIAN KHI TRUY CẬP: Tự động đóng phiên nếu người dùng rời trang và quay lại sau khi đã hết giờ
@@ -1773,10 +1878,10 @@ Yêu cầu bắt buộc:
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
                 Deadline = parsedDeadline,
-                TotalTimeSeconds = interviewerMsgs.Count * 60, // 1 phút/câu theo chuẩn mới (5 câu = 5 phút, 7 câu = 7 phút,...)
+                TotalTimeSeconds = parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60,
                 RemainingSeconds = parsedDeadline.HasValue 
                     ? Math.Max(0, (int)(parsedDeadline.Value - DateTime.Now).TotalSeconds)
-                    : interviewerMsgs.Count * 60,
+                    : (parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60),
                 SkillDiagnostic = skillDiagnostic
             };
 
@@ -3826,13 +3931,17 @@ THÔNG TIN ỨNG VIÊN:
         /// <summary>
         /// Gom ngữ cảnh kỹ năng sạch từ CV (Vue/Canvas/PDF) và JD để chọn đề sát hồ sơ.
         /// </summary>
-        private static string BuildBankMatchingContext(Resume resume, List<string> extractedSkills, string jobInfo)
+        private static string BuildBankMatchingContext(Resume resume, List<string> extractedSkills, string jobInfo, CandidateMatchProfile? profile = null)
         {
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(resume.JobTitle)) parts.Add(resume.JobTitle);
             if (!string.IsNullOrWhiteSpace(resume.Title)) parts.Add(resume.Title);
             if (!string.IsNullOrWhiteSpace(resume.Summary)) parts.Add(resume.Summary);
             if (extractedSkills.Count > 0) parts.Add(string.Join(" ", extractedSkills));
+            if (profile != null && !string.IsNullOrWhiteSpace(profile.CleanTextForEmbedding))
+            {
+                parts.Add(profile.CleanTextForEmbedding);
+            }
             if (!string.IsNullOrWhiteSpace(jobInfo)) parts.Add(jobInfo);
 
             // Bổ sung quét nhanh từ khóa kỹ thuật trong JsonContent (hỗ trợ cả Canvas CV & PDF parsed)

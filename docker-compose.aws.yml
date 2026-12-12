@@ -57,6 +57,9 @@ services:
       - PythonAI__BaseUrl=http://aimatchservice:8000
       - PythonAI__InternalApiKey=${SMARTCV_INTERNAL_API_KEY:-change-me-strong-internal-key}
       - VoiceTts__ServiceUrl=http://aimatchservice:8000/api/speech/synthesize
+      # Bật CV Canvas Studio chính thức công khai
+      - CanvasStudio__Enabled=true
+      - CanvasStudio__AccessMode=Public
       # Tắt Ollama Local trên VPS -> bỏ qua timeout ping 5s, tự động định tuyến sang Groq
       - Ollama__Enabled=false
       - CvParsing__AllowCloudFallback=true

@@ -57,18 +57,18 @@ namespace DoAnCS.Controllers
             _logger = logger;
         }
 
-        // 1. Hiển thị danh sách mẫu CV (Chuyển hướng an toàn sang trang Mẫu CV Vue chính thức)
+        // 1. Hiển thị danh sách mẫu CV (Chuyển hướng an toàn sang trang Mẫu CV Canvas chính thức)
         public IActionResult Templates()
         {
-            return RedirectToAction("VueTemplates");
+            return RedirectToAction("CanvasTemplates");
         }
 
         // 2. Chuyển hướng tương thích: Trình biên tập CV Beta cũ đã ngừng hoạt động
         [HttpGet]
         public IActionResult Create(int? id)
         {
-            TempData["InfoMessage"] = "Trình thiết kế CV Beta cũ đã ngừng hoạt động. Vui lòng chọn mẫu CV chính thức để tiếp tục.";
-            return RedirectToAction("VueTemplates");
+            TempData["InfoMessage"] = "Trình thiết kế CV Beta cũ đã ngừng hoạt động. Vui lòng chọn mẫu CV Canvas chính thức để tiếp tục.";
+            return RedirectToAction("CanvasTemplates");
         }
 
         // ==========================================
@@ -169,10 +169,15 @@ namespace DoAnCS.Controllers
             bool autoPublishToProfile = currentPublicCount < 4;
 
             // Tạo bản ghi Resume đánh dấu rõ là file PDF tải lên từ bên ngoài
+            string rawTitleFromFile = Path.GetFileNameWithoutExtension(pdfFile.FileName)?.Trim() ?? "Hồ sơ PDF";
+            string cleanedJobTitle = System.Text.RegularExpressions.Regex.Replace(rawTitleFromFile, @"[_]+", " ").Trim();
+            if (cleanedJobTitle.Length > 100) cleanedJobTitle = cleanedJobTitle.Substring(0, 100).Trim();
+
             var resume = new Resume
             {
                 UserID = userId,
-                Title = Path.GetFileNameWithoutExtension(pdfFile.FileName),
+                Title = rawTitleFromFile,
+                JobTitle = cleanedJobTitle,
                 EditorType = "pdf",
                 IsDraft = false, // Là file hoàn chỉnh
                 IsPublic = autoPublishToProfile,
@@ -1301,10 +1306,10 @@ namespace DoAnCS.Controllers
         }
 
         // ==========================================
-        // KHO MẪU SMARTCV CANVAS STUDIO
+        // KHO MẪU SMARTCV CANVAS STUDIO (CHÍNH THỨC)
         // ==========================================
         [HttpGet]
-        [Authorize]
+        [AllowAnonymous]
         public async Task<IActionResult> CanvasTemplates()
         {
             if (!IsCanvasStudioEnabled())
@@ -1312,7 +1317,7 @@ namespace DoAnCS.Controllers
                 return NotFound("Tính năng Canvas Studio hiện đang tạm đóng.");
             }
 
-            if (!CanCurrentUserAccessCanvasStudio())
+            if (!CanvasStudioAccessHelper.CanBrowseCatalog(_config, User))
             {
                 return Forbid();
             }
@@ -1809,6 +1814,7 @@ namespace DoAnCS.Controllers
             }
 
             var resume = await _context.Resumes
+                .Include(r => r.CanvasDocument)
                 .FirstOrDefaultAsync(r => r.Slug == normalizedSlug);
 
             var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume);
@@ -1846,6 +1852,18 @@ namespace DoAnCS.Controllers
             ViewData["RobotsMeta"] = robotsDirective;
             bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
             _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: hasPasscode || !resume.IsPublic);
+
+            if (CanvasTemplateService.IsCanvasResume(resume))
+            {
+                var canvasPayload = await CanvasTemplateService.BuildCanvasRenderPayloadAsync(_context, resume);
+                ViewBag.TemplateDtoJson = canvasPayload.TemplateDtoJson;
+                ViewBag.PagesJsonRaw = canvasPayload.PagesJsonRaw;
+                ViewBag.GeneralJsonRaw = canvasPayload.GeneralJsonRaw;
+                ViewBag.SectionsJsonRaw = canvasPayload.SectionsJsonRaw;
+                ViewBag.MetadataJsonRaw = canvasPayload.MetadataJsonRaw;
+                ViewBag.ThemeJsonRaw = canvasPayload.ThemeJsonRaw;
+                return View("PublicViewerCanvas", resume);
+            }
 
             return View("PublicViewerCVVue", resume);
         }
@@ -2570,7 +2588,9 @@ namespace DoAnCS.Controllers
         [HttpGet]
         public async Task<IActionResult> Preview(int id)
         {
-            var resume = await _context.Resumes.FindAsync(id);
+            var resume = await _context.Resumes
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
             int currentUserId = GetCurrentUserId();
             if (resume == null || (resume.UserID != currentUserId && !User.IsInRole("Admin")))
             {
@@ -2586,6 +2606,20 @@ namespace DoAnCS.Controllers
             const string previewRobots = "noindex, nofollow, noarchive";
             ViewData["RobotsMeta"] = previewRobots;
             _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, previewRobots, noStore: true);
+
+            if (CanvasTemplateService.IsCanvasResume(resume))
+            {
+                var canvasPayload = await CanvasTemplateService.BuildCanvasRenderPayloadAsync(_context, resume);
+                ViewBag.TemplateDtoJson = canvasPayload.TemplateDtoJson;
+                ViewBag.PagesJsonRaw = canvasPayload.PagesJsonRaw;
+                ViewBag.GeneralJsonRaw = canvasPayload.GeneralJsonRaw;
+                ViewBag.SectionsJsonRaw = canvasPayload.SectionsJsonRaw;
+                ViewBag.MetadataJsonRaw = canvasPayload.MetadataJsonRaw;
+                ViewBag.ThemeJsonRaw = canvasPayload.ThemeJsonRaw;
+                ViewBag.BackUrl = Url.Action("MyResumes", "Resume");
+                ViewBag.BackLabel = "Hồ sơ của tôi";
+                return View("PublicViewerCanvas", resume);
+            }
 
             return View("PublicViewerCVVue", resume);
         }
@@ -2608,60 +2642,16 @@ namespace DoAnCS.Controllers
                 .FirstOrDefaultAsync(r => r.ResumeID == id);
             if (resume == null) return NotFound();
 
-            string pagesJsonRaw = "{\"pages\":[]}";
-            string generalJsonRaw = "{}";
-            string sectionsJsonRaw = "[]";
-            string metadataJsonRaw = "{}";
-            string themeJsonRaw = "null";
-            string templateKey = "modern-minimalist";
-
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(resume.JsonContent))
-                {
-                    var envObj = Newtonsoft.Json.Linq.JObject.Parse(resume.JsonContent);
-                    if (envObj["general"] != null) generalJsonRaw = envObj["general"]!.ToString(Newtonsoft.Json.Formatting.None);
-                    if (envObj["sections"] != null) sectionsJsonRaw = envObj["sections"]!.ToString(Newtonsoft.Json.Formatting.None);
-                    if (envObj["metadata"] != null)
-                    {
-                        metadataJsonRaw = envObj["metadata"]!.ToString(Newtonsoft.Json.Formatting.None);
-                        templateKey = envObj["metadata"]?["templateKey"]?.ToString() ?? templateKey;
-                    }
-                    if (envObj["theme"] != null) themeJsonRaw = envObj["theme"]!.ToString(Newtonsoft.Json.Formatting.None);
-                    if (envObj["designDocument"] != null) pagesJsonRaw = envObj["designDocument"]!.ToString(Newtonsoft.Json.Formatting.None);
-                }
-
-                if (resume.CanvasDocument != null)
-                {
-                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
-                        pagesJsonRaw = resume.CanvasDocument.PagesJson;
-                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.ThemeConfigJson))
-                        themeJsonRaw = resume.CanvasDocument.ThemeConfigJson;
-                }
-            }
-            catch { /* giữ fallback mặc định an toàn */ }
-
-            string templateDtoJson = "null";
-            try
-            {
-                var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
-                var matchedTpl = templates.FirstOrDefault(t => string.Equals(t.Key, templateKey, StringComparison.OrdinalIgnoreCase))
-                                 ?? templates.FirstOrDefault();
-                if (matchedTpl != null)
-                {
-                    templateDtoJson = Newtonsoft.Json.JsonConvert.SerializeObject(matchedTpl);
-                }
-            }
-            catch { }
+            var canvasPayload = await CanvasTemplateService.BuildCanvasRenderPayloadAsync(_context, resume);
 
             ViewBag.PrintToken = token;
             ViewBag.SelectedPagesJson = Newtonsoft.Json.JsonConvert.SerializeObject(tokenData.SelectedPages ?? Array.Empty<int>());
-            ViewBag.TemplateDtoJson = templateDtoJson;
-            ViewBag.PagesJsonRaw = pagesJsonRaw;
-            ViewBag.GeneralJsonRaw = generalJsonRaw;
-            ViewBag.SectionsJsonRaw = sectionsJsonRaw;
-            ViewBag.MetadataJsonRaw = metadataJsonRaw;
-            ViewBag.ThemeJsonRaw = themeJsonRaw;
+            ViewBag.TemplateDtoJson = canvasPayload.TemplateDtoJson;
+            ViewBag.PagesJsonRaw = canvasPayload.PagesJsonRaw;
+            ViewBag.GeneralJsonRaw = canvasPayload.GeneralJsonRaw;
+            ViewBag.SectionsJsonRaw = canvasPayload.SectionsJsonRaw;
+            ViewBag.MetadataJsonRaw = canvasPayload.MetadataJsonRaw;
+            ViewBag.ThemeJsonRaw = canvasPayload.ThemeJsonRaw;
 
             return View(resume);
         }

@@ -17,6 +17,24 @@
   const A4_WIDTH = 794;
   const A4_HEIGHT = 1123;
 
+  // Cache kết quả biên dịch Trang 1 A4 theo templateKey (tránh biên dịch lại trên băng chuyền 2-pass & Quick Preview)
+  const samplePageCache = new Map();
+
+  // Dùng chung 1 ResizeObserver duy nhất cho mọi thẻ Mini A4 thay vì tạo 20 observer riêng lẻ
+  const observedSurfaces = typeof WeakMap === 'function' ? new WeakMap() : null;
+  let sharedResizeObserver = null;
+  function getSharedResizeObserver() {
+    if (sharedResizeObserver || typeof ResizeObserver !== 'function' || !observedSurfaces) return sharedResizeObserver;
+    sharedResizeObserver = new ResizeObserver(function (entries) {
+      for (let i = 0; i < entries.length; i++) {
+        const container = entries[i].target;
+        const surface = observedSurfaces.get(container);
+        if (surface) applyScale(container, surface);
+      }
+    });
+    return sharedResizeObserver;
+  }
+
   // Chuẩn hóa sections từ sampleData (hỗ trợ cả Object dictionary lẫn Array)
   function normalizeSampleSections(rawSections) {
     if (root && root.CanvasDataAdapter && typeof root.CanvasDataAdapter.normalizeSectionsInput === 'function') {
@@ -47,6 +65,14 @@
   function compileSampleFirstPage(rawTemplate, registryOverride) {
     const registry = registryOverride || (root && root.CanvasTemplatesRegistry);
     if (!registry || !rawTemplate) return null;
+
+    // Dùng cache theo templateKey khi gọi qua registry mặc định của trình duyệt
+    const cacheKey = !registryOverride
+      ? String(rawTemplate.key || (rawTemplate.metadata && rawTemplate.metadata.templateKey) || '').trim().toLowerCase()
+      : '';
+    if (cacheKey && samplePageCache.has(cacheKey)) {
+      return samplePageCache.get(cacheKey);
+    }
 
     let adapter = null;
     if (rawTemplate.blueprint) {
@@ -91,10 +117,14 @@
       }
     }
 
-    return {
+    const result = {
       page: firstPage,
       theme: resolvedTheme
     };
+    if (cacheKey) {
+      samplePageCache.set(cacheKey, result);
+    }
+    return result;
   }
 
   // Tạo node DOM chỉ-đọc khớp 1:1 với createBoundNode trong studio-renderer.js
@@ -244,16 +274,11 @@
     container.appendChild(surface);
     applyScale(container, surface);
 
-    // Gắn ResizeObserver để luôn vừa khít khi đổi kích thước màn hình hoặc thu gọn Sidebar
-    if (typeof ResizeObserver === 'function') {
-      if (container._a4MiniResizeObserver) {
-        container._a4MiniResizeObserver.disconnect();
-      }
-      const ro = new ResizeObserver(function () {
-        applyScale(container, surface);
-      });
-      ro.observe(container);
-      container._a4MiniResizeObserver = ro;
+    // Gắn vào ResizeObserver dùng chung (tiết kiệm bộ nhớ & giảm layout thrashing)
+    const sharedRo = getSharedResizeObserver();
+    if (sharedRo && observedSurfaces) {
+      observedSurfaces.set(container, surface);
+      sharedRo.observe(container);
     }
 
     return true;
@@ -359,7 +384,9 @@
   }
 
   /**
-   * Quét và dựng toàn bộ các khung có thuộc tính [data-a4-preview-key] trong DOM.
+   * Quét và dựng các khung [data-a4-preview-key] theo cơ chế Progressive + IntersectionObserver:
+   * - 5 mẫu đầu tiên dựng ngay lập tức (hàng đầu tiên hiện tức thì < 50ms)
+   * - Các mẫu tiếp theo dựng dần theo khung hình (requestAnimationFrame) hoặc khi cuộn gần tới viewport.
    */
   function renderAll(templatesList, rootEl) {
     if (typeof document === 'undefined') return 0;
@@ -372,17 +399,80 @@
       });
     }
 
-    const targets = scope.querySelectorAll('[data-a4-preview-key]');
-    let count = 0;
-    targets.forEach(function (el) {
+    const targets = Array.prototype.slice.call(scope.querySelectorAll('[data-a4-preview-key]'));
+    if (!targets.length) return 0;
+
+    function renderTarget(el) {
+      if (!el || el.dataset.a4PreviewRendered === '1') return false;
       const key = (el.getAttribute('data-a4-preview-key') || '').trim().toLowerCase();
       const tpl = byKey.get(key) || (root && root.CanvasTemplatesRegistry && root.CanvasTemplatesRegistry.getTemplate(key));
       if (tpl && renderInto(el, tpl)) {
         el.dataset.a4PreviewRendered = '1';
-        count++;
+        return true;
       }
-    });
-    return count;
+      return false;
+    }
+
+    // 1. Dựng ngay 5 mẫu đầu tiên để người dùng thấy tức thì hàng trên cùng
+    let immediateCount = 0;
+    const IMMEDIATE_BATCH = 5;
+    const remaining = [];
+    for (let i = 0; i < targets.length; i++) {
+      if (i < IMMEDIATE_BATCH) {
+        if (renderTarget(targets[i])) immediateCount++;
+      } else {
+        remaining.push(targets[i]);
+      }
+    }
+
+    if (!remaining.length) return immediateCount;
+
+    // 2. Dựng dần phần còn lại không chặn main thread (ưu tiên phần tử vào gần viewport)
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (cb) { return setTimeout(cb, 16); };
+    const queue = [];
+    let isFlushing = false;
+
+    function flushQueue() {
+      isFlushing = false;
+      let processed = 0;
+      while (queue.length > 0 && processed < 3) {
+        const nextEl = queue.shift();
+        if (renderTarget(nextEl)) processed++;
+      }
+      if (queue.length > 0) {
+        isFlushing = true;
+        raf(flushQueue);
+      }
+    }
+
+    function enqueue(el) {
+      if (!el || el.dataset.a4PreviewRendered === '1' || el.dataset.a4PreviewQueued === '1') return;
+      el.dataset.a4PreviewQueued = '1';
+      queue.push(el);
+      if (!isFlushing) {
+        isFlushing = true;
+        raf(flushQueue);
+      }
+    }
+
+    if (typeof IntersectionObserver === 'function') {
+      const io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            io.unobserve(entry.target);
+            enqueue(entry.target);
+          }
+        });
+      }, { rootMargin: '350px 0px' });
+
+      remaining.forEach(function (el) {
+        io.observe(el);
+      });
+    } else {
+      remaining.forEach(enqueue);
+    }
+
+    return immediateCount;
   }
 
   return {

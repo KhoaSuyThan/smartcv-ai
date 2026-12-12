@@ -6,6 +6,11 @@
     int? selectedJobId = ViewBag.SelectedJobId as int?;
     int? selectedResumeId = ViewBag.SelectedResumeId as int?;
     bool isJdMode = selectedJobId.HasValue && selectedJobId.Value > 0;
+    bool isAdmin = User.IsInRole("Admin");
+    int todayCount = ViewBag.TodaySessionsCount ?? 0;
+    int maxDaily = ViewBag.MaxDailySessions ?? 3;
+    bool isQuotaReached = todayCount >= maxDaily;
+    int historyCount = history?.Count() ?? 0;
 }
 
 @section Styles {
@@ -13,160 +18,165 @@
 }
 
 <div id="scv-iv-practice" class="scv-iv-page scv-iv-practice">
-<div class="container-fluid px-3 px-lg-4" style="max-width: 1760px;">
-    <!-- Header sạch tông Xanh lá Emerald (bỏ badge vàng chói & gradient mint cũ) -->
-    <div class="scv-iv-header">
-        <nav aria-label="breadcrumb" class="scv-iv-breadcrumb">
-            <a href="/">Trang chủ</a>
-            <span aria-hidden="true">/</span>
-            <span class="fw-semibold scv-iv-accent-text" aria-current="page">Luyện phỏng vấn AI</span>
-        </nav>
-
-        <div class="row align-items-center g-3">
-            <div class="col-lg-10 col-md-9">
-                <span class="scv-iv-eyebrow">
-                    <i class="fas fa-robot" aria-hidden="true"></i>
-                    <span>Phòng luyện phỏng vấn AI</span>
-                </span>
-                <h1 class="scv-iv-title">Phòng Luyện Phỏng Vấn Thông Minh AI</h1>
-                <p class="scv-iv-desc">
-                    Luyện trả lời câu hỏi chuyên sâu theo CV hoặc JD thực tế, chấm điểm STAR và góp ý chi tiết theo thời gian thực.
+    <!-- Mở rộng toàn chiều ngang 2 bên (1760px) đồng bộ Assigned, Jobs/Candidates, Companies -->
+    <div class="container-fluid px-3 px-lg-4" style="max-width: 1760px;">
+        <!-- Thanh tiêu đề phẳng, đồng bộ chuẩn DESIGN.md -->
+        <header class="scv-iv-topbar">
+            <div>
+                <h1 class="scv-iv-topbar-title">
+                    <i class="fas fa-microphone-lines scv-iv-accent-text" aria-hidden="true"></i>
+                    <span>Luyện phỏng vấn AI</span>
+                </h1>
+                <p class="scv-iv-topbar-subtitle">
+                    Luyện trả lời theo CV hoặc JD thực tế, chấm điểm STAR và góp ý chi tiết theo thời gian thực.
                 </p>
             </div>
-            <div class="col-lg-2 col-md-3 text-end d-none d-md-block">
-                <div class="scv-iv-header-icon" aria-hidden="true">
-                    <i class="fas fa-microphone-lines"></i>
+
+            <div class="scv-iv-topbar-actions">
+                <div class="scv-iv-quota-pill @(isQuotaReached ? "is-exhausted" : "")"
+                     title="Số phiên phỏng vấn sử dụng AI đã dùng trong ngày hôm nay">
+                    <span class="scv-iv-quota-dot" aria-hidden="true"></span>
+                    <span>Lượt AI hôm nay: <strong class="ms-1">@todayCount / @maxDaily</strong></span>
                 </div>
+
+                <a href="@Url.Action("Assigned", "Interview")" class="scv-iv-btn-surface">
+                    <i class="fas fa-envelope-open-text scv-iv-accent-text" aria-hidden="true"></i>
+                    <span>Lời mời phỏng vấn</span>
+                </a>
             </div>
-        </div>
-    </div>
+        </header>
 
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
-            <i class="fas fa-exclamation-circle me-2"></i> @TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
-            <i class="fas fa-check-circle me-2"></i> @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4" role="alert">
+                <i class="fas fa-exclamation-circle me-2" aria-hidden="true"></i> @TempData["ErrorMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+            </div>
+        }
+        @if (TempData["WarningMessage"] != null)
+        {
+            <div class="alert alert-warning alert-dismissible fade show rounded-3 mb-4" role="alert">
+                <i class="fas fa-exclamation-triangle me-2" aria-hidden="true"></i> @TempData["WarningMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+            </div>
+        }
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4" role="alert">
+                <i class="fas fa-check-circle me-2" aria-hidden="true"></i> @TempData["SuccessMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+            </div>
+        }
 
-    <div class="row g-4">
-        <!-- Cột Bên trái: Thiết lập phiên mới (ưu tiên mở rộng rộng rãi) -->
-        <div class="col-lg-8">
-            <div class="scv-iv-panel h-100">
-                <h4 class="fw-bold mb-4 d-flex align-items-center fs-5">
-                    <i class="fas fa-play-circle scv-iv-accent-text me-2" aria-hidden="true"></i> Thiết lập phòng phỏng vấn mới
-                </h4>
-
-                @if (resumes == null || !resumes.Any())
-                {
-                    <div class="text-center py-4 scv-iv-panel-muted">
-                        <i class="fas fa-file-invoice display-4 text-muted mb-3 opacity-50" aria-hidden="true"></i>
-                        <h5 class="fw-bold mb-2">Bạn chưa có CV hoàn thiện nào</h5>
-                        <p class="text-muted small px-3 mb-4">Bạn cần ít nhất một bản CV hoàn chỉnh (không phải bản nháp) để làm tư liệu cho AI sinh câu hỏi.</p>
-                        <a href="@Url.Action("MyResumes", "Resume")" class="scv-iv-btn-primary">
-                            <i class="fas fa-plus" aria-hidden="true"></i>
-                            <span>Đi tới Quản lý CV</span>
-                        </a>
-                    </div>
-                }
-                else
-                {
-                    <form asp-controller="Interview" asp-action="StartPracticeSession" method="post" id="startPracticeForm">
-                        @Html.AntiForgeryToken()
-
-                        @if (isJdMode && selectedResumeId.HasValue)
+        <div class="row g-4">
+            <!-- Cột trái: Thiết lập phiên phỏng vấn mới -->
+            <div class="col-lg-8">
+                <div class="scv-iv-panel h-100">
+                    <div class="scv-iv-panel-head">
+                        <h2 class="scv-iv-panel-title">
+                            <i class="fas fa-sliders-h scv-iv-accent-text" aria-hidden="true"></i>
+                            <span>Thiết lập phiên luyện tập</span>
+                        </h2>
+                        @if (isQuotaReached && !ViewBag.IsPro)
                         {
-                            <div class="alert alert-info py-2 px-3 rounded-3 small mb-3 d-flex align-items-center gap-2">
-                                <i class="fas fa-link text-primary"></i>
-                                <span>Đã tự động liên kết đúng vị trí ứng tuyển và CV từ lịch phỏng vấn của bạn.</span>
-                            </div>
+                            <a href="/Account/Upgrade" class="btn btn-sm btn-outline-primary fw-semibold">
+                                <i class="fas fa-crown me-1" aria-hidden="true"></i>Nâng cấp Pro
+                            </a>
                         }
+                    </div>
 
-                        <!-- Thống kê lượt phỏng vấn hôm nay -->
-                        <div class="scv-iv-panel-muted mb-4">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="small fw-semibold text-muted">
-                                    <i class="fas fa-calendar-day me-1" aria-hidden="true"></i> Số lượt phỏng vấn hôm nay:
-                                </span>
-                                <span class="small fw-bold scv-iv-accent-text">
-                                    @ViewBag.TodaySessionsCount / @ViewBag.MaxDailySessions lượt
-                                </span>
-                            </div>
-                            <div class="progress" style="height: 7px;">
-                                <div class="progress-bar @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "bg-danger" : "bg-success")" 
-                                     role="progressbar" 
-                                     style="width: @(Math.Min((double)ViewBag.TodaySessionsCount / ViewBag.MaxDailySessions * 100, 100))%">
-                                </div>
-                            </div>
-                            @if (ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions)
-                            {
-                                <small class="text-danger d-block mt-2">
-                                    <i class="fas fa-exclamation-triangle me-1"></i> Bạn đã dùng hết lượt phỏng vấn của ngày hôm nay. 
-                                    @if (!ViewBag.IsPro)
-                                    {
-                                        <span>Vui lòng nâng cấp tài khoản Pro để tăng lên 5 lượt/ngày!</span>
-                                    }
-                                </small>
-                            }
+                    @if (resumes == null || !resumes.Any())
+                    {
+                        <div class="text-center py-5">
+                            <i class="fas fa-file-invoice display-4 text-muted mb-3 opacity-50" aria-hidden="true"></i>
+                            <h5 class="fw-bold mb-2">Bạn chưa có CV hoàn thiện nào</h5>
+                            <p class="text-muted small mx-auto mb-4" style="max-width: 440px;">
+                                Bạn cần ít nhất một bản CV hoàn chỉnh (không phải bản nháp) để làm tư liệu cho AI sinh câu hỏi.
+                            </p>
+                            <a href="@Url.Action("MyResumes", "Resume")" class="scv-iv-btn-primary">
+                                <i class="fas fa-plus" aria-hidden="true"></i>
+                                <span>Đi tới Hồ sơ của tôi</span>
+                            </a>
                         </div>
+                    }
+                    else
+                    {
+                        <form asp-controller="Interview" asp-action="StartPracticeSession" method="post" id="startPracticeForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="targetMode" id="targetModeInput" value="@(isJdMode ? "jd" : "cv")" />
 
-                        <!-- 1. Chọn nguồn phỏng vấn: 2 ô Theo CV & Theo JD -->
-                        <div class="mb-4">
-                            <div class="form-label fw-bold mb-2 small">
-                                <i class="fas fa-bullseye me-1 scv-iv-accent-text" aria-hidden="true"></i> 1. Chọn nguồn phỏng vấn:
-                            </div>
-                            <div class="row g-3">
-                                <!-- Ô 1: Theo CV -->
-                                <div class="col-md-6">
-                                    <div class="scv-iv-mode-card h-100 @(isJdMode ? "" : "is-selected")" id="cardModeCv" onclick="selectTargetMode('cv')">
-                                        <div class="form-check d-flex align-items-center mb-2">
-                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeCv" value="cv" @(isJdMode ? "" : "checked") onchange="toggleTargetMode()">
-                                            <label class="form-check-label fw-bold mb-0" for="modeCv" style="cursor: pointer;">
-                                                <i class="fas fa-file-alt scv-iv-accent-text me-1" aria-hidden="true"></i> Theo CV
+                            @if (isJdMode && selectedResumeId.HasValue)
+                            {
+                                <div class="alert alert-info py-2 px-3 rounded-3 small mb-3 d-flex align-items-center gap-2">
+                                    <i class="fas fa-link" aria-hidden="true"></i>
+                                    <span>Đã tự động liên kết đúng vị trí ứng tuyển và CV từ lịch phỏng vấn của bạn.</span>
+                                </div>
+                            }
+
+                            @if (isQuotaReached)
+                            {
+                                <div class="alert alert-warning py-2 px-3 rounded-3 small mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <span>
+                                        <i class="fas fa-info-circle me-1" aria-hidden="true"></i>
+                                        Bạn đã dùng hết @maxDaily lượt phỏng vấn AI hôm nay. Bạn vẫn có thể luyện <strong>Code &amp; Săn lỗi</strong> hoặc <strong>Tình huống Thực tế</strong> không giới hạn.
+                                    </span>
+                                </div>
+                            }
+
+                            <!-- Bước 1: Chọn nguồn phỏng vấn (Theo CV: 1 ô chọn CV | Theo JD: 2 ô song song CV đối chiếu & JD) -->
+                            <div class="mb-4">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="scv-iv-step-label">
+                                        <span class="scv-iv-step-num">1</span>
+                                        <span>Nguồn câu hỏi</span>
+                                    </span>
+                                    <div class="scv-iv-segmented" role="group" aria-label="Chọn nguồn phỏng vấn">
+                                        <button type="button" id="btnModeCv" class="scv-iv-seg-btn @(isJdMode ? "" : "is-active")" onclick="selectTargetMode('cv')">
+                                            <i class="fas fa-file-alt" aria-hidden="true"></i>
+                                            <span>Theo CV</span>
+                                        </button>
+                                        <button type="button" id="btnModeJd" class="scv-iv-seg-btn @(isJdMode ? "is-active" : "")" onclick="selectTargetMode('jd')">
+                                            <i class="fas fa-briefcase" aria-hidden="true"></i>
+                                            <span>Theo JD</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="scv-iv-source-box">
+                                    <div class="row g-3">
+                                        <!-- Cột chọn CV: luôn hiển thị trực tiếp (rộng 100% khi Theo CV, 50% làm CV đối chiếu khi Theo JD) -->
+                                        <div id="cvSelectCol" class="@(isJdMode ? "col-md-6" : "col-12")">
+                                            <label for="resumeSelect" class="scv-iv-field-label" id="resumeSelectLabel">
+                                                @(isJdMode ? "Hồ sơ CV đối chiếu" : "Hồ sơ CV luyện phỏng vấn")
                                             </label>
-                                        </div>
-                                        <div class="ps-4">
-                                            <label for="resumeSelect" class="visually-hidden">Chọn CV luyện phỏng vấn</label>
-                                            <select name="resumeId" id="resumeSelect" class="form-select form-select-sm" onclick="event.stopPropagation()" required>
+                                            <select name="resumeId" id="resumeSelect" class="form-select" required>
                                                 @foreach (var cv in resumes)
                                                 {
                                                     bool isSelectedCv = selectedResumeId.HasValue
                                                         ? cv.ResumeID == selectedResumeId.Value
                                                         : cv == resumes.First();
+                                                    string roleBadge = !string.IsNullOrWhiteSpace(cv.JobTitle)
+                                                        ? cv.JobTitle
+                                                        : (string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase) ? "CV PDF tải lên" : "Chưa có vị trí");
                                                     if (isSelectedCv)
                                                     {
-                                                        <option value="@cv.ResumeID" selected>@cv.Title (@(string.IsNullOrEmpty(cv.JobTitle) ? "Chưa có vị trí" : cv.JobTitle))</option>
+                                                        <option value="@cv.ResumeID" selected>@cv.Title (@roleBadge)</option>
                                                     }
                                                     else
                                                     {
-                                                        <option value="@cv.ResumeID">@cv.Title (@(string.IsNullOrEmpty(cv.JobTitle) ? "Chưa có vị trí" : cv.JobTitle))</option>
+                                                        <option value="@cv.ResumeID">@cv.Title (@roleBadge)</option>
                                                     }
                                                 }
                                             </select>
                                         </div>
-                                    </div>
-                                </div>
 
-                                <!-- Ô 2: Theo JD -->
-                                <div class="col-md-6">
-                                    <div class="scv-iv-mode-card h-100 @(isJdMode ? "is-selected" : "")" id="cardModeJd" onclick="selectTargetMode('jd')">
-                                        <div class="form-check d-flex align-items-center mb-2">
-                                            <input class="form-check-input me-2" type="radio" name="targetMode" id="modeJd" value="jd" @(isJdMode ? "checked" : "") onchange="toggleTargetMode()">
-                                            <label class="form-check-label fw-bold mb-0" for="modeJd" style="cursor: pointer;">
-                                                <i class="fas fa-briefcase scv-iv-accent-text me-1" aria-hidden="true"></i> Theo JD
+                                        <!-- Cột chọn JD: hiển thị song song bên phải khi chọn Theo JD -->
+                                        <div id="jdSelectCol" class="col-md-6 @(isJdMode ? "" : "d-none")">
+                                            <label for="jobSelect" class="scv-iv-field-label">
+                                                Vị trí tuyển dụng mục tiêu (JD)
                                             </label>
-                                        </div>
-                                        <div class="ps-4">
-                                            <label for="jobSelect" class="visually-hidden">Chọn JD luyện phỏng vấn</label>
-                                            <select name="jobId" id="jobSelect" class="form-select form-select-sm" onfocus="selectTargetMode('jd')" onchange="onJobSelectChanged()">
-                                                <option value="">Chọn JD ứng tuyển</option>
+                                            <select name="jobId" id="jobSelect" class="form-select" onchange="onJobSelectChanged()">
+                                                <option value="">-- Chọn vị trí tuyển dụng (JD) --</option>
                                                 @if (ViewBag.TargetJobs != null)
                                                 {
                                                     foreach (var j in ViewBag.TargetJobs)
@@ -186,220 +196,312 @@
                                     </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- 2. Chọn Hình thức phỏng vấn -->
-                        <div class="mb-4">
-                            <div class="form-label fw-bold mb-2 small"><i class="fas fa-sliders-h me-1 scv-iv-accent-text" aria-hidden="true"></i> 2. Chọn hình thức phỏng vấn:</div>
-                            <div class="row g-3">
-                                <!-- Card Tự luận -->
-                                <div class="col-md-6">
-                                    <label class="w-100 m-0">
-                                        <input type="radio" name="interviewType" value="0" class="card-radio-input" checked />
-                                        <div class="card-radio-box p-3 h-100 text-center py-4">
-                                            <i class="fas fa-comments scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
-                                            <h6 class="fw-bold mb-1">Tự luận Tương tác (STAR)</h6>
-                                            <p class="text-muted small mb-0">Hội thoại 1-1 trực tiếp với AI, chấm điểm và góp ý chi tiết.</p>
-                                        </div>
-                                    </label>
-                                </div>
-
-                                <!-- Card Trắc nghiệm -->
-                                <div class="col-md-6">
-                                    <label class="w-100 m-0">
-                                        <input type="radio" name="interviewType" value="1" class="card-radio-input" />
-                                        <div class="card-radio-box p-3 h-100 text-center py-4">
-                                            <i class="fas fa-tasks scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
-                                            <h6 class="fw-bold mb-1">Trắc nghiệm Chuyên môn</h6>
-                                            <p class="text-muted small mb-0">Làm nhanh bộ câu hỏi kiểm tra độ rộng kiến thức của bạn.</p>
-                                        </div>
-                                    </label>
-                                </div>
-
-                                <!-- Card Thực hành Code & Săn lỗi -->
-                                <div class="col-md-6">
-                                    <label class="w-100 m-0">
-                                        <input type="radio" name="interviewType" value="3" class="card-radio-input" />
-                                        <div class="card-radio-box p-3 h-100 text-center py-4">
-                                            <i class="fas fa-laptop-code scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
-                                            <h6 class="fw-bold mb-1">Thực hành Code &amp; Săn lỗi</h6>
-                                            <p class="text-muted small mb-0">Viết code, truy vấn dữ liệu và tìm lỗi trên nhiều ngôn ngữ theo hồ sơ.</p>
-                                        </div>
-                                    </label>
-                                </div>
-
-                                <!-- Card Tình huống Thực tế -->
-                                <div class="col-md-6">
-                                    <label class="w-100 m-0">
-                                        <input type="radio" name="interviewType" value="4" class="card-radio-input" />
-                                        <div class="card-radio-box p-3 h-100 text-center py-4">
-                                            <i class="fas fa-chess-knight scv-iv-accent-text mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
-                                            <h6 class="fw-bold mb-1">Tình huống Thực tế</h6>
-                                            <p class="text-muted small mb-0">Xử lý bài toán công việc nhiều bước và đánh giá tư duy ra quyết định.</p>
-                                        </div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 3. Chọn Số câu hỏi -->
-                        <div class="mb-4">
-                            <label for="questionCountInput" class="form-label fw-bold mb-2 small">
-                                <i class="fas fa-question-circle me-1 scv-iv-accent-text" aria-hidden="true"></i> 3. Chọn số lượng câu hỏi:
-                            </label>
-                            <div class="row align-items-center g-3">
-                                <div class="col-sm-5">
-                                    <div class="input-group">
-                                        <input type="number" name="questionCount" id="questionCountInput" class="form-control fw-bold" style="max-width: 140px;" required />
-                                        <span class="input-group-text fw-semibold">câu hỏi</span>
-                                    </div>
-                                </div>
-                                <div class="col-sm-7" id="proLimitBadge">
-                                    <!-- Ghi chú giới hạn tài khoản -->
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 4. Tùy chọn nâng cao: Dự phòng Cloud AI (Ẩn khi chọn chế độ ngân hàng đề Zero-AI) -->
-                        <div class="mb-4 scv-iv-panel-muted" id="aiAdvancedOptions">
-                            <div class="form-check form-switch mb-2">
-                                <input class="form-check-input" type="checkbox" name="enableCloudFallback" id="enableCloudFallback" value="true" role="switch">
-                                <label class="form-check-label small fw-semibold" for="enableCloudFallback" style="cursor: pointer;">
-                                    <i class="fas fa-shield-alt scv-iv-accent-text me-1" aria-hidden="true"></i> Cho phép dự phòng Cloud AI (Gemini) nếu Local AI bận
-                                    <span class="d-block text-muted fw-normal" style="font-size: 0.75rem;">
-                                        Hệ thống tự động lọc 100% dữ liệu định danh (Email, SĐT, Tên) trước khi gửi. Mặc định: Tắt (Ưu tiên 100% Offline).
+                            <!-- Bước 2: Chọn hình thức phỏng vấn (Grid 2x2 dạng thẻ ngang) -->
+                            <div class="mb-4">
+                                <div class="mb-2">
+                                    <span class="scv-iv-step-label">
+                                        <span class="scv-iv-step-num">2</span>
+                                        <span>Hình thức phỏng vấn</span>
                                     </span>
-                                </label>
-                            </div>
-                            <div class="pt-2 border-top small text-muted d-flex align-items-start gap-2" style="font-size: 0.76rem;">
-                                <i class="fas fa-video mt-1" aria-hidden="true"></i>
-                                <span>
-                                    <strong>Webcam tự luyện (Tùy chọn):</strong> Camera luôn <strong>mặc định tắt</strong> khi vào phòng phỏng vấn, chỉ bật khi bạn chủ động đồng ý. Toàn bộ xử lý diễn ra trên thiết bị, không lưu/gửi video và không suy luận tính cách.
-                                </span>
-                            </div>
-                        </div>
-
-                        <!-- Nút Bắt đầu -->
-                        <button type="submit" id="btnStartPractice" class="scv-iv-btn-primary w-100 py-2 mt-1" @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "disabled" : "")>
-                            <i class="fas fa-play" aria-hidden="true"></i>
-                            <span>Bắt đầu Phòng phỏng vấn AI</span>
-                        </button>
-                    </form>
-                }
-            </div>
-        </div>
-
-        <!-- Cột Bên phải: Lịch sử luyện tập -->
-        <div class="col-lg-4">
-            <div class="scv-iv-panel h-100 d-flex flex-column">
-                <h4 class="fw-bold mb-3 d-flex align-items-center flex-shrink-0 fs-5">
-                    <i class="fas fa-history text-muted me-2" aria-hidden="true"></i> Lịch sử phỏng vấn gần đây
-                </h4>
-
-                <div class="pe-1 pt-1 history-scroll-area">
-                    @if (history == null || !history.Any())
-                    {
-                        <div class="text-center py-4 text-muted">
-                            <i class="fas fa-folder-open mb-2 opacity-50" style="font-size: 2.5rem;" aria-hidden="true"></i>
-                            <p class="mb-0 small">Bạn chưa thực hiện phiên phỏng vấn nào gần đây.</p>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="d-flex flex-column gap-3">
-                            @foreach (var s in history)
-                            {
-                                string badgeClass = s.InterviewType switch
-                                {
-                                    1 => "bg-info text-dark",
-                                    3 => "bg-primary text-white",
-                                    4 => "bg-warning text-dark",
-                                    _ => "bg-success text-white"
-                                };
-                                string badgeIcon = s.InterviewType switch
-                                {
-                                    1 => "fas fa-tasks",
-                                    3 => "fas fa-laptop-code",
-                                    4 => "fas fa-chess-knight",
-                                    _ => "fas fa-comments"
-                                };
-                                string badgeLabel = s.InterviewType switch
-                                {
-                                    1 => "Trắc nghiệm",
-                                    3 => "Code & Săn lỗi",
-                                    4 => "Case Study",
-                                    _ => "Tự luận"
-                                };
-                                string targetAction = s.InterviewType switch
-                                {
-                                    1 => "PracticeQuiz",
-                                    3 => "PracticeCode",
-                                    4 => "PracticeCaseStudy",
-                                    _ => "PracticeChat"
-                                };
-                                <div class="scv-iv-history-item">
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <div>
-                                            <span class="badge @badgeClass mb-2">
-                                                <i class="@badgeIcon me-1" aria-hidden="true"></i>
-                                                @badgeLabel
-                                            </span>
-                                            <h6 class="fw-bold mb-0 text-truncate" style="max-width: 210px;">@s.Resume?.Title</h6>
-                                            <small class="text-muted d-block" style="font-size: 0.75rem;">
-                                                <i class="far fa-clock me-1" aria-hidden="true"></i> @s.CreatedAt.ToString("HH:mm - dd/MM/yyyy")
-                                            </small>
-                                        </div>
-
-                                        @if (s.Status == 1)
-                                        {
-                                            <div class="text-end">
-                                                <span class="badge @(s.OverallScore >= 80 ? "bg-success" : s.OverallScore >= 50 ? "bg-warning text-dark" : "bg-danger") fs-6 py-2 px-3 rounded-pill fw-bold">
-                                                    @s.OverallScore<span style="font-size: 0.7rem;">/100</span>
-                                                </span>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <label class="w-100 m-0 h-100">
+                                            <input type="radio" name="interviewType" value="0" class="card-radio-input" checked />
+                                            <div class="card-radio-box h-100">
+                                                <div class="scv-iv-type-icon" aria-hidden="true">
+                                                    <i class="fas fa-comments"></i>
+                                                </div>
+                                                <div class="pe-3">
+                                                    <h3 class="scv-iv-type-title">Tự luận Tương tác (STAR)</h3>
+                                                    <p class="scv-iv-type-desc">Hội thoại 1-1 với AI, chấm điểm STAR và góp ý chi tiết.</p>
+                                                </div>
+                                                <i class="fas fa-check-circle scv-iv-type-check" aria-hidden="true"></i>
                                             </div>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-secondary py-2 px-3 rounded-pill fw-medium">Chưa hoàn thành</span>
-                                        }
+                                        </label>
                                     </div>
 
-                                    <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
-                                        @if (s.Status == 0)
-                                        {
-                                            <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="btn btn-warning btn-sm px-3 rounded-pill fw-bold">
-                                                <i class="fas fa-play me-1"></i> Tiếp tục làm
-                                            </a>
-                                        }
-                                        else
-                                        {
-                                            <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="scv-iv-btn-outline py-1 px-3" style="font-size: 0.8rem;">
-                                                <i class="fas fa-eye" aria-hidden="true"></i>
-                                                <span>Xem lại chi tiết</span>
-                                            </a>
-                                        }
+                                    <div class="col-md-6">
+                                        <label class="w-100 m-0 h-100">
+                                            <input type="radio" name="interviewType" value="1" class="card-radio-input" />
+                                            <div class="card-radio-box h-100">
+                                                <div class="scv-iv-type-icon" aria-hidden="true">
+                                                    <i class="fas fa-tasks"></i>
+                                                </div>
+                                                <div class="pe-3">
+                                                    <h3 class="scv-iv-type-title">Trắc nghiệm Chuyên môn</h3>
+                                                    <p class="scv-iv-type-desc">Kiểm tra nhanh độ rộng kiến thức kỹ thuật theo hồ sơ.</p>
+                                                </div>
+                                                <i class="fas fa-check-circle scv-iv-type-check" aria-hidden="true"></i>
+                                            </div>
+                                        </label>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="w-100 m-0 h-100">
+                                            <input type="radio" name="interviewType" value="3" class="card-radio-input" />
+                                            <div class="card-radio-box h-100">
+                                                <div class="scv-iv-type-icon" aria-hidden="true">
+                                                    <i class="fas fa-laptop-code"></i>
+                                                </div>
+                                                <div class="pe-3">
+                                                    <h3 class="scv-iv-type-title">Thực hành Code &amp; Săn lỗi</h3>
+                                                    <p class="scv-iv-type-desc">Viết code, truy vấn dữ liệu và sửa lỗi trên nhiều ngôn ngữ.</p>
+                                                </div>
+                                                <i class="fas fa-check-circle scv-iv-type-check" aria-hidden="true"></i>
+                                            </div>
+                                        </label>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="w-100 m-0 h-100">
+                                            <input type="radio" name="interviewType" value="4" class="card-radio-input" />
+                                            <div class="card-radio-box h-100">
+                                                <div class="scv-iv-type-icon" aria-hidden="true">
+                                                    <i class="fas fa-chess-knight"></i>
+                                                </div>
+                                                <div class="pe-3">
+                                                    <h3 class="scv-iv-type-title">Tình huống Thực tế</h3>
+                                                    <p class="scv-iv-type-desc">Xử lý bài toán công việc nhiều bước và tư duy ra quyết định.</p>
+                                                </div>
+                                                <i class="fas fa-check-circle scv-iv-type-check" aria-hidden="true"></i>
+                                            </div>
+                                        </label>
                                     </div>
                                 </div>
-                            }
-                        </div>
+                            </div>
+
+                            <!-- Bước 3: Chia đôi 1 hàng (Trái: Số câu & Thời gian làm bài | Phải: Webcam tự luyện) -->
+                            <div class="mb-4">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                    <span class="scv-iv-step-label">
+                                        <span class="scv-iv-step-num">3</span>
+                                        <span>Cấu hình số câu &amp; Thời gian làm bài</span>
+                                    </span>
+                                    <div id="proLimitBadge"></div>
+                                </div>
+
+                                <div class="row g-3 align-items-stretch">
+                                    <!-- Cột trái: Số lượng câu hỏi + Thời gian làm bài (1 - 60 phút) -->
+                                    <div class="col-xl-7">
+                                        <div class="scv-iv-config-box h-100">
+                                            <div class="row g-3">
+                                                <div class="col-sm-6">
+                                                    <label for="questionCountInput" class="scv-iv-field-label">Số lượng câu hỏi</label>
+                                                    <div class="input-group">
+                                                        <input type="number" name="questionCount" id="questionCountInput" class="form-control fw-semibold text-center" required />
+                                                        <span class="input-group-text">câu hỏi</span>
+                                                    </div>
+                                                    <div class="scv-iv-field-hint" id="questionRangeHint">Nhập trong khoảng cho phép.</div>
+                                                </div>
+
+                                                <div class="col-sm-6">
+                                                    <label for="durationMinutesInput" class="scv-iv-field-label">Thời gian làm bài</label>
+                                                    <div class="input-group">
+                                                        <input type="number" name="durationMinutes" id="durationMinutesInput" class="form-control fw-semibold text-center" min="1" max="60" value="12" required />
+                                                        <span class="input-group-text">phút</span>
+                                                    </div>
+                                                    <div class="scv-iv-field-hint" id="durationHintText">Gợi ý: 12 phút · Tối đa 60 phút</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Cột phải: Webcam tự luyện (chuyển sang thông tin Tự do khi chọn ngân hàng đề) -->
+                                    <div class="col-xl-5">
+                                        <div class="scv-iv-config-box h-100" id="webcamInfoBox">
+                                            <div class="scv-iv-side-info-head">
+                                                <div class="scv-iv-side-icon" aria-hidden="true">
+                                                    <i class="fas fa-video"></i>
+                                                </div>
+                                                <h3 class="scv-iv-side-title">Webcam tự luyện (Tùy chọn)</h3>
+                                            </div>
+                                            <p class="scv-iv-side-text">
+                                                Camera luôn <strong>mặc định tắt</strong> khi vào phòng, chỉ bật khi bạn đồng ý. Toàn bộ xử lý diễn ra trên thiết bị, không lưu hay gửi video.
+                                            </p>
+                                        </div>
+
+                                        <div class="scv-iv-config-box h-100 d-none" id="bankInfoBox">
+                                            <div class="scv-iv-side-info-head">
+                                                <div class="scv-iv-side-icon" aria-hidden="true">
+                                                    <i class="fas fa-bolt"></i>
+                                                </div>
+                                                <h3 class="scv-iv-side-title">Luyện tập tự do không giới hạn</h3>
+                                            </div>
+                                            <p class="scv-iv-side-text">
+                                                Chế độ này <strong>không trừ lượt AI trong ngày</strong>, tự chấm điểm kèm đáp án chi tiết và hỗ trợ xuất phiếu kết quả chuẩn A4.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Thanh hành động cuối Form: Dự phòng Cloud AI chỉ hiện cho Admin (mặc định bật) -->
+                            <div class="pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                <div class="d-flex flex-wrap align-items-center gap-3">
+                                    @if (isAdmin)
+                                    {
+                                        <div class="scv-iv-admin-switch" id="adminCloudFallbackWrap" title="User thường mặc định luôn bật. Chỉ Admin thấy công tắc này để kiểm thử Local AI.">
+                                            <span class="scv-iv-admin-tag">Admin</span>
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input" type="checkbox" name="enableCloudFallback" id="enableCloudFallback" value="true" role="switch" checked>
+                                                <input type="hidden" name="enableCloudFallback" value="false" />
+                                                <label class="form-check-label fw-semibold" for="enableCloudFallback" style="cursor: pointer;">
+                                                    Dự phòng Cloud AI (Gemini) khi Local AI bận
+                                                </label>
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">
+                                            <i class="fas fa-shield-alt me-1" aria-hidden="true"></i>
+                                            Phiên luyện tập được lưu tự động vào lịch sử.
+                                        </span>
+                                    }
+                                </div>
+
+                                <button type="submit" id="btnStartPractice" class="scv-iv-btn-primary" @(isQuotaReached ? "disabled" : "")>
+                                    <i class="fas fa-play" aria-hidden="true"></i>
+                                    <span>Bắt đầu Phòng phỏng vấn AI</span>
+                                </button>
+                            </div>
+                        </form>
                     }
+                </div>
+            </div>
+
+            <!-- Cột phải: Lịch sử luyện tập gần đây -->
+            <div class="col-lg-4">
+                <div class="scv-iv-panel h-100 d-flex flex-column">
+                    <div class="scv-iv-panel-head">
+                        <h2 class="scv-iv-panel-title">
+                            <i class="fas fa-history text-muted" aria-hidden="true"></i>
+                            <span>Lịch sử gần đây</span>
+                        </h2>
+                        <span class="scv-iv-count-pill">@historyCount phiên</span>
+                    </div>
+
+                    <div class="pe-1 history-scroll-area">
+                        @if (history == null || !history.Any())
+                        {
+                            <div class="text-center py-5 text-muted">
+                                <i class="fas fa-folder-open mb-2 opacity-50" style="font-size: 2.2rem;" aria-hidden="true"></i>
+                                <p class="mb-0 small">Bạn chưa thực hiện phiên phỏng vấn nào gần đây.</p>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="scv-iv-history-list">
+                                @foreach (var s in history)
+                                {
+                                    string badgeIcon = s.InterviewType switch
+                                    {
+                                        1 => "fas fa-tasks",
+                                        3 => "fas fa-laptop-code",
+                                        4 => "fas fa-chess-knight",
+                                        _ => "fas fa-comments"
+                                    };
+                                    string badgeLabel = s.InterviewType switch
+                                    {
+                                        1 => "Trắc nghiệm",
+                                        3 => "Code & Săn lỗi",
+                                        4 => "Case Study",
+                                        _ => "Tự luận"
+                                    };
+                                    string targetAction = s.InterviewType switch
+                                    {
+                                        1 => "PracticeQuiz",
+                                        3 => "PracticeCode",
+                                        4 => "PracticeCaseStudy",
+                                        _ => "PracticeChat"
+                                    };
+                                    string scoreTone = s.Status != 1
+                                        ? "is-pending"
+                                        : s.OverallScore >= 80
+                                            ? "is-high"
+                                            : s.OverallScore >= 50
+                                                ? "is-mid"
+                                                : "is-low";
+
+                                    <a asp-action="@targetAction" asp-route-sessionId="@s.SessionID" class="scv-iv-history-row">
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <h3 class="scv-iv-history-title" title="@s.Resume?.Title">@s.Resume?.Title</h3>
+                                            @if (s.Status == 1)
+                                            {
+                                                <span class="scv-iv-score-pill @scoreTone">@s.OverallScore/100</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="scv-iv-score-pill is-pending">Đang làm</span>
+                                            }
+                                        </div>
+
+                                        <div class="scv-iv-history-meta">
+                                            <div class="d-flex align-items-center gap-2 text-truncate">
+                                                <span class="scv-iv-type-tag">
+                                                    <i class="@badgeIcon" aria-hidden="true"></i>
+                                                    <span>@badgeLabel</span>
+                                                </span>
+                                                <span aria-hidden="true">·</span>
+                                                <span>@s.CreatedAt.ToString("HH:mm, dd/MM")</span>
+                                            </div>
+                                            <span class="scv-iv-history-action">
+                                                @(s.Status == 0 ? "Tiếp tục" : "Xem lại")
+                                                <i class="fas fa-arrow-right ms-1" style="font-size: 0.68rem;" aria-hidden="true"></i>
+                                            </span>
+                                        </div>
+                                    </a>
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
             </div>
         </div>
     </div>
-</div>
 </div>
 
 @section Scripts {
     <script>
         document.addEventListener("DOMContentLoaded", function () {
             const isPro = @(ViewBag.IsPro ? "true" : "false");
-            const isAiQuotaReached = @(ViewBag.TodaySessionsCount >= ViewBag.MaxDailySessions ? "true" : "false");
+            const isAiQuotaReached = @(isQuotaReached ? "true" : "false");
             const interviewTypeInputs = document.querySelectorAll('input[name="interviewType"]');
             const questionCountInput = document.getElementById('questionCountInput');
+            const durationMinutesInput = document.getElementById('durationMinutesInput');
+            const durationHintText = document.getElementById('durationHintText');
+            const questionRangeHint = document.getElementById('questionRangeHint');
             const proLimitBadge = document.getElementById('proLimitBadge');
-            const aiAdvancedOptions = document.getElementById('aiAdvancedOptions');
+            const webcamInfoBox = document.getElementById('webcamInfoBox');
+            const bankInfoBox = document.getElementById('bankInfoBox');
+            const adminCloudFallbackWrap = document.getElementById('adminCloudFallbackWrap');
             const btnStartPractice = document.getElementById('btnStartPractice');
+
+            // Tính thời gian gợi ý (phút, giới hạn tối đa 60 phút) theo hình thức và số câu hỏi
+            function computeSuggestedMinutes(selectedType, count) {
+                const q = Math.max(1, parseInt(count, 10) || 1);
+                let suggested = 15;
+                if (selectedType === "0") suggested = q * 4;
+                else if (selectedType === "1") suggested = q * 1;
+                else if (selectedType === "3") suggested = Math.max(5, q * 3);
+                else suggested = Math.max(5, q * 4);
+                return Math.min(60, Math.max(1, suggested));
+            }
+
+            // Cập nhật gợi ý thời gian làm bài (vẫn cho phép người dùng tự sửa lại sau đó)
+            function applySuggestedDuration(forceSetValue) {
+                const checkedType = document.querySelector('input[name="interviewType"]:checked');
+                if (!checkedType || !questionCountInput || !durationMinutesInput) return;
+                const suggested = computeSuggestedMinutes(checkedType.value, questionCountInput.value);
+                if (forceSetValue) {
+                    durationMinutesInput.value = suggested;
+                }
+                if (durationHintText) {
+                    durationHintText.textContent = `Gợi ý: ${suggested} phút · Tối đa 60 phút`;
+                }
+            }
 
             function updateQuestionCountOptions() {
                 const checkedType = document.querySelector('input[name="interviewType"]:checked');
@@ -415,25 +517,25 @@
                     max = isPro ? 10 : 5;
                     defaultValue = 3;
                     label = isPro
-                        ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 3 - 10 câu)</span>'
-                        : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 3 - 5 câu). Nâng Pro để mở 10 câu!</span>';
+                        ? '<span class="scv-iv-soft-pill is-pro"><i class="fas fa-crown" aria-hidden="true"></i>Pro: 3 – 10 câu</span>'
+                        : '<span class="scv-iv-soft-pill"><i class="fas fa-user" aria-hidden="true"></i>Free: 3 – 5 câu (Pro mở 10 câu)</span>';
                 } else if (selectedType === "1") {
                     min = 5;
                     max = isPro ? 20 : 10;
                     defaultValue = 5;
                     label = isPro
-                        ? '<span class="badge bg-success text-white px-2 py-1 rounded-pill"><i class="fas fa-crown me-1"></i>Tài khoản Pro (Nhập 5 - 20 câu)</span>'
-                        : '<span class="badge bg-secondary text-white px-2 py-1 rounded-pill"><i class="fas fa-user me-1"></i>Free (Nhập 5 - 10 câu). Nâng Pro để mở 20 câu!</span>';
+                        ? '<span class="scv-iv-soft-pill is-pro"><i class="fas fa-crown" aria-hidden="true"></i>Pro: 5 – 20 câu</span>'
+                        : '<span class="scv-iv-soft-pill"><i class="fas fa-user" aria-hidden="true"></i>Free: 5 – 10 câu (Pro mở 20 câu)</span>';
                 } else if (selectedType === "3") {
                     min = 1;
                     max = 30;
                     defaultValue = 5;
-                    label = '<span class="badge bg-primary text-white px-2 py-1 rounded-pill"><i class="fas fa-infinity me-1"></i>Luyện tập tự do (1 - 30 câu • Không giới hạn lượt)</span>';
+                    label = '<span class="scv-iv-soft-pill is-unlimited"><i class="fas fa-infinity" aria-hidden="true"></i>Tự do: 1 – 30 câu · Không giới hạn lượt</span>';
                 } else {
                     min = 1;
                     max = 30;
                     defaultValue = 3;
-                    label = '<span class="badge bg-warning text-dark px-2 py-1 rounded-pill"><i class="fas fa-infinity me-1"></i>Luyện tập tự do (1 - 30 bài • Không giới hạn lượt)</span>';
+                    label = '<span class="scv-iv-soft-pill is-unlimited"><i class="fas fa-infinity" aria-hidden="true"></i>Tự do: 1 – 30 bài · Không giới hạn lượt</span>';
                 }
 
                 questionCountInput.min = min;
@@ -444,14 +546,27 @@
                     questionCountInput.value = defaultValue;
                 }
 
-                proLimitBadge.innerHTML = label;
-
-                // Ẩn khối dự phòng Cloud AI & Webcam khi chọn chế độ ngân hàng đề Zero-AI
-                if (aiAdvancedOptions) {
-                    aiAdvancedOptions.style.display = isZeroAiBank ? 'none' : '';
+                if (questionRangeHint) {
+                    questionRangeHint.textContent = `Từ ${min} đến ${max} ${selectedType === "4" ? "bài" : "câu"}`;
                 }
 
-                // Mở khóa nút Bắt đầu nếu chọn chế độ Zero-AI (không tính vào hạn mức 3 lượt AI/ngày)
+                proLimitBadge.innerHTML = label;
+
+                // Tự động gợi ý lại thời gian mỗi khi đổi hình thức phỏng vấn
+                applySuggestedDuration(true);
+
+                // Chuyển nội dung cột phải: Webcam tự luyện (AI) vs Thông tin Luyện tập tự do (Ngân hàng đề)
+                if (webcamInfoBox && bankInfoBox) {
+                    webcamInfoBox.classList.toggle('d-none', isZeroAiBank);
+                    bankInfoBox.classList.toggle('d-none', !isZeroAiBank);
+                }
+
+                // Ẩn công tắc Cloud AI của Admin khi chọn chế độ ngân hàng đề không dùng AI
+                if (adminCloudFallbackWrap) {
+                    adminCloudFallbackWrap.style.display = isZeroAiBank ? 'none' : '';
+                }
+
+                // Mở khóa nút Bắt đầu nếu chọn chế độ Zero-AI (không tính vào hạn mức lượt AI/ngày)
                 if (btnStartPractice) {
                     btnStartPractice.disabled = !isZeroAiBank && isAiQuotaReached;
                     const spanText = btnStartPractice.querySelector('span');
@@ -463,7 +578,6 @@
                 }
             }
 
-            // Null-check an toàn khi người dùng chưa có CV hoàn thiện (tránh lỗi Uncaught TypeError)
             if (questionCountInput) {
                 questionCountInput.addEventListener('change', function () {
                     const min = parseInt(this.min, 10);
@@ -474,6 +588,8 @@
                     } else if (val > max) {
                         this.value = max;
                     }
+                    // Nhập xong số câu -> tự động cập nhật thời gian gợi ý
+                    applySuggestedDuration(true);
                 });
 
                 questionCountInput.addEventListener('input', function () {
@@ -481,6 +597,9 @@
                     let val = parseInt(this.value, 10);
                     if (!isNaN(val) && val > max) {
                         this.value = max;
+                    }
+                    if (!isNaN(val) && val > 0) {
+                        applySuggestedDuration(true);
                     }
                 });
 
@@ -491,29 +610,54 @@
                 updateQuestionCountOptions();
             }
 
-            // Quản lý chuyển đổi 2 ô chọn mục tiêu phỏng vấn (CV vs JD)
+            // Ràng buộc thời gian làm bài cho phép người dùng nhập lại (1 - 60 phút)
+            if (durationMinutesInput) {
+                durationMinutesInput.addEventListener('change', function () {
+                    let val = parseInt(this.value, 10);
+                    if (isNaN(val) || val < 1) this.value = 1;
+                    else if (val > 60) this.value = 60;
+                });
+
+                durationMinutesInput.addEventListener('input', function () {
+                    let val = parseInt(this.value, 10);
+                    if (!isNaN(val) && val > 60) {
+                        this.value = 60;
+                    }
+                });
+            }
+
+            // Quản lý chuyển đổi nguồn phỏng vấn (Theo CV: 1 cột CV | Theo JD: 2 cột song song CV đối chiếu & JD)
             window.selectTargetMode = function (mode) {
-                const modeCv = document.getElementById('modeCv');
-                const modeJd = document.getElementById('modeJd');
-                const cardCv = document.getElementById('cardModeCv');
-                const cardJd = document.getElementById('cardModeJd');
+                const targetModeInput = document.getElementById('targetModeInput');
+                const btnModeCv = document.getElementById('btnModeCv');
+                const btnModeJd = document.getElementById('btnModeJd');
+                const cvSelectCol = document.getElementById('cvSelectCol');
+                const jdSelectCol = document.getElementById('jdSelectCol');
                 const jobSelect = document.getElementById('jobSelect');
+                const resumeLabel = document.getElementById('resumeSelectLabel');
 
-                if (mode === 'cv') {
-                    if (modeCv) modeCv.checked = true;
-                    if (cardCv) cardCv.classList.add('is-selected');
-                    if (cardJd) cardJd.classList.remove('is-selected');
-                    if (jobSelect) jobSelect.value = '';
+                if (mode === 'jd') {
+                    if (targetModeInput) targetModeInput.value = 'jd';
+                    if (btnModeJd) btnModeJd.classList.add('is-active');
+                    if (btnModeCv) btnModeCv.classList.remove('is-active');
+                    if (cvSelectCol) {
+                        cvSelectCol.classList.remove('col-12');
+                        cvSelectCol.classList.add('col-md-6');
+                    }
+                    if (jdSelectCol) jdSelectCol.classList.remove('d-none');
+                    if (resumeLabel) resumeLabel.textContent = 'Hồ sơ CV đối chiếu';
                 } else {
-                    if (modeJd) modeJd.checked = true;
-                    if (cardJd) cardJd.classList.add('is-selected');
-                    if (cardCv) cardCv.classList.remove('is-selected');
+                    if (targetModeInput) targetModeInput.value = 'cv';
+                    if (btnModeCv) btnModeCv.classList.add('is-active');
+                    if (btnModeJd) btnModeJd.classList.remove('is-active');
+                    if (cvSelectCol) {
+                        cvSelectCol.classList.remove('col-md-6');
+                        cvSelectCol.classList.add('col-12');
+                    }
+                    if (jdSelectCol) jdSelectCol.classList.add('d-none');
+                    if (resumeLabel) resumeLabel.textContent = 'Hồ sơ CV luyện phỏng vấn';
+                    if (jobSelect) jobSelect.value = '';
                 }
-            };
-
-            window.toggleTargetMode = function () {
-                const isCv = document.getElementById('modeCv')?.checked;
-                window.selectTargetMode(isCv ? 'cv' : 'jd');
             };
 
             window.onJobSelectChanged = function () {

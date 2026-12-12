@@ -43,6 +43,20 @@ namespace DoAnCS.Services
         }
 
         /// <summary>
+        /// Kiểm tra có được phép xem trang Kho mẫu CV Canvas công khai (/Resume/CanvasTemplates) hay không.
+        /// Khi AccessMode = Public, cho phép cả khách chưa đăng nhập duyệt kho mẫu (tạo CV vẫn yêu cầu đăng nhập).
+        /// </summary>
+        public static bool CanBrowseCatalog(IConfiguration configuration, ClaimsPrincipal? user)
+        {
+            if (!IsEnabled(configuration)) return false;
+
+            if (user?.IsInRole("Admin") == true) return true;
+
+            string mode = GetAccessMode(configuration);
+            return string.Equals(mode, "Public", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// Kiểm tra người dùng hiện tại có được phép dùng tính năng Canvas Studio hay không.
         /// Nếu CanvasStudio:Enabled == false thì luôn trả về false.
         /// </summary>
