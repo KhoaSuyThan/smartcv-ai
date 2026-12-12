@@ -60,11 +60,13 @@ namespace DoAnCS.Controllers
                 job_apply_link = j.Company?.Website ?? "#"
             }).ToList();
 
-            // 3. Nạp vào đúng thuộc tính LatestJobs
+            // 3. Nạp vào đúng thuộc tính LatestJobs & Kho mẫu CV Canvas chính thức
+            var canvasTemplates = (await CanvasTemplateService.GetTemplatesAsync(_context)).ToList();
             var viewModel = new HomeViewModel
             {
                 LatestJobs = mappedJobs.ToPagedList(1, 8), // Hiển thị 8 việc làm (4x2) trên trang chủ
                 PopularTemplates = new List<Template>(),
+                CanvasTemplates = canvasTemplates,
                 VueTemplates = await _context.VueTemplates
                     .Where(t => t.IsActive == true)
                     .ToListAsync(),

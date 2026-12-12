@@ -57,11 +57,36 @@ namespace DoAnCS.Services
             }
         };
 
+        private static readonly object _cacheLock = new object();
+        private static IReadOnlyList<CanvasTemplateMetadata>? _cachedTemplates;
+        private static DateTime _cacheExpiresAtUtc = DateTime.MinValue;
+        private static readonly TimeSpan TemplateCacheDuration = TimeSpan.FromMinutes(5);
+
         /// <summary>
-        /// Lấy toàn bộ danh sách mẫu đang kích hoạt từ bảng SQL CanvasTemplates
+        /// Xóa cache danh mục mẫu Canvas khi Admin thêm/sửa/bật-tắt/xóa mẫu.
+        /// </summary>
+        public static void InvalidateCache()
+        {
+            lock (_cacheLock)
+            {
+                _cachedTemplates = null;
+                _cacheExpiresAtUtc = DateTime.MinValue;
+            }
+        }
+
+        /// <summary>
+        /// Lấy toàn bộ danh sách mẫu đang kích hoạt từ bảng SQL CanvasTemplates (có cache RAM 5 phút giúp 0ms SQL/JSON parse).
         /// </summary>
         public static async Task<IReadOnlyList<CanvasTemplateMetadata>> GetTemplatesAsync(AppDbContext context)
         {
+            lock (_cacheLock)
+            {
+                if (_cachedTemplates != null && DateTime.UtcNow < _cacheExpiresAtUtc)
+                {
+                    return _cachedTemplates;
+                }
+            }
+
             var dbTemplates = await context.CanvasTemplates
                 .AsNoTracking()
                 .Where(t => t.IsActive)
@@ -69,12 +94,17 @@ namespace DoAnCS.Services
                 .ThenBy(t => t.Id)
                 .ToListAsync();
 
-            if (!dbTemplates.Any())
+            IReadOnlyList<CanvasTemplateMetadata> resolved = dbTemplates.Any()
+                ? dbTemplates.Select(MapToMetadata).ToList()
+                : _fallbackCatalog.Values.ToList();
+
+            lock (_cacheLock)
             {
-                return _fallbackCatalog.Values.ToList();
+                _cachedTemplates = resolved;
+                _cacheExpiresAtUtc = DateTime.UtcNow.Add(TemplateCacheDuration);
             }
 
-            return dbTemplates.Select(MapToMetadata).ToList();
+            return resolved;
         }
 
         public static IReadOnlyList<CanvasTemplateMetadata> GetTemplates()
@@ -331,6 +361,85 @@ namespace DoAnCS.Services
                 Blueprint = blueprintObj
             };
         }
+        /// <summary>
+        /// Kiểm tra một bản ghi Resume có thuộc trình thiết kế CV Canvas hay không.
+        /// </summary>
+        public static bool IsCanvasResume(Resume? resume)
+        {
+            if (resume == null) return false;
+            return string.Equals(resume.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                || (resume.Title != null && resume.Title.StartsWith("CV Canvas:", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Trích xuất bộ dữ liệu JSON render A4 dùng chung cho PrintRender, PublicViewerCanvas và Recruiter PreviewCV.
+        /// </summary>
+        public static async Task<CanvasRenderPayload> BuildCanvasRenderPayloadAsync(AppDbContext context, Resume resume)
+        {
+            var payload = new CanvasRenderPayload();
+            string templateKey = KeyModernMinimalist;
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+                {
+                    var envObj = JObject.Parse(resume.JsonContent);
+                    if (envObj["general"] != null) payload.GeneralJsonRaw = envObj["general"]!.ToString(Formatting.None);
+                    if (envObj["sections"] != null) payload.SectionsJsonRaw = envObj["sections"]!.ToString(Formatting.None);
+                    if (envObj["metadata"] != null)
+                    {
+                        payload.MetadataJsonRaw = envObj["metadata"]!.ToString(Formatting.None);
+                        templateKey = envObj["metadata"]?["templateKey"]?.ToString() ?? templateKey;
+                    }
+                    if (envObj["theme"] != null) payload.ThemeJsonRaw = envObj["theme"]!.ToString(Formatting.None);
+                    if (envObj["designDocument"] != null) payload.PagesJsonRaw = envObj["designDocument"]!.ToString(Formatting.None);
+                }
+
+                var canvasDoc = resume.CanvasDocument;
+                if (canvasDoc == null && resume.ResumeID > 0)
+                {
+                    canvasDoc = await context.ResumeCanvasDocuments
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(d => d.ResumeID == resume.ResumeID);
+                }
+
+                if (canvasDoc != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(canvasDoc.PagesJson))
+                        payload.PagesJsonRaw = canvasDoc.PagesJson;
+                    if (!string.IsNullOrWhiteSpace(canvasDoc.ThemeConfigJson))
+                        payload.ThemeJsonRaw = canvasDoc.ThemeConfigJson;
+                }
+            }
+            catch
+            {
+                // Giữ fallback an toàn mặc định
+            }
+
+            try
+            {
+                var templates = await GetTemplatesAsync(context);
+                var matchedTpl = templates.FirstOrDefault(t => string.Equals(t.Key, templateKey, StringComparison.OrdinalIgnoreCase))
+                                 ?? templates.FirstOrDefault();
+                if (matchedTpl != null)
+                {
+                    payload.TemplateDtoJson = JsonConvert.SerializeObject(matchedTpl);
+                }
+            }
+            catch { }
+
+            return payload;
+        }
+    }
+
+    public class CanvasRenderPayload
+    {
+        public string TemplateDtoJson { get; set; } = "null";
+        public string PagesJsonRaw { get; set; } = "{\"pages\":[]}";
+        public string GeneralJsonRaw { get; set; } = "{}";
+        public string SectionsJsonRaw { get; set; } = "[]";
+        public string MetadataJsonRaw { get; set; } = "{}";
+        public string ThemeJsonRaw { get; set; } = "null";
     }
 
     public class CanvasTemplateMetadata

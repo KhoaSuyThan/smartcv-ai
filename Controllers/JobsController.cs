@@ -954,6 +954,7 @@ namespace DoAnCS.Controllers
             var application = await _context.Applications
                 .Include(a => a.Job)
                 .Include(a => a.Resume)
+                    .ThenInclude(r => r.CanvasDocument)
                 .FirstOrDefaultAsync(a => a.ApplicationID == applicationId);
 
             if (application == null) return NotFound("Không tìm thấy đơn ứng tuyển.");
@@ -986,6 +987,20 @@ namespace DoAnCS.Controllers
             }
 
             ViewBag.ResumeId = application.ResumeID;
+            if (CanvasTemplateService.IsCanvasResume(application.Resume))
+            {
+                var canvasPayload = await CanvasTemplateService.BuildCanvasRenderPayloadAsync(_context, application.Resume!);
+                ViewBag.TemplateDtoJson = canvasPayload.TemplateDtoJson;
+                ViewBag.PagesJsonRaw = canvasPayload.PagesJsonRaw;
+                ViewBag.GeneralJsonRaw = canvasPayload.GeneralJsonRaw;
+                ViewBag.SectionsJsonRaw = canvasPayload.SectionsJsonRaw;
+                ViewBag.MetadataJsonRaw = canvasPayload.MetadataJsonRaw;
+                ViewBag.ThemeJsonRaw = canvasPayload.ThemeJsonRaw;
+                ViewBag.BackUrl = $"/Jobs/Candidates/{application.JobID}";
+                ViewBag.BackLabel = "Danh sách ứng viên";
+                return View("~/Views/Resume/PublicViewerCanvas.cshtml", application.Resume);
+            }
+
             return View("~/Views/Resume/PublicViewerCVVue.cshtml", application.Resume);
         }
         // ==========================================

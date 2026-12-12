@@ -1,53 +1,73 @@
 @model IReadOnlyList<DoAnCS.Services.CanvasTemplateMetadata>
 @using Newtonsoft.Json
 @{
-    ViewData["Title"] = "Kho Mẫu CV Canvas Studio";
+    ViewData["Title"] = "Mẫu CV thiết kế tự do";
+    bool isAuthenticated = User.Identity?.IsAuthenticated == true;
     var templateList = Model ?? Array.Empty<DoAnCS.Services.CanvasTemplateMetadata>();
     int totalTemplates = templateList.Count;
-    var templatesJson = JsonConvert.SerializeObject(templateList)
+    var compactTemplates = templateList.Select(t => new
+    {
+        key = t.Key,
+        name = t.Name,
+        theme = t.Theme,
+        sampleData = t.SampleData,
+        blueprint = t.Blueprint
+    });
+    var templatesJson = JsonConvert.SerializeObject(compactTemplates)
         .Replace("</", "<\\/");
 }
 
 @section Styles {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Nạp bất đồng bộ Google Fonts để không chặn render (Render-Blocking) khi mở kho mẫu -->
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="~/css/pages/templates.css" asp-append-version="true" />
 }
 
 <div id="scv-canvas-templates" class="scv-tpl-page scv-tpl-canvas">
 <div class="container-fluid" style="max-width: 1680px;">
 
-    <!-- Header & Bộ lọc (Tông chủ đạo Xanh lá — Bản thử nghiệm Beta) -->
+    <!-- Header & Bộ lọc (Kho mẫu CV chính thức — Technical Blue chuẩn DESIGN.md) -->
     <div class="scv-tpl-header">
         <nav aria-label="breadcrumb" class="scv-tpl-breadcrumb">
             <a href="/">Trang chủ</a>
             <span aria-hidden="true">/</span>
-            <span class="scv-tpl-breadcrumb-active" aria-current="page">Mẫu CV Canvas</span>
+            <span class="scv-tpl-breadcrumb-active" aria-current="page">Mẫu CV</span>
         </nav>
 
         <div class="row align-items-center g-3">
             <div class="col-lg-8 col-md-7">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                    <h1 class="scv-tpl-title mb-0">Mẫu CV Canvas thiết kế tự do</h1>
-                    <span class="scv-beta-pill">
-                        <i class="fas fa-flask" aria-hidden="true"></i>
-                        <span>Thử nghiệm (Beta)</span>
+                    <h1 class="scv-tpl-title mb-0">Kho Mẫu CV Thiết Kế Tự Do</h1>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1" style="font-size: 0.72rem; font-weight: 700;">
+                        Miễn phí 100%
                     </span>
                 </div>
                 <p class="scv-tpl-desc">
-                    Xem trước trực tiếp bố cục A4 thật kèm dữ liệu mẫu chuẩn ngành nghề, tùy biến kéo thả tự do, đổi màu &amp; phông chữ 1-click và xuất Vector PDF sắc nét.
+                    Xem trước trực tiếp bố cục A4 thật chuẩn ngành nghề, tùy biến kéo thả tự do, đổi màu &amp; phông chữ 1-click và xuất Vector PDF sắc nét.
                 </p>
             </div>
             <div class="col-lg-4 col-md-5 text-md-end text-start d-flex flex-wrap justify-content-md-end gap-2">
-                <a asp-action="VueTemplates" class="scv-tpl-btn-outline">
+                <a asp-action="VueTemplates" class="scv-tpl-btn-outline" title="Xem kho mẫu CV Vue phiên bản cổ điển để đối chiếu">
                     <i class="fas fa-layer-group" aria-hidden="true"></i>
-                    <span>Mẫu CV Vue</span>
+                    <span>Mẫu CV Vue (Cổ điển)</span>
                 </a>
-                <a asp-action="MyResumes" class="scv-tpl-btn-primary">
-                    <i class="fas fa-folder-open" aria-hidden="true"></i>
-                    <span>CV của tôi</span>
-                </a>
+                @if (isAuthenticated)
+                {
+                    <a asp-action="MyResumes" class="scv-tpl-btn-primary">
+                        <i class="fas fa-folder-open" aria-hidden="true"></i>
+                        <span>CV của tôi</span>
+                    </a>
+                }
+                else
+                {
+                    <a href="/Account/Login?returnUrl=/Resume/CanvasTemplates" class="scv-tpl-btn-primary">
+                        <i class="fas fa-sign-in-alt" aria-hidden="true"></i>
+                        <span>Đăng nhập để tạo CV</span>
+                    </a>
+                }
             </div>
         </div>
 
@@ -122,14 +142,24 @@
                 </div>
                 <div class="modal-footer px-4 py-3 d-flex justify-content-between">
                     <button type="button" class="scv-tpl-btn-outline" data-bs-dismiss="modal">Đóng</button>
-                    <form asp-action="CreateCanvas" method="post" class="m-0">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="templateKey" id="canvasQuickPreviewKey" value="" />
-                        <button type="submit" class="scv-tpl-btn-primary">
-                            <i class="fas fa-pen-nib" aria-hidden="true"></i>
-                            <span>Sử dụng mẫu này</span>
-                        </button>
-                    </form>
+                    @if (isAuthenticated)
+                    {
+                        <form asp-action="CreateCanvas" method="post" class="m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="templateKey" id="canvasQuickPreviewKey" value="" />
+                            <button type="submit" class="scv-tpl-btn-primary">
+                                <i class="fas fa-pen-nib" aria-hidden="true"></i>
+                                <span>Sử dụng mẫu này</span>
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <a href="/Account/Login?returnUrl=/Resume/CanvasTemplates" class="scv-tpl-btn-primary">
+                            <i class="fas fa-sign-in-alt" aria-hidden="true"></i>
+                            <span>Đăng nhập để dùng mẫu này</span>
+                        </a>
+                    }
                 </div>
             </div>
         </div>
@@ -159,7 +189,7 @@
                      data-layout="@(item.LayoutType ?? "")"
                      data-photo="@(hasPhoto ? "yes" : "no")"
                      data-name="@item.Name">
-                    <article class="scv-tpl-item-card @(item.IsPremium ? "is-pro" : "")">
+                    <article class="scv-tpl-item-card">
                         <div class="scv-tpl-stage">
                             <div class="scv-tpl-a4-box">
                                 <!-- Khung Live Mini A4 thật render từ Blueprint + SampleData -->
@@ -177,20 +207,30 @@
                                             data-key="@item.Key"
                                             data-title="@item.Name"
                                             data-category="@catLabel"
-                                            data-premium="@isPremiumJs"
+                                            data-premium="false"
                                             onclick="openCanvasQuickPreview(this)"
                                             title="Xem trước phóng to">
                                         <i class="fas fa-eye" aria-hidden="true"></i>
                                         <span>Xem</span>
                                     </button>
-                                    <form asp-action="CreateCanvas" method="post" class="m-0 flex-grow-1 d-flex">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="templateKey" value="@item.Key" />
-                                        <button type="submit" class="scv-tpl-act-use">
+                                    @if (isAuthenticated)
+                                    {
+                                        <form asp-action="CreateCanvas" method="post" class="m-0 flex-grow-1 d-flex">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="templateKey" value="@item.Key" />
+                                            <button type="submit" class="scv-tpl-act-use">
+                                                <i class="fas fa-pen-nib" aria-hidden="true"></i>
+                                                <span>Dùng mẫu</span>
+                                            </button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <a href="/Account/Login?returnUrl=/Resume/CanvasTemplates" class="scv-tpl-act-use flex-grow-1 text-decoration-none">
                                             <i class="fas fa-pen-nib" aria-hidden="true"></i>
                                             <span>Dùng mẫu</span>
-                                        </button>
-                                    </form>
+                                        </a>
+                                    }
                                 </div>
                             </div>
                         </div>
@@ -199,12 +239,6 @@
                             <h2 class="scv-tpl-name" title="@item.Name">@item.Name</h2>
                             <div class="scv-tpl-meta-row">
                                 <span class="scv-tpl-cat-tag" title="@catLabel">@catLabel</span>
-                                @if (item.IsPremium)
-                                {
-                                    <span class="scv-tpl-pro-chip">
-                                        <i class="fas fa-crown" aria-hidden="true"></i> PRO
-                                    </span>
-                                }
                             </div>
 
                             <!-- Hàng nút hiển thị trực tiếp trên Mobile / cảm ứng -->
@@ -214,18 +248,27 @@
                                         data-key="@item.Key"
                                         data-title="@item.Name"
                                         data-category="@catLabel"
-                                        data-premium="@isPremiumJs"
+                                        data-premium="false"
                                         onclick="openCanvasQuickPreview(this)"
                                         aria-label="Xem trước @item.Name">
                                     <i class="fas fa-eye" aria-hidden="true"></i>
                                 </button>
-                                <form asp-action="CreateCanvas" method="post" class="m-0 flex-grow-1 d-flex">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="templateKey" value="@item.Key" />
-                                    <button type="submit" class="scv-tpl-act-use">
+                                @if (isAuthenticated)
+                                {
+                                    <form asp-action="CreateCanvas" method="post" class="m-0 flex-grow-1 d-flex">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="templateKey" value="@item.Key" />
+                                        <button type="submit" class="scv-tpl-act-use">
+                                            Dùng mẫu
+                                        </button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <a href="/Account/Login?returnUrl=/Resume/CanvasTemplates" class="scv-tpl-act-use flex-grow-1 text-decoration-none">
                                         Dùng mẫu
-                                    </button>
-                                </form>
+                                    </a>
+                                }
                             </div>
                         </div>
                     </article>

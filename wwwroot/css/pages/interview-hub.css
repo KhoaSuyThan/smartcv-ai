@@ -1,33 +1,27 @@
 /* ============================================================================
    SMARTCV INTERVIEW HUB STYLES (Tầng 2 — Cô lập 100% trong .scv-iv-page)
-   - .scv-iv-practice : Chủ đạo Xanh lá Emerald (/Interview/Practice)
-   - .scv-iv-assigned : Chủ đạo Indigo (/Interview/Assigned)
+   Chuẩn DESIGN.md: SaaS Tối giản & Sắc nét, đồng bộ Technical Blue (--scv-accent)
+   - .scv-iv-practice : Luyện phỏng vấn AI (/Interview/Practice)
+   - .scv-iv-assigned : Lời mời phỏng vấn (/Interview/Assigned)
    ============================================================================ */
 
 .scv-iv-page {
     background-color: var(--scv-bg);
     color: var(--scv-text);
     min-height: calc(100vh - 120px);
-    padding: 1.25rem 0 3.25rem;
+    padding: 1.5rem 0 3rem;
+    overflow-x: clip;
 }
 
-/* Tông Xanh lá Emerald cho Luyện phỏng vấn AI */
+/* Đồng bộ Technical Blue (--scv-accent) cho Luyện phỏng vấn AI theo DESIGN.md */
 .scv-iv-practice {
-    --iv-accent: #16a34a;
-    --iv-accent-hover: #15803d;
-    --iv-accent-soft: var(--scv-success-bg);
-    --iv-accent-border: var(--scv-success-border);
-    --iv-accent-text: var(--scv-success);
-    --iv-header-bg: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
-    --iv-header-border: #bbf7d0;
-}
-
-[data-bs-theme="dark"] .scv-iv-practice {
-    --iv-accent: #22c55e;
-    --iv-accent-hover: #16a34a;
-    --iv-accent-text: #4ade80;
-    --iv-header-bg: linear-gradient(135deg, rgba(20, 83, 45, 0.3) 0%, rgba(15, 23, 42, 0.96) 100%);
-    --iv-header-border: rgba(74, 222, 128, 0.32);
+    --iv-accent: var(--scv-accent);
+    --iv-accent-hover: var(--scv-accent-hover);
+    --iv-accent-soft: var(--scv-accent-soft);
+    --iv-accent-border: var(--scv-accent-border);
+    --iv-accent-text: var(--scv-accent);
+    --iv-header-bg: var(--scv-cta-bg);
+    --iv-header-border: var(--scv-cta-border);
 }
 
 /* Tông Indigo cho Lời mời phỏng vấn */
@@ -197,44 +191,394 @@
 }
 
 /* ============================================================================
-   2. PRACTICE FORM CONTROLS & HISTORY LIST
+   2. PRACTICE FORM CONTROLS & HISTORY LIST (Chuẩn DESIGN.md & đồng bộ các tab)
    ============================================================================ */
-.scv-iv-page .scv-iv-mode-card {
+
+/* Thanh tiêu đề phẳng, gọn giống MyResumes & CoverLetter */
+.scv-iv-practice .scv-iv-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 1.15rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--scv-border);
+}
+
+.scv-iv-practice .scv-iv-topbar-title {
+    font-size: clamp(1.35rem, 2vw, 1.55rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--scv-text);
+    margin: 0 0 0.2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.scv-iv-practice .scv-iv-topbar-subtitle {
+    color: var(--scv-text-muted);
+    font-size: 0.875rem;
+    margin: 0;
+}
+
+.scv-iv-practice .scv-iv-topbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+/* Pill hiển thị lượt AI hôm nay gọn trên header */
+.scv-iv-practice .scv-iv-quota-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.44rem 0.85rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    font-size: 0.82rem;
+    color: var(--scv-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.scv-iv-practice .scv-iv-quota-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--scv-success);
+    flex-shrink: 0;
+}
+
+.scv-iv-practice .scv-iv-quota-pill.is-exhausted {
+    border-color: var(--scv-danger-border);
+    background-color: var(--scv-danger-bg);
+    color: var(--scv-danger);
+}
+
+.scv-iv-practice .scv-iv-quota-pill.is-exhausted .scv-iv-quota-dot {
+    background-color: var(--scv-danger);
+}
+
+/* Nút bấm chuẩn DESIGN.md (bo góc 8px, tối đa 1 nút đặc) */
+.scv-iv-practice .scv-iv-btn-primary {
+    border-radius: var(--scv-radius-sm);
+    padding: 0.6rem 1.25rem;
+    font-size: 0.9rem;
+}
+
+.scv-iv-practice .scv-iv-btn-surface {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.44rem 0.9rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    color: var(--scv-text) !important;
+    font-weight: 600;
+    font-size: 0.84rem;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.scv-iv-practice .scv-iv-btn-surface:hover {
     background-color: var(--scv-surface-muted);
-    border: 1.5px solid var(--scv-border);
+    border-color: var(--scv-accent);
+    color: var(--scv-accent) !important;
+}
+
+/* Panel nội dung phẳng, bo góc 12px chuẩn DESIGN.md */
+.scv-iv-practice .scv-iv-panel {
     border-radius: var(--scv-radius-md);
-    padding: 0.9rem 1rem;
+    padding: 1.4rem 1.5rem;
+}
+
+.scv-iv-practice .scv-iv-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.95rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid var(--scv-border);
+}
+
+.scv-iv-practice .scv-iv-panel-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Nhãn từng bước cấu hình */
+.scv-iv-practice .scv-iv-step-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    letter-spacing: 0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+}
+
+.scv-iv-practice .scv-iv-step-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    background-color: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Segmented Control chuyển nguồn CV / JD đồng bộ Applications & CoverLetter */
+.scv-iv-practice .scv-iv-segmented {
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 3px;
+    gap: 2px;
+}
+
+.scv-iv-practice .scv-iv-seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--scv-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.34rem 0.78rem;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     cursor: pointer;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.scv-iv-page .scv-iv-mode-card.is-selected {
-    background-color: var(--iv-accent-soft);
-    border-color: var(--iv-accent);
+.scv-iv-practice .scv-iv-seg-btn:hover {
+    color: var(--scv-text);
 }
 
+.scv-iv-practice .scv-iv-seg-btn.is-active {
+    background-color: var(--scv-surface);
+    color: var(--scv-accent);
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-iv-practice .scv-iv-source-box {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+}
+
+/* 4 Thẻ chọn hình thức phỏng vấn dạng ngang (Horizontal Card giống CoverLetter) */
 .scv-iv-page .card-radio-input {
     display: none;
 }
 
 .scv-iv-page .card-radio-box {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
     cursor: pointer;
-    background-color: var(--scv-surface-muted);
-    border: 1.5px solid var(--scv-border);
-    border-radius: var(--scv-radius-md);
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
     color: var(--scv-text-secondary);
-    transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.18s ease;
+    text-align: left;
+    transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .scv-iv-page .card-radio-box:hover {
     border-color: var(--iv-accent-border);
-    transform: translateY(-2px);
+    background-color: var(--scv-surface-muted);
 }
 
 .scv-iv-page .card-radio-input:checked + .card-radio-box {
     border-color: var(--iv-accent) !important;
     background-color: var(--iv-accent-soft) !important;
     color: var(--scv-text) !important;
+    box-shadow: 0 0 0 1px var(--iv-accent);
+}
+
+.scv-iv-practice .scv-iv-type-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    color: var(--scv-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.scv-iv-page .card-radio-input:checked + .card-radio-box .scv-iv-type-icon {
+    background-color: var(--scv-accent);
+    border-color: var(--scv-accent);
+    color: #ffffff;
+}
+
+.scv-iv-practice .scv-iv-type-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    margin: 0 0 0.2rem;
+    line-height: 1.3;
+}
+
+.scv-iv-practice .scv-iv-type-desc {
+    font-size: 0.78rem;
+    color: var(--scv-text-muted);
+    margin: 0;
+    line-height: 1.45;
+}
+
+.scv-iv-practice .scv-iv-type-check {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.8rem;
+    color: var(--scv-accent);
+    font-size: 0.85rem;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+}
+
+.scv-iv-page .card-radio-input:checked + .card-radio-box .scv-iv-type-check {
+    opacity: 1;
+}
+
+/* Soft pill nhãn giới hạn tài khoản */
+.scv-iv-practice .scv-iv-soft-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    border: 1px solid var(--scv-border);
+    background-color: var(--scv-surface-muted);
+    color: var(--scv-text-secondary);
+}
+
+.scv-iv-practice .scv-iv-soft-pill.is-pro {
+    background-color: var(--scv-success-bg);
+    border-color: var(--scv-success-border);
+    color: var(--scv-success);
+}
+
+.scv-iv-practice .scv-iv-soft-pill.is-unlimited {
+    background-color: var(--scv-accent-soft);
+    border-color: var(--scv-accent-border);
+    color: var(--scv-accent);
+}
+
+/* Khối cấu hình chia đôi (Số câu & Thời gian | Webcam tự luyện) chuẩn DESIGN.md */
+.scv-iv-practice .scv-iv-config-box {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
+    padding: 0.95rem 1.05rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.scv-iv-practice .scv-iv-field-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--scv-text-secondary);
+    margin-bottom: 0.35rem;
+    display: block;
+}
+
+.scv-iv-practice .scv-iv-field-hint {
+    font-size: 0.74rem;
+    color: var(--scv-text-muted);
+    margin-top: 0.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Khối thông tin Webcam / Chế độ tự do bên cột phải */
+.scv-iv-practice .scv-iv-side-info-head {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.5rem;
+}
+
+.scv-iv-practice .scv-iv-side-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background-color: var(--scv-accent-soft);
+    border: 1px solid var(--scv-accent-border);
+    color: var(--scv-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+}
+
+.scv-iv-practice .scv-iv-side-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0;
+}
+
+.scv-iv-practice .scv-iv-side-text {
+    font-size: 0.78rem;
+    color: var(--scv-text-muted);
+    line-height: 1.5;
+    margin: 0;
+}
+
+/* Công tắc dự phòng Cloud AI riêng cho Admin ở thanh footer form */
+.scv-iv-practice .scv-iv-admin-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    font-size: 0.78rem;
+    color: var(--scv-text-secondary);
+}
+
+.scv-iv-practice .scv-iv-admin-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    background-color: var(--scv-accent-soft);
+    color: var(--scv-accent);
 }
 
 .scv-iv-page .form-control,
@@ -243,6 +587,7 @@
     border: 1px solid var(--scv-border-strong) !important;
     color: var(--scv-text) !important;
     border-radius: var(--scv-radius-sm) !important;
+    font-size: 0.88rem;
 }
 
 .scv-iv-page .form-control:focus,
@@ -255,33 +600,149 @@
     background-color: var(--scv-surface-muted) !important;
     border: 1px solid var(--scv-border-strong) !important;
     color: var(--scv-text-secondary) !important;
+    font-size: 0.85rem;
 }
 
-/* Vùng cuộn lịch sử: không ép min-height 480px thừa khi trống trên Mobile */
+/* Vùng cuộn lịch sử mượt mà, thanh cuộn mảnh giống applications.css */
 .scv-iv-page .history-scroll-area {
     flex: 1 1 0px;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.scv-iv-page .history-scroll-area::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scv-iv-page .history-scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.scv-iv-page .history-scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
 }
 
 @media (max-width: 991.98px) {
     .scv-iv-page .history-scroll-area {
         flex: 0 1 auto;
-        max-height: 520px;
+        max-height: 460px;
     }
 }
 
-.scv-iv-page .scv-iv-history-item {
-    background-color: var(--scv-surface-muted);
-    border: 1px solid var(--scv-border);
-    border-radius: var(--scv-radius-md);
-    padding: 0.95rem 1rem;
-    transition: border-color 0.2s ease, transform 0.18s ease;
+/* Danh sách lịch sử phẳng kiểu Linear / Notion */
+.scv-iv-practice .scv-iv-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
 }
 
-.scv-iv-page .scv-iv-history-item:hover {
-    border-color: var(--iv-accent-border);
-    transform: translateY(-2px);
+.scv-iv-practice .scv-iv-history-row {
+    display: block;
+    text-decoration: none;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 10px;
+    padding: 0.78rem 0.9rem;
+    color: var(--scv-text);
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.scv-iv-practice .scv-iv-history-row:hover {
+    border-color: var(--scv-accent-border);
+    background-color: var(--scv-surface);
+}
+
+.scv-iv-practice .scv-iv-history-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scv-iv-practice .scv-iv-history-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.45rem;
+    font-size: 0.76rem;
+    color: var(--scv-text-muted);
+}
+
+.scv-iv-practice .scv-iv-type-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--scv-text-secondary);
+}
+
+.scv-iv-practice .scv-iv-score-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+}
+
+.scv-iv-practice .scv-iv-score-pill.is-high {
+    background-color: var(--scv-success-bg);
+    border-color: var(--scv-success-border);
+    color: var(--scv-success);
+}
+
+.scv-iv-practice .scv-iv-score-pill.is-mid {
+    background-color: var(--scv-warning-bg);
+    border-color: var(--scv-warning-border);
+    color: var(--scv-warning);
+}
+
+.scv-iv-practice .scv-iv-score-pill.is-low {
+    background-color: var(--scv-danger-bg);
+    border-color: var(--scv-danger-border);
+    color: var(--scv-danger);
+}
+
+.scv-iv-practice .scv-iv-score-pill.is-pending {
+    background-color: var(--scv-surface);
+    border-color: var(--scv-border-strong);
+    color: var(--scv-text-secondary);
+}
+
+.scv-iv-practice .scv-iv-history-action {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--scv-accent);
+    white-space: nowrap;
+}
+
+.scv-iv-practice .scv-iv-count-pill {
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    color: var(--scv-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+    .scv-iv-practice .scv-iv-panel {
+        padding: 1.1rem;
+    }
 }
 
 /* ============================================================================

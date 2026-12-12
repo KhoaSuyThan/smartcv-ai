@@ -69,6 +69,9 @@
     ViewData["Title"] = "Hội thoại phỏng vấn AI";
     var interviewMsgs = Model.Messages.OrderBy(m => m.CreatedAt).ToList();
     int currentAnswerCount = interviewMsgs.Count(m => m.Role == "candidate");
+    int maxQuestions = ViewBag.MaxQuestions is int mq && mq > 0 ? mq : 3;
+    int chatTimeLimitSec = ViewBag.TimeLimitSeconds is int tl && tl > 0 ? tl : 0;
+    int chatRemainingSec = ViewBag.RemainingSeconds is int rs && rs >= 0 ? rs : 0;
     var sessionFillerSummary = ViewBag.SessionFillerSummary as SessionFillerSummaryDto
         ?? new SessionFillerSummaryDto { Disclaimer = FillerWordAnalysisService.DefaultRecognitionDisclaimer };
     var fillerByMsgId = sessionFillerSummary.Answers.ToDictionary(a => a.MessageId, a => a);
@@ -223,8 +226,15 @@
                         </button>
                         @if (Model.Status == 0)
                         {
+                            @if (chatTimeLimitSec > 0)
+                            {
+                                <span id="chatTimerBadge" class="badge bg-dark text-white border border-secondary px-3 py-2 rounded-pill fw-semibold" style="font-variant-numeric: tabular-nums;" title="Thời gian dự kiến cho phiên phỏng vấn">
+                                    <i class="fas fa-clock me-1 text-warning" aria-hidden="true"></i>
+                                    <span id="chatTimerText">--:--</span>
+                                </span>
+                            }
                             <span class="badge bg-secondary px-3 py-2 rounded-pill fw-bold shadow-2xs">
-                                Lượt trả lời: @currentAnswerCount / 3
+                                Lượt trả lời: @currentAnswerCount / @maxQuestions
                             </span>
                         }
                         else
@@ -5382,6 +5392,37 @@
                     setTimeout(function () {
                         triggerAnimatedCounters(overallCard);
                     }, 100);
+                }
+            }
+
+            // Đồng hồ đếm ngược thời gian dự kiến cho phòng Chat STAR (chỉ nhắc nhở, không xóa ngang câu đang gõ)
+            var chatTimerBadge = document.getElementById('chatTimerBadge');
+            var chatTimerText = document.getElementById('chatTimerText');
+            if (!isFinished && chatTimerBadge && chatTimerText) {
+                var chatRemaining = @chatRemainingSec;
+                function renderChatTimer() {
+                    if (chatRemaining <= 0) {
+                        chatTimerText.textContent = 'Hết giờ dự kiến';
+                        chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
+                        chatTimerBadge.classList.add('bg-danger', 'border-danger');
+                        return false;
+                    }
+                    var mins = Math.floor(chatRemaining / 60);
+                    var secs = chatRemaining % 60;
+                    chatTimerText.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+                    if (chatRemaining <= 120) {
+                        chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
+                        chatTimerBadge.classList.add('bg-danger', 'border-danger');
+                    }
+                    return true;
+                }
+                if (renderChatTimer()) {
+                    var chatTimerHandle = setInterval(function () {
+                        chatRemaining--;
+                        if (!renderChatTimer()) {
+                            clearInterval(chatTimerHandle);
+                        }
+                    }, 1000);
                 }
             }
 

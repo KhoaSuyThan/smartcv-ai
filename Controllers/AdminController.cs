@@ -527,10 +527,10 @@ namespace DoAnCS.Controllers
             return View(vm);
         }
 
-        // 2. Trang quản lý Mẫu CV (Chuyển hướng an toàn sang quản lý VueTemplates chính thức)
+        // 2. Trang quản lý Mẫu CV (Chuyển hướng sang quản lý Mẫu CV Canvas chính thức)
         public IActionResult Templates()
         {
-            return RedirectToAction(nameof(VueTemplates));
+            return RedirectToAction(nameof(CanvasTemplates));
         }
 
 
@@ -1585,6 +1585,7 @@ namespace DoAnCS.Controllers
 
             _context.CanvasTemplates.Add(entity);
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
 
             TempData["Success"] = $"Đã tạo mẫu CV Canvas '{TemplateName}' thành công! Bạn có thể mở mẫu trong Studio để tinh chỉnh bố cục và bấm Lưu Mẫu JSON.";
             return RedirectToAction(nameof(CanvasTemplates));
@@ -1649,6 +1650,7 @@ namespace DoAnCS.Controllers
 
             tpl.UpdatedAt = DateTime.Now;
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
 
             // Đồng bộ ngược metadata sang file Data/CanvasTemplates/{key}.json để bền vững qua các lần khởi động lại
             await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: false);
@@ -1668,6 +1670,7 @@ namespace DoAnCS.Controllers
             tpl.IsActive = !tpl.IsActive;
             tpl.UpdatedAt = DateTime.Now;
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
             return Ok(new { success = true, isActive = tpl.IsActive });
         }
 
@@ -1681,6 +1684,7 @@ namespace DoAnCS.Controllers
                 await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: true);
                 _context.CanvasTemplates.Remove(tpl);
                 await _context.SaveChangesAsync();
+                CanvasTemplateService.InvalidateCache();
                 TempData["Success"] = $"Đã xóa mẫu CV Canvas '{tpl.TemplateName}' khỏi danh mục!";
             }
             return RedirectToAction(nameof(CanvasTemplates));

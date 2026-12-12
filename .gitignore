@@ -55,3 +55,6 @@ Data/SavedBenchmark/*
 
 # Tệp và thư mục tạm
 /scratch/
+
+# Slide báo cáo dự án (không đẩy lên GitHub)
+/docs/reports/slide-bao-cao-smartcv/

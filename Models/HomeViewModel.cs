@@ -6,6 +6,7 @@ namespace DoAnCS.Models
         // Danh sách lấy từ DB
         public List<Template> PopularTemplates { get; set; } = new List<Template>();
         public List<VueTemplate> VueTemplates { get; set; } = new List<VueTemplate>();
+        public List<DoAnCS.Services.CanvasTemplateMetadata> CanvasTemplates { get; set; } = new List<DoAnCS.Services.CanvasTemplateMetadata>();
         
         // Tạm thời để đây, chưa dùng DB
         //public List<Job> LatestJobs { get; set; } = new List<Job>();
