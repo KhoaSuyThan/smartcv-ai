@@ -54,14 +54,21 @@ builder.Services.AddHostedService<BackgroundEmailWorker>();
 builder.Services.AddScoped<IAutomationTestRunner, AutomationTestRunner>();
 builder.Services.AddScoped<IResumeDataExtractor, ResumeDataExtractor>(); // Trích xuất dữ liệu CV sạch cho Semantic Matching
 builder.Services.AddScoped<IJobMatchingAiService, JobMatchingAiService>(); // Dịch vụ AI so khớp ngữ nghĩa Job Matching
+builder.Services.AddSingleton<IJobVectorIndexService, JobVectorIndexService>(); // Chỉ mục vector toàn bộ việc làm (< 50ms)
+builder.Services.AddHostedService<JobVectorIndexWarmupService>(); // Warm-up nền chỉ mục vector tin tuyển dụng lúc khởi động
 builder.Services.AddScoped<IApplicationKanbanService, ApplicationKanbanService>(); // Bảng Kanban theo dõi ứng tuyển (SMARTCV-19)
 builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(); // Lịch phỏng vấn & ghi chú tuyển dụng (SMARTCV-21)
 builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)
 builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configuration.GetSection("VoiceWpm"));
 builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
+builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập Zero-AI (Code, Bug Hunt & Case Study)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
+builder.Services.AddDataProtection();
+builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
+builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
+builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
 
 // Đăng ký dịch vụ Health Checks kiểm tra DB và FastAPI Python AI
 builder.Services.AddHealthChecks()
@@ -396,6 +403,26 @@ using (var scope = app.Services.CreateScope())
     catch (Exception secDbEx)
     {
         Log.Warning(secDbEx, "[Security DB Warning] Lỗi đồng bộ CSDL Bảo mật");
+    }
+
+    try
+    {
+        await PublicShareDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Public Share DB] Schema SharePasscodeHash, ShareTokenVersion, AllowSearchIndexing & UX_Resumes_Slug đã đồng bộ thành công.");
+    }
+    catch (Exception shareDbEx)
+    {
+        Log.Warning(shareDbEx, "[Public Share DB Warning] Lỗi đồng bộ CSDL Chia sẻ công khai");
+    }
+
+    try
+    {
+        await CvViewAnalyticsDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[CV View Analytics DB] Schema ResumeViewDailyStats, ResumeViewDedupKeys & Resumes analytics columns đã đồng bộ thành công.");
+    }
+    catch (Exception analyticsDbEx)
+    {
+        Log.Warning(analyticsDbEx, "[CV View Analytics DB Warning] Lỗi đồng bộ CSDL Analytics lượt xem CV");
     }
 }
 

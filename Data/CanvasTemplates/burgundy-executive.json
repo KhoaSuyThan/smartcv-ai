@@ -1,0 +1,666 @@
+{
+  "metadata": {
+    "templateKey": "burgundy-executive",
+    "templateName": "Quản Lý Đỏ Rượu",
+    "industryCategory": "Kinh doanh, Tài chính, Chuyên nghiệp",
+    "layoutType": "single-column",
+    "badge": "Chuyên nghiệp",
+    "description": "Phong cách doanh nghiệp sang trọng với tông đỏ đô Burgundy, ảnh thẻ chữ nhật góc trên bên trái và cấu trúc cột thời gian trái chuẩn ATS.",
+    "primaryFont": "Be Vietnam Pro, sans-serif",
+    "accentColor": "#6b1d2f",
+    "sortOrder": 13,
+    "features": [
+      "Ảnh thẻ góc trên trái",
+      "Tông đỏ đô sang trọng",
+      "Chuẩn ATS 1 cột"
+    ]
+  },
+  "theme": {
+    "primaryColor": "#6b1d2f",
+    "headingColor": "#4c1220",
+    "textColor": "#1f2937",
+    "mutedColor": "#4b5563",
+    "backgroundColor": "#ffffff",
+    "accentBgColor": "#fdf2f4",
+    "borderColor": "#e5d5d8",
+    "headingFont": "Be Vietnam Pro, sans-serif",
+    "bodyFont": "Be Vietnam Pro, sans-serif"
+  },
+  "sampleData": {
+    "general": {
+      "fullName": "Lê Quang Dũng",
+      "jobTitle": "Business Development Executive",
+      "email": "quangdung.bd@smartcv.vn",
+      "phone": "0918 456 789",
+      "address": "Quận Hoàng Mai, Hà Nội",
+      "summary": "Hơn 4 năm kinh nghiệm công tác ở vị trí Phát triển Kinh doanh tại các doanh nghiệp trong và ngoài nước, có năng lực xây dựng chiến lược tăng trưởng và mở rộng mạng lưới đối tác doanh nghiệp. Đóng góp tăng trưởng 15% doanh thu năm 2024 khi hoàn thành 120% KPI 4 tháng liên tiếp."
+    },
+    "sections": {
+      "education": {
+        "title": "Học vấn",
+        "isVisible": true,
+        "items": [
+          {
+            "school": "Trường Đại học Ngoại Thương (FTU)",
+            "major": "Chuyên ngành: Quản trị Kinh doanh",
+            "time": "2016 - 2020",
+            "desc": "Xếp loại Xuất sắc • GPA: 3.7 / 4.0 • Giải Nhì Business Case Competition"
+          }
+        ]
+      },
+      "experience": {
+        "title": "Kinh nghiệm làm việc",
+        "isVisible": true,
+        "items": [
+          {
+            "role": "Business Development Executive",
+            "company": "Công ty TNHH Giải pháp Doanh nghiệp ABC",
+            "time": "03/2022 - Hiện tại",
+            "desc": "• Thu thập, phân tích thị trường và phát triển chiến lược kinh doanh, đóng góp tăng 10% thị phần sau 2 năm.\n• Duy trì và mở rộng mạng lưới 15 đối tác chiến lược lớn trong lĩnh vực công nghệ, tăng 15% doanh thu năm 2024.\n• Quản lý pipeline bán hàng bằng phần mềm CRM, rút ngắn chu kỳ bán hàng từ 60 ngày xuống còn 50 ngày."
+          },
+          {
+            "role": "Nhân viên Kinh doanh",
+            "company": "Công ty Cổ phần Thương mại XYZ",
+            "time": "06/2020 - 02/2022",
+            "desc": "• Tiếp cận trung bình 80 khách hàng tiềm năng mỗi tháng qua kênh trực tiếp, điện thoại và hội thảo.\n• Đàm phán, thương lượng và ký kết hơn 20 hợp đồng giá trị cao trong năm 2021."
+          }
+        ]
+      },
+      "skills": {
+        "title": "Kỹ năng chuyên môn",
+        "isVisible": true,
+        "items": [
+          {
+            "name": "Phát triển kinh doanh:",
+            "desc": "Hoạch định chiến lược B2B, đàm phán hợp đồng, quản trị đối tác chiến lược"
+          },
+          {
+            "name": "Quản trị & Dữ liệu:",
+            "desc": "CRM Pipeline (Salesforce/HubSpot), Phân tích thị trường, dự báo doanh số"
+          },
+          {
+            "name": "Ngoại ngữ & Lãnh đạo:",
+            "desc": "Tiếng Anh thương mại (IELTS 7.0), thuyết trình cấp quản lý, đào tạo nhân sự mới"
+          }
+        ]
+      }
+    }
+  },
+  "blueprint": {
+    "pageSize": {
+      "widthPx": 794,
+      "heightPx": 1123
+    },
+    "pageBackground": "$theme.backgroundColor",
+    "continuationDecorations": [],
+    "staticElements": [
+      {
+        "id": "el-avatar",
+        "type": "image",
+        "x": 52,
+        "y": 38,
+        "width": 112,
+        "height": 138,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": false,
+        "src": "/images/default-avatar.png",
+        "objectFit": "cover",
+        "borderRadius": 4
+      },
+      {
+        "id": "el-fullname",
+        "type": "text",
+        "x": 184,
+        "y": 38,
+        "width": 558,
+        "height": 36,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 25,
+        "fontWeight": "bold",
+        "color": "$theme.headingColor",
+        "themeRole": "heading",
+        "placeholder": "Họ và tên ứng viên",
+        "binding": {
+          "target": "general.fullName",
+          "mode": "two-way"
+        }
+      },
+      {
+        "id": "el-jobtitle",
+        "type": "text",
+        "x": 184,
+        "y": 76,
+        "width": 558,
+        "height": 22,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 12.5,
+        "fontWeight": "600",
+        "color": "$theme.primaryColor",
+        "themeRole": "primary",
+        "placeholder": "Vị trí ứng tuyển",
+        "binding": {
+          "target": "general.jobTitle",
+          "mode": "two-way"
+        }
+      },
+      {
+        "id": "el-lbl-phone",
+        "type": "text",
+        "x": 184,
+        "y": 106,
+        "width": 92,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 10.5,
+        "fontWeight": "bold",
+        "color": "$theme.headingColor",
+        "themeRole": "heading",
+        "text": "Số điện thoại:"
+      },
+      {
+        "id": "el-contact-phone",
+        "type": "text",
+        "x": 280,
+        "y": 106,
+        "width": 462,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.bodyFont",
+        "fontRole": "body",
+        "fontSize": 10.5,
+        "color": "$theme.textColor",
+        "themeRole": "body",
+        "placeholder": "0918 456 789",
+        "binding": {
+          "target": "general.phone",
+          "mode": "two-way"
+        }
+      },
+      {
+        "id": "el-lbl-email",
+        "type": "text",
+        "x": 184,
+        "y": 128,
+        "width": 92,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 10.5,
+        "fontWeight": "bold",
+        "color": "$theme.headingColor",
+        "themeRole": "heading",
+        "text": "Email:"
+      },
+      {
+        "id": "el-contact-email",
+        "type": "text",
+        "x": 280,
+        "y": 128,
+        "width": 462,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.bodyFont",
+        "fontRole": "body",
+        "fontSize": 10.5,
+        "color": "$theme.textColor",
+        "themeRole": "body",
+        "placeholder": "email@smartcv.vn",
+        "binding": {
+          "target": "general.email",
+          "mode": "two-way"
+        }
+      },
+      {
+        "id": "el-lbl-address",
+        "type": "text",
+        "x": 184,
+        "y": 150,
+        "width": 92,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 10.5,
+        "fontWeight": "bold",
+        "color": "$theme.headingColor",
+        "themeRole": "heading",
+        "text": "Địa chỉ:"
+      },
+      {
+        "id": "el-contact-address",
+        "type": "text",
+        "x": 280,
+        "y": 150,
+        "width": 462,
+        "height": 18,
+        "zIndex": 3,
+        "groupId": "grp-header",
+        "autoFlow": true,
+        "fontFamily": "$theme.bodyFont",
+        "fontRole": "body",
+        "fontSize": 10.5,
+        "color": "$theme.textColor",
+        "themeRole": "body",
+        "placeholder": "Hà Nội",
+        "binding": {
+          "target": "general.address",
+          "mode": "two-way"
+        }
+      },
+      {
+        "id": "el-summary-title",
+        "type": "text",
+        "x": 52,
+        "y": 198,
+        "width": 690,
+        "height": 22,
+        "zIndex": 3,
+        "groupId": "grp-summary",
+        "autoFlow": true,
+        "fontFamily": "$theme.headingFont",
+        "fontRole": "heading",
+        "fontSize": 12.5,
+        "fontWeight": "bold",
+        "color": "$theme.headingColor",
+        "themeRole": "heading",
+        "text": "MỤC TIÊU NGHỀ NGHIỆP"
+      },
+      {
+        "id": "el-summary-rule",
+        "type": "shape",
+        "shapeType": "line",
+        "x": 52,
+        "y": 222,
+        "width": 690,
+        "height": 1,
+        "zIndex": 2,
+        "groupId": "grp-summary",
+        "autoFlow": true,
+        "stroke": "$theme.borderColor",
+        "strokeRole": "border",
+        "strokeWidth": 1
+      },
+      {
+        "id": "el-summary-text",
+        "type": "text",
+        "x": 52,
+        "y": 232,
+        "width": 690,
+        "height": 62,
+        "zIndex": 3,
+        "groupId": "grp-summary",
+        "autoFlow": true,
+        "fontFamily": "$theme.bodyFont",
+        "fontRole": "body",
+        "fontSize": 10.8,
+        "lineHeight": 1.55,
+        "color": "$theme.textColor",
+        "themeRole": "body",
+        "placeholder": "Tóm tắt mục tiêu nghề nghiệp và năng lực chuyên môn...",
+        "binding": {
+          "target": "general.summary",
+          "mode": "two-way"
+        }
+      }
+    ],
+    "flows": [
+      {
+        "id": "main-flow",
+        "startY": 312,
+        "continuationStartY": 48,
+        "maxY": 1055,
+        "allowPagination": true,
+        "sections": [
+          {
+            "sectionKey": "education",
+            "headerHeight": 34,
+            "sectionGap": 16,
+            "maxItemsPerPage": 3,
+            "headerGroup": "grp-edu-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-edu-title",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 690,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "text": "HỌC VẤN"
+              },
+              {
+                "id": "el-edu-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 52,
+                "yOffset": 24,
+                "width": 690,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.borderColor",
+                "strokeRole": "border",
+                "strokeWidth": 1
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 70,
+            "groupPrefix": "grp-edu",
+            "itemElements": [
+              {
+                "id": "el-edu-{i}-time",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 145,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "2016 - 2020",
+                "binding": {
+                  "target": "sections.education.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-edu-{i}-school",
+                "type": "text",
+                "x": 208,
+                "yOffset": 0,
+                "width": 534,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Tên trường Đại học",
+                "binding": {
+                  "target": "sections.education.items.{i}.school",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-edu-{i}-major",
+                "type": "text",
+                "x": 208,
+                "yOffset": 21,
+                "width": 534,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.8,
+                "fontWeight": "600",
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "Chuyên ngành đào tạo",
+                "binding": {
+                  "target": "sections.education.items.{i}.major",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-edu-{i}-desc",
+                "type": "text",
+                "x": 208,
+                "yOffset": 41,
+                "width": 534,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "GPA và thành tích nổi bật",
+                "binding": {
+                  "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
+          {
+            "sectionKey": "experience",
+            "headerHeight": 34,
+            "sectionGap": 16,
+            "maxItemsPerPage": 4,
+            "continuationTitle": "KINH NGHIỆM LÀM VIỆC (TIẾP THEO)",
+            "headerGroup": "grp-exp-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-exp-title",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 690,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "text": "KINH NGHIỆM LÀM VIỆC"
+              },
+              {
+                "id": "el-exp-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 52,
+                "yOffset": 24,
+                "width": 690,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.borderColor",
+                "strokeRole": "border",
+                "strokeWidth": 1
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 126,
+            "groupPrefix": "grp-exp",
+            "itemElements": [
+              {
+                "id": "el-exp-{i}-time",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 145,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "MM/YYYY - Nay",
+                "binding": {
+                  "target": "sections.experience.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-exp-{i}-company",
+                "type": "text",
+                "x": 208,
+                "yOffset": 0,
+                "width": 534,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Tên công ty / dự án",
+                "binding": {
+                  "target": "sections.experience.items.{i}.company",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-exp-{i}-role",
+                "type": "text",
+                "x": 208,
+                "yOffset": 21,
+                "width": 534,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.8,
+                "fontWeight": "600",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "placeholder": "Vị trí công việc",
+                "binding": {
+                  "target": "sections.experience.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-exp-{i}-desc",
+                "type": "text",
+                "x": 208,
+                "yOffset": 43,
+                "width": 534,
+                "height": 74,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.6,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả trách nhiệm và kết quả đạt được...",
+                "binding": {
+                  "target": "sections.experience.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
+          {
+            "sectionKey": "skills",
+            "headerHeight": 34,
+            "sectionGap": 14,
+            "maxItemsTotal": 8,
+            "headerGroup": "grp-skills-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-skills-title",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 690,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "text": "KỸ NĂNG CHUYÊN MÔN"
+              },
+              {
+                "id": "el-skills-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 52,
+                "yOffset": 24,
+                "width": 690,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.borderColor",
+                "strokeRole": "border",
+                "strokeWidth": 1
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 24,
+            "groupPrefix": "grp-skill",
+            "itemElements": [
+              {
+                "id": "el-skill-group-{i}",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 150,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 10.8,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Nhóm kỹ năng:",
+                "binding": {
+                  "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-skill-desc-{i}",
+                "type": "text",
+                "x": 208,
+                "yOffset": 0,
+                "width": 534,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.8,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "Liệt kê kỹ năng chuyên môn...",
+                "binding": {
+                  "target": "sections.skills.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

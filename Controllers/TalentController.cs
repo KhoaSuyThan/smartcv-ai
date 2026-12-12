@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Services;
 using X.PagedList;
 using X.PagedList.Extensions;
 
@@ -12,10 +13,12 @@ namespace DoAnCS.Controllers
     public class TalentController : BaseController
     {
         private readonly AppDbContext _context;
+        private readonly ICvViewAnalyticsService _viewAnalytics;
 
-        public TalentController(AppDbContext context)
+        public TalentController(AppDbContext context, ICvViewAnalyticsService viewAnalytics)
         {
             _context = context;
+            _viewAnalytics = viewAnalytics;
         }
 
         public async Task<IActionResult> Index(string searchTerm, string jobTitle, string location, string district, int? minSalary, int? maxSalary, bool? openToWorkOnly = null, int page = 1)
@@ -167,14 +170,13 @@ namespace DoAnCS.Controllers
 
             ViewBag.PublicResumes = publicResumes;
 
-            // Tăng lượt xem cho các CV công khai của ứng viên này khi được nhà tuyển dụng xem chi tiết
+            // Ghi nhận lượt xem qua dịch vụ Analytics tập trung (lọc bot, lọc chính chủ, burst debounce 30s & unique/ngày)
             if (user.UserID != recruiterId)
             {
                 foreach (var resume in publicResumes)
                 {
-                    resume.ViewCount += 1;
+                    await _viewAnalytics.RecordViewAsync(HttpContext, resume, CvViewAnalyticsService.ChannelTalentPool);
                 }
-                await _context.SaveChangesAsync();
             }
 
             ViewBag.SavedResumeIds = await _context.SavedCandidates

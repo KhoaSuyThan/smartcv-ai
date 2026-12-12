@@ -2,241 +2,205 @@
 
 @{
     ViewData["Title"] = Model.Name;
-    var jobs = ViewBag.Jobs as IEnumerable<DoAnCS.Models.Job>;
+    var jobs = (ViewBag.Jobs as IEnumerable<DoAnCS.Models.Job>)?.ToList() ?? new List<DoAnCS.Models.Job>();
     var safeName = !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name.Trim() : "Doanh nghiệp";
+    var safeNameJs = safeName.Replace("\\", "\\\\").Replace("'", "\\'");
     var initialChar = !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name.Trim().Substring(0, 1).ToUpper() : "C";
     var safeLogoUrl = DoAnCS.Controllers.CompaniesController.SanitizeUrl(Model.LogoUrl);
-    var safeDesc = ViewBag.SafeDescription as string ?? DoAnCS.Controllers.CompaniesController.GetSafeDescription(Model.Description, Model.Name, Model.Industry);
+    var safeDesc = (ViewBag.SafeDescription as string ?? DoAnCS.Controllers.CompaniesController.GetSafeDescription(Model.Description, Model.Name, Model.Industry)).Trim();
+    var companyJobsUrl = jobs.Any()
+        ? $"/Home/Jobs?selectedCompanies={Uri.EscapeDataString(safeName)}"
+        : "/Home/Jobs";
 }
 
-<div class="company-detail-wrapper bg-light min-vh-100 pb-5">
-    <!-- Premium Header -->
-    <div class="company-header py-5 text-white position-relative overflow-hidden">
-        <div class="container position-relative z-1 py-4">
-            <div class="row align-items-center">
-                <div class="col-md-auto text-center text-md-start mb-4 mb-md-0">
-                    <div class="company-logo-box p-3 rounded-4 shadow-lg d-inline-block" style="width: 160px; height: 160px;">
-                        <div class="w-100 h-100 d-flex align-items-center justify-content-center overflow-hidden position-relative">
-                            <span class="display-2 fw-bold text-success user-select-none">@initialChar</span>
-                            @if (!string.IsNullOrEmpty(safeLogoUrl))
-                            {
-                                <img src="@safeLogoUrl" alt="@safeName" class="img-fluid position-absolute top-0 start-0 w-100 h-100 bg-white"
-                                     style="max-height: 130px; object-fit: contain; padding: 8px;"
-                                     onerror="this.style.display='none';">
-                            }
-                        </div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/companies.css" asp-append-version="true" />
+}
+
+<div id="scv-company-detail-page">
+    <!-- Hero Banner công ty (Emerald sạch, không icon nền đè chữ) -->
+    <section class="scv-detail-hero">
+        <div class="container scv-detail-hero-inner">
+            <div class="row align-items-center g-4">
+                <div class="col-md-auto text-center text-md-start scv-detail-logo-wrap">
+                    <div class="scv-logo-stage force-light-card mx-auto mx-md-0">
+                        <span class="scv-logo-fallback">@initialChar</span>
+                        @if (!string.IsNullOrEmpty(safeLogoUrl))
+                        {
+                            <img src="@safeLogoUrl"
+                                 alt="@safeName"
+                                 onerror="this.style.display='none';" />
+                        }
                     </div>
                 </div>
-                <div class="col-md ms-md-4 text-center text-md-start">
-                    <nav aria-label="breadcrumb" class="mb-2">
-                        <ol class="breadcrumb mb-0 bg-transparent p-0">
-                            <li class="breadcrumb-item"><a asp-action="Index" class="text-white text-opacity-75 text-decoration-none">Công ty</a></li>
-                            <li class="breadcrumb-item active text-white" aria-current="page">@safeName</li>
+                <div class="col-md text-center text-md-start">
+                    <nav aria-label="breadcrumb">
+                        <ol class="scv-detail-breadcrumb justify-content-center justify-content-md-start">
+                            <li><a href="/">Trang chủ</a></li>
+                            <li class="sep" aria-hidden="true">/</li>
+                            <li><a asp-action="Index">Công ty</a></li>
+                            <li class="sep" aria-hidden="true">/</li>
+                            <li class="current" aria-current="page">@safeName</li>
                         </ol>
                     </nav>
-                    <h1 class="display-4 fw-bold mb-3">@safeName</h1>
-                    <div class="d-flex flex-wrap justify-content-center justify-content-md-start gap-4">
+
+                    <h1 class="scv-detail-title">@safeName</h1>
+
+                    <div class="scv-hero-meta justify-content-center justify-content-md-start">
                         @if (!string.IsNullOrEmpty(Model.Website))
                         {
-                            <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="text-white text-decoration-none hover-opacity transition-all">
-                                <i class="fas fa-external-link-alt me-2 text-warning"></i> Website công ty
+                            <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="scv-hero-meta-item">
+                                <i class="fas fa-external-link-alt text-warning" aria-hidden="true"></i>
+                                <span>Website công ty</span>
                             </a>
                         }
-                        <span class="text-white">
-                            <i class="fas fa-map-marker-alt me-2 text-warning"></i> @(Model.Address ?? "Toàn quốc")
+                        <span class="scv-hero-meta-item">
+                            <i class="fas fa-map-marker-alt text-warning" aria-hidden="true"></i>
+                            <span>@(string.IsNullOrEmpty(Model.Address) ? "Toàn quốc" : Model.Address)</span>
                         </span>
                         @if (!string.IsNullOrEmpty(Model.Industry))
                         {
-                            <span class="badge bg-white text-success py-2 px-3 rounded-pill shadow-sm">
-                                <i class="fas fa-tag me-2"></i> @Model.Industry
+                            <span class="scv-hero-pill">
+                                <i class="fas fa-tag" aria-hidden="true"></i>
+                                <span>@Model.Industry</span>
                             </span>
                         }
-                        <span class="badge bg-white text-success py-2 px-3 rounded-pill shadow-sm">
-                            <i class="fas fa-briefcase me-2"></i> @(jobs?.Count() ?? 0) Vị trí mở rộng
+                        <span class="scv-hero-pill">
+                            <i class="fas fa-briefcase" aria-hidden="true"></i>
+                            <span>@jobs.Count Vị trí đang tuyển</span>
                         </span>
                     </div>
                 </div>
             </div>
         </div>
-        <!-- Decorative bg -->
-        <div class="position-absolute bottom-0 end-0 opacity-10 p-5">
-            <i class="fas fa-building fa-15x"></i>
-        </div>
-    </div>
+    </section>
 
-    <div class="container mt-n4 position-relative z-2">
+    <!-- Nội dung chính & Sidebar liên hệ -->
+    <div class="container scv-detail-body">
         <div class="row g-4">
-            <!-- Left Column: Info -->
+            <!-- Cột trái: Giới thiệu & Danh sách việc làm -->
             <div class="col-lg-8">
-                <!-- About Section -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" data-aos="fade-up">
-                    <div class="card-header bg-white border-0 py-4 px-4 d-flex align-items-center">
-                        <div class="icon-box bg-success bg-opacity-10 p-2 rounded-3 me-3">
-                            <i class="fas fa-info-circle text-success"></i>
+                <section class="scv-detail-panel">
+                    <div class="scv-panel-head">
+                        <div class="scv-panel-icon">
+                            <i class="fas fa-info-circle" aria-hidden="true"></i>
                         </div>
-                        <h4 class="fw-bold mb-0">Giới thiệu về chúng tôi</h4>
+                        <h2 class="scv-panel-title">Giới thiệu về chúng tôi</h2>
                     </div>
-                    <div class="card-body p-4 pt-0">
-                        <div class="company-description text-muted fs-6" style="line-height: 1.8; text-align: justify; white-space: pre-line;">
-                            @safeDesc
-                        </div>
-                    </div>
-                </div>
+                    <div class="scv-comp-desc">@safeDesc</div>
+                </section>
 
-                <!-- Jobs Section -->
-                <div class="mt-5">
-                    <div class="d-flex align-items-center justify-content-between mb-4" data-aos="fade-up">
-                        <h4 class="fw-bold mb-0">Cơ hội nghề nghiệp mới nhất</h4>
-                        <span class="text-muted small">@(jobs?.Count() ?? 0) kết quả</span>
+                <!-- Danh sách việc làm đang tuyển -->
+                <section aria-labelledby="companyJobsHeading">
+                    <div class="scv-jobs-section-head">
+                        <h2 id="companyJobsHeading" class="scv-jobs-section-title">Cơ hội nghề nghiệp mới nhất</h2>
+                        <span class="scv-jobs-count">@jobs.Count kết quả</span>
                     </div>
 
-                    <div class="row g-3">
-                        @if (jobs != null && jobs.Any())
-                        {
+                    @if (jobs.Any())
+                    {
+                        <div class="d-flex flex-column gap-3">
                             @foreach (var job in jobs)
                             {
-                                <div class="col-12" data-aos="fade-up">
-                                    <div class="card border-0 shadow-sm job-item-card transition-all rounded-4 overflow-hidden">
-                                        <div class="card-body p-4">
-                                            <div class="row align-items-center">
-                                                <div class="col">
-                                                    <h5 class="fw-bold mb-2">
-                                                        <a href="/Home/Details/@job.JobID" class="text-dark text-decoration-none hover-text-success transition-all">@job.Title</a>
-                                                    </h5>
-                                                    <p class="text-muted small mb-2 text-break" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; text-align: justify;">
-                                                        @(System.Text.RegularExpressions.Regex.Replace(job.Description ?? "Chưa có mô tả", "<.*?>", string.Empty))
-                                                    </p>
-                                                    <div class="d-flex flex-wrap gap-3 mb-0">
-                                                        <span class="text-success fw-bold bg-success bg-opacity-10 px-2 py-1 rounded small"><i class="fas fa-money-bill-wave me-1"></i>@job.Salary</span>
-                                                        <span class="text-muted small mt-1"><i class="far fa-calendar-alt me-1"></i>Hạn: @(job.Deadline?.ToString("dd/MM/yyyy") ?? "Liên tục")</span>
-                                                        <span class="text-muted small mt-1"><i class="far fa-clock me-1"></i>Đăng: @job.CreatedAt.ToString("dd/MM/yyyy")</span>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-auto mt-3 mt-md-0">
-                                                    <a href="/Home/Details/@job.JobID" class="btn btn-outline-success rounded-pill px-4 fw-bold hover-lift">
-                                                        Chi tiết <i class="fas fa-arrow-right ms-2"></i>
-                                                    </a>
-                                                </div>
+                                var plainJobDesc = System.Text.RegularExpressions.Regex.Replace(job.Description ?? "Chưa có mô tả", "<.*?>", string.Empty).Trim();
+
+                                <article class="scv-job-item">
+                                    <div class="row align-items-center g-3">
+                                        <div class="col">
+                                            <h3 class="scv-job-title">
+                                                <a href="/Home/Details/@job.JobID">@job.Title</a>
+                                            </h3>
+                                            <p class="scv-job-desc">@plainJobDesc</p>
+                                            <div class="scv-job-meta">
+                                                <span class="scv-salary-pill">
+                                                    <i class="fas fa-money-bill-wave" aria-hidden="true"></i>
+                                                    <span>@job.Salary</span>
+                                                </span>
+                                                <span>
+                                                    <i class="far fa-calendar-alt me-1" aria-hidden="true"></i>Hạn: @(job.Deadline?.ToString("dd/MM/yyyy") ?? "Liên tục")
+                                                </span>
+                                                <span>
+                                                    <i class="far fa-clock me-1" aria-hidden="true"></i>Đăng: @job.CreatedAt.ToString("dd/MM/yyyy")
+                                                </span>
                                             </div>
                                         </div>
+                                        <div class="col-md-auto">
+                                            <a href="/Home/Details/@job.JobID" class="scv-btn-emerald-outline w-100">
+                                                <span>Chi tiết</span>
+                                                <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                                            </a>
+                                        </div>
                                     </div>
-                                </div>
+                                </article>
                             }
-                        }
-                        else
-                        {
-                            <div class="col-12 text-center py-5 bg-white rounded-4 shadow-sm" data-aos="fade-up">
-                                <img src="https://cdn-icons-png.flaticon.com/512/7486/7486744.png" width="80" class="opacity-20 mb-3" alt="No jobs">
-                                <p class="text-muted mb-0">Hiện tại công ty chưa đăng tuyển vị trí nào mới.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="scv-empty-state">
+                            <div class="scv-empty-icon">
+                                <i class="fas fa-briefcase" aria-hidden="true"></i>
                             </div>
-                        }
-                    </div>
-                </div>
+                            <h3 class="h6 fw-bold mb-1">Chưa có tin tuyển dụng đang mở</h3>
+                            <p class="small mb-3" style="color: var(--scv-text-muted);">
+                                Hiện tại @safeName chưa đăng tuyển vị trí mới. Bạn có thể tham khảo các cơ hội khác trên SmartCV.
+                            </p>
+                            <a href="/Home/Jobs" class="scv-btn-emerald-outline">
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                                <span>Xem việc làm khác</span>
+                            </a>
+                        </div>
+                    }
+                </section>
             </div>
 
-            <!-- Right Column: Sidebar -->
+            <!-- Cột phải: Sidebar liên hệ & hành động -->
             <div class="col-lg-4">
-                <div class="sticky-top" style="top: 100px;">
-                    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" data-aos="fade-left">
-                        <div class="card-header bg-white border-0 py-4 px-4">
-                            <h5 class="fw-bold mb-0 text-dark">Liên hệ & Địa điểm</h5>
+                <aside class="scv-detail-sidebar-sticky">
+                    <div class="scv-detail-panel">
+                        <div class="scv-panel-head">
+                            <div class="scv-panel-icon">
+                                <i class="fas fa-address-card" aria-hidden="true"></i>
+                            </div>
+                            <h2 class="scv-panel-title">Liên hệ &amp; Địa điểm</h2>
                         </div>
-                        <div class="card-body p-4 pt-0">
-                            <div class="d-flex align-items-start mb-4">
-                                <div class="icon-box bg-danger bg-opacity-10 p-2 rounded-3 me-3">
-                                    <i class="fas fa-map-marker-alt text-danger"></i>
+
+                        <div class="scv-contact-row">
+                            <div class="scv-contact-icon scv-contact-icon--loc">
+                                <i class="fas fa-map-marker-alt" aria-hidden="true"></i>
+                            </div>
+                            <div>
+                                <p class="scv-contact-label">Địa chỉ văn phòng</p>
+                                <p class="scv-contact-val">@(string.IsNullOrEmpty(Model.Address) ? "Đang cập nhật" : Model.Address)</p>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(Model.Website))
+                        {
+                            <div class="scv-contact-row">
+                                <div class="scv-contact-icon scv-contact-icon--web">
+                                    <i class="fas fa-globe" aria-hidden="true"></i>
                                 </div>
-                                <div>
-                                    <p class="small text-muted mb-1">Địa chỉ văn phòng</p>
-                                    <p class="mb-0 fw-medium">@(Model.Address ?? "Đang cập nhật")</p>
+                                <div class="min-w-0">
+                                    <p class="scv-contact-label">Trang web chính thức</p>
+                                    <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="scv-contact-val">@Model.Website</a>
                                 </div>
                             </div>
+                        }
 
-                            @if (!string.IsNullOrEmpty(Model.Website))
-                            {
-                                <div class="d-flex align-items-start mb-4">
-                                    <div class="icon-box bg-info bg-opacity-10 p-2 rounded-3 me-3">
-                                        <i class="fas fa-globe text-info"></i>
-                                    </div>
-                                    <div>
-                                        <p class="small text-muted mb-1">Trang web chính thức</p>
-                                        <a href="@Model.Website" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-dark fw-medium text-break">@Model.Website</a>
-                                    </div>
-                                </div>
-                            }
-
-                            <div class="d-grid gap-2 mt-4">
-                                <a href="/Home/Jobs" class="btn btn-success py-2 rounded-pill fw-bold shadow-sm">
-                                    <i class="fas fa-search me-2"></i> Khám phá ngay
-                                </a>
-                                <button class="btn btn-outline-success py-2 rounded-pill fw-bold" onclick="chatboxOpen('Tôi muốn hỏi thông tin về công ty @safeName')">
-                                    <i class="fas fa-comment-alt me-2"></i> Nhắn tin hỏi đáp
-                                </button>
-                            </div>
+                        <div class="d-grid gap-2 mt-4">
+                            <a href="@companyJobsUrl" class="scv-btn-emerald">
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                                <span>@(jobs.Any() ? "Xem việc làm của công ty" : "Khám phá việc làm khác")</span>
+                            </a>
+                            <button type="button" class="scv-btn-emerald-outline" onclick="chatboxOpen('Tôi muốn hỏi thông tin về công ty @safeNameJs')">
+                                <i class="fas fa-comment-alt" aria-hidden="true"></i>
+                                <span>Nhắn tin hỏi đáp</span>
+                            </button>
                         </div>
                     </div>
-                </div>
+                </aside>
             </div>
         </div>
     </div>
 </div>
-
-<style>
-    [data-bs-theme="dark"] .company-logo-box,
-    .company-logo-box {
-        background-color: #ffffff !important;
-    }
-    .company-header {
-        background: linear-gradient(135deg, #157347 0%, #198754 100%);
-    }
-    .mt-n4 { margin-top: -2.5rem !important; }
-    .z-2 { z-index: 2; }
-    .z-1 { z-index: 1; }
-    .hover-opacity:hover { opacity: 0.8; }
-    .fa-15x { font-size: 15rem; }
-
-    .job-item-card:hover {
-        transform: scale(1.01);
-        box-shadow: 0 0.5rem 1.5rem rgba(25, 135, 84, 0.1) !important;
-        border-left: 4px solid #198754 !important;
-    }
-
-    .hover-text-success:hover { color: #198754 !important; }
-    .hover-lift:hover { transform: translateY(-2px); }
-
-    .icon-box {
-        width: 38px;
-        height: 38px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-    }
-
-    /* Dark Mode Details */
-    [data-bs-theme="dark"] .company-detail-wrapper {
-        background-color: transparent !important;
-    }
-    [data-bs-theme="dark"] .card {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .card-header {
-        background-color: #1e293b !important;
-        border-color: #334155 !important;
-    }
-    [data-bs-theme="dark"] .card-header h4,
-    [data-bs-theme="dark"] .card-header h5,
-    [data-bs-theme="dark"] .job-item-card h5 a {
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .company-description,
-    [data-bs-theme="dark"] .job-item-card p,
-    [data-bs-theme="dark"] .fw-medium {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .job-item-card {
-        background-color: #1e293b !important;
-        border: 1px solid #334155 !important;
-    }
-</style>

@@ -632,18 +632,23 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
                     break;
             }
 
-            // 6. Gọi Service AI (Truyền thêm trạng thái Pro)
+            // 6. Gọi Service AI (Truyền thêm trạng thái Pro & ưu tiên fallback Groq khi đi từ nhánh Ollama)
             try 
             {
-                var rawResult = await _aiService.GenerateContent(prompt, isPro);
+                var aiMeta = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt,
+                    isPro,
+                    preferGroqFallback: requestType == "rewrite_bullet");
+                var rawResult = aiMeta.Content;
                 var aiResult = CleanAIResult(rawResult);
                 
                 // 7. Ghi Log AI và Cập nhật Token
                 // Đếm token chính xác bằng TiktokenSharp (cl100k_base dùng cho Gemini/GPT)
                 int estimatedTokens = CountTokens(prompt, aiResult);
                 
-                string selectedModel = isPro ? (configData?.ProModelName ?? "") : (configData?.ModelName ?? "");
-                string apiProvider = selectedModel.Contains("llama") || selectedModel.Contains("mixtral") ? "Groq" : "Gemini";
+                string apiProvider = !string.IsNullOrWhiteSpace(aiMeta.ProviderLabel)
+                    ? aiMeta.ProviderLabel
+                    : "Groq";
 
                 var log = new DoAnCS.Models.AILog {
                     UserID = userId,

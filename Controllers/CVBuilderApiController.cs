@@ -9,6 +9,7 @@ using System.Security.Claims;
 using System.Linq;
 using Ganss.Xss; // Dùng cho HTML Sanitization
 using Newtonsoft.Json.Linq; // Sử dụng JToken để duyệt JSON linh hoạt
+using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
 {
@@ -17,10 +18,12 @@ namespace DoAnCS.Controllers
     public class CVBuilderApiController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly IPublicShareAccessService _shareAccess;
 
-        public CVBuilderApiController(AppDbContext context)
+        public CVBuilderApiController(AppDbContext context, IPublicShareAccessService shareAccess)
         {
             _context = context;
+            _shareAccess = shareAccess;
         }
 
         // GET: api/cvbuilder/data/5
@@ -30,23 +33,16 @@ namespace DoAnCS.Controllers
             var resume = await _context.Resumes
                 .Include(r => r.Template)
                 .FirstOrDefaultAsync(r => r.ResumeID == id);
-            
-            if (resume == null)
+
+            // KIỂM TRA BẢO MẬT: BOLA/IDOR + Passcode Gate (trả 404 đồng nhất, không tiết lộ ID tồn tại)
+            var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume, allowAppliedRecruiter: true);
+            if (!access.Allowed || resume == null)
             {
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, "noindex, nofollow, noarchive", noStore: true);
                 return NotFound(new { message = "Không tìm thấy CV." });
             }
 
-            // KIỂM TRA BẢO MẬT: BOLA/IDOR
-            if (!resume.IsPublic)
-            {
-                var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-                int currentUserId = int.TryParse(userIdClaim, out int uid) ? uid : 0;
-
-                if (resume.UserID != currentUserId && !User.IsInRole("Admin"))
-                {
-                    return Unauthorized(new { message = "Bạn không có quyền truy cập CV này." });
-                }
-            }
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, "noindex, nofollow, noarchive", noStore: true);
 
             // Thử tìm trong VueTemplates trước để lấy ComponentName chính xác
             var vueTemplate = await _context.VueTemplates.FirstOrDefaultAsync(t => t.Id == resume.TemplateID);

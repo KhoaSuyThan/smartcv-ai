@@ -1,0 +1,255 @@
+/* ============================================================================
+   SMARTCV — MODAL MÃ QR & DANH THIẾP vCARD (#smartCvQrModal)
+   Tầng 2: Cô lập hoàn toàn trong #smartCvQrModal theo hệ biến --scv-*
+   Tuân thủ DESIGN.md: SaaS tối giản, viền 1px, khung QR luôn nền trắng #FFFFFF
+   ============================================================================ */
+
+#smartCvQrModal .modal-content {
+    background: var(--scv-surface);
+    color: var(--scv-text);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#smartCvQrModal .modal-header,
+#smartCvQrModal .modal-footer {
+    background: var(--scv-surface-muted);
+    border-color: var(--scv-border);
+    color: var(--scv-text);
+}
+
+#smartCvQrModal .scv-qr-icon-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--scv-accent-soft);
+    border: 1px solid var(--scv-accent-border);
+    color: var(--scv-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#smartCvQrModal .scv-qr-title {
+    color: var(--scv-text);
+    font-weight: 700;
+}
+
+#smartCvQrModal .scv-qr-muted {
+    color: var(--scv-text-muted);
+}
+
+#smartCvQrModal .scv-qr-panel {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 0.9rem 1rem;
+}
+
+#smartCvQrModal .scv-qr-panel-surface {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: var(--scv-radius-md);
+    padding: 0.95rem 1rem;
+}
+
+#smartCvQrModal .scv-qr-group-heading {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--scv-text-secondary);
+    margin-bottom: 0.55rem;
+}
+
+#smartCvQrModal .scv-qr-check-row {
+    padding: 0.45rem 0.65rem 0.45rem 2rem;
+    border-radius: var(--scv-radius-sm);
+    border: 1px solid var(--scv-border);
+    background: var(--scv-surface);
+    margin-bottom: 0.45rem;
+    transition: border-color 0.15s ease;
+}
+
+#smartCvQrModal .scv-qr-check-row:last-child {
+    margin-bottom: 0;
+}
+
+#smartCvQrModal .scv-qr-check-row:hover {
+    border-color: var(--scv-accent-border);
+}
+
+#smartCvQrModal .scv-qr-check-row .form-check-label {
+    width: 100%;
+    cursor: pointer;
+    color: var(--scv-text);
+}
+
+#smartCvQrModal .scv-qr-field-sub {
+    font-size: 0.76rem;
+    color: var(--scv-text-muted);
+    line-height: 1.35;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+/* Sân khấu QR: BẮT BUỘC nền trắng #FFFFFF ngay cả trong Dark Mode để camera quét chuẩn */
+#smartCvQrModal .scv-qr-stage-wrap {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+#smartCvQrModal .scv-qr-stage {
+    width: 224px;
+    height: 224px;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#smartCvQrModal .scv-qr-stage svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+#smartCvQrModal .scv-qr-spec-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    color: var(--scv-text-secondary);
+}
+
+/* Thanh trạng thái bảo mật PII */
+#smartCvQrModal .scv-qr-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+#smartCvQrModal .scv-qr-pill-safe {
+    background: var(--scv-success-bg);
+    border: 1px solid var(--scv-success-border);
+    color: var(--scv-success);
+}
+
+#smartCvQrModal .scv-qr-pill-warn {
+    background: var(--scv-warning-bg);
+    border: 1px solid var(--scv-warning-border);
+    color: var(--scv-warning);
+}
+
+/* Khối Xem trước dữ liệu */
+#smartCvQrModal .scv-qr-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 175px;
+    overflow-y: auto;
+}
+
+#smartCvQrModal .scv-qr-preview-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.35rem 0.55rem;
+    border-radius: 6px;
+    background: var(--scv-surface-muted);
+    font-size: 0.8rem;
+}
+
+#smartCvQrModal .scv-qr-preview-key {
+    color: var(--scv-text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#smartCvQrModal .scv-qr-preview-key.is-private {
+    color: var(--scv-warning);
+}
+
+#smartCvQrModal .scv-qr-preview-val {
+    color: var(--scv-text);
+    text-align: right;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+#smartCvQrModal .scv-qr-raw-code {
+    margin: 0.5rem 0 0;
+    padding: 0.65rem 0.75rem;
+    border-radius: var(--scv-radius-sm);
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    color: var(--scv-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 140px;
+    overflow-y: auto;
+}
+
+#smartCvQrModal .form-select,
+#smartCvQrModal .form-control {
+    background-color: var(--scv-surface);
+    border-color: var(--scv-border-strong);
+    color: var(--scv-text);
+}
+
+#smartCvQrModal .scv-qr-pii-alert {
+    background: var(--scv-warning-bg);
+    border: 1px solid var(--scv-warning-border);
+    color: var(--scv-warning);
+    border-radius: var(--scv-radius-sm);
+    padding: 0.55rem 0.75rem;
+    font-size: 0.78rem;
+}
+
+@media (max-width: 575.98px) {
+    #smartCvQrModal .scv-qr-stage {
+        width: 196px;
+        height: 196px;
+    }
+
+    #smartCvQrModal .scv-qr-preview-row {
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+
+    #smartCvQrModal .scv-qr-preview-val {
+        text-align: left;
+    }
+}
+
+
+/* Tự động ẩn các dòng checkbox chưa có dữ liệu để Modal QR gọn gàng, chỉ hiện thông tin thực tế */
+#smartCvQrModal .scv-qr-check-row:has(input:disabled) {
+    display: none;
+}

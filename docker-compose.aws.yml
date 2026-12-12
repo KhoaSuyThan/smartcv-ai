@@ -1,0 +1,82 @@
+# ==============================================================================
+# Docker Compose tối ưu triển khai trên AWS Free Tier (EC2 t3.small 2GB / t3.medium 4GB)
+# - Tách SQL Server sang AWS RDS SQL Server Express (db.t3.micro) để giải phóng ~2GB RAM
+# - Tắt Ollama Local (Ollama__Enabled=false) -> tự động chạy Groq Cloud LLM + Groq Whisper
+# - Giữ Python AiMatchService dùng fastembed ONNX (~250-350MB RAM) cho SmartMatch & PII v2
+# ==============================================================================
+services:
+  aimatchservice:
+    build: ./AiMatchService
+    container_name: smartcv_ai_onnx
+    restart: unless-stopped
+    # Siết RAM an toàn cho EC2 t3.small (2GB): kết hợp tắt CPU memory arena + threads=1 + batch<=8
+    mem_limit: 896m
+    environment:
+      - SMARTCV_ENV=production
+      - SMARTCV_INTERNAL_API_KEY=${SMARTCV_INTERNAL_API_KEY:-change-me-strong-internal-key}
+      - SMARTCV_AI_HOST=0.0.0.0
+      - SMARTCV_AI_PORT=8000
+      # Tối ưu ONNX Runtime & giới hạn thread pool OpenMP/BLAS để tránh phình Private Memory
+      - SMARTCV_ONNX_THREADS=1
+      - SMARTCV_ONNX_ENABLE_CPU_MEM_ARENA=false
+      - SMARTCV_ONNX_MAX_BATCH_SIZE=8
+      - SMARTCV_ONNX_SERIALIZE_INFERENCE=true
+      - SMARTCV_ONNX_LAZY_LOAD=false
+      - SMARTCV_JD_CACHE_MAX_SIZE=1000
+      - SMARTCV_CV_CACHE_MAX_SIZE=300
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+    networks:
+      - default
+    volumes:
+      - ./Data:/Data:ro
+      - fastembed_cache:/root/.cache
+      - ai_vector_cache:/app/cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app:
+    build: .
+    container_name: smartcv_web_aws
+    restart: unless-stopped
+    # Tăng trần RAM cho ASP.NET Core + Playwright xuất PDF (tổng 896m + 768m = 1664m < 2GB t3.small)
+    mem_limit: 768m
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      # Trỏ tới AWS RDS SQL Server Express (Single-AZ, db.t3.micro)
+      - ConnectionStrings__OnlineConnection=${ONLINE_DB_CONNECTION}
+      - StorageSettings__UploadsFolder=/app/uploads
+      # Python AI ONNX nội bộ trong Docker network
+      - PythonAI__BaseUrl=http://aimatchservice:8000
+      - PythonAI__InternalApiKey=${SMARTCV_INTERNAL_API_KEY:-change-me-strong-internal-key}
+      - VoiceTts__ServiceUrl=http://aimatchservice:8000/api/speech/synthesize
+      # Tắt Ollama Local trên VPS -> bỏ qua timeout ping 5s, tự động định tuyến sang Groq
+      - Ollama__Enabled=false
+      - CvParsing__AllowCloudFallback=true
+      # Khóa Groq Free Tier (dùng chung cho LLM fallback & Groq Whisper STT Tầng 2)
+      - Groq__ApiKey=${GROQ_API_KEY:-}
+      - Groq__WhisperModel=whisper-large-v3-turbo
+      - Groq__FallbackFreeModel=openai/gpt-oss-20b
+      - Groq__FallbackProModel=openai/gpt-oss-120b
+      - VoiceStt__Provider=Groq
+      - VoiceStt__ServiceUrl=https://api.groq.com/openai/v1/audio/transcriptions
+      - VoiceStt__Model=whisper-large-v3-turbo
+    depends_on:
+      aimatchservice:
+        condition: service_healthy
+    volumes:
+      - smartcv_uploads:/app/uploads
+      - playwright_cache:/root/.cache/ms-playwright
+
+volumes:
+  smartcv_uploads:
+  fastembed_cache:
+  ai_vector_cache:
+  playwright_cache:

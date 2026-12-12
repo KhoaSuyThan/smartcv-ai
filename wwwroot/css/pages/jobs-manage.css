@@ -1,0 +1,291 @@
+/* ============================================================================
+   SMARTCV — QUẢN LÝ TIN TUYỂN DỤNG (/Jobs/Manage)
+   Tầng 2: Cô lập hoàn toàn trong #scv-jobs-manage-page
+   Chuẩn DESIGN.md: SaaS Tối giản, 1 màu nhấn Technical Blue (--scv-accent)
+   ============================================================================ */
+
+#scv-jobs-manage-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: 100vh;
+    overflow-x: clip;
+}
+
+#scv-jobs-manage-page .scv-jm-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+}
+
+#scv-jobs-manage-page .scv-jm-title {
+    color: var(--scv-text);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+#scv-jobs-manage-page .scv-jm-title i {
+    color: var(--scv-accent);
+}
+
+#scv-jobs-manage-page .scv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    background: var(--scv-accent);
+    border: 1px solid var(--scv-accent);
+    color: #ffffff !important;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0.52rem 1.1rem;
+    border-radius: var(--scv-radius-sm);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#scv-jobs-manage-page .scv-btn-primary:hover {
+    background: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.24);
+}
+
+/* 4 thẻ KPI phẳng chuẩn DESIGN.md */
+#scv-jobs-manage-page .scv-jm-stat {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.05rem 1.15rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    box-shadow: var(--scv-shadow-sm);
+    height: 100%;
+}
+
+#scv-jobs-manage-page .scv-jm-stat-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--scv-text-muted);
+    margin: 0 0 0.25rem;
+}
+
+#scv-jobs-manage-page .scv-jm-stat-val {
+    font-size: 1.6rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--scv-text);
+    line-height: 1.1;
+    margin: 0;
+}
+
+#scv-jobs-manage-page .scv-jm-stat-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+#scv-jobs-manage-page .scv-jm-stat-icon--accent { background: var(--scv-accent-soft); color: var(--scv-accent); }
+#scv-jobs-manage-page .scv-jm-stat-icon--indigo { background: var(--scv-indigo-bg); color: var(--scv-indigo); }
+#scv-jobs-manage-page .scv-jm-stat-icon--success { background: var(--scv-success-bg); color: var(--scv-success); }
+#scv-jobs-manage-page .scv-jm-stat-icon--warning { background: var(--scv-warning-bg); color: var(--scv-warning); }
+
+/* Panel biểu đồ & bảng dữ liệu */
+#scv-jobs-manage-page .scv-jm-panel {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    box-shadow: var(--scv-shadow-sm);
+    overflow: hidden;
+}
+
+#scv-jobs-manage-page .scv-jm-panel-head {
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--scv-border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+#scv-jobs-manage-page .scv-jm-panel-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--scv-text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+/* Segmented range toggle & tabs */
+#scv-jobs-manage-page .scv-seg-group {
+    display: inline-flex;
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 2px;
+}
+
+#scv-jobs-manage-page .scv-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--scv-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.3rem 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#scv-jobs-manage-page .scv-seg-btn.active {
+    background: var(--scv-accent);
+    color: #ffffff;
+}
+
+#scv-jobs-manage-page .scv-stat-tabs {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 3px;
+}
+
+#scv-jobs-manage-page .scv-stat-tabs .nav-link {
+    color: var(--scv-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    border-radius: 6px;
+    padding: 0.38rem 0.65rem;
+}
+
+#scv-jobs-manage-page .scv-stat-tabs .nav-link.active {
+    background: var(--scv-accent) !important;
+    color: #ffffff !important;
+}
+
+/* Ô lọc bảng */
+#scv-jobs-manage-page .scv-table-input,
+#scv-jobs-manage-page .scv-table-select {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border-strong);
+    color: var(--scv-text);
+    border-radius: var(--scv-radius-sm);
+    font-size: 0.84rem;
+    height: 36px;
+    padding: 0 0.75rem;
+}
+
+#scv-jobs-manage-page .scv-table-input:focus,
+#scv-jobs-manage-page .scv-table-select:focus {
+    outline: none;
+    background-color: var(--scv-surface);
+    border-color: var(--scv-accent);
+    box-shadow: 0 0 0 3px var(--scv-accent-soft);
+}
+
+/* Bảng tin tuyển dụng chuẩn Dark/Light Mode */
+#scv-jobs-manage-page .scv-jm-table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    color: var(--scv-text);
+}
+
+#scv-jobs-manage-page .scv-jm-table thead th {
+    background: var(--scv-surface-muted);
+    color: var(--scv-text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.85rem 0.9rem;
+    border-bottom: 1px solid var(--scv-border);
+    white-space: nowrap;
+}
+
+#scv-jobs-manage-page .scv-jm-table tbody td {
+    padding: 0.95rem 0.9rem;
+    border-bottom: 1px solid var(--scv-border);
+    vertical-align: middle;
+    font-size: 0.86rem;
+    color: var(--scv-text-secondary);
+}
+
+#scv-jobs-manage-page .scv-jm-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+#scv-jobs-manage-page .scv-jm-table tbody tr:hover {
+    background: var(--scv-surface-muted);
+}
+
+#scv-jobs-manage-page .scv-job-row-title {
+    font-weight: 700;
+    color: var(--scv-text);
+    margin-bottom: 0.2rem;
+}
+
+#scv-jobs-manage-page .scv-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    background: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    border: 1px solid var(--scv-accent-border);
+}
+
+#scv-jobs-manage-page .scv-action-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--scv-radius-sm);
+    border: 1px solid var(--scv-border-strong);
+    background: var(--scv-surface);
+    color: var(--scv-text-secondary);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+#scv-jobs-manage-page .scv-action-btn--info:hover {
+    border-color: var(--scv-accent);
+    color: var(--scv-accent);
+    background: var(--scv-accent-soft);
+}
+
+#scv-jobs-manage-page .scv-action-btn--danger:hover {
+    border-color: var(--scv-danger);
+    color: var(--scv-danger);
+    background: var(--scv-danger-bg);
+}
+
+#scv-jobs-manage-page .scv-jm-pagination {
+    padding: 0.85rem 1rem;
+    border-top: 1px solid var(--scv-border);
+    background: var(--scv-surface);
+}

@@ -2,314 +2,306 @@
 
 @{
     ViewData["Title"] = "Quản lý tin tuyển dụng";
+    int totalApps = ViewBag.TotalApplications ?? 0;
+    int acceptedApps = ViewBag.AcceptedApps ?? 0;
+    int rate = totalApps > 0 ? (int)Math.Round((double)acceptedApps / totalApps * 100) : 0;
+    var topSkills = ViewBag.TopSkills as List<DoAnCS.Controllers.SkillStat> ?? new List<DoAnCS.Controllers.SkillStat>();
 }
 
-@* 1. Đảm bảo nhúng thư viện Icon vào trang này *@
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/jobs-manage.css" asp-append-version="true" />
+}
 
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2 class="fw-bold"><i class="bi bi-list-ul text-primary"></i> Quản lý tin tuyển dụng</h2>
-        <a asp-action="Create" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
-            <i class="bi bi-plus-circle-fill me-1"></i> Đăng tin mới
-        </a>
-    </div>
+<div id="scv-jobs-manage-page" class="py-4">
+    <!-- Mở rộng container tối đa 1760px (phù hợp zoom 80%) đồng bộ với trang Công ty -->
+    <div class="container-fluid px-3 px-lg-4" style="max-width: 1760px;">
+        <!-- Header -->
+        <header class="scv-jm-header">
+            <h1 class="scv-jm-title">
+                <i class="bi bi-list-ul" aria-hidden="true"></i>
+                <span>Quản lý tin tuyển dụng</span>
+            </h1>
+            <a asp-action="Create" class="scv-btn-primary">
+                <i class="bi bi-plus-circle-fill" aria-hidden="true"></i>
+                <span>Đăng tin mới</span>
+            </a>
+        </header>
 
-    @* Thông báo phản hồi *@
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i> @TempData["Success"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-
-    <!-- ==================== DASHBOARD SECTION ==================== -->
-    <!-- Dashboard Stats Grid -->
-    <div class="row g-3 mb-4">
-        <!-- Card 1: Total Jobs -->
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3 d-flex flex-row align-items-center justify-content-between stat-card-jobs">
-                <div>
-                    <h6 class="stat-title small fw-bold text-uppercase mb-1" style="letter-spacing: 0.5px; font-size: 0.7rem;">Tin tuyển dụng</h6>
-                    <h3 class="fw-extrabold stat-value mb-0">@ViewBag.TotalJobs</h3>
-                </div>
-                <div class="rounded-circle bg-white d-flex align-items-center justify-content-center text-primary" style="width: 44px; height: 44px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-                    <i class="bi bi-briefcase-fill fs-5"></i>
-                </div>
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show border-0 rounded-3 mb-4" role="alert">
+                <i class="bi bi-check-circle-fill me-2" aria-hidden="true"></i>@TempData["Success"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
-        </div>
+        }
 
-        <!-- Card 2: Total Applications -->
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3 d-flex flex-row align-items-center justify-content-between stat-card-apps">
-                <div>
-                    <h6 class="stat-title small fw-bold text-uppercase mb-1" style="letter-spacing: 0.5px; font-size: 0.7rem;">Lượt ứng tuyển</h6>
-                    <h3 class="fw-extrabold stat-value mb-0">@ViewBag.TotalApplications</h3>
-                </div>
-                <div class="rounded-circle bg-white d-flex align-items-center justify-content-center text-info" style="width: 44px; height: 44px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-                    <i class="bi bi-people-fill fs-5"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 3: Selection Rate -->
-        <div class="col-md-3">
-            @{
-                int totalApps = ViewBag.TotalApplications ?? 0;
-                int acceptedApps = ViewBag.AcceptedApps ?? 0;
-                int rate = totalApps > 0 ? (int)Math.Round((double)acceptedApps / totalApps * 100) : 0;
-            }
-            <div class="card border-0 shadow-sm rounded-4 p-3 d-flex flex-row align-items-center justify-content-between stat-card-rate">
-                <div>
-                    <h6 class="stat-title small fw-bold text-uppercase mb-1" style="letter-spacing: 0.5px; font-size: 0.7rem;">Tỷ lệ duyệt hồ sơ</h6>
-                    <h3 class="fw-extrabold stat-value mb-0">@rate%</h3>
-                </div>
-                <div class="rounded-circle bg-white d-flex align-items-center justify-content-center text-success" style="width: 44px; height: 44px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-                    <i class="bi bi-check-circle-fill fs-5"></i>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 4: Pending Jobs -->
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3 d-flex flex-row align-items-center justify-content-between stat-card-pending">
-                <div>
-                    <h6 class="stat-title small fw-bold text-uppercase mb-1" style="letter-spacing: 0.5px; font-size: 0.7rem;">Tin chờ duyệt</h6>
-                    <h3 class="fw-extrabold stat-value mb-0">@ViewBag.PendingJobs</h3>
-                </div>
-                <div class="rounded-circle bg-white d-flex align-items-center justify-content-center text-warning" style="width: 44px; height: 44px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-                    <i class="bi bi-hourglass-split fs-5"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Dashboard Analytics Charts -->
-    <div class="row g-3 mb-4">
-        <!-- Left: Applications Trend Chart -->
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-header bg-transparent border-0 pt-3 px-4 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
-                    <h5 class="fw-bold mb-0" style="font-size: 1.05rem;" id="chartTitle">
-                        <i class="bi bi-graph-up-arrow text-primary me-2"></i>Xu hướng nộp hồ sơ
-                    </h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <!-- Selector for Time Range -->
-                        <div class="btn-group btn-group-sm rounded-pill overflow-hidden border border-secondary-subtle" role="group">
-                            <button type="button" class="btn btn-light btn-sm px-3 py-1 fw-bold active" id="btn-range-7d" onclick="switchTimeRange('7d')" style="font-size: 0.7rem;">7 ngày qua</button>
-                            <button type="button" class="btn btn-light btn-sm px-3 py-1 fw-bold" id="btn-range-30d" onclick="switchTimeRange('30d')" style="font-size: 0.7rem;">Tháng qua</button>
-                        </div>
-                        <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1.5 fw-semibold d-none d-md-inline-block" id="trend-badge" style="font-size: 0.65rem;">Lượt ứng tuyển/Ngày</span>
+        <!-- 4 thẻ KPI phẳng chuẩn DESIGN.md -->
+        <section class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="scv-jm-stat">
+                    <div>
+                        <p class="scv-jm-stat-label">Tin tuyển dụng</p>
+                        <p class="scv-jm-stat-val">@ViewBag.TotalJobs</p>
                     </div>
-                </div>
-                <div class="card-body px-4 pb-3">
-                    <div style="position: relative; height: 210px;">
-                        <canvas id="timelineChart"></canvas>
+                    <div class="scv-jm-stat-icon scv-jm-stat-icon--accent">
+                        <i class="bi bi-briefcase-fill" aria-hidden="true"></i>
                     </div>
                 </div>
             </div>
-        </div>
-
-        <!-- Right: Status Distribution & Skill Cloud -->
-        <div class="col-lg-4">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-header bg-transparent border-0 pt-3 px-4">
-                    <h5 class="fw-bold mb-0" style="font-size: 1.05rem;"><i class="bi bi-pie-chart text-primary me-2"></i>Hồ sơ & Kỹ năng yêu cầu</h5>
+            <div class="col-6 col-lg-3">
+                <div class="scv-jm-stat">
+                    <div>
+                        <p class="scv-jm-stat-label">Lượt ứng tuyển</p>
+                        <p class="scv-jm-stat-val">@ViewBag.TotalApplications</p>
+                    </div>
+                    <div class="scv-jm-stat-icon scv-jm-stat-icon--indigo">
+                        <i class="bi bi-people-fill" aria-hidden="true"></i>
+                    </div>
                 </div>
-                <div class="card-body px-4 pb-3">
-                    <!-- Nav Tabs for Stats -->
-                    <ul class="nav nav-pills mb-3 stat-tabs-bg p-1 rounded-pill" id="statTabs" role="tablist" style="font-size: 0.75rem;">
-                        <li class="nav-item flex-fill text-center" role="presentation">
-                            <button class="nav-link active rounded-pill fw-bold small w-100 text-nowrap" id="status-tab" data-bs-toggle="pill" data-bs-target="#tab-status" type="button" role="tab" style="padding: 6px 12px !important; line-height: 1.5;">Trạng thái đơn</button>
-                        </li>
-                        <li class="nav-item flex-fill text-center" role="presentation">
-                            <button class="nav-link rounded-pill fw-bold small w-100 text-nowrap" id="skills-tab" data-bs-toggle="pill" data-bs-target="#tab-skills" type="button" role="tab" style="padding: 6px 12px !important; line-height: 1.5;">Yêu cầu kỹ năng</button>
-                        </li>
-                    </ul>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="scv-jm-stat">
+                    <div>
+                        <p class="scv-jm-stat-label">Tỷ lệ duyệt</p>
+                        <p class="scv-jm-stat-val">@rate%</p>
+                    </div>
+                    <div class="scv-jm-stat-icon scv-jm-stat-icon--success">
+                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="scv-jm-stat">
+                    <div>
+                        <p class="scv-jm-stat-label">Tin chờ duyệt</p>
+                        <p class="scv-jm-stat-val">@ViewBag.PendingJobs</p>
+                    </div>
+                    <div class="scv-jm-stat-icon scv-jm-stat-icon--warning">
+                        <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-                    <div class="tab-content" id="statTabsContent">
-                        <!-- Tab 1: Application Status Chart -->
-                        <div class="tab-pane fade show active" id="tab-status" role="tabpanel" style="height: 200px; overflow-y: hidden;">
-                            @if (ViewBag.TotalApplications > 0)
-                            {
-                                <div style="position: relative; height: 120px;" class="mb-2">
-                                    <canvas id="statusChart"></canvas>
-                                </div>
-                                <div class="d-flex justify-content-around text-center mt-3 pt-2 border-top" style="font-size: 0.75rem;">
-                                    <div>
-                                        <div class="text-muted" style="font-size: 0.7rem;">Chờ xử lý</div>
-                                        <div class="fw-bold text-warning">@ViewBag.PendingApps</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-muted" style="font-size: 0.7rem;">Đang xem</div>
-                                        <div class="fw-bold text-info">@ViewBag.ReviewingApps</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-muted" style="font-size: 0.7rem;">Chấp nhận</div>
-                                        <div class="fw-bold text-success">@ViewBag.AcceptedApps</div>
-                                    </div>
-                                    <div>
-                                        <div class="text-muted" style="font-size: 0.7rem;">Từ chối</div>
-                                        <div class="fw-bold text-danger">@ViewBag.RejectedApps</div>
-                                    </div>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="text-center py-4">
-                                    <i class="bi bi-people-fill text-muted mb-2 fs-3 opacity-50"></i>
-                                    <p class="text-muted small mb-0">Chưa có ứng viên nộp hồ sơ</p>
-                                </div>
-                            }
+        <!-- Biểu đồ phân tích (đã xử lý lỗi Chart.js ResizeObserver dưới zoom 80%) -->
+        <section class="row g-3 mb-4">
+            <div class="col-lg-8">
+                <div class="scv-jm-panel h-100">
+                    <div class="scv-jm-panel-head">
+                        <h2 class="scv-jm-panel-title" id="chartTitle">
+                            <i class="bi bi-graph-up-arrow" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                            <span>Xu hướng nộp hồ sơ</span>
+                        </h2>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="scv-seg-group" role="group" aria-label="Khoảng thời gian biểu đồ">
+                                <button type="button" class="scv-seg-btn active" id="btn-range-7d" onclick="switchTimeRange('7d')">7 ngày qua</button>
+                                <button type="button" class="scv-seg-btn" id="btn-range-30d" onclick="switchTimeRange('30d')">Tháng qua</button>
+                            </div>
+                            <span class="small d-none d-md-inline" id="trend-badge" style="color: var(--scv-text-muted);">Lượt/Ngày</span>
                         </div>
+                    </div>
+                    <div class="p-3 p-md-4">
+                        <div id="timelineChartWrap" style="position: relative; width: 100%; height: 220px;">
+                            <canvas id="timelineChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
-                        <!-- Tab 2: Top Skills requested -->
-                        <div class="tab-pane fade" id="tab-skills" role="tabpanel" style="height: 200px; overflow-y: hidden;">
-                            @{
-                                var topSkills = ViewBag.TopSkills as List<DoAnCS.Controllers.SkillStat> ?? new List<DoAnCS.Controllers.SkillStat>();
-                            }
-                            @if (topSkills.Any())
-                            {
-                                <div class="d-flex flex-column gap-2" style="font-size: 0.8rem;">
-                                    @foreach (var skill in topSkills)
-                                    {
+            <div class="col-lg-4">
+                <div class="scv-jm-panel h-100">
+                    <div class="scv-jm-panel-head">
+                        <h2 class="scv-jm-panel-title">
+                            <i class="bi bi-pie-chart" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                            <span>Hồ sơ &amp; Kỹ năng yêu cầu</span>
+                        </h2>
+                    </div>
+                    <div class="p-3">
+                        <ul class="nav nav-pills mb-3 scv-stat-tabs" id="statTabs" role="tablist">
+                            <li class="nav-item flex-fill text-center" role="presentation">
+                                <button class="nav-link active w-100 text-nowrap" id="status-tab" data-bs-toggle="pill" data-bs-target="#tab-status" type="button" role="tab">Trạng thái đơn</button>
+                            </li>
+                            <li class="nav-item flex-fill text-center" role="presentation">
+                                <button class="nav-link w-100 text-nowrap" id="skills-tab" data-bs-toggle="pill" data-bs-target="#tab-skills" type="button" role="tab">Yêu cầu kỹ năng</button>
+                            </li>
+                        </ul>
+
+                        <div class="tab-content" id="statTabsContent">
+                            <div class="tab-pane fade show active" id="tab-status" role="tabpanel">
+                                @if (totalApps > 0)
+                                {
+                                    <div id="statusChartWrap" style="position: relative; width: 100%; height: 140px;" class="mb-2">
+                                        <canvas id="statusChart"></canvas>
+                                    </div>
+                                    <div class="d-flex justify-content-around text-center pt-2 border-top" style="border-color: var(--scv-border) !important; font-size: 0.76rem;">
                                         <div>
-                                            <div class="d-flex justify-content-between align-items-center mb-0.5">
-                                                <span class="fw-bold small text-body">@skill.Skill</span>
-                                                <span class="text-muted small" style="font-size: 0.75rem;">@skill.Count tin (@skill.Percentage%)</span>
-                                            </div>
-                                            <div class="progress" style="height: 5px; border-radius: 3px; background-color: #f3f4f6;">
-                                                <div class="progress-bar rounded-pill" role="progressbar" style="width: @skill.Percentage%; background: linear-gradient(90deg, #6366f1, #818cf8);" aria-valuenow="@skill.Percentage" aria-valuemin="0" aria-valuemax="100"></div>
-                                            </div>
+                                            <div style="color: var(--scv-text-muted);">Chờ xử lý</div>
+                                            <div class="fw-bold" style="color: var(--scv-warning);">@ViewBag.PendingApps</div>
                                         </div>
-                                    }
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="text-center py-4">
-                                    <i class="bi bi-tags text-muted mb-2 fs-3 opacity-50"></i>
-                                    <p class="text-muted small mb-0">Chưa phân tích được yêu cầu kỹ năng</p>
-                                </div>
-                            }
+                                        <div>
+                                            <div style="color: var(--scv-text-muted);">Đang xem</div>
+                                            <div class="fw-bold" style="color: var(--scv-accent);">@ViewBag.ReviewingApps</div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--scv-text-muted);">Chấp nhận</div>
+                                            <div class="fw-bold" style="color: var(--scv-success);">@ViewBag.AcceptedApps</div>
+                                        </div>
+                                        <div>
+                                            <div style="color: var(--scv-text-muted);">Từ chối</div>
+                                            <div class="fw-bold" style="color: var(--scv-danger);">@ViewBag.RejectedApps</div>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-center py-4">
+                                        <i class="bi bi-people fs-3 d-block mb-2" style="color: var(--scv-text-muted);" aria-hidden="true"></i>
+                                        <p class="small mb-0" style="color: var(--scv-text-muted);">Chưa có ứng viên nộp hồ sơ</p>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="tab-pane fade" id="tab-skills" role="tabpanel">
+                                @if (topSkills.Any())
+                                {
+                                    <div class="d-flex flex-column gap-2" style="font-size: 0.82rem;">
+                                        @foreach (var skill in topSkills)
+                                        {
+                                            <div>
+                                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                                    <span class="fw-semibold" style="color: var(--scv-text);">@skill.Skill</span>
+                                                    <span class="small" style="color: var(--scv-text-muted);">@skill.Count tin (@skill.Percentage%)</span>
+                                                </div>
+                                                <div class="progress" style="height: 6px; background: var(--scv-surface-muted);">
+                                                    <div class="progress-bar" role="progressbar" style="width: @skill.Percentage%; background: var(--scv-accent);" aria-valuenow="@skill.Percentage" aria-valuemin="0" aria-valuemax="100"></div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-center py-4">
+                                        <i class="bi bi-tags fs-3 d-block mb-2" style="color: var(--scv-text-muted);" aria-hidden="true"></i>
+                                        <p class="small mb-0" style="color: var(--scv-text-muted);">Chưa phân tích được yêu cầu kỹ năng</p>
+                                    </div>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
-    <!-- =========================================================== -->
+        </section>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
-        <div class="card-header bg-transparent border-0 pt-4 pb-3 px-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <h5 class="fw-bold mb-0 d-flex align-items-center">
-                <i class="bi bi-list-task text-primary me-2 fs-4"></i>Danh sách tin tuyển dụng
-            </h5>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <!-- Search Box -->
-                <div class="input-group input-group-sm rounded-pill overflow-hidden border border-secondary-subtle" style="width: 260px; max-width: 100%;">
-                    <span class="input-group-text bg-light border-0 pe-1"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" id="jobSearchInput" class="form-control border-0 ps-1" style="box-shadow: none;" placeholder="Tìm kiếm tin tuyển dụng..." onkeyup="filterJobsTable()">
+        <!-- Bảng danh sách tin tuyển dụng -->
+        <section class="scv-jm-panel mb-5">
+            <div class="scv-jm-panel-head">
+                <h2 class="scv-jm-panel-title">
+                    <i class="bi bi-list-task" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                    <span>Danh sách tin tuyển dụng</span>
+                </h2>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <label class="visually-hidden" for="jobSearchInput">Tìm kiếm tin tuyển dụng</label>
+                    <input type="text" id="jobSearchInput" name="jobSearch" class="scv-table-input" style="width: 230px; max-width: 100%;" placeholder="Tìm kiếm tin tuyển dụng..." onkeyup="filterJobsTable()" />
+                    <label class="visually-hidden" for="jobStatusFilter">Lọc theo trạng thái</label>
+                    <select id="jobStatusFilter" name="jobStatus" class="scv-table-select" style="width: 155px;" onchange="filterJobsTable()">
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="active">Đã đăng</option>
+                        <option value="pending">Chờ duyệt</option>
+                        <option value="rejected">Từ chối</option>
+                    </select>
                 </div>
-                <!-- Status Filter -->
-                <select id="jobStatusFilter" class="form-select form-select-sm rounded-pill border border-secondary-subtle" style="width: 150px; font-size: 0.8rem; height: 31px;" onchange="filterJobsTable()">
-                    <option value="all">Tất cả trạng thái</option>
-                    <option value="active">Đã đăng</option>
-                    <option value="pending">Chờ duyệt</option>
-                    <option value="rejected">Từ chối</option>
-                </select>
             </div>
-        </div>
-        <div class="card-body p-0">
+
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light border-bottom border-top border-secondary-subtle">
+                <table class="scv-jm-table" id="manageJobsTable">
+                    <thead>
                         <tr>
-                            <th class="ps-4" style="width: 30%;">Vị trí tuyển dụng</th>
-                            <th style="width: 20%;">Công ty</th>
-                            <th style="width: 12%;">Ngày đăng</th>
-                            <th style="width: 13%;">Hạn nộp</th>
-                            <th class="text-center" style="width: 10%;">Ứng viên</th>
-                            <th style="width: 10%;">Trạng thái</th>
-                            <th class="text-center pe-4" style="width: 5%;">Thao tác</th>
+                            <th style="min-width: 240px;">Vị trí tuyển dụng</th>
+                            <th style="min-width: 170px;">Công ty</th>
+                            <th style="min-width: 105px;">Ngày đăng</th>
+                            <th style="min-width: 120px;">Hạn nộp</th>
+                            <th class="text-center" style="min-width: 95px;">Ứng viên</th>
+                            <th style="min-width: 115px;">Trạng thái</th>
+                            <th class="text-center" style="min-width: 130px;">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (var item in Model)
                         {
-                            <tr>
-                                <td class="ps-4">
-                                    <div class="fw-bold text-dark">@item.Title</div>
-                                    <div class="d-flex flex-wrap gap-2 mt-1">
-                                        <small class="text-muted"><i class="bi bi-hash"></i> ID: @item.JobID</small>
-                                        <small class="text-muted"><i class="bi bi-geo-alt-fill text-danger"></i> @(string.IsNullOrEmpty(item.Location) ? "Toàn quốc" : item.Location)</small>
+                            string? candidatesUrl = (item.Status == 1 || (item.Applications?.Count ?? 0) > 0)
+                                ? Url.Action("Candidates", "Jobs", new { id = item.JobID })
+                                : null;
+                            <tr class="@(candidatesUrl != null ? "scv-job-clickable-row" : "")"
+                                data-candidates-url="@candidatesUrl"
+                                title="@(candidatesUrl != null ? "Bấm để mở danh sách ứng viên của vị trí này" : "")"
+                                style="@(candidatesUrl != null ? "cursor: pointer;" : "")">
+                                <td>
+                                    <div class="scv-job-row-title">@item.Title</div>
+                                    <div class="d-flex flex-wrap gap-2 small" style="color: var(--scv-text-muted);">
+                                        <span><i class="bi bi-hash" aria-hidden="true"></i>ID: @item.JobID</span>
+                                        <span><i class="bi bi-geo-alt-fill text-danger me-1" aria-hidden="true"></i>@(string.IsNullOrEmpty(item.Location) ? "Toàn quốc" : item.Location)</span>
                                     </div>
                                 </td>
-                                <td><span class="fw-semibold">@(item.Company?.Name ?? "N/A")</span></td>
-                                <td>@item.CreatedAt.ToString("dd/MM/yyyy")</td>
-                                <td>
-                                    <span class="@(item.Deadline < DateTime.Now ? "text-danger fw-bold" : "text-muted")">
-                                        <i class="bi bi-calendar3 me-1"></i>
-                                        @(item.Deadline?.ToString("dd/MM/yyyy") ?? "Không thời hạn")
+                                <td><span class="fw-semibold" style="color: var(--scv-text);">@(item.Company?.Name ?? "N/A")</span></td>
+                                <td style="font-variant-numeric: tabular-nums;">@item.CreatedAt.ToString("dd/MM/yyyy")</td>
+                                <td style="font-variant-numeric: tabular-nums;">
+                                    <span style="color: @(item.Deadline < DateTime.Now ? "var(--scv-danger)" : "var(--scv-text-secondary)"); font-weight: @(item.Deadline < DateTime.Now ? "700" : "500");">
+                                        <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@(item.Deadline?.ToString("dd/MM/yyyy") ?? "Không thời hạn")
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <span class="badge bg-light text-primary border border-primary-subtle rounded-pill px-3 shadow-sm">
-                                        <i class="bi bi-people-fill me-1"></i> @(item.Applications?.Count ?? 0)
+                                    <span class="scv-count-pill">
+                                        <i class="bi bi-people-fill" aria-hidden="true"></i>@(item.Applications?.Count ?? 0)
                                     </span>
                                 </td>
                                 <td>
                                     @if (item.Status == 0)
                                     {
-                                        <span class="badge bg-warning text-dark rounded-pill px-3 shadow-sm"><i class="bi bi-hourglass-split me-1"></i> Chờ duyệt</span>
+                                        <span class="badge bg-warning text-dark rounded-pill px-2 py-1"><i class="bi bi-hourglass-split me-1"></i>Chờ duyệt</span>
                                     }
                                     else if (item.Status == 1)
                                     {
-                                        <span class="badge bg-success rounded-pill px-3 shadow-sm"><i class="bi bi-check-circle-fill me-1"></i> Đã đăng</span>
+                                        <span class="badge bg-success rounded-pill px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i>Đã đăng</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-danger rounded-pill px-3 shadow-sm"><i class="bi bi-x-octagon-fill me-1"></i> Từ chối</span>
+                                        <span class="badge bg-danger rounded-pill px-2 py-1"><i class="bi bi-x-octagon-fill me-1"></i>Từ chối</span>
                                     }
                                 </td>
-                                <td class="text-center pe-4">
-                                    <div class="d-flex justify-content-center align-items-center gap-2">
-                                        @* Nút Xem Ứng viên *@
-                                        @if (item.Status == 1) // Chỉ hiện khi job đã đăng
+                                <td class="text-center">
+                                    <div class="d-flex justify-content-center align-items-center gap-1">
+                                        @if (item.Status == 1)
                                         {
-                                            <a asp-action="Candidates" asp-route-id="@item.JobID" 
-                                               class="btn btn-sm btn-outline-info action-btn" title="Danh sách ứng viên">
-                                                <i class="bi bi-people-fill"></i>
+                                            <a asp-action="Candidates" asp-route-id="@item.JobID"
+                                               class="scv-action-btn scv-action-btn--info" title="Danh sách ứng viên" aria-label="Danh sách ứng viên">
+                                                <i class="bi bi-people-fill" aria-hidden="true"></i>
                                             </a>
                                         }
 
-                                        @* Nút Sửa *@
-                                        <a asp-action="Edit" asp-route-id="@item.JobID" 
-                                           class="btn btn-sm btn-outline-primary action-btn" title="Chỉnh sửa">
-                                            <i class="bi bi-pencil-fill"></i>
+                                        <a asp-action="Edit" asp-route-id="@item.JobID"
+                                           class="scv-action-btn scv-action-btn--info" title="Chỉnh sửa" aria-label="Chỉnh sửa tin tuyển dụng">
+                                            <i class="bi bi-pencil-fill" aria-hidden="true"></i>
                                         </a>
-                                        
-                                        @* Nút Xóa *@
-                                        <form asp-action="Delete" asp-route-id="@item.JobID" method="post" 
+
+                                        <form asp-action="Delete" asp-route-id="@item.JobID" method="post"
                                               onsubmit="return confirm('Xóa tin này sẽ không thể hoàn tác. Bạn chắc chứ?');" class="m-0">
                                             @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-outline-danger action-btn" title="Xóa">
-                                                <i class="bi bi-trash-fill"></i>
+                                            <button type="submit" class="scv-action-btn scv-action-btn--danger" title="Xóa" aria-label="Xóa tin tuyển dụng">
+                                                <i class="bi bi-trash-fill" aria-hidden="true"></i>
                                             </button>
                                         </form>
 
-                                        @* Nút Duyệt dành cho Admin (POST + AntiForgeryToken) *@
                                         @if (User.IsInRole("Admin") && item.Status == 0)
                                         {
-                                            <div class="ms-2 ps-2 border-start d-flex gap-1">
+                                            <div class="ms-1 ps-2 border-start d-flex gap-1" style="border-color: var(--scv-border) !important;">
                                                 <form asp-action="Approve" asp-route-id="@item.JobID" method="post" class="m-0">
                                                     @Html.AntiForgeryToken()
-                                                    <button type="submit" class="btn btn-success btn-sm fw-bold px-3 rounded-pill shadow-sm">Duyệt</button>
+                                                    <button type="submit" class="btn btn-success btn-sm fw-semibold px-2">Duyệt</button>
                                                 </form>
                                                 <form asp-action="Reject" asp-route-id="@item.JobID" method="post" class="m-0">
                                                     @Html.AntiForgeryToken()
-                                                    <button type="submit" class="btn btn-danger btn-sm fw-bold px-3 rounded-pill shadow-sm">Từ chối</button>
+                                                    <button type="submit" class="btn btn-danger btn-sm fw-semibold px-2">Từ chối</button>
                                                 </form>
                                             </div>
                                         }
@@ -321,7 +313,6 @@
                 </table>
             </div>
 
-            <!-- Phân trang thông minh -->
             @if (Model != null && Model.PageCount > 1)
             {
                 var paginationModel = new DoAnCS.Models.PaginationModel
@@ -334,322 +325,78 @@
                     GenerateUrl = p => Url.Action("Manage", new { page = p }) ?? $"?page={p}"
                 };
 
-                <div class="p-3 bg-white border-top">
+                <div class="scv-jm-pagination">
                     <partial name="_Pagination" model="paginationModel" />
                 </div>
             }
-        </div>
+        </section>
     </div>
 </div>
-
-<style>
-    /* Styling for Timeline Toggle Buttons */
-    .btn-group .btn {
-        border: none !important;
-        transition: all 0.2s ease;
-    }
-    .btn-group .btn-light {
-        background-color: var(--bs-tertiary-bg);
-        color: var(--bs-body-color);
-    }
-    .btn-group .btn-light.active {
-        background-color: var(--bs-primary) !important;
-        color: #ffffff !important;
-    }
-    html[data-bs-theme="dark"] .btn-group .btn-light {
-        background-color: #1e293b;
-        color: #cbd5e1;
-    }
-    html[data-bs-theme="dark"] .btn-group .btn-light.active {
-        background-color: #4f46e5 !important;
-        color: #ffffff !important;
-    }
-
-    /* Default light mode for stats cards */
-    .stat-card-jobs { background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%); }
-    .stat-card-jobs .stat-title { color: #4f46e5 !important; }
-    .stat-card-jobs .stat-value { color: #1e1b4b !important; }
-
-    .stat-card-apps { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); }
-    .stat-card-apps .stat-title { color: #0891b2 !important; }
-    .stat-card-apps .stat-value { color: #083344 !important; }
-
-    .stat-card-rate { background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); }
-    .stat-card-rate .stat-title { color: #059669 !important; }
-    .stat-card-rate .stat-value { color: #064e3b !important; }
-
-    .stat-card-pending { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); }
-    .stat-card-pending .stat-title { color: #d97706 !important; }
-    .stat-card-pending .stat-value { color: #78350f !important; }
-
-    /* Custom tabs background */
-    .stat-tabs-bg { background-color: #f3f4f6; }
-
-    /* Dark mode overrides */
-    html[data-bs-theme="dark"] .stat-card-jobs { background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); }
-    html[data-bs-theme="dark"] .stat-card-jobs .stat-title { color: #c7d2fe !important; }
-    html[data-bs-theme="dark"] .stat-card-jobs .stat-value { color: #ffffff !important; }
-    html[data-bs-theme="dark"] .stat-card-jobs .rounded-circle { background-color: #312e81 !important; color: #a5b4fc !important; }
-
-    html[data-bs-theme="dark"] .stat-card-apps { background: linear-gradient(135deg, #083344 0%, #155e75 100%); }
-    html[data-bs-theme="dark"] .stat-card-apps .stat-title { color: #a5f3fc !important; }
-    html[data-bs-theme="dark"] .stat-card-apps .stat-value { color: #ffffff !important; }
-    html[data-bs-theme="dark"] .stat-card-apps .rounded-circle { background-color: #155e75 !important; color: #22d3ee !important; }
-
-    html[data-bs-theme="dark"] .stat-card-rate { background: linear-gradient(135deg, #064e3b 0%, #065f46 100%); }
-    html[data-bs-theme="dark"] .stat-card-rate .stat-title { color: #a7f3d0 !important; }
-    html[data-bs-theme="dark"] .stat-card-rate .stat-value { color: #ffffff !important; }
-    html[data-bs-theme="dark"] .stat-card-rate .rounded-circle { background-color: #065f46 !important; color: #34d399 !important; }
-
-    html[data-bs-theme="dark"] .stat-card-pending { background: linear-gradient(135deg, #78350f 0%, #92400e 100%); }
-    html[data-bs-theme="dark"] .stat-card-pending .stat-title { color: #fde68a !important; }
-    html[data-bs-theme="dark"] .stat-card-pending .stat-value { color: #ffffff !important; }
-    html[data-bs-theme="dark"] .stat-card-pending .rounded-circle { background-color: #92400e !important; color: #fbbf24 !important; }
-
-    html[data-bs-theme="dark"] .stat-tabs-bg { background-color: #1e293b !important; }
-    html[data-bs-theme="dark"] .nav-pills .nav-link { color: #94a3b8 !important; }
-    html[data-bs-theme="dark"] .nav-pills .nav-link:hover { color: #f8fafc !important; }
-
-    /* Dark Mode styling for Search & Filter inputs */
-    html[data-bs-theme="dark"] .input-group-text { background-color: #1e293b !important; border-color: #334155 !important; }
-    html[data-bs-theme="dark"] #jobSearchInput { background-color: #0f172a !important; color: #f8fafc !important; }
-    html[data-bs-theme="dark"] #jobStatusFilter { background-color: #0f172a !important; color: #f8fafc !important; }
-
-    .table thead th { 
-        font-size: 0.8rem; 
-        text-transform: uppercase; 
-        letter-spacing: 0.5px; 
-        font-weight: 700;
-        color: #475569;
-        border-bottom: none;
-        padding-top: 14px;
-        padding-bottom: 14px;
-    }
-    html[data-bs-theme="dark"] .table thead th {
-        color: #94a3b8;
-    }
-    .table tbody td { 
-        padding-top: 16px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid #f1f5f9; 
-    }
-    html[data-bs-theme="dark"] .table tbody td {
-        border-bottom: 1px solid #334155;
-    }
-    .badge { font-size: 0.72rem; letter-spacing: 0.3px; font-weight: 600; }
-    
-    /* Hover effects for jobs */
-    .table tbody tr {
-        transition: all 0.2s ease;
-    }
-    .table tbody tr:hover {
-        background-color: #f8fafc;
-    }
-    html[data-bs-theme="dark"] .table tbody tr:hover {
-        background-color: #1e293b;
-    }
-
-    /* Fix lỗi hiển thị nút thao tác */
-    .action-btn {
-        width: 34px;
-        height: 34px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        transition: all 0.2s ease;
-    }
-    .action-btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-    .action-btn i {
-        font-size: 1rem;
-        line-height: 1;
-    }
-
-    /* Modern Dashboard Styling */
-    .fw-extrabold { font-weight: 800; }
-    .nav-pills .nav-link {
-        color: #4b5563;
-        transition: all 0.3s ease;
-    }
-    .nav-pills .nav-link.active {
-        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-        color: #ffffff !important;
-        box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2);
-    }
-    .progress-bar {
-        transition: width 1s ease-in-out;
-    }
-
-    /* Tối ưu hóa giao diện Dark Mode toàn diện cho Manage Jobs */
-    html[data-bs-theme="dark"] .card {
-        background-color: #1e1e1e !important;
-        border: 1px solid #2d2d2d !important;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2) !important;
-    }
-    html[data-bs-theme="dark"] .text-muted {
-        color: #94a3b8 !important;
-    }
-    html[data-bs-theme="dark"] .text-secondary {
-        color: #cbd5e1 !important;
-    }
-    html[data-bs-theme="dark"] .border-top,
-    html[data-bs-theme="dark"] .border-bottom,
-    html[data-bs-theme="dark"] .border {
-        border-color: #2d2d2d !important;
-    }
-    html[data-bs-theme="dark"] .table-light {
-        background-color: #1a202c !important;
-        color: #94a3b8 !important;
-    }
-    html[data-bs-theme="dark"] .table .text-dark {
-        color: #f8fafc !important;
-    }
-    html[data-bs-theme="dark"] .progress {
-        background-color: #121212 !important;
-    }
-    html[data-bs-theme="dark"] .text-body {
-        color: #f8fafc !important;
-    }
-</style>
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        // Store charts instances globally
         let timelineChartInstance = null;
         let statusChartInstance = null;
+        let currentRange = '7d';
 
-        // Dữ liệu từ ViewBag cho biểu đồ xu hướng
         const timelineLabels7d = @Json.Serialize(ViewBag.TimelineLabels);
         const timelineValues7d = @Json.Serialize(ViewBag.TimelineValues);
         const timelineLabels30d = @Json.Serialize(ViewBag.TimelineMonthLabels);
         const timelineValues30d = @Json.Serialize(ViewBag.TimelineMonthValues);
 
-        // Dynamic Chart themes updater
-        function updateChartThemes() {
+        // Chống lỗi co canvas lặp vòng của Chart.js ResizeObserver khi html có zoom: 80%
+        function applySafeCanvasSize(canvas, wrapId, fallbackHeight) {
+            const wrap = document.getElementById(wrapId);
+            if (!canvas || !wrap) return { width: 300, height: fallbackHeight };
+            const w = Math.max(240, Math.floor(wrap.clientWidth));
+            const h = Math.max(120, Math.floor(wrap.clientHeight) || fallbackHeight);
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            canvas.width = w;
+            canvas.height = h;
+            return { width: w, height: h };
+        }
+
+        function buildCharts() {
             const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
             const textCol = isDark ? '#94a3b8' : '#64748b';
-            const gridCol = isDark ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9';
-            const legendCol = isDark ? '#f8fafc' : '#475569';
+            const gridCol = isDark ? 'rgba(255, 255, 255, 0.08)' : '#e2e8f0';
+            const legendCol = isDark ? '#f8fafc' : '#334155';
+            const lineCol = isDark ? '#3b82f6' : '#2563eb';
 
-            if (timelineChartInstance) {
-                timelineChartInstance.options.scales.x.ticks.color = textCol;
-                timelineChartInstance.options.scales.y.ticks.color = textCol;
-                timelineChartInstance.options.scales.y.grid.color = gridCol;
-                timelineChartInstance.update();
-            }
-
-            if (statusChartInstance) {
-                statusChartInstance.options.plugins.legend.labels.color = legendCol;
-                statusChartInstance.update();
-            }
-        }
-
-        // Time Range Switcher logic
-        window.switchTimeRange = function(range) {
-            const btn7d = document.getElementById('btn-range-7d');
-            const btn30d = document.getElementById('btn-range-30d');
-            const trendBadge = document.getElementById('trend-badge');
-            
-            if (!timelineChartInstance) return;
-
-            if (range === '7d') {
-                btn7d.classList.add('active');
-                btn30d.classList.remove('active');
-                if (trendBadge) trendBadge.textContent = 'Lượt ứng tuyển/Ngày';
-                timelineChartInstance.data.labels = timelineLabels7d;
-                timelineChartInstance.data.datasets[0].data = timelineValues7d;
-                timelineChartInstance.update();
-            } else if (range === '30d') {
-                btn30d.classList.add('active');
-                btn7d.classList.remove('active');
-                if (trendBadge) trendBadge.textContent = 'Lượt ứng tuyển/Tuần';
-                timelineChartInstance.data.labels = timelineLabels30d;
-                timelineChartInstance.data.datasets[0].data = timelineValues30d;
-                timelineChartInstance.update();
-            }
-        };
-
-        // Client-side filtering function
-        function filterJobsTable() {
-            const searchVal = document.getElementById('jobSearchInput').value.toLowerCase().trim();
-            const statusVal = document.getElementById('jobStatusFilter').value;
-            const rows = document.querySelectorAll('table tbody tr');
-
-            rows.forEach(row => {
-                const titleEl = row.querySelector('td:first-child div.fw-bold');
-                const titleText = titleEl ? titleEl.textContent.toLowerCase() : '';
-                
-                const badgeEl = row.querySelector('td:nth-child(6) span.badge');
-                let status = 'all';
-                if (badgeEl) {
-                    const txt = badgeEl.textContent.toLowerCase();
-                    if (txt.includes('đã đăng')) status = 'active';
-                    else if (txt.includes('chờ duyệt')) status = 'pending';
-                    else if (txt.includes('từ chối')) status = 'rejected';
-                }
-
-                const matchSearch = titleText.includes(searchVal);
-                const matchStatus = statusVal === 'all' || status === statusVal;
-
-                if (matchSearch && matchStatus) {
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            // Sử dụng MutationObserver để tự động cập nhật theme biểu đồ khi thuộc tính html[data-bs-theme] thay đổi
-            const observer = new MutationObserver(function(mutations) {
-                mutations.forEach(function(mutation) {
-                    if (mutation.attributeName === 'data-bs-theme') {
-                        updateChartThemes();
-                    }
-                });
-            });
-            observer.observe(document.documentElement, { attributes: true });
-
-            const isDarkInit = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-            const initTextCol = isDarkInit ? '#94a3b8' : '#64748b';
-            const initGridCol = isDarkInit ? 'rgba(255, 255, 255, 0.08)' : '#f1f5f9';
-            const initLegendCol = isDarkInit ? '#f8fafc' : '#475569';
-
-            // 1. Biểu đồ Xu hướng Ứng tuyển (Line Chart)
+            // 1. Biểu đồ Xu hướng Ứng tuyển
             const canvasTimeline = document.getElementById('timelineChart');
             if (canvasTimeline) {
-                const ctxTimeline = canvasTimeline.getContext('2d');
-                
-                // Tạo Gradient fill cho biểu đồ đường
-                const gradientBg = ctxTimeline.createLinearGradient(0, 0, 0, 200);
-                gradientBg.addColorStop(0, 'rgba(79, 70, 229, 0.25)');
-                gradientBg.addColorStop(1, 'rgba(79, 70, 229, 0.0)');
+                if (timelineChartInstance) timelineChartInstance.destroy();
+                const dims = applySafeCanvasSize(canvasTimeline, 'timelineChartWrap', 220);
+                const ctx = canvasTimeline.getContext('2d');
+                const grad = ctx.createLinearGradient(0, 0, 0, dims.height);
+                grad.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.28)' : 'rgba(37, 99, 235, 0.2)');
+                grad.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
 
-                timelineChartInstance = new Chart(ctxTimeline, {
+                const labels = currentRange === '30d' ? timelineLabels30d : timelineLabels7d;
+                const values = currentRange === '30d' ? timelineValues30d : timelineValues7d;
+
+                timelineChartInstance = new Chart(ctx, {
                     type: 'line',
                     data: {
-                        labels: timelineLabels7d,
+                        labels: labels,
                         datasets: [{
                             label: 'Số hồ sơ',
-                            data: timelineValues7d,
-                            borderColor: '#4f46e5',
+                            data: values,
+                            borderColor: lineCol,
                             borderWidth: 2.5,
-                            backgroundColor: gradientBg,
+                            backgroundColor: grad,
                             fill: true,
                             tension: 0.3,
-                            pointBackgroundColor: '#4f46e5',
-                            pointHoverRadius: 6,
-                            pointHoverBackgroundColor: '#ffffff',
-                            pointHoverBorderColor: '#4f46e5',
-                            pointHoverBorderWidth: 2.5
+                            pointBackgroundColor: lineCol,
+                            pointRadius: 3.5,
+                            pointHoverRadius: 6
                         }]
                     },
                     options: {
-                        responsive: true,
+                        responsive: false,
                         maintainAspectRatio: false,
                         plugins: {
                             legend: { display: false },
@@ -665,44 +412,48 @@
                         scales: {
                             x: {
                                 grid: { display: false },
-                                ticks: { font: { weight: '600', size: 10 }, color: initTextCol }
+                                ticks: { font: { weight: '600', size: 11 }, color: textCol }
                             },
                             y: {
-                                grid: { borderDash: [5, 5], color: initGridCol },
-                                ticks: { stepSize: 1, beginAtZero: true, font: { weight: '600', size: 10 }, color: initTextCol }
+                                beginAtZero: true,
+                                grid: { borderDash: [4, 4], color: gridCol },
+                                ticks: { stepSize: 1, font: { weight: '600', size: 11 }, color: textCol }
                             }
                         }
                     }
                 });
             }
 
-            // 2. Biểu đồ Trạng thái Đơn ứng tuyển (Doughnut Chart)
+            // 2. Biểu đồ Trạng thái Đơn ứng tuyển
             const statusCanvas = document.getElementById('statusChart');
             if (statusCanvas) {
+                if (statusChartInstance) statusChartInstance.destroy();
+                applySafeCanvasSize(statusCanvas, 'statusChartWrap', 140);
                 const ctxStatus = statusCanvas.getContext('2d');
+
                 statusChartInstance = new Chart(ctxStatus, {
                     type: 'doughnut',
                     data: {
                         labels: ['Chờ xử lý', 'Đang xem xét', 'Chấp nhận', 'Từ chối'],
                         datasets: [{
                             data: [@ViewBag.PendingApps, @ViewBag.ReviewingApps, @ViewBag.AcceptedApps, @ViewBag.RejectedApps],
-                            backgroundColor: ['#eab308', '#06b6d4', '#10b981', '#ef4444'],
+                            backgroundColor: ['#f59e0b', '#3b82f6', '#10b981', '#ef4444'],
                             borderWidth: 1.5,
-                            borderColor: isDarkInit ? '#1e293b' : '#ffffff',
-                            hoverOffset: 3
+                            borderColor: isDark ? '#111827' : '#ffffff',
+                            hoverOffset: 4
                         }]
                     },
                     options: {
-                        responsive: true,
+                        responsive: false,
                         maintainAspectRatio: false,
                         plugins: {
                             legend: {
                                 position: 'right',
                                 labels: {
-                                    boxWidth: 8,
-                                    font: { weight: '600', size: 9.5 },
-                                    color: initLegendCol,
-                                    padding: 8
+                                    boxWidth: 10,
+                                    font: { weight: '600', size: 11 },
+                                    color: legendCol,
+                                    padding: 10
                                 }
                             },
                             tooltip: {
@@ -711,10 +462,82 @@
                                 cornerRadius: 6
                             }
                         },
-                        cutout: '60%'
+                        cutout: '62%'
                     }
                 });
             }
+        }
+
+        window.switchTimeRange = function(range) {
+            currentRange = range;
+            const btn7d = document.getElementById('btn-range-7d');
+            const btn30d = document.getElementById('btn-range-30d');
+            const trendBadge = document.getElementById('trend-badge');
+
+            if (btn7d) btn7d.classList.toggle('active', range === '7d');
+            if (btn30d) btn30d.classList.toggle('active', range === '30d');
+            if (trendBadge) trendBadge.textContent = range === '30d' ? 'Lượt/Tuần' : 'Lượt/Ngày';
+
+            buildCharts();
+        };
+
+        function filterJobsTable() {
+            const searchVal = document.getElementById('jobSearchInput').value.toLowerCase().trim();
+            const statusVal = document.getElementById('jobStatusFilter').value;
+            const rows = document.querySelectorAll('#manageJobsTable tbody tr');
+
+            rows.forEach(row => {
+                const titleEl = row.querySelector('td:first-child .scv-job-row-title');
+                const titleText = titleEl ? titleEl.textContent.toLowerCase() : '';
+
+                const badgeEl = row.querySelector('td:nth-child(6) span.badge');
+                let status = 'all';
+                if (badgeEl) {
+                    const txt = badgeEl.textContent.toLowerCase();
+                    if (txt.includes('đã đăng')) status = 'active';
+                    else if (txt.includes('chờ duyệt')) status = 'pending';
+                    else if (txt.includes('từ chối')) status = 'rejected';
+                }
+
+                const matchSearch = titleText.includes(searchVal);
+                const matchStatus = statusVal === 'all' || status === statusVal;
+                row.style.display = (matchSearch && matchStatus) ? '' : 'none';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            buildCharts();
+
+            // Bấm trực tiếp vào hàng vị trí tuyển dụng để vào thẳng /Jobs/Candidates/{jobId}
+            const jobsTbody = document.querySelector('#manageJobsTable tbody');
+            if (jobsTbody) {
+                jobsTbody.addEventListener('click', function (e) {
+                    if (e.target.closest('a, button, form, input, select, textarea, label')) return;
+                    const row = e.target.closest('tr[data-candidates-url]');
+                    const url = row ? row.getAttribute('data-candidates-url') : '';
+                    if (url) {
+                        window.location.href = url;
+                    }
+                });
+            }
+
+            let resizeTimer = null;
+            window.addEventListener('resize', function () {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(buildCharts, 180);
+            });
+
+            const statusTab = document.getElementById('status-tab');
+            if (statusTab) {
+                statusTab.addEventListener('shown.bs.tab', buildCharts);
+            }
+
+            const observer = new MutationObserver(function(mutations) {
+                mutations.forEach(function(m) {
+                    if (m.attributeName === 'data-bs-theme') buildCharts();
+                });
+            });
+            observer.observe(document.documentElement, { attributes: true });
         });
     </script>
 }

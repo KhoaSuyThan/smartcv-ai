@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using DoAnCS.Models;
 using DoAnCS.Data; 
@@ -27,6 +28,9 @@ namespace DoAnCS.Controllers
         private readonly ICvParsingService _cvParsingService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IPublicShareAccessService _shareAccess;
+        private readonly ICvViewAnalyticsService _viewAnalytics;
+        private readonly IMemoryCache? _cache;
         private readonly ILogger<ResumeController>? _logger;
 
         public ResumeController(
@@ -36,6 +40,9 @@ namespace DoAnCS.Controllers
             ICvParsingService cvParsingService,
             IAiQuotaService aiQuotaService,
             IHttpClientFactory httpClientFactory,
+            IPublicShareAccessService shareAccess,
+            ICvViewAnalyticsService viewAnalytics,
+            IMemoryCache? cache = null,
             ILogger<ResumeController>? logger = null)
         {
             _context = context;
@@ -44,6 +51,9 @@ namespace DoAnCS.Controllers
             _cvParsingService = cvParsingService;
             _aiQuotaService = aiQuotaService;
             _httpClientFactory = httpClientFactory;
+            _shareAccess = shareAccess;
+            _viewAnalytics = viewAnalytics;
+            _cache = cache;
             _logger = logger;
         }
 
@@ -86,9 +96,18 @@ namespace DoAnCS.Controllers
             var uniqueFileName = Guid.NewGuid().ToString("N") + ".pdf";
             var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-            using (var fileStream = new FileStream(filePath, FileMode.Create))
+            try
             {
-                await pdfFile.CopyToAsync(fileStream);
+                using (var fileStream = new FileStream(filePath, FileMode.Create))
+                {
+                    await pdfFile.CopyToAsync(fileStream);
+                }
+            }
+            catch (Exception ioEx)
+            {
+                _logger?.LogError(ioEx, "Lỗi ghi tệp CV PDF tải lên: {FileName}", pdfFile.FileName);
+                TempData["ErrorMessage"] = "Không thể lưu tệp PDF lên máy chủ. Vui lòng thử lại.";
+                return RedirectToAction("Profile", "Account", new { t = "cv" });
             }
 
             int userId = GetCurrentUserId();
@@ -98,6 +117,7 @@ namespace DoAnCS.Controllers
             string extractedCleanText = "";
             string detectedLang = "unknown";
             int wordCount = 0;
+            bool aiExtractionSucceeded = false;
             List<float>? embeddingVector = null;
 
             try
@@ -123,6 +143,7 @@ namespace DoAnCS.Controllers
                             detectedLang = pyResult.language ?? "unknown";
                             wordCount = pyResult.word_count;
                             embeddingVector = pyResult.vector;
+                            aiExtractionSucceeded = true;
                         }
                     }
                 }
@@ -143,12 +164,18 @@ namespace DoAnCS.Controllers
                 original_file_name = pdfFile.FileName
             };
 
-            // Tạo bản ghi Resume đánh dấu là file upload
+            // Kiểm tra giới hạn 4 CV hiển thị trên Profile để tự động công khai ngay khi còn slot
+            int currentPublicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic);
+            bool autoPublishToProfile = currentPublicCount < 4;
+
+            // Tạo bản ghi Resume đánh dấu rõ là file PDF tải lên từ bên ngoài
             var resume = new Resume
             {
                 UserID = userId,
                 Title = Path.GetFileNameWithoutExtension(pdfFile.FileName),
+                EditorType = "pdf",
                 IsDraft = false, // Là file hoàn chỉnh
+                IsPublic = autoPublishToProfile,
                 FileUploadUrl = "/uploads/cvs/" + uniqueFileName,
                 JsonContent = System.Text.Json.JsonSerializer.Serialize(jsonPayload),
                 CreatedAt = DateTime.Now,
@@ -158,8 +185,31 @@ namespace DoAnCS.Controllers
                 Phone = user?.Phone
             };
 
-            _context.Resumes.Add(resume);
-            await _context.SaveChangesAsync();
+            try
+            {
+                _context.Resumes.Add(resume);
+                await _context.SaveChangesAsync();
+
+                // Tự sinh Slug duy nhất khi CV được đẩy lên Profile để Copy Link & Portfolio hoạt động ngay
+                if (resume.IsPublic && string.IsNullOrWhiteSpace(resume.Slug))
+                {
+                    string baseStr = !string.IsNullOrWhiteSpace(resume.Title)
+                        ? resume.Title
+                        : (!string.IsNullOrWhiteSpace(resume.FullName) ? resume.FullName : "ho-so-pdf");
+                    resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
+                    await _context.SaveChangesAsync();
+                }
+            }
+            catch (Exception dbEx)
+            {
+                _logger?.LogError(dbEx, "Lỗi lưu bản ghi CV PDF vào CSDL cho User {UserId}", userId);
+                if (System.IO.File.Exists(filePath))
+                {
+                    try { System.IO.File.Delete(filePath); } catch { }
+                }
+                TempData["ErrorMessage"] = "Không thể lưu thông tin CV PDF vào hệ thống. Vui lòng thử lại.";
+                return RedirectToAction("Profile", "Account", new { t = "cv" });
+            }
 
             // Lưu Vector Embedding vào cache nếu sinh thành công phục vụ SmartMatch
             if (embeddingVector != null && embeddingVector.Any())
@@ -180,7 +230,20 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            TempData["SuccessMessage"] = "Đã tải lên CV PDF thành công và đồng bộ AI!";
+            // Phản hồi trung thực theo trạng thái hiển thị trên Profile và khả năng trích xuất văn bản AI
+            if (!autoPublishToProfile)
+            {
+                TempData["WarningMessage"] = "Đã lưu CV PDF vào kho cá nhân, nhưng Profile đã đạt giới hạn 4/4 CV hiển thị. Nhấn biểu tượng cây bút bên trên để thay thế 1 CV hiển thị.";
+            }
+            else if (!aiExtractionSucceeded || wordCount < 20)
+            {
+                TempData["WarningMessage"] = "Đã lưu và hiển thị CV PDF trên Profile, nhưng chưa trích xuất đủ văn bản để so khớp AI (có thể file là PDF dạng ảnh scan hoặc dịch vụ Python AI đang tắt).";
+            }
+            else
+            {
+                TempData["SuccessMessage"] = "Đã tải lên CV PDF, hiển thị trên Profile và sẵn sàng so khớp việc làm AI!";
+            }
+
             return RedirectToAction("Profile", "Account", new { t = "cv" });
         }
 
@@ -235,6 +298,13 @@ namespace DoAnCS.Controllers
             if (sections.Any())
             {
                 _context.ResumeSections.RemoveRange(sections);
+            }
+
+            // Nếu CV đang là Portfolio chính của user thì gỡ tham chiếu để tránh trỏ tới CV đã xóa
+            var ownerUser = await _context.Users.FindAsync(userId);
+            if (ownerUser != null && ownerUser.PrimaryPortfolioResumeId == id)
+            {
+                ownerUser.PrimaryPortfolioResumeId = null;
             }
 
             _context.Resumes.Remove(resume);
@@ -316,6 +386,7 @@ namespace DoAnCS.Controllers
             var query = _context.Resumes
                 .Include(r => r.Template)
                 .Include(r => r.CanvasTemplate)
+                .Include(r => r.CanvasDocument)
                 .Include(r => r.ParentResume)
                 .Include(r => r.TargetJob)
                 .Where(r => r.UserID == userId);
@@ -346,6 +417,39 @@ namespace DoAnCS.Controllers
             // Lấy danh sách VueTemplates & CanvasTemplates để map thumbnail chính xác cho cả 2 loại CV
             ViewBag.VueTemplates = await _context.VueTemplates.Where(t => t.IsActive).ToListAsync();
             ViewBag.CanvasTemplates = await _context.CanvasTemplates.AsNoTracking().Where(t => t.IsActive).ToListAsync();
+            // Chuẩn bị dữ liệu gọn cho Live Mini A4 Preview thật của các bản CV Canvas trên trang hiện tại
+            var canvasPreviewMap = new Dictionary<int, object>();
+            foreach (var r in resumesList)
+            {
+                bool isCanvasItem = string.Equals(r.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
+                    || (r.Title != null && r.Title.StartsWith("CV Canvas:"));
+                if (!isCanvasItem) continue;
+                try
+                {
+                    Newtonsoft.Json.Linq.JObject? envObj = !string.IsNullOrWhiteSpace(r.JsonContent)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.JsonContent)
+                        : null;
+                    object? designDoc = !string.IsNullOrWhiteSpace(r.CanvasDocument?.PagesJson)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.CanvasDocument.PagesJson)
+                        : envObj?["designDocument"];
+                    object? themeObj = !string.IsNullOrWhiteSpace(r.CanvasDocument?.ThemeConfigJson)
+                        ? Newtonsoft.Json.Linq.JObject.Parse(r.CanvasDocument.ThemeConfigJson)
+                        : envObj?["theme"];
+                    canvasPreviewMap[r.ResumeID] = new
+                    {
+                        templateKey = envObj?["metadata"]?["templateKey"]?.ToString() ?? r.CanvasTemplate?.TemplateKey ?? "modern-minimalist",
+                        general = envObj?["general"],
+                        sections = envObj?["sections"],
+                        metadata = envObj?["metadata"],
+                        theme = themeObj,
+                        designDocument = designDoc
+                    };
+                }
+                catch { /* bỏ qua nếu JSON lỗi */ }
+            }
+            ViewBag.CanvasLivePreviewsJson = Newtonsoft.Json.JsonConvert.SerializeObject(canvasPreviewMap);
+            var allCanvasTplMeta = await CanvasTemplateService.GetTemplatesAsync(_context);
+            ViewBag.CanvasTemplatesMetaJson = Newtonsoft.Json.JsonConvert.SerializeObject(allCanvasTplMeta);
             ViewBag.SelectedEditor = normalizedEditor;
             ViewBag.TotalAllCount = totalAllCount;
             ViewBag.VueCount = vueCount;
@@ -1687,34 +1791,357 @@ namespace DoAnCS.Controllers
         }
 
         // ==========================================
-        // TÍNH NĂNG CV CÔNG KHAI
+        // TÍNH NĂNG CV & PORTFOLIO CÔNG KHAI
         // ==========================================
         [HttpGet("/cv/p/{slug}")]
         [AllowAnonymous]
         public async Task<IActionResult> Public(string slug)
         {
-            if (string.IsNullOrEmpty(slug)) return Content("Lỗi: URL không hợp lệ.", "text/plain; charset=utf-8");
+            if (string.IsNullOrWhiteSpace(slug) || System.Text.RegularExpressions.Regex.IsMatch(slug.Trim(), @"^\d+$"))
+            {
+                return RenderPublicCvNotFound();
+            }
+
+            string normalizedSlug = _shareAccess.NormalizeSlug(slug);
+            if (string.IsNullOrWhiteSpace(normalizedSlug))
+            {
+                return RenderPublicCvNotFound();
+            }
 
             var resume = await _context.Resumes
-                .FirstOrDefaultAsync(r => r.Slug == slug && r.IsPublic == true);
+                .FirstOrDefaultAsync(r => r.Slug == normalizedSlug);
 
-            if (resume == null) return Content("Lỗi: CV không tồn tại hoặc chủ sở hữu đã tắt tính năng chia sẻ cộng đồng.", "text/plain; charset=utf-8");
-
-            // Tăng lượt xem nếu không phải chủ sở hữu tự xem CV của chính mình
-            int currentUserId = GetCurrentUserId();
-            if (resume.UserID != currentUserId)
+            var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume);
+            if (access.DeniedNotFound || resume == null)
             {
-                resume.ViewCount += 1;
-                await _context.SaveChangesAsync();
+                return RenderPublicCvNotFound();
             }
+
+            if (access.RequiresPasscode)
+            {
+                string gateRobots = _shareAccess.GetRobotsDirective(resume, isGateOrError: true);
+                ViewData["RobotsMeta"] = gateRobots;
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, gateRobots, noStore: true);
+
+                return View("~/Views/Portfolio/PasscodeGate.cshtml", new SharePasscodeGateViewModel
+                {
+                    Slug = resume.Slug ?? normalizedSlug,
+                    TargetType = "cv",
+                    ReturnUrl = $"/cv/p/{resume.Slug ?? normalizedSlug}"
+                });
+            }
+
+            // Ghi nhận lượt xem chuẩn Privacy-by-Design (lọc bot, chính chủ, prefetch, DNT/GPC, burst debounce 30s)
+            await _viewAnalytics.RecordViewAsync(HttpContext, resume, CvViewAnalyticsService.ChannelPublicCv);
 
             // Kiểm tra trạng thái Pro của chủ sở hữu CV (để hiển thị watermark cho Free)
             var owner = await _context.Users.FirstOrDefaultAsync(u => u.UserID == resume.UserID);
+            int currentUserId = GetCurrentUserId();
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
             ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
-
             ViewBag.ResumeId = resume.ResumeID;
+            ViewBag.IsOwner = (currentUserId > 0 && currentUserId == resume.UserID);
+
+            string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            ViewData["RobotsMeta"] = robotsDirective;
+            bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: hasPasscode || !resume.IsPublic);
+
             return View("PublicViewerCVVue", resume);
+        }
+
+        private IActionResult RenderPublicCvNotFound()
+        {
+            Response.StatusCode = 404;
+            string robotsDirective = _shareAccess.GetRobotsDirective(null, isGateOrError: true);
+            ViewData["RobotsMeta"] = robotsDirective;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: true);
+            ViewBag.ErrorMessage = "CV này không tồn tại hoặc chủ sở hữu đã tắt chế độ chia sẻ công khai.";
+            return View("~/Views/Portfolio/NotFound.cshtml");
+        }
+
+        [HttpGet("/Resume/GetShareSettings/{id:int}")]
+        public async Task<IActionResult> GetShareSettings(int id)
+        {
+            int userId = GetCurrentUserId();
+            var resume = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == id && r.UserID == userId);
+
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy CV." });
+            }
+
+            return Json(BuildShareSettingsPayload(resume));
+        }
+
+        [HttpPost("/Resume/UpdateShareSettings")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateShareSettings([FromBody] UpdateShareSettingsRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy CV." });
+            }
+
+            // Kiểm tra giới hạn tối đa 4 CV công khai (loại trừ chính bản ghi hiện tại)
+            if (model.IsPublic)
+            {
+                int otherPublicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic && r.ResumeID != resume.ResumeID);
+                if (otherPublicCount >= 4)
+                {
+                    return Json(new { success = false, message = "Bạn chỉ có thể công khai tối đa 4 CV trên hồ sơ cá nhân." });
+                }
+            }
+
+            // 1. Xử lý Slug tùy chỉnh hoặc tự sinh
+            if (!string.IsNullOrWhiteSpace(model.CustomSlug))
+            {
+                var slugCheck = _shareAccess.ValidateCustomSlug(model.CustomSlug);
+                if (!slugCheck.IsValid)
+                {
+                    return Json(new { success = false, message = slugCheck.ErrorMessage });
+                }
+
+                bool slugTaken = await _context.Resumes.AnyAsync(r => r.Slug == slugCheck.NormalizedSlug && r.ResumeID != resume.ResumeID);
+                if (slugTaken)
+                {
+                    return Json(new { success = false, message = "Đường dẫn (slug) này đã được sử dụng. Vui lòng chọn tên khác." });
+                }
+
+                if (!string.Equals(resume.Slug, slugCheck.NormalizedSlug, StringComparison.Ordinal))
+                {
+                    resume.Slug = slugCheck.NormalizedSlug;
+                    resume.ShareTokenVersion += 1; // Đổi slug đồng thời làm mới token version
+                }
+            }
+            else if (model.IsPublic && string.IsNullOrWhiteSpace(resume.Slug))
+            {
+                string baseStr = !string.IsNullOrWhiteSpace(resume.FullName)
+                    ? resume.FullName
+                    : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title : "ho-so");
+                resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
+            }
+
+            // 2. Xử lý Passcode tùy chọn
+            string passcodeAction = (model.PasscodeAction ?? "keep").Trim().ToLowerInvariant();
+            if (passcodeAction == "set")
+            {
+                var passcodeCheck = _shareAccess.ValidatePasscodeFormat(model.Passcode);
+                if (!passcodeCheck.IsValid)
+                {
+                    return Json(new { success = false, message = passcodeCheck.ErrorMessage });
+                }
+
+                resume.SharePasscodeHash = _shareAccess.HashPasscode(model.Passcode!);
+                resume.ShareTokenVersion += 1; // Vô hiệu mọi cookie mở khóa cũ
+            }
+            else if (passcodeAction == "remove")
+            {
+                if (!string.IsNullOrEmpty(resume.SharePasscodeHash))
+                {
+                    resume.SharePasscodeHash = null;
+                    resume.ShareTokenVersion += 1;
+                }
+            }
+
+            // 3. Xử lý trạng thái công khai & thiết lập robots/noindex
+            if (resume.IsPublic && !model.IsPublic)
+            {
+                resume.ShareTokenVersion += 1; // Tắt công khai -> hủy phiên mở khóa cũ
+            }
+            resume.IsPublic = model.IsPublic;
+
+            // Khi bật Passcode, robots luôn phải là noindex để tránh lập chỉ mục
+            resume.AllowSearchIndexing = string.IsNullOrEmpty(resume.SharePasscodeHash) && model.AllowSearchIndexing;
+            if (model.AllowViewAnalytics.HasValue)
+            {
+                resume.AllowViewAnalytics = model.AllowViewAnalytics.Value;
+            }
+            if (model.AllowRegionAggregation.HasValue)
+            {
+                resume.AllowRegionAggregation = resume.AllowViewAnalytics && model.AllowRegionAggregation.Value;
+            }
+            else if (!resume.AllowViewAnalytics)
+            {
+                resume.AllowRegionAggregation = false;
+            }
+            resume.UpdatedAt = DateTime.Now;
+
+            try
+            {
+                await _context.SaveChangesAsync();
+                return Json(BuildShareSettingsPayload(resume, "Đã cập nhật cài đặt chia sẻ công khai."));
+            }
+            catch (DbUpdateException)
+            {
+                return Json(new { success = false, message = "Đường dẫn (slug) vừa được sử dụng bởi hồ sơ khác, vui lòng thử lại." });
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Lỗi UpdateShareSettings cho ResumeID {ResumeID}", resume.ResumeID);
+                return Json(new { success = false, message = "Không thể lưu cài đặt chia sẻ. Vui lòng thử lại." });
+            }
+        }
+
+        [HttpPost("/Resume/RevokeShareLink")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RevokeShareLink([FromBody] RevokeShareLinkRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy CV." });
+            }
+
+            string mode = (model.Mode ?? "rotate").Trim().ToLowerInvariant();
+            resume.ShareTokenVersion += 1; // Luôn vô hiệu hóa mọi cookie mở khóa đã cấp trước đó
+
+            string message;
+            if (mode == "private")
+            {
+                resume.IsPublic = false;
+                resume.Slug = null;
+                resume.AllowSearchIndexing = false;
+                message = "Đã thu hồi liên kết cũ và chuyển CV sang chế độ riêng tư.";
+            }
+            else
+            {
+                string baseStr = !string.IsNullOrWhiteSpace(resume.FullName)
+                    ? resume.FullName
+                    : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title : "ho-so");
+                resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
+                message = "Đã thu hồi liên kết cũ và tạo liên kết mới. Mọi đường dẫn cũ sẽ không còn truy cập được.";
+            }
+
+            resume.UpdatedAt = DateTime.Now;
+            await _context.SaveChangesAsync();
+
+            return Json(BuildShareSettingsPayload(resume, message));
+        }
+
+        private object BuildShareSettingsPayload(Resume resume, string? message = null)
+        {
+            bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
+            string? slug = string.IsNullOrWhiteSpace(resume.Slug) ? null : resume.Slug;
+            string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            string hostUrl = Request != null && Request.Host.HasValue
+                ? $"{Request.Scheme}://{Request.Host}"
+                : string.Empty;
+            string? publicPortfolioUrl = resume.IsPublic && slug != null ? $"{hostUrl}/p/{slug}" : null;
+            string? publicCvUrl = resume.IsPublic && slug != null ? $"{hostUrl}/cv/p/{slug}" : null;
+
+            var owner = resume.User;
+            string fullName = !string.IsNullOrWhiteSpace(resume.FullName)
+                ? resume.FullName!
+                : (owner?.FullName ?? string.Empty);
+            string? jobTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
+                ? resume.JobTitle
+                : owner?.ProfessionalTitle;
+            string? safeLocation = !string.IsNullOrWhiteSpace(owner?.ExpectedLocation)
+                ? owner.ExpectedLocation
+                : ExtractSafeCityForQr(resume.Address ?? owner?.Address);
+            string? rawSummary = !string.IsNullOrWhiteSpace(resume.Summary) ? resume.Summary : owner?.Summary;
+
+            return new
+            {
+                success = true,
+                message,
+                resumeId = resume.ResumeID,
+                title = resume.Title,
+                isPublic = resume.IsPublic,
+                slug,
+                hasPasscode,
+                allowSearchIndexing = resume.AllowSearchIndexing && !hasPasscode,
+                robotsDirective,
+                shareTokenVersion = resume.ShareTokenVersion,
+                viewCount = resume.ViewCount,
+                uniqueViewCount = resume.UniqueViewCount,
+                allowViewAnalytics = resume.AllowViewAnalytics,
+                allowRegionAggregation = resume.AllowRegionAggregation,
+                portfolioUrl = slug != null ? $"/p/{slug}" : null,
+                cvUrl = slug != null ? $"/cv/p/{slug}" : null,
+                qrContact = new
+                {
+                    fullName,
+                    jobTitle,
+                    portfolioUrl = publicPortfolioUrl,
+                    cvUrl = publicCvUrl,
+                    location = safeLocation,
+                    summary = rawSummary,
+                    email = !string.IsNullOrWhiteSpace(resume.Email) ? resume.Email : owner?.Email,
+                    phone = !string.IsNullOrWhiteSpace(resume.Phone) ? resume.Phone : owner?.Phone,
+                    socialLinks = BuildSafeSocialLinksForQr(owner?.PortfolioLinks),
+                    slug,
+                    canSharePrivateContact = true,
+                    isOwner = true
+                }
+            };
+        }
+
+        private static string? ExtractSafeCityForQr(string? address)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return null;
+            var parts = address.Split(new[] { ',', '-' }, StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 0 ? parts[^1].Trim() : null;
+        }
+
+        private static List<object> BuildSafeSocialLinksForQr(string? rawLinks)
+        {
+            var result = new List<object>();
+            if (string.IsNullOrWhiteSpace(rawLinks)) return result;
+
+            var lines = rawLinks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var line in lines)
+            {
+                var trimmed = line.Trim();
+                if (string.IsNullOrEmpty(trimmed)) continue;
+
+                if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+                {
+                    if (Uri.TryCreate("https://" + trimmed, UriKind.Absolute, out var httpsUri))
+                    {
+                        uri = httpsUri;
+                        trimmed = httpsUri.ToString();
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+
+                if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) continue;
+
+                var host = uri.Host.ToLowerInvariant();
+                string label = host.Contains("github.com") ? "GitHub"
+                    : host.Contains("linkedin.com") ? "LinkedIn"
+                    : (host.Contains("facebook.com") || host.Contains("fb.com")) ? "Facebook"
+                    : host.Contains("gitlab.com") ? "GitLab"
+                    : (host.Contains("youtube.com") || host.Contains("youtu.be")) ? "YouTube"
+                    : "Website / Portfolio";
+
+                result.Add(new { title = label, url = trimmed });
+            }
+            return result;
         }
 
         [HttpPost]
@@ -1722,27 +2149,39 @@ namespace DoAnCS.Controllers
         public async Task<IActionResult> TogglePublic([FromBody] TogglePublicRequest model)
         {
             int userId = GetCurrentUserId();
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            var resume = await _context.Resumes
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
             if (resume == null) return Json(new { success = false, message = "Không tìm thấy CV." });
 
-            resume.IsPublic = model.IsPublic;
-
-            // Generate slug if making public and doesn't exist
-            if (resume.IsPublic && string.IsNullOrEmpty(resume.Slug))
-            {
-                string baseStr = !string.IsNullOrEmpty(resume.FullName) ? resume.FullName : (!string.IsNullOrEmpty(resume.Title) ? resume.Title : "cv");
-                string slug = GenerateSlug(baseStr) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
-                resume.Slug = slug;
-            }
-
-            // --- BỔ SUNG: Giới hạn tối đa 4 CV công khai ---
+            // Giới hạn tối đa 4 CV công khai (loại trừ chính nó)
             if (model.IsPublic)
             {
-                int publicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic);
-                if (publicCount >= 4)
+                int otherPublicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic && r.ResumeID != resume.ResumeID);
+                if (otherPublicCount >= 4)
                 {
                     return Json(new { success = false, message = "Bạn chỉ có thể công khai tối đa 4 CV trên hồ sơ cá nhân." });
                 }
+            }
+
+            if (resume.IsPublic && !model.IsPublic)
+            {
+                resume.ShareTokenVersion += 1;
+                // Nếu tắt công khai đúng CV đang làm Portfolio chính thì tự động giải phóng vị trí chính
+                if (resume.User != null && resume.User.PrimaryPortfolioResumeId == resume.ResumeID)
+                {
+                    resume.User.PrimaryPortfolioResumeId = null;
+                }
+            }
+
+            resume.IsPublic = model.IsPublic;
+
+            if (resume.IsPublic && string.IsNullOrWhiteSpace(resume.Slug))
+            {
+                string baseStr = !string.IsNullOrWhiteSpace(resume.FullName)
+                    ? resume.FullName
+                    : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title : "ho-so");
+                resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
             }
 
             try
@@ -1752,51 +2191,637 @@ namespace DoAnCS.Controllers
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Lỗi TogglePublic: " + ex.Message);
+                _logger?.LogError(ex, "Lỗi TogglePublic cho ResumeID {ResumeID}", resume.ResumeID);
                 return Json(new { success = false, message = "Lỗi hệ thống, hãy liên hệ admin để giải quyết" });
             }
         }
 
-        private string GenerateSlug(string text)
+        // =========================================================================
+        // PORTFOLIO CHÍNH: CHỌN CV SẴN CÓ HOẶC TẢI CV PDF CÓ LỌC AI + XEM TRƯỚC
+        // =========================================================================
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetPrimaryPortfolio([FromBody] SetPrimaryPortfolioRequest model)
         {
-            if (string.IsNullOrEmpty(text)) return "cv";
-            // Xóa dấu tiếng Việt
-            string str = text.ToLower().Normalize(System.Text.NormalizationForm.FormD);
-            str = new string(str.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
-            // Chỉ giữ lại chữ cái, số và khoảng trắng
-            str = System.Text.RegularExpressions.Regex.Replace(str, @"[^a-z0-9\s-]", "");
-            str = System.Text.RegularExpressions.Regex.Replace(str, @"\s+", "-").Trim();
-            return str;
+            if (model == null || model.ResumeId <= 0)
+            {
+                return Json(new { success = false, message = "Mã CV không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            var user = await _context.Users.FindAsync(userId);
+            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == model.ResumeId && r.UserID == userId);
+            if (user == null || resume == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy CV hoặc bạn không có quyền thao tác." });
+            }
+
+            // Đảm bảo CV được chọn ở trạng thái công khai (tối đa 4 CV trên Profile)
+            if (!resume.IsPublic)
+            {
+                int publicCount = await _context.Resumes.CountAsync(r => r.UserID == userId && r.IsPublic && r.ResumeID != resume.ResumeID);
+                if (publicCount >= 4)
+                {
+                    return Json(new
+                    {
+                        success = false,
+                        message = "Profile đã đạt tối đa 4/4 CV công khai. Vui lòng tắt công khai 1 CV cũ trong tab Quản lý CV trước khi chọn CV này làm Portfolio chính."
+                    });
+                }
+                resume.IsPublic = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(resume.Slug))
+            {
+                string baseStr = !string.IsNullOrWhiteSpace(resume.Title)
+                    ? resume.Title
+                    : (!string.IsNullOrWhiteSpace(resume.FullName) ? resume.FullName : "ho-so");
+                resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(baseStr, resume.ResumeID);
+            }
+
+            user.PrimaryPortfolioResumeId = resume.ResumeID;
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                resumeId = resume.ResumeID,
+                resumeTitle = string.IsNullOrWhiteSpace(resume.Title) ? "CV chưa đặt tên" : resume.Title,
+                slug = resume.Slug,
+                portfolioUrl = $"/p/{resume.Slug}"
+            });
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> ParsePortfolioPdfPreview(IFormFile pdfFile)
+        {
+            var pdfCheck = FileSecurityHelper.ValidatePdf(pdfFile, 5 * 1024 * 1024);
+            if (!pdfCheck.IsValid)
+            {
+                return Json(new { success = false, message = pdfCheck.ErrorMessage });
+            }
+
+            int userId = GetCurrentUserId();
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
+            var tmpDir = Path.Combine(baseUploadsFolder, "uploads", "cvs", "tmp");
+            if (!Directory.Exists(tmpDir)) Directory.CreateDirectory(tmpDir);
+
+            string draftToken = Guid.NewGuid().ToString("N");
+            string tmpFilePath = Path.Combine(tmpDir, $"pf_{userId}_{draftToken}.pdf");
+
+            try
+            {
+                using (var fs = new FileStream(tmpFilePath, FileMode.Create))
+                {
+                    await pdfFile.CopyToAsync(fs);
+                }
+
+                // 1. Trích xuất văn bản thô từ PDF (PyMuPDF 2 cột adaptive)
+                string rawText;
+                int wordCount;
+                bool isScanned;
+                using (var readStream = new FileStream(tmpFilePath, FileMode.Open, FileAccess.Read))
+                {
+                    var extractRes = await _cvParsingService.ExtractRawTextFromPdfAsync(readStream, pdfFile.FileName);
+                    if (!extractRes.Success)
+                    {
+                        TryDeleteFileSilent(tmpFilePath);
+                        return Json(new { success = false, message = extractRes.ErrorMessage ?? "Không thể trích xuất nội dung file PDF." });
+                    }
+                    rawText = extractRes.RawText ?? string.Empty;
+                    wordCount = extractRes.WordCount;
+                    isScanned = extractRes.IsScannedOrEmpty;
+                }
+
+                if (isScanned || wordCount < 25)
+                {
+                    TryDeleteFileSilent(tmpFilePath);
+                    return Json(new
+                    {
+                        success = false,
+                        message = "Tệp PDF có quá ít chữ (< 25 từ) hoặc là ảnh scan chưa qua OCR. Vui lòng chọn tệp CV PDF có lớp văn bản."
+                    });
+                }
+
+                // 2. Dùng CvParsingService (AI Hybrid Ollama -> Groq/Gemini) bóc tách có cấu trúc
+                ParsedCvDto parsed;
+                string parseSource;
+                try
+                {
+                    parsed = await _cvParsingService.ParseRawTextToStructuredCvAsync(rawText);
+                    parseSource = string.IsNullOrWhiteSpace(parsed.AiProvider) ? "AI Parser" : parsed.AiProvider;
+                }
+                catch (Exception aiEx)
+                {
+                    _logger?.LogWarning(aiEx, "ParsePortfolioPdfPreview fallback heuristic cho User {UserId}", userId);
+                    parsed = new ParsedCvDto
+                    {
+                        General = new ParsedCvGeneralDto
+                        {
+                            Summary = ResumeDataExtractor.SanitizePiiText(rawText.Length > 450 ? rawText.Substring(0, 450) : rawText)
+                        },
+                        RawTextWordCount = wordCount,
+                        AiProvider = "Heuristic Fallback"
+                    };
+                    parseSource = "Heuristic Fallback";
+                }
+
+                // 3. Kiểm định đây có đúng là nội dung CV hay không (chặn hóa đơn/tài liệu rác)
+                bool hasStructuredParts =
+                    (parsed.Skills?.Any() == true) ||
+                    (parsed.Experiences?.Any() == true) ||
+                    (parsed.Projects?.Any() == true) ||
+                    (parsed.Educations?.Any() == true);
+
+                int cvKeywordHits = System.Text.RegularExpressions.Regex.Matches(
+                    rawText,
+                    @"(?i)\b(experience|education|skills|projects?|summary|objective|certifications?|kinh nghiệm|học vấn|kỹ năng|dự án|mục tiêu|chứng chỉ)\b"
+                ).Count;
+
+                if (!hasStructuredParts && cvKeywordHits < 2)
+                {
+                    TryDeleteFileSilent(tmpFilePath);
+                    return Json(new
+                    {
+                        success = false,
+                        message = "Tệp PDF này không có cấu trúc nội dung giống CV (thiếu Kỹ năng, Kinh nghiệm, Dự án hoặc Học vấn). Vui lòng kiểm tra lại tệp tải lên."
+                    });
+                }
+
+                string cleanText = ResumeDataExtractor.SanitizePiiText(rawText);
+                string defaultTitle = Path.GetFileNameWithoutExtension(pdfFile.FileName);
+                var skillNames = (parsed.Skills ?? new List<ParsedCvSkillDto>())
+                    .Select(s => s.Name?.Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(25)
+                    .ToList();
+
+                // Lưu bản nháp tạm vào IMemoryCache (20 phút) phục vụ bước xác nhận
+                var draftPayload = new PortfolioPdfDraftCacheItem
+                {
+                    UserId = userId,
+                    OriginalFileName = pdfFile.FileName,
+                    TempFilePath = tmpFilePath,
+                    CleanText = cleanText,
+                    WordCount = wordCount,
+                    ParsedCv = parsed
+                };
+                _cache?.Set($"portfolio_pdf_draft_{userId}_{draftToken}", draftPayload, TimeSpan.FromMinutes(20));
+
+                return Json(new
+                {
+                    success = true,
+                    draftToken,
+                    parseSource,
+                    wordCount,
+                    title = defaultTitle,
+                    jobTitle = parsed.General?.JobTitle ?? string.Empty,
+                    summary = parsed.General?.Summary ?? string.Empty,
+                    skills = skillNames,
+                    experienceCount = parsed.Experiences?.Count ?? 0,
+                    projectCount = parsed.Projects?.Count ?? 0,
+                    educationCount = parsed.Educations?.Count ?? 0,
+                    certificationCount = parsed.Certifications?.Count ?? 0,
+                    experiencesPreview = (parsed.Experiences ?? new List<ParsedCvExperienceDto>())
+                        .Take(3)
+                        .Select(e => $"{e.Role} - {e.Company} ({e.Time})".Trim(' ', '-'))
+                        .ToList(),
+                    projectsPreview = (parsed.Projects ?? new List<ParsedCvProjectDto>())
+                        .Take(3)
+                        .Select(p => $"{p.Name} ({p.Role})".Trim(' ', '(', ')'))
+                        .ToList()
+                });
+            }
+            catch (Exception ex)
+            {
+                TryDeleteFileSilent(tmpFilePath);
+                _logger?.LogError(ex, "Lỗi ParsePortfolioPdfPreview cho User {UserId}", userId);
+                return Json(new { success = false, message = "Không thể phân tích tệp PDF lúc này. Vui lòng thử lại." });
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmPrimaryPortfolioPdf([FromBody] ConfirmPrimaryPortfolioPdfRequest req)
+        {
+            if (req == null || string.IsNullOrWhiteSpace(req.DraftToken) || !System.Text.RegularExpressions.Regex.IsMatch(req.DraftToken.Trim(), @"^[a-f0-9]{32}$"))
+            {
+                return Json(new { success = false, message = "Phiên xem trước CV không hợp lệ hoặc đã hết hạn. Vui lòng tải lại tệp PDF." });
+            }
+
+            int userId = GetCurrentUserId();
+            string cacheKey = $"portfolio_pdf_draft_{userId}_{req.DraftToken.Trim()}";
+            if (_cache == null || !_cache.TryGetValue(cacheKey, out PortfolioPdfDraftCacheItem? draft) || draft == null || !System.IO.File.Exists(draft.TempFilePath))
+            {
+                return Json(new { success = false, message = "Dữ liệu xem trước đã hết hạn. Vui lòng tải lại tệp PDF." });
+            }
+
+            // CV PDF tải lên làm Portfolio chính được phép lưu & công khai độc lập, không bị chặn bởi giới hạn 4 CV ở tab Quản lý CV
+            var user = await _context.Users.FindAsync(userId);
+            if (user == null)
+            {
+                return Json(new { success = false, message = "Không tìm thấy tài khoản người dùng." });
+            }
+
+            var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
+            var finalDir = Path.Combine(baseUploadsFolder, "uploads", "cvs");
+            if (!Directory.Exists(finalDir)) Directory.CreateDirectory(finalDir);
+
+            string uniqueFileName = Guid.NewGuid().ToString("N") + ".pdf";
+            string finalPath = Path.Combine(finalDir, uniqueFileName);
+            System.IO.File.Move(draft.TempFilePath, finalPath, overwrite: true);
+            _cache.Remove(cacheKey);
+
+            // Hợp nhất thông tin người dùng vừa rà soát trong Modal Xem trước
+            var parsed = draft.ParsedCv ?? new ParsedCvDto();
+            string finalTitle = !string.IsNullOrWhiteSpace(req.Title)
+                ? req.Title.Trim()
+                : Path.GetFileNameWithoutExtension(draft.OriginalFileName);
+            string finalJobTitle = !string.IsNullOrWhiteSpace(req.JobTitle)
+                ? req.JobTitle.Trim()
+                : (parsed.General?.JobTitle ?? string.Empty);
+            string finalSummary = !string.IsNullOrWhiteSpace(req.Summary)
+                ? req.Summary.Trim()
+                : (parsed.General?.Summary ?? string.Empty);
+
+            var editedSkills = !string.IsNullOrWhiteSpace(req.SkillsText)
+                ? req.SkillsText.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => s.Length >= 2)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(s => new { name = s, level = "" })
+                    .ToList()
+                : (parsed.Skills ?? new List<ParsedCvSkillDto>())
+                    .Where(s => !string.IsNullOrWhiteSpace(s.Name))
+                    .Select(s => new { name = s.Name.Trim(), level = s.Level ?? "" })
+                    .ToList();
+
+            // Đóng gói JsonContent tương thích đồng thời cả AI Job Matching (is_pdf_upload/clean_text) lẫn trang Portfolio (/p/{slug})
+            var structuredJson = new
+            {
+                is_pdf_upload = true,
+                clean_text = draft.CleanText,
+                word_count = draft.WordCount,
+                original_file_name = draft.OriginalFileName,
+                general = new
+                {
+                    fullName = !string.IsNullOrWhiteSpace(parsed.General?.FullName) ? parsed.General.FullName : (user.FullName ?? ""),
+                    jobTitle = finalJobTitle,
+                    summary = finalSummary,
+                    website = parsed.General?.Website ?? ""
+                },
+                skills = editedSkills,
+                sections = new object[]
+                {
+                    new { id = "skills", isVisible = true, items = editedSkills },
+                    new
+                    {
+                        id = "experience",
+                        isVisible = true,
+                        items = (parsed.Experiences ?? new List<ParsedCvExperienceDto>()).Select(e => new
+                        {
+                            company = e.Company,
+                            role = e.Role,
+                            time = e.Time,
+                            description = e.Desc
+                        }).ToList()
+                    },
+                    new
+                    {
+                        id = "project",
+                        isVisible = true,
+                        items = (parsed.Projects ?? new List<ParsedCvProjectDto>()).Select(p => new
+                        {
+                            name = p.Name,
+                            role = p.Role,
+                            time = p.Time,
+                            description = p.Desc
+                        }).ToList()
+                    },
+                    new
+                    {
+                        id = "education",
+                        isVisible = true,
+                        items = (parsed.Educations ?? new List<ParsedCvEducationDto>()).Select(ed => new
+                        {
+                            school = ed.School,
+                            major = ed.Major,
+                            time = ed.Year
+                        }).ToList()
+                    }
+                }
+            };
+
+            var resume = new Resume
+            {
+                UserID = userId,
+                Title = finalTitle.Length > 150 ? finalTitle.Substring(0, 150) : finalTitle,
+                JobTitle = finalJobTitle.Length > 150 ? finalJobTitle.Substring(0, 150) : finalJobTitle,
+                Summary = finalSummary,
+                EditorType = "pdf",
+                IsDraft = false,
+                IsPublic = true,
+                FileUploadUrl = "/uploads/cvs/" + uniqueFileName,
+                JsonContent = JsonSerializer.Serialize(structuredJson),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                FullName = user.FullName,
+                Email = user.Email,
+                Phone = user.Phone
+            };
+
+            _context.Resumes.Add(resume);
+            await _context.SaveChangesAsync();
+
+            resume.Slug = await _shareAccess.GenerateUniqueSlugAsync(finalTitle, resume.ResumeID);
+            user.PrimaryPortfolioResumeId = resume.ResumeID;
+            await _context.SaveChangesAsync();
+
+            return Json(new
+            {
+                success = true,
+                resumeId = resume.ResumeID,
+                resumeTitle = resume.Title,
+                slug = resume.Slug,
+                portfolioUrl = $"/p/{resume.Slug}"
+            });
+        }
+
+        private static void TryDeleteFileSilent(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(path) && System.IO.File.Exists(path))
+                {
+                    System.IO.File.Delete(path);
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Xem trước nội bộ theo ID: Chỉ chủ sở hữu hoặc Admin được phép (Chống dò quét ID tuần tự).
+        /// Khách vãng lai bắt buộc truy cập qua /cv/p/{slug} hoặc /p/{slug}.
+        /// </summary>
         [HttpGet]
-        [AllowAnonymous]
         public async Task<IActionResult> Preview(int id)
         {
             var resume = await _context.Resumes.FindAsync(id);
-            if (resume == null || (!resume.IsPublic && !User.IsInRole("Admin"))) 
-                return NotFound("Hồ sơ không tồn tại hoặc đã bị tắt chia sẻ.");
-
-            // Tăng lượt xem nếu không phải chủ sở hữu xem
             int currentUserId = GetCurrentUserId();
-            if (resume.UserID != currentUserId)
+            if (resume == null || (resume.UserID != currentUserId && !User.IsInRole("Admin")))
             {
-                resume.ViewCount += 1;
-                await _context.SaveChangesAsync();
+                return RenderPublicCvNotFound();
             }
 
             var owner = await _context.Users.FirstOrDefaultAsync(u => u.UserID == resume.UserID);
             ViewBag.IsOwnerPro = owner?.IsPro ?? false;
             ViewBag.IsOpenToWork = owner?.IsOpenToWork ?? false;
             ViewBag.ResumeId = resume.ResumeID;
+            ViewBag.IsOwner = true;
+
+            const string previewRobots = "noindex, nofollow, noarchive";
+            ViewData["RobotsMeta"] = previewRobots;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, previewRobots, noStore: true);
 
             return View("PublicViewerCVVue", resume);
         }
+
+        // Trang render A4 thuần sạch phục vụ Playwright xuất PDF Vector chuẩn tiếng Việt
+        [AllowAnonymous]
+        [HttpGet]
+        public async Task<IActionResult> PrintRender(int id, [FromQuery] string? token = null)
+        {
+            if (string.IsNullOrWhiteSpace(token) || _cache == null ||
+                !_cache.TryGetValue($"print_render_token:{token}", out (int ResumeId, int UserId, int[]? SelectedPages) tokenData) ||
+                tokenData.ResumeId != id)
+            {
+                return Unauthorized("Phiên in PDF không hợp lệ hoặc đã hết hạn.");
+            }
+
+            var resume = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null) return NotFound();
+
+            string pagesJsonRaw = "{\"pages\":[]}";
+            string generalJsonRaw = "{}";
+            string sectionsJsonRaw = "[]";
+            string metadataJsonRaw = "{}";
+            string themeJsonRaw = "null";
+            string templateKey = "modern-minimalist";
+
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(resume.JsonContent))
+                {
+                    var envObj = Newtonsoft.Json.Linq.JObject.Parse(resume.JsonContent);
+                    if (envObj["general"] != null) generalJsonRaw = envObj["general"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["sections"] != null) sectionsJsonRaw = envObj["sections"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["metadata"] != null)
+                    {
+                        metadataJsonRaw = envObj["metadata"]!.ToString(Newtonsoft.Json.Formatting.None);
+                        templateKey = envObj["metadata"]?["templateKey"]?.ToString() ?? templateKey;
+                    }
+                    if (envObj["theme"] != null) themeJsonRaw = envObj["theme"]!.ToString(Newtonsoft.Json.Formatting.None);
+                    if (envObj["designDocument"] != null) pagesJsonRaw = envObj["designDocument"]!.ToString(Newtonsoft.Json.Formatting.None);
+                }
+
+                if (resume.CanvasDocument != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
+                        pagesJsonRaw = resume.CanvasDocument.PagesJson;
+                    if (!string.IsNullOrWhiteSpace(resume.CanvasDocument.ThemeConfigJson))
+                        themeJsonRaw = resume.CanvasDocument.ThemeConfigJson;
+                }
+            }
+            catch { /* giữ fallback mặc định an toàn */ }
+
+            string templateDtoJson = "null";
+            try
+            {
+                var templates = await CanvasTemplateService.GetTemplatesAsync(_context);
+                var matchedTpl = templates.FirstOrDefault(t => string.Equals(t.Key, templateKey, StringComparison.OrdinalIgnoreCase))
+                                 ?? templates.FirstOrDefault();
+                if (matchedTpl != null)
+                {
+                    templateDtoJson = Newtonsoft.Json.JsonConvert.SerializeObject(matchedTpl);
+                }
+            }
+            catch { }
+
+            ViewBag.PrintToken = token;
+            ViewBag.SelectedPagesJson = Newtonsoft.Json.JsonConvert.SerializeObject(tokenData.SelectedPages ?? Array.Empty<int>());
+            ViewBag.TemplateDtoJson = templateDtoJson;
+            ViewBag.PagesJsonRaw = pagesJsonRaw;
+            ViewBag.GeneralJsonRaw = generalJsonRaw;
+            ViewBag.SectionsJsonRaw = sectionsJsonRaw;
+            ViewBag.MetadataJsonRaw = metadataJsonRaw;
+            ViewBag.ThemeJsonRaw = themeJsonRaw;
+
+            return View(resume);
+        }
+
+        // ==========================================
+        // ANALYTICS LƯỢT XEM CV (PRIVACY-BY-DESIGN)
+        // ==========================================
+
+        [HttpGet("/Resume/Analytics/{id:int?}")]
+        public async Task<IActionResult> Analytics(int? id = null)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            if (id.HasValue && id.Value > 0)
+            {
+                bool ownsResume = await _context.Resumes.AsNoTracking()
+                    .AnyAsync(r => r.ResumeID == id.Value && r.UserID == userId);
+                if (!ownsResume)
+                {
+                    return NotFound();
+                }
+            }
+
+            var initialData = await _viewAnalytics.GetOwnerAnalyticsAsync(userId, id, 30);
+            return View("Analytics", initialData);
+        }
+
+        [HttpGet("/Resume/GetAnalyticsData")]
+        public async Task<IActionResult> GetAnalyticsData(int? resumeId = null, int days = 30)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Vui lòng đăng nhập để xem thống kê." });
+            }
+
+            if (resumeId.HasValue && resumeId.Value > 0)
+            {
+                bool ownsResume = await _context.Resumes.AsNoTracking()
+                    .AnyAsync(r => r.ResumeID == resumeId.Value && r.UserID == userId);
+                if (!ownsResume)
+                {
+                    return NotFound(new { success = false, message = "Không tìm thấy CV hoặc bạn không có quyền xem thống kê." });
+                }
+            }
+
+            var data = await _viewAnalytics.GetOwnerAnalyticsAsync(userId, resumeId, days);
+            return Json(data);
+        }
+
+        [HttpPost("/Resume/UpdateAnalyticsPrivacy")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateAnalyticsPrivacy([FromBody] UpdateAnalyticsPrivacyRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Phiên đăng nhập đã hết hạn." });
+            }
+
+            var result = await _viewAnalytics.UpdatePrivacyPreferencesAsync(
+                userId,
+                model.ResumeId,
+                model.AllowViewAnalytics,
+                model.AllowRegionAggregation);
+
+            if (!result.Success)
+            {
+                return NotFound(new { success = false, message = result.Message });
+            }
+
+            return Json(new
+            {
+                success = true,
+                message = result.Message,
+                allowViewAnalytics = result.AllowViewAnalytics,
+                allowRegionAggregation = result.AllowRegionAggregation
+            });
+        }
+
+        [HttpPost("/Resume/ClearAnalytics")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ClearAnalytics([FromBody] ClearAnalyticsRequest model)
+        {
+            if (model == null || model.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Yêu cầu không hợp lệ." });
+            }
+
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Phiên đăng nhập đã hết hạn." });
+            }
+
+            var result = await _viewAnalytics.ClearResumeAnalyticsAsync(userId, model.ResumeId);
+            if (!result.Success)
+            {
+                return NotFound(new { success = false, message = result.Message });
+            }
+
+            return Json(new { success = true, message = result.Message });
+        }
     }
 
-    public class TogglePublicRequest {
+    public class TogglePublicRequest
+    {
         public int ResumeId { get; set; }
         public bool IsPublic { get; set; }
+    }
+
+    public class SetPrimaryPortfolioRequest
+    {
+        public int ResumeId { get; set; }
+    }
+
+    public class ConfirmPrimaryPortfolioPdfRequest
+    {
+        public string DraftToken { get; set; } = string.Empty;
+        public string? Title { get; set; }
+        public string? JobTitle { get; set; }
+        public string? Summary { get; set; }
+        public string? SkillsText { get; set; }
+    }
+
+    internal sealed class PortfolioPdfDraftCacheItem
+    {
+        public int UserId { get; set; }
+        public string OriginalFileName { get; set; } = string.Empty;
+        public string TempFilePath { get; set; } = string.Empty;
+        public string CleanText { get; set; } = string.Empty;
+        public int WordCount { get; set; }
+        public ParsedCvDto? ParsedCv { get; set; }
+    }
+
+    public class UpdateShareSettingsRequest
+    {
+        public int ResumeId { get; set; }
+        public bool IsPublic { get; set; }
+        public string? CustomSlug { get; set; }
+        public bool AllowSearchIndexing { get; set; }
+        public string? PasscodeAction { get; set; } // "keep" | "set" | "remove"
+        public string? Passcode { get; set; }
+        public bool? AllowViewAnalytics { get; set; }
+        public bool? AllowRegionAggregation { get; set; }
+    }
+
+    public class RevokeShareLinkRequest
+    {
+        public int ResumeId { get; set; }
+        public string? Mode { get; set; } // "rotate" | "private"
     }
 
     /// <summary>DTO nhận kết quả trích xuất và che PII từ AiMatchService</summary>

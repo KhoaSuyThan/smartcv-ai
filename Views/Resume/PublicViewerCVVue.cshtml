@@ -83,9 +83,29 @@
         .cv-preview-card {
             margin: 40px auto !important;
             box-shadow: 0 10px 40px rgba(0,0,0,0.1) !important;
+            transform-origin: top center !important;
+        }
+
+        .public-cv-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 1040;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        @@media (max-width: 840px) {
+            .cv-preview-card {
+                margin: 16px auto !important;
+            }
         }
 
         /* Hỗ trợ Dark Mode đồng bộ */
+        [data-bs-theme="dark"] .public-cv-topbar {
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom-color: #334155;
+        }
         [data-bs-theme="dark"] html, 
         [data-bs-theme="dark"] body.cv-builder-page,
         [data-bs-theme="dark"] .content-wrapper,
@@ -105,24 +125,33 @@
     });
 </script>
 
-@if (ViewBag.IsOpenToWork == true)
-{
-    <div class="no-print position-fixed top-0 start-50 translate-middle-x mt-3 px-4 py-2 rounded-pill shadow-lg d-flex align-items-center gap-2" 
-         style="z-index: 1050; background: rgba(16, 185, 129, 0.95); backdrop-filter: blur(8px); color: #fff; font-weight: 600; font-size: 0.88rem; border: 1.5px solid rgba(255,255,255,0.4); box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35) !important;">
-        <span class="spinner-grow spinner-grow-sm text-light" style="width: 8px; height: 8px;" role="status"></span>
-        <i class="bi bi-briefcase-fill"></i>
-        <span>#OpenToWork: Ứng viên đang sẵn sàng đón nhận cơ hội việc làm mới</span>
+<div class="no-print public-cv-topbar px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        @if (ViewBag.IsOpenToWork == true)
+        {
+            <span class="badge rounded-pill px-3 py-2 d-inline-flex align-items-center gap-2 shadow-sm"
+                  style="background: rgba(16, 185, 129, 0.95); color: #fff; font-weight: 600; font-size: 0.8rem;">
+                <span class="spinner-grow spinner-grow-sm text-light" style="width: 7px; height: 7px;" role="status"></span>
+                <span>#OpenToWork: Sẵn sàng cơ hội mới</span>
+            </span>
+        }
+        @if (Model != null && !string.IsNullOrWhiteSpace(Model.SharePasscodeHash))
+        {
+            <span class="badge bg-dark-subtle text-dark border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
+                <i class="bi bi-shield-lock-fill me-1"></i>Bảo vệ bằng Passcode
+            </span>
+        }
     </div>
-}
-
-@if (!string.IsNullOrEmpty(Model?.Slug))
-{
-    <a href="/p/@Model.Slug" class="no-print position-fixed top-0 end-0 mt-3 me-3 px-3 py-2 rounded-pill shadow-lg d-flex align-items-center gap-2 text-decoration-none btn btn-light border"
-       style="z-index: 1050; font-weight: 600; font-size: 0.85rem;">
-        <i class="bi bi-person-workspace text-primary"></i>
-        <span>Xem Portfolio</span>
-    </a>
-}
+    <div class="d-flex align-items-center gap-2 ms-auto">
+        @if (!string.IsNullOrEmpty(Model?.Slug))
+        {
+            <a href="/p/@Model.Slug" class="btn btn-sm btn-light border rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1 fw-semibold">
+                <i class="bi bi-person-workspace text-primary"></i>
+                <span>Xem Portfolio</span>
+            </a>
+        }
+    </div>
+</div>
 
 @if (Model != null && !string.IsNullOrEmpty(Model.FileUploadUrl))
 {
@@ -148,20 +177,39 @@ else
                 }
             }, true);
 
+            // Tự động co tỷ lệ CV A4 vừa màn hình Mobile/Tablet để tránh tràn ngang
+            function applyResponsiveCvScale() {
+                var card = document.querySelector('.cv-preview-card');
+                if (!card) return;
+                var availW = Math.max(280, window.innerWidth - 24);
+                var baseW = card.offsetWidth || 794;
+                if (availW < baseW) {
+                    var scale = availW / baseW;
+                    card.style.transform = 'scale(' + scale.toFixed(4) + ')';
+                    card.style.marginBottom = '-' + Math.round(card.offsetHeight * (1 - scale)) + 'px';
+                } else {
+                    card.style.transform = '';
+                    card.style.marginBottom = '';
+                }
+            }
+
+            window.addEventListener('resize', applyResponsiveCvScale);
+
             // Inject watermark cho CV công khai của user Free
-            if (!window.IS_PRO_USER) {
-                var checkReady = setInterval(function() {
-                    var cvCard = document.querySelector('.cv-preview-card');
-                    if (cvCard) {
-                        clearInterval(checkReady);
+            var waitCard = setInterval(function() {
+                var cvCard = document.querySelector('.cv-preview-card');
+                if (cvCard) {
+                    clearInterval(waitCard);
+                    applyResponsiveCvScale();
+                    if (!window.IS_PRO_USER) {
                         cvCard.style.position = 'relative';
                         var wm = document.createElement('div');
                         wm.textContent = '@@cvbuilder';
                         wm.style.cssText = 'position:absolute;bottom:10px;left:14px;font-size:9px;color:rgba(100,116,139,0.55);z-index:10;pointer-events:none;font-weight:500;letter-spacing:0.3px;font-family:Inter,Segoe UI,sans-serif;user-select:none;';
                         cvCard.appendChild(wm);
                     }
-                }, 500);
-            }
+                }
+            }, 400);
         });
     </script>
 
@@ -177,3 +225,6 @@ else
         <script type="module" src="~/cvbuilder/assets/index_v14.js" asp-append-version="true"></script>
     }
 }
+
+@await Html.PartialAsync("~/Views/Shared/_AnalyticsConsentBanner.cshtml")
+<script src="~/js/privacy-consent.js" asp-append-version="true"></script>

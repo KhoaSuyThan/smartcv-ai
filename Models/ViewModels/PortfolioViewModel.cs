@@ -26,6 +26,9 @@ namespace DoAnCS.Models.ViewModels
         public bool IsPro { get; set; }
         public int TotalViews { get; set; }
         public string PortfolioUrl { get; set; } = string.Empty;
+        public string? ActiveSlug { get; set; }
+        public bool HasPasscode { get; set; }
+        public bool AllowSearchIndexing { get; set; }
 
         /// <summary>
         /// Cờ bảo mật: Người xem có được quyền xem đầy đủ số điện thoại và email hay không
@@ -33,9 +36,12 @@ namespace DoAnCS.Models.ViewModels
         /// Khách vãng lai chưa đăng nhập sẽ chỉ thấy thông tin đã che (Masked).
         /// </summary>
         public bool IsViewerAuthorized { get; set; }
+        public bool IsOwner { get; set; }
+        public bool IsGuestPreview { get; set; }
 
         public List<PortfolioSocialLink> SocialLinks { get; set; } = new();
         public List<string> Skills { get; set; } = new();
+        public List<PortfolioAwardItem> Awards { get; set; } = new();
         public List<PortfolioResumeItem> PublicResumes { get; set; } = new();
         public PortfolioResumeItem? FeaturedResume { get; set; }
         public List<PortfolioTimelineItem> TimelineItems { get; set; } = new();
@@ -59,7 +65,17 @@ namespace DoAnCS.Models.ViewModels
         public int ViewCount { get; set; }
         public string? FileUploadUrl { get; set; }
         public bool IsVueCV { get; set; }
-        public string PublicViewUrl => !string.IsNullOrEmpty(Slug) ? $"/cv/p/{Slug}" : $"/Resume/Preview/{ResumeID}";
+        public bool HasPasscode { get; set; }
+        public string PublicViewUrl => !string.IsNullOrEmpty(Slug) ? $"/cv/p/{Slug}" : "#";
+    }
+
+    public class SharePasscodeGateViewModel
+    {
+        public string Slug { get; set; } = string.Empty;
+        public string TargetType { get; set; } = "portfolio"; // "portfolio" | "cv"
+        public string ReturnUrl { get; set; } = "/";
+        public string? ErrorMessage { get; set; }
+        public bool IsRateLimited { get; set; }
     }
 
     public class PortfolioTimelineItem
@@ -74,5 +90,12 @@ namespace DoAnCS.Models.ViewModels
         public string? Description { get; set; }
         public string IconClass { get; set; } = "bi-briefcase-fill";
         public string BadgeClass { get; set; } = "bg-primary";
+    }
+
+    public class PortfolioAwardItem
+    {
+        public string Title { get; set; } = string.Empty;
+        public string? Year { get; set; }
+        public string? Issuer { get; set; }
     }
 }

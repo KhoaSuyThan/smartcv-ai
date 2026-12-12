@@ -76,7 +76,7 @@ namespace DoAnCS.Controllers
             }
 
             // 5. Phân trang và chiếu sang ViewModel nhẹ (loại bỏ hoàn toàn Over-fetching Jobs)
-            int pageSize = 9; // Lưới 3x3 cân đối
+            int pageSize = 12; // Lưới 4x3 cân đối (4 công ty mỗi hàng)
             int totalCount = await query.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
             if (totalPages < 1) totalPages = 1;

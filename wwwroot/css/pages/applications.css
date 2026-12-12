@@ -1,0 +1,254 @@
+/* ============================================================================
+   SMARTCV APPLICATIONS PAGE STYLES (Tầng 2 — Cô lập 100% trong .scv-apps-page)
+   Chủ đạo: Xanh dương thương hiệu (--scv-accent), nạp sau application-kanban.css
+   ============================================================================ */
+
+.scv-apps-page {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    min-height: calc(100vh - 120px);
+    padding: 1.25rem 0 3rem;
+}
+
+.scv-apps-page .kanban-page-wrap {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+/* Header Card đồng bộ chuẩn SaaS */
+.scv-apps-page .scv-apps-header {
+    background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: var(--scv-radius-lg);
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 1.25rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+[data-bs-theme="dark"] .scv-apps-page .scv-apps-header {
+    background: linear-gradient(135deg, rgba(30, 58, 138, 0.28) 0%, rgba(15, 23, 42, 0.96) 100%);
+    border-color: rgba(96, 165, 250, 0.32);
+}
+
+.scv-apps-page .scv-apps-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.8rem;
+    color: var(--scv-text-muted);
+    margin-bottom: 0.55rem;
+}
+
+.scv-apps-page .scv-apps-breadcrumb a {
+    color: var(--scv-text-muted);
+    text-decoration: none;
+}
+
+.scv-apps-page .scv-apps-breadcrumb a:hover {
+    color: var(--scv-accent);
+}
+
+.scv-apps-page .scv-apps-title {
+    font-size: clamp(1.3rem, 2vw, 1.6rem);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    color: var(--scv-text) !important;
+    margin: 0;
+}
+
+/* Pill trạng thái đồng bộ token */
+.scv-apps-page .kanban-total-pill {
+    background-color: var(--scv-surface) !important;
+    border: 1px solid var(--scv-border) !important;
+    color: var(--scv-text-secondary) !important;
+}
+
+.scv-apps-page .kanban-auto-pill {
+    background-color: var(--scv-success-bg) !important;
+    border: 1px solid var(--scv-success-border) !important;
+    color: var(--scv-success) !important;
+}
+
+/* Segmented Switcher chuẩn Light/Dark */
+.scv-apps-page .kanban-segmented {
+    background-color: var(--scv-surface-muted) !important;
+    border: 1px solid var(--scv-border) !important;
+    border-radius: 10px;
+}
+
+.scv-apps-page .kanban-segmented .btn {
+    color: var(--scv-text-secondary) !important;
+}
+
+.scv-apps-page .kanban-segmented .btn.active {
+    background-color: var(--scv-surface) !important;
+    color: var(--scv-accent) !important;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+/* Thanh bộ lọc gọn trên Desktop và xếp lưới 2 cột gọn trên Mobile */
+.scv-apps-page .kanban-filter-control {
+    background-color: var(--scv-surface) !important;
+    border: 1px solid var(--scv-border-strong) !important;
+    color: var(--scv-text) !important;
+    border-radius: var(--scv-radius-sm) !important;
+}
+
+.scv-apps-page .kanban-filter-control:focus {
+    border-color: var(--scv-accent) !important;
+    box-shadow: 0 0 0 3px var(--scv-accent-soft) !important;
+}
+
+@media (max-width: 767.98px) {
+    .scv-apps-page .scv-apps-header {
+        padding: 1rem;
+    }
+    .scv-apps-page .kanban-filter-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+    }
+    .scv-apps-page .kanban-search-wrap {
+        grid-column: 1 / -1;
+        min-width: 0;
+    }
+    .scv-apps-page .kanban-filter-select {
+        min-width: 0;
+        width: 100%;
+    }
+    .scv-apps-page #btnClearKanbanFilters {
+        grid-column: 1 / -1;
+    }
+}
+
+/* Cột & Thẻ Kanban đồng bộ --scv-*, thu gọn chiều cao thẻ & cuộn dọc 3 thẻ + 1 phần thẻ thứ 4 */
+.scv-apps-page .kanban-column {
+    background-color: var(--scv-surface-muted) !important;
+    border: 1px solid var(--scv-border) !important;
+    border-radius: var(--scv-radius-md) !important;
+    min-height: 490px;
+}
+
+.scv-apps-page .kanban-column-list {
+    padding: 0.55rem;
+    gap: 0.5rem;
+    max-height: 440px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+}
+
+.scv-apps-page .kanban-column-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.55);
+}
+
+.scv-apps-page .kanban-card {
+    background-color: var(--scv-surface) !important;
+    border: 1px solid var(--scv-border) !important;
+    border-radius: 10px !important;
+    padding: 0.62rem 0.72rem !important;
+    box-shadow: var(--scv-shadow-sm) !important;
+    flex-shrink: 0;
+}
+
+.scv-apps-page .kanban-card-logo,
+.scv-apps-page .kanban-card-monogram {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.scv-apps-page .kanban-card-job-title {
+    font-size: 0.84rem;
+    line-height: 1.28;
+}
+
+.scv-apps-page .kanban-card-company {
+    font-size: 0.74rem;
+    margin-top: 1px;
+}
+
+.scv-apps-page .kanban-card-meta {
+    gap: 0.14rem;
+    margin-top: 0.35rem;
+    font-size: 0.73rem;
+}
+
+.scv-apps-page .kanban-stage-box {
+    margin-top: 0.38rem;
+    padding: 0.36rem 0.5rem;
+}
+
+.scv-apps-page .kanban-pill {
+    padding: 0.14rem 0.5rem;
+    font-size: 0.68rem;
+}
+
+.scv-apps-page .kanban-card-footer {
+    padding-top: 0.42rem;
+    margin-top: 0.45rem;
+}
+
+.scv-apps-page .kanban-card:hover {
+    border-color: var(--scv-accent-border) !important;
+}
+
+/* Tăng tương phản chữ mức lương "Thỏa thuận" ở Dark Mode */
+[data-bs-theme="dark"] .scv-apps-page .kanban-card .text-success,
+[data-bs-theme="dark"] .scv-apps-page .kanban-card-salary {
+    color: #4ade80 !important;
+}
+
+/* 3 nút hành động trên chân thẻ Kanban (.kanban-card-footer .kanban-btn) luôn nằm gọn 1 dòng */
+.scv-apps-page .kanban-card-footer {
+    gap: 0.3rem;
+}
+
+.scv-apps-page .kanban-card-footer .kanban-btn {
+    white-space: nowrap !important;
+    font-size: 0.71rem !important;
+    padding: 0.26rem 0.5rem !important;
+    flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+    .scv-apps-page .kanban-col {
+        min-width: 288px !important;
+    }
+}
+
+/* Chế độ xem Danh sách bảng */
+.scv-apps-page .scv-apps-table-card {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    overflow: hidden;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-apps-page .table {
+    color: var(--scv-text);
+}
+
+.scv-apps-page .table thead th {
+    background-color: var(--scv-surface-muted) !important;
+    color: var(--scv-text-secondary) !important;
+    border-bottom: 1px solid var(--scv-border) !important;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}

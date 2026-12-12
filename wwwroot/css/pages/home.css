@@ -1,0 +1,1835 @@
+/* ============================================================================
+   SMARTCV HOMEPAGE STYLES (Tầng 2 — Cô lập 100% trong .scv-home)
+   Phong cách: SaaS Tối giản & Sắc nét (Linear / Vercel / Notion)
+   Thoát hoàn toàn khỏi rule đè toàn cục của site.css -> 0 ảnh hưởng trang khác
+   ============================================================================ */
+
+.scv-home {
+    background-color: var(--scv-bg);
+    color: var(--scv-text);
+    overflow-x: hidden;
+}
+
+/* Chặn luật đè toàn cục của site.css lên section bên trong trang chủ */
+[data-bs-theme="dark"] .scv-home section.scv-section,
+.scv-home section.scv-section {
+    background: var(--scv-bg) !important;
+    color: var(--scv-text);
+}
+
+[data-bs-theme="dark"] .scv-home section.scv-section-surface,
+.scv-home section.scv-section-surface {
+    background: var(--scv-surface) !important;
+    color: var(--scv-text);
+}
+
+.scv-home .scv-section-pad {
+    padding: 4.5rem 0;
+}
+
+@media (max-width: 767.98px) {
+    .scv-home .scv-section-pad {
+        padding: 3.25rem 0;
+    }
+}
+
+.scv-home .scv-border-y {
+    border-top: 1px solid var(--scv-border);
+    border-bottom: 1px solid var(--scv-border);
+}
+
+.scv-home .scv-border-b {
+    border-bottom: 1px solid var(--scv-border);
+}
+
+/* Scroll Reveal nhẹ, ổn định tuyệt đối (thay data-aos hay bị kẹt tàng hình) */
+.scv-home .scv-reveal {
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scv-home .scv-reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scv-home .scv-reveal {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
+}
+
+/* Typography & Nhãn Eyebrow mảnh chuẩn SaaS */
+.scv-home .scv-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--scv-accent) !important;
+    margin-bottom: 0.75rem;
+}
+
+.scv-home .scv-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--scv-accent);
+    display: inline-block;
+}
+
+.scv-home .scv-heading-xl {
+    font-size: clamp(2.1rem, 4vw, 3.15rem);
+    font-weight: 750;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    color: var(--scv-text) !important;
+}
+
+.scv-home .scv-heading-lg {
+    font-size: clamp(1.6rem, 2.8vw, 2.15rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--scv-text) !important;
+}
+
+.scv-home .scv-lead {
+    font-size: 1.02rem;
+    line-height: 1.65;
+    color: var(--scv-text-secondary) !important;
+}
+
+.scv-home .scv-muted {
+    color: var(--scv-text-muted) !important;
+}
+
+.scv-home .scv-text-main {
+    color: var(--scv-text) !important;
+}
+
+.scv-home .scv-accent-text {
+    color: var(--scv-accent) !important;
+}
+
+/* Hiệu ứng máy đánh chữ gradient xanh–tím ở Hero gốc (giữ min-height chống giật bố cục) */
+.scv-home .scv-typing-line {
+    display: inline-block;
+    min-height: 1.18em;
+    background: linear-gradient(135deg, #0d6efd 0%, #6610f2 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    vertical-align: bottom;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-typing-line {
+    background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.scv-home .scv-typing-line::after {
+    content: "|";
+    display: inline-block;
+    margin-left: 2px;
+    font-weight: 400;
+    -webkit-text-fill-color: #6610f2;
+    color: #6610f2;
+    animation: scv-caret-blink 0.8s steps(1) infinite;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-typing-line::after {
+    -webkit-text-fill-color: #a78bfa;
+    color: #a78bfa;
+}
+
+@keyframes scv-caret-blink {
+    0%, 50% { opacity: 1; }
+    51%, 100% { opacity: 0; }
+}
+
+/* Hệ nút bấm phẳng sắc nét (bo 8px, không gradient phát sáng) */
+.scv-home .scv-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.72rem 1.35rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-accent);
+    color: #ffffff !important;
+    border: 1px solid var(--scv-accent);
+    font-weight: 600;
+    font-size: 0.94rem;
+    text-decoration: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.scv-home .scv-btn-primary:hover {
+    background-color: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+/* Nút nhấn Xanh lá dành cho khối Smart Match xen kẽ với Xanh dương */
+.scv-home .scv-btn-success {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.72rem 1.35rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: #16a34a;
+    color: #ffffff !important;
+    border: 1px solid #16a34a;
+    font-weight: 600;
+    font-size: 0.94rem;
+    text-decoration: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.scv-home .scv-btn-success:hover {
+    background-color: #15803d;
+    border-color: #15803d;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+.scv-home .scv-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.72rem 1.35rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface);
+    color: var(--scv-text) !important;
+    border: 1px solid var(--scv-border-strong);
+    font-weight: 600;
+    font-size: 0.94rem;
+    text-decoration: none;
+    transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.scv-home .scv-btn-outline:hover {
+    border-color: var(--scv-accent);
+    color: var(--scv-accent) !important;
+    background-color: var(--scv-accent-soft);
+}
+
+.scv-home .scv-btn-sm {
+    padding: 0.48rem 0.95rem;
+    font-size: 0.85rem;
+}
+
+/* ============================================================================
+   1. HERO SECTION (Lấy lại cảm giác Hero gốc Ảnh 1 + khung đánh giá CV gọn như Ảnh 2)
+   ============================================================================ */
+.scv-home .scv-hero {
+    padding: 3.75rem 0 3.5rem;
+    background-color: #f0f7ff !important;
+    background-image:
+        radial-gradient(at 0% 0%, hsla(210, 100%, 92%, 1) 0, transparent 52%),
+        radial-gradient(at 50% 0%, hsla(220, 100%, 95%, 1) 0, transparent 50%),
+        radial-gradient(at 100% 0%, hsla(190, 100%, 92%, 1) 0, transparent 52%) !important;
+    background-size: cover !important;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-hero {
+    background-color: var(--scv-bg) !important;
+    background-image:
+        radial-gradient(at 0% 0%, rgba(37, 99, 235, 0.14) 0, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(99, 102, 241, 0.12) 0, transparent 50%) !important;
+}
+
+.scv-home .scv-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.95rem;
+    border-radius: 999px;
+    background-color: rgba(13, 110, 253, 0.11);
+    color: #0d6efd !important;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 1.15rem;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-hero-pill {
+    background-color: rgba(59, 130, 246, 0.18);
+    color: #60a5fa !important;
+}
+
+/* 2 nút pill đặc trưng của Hero gốc */
+.scv-home .scv-hero-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.8rem 1.75rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0d6efd 0%, #6610f2 100%);
+    color: #ffffff !important;
+    border: none;
+    font-weight: 700;
+    font-size: 0.96rem;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(13, 110, 253, 0.28);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scv-home .scv-hero-btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(102, 16, 242, 0.34);
+    color: #ffffff !important;
+}
+
+.scv-home .scv-hero-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.78rem 1.65rem;
+    border-radius: 999px;
+    background-color: transparent;
+    color: var(--scv-text) !important;
+    border: 1.5px solid var(--scv-text);
+    font-weight: 700;
+    font-size: 0.96rem;
+    text-decoration: none;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.scv-home .scv-hero-btn-outline:hover {
+    background-color: var(--scv-text);
+    color: var(--scv-surface) !important;
+    transform: translateY(-2px);
+}
+
+.scv-home .scv-trust-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.35rem;
+    margin-top: 2rem;
+    font-size: 0.84rem;
+    color: var(--scv-text-muted);
+}
+
+.scv-home .scv-trust-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.scv-home .scv-trust-item i {
+    color: var(--scv-success);
+    font-size: 0.88rem;
+}
+
+/* Khung đánh giá ứng viên bên phải Hero: gọn hơn để cân kích thước Hero gốc, nhún đồng pha */
+.scv-home .scv-hero-stage-wrap {
+    position: relative;
+    max-width: 470px;
+    margin-left: auto;
+    padding: 1rem 0.85rem 1.2rem;
+}
+
+.scv-home .scv-hero-stage {
+    position: relative;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: 14px;
+    padding: 0.7rem 0.75rem 0.95rem;
+    box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
+    animation: scv-hero-float 4.2s ease-in-out infinite;
+    will-change: transform;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-hero-stage {
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes scv-hero-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-9px); }
+}
+
+.scv-home .scv-hero-float-chip {
+    position: absolute;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.72rem;
+    border-radius: 10px;
+    background-color: var(--scv-surface-elevated);
+    border: 1px solid var(--scv-border-strong);
+    box-shadow: var(--scv-shadow-md);
+    font-size: 0.72rem;
+    line-height: 1.22;
+}
+
+.scv-home .scv-hero-float-chip.is-top-right {
+    top: -16px;
+    right: -14px;
+}
+
+.scv-home .scv-hero-float-chip.is-bottom-left {
+    bottom: -20px;
+    left: -14px;
+}
+
+@media (max-width: 991.98px) {
+    .scv-home .scv-hero-stage-wrap {
+        margin: 2rem auto 0;
+        padding: 1rem 0.35rem 1.25rem;
+    }
+    .scv-home .scv-hero-float-chip.is-top-right { right: 8px; top: -16px; }
+    .scv-home .scv-hero-float-chip.is-bottom-left { left: 8px; bottom: -20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scv-home .scv-hero-stage {
+        animation: none !important;
+    }
+}
+
+.scv-home .scv-stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.25rem 0.35rem 0.55rem;
+    border-bottom: 1px solid var(--scv-border);
+    margin-bottom: 0.6rem;
+    font-size: 0.74rem;
+}
+
+.scv-home .scv-stage-dots {
+    display: inline-flex;
+    gap: 5px;
+}
+
+.scv-home .scv-stage-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--scv-border-strong);
+}
+
+.scv-home .scv-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--scv-success) !important;
+    background-color: var(--scv-success-bg);
+    border: 1px solid var(--scv-success-border);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tầng 3: Mặt giấy CV thật luôn sáng (data-bs-theme="light"), thu gọn cân xứng chiều cao Hero */
+.scv-home .scv-ats-meter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.38rem 0.6rem;
+    margin-bottom: 0.55rem;
+    border-radius: 8px;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    font-size: 0.69rem;
+}
+
+.scv-home .scv-ats-bar-track {
+    flex: 1;
+    height: 5px;
+    border-radius: 999px;
+    background-color: var(--scv-border);
+    overflow: hidden;
+    min-width: 64px;
+}
+
+.scv-home .scv-ats-bar-fill {
+    height: 100%;
+    width: 96%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--scv-accent), var(--scv-success));
+}
+
+.scv-home .scv-mini-cv {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px;
+    padding: 0.85rem 0.95rem 1.25rem;
+    text-align: left;
+}
+
+.scv-home .scv-mini-cv * {
+    color: inherit;
+}
+
+.scv-home .scv-mini-cv-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding-bottom: 0.55rem;
+    margin-bottom: 0.6rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.scv-home .scv-mini-cv-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background-color: #eff6ff;
+    color: #2563eb !important;
+    font-weight: 700;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid #dbeafe;
+}
+
+.scv-home .scv-mini-cv-name {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a !important;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.scv-home .scv-mini-cv-role {
+    font-size: 0.7rem;
+    color: #475569 !important;
+    margin: 0;
+}
+
+.scv-home .scv-mini-cv-grid {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 0.7rem;
+    align-items: start;
+}
+
+@media (max-width: 479.98px) {
+    .scv-home .scv-mini-cv-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.scv-home .scv-mini-cv-side {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.55rem;
+}
+
+.scv-home .scv-mini-cv-metric {
+    margin-bottom: 0.42rem;
+}
+
+.scv-home .scv-mini-cv-metric:last-child {
+    margin-bottom: 0;
+}
+
+.scv-home .scv-mini-cv-metric-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.64rem;
+    font-weight: 600;
+    color: #334155 !important;
+    margin-bottom: 0.16rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.scv-home .scv-mini-cv-metric-bar {
+    height: 4px;
+    border-radius: 999px;
+    background-color: #e2e8f0;
+    overflow: hidden;
+}
+
+.scv-home .scv-mini-cv-metric-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background-color: #2563eb;
+}
+
+.scv-home .scv-mini-cv-label {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #2563eb !important;
+    margin-bottom: 0.28rem;
+}
+
+.scv-home .scv-mini-cv-item {
+    font-size: 0.71rem;
+    line-height: 1.42;
+    color: #334155 !important;
+    margin-bottom: 0.35rem;
+}
+
+.scv-home .scv-mini-cv-ai-box {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-left: 3px solid #2563eb;
+    border-radius: 6px;
+    padding: 0.38rem 0.55rem;
+    margin-bottom: 0.5rem;
+}
+
+.scv-home .scv-mini-cv-ai-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #1d4ed8 !important;
+    margin-bottom: 0.14rem;
+}
+
+.scv-home .scv-mini-cv-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.28rem;
+    margin-top: 0.25rem;
+}
+
+.scv-home .scv-mini-cv-tags-row {
+    flex-wrap: nowrap;
+}
+
+.scv-home .scv-mini-cv-tags-row .scv-mini-cv-tag {
+    white-space: nowrap;
+    padding: 0.14rem 0.42rem;
+}
+
+.scv-home .scv-mini-cv-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 0.14rem 0.45rem;
+    border-radius: 6px;
+    background-color: #f1f5f9;
+    color: #1e293b !important;
+    border: 1px solid #e2e8f0;
+    transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, transform 0.28s ease;
+}
+
+.scv-home .scv-mini-cv-tag.is-matched {
+    background-color: #dbeafe;
+    border-color: #60a5fa;
+    color: #1d4ed8 !important;
+    transform: translateY(-1px);
+}
+
+.scv-home .scv-stage-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    font-size: 0.76rem;
+    color: var(--scv-text-secondary);
+}
+
+/* ============================================================================
+   2. STATS CARDS (4 ô rời nhau như bố cục gốc, phối màu SaaS hài hòa Light/Dark)
+   ============================================================================ */
+.scv-home .scv-stat-card {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.3rem 1.15rem;
+    text-align: center;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scv-home .scv-stat-card:hover {
+    border-color: var(--stat-border, var(--scv-accent-border));
+    transform: translateY(-2px);
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-home .scv-stat-blue {
+    --stat-color: var(--scv-accent);
+    --stat-bg: var(--scv-accent-soft);
+    --stat-border: var(--scv-accent-border);
+}
+
+.scv-home .scv-stat-green {
+    --stat-color: var(--scv-success);
+    --stat-bg: var(--scv-success-bg);
+    --stat-border: var(--scv-success-border);
+}
+
+.scv-home .scv-stat-indigo {
+    --stat-color: var(--scv-indigo);
+    --stat-bg: var(--scv-indigo-bg);
+    --stat-border: var(--scv-indigo-border);
+}
+
+.scv-home .scv-stat-amber {
+    --stat-color: var(--scv-warning);
+    --stat-bg: var(--scv-warning-bg);
+    --stat-border: var(--scv-warning-border);
+}
+
+.scv-home .scv-stat-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background-color: var(--stat-bg);
+    border: 1px solid var(--stat-border);
+    color: var(--stat-color) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    margin-bottom: 0.7rem;
+}
+
+.scv-home .scv-stat-value {
+    display: block;
+    font-size: 1.9rem;
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--stat-color) !important;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.25rem;
+}
+
+.scv-home .scv-stat-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--scv-text-secondary) !important;
+}
+
+/* ============================================================================
+   3. FEATURE SHOWCASE (AI REWRITE & SMART MATCH)
+   ============================================================================ */
+.scv-home .scv-panel {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.5rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-home .scv-feature-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.scv-home .scv-feature-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    font-size: 0.94rem;
+    color: var(--scv-text-secondary) !important;
+    line-height: 1.55;
+}
+
+.scv-home .scv-feature-list li i {
+    color: var(--scv-accent);
+    margin-top: 0.25rem;
+    flex-shrink: 0;
+}
+
+.scv-home .scv-icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-accent-soft);
+    color: var(--scv-accent) !important;
+    border: 1px solid var(--scv-accent-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.95rem;
+}
+
+/* Biến thể tông Xanh lá đồng bộ cho khối Smart Match */
+.scv-home .scv-eyebrow-green {
+    color: var(--scv-success) !important;
+}
+
+.scv-home .scv-success-text {
+    color: var(--scv-success) !important;
+}
+
+.scv-home .scv-icon-box-green {
+    background-color: var(--scv-success-bg);
+    color: var(--scv-success) !important;
+    border-color: var(--scv-success-border);
+}
+
+.scv-home .scv-feature-list-green li i {
+    color: var(--scv-success);
+}
+
+.scv-home .scv-match-connector-green {
+    border-left-color: var(--scv-success);
+    opacity: 0.6;
+}
+
+.scv-home .scv-match-cv-card {
+    background-color: var(--scv-success-bg);
+    border: 1px solid var(--scv-success-border);
+}
+
+/* Mockup Smart Match kiểu gốc (Ảnh 3): thẻ Job + tia quét xanh ngọc + badge pulse + đường nối chữ L + thẻ CV */
+.scv-home .scv-sm-classic {
+    position: relative;
+    max-width: 460px;
+    margin: 0 auto;
+    padding-top: 0.75rem;
+}
+
+.scv-home .scv-sm-job-card {
+    position: relative;
+    z-index: 2;
+    background-color: var(--scv-surface);
+    border: 1.5px solid var(--scv-border-strong);
+    border-radius: 16px;
+    padding: 1.35rem;
+    box-shadow: var(--scv-shadow-md);
+    margin-bottom: 1.35rem;
+    overflow: hidden;
+}
+
+.scv-home .scv-sm-scanner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, #20c997, transparent);
+    box-shadow: 0 0 10px #20c997;
+    z-index: 5;
+    animation: scv-scan-beam 3s linear infinite;
+    opacity: 0.75;
+    pointer-events: none;
+}
+
+@keyframes scv-scan-beam {
+    0% { top: 6%; opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { top: 94%; opacity: 0; }
+}
+
+.scv-home .scv-sm-pulse-badge {
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 1.05rem;
+    border-radius: 999px;
+    background-color: var(--scv-surface-elevated);
+    border: 2px solid var(--scv-success);
+    color: var(--scv-success) !important;
+    font-weight: 700;
+    font-size: 0.88rem;
+    box-shadow: var(--scv-shadow-md);
+    animation: scv-sm-pulse 2.2s infinite;
+}
+
+@keyframes scv-sm-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.35); }
+    70% { box-shadow: 0 0 0 12px rgba(25, 135, 84, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+}
+
+.scv-home .scv-sm-l-line {
+    position: absolute;
+    top: 96px;
+    left: -20px;
+    width: 62px;
+    height: 106px;
+    border-left: 2px dashed var(--scv-success);
+    border-bottom: 2px dashed var(--scv-success);
+    border-bottom-left-radius: 20px;
+    z-index: 1;
+    opacity: 0.45;
+    pointer-events: none;
+}
+
+.scv-home .scv-sm-cv-card {
+    position: relative;
+    z-index: 2;
+    width: 86%;
+    margin-left: auto;
+    margin-top: -10px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    border-radius: 14px;
+    padding: 0.9rem 1.1rem;
+    box-shadow: var(--scv-shadow-sm);
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scv-home .scv-sm-scanner,
+    .scv-home .scv-sm-pulse-badge {
+        animation: none !important;
+    }
+}
+
+.scv-home .scv-diff-before {
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-sm);
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.85rem;
+}
+
+.scv-home .scv-diff-after {
+    background-color: var(--scv-accent-soft);
+    border: 1px solid var(--scv-accent-border);
+    border-left: 3px solid var(--scv-accent);
+    border-radius: var(--scv-radius-sm);
+    padding: 0.95rem 1rem;
+    color: var(--scv-text) !important;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.scv-home .scv-tag-muted {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background-color: var(--scv-surface-muted);
+    color: var(--scv-text-secondary) !important;
+    border: 1px solid var(--scv-border);
+}
+
+.scv-home .scv-match-connector {
+    height: 22px;
+    width: 1px;
+    margin: 0.35rem auto;
+    border-left: 1px dashed var(--scv-border-strong);
+}
+
+/* ============================================================================
+   4. PROCESS 3 STEPS (Thẻ minh họa sản phẩm SaaS trực quan + màu nhấn phân tách rõ)
+   ============================================================================ */
+.scv-home .scv-steps-wrap {
+    position: relative;
+}
+
+.scv-home .scv-step-card {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1.35rem;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+    transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.scv-home .scv-step-card:hover {
+    border-color: var(--step-border, var(--scv-accent-border));
+    transform: translateY(-4px);
+    box-shadow: var(--scv-shadow-md);
+}
+
+.scv-home .scv-step-blue {
+    --step-color: var(--scv-accent);
+    --step-bg: var(--scv-accent-soft);
+    --step-border: var(--scv-accent-border);
+}
+
+.scv-home .scv-step-green {
+    --step-color: var(--scv-success);
+    --step-bg: var(--scv-success-bg);
+    --step-border: var(--scv-success-border);
+}
+
+.scv-home .scv-step-indigo {
+    --step-color: var(--scv-indigo);
+    --step-bg: var(--scv-indigo-bg);
+    --step-border: var(--scv-indigo-border);
+}
+
+/* Sân khấu đồ họa thu nhỏ ở nửa trên mỗi bước */
+.scv-home .scv-step-stage {
+    position: relative;
+    height: 136px;
+    border-radius: var(--scv-radius-md);
+    background-color: var(--scv-surface-muted);
+    background-image: radial-gradient(var(--scv-dot-grid) 1px, transparent 1px);
+    background-size: 14px 14px;
+    border: 1px solid var(--scv-border);
+    margin-bottom: 1.15rem;
+    padding: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.scv-home .scv-step-stage-num {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.58rem;
+    border-radius: 999px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--step-border);
+    color: var(--step-color) !important;
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    z-index: 2;
+}
+
+/* Minh họa Bước 1: 3 lá CV thu nhỏ xếp lớp */
+.scv-home .scv-mini-sheets {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.scv-home .scv-mini-sheet {
+    width: 52px;
+    height: 70px;
+    border-radius: 6px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border-strong);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.scv-home .scv-mini-sheet.is-left { transform: rotate(-6deg) translateY(4px); opacity: 0.78; }
+.scv-home .scv-mini-sheet.is-right { transform: rotate(6deg) translateY(4px); opacity: 0.78; }
+.scv-home .scv-mini-sheet.is-center {
+    width: 60px;
+    height: 82px;
+    border: 2px solid var(--scv-accent);
+    box-shadow: var(--scv-shadow-sm);
+    position: relative;
+    z-index: 2;
+}
+
+.scv-home .scv-step-card:hover .scv-mini-sheet.is-center {
+    transform: translateY(-4px);
+}
+
+.scv-home .scv-mini-sheet-bar {
+    height: 4px;
+    border-radius: 99px;
+    background-color: var(--scv-border-strong);
+}
+
+.scv-home .scv-mini-sheet-bar.is-accent {
+    background-color: var(--scv-accent);
+    width: 65%;
+}
+
+.scv-home .scv-mini-sheet-check {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: var(--scv-accent);
+    color: #ffffff;
+    font-size: 0.58rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Minh họa Bước 2: AI viết lại câu chữ trực tiếp */
+.scv-home .scv-step-ai-demo {
+    width: 100%;
+    max-width: 245px;
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.scv-home .scv-step-ai-old {
+    padding: 0.32rem 0.55rem;
+    border-radius: 6px;
+    background-color: var(--scv-surface);
+    border: 1px dashed var(--scv-border-strong);
+    font-size: 0.68rem;
+    color: var(--scv-text-muted);
+    text-decoration: line-through;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scv-home .scv-step-ai-new {
+    padding: 0.42rem 0.6rem;
+    border-radius: 6px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-success-border);
+    border-left: 3px solid var(--scv-success);
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--scv-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+/* Minh họa Bước 3: Xuất file PDF & Điểm Match tròn */
+.scv-home .scv-step-pdf-demo {
+    width: 100%;
+    max-width: 240px;
+    margin-top: 14px;
+    padding: 0.65rem 0.75rem;
+    border-radius: 10px;
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-indigo-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    box-shadow: var(--scv-shadow-sm);
+}
+
+.scv-home .scv-step-score-ring {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: conic-gradient(var(--scv-indigo) 0 96%, var(--scv-border) 96% 100%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.scv-home .scv-step-score-ring span {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: var(--scv-surface);
+    color: var(--scv-indigo) !important;
+    font-size: 0.68rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.scv-home .scv-step-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.52rem 0.95rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--step-bg);
+    border: 1px solid var(--step-border);
+    color: var(--step-color) !important;
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    margin-top: auto;
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.scv-home .scv-step-action:hover {
+    background-color: var(--step-color);
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+.scv-home .scv-inline-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--scv-accent) !important;
+    text-decoration: none;
+    margin-top: auto;
+    padding-top: 0.75rem;
+}
+
+.scv-home .scv-inline-link:hover {
+    color: var(--scv-accent-hover) !important;
+}
+
+/* ============================================================================
+   5. LATEST JOBS (Gọn metadata, bỏ rừng pill màu & 6 nút đặc cạnh tranh)
+   ============================================================================ */
+.scv-home .scv-job-card {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    padding: 1.15rem;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.scv-home .scv-job-card:hover {
+    border-color: var(--scv-accent-border);
+    box-shadow: var(--scv-shadow-md);
+    transform: translateY(-2px);
+}
+
+.scv-home .scv-job-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    padding: 6px;
+    color: var(--scv-text-muted);
+}
+
+/* Giữ nền sáng trung tính trong khung nhỏ 44px ở Dark Mode để logo công ty tối màu luôn nhìn rõ */
+[data-bs-theme="dark"] .scv-home .scv-job-logo.has-img {
+    background-color: rgba(248, 250, 252, 0.92);
+}
+
+.scv-home .scv-job-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.scv-home .scv-job-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.85rem;
+}
+
+/* Pill địa điểm & mức lương tham khảo sắc màu UI cũ (hồng đỏ nhạt & xanh lá nhạt), đạt tương phản Dark Mode */
+.scv-home .scv-job-pill-loc {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.24rem 0.62rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background-color: rgba(220, 53, 69, 0.1);
+    color: #dc3545 !important;
+    max-width: 100%;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-job-pill-loc {
+    background-color: rgba(248, 113, 113, 0.15);
+    color: #fca5a5 !important;
+}
+
+.scv-home .scv-job-pill-sal {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    padding: 0.24rem 0.62rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    background-color: rgba(25, 135, 84, 0.1);
+    color: #15803d !important;
+}
+
+[data-bs-theme="dark"] .scv-home .scv-job-pill-sal {
+    background-color: rgba(74, 222, 128, 0.15);
+    color: #86efac !important;
+}
+
+.scv-home .scv-job-desc {
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--scv-text-secondary) !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 1.05rem;
+    flex-grow: 1;
+}
+
+/* Nút hành động xanh dương bo tròn theo UI cũ, gọn vừa lưới 4x2 */
+.scv-home .scv-job-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    padding: 0.52rem 0.9rem;
+    border-radius: 999px;
+    background-color: var(--scv-accent);
+    color: #ffffff !important;
+    border: 1px solid var(--scv-accent);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.scv-home .scv-job-cta:hover {
+    background-color: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+.scv-home .scv-jobs-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.52rem 1.15rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--scv-accent);
+    background-color: transparent;
+    color: var(--scv-accent) !important;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.scv-home .scv-jobs-all-btn:hover {
+    background-color: var(--scv-accent);
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   6. TEMPLATES MARQUEE (Giữ ảnh CV thật, sửa chân thẻ Dark Mode)
+   ============================================================================ */
+.scv-home .cv-marquee-container {
+    overflow: hidden;
+    width: 100%;
+    position: relative;
+    padding: 1.5rem 0 0.75rem;
+    mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+}
+
+.scv-home .cv-marquee-wrapper {
+    display: flex;
+    width: max-content;
+    animation: scv-marquee-scroll 140s linear infinite;
+}
+
+.scv-home .cv-marquee-container:hover .cv-marquee-wrapper {
+    animation-play-state: paused;
+}
+
+.scv-home .cv-marquee-item {
+    width: 240px;
+    margin-right: 20px;
+    flex-shrink: 0;
+}
+
+@keyframes scv-marquee-scroll {
+    0% { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.scv-home .scv-tpl-card {
+    border-radius: var(--scv-radius-md);
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    overflow: hidden;
+    transition: border-color 0.2s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.scv-home .scv-tpl-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--scv-accent-border);
+    box-shadow: var(--scv-shadow-md);
+}
+
+.scv-home .scv-tpl-thumb {
+    position: relative;
+    aspect-ratio: 1 / 1.4142;
+    background-color: #f8fafc;
+    overflow: hidden;
+}
+
+.scv-home .scv-tpl-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    transition: transform 0.45s ease;
+}
+
+.scv-home .scv-tpl-card:hover .scv-tpl-thumb img {
+    transform: scale(1.03);
+}
+
+.scv-home .scv-tpl-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.1) 55%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 1rem;
+}
+
+.scv-home .scv-tpl-card:hover .scv-tpl-overlay {
+    opacity: 1;
+}
+
+.scv-home .scv-tpl-pop {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background-color: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.scv-home .scv-tpl-foot {
+    padding: 0.75rem 0.9rem;
+    background-color: var(--scv-surface);
+    border-top: 1px solid var(--scv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.scv-home .scv-tpl-title {
+    margin: 0;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--scv-text) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.scv-home .scv-tpl-arrow {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background-color: var(--scv-surface-muted);
+    color: var(--scv-text-secondary) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+    text-decoration: none;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.scv-home .scv-tpl-card:hover .scv-tpl-arrow {
+    background-color: var(--scv-accent);
+    color: #ffffff !important;
+}
+
+/* ============================================================================
+   7. PARTNERS (1 mặt thẻ sáng dịu đồng nhất Light & Dark, bỏ kiểu hộp trắng lọt khung đen)
+   ============================================================================ */
+.scv-home .scv-partner-tile {
+    background-color: #ffffff;
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    height: 88px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Ở Dark Mode dùng mặt thẻ xám sáng dịu đồng nhất cho cả 15 ô (kể cả fallback text), không viền đen bao hộp trắng */
+[data-bs-theme="dark"] .scv-home .scv-partner-tile {
+    background-color: #f1f5f9;
+    border-color: rgba(148, 163, 184, 0.28);
+}
+
+.scv-home .scv-partner-tile:hover {
+    border-color: var(--scv-accent);
+    transform: translateY(-2px);
+    box-shadow: var(--scv-shadow-md);
+}
+
+.scv-home .scv-partner-logo-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.scv-home .scv-partner-img {
+    max-height: 44px;
+    max-width: 132px;
+    object-fit: contain;
+}
+
+.scv-home .scv-partner-fallback {
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #0f172a !important;
+    text-align: center;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ============================================================================
+   8. BLOG CAROUSEL XOAY VÒNG VÔ HẠN (5s/lượt) & MODAL
+   ============================================================================ */
+.scv-home .blog-carousel-container {
+    position: relative;
+}
+
+.scv-home .blog-carousel-viewport {
+    overflow: hidden;
+    margin: 0 48px;
+    padding: 8px 2px 16px;
+}
+
+.scv-home .blog-carousel-track {
+    display: flex;
+    gap: 20px;
+    will-change: transform;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scv-home .blog-carousel-track.is-instant {
+    transition: none !important;
+}
+
+.scv-home .blog-carousel-item {
+    flex: 0 0 calc((100% - 40px) / 3);
+    min-width: 0;
+}
+
+@media (max-width: 991.98px) {
+    .scv-home .blog-carousel-item {
+        flex: 0 0 calc((100% - 20px) / 2);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .scv-home .blog-carousel-viewport {
+        margin: 0 6px;
+        padding: 8px 2px 16px;
+    }
+    .scv-home .blog-carousel-item {
+        flex: 0 0 100%;
+    }
+}
+
+.scv-home .scv-blog-card {
+    background-color: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-md);
+    overflow: hidden;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.scv-home .scv-blog-card:hover {
+    border-color: var(--scv-accent-border);
+    transform: translateY(-3px);
+    box-shadow: var(--scv-shadow-md);
+}
+
+.scv-home .scv-blog-thumb {
+    position: relative;
+    height: 190px;
+    overflow: hidden;
+    background-color: var(--scv-surface-muted);
+}
+
+.scv-home .scv-blog-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.45s ease;
+}
+
+.scv-home .scv-blog-card:hover .scv-blog-thumb img {
+    transform: scale(1.04);
+}
+
+.scv-home .scv-blog-cat {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    padding: 0.22rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    background-color: rgba(15, 23, 42, 0.8);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.scv-home .scv-blog-body {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+}
+
+.scv-home .scv-blog-title {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--scv-text) !important;
+    margin-bottom: 0.55rem;
+}
+
+.scv-home .scv-blog-card:hover .scv-blog-title,
+[data-bs-theme="dark"] #scv-home .scv-blog-card:hover .scv-blog-title {
+    color: var(--scv-accent) !important;
+}
+
+.scv-home .scv-blog-excerpt {
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: var(--scv-text-muted) !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 1rem;
+    flex-grow: 1;
+}
+
+.scv-home .btn-blog-nav {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--scv-border-strong);
+    background-color: var(--scv-surface);
+    color: var(--scv-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    cursor: pointer;
+    box-shadow: var(--scv-shadow-sm);
+    transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.scv-home .btn-blog-nav.nav-side-prev { left: 2px; }
+.scv-home .btn-blog-nav.nav-side-next { right: 2px; }
+
+.scv-home .btn-blog-nav:hover {
+    background-color: var(--scv-accent);
+    border-color: var(--scv-accent);
+    color: #ffffff;
+}
+
+@media (max-width: 575.98px) {
+    /* Đưa nút mũi tên lên giữa vùng ảnh thumbnail trên mobile để không đè lên chữ nội dung thẻ */
+    .scv-home .btn-blog-nav {
+        top: 103px;
+        width: 34px;
+        height: 34px;
+    }
+    .scv-home .btn-blog-nav.nav-side-prev { left: 18px; }
+    .scv-home .btn-blog-nav.nav-side-next { right: 18px; }
+}
+
+.scv-home .blog-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background-color: var(--scv-border-strong);
+    cursor: pointer;
+    transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.scv-home .blog-dot.active {
+    width: 22px;
+    background-color: var(--scv-accent);
+}
+
+/* Modal chi tiết blog tương thích Light & Dark */
+#blogDetailModal .modal-content {
+    background-color: var(--scv-surface);
+    color: var(--scv-text);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+}
+
+#blogDetailModal .blog-modal-content h4 {
+    font-weight: 700;
+    color: var(--scv-text);
+    margin-top: 1.25rem;
+    margin-bottom: 0.75rem;
+}
+
+#blogDetailModal .blog-modal-content p,
+#blogDetailModal .blog-modal-content li {
+    color: var(--scv-text-secondary);
+    line-height: 1.7;
+}
+
+#blogDetailModal .blog-modal-header-img {
+    width: 100%;
+    max-height: 320px;
+    object-fit: cover;
+    border-radius: var(--scv-radius-md);
+    margin-bottom: 1.25rem;
+}
+
+#blogDetailModal .scv-modal-btn-close {
+    padding: 0.5rem 1.15rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-surface-muted);
+    color: var(--scv-text);
+    border: 1px solid var(--scv-border-strong);
+    font-weight: 600;
+    font-size: 0.88rem;
+}
+
+#blogDetailModal .scv-modal-btn-close:hover {
+    border-color: var(--scv-accent);
+    color: var(--scv-accent);
+}
+
+#blogDetailModal .scv-modal-btn-primary {
+    padding: 0.5rem 1.2rem;
+    border-radius: var(--scv-radius-sm);
+    background-color: var(--scv-accent);
+    color: #ffffff !important;
+    border: 1px solid var(--scv-accent);
+    font-weight: 600;
+    font-size: 0.88rem;
+    text-decoration: none;
+}
+
+#blogDetailModal .scv-modal-btn-primary:hover {
+    background-color: var(--scv-accent-hover);
+    border-color: var(--scv-accent-hover);
+}
+
+/* ============================================================================
+   9. ACTION CTA CUỐI TRANG (Đồng bộ Light/Dark, KHÔNG data-aos -> hết tàng hình)
+   ============================================================================ */
+.scv-home .scv-cta-box {
+    background-color: var(--scv-cta-bg);
+    border: 1px solid var(--scv-cta-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 2.5rem 2.5rem;
+    color: var(--scv-cta-text);
+    box-shadow: var(--scv-shadow-sm);
+}
+
+@media (max-width: 767.98px) {
+    .scv-home .scv-cta-box {
+        padding: 1.75rem 1.35rem;
+    }
+}
+
+.scv-home .scv-cta-title {
+    color: var(--scv-cta-text) !important;
+    font-weight: 700;
+    font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+    letter-spacing: -0.02em;
+}
+
+.scv-home .scv-cta-desc {
+    color: var(--scv-cta-muted) !important;
+    font-size: 0.96rem;
+    line-height: 1.6;
+}
+
+.scv-home .scv-cta-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: flex-end;
+}
+
+@media (max-width: 991.98px) {
+    .scv-home .scv-cta-actions {
+        justify-content: flex-start;
+    }
+}

@@ -1,0 +1,2112 @@
+[
+  {
+    "id": "bh-cs-01",
+    "language": "csharp",
+    "title": "Lỗi N+1 Query trong Entity Framework Core",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      ".NET",
+      "ASP.NET Core",
+      "EF Core",
+      "Backend",
+      "SQL"
+    ],
+    "prompt": "Đoạn code dưới đây lấy danh sách 200 đơn ứng tuyển kèm tên công ty nhưng gây chậm nghiêm trọng trên Production. Chọn dòng gây lỗi hiệu năng chính và cách sửa chuẩn.",
+    "codeLines": [
+      "public async Task<List<string>> GetCompanyNamesAsync()",
+      "{",
+      "    var apps = await _db.Applications.Take(200).ToListAsync();",
+      "    var result = new List<string>();",
+      "    foreach (var app in apps)",
+      "    {",
+      "        var job = await _db.Jobs.FindAsync(app.JobID);",
+      "        result.Add(job?.Title ?? \"N/A\");",
+      "    }",
+      "    return result;",
+      "}"
+    ],
+    "bugLine": 7,
+    "options": [
+      "Dòng 7 thực hiện truy vấn DB bên trong vòng lặp (N+1 Query); nên dùng `.Include(a => a.Job)` hoặc `.Select(a => a.Job.Title)` trong 1 câu truy vấn duy nhất.",
+      "Dòng 3 dùng `Take(200)` gây tràn RAM; nên đổi thành `ToList()` không giới hạn.",
+      "Dòng 4 tạo `new List<string>()` không an toàn luồng; phải đổi sang `ConcurrentBag`.",
+      "Dòng 8 dùng toán tử `??` gây lỗi biên dịch trên .NET 8."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var result = await _db.Applications.AsNoTracking().Take(200).Select(a => a.Job != null ? a.Job.Title : \"N/A\").ToListAsync();",
+    "explanation": "Gọi `_db.Jobs.FindAsync` trong vòng lặp `foreach` bắn 1 + 200 câu SQL lên SQL Server (N+1 Query). Dùng projection `.Select(...)` hoặc `.Include(...)` kèm `.AsNoTracking()` gom về đúng 1 truy vấn SQL."
+  },
+  {
+    "id": "bh-cs-02",
+    "language": "csharp",
+    "title": "Lỗi `async void` làm sập tiến trình ASP.NET Core",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      ".NET",
+      "ASP.NET Core",
+      "Async",
+      "Backend"
+    ],
+    "prompt": "Hàm gửi email thông báo khi ứng tuyển dưới đây đôi khi làm crash toàn bộ ứng dụng web mà `try/catch` ngoài không bắt được. Xác định dòng lỗi.",
+    "codeLines": [
+      "public async Task ApplyAsync(int jobId)",
+      "{",
+      "    await SaveApplicationAsync(jobId);",
+      "    SendNotificationEmail(jobId);",
+      "}",
+      "private async void SendNotificationEmail(int jobId)",
+      "{",
+      "    await _emailService.SendAsync(jobId);",
+      "}"
+    ],
+    "bugLine": 6,
+    "options": [
+      "Dòng 6 khai báo `async void` khiến ngoại lệ không thể bắt bởi caller và có thể làm sập process; phải đổi sang `async Task` và `await` (hoặc đẩy vào Background Queue).",
+      "Dòng 3 thiếu `.ConfigureAwait(false)` nên luôn bị deadlock trên ASP.NET Core.",
+      "Dòng 8 không được dùng `await` trong phương thức `private`.",
+      "Dòng 1 không được nhận tham số `int` trong hàm bất đồng bộ."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "private async Task SendNotificationEmailAsync(int jobId) { await _emailService.SendAsync(jobId); }",
+    "explanation": "`async void` chỉ nên dùng cho event handler UI (WinForms/WPF). Trong ASP.NET Core, ngoại lệ từ `async void` ném thẳng ra ThreadPool làm crash app; đồng thời `DbContext` scoped có thể bị dispose trước khi tác vụ xong."
+  },
+  {
+    "id": "bh-cs-03",
+    "language": "csharp",
+    "title": "Lỗi chia sẻ DbContext giữa nhiều Task song song",
+    "difficulty": "Khó",
+    "tags": [
+      "C#",
+      ".NET",
+      "EF Core",
+      "Concurrency",
+      "Backend"
+    ],
+    "prompt": "Endpoint Dashboard chạy song song 2 truy vấn bằng `Task.WhenAll` và liên tục ném `InvalidOperationException: A second operation was started on this context`.",
+    "codeLines": [
+      "public async Task<DashboardDto> GetStatsAsync()",
+      "{",
+      "    var jobsTask = _db.Jobs.CountAsync();",
+      "    var usersTask = _db.Users.CountAsync();",
+      "    await Task.WhenAll(jobsTask, usersTask);",
+      "    return new DashboardDto(jobsTask.Result, usersTask.Result);",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "`DbContext` của EF Core KHÔNG thread-safe nên không được chạy đồng thời nhiều truy vấn trên cùng 1 instance; cần `await` tuần tự hoặc dùng `IDbContextFactory<AppDbContext>` tạo 2 context riêng.",
+      "Dòng 6 gọi `.Result` sau `Task.WhenAll` là nguyên nhân gây `InvalidOperationException`.",
+      "Dòng 3 và 4 phải thêm `.AsNoTracking()` thì `DbContext` tự động trở nên thread-safe.",
+      "Không thể gọi `CountAsync()` trên 2 bảng khác nhau trong cùng 1 controller."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var jobsCount = await _db.Jobs.CountAsync();\nvar usersCount = await _db.Users.CountAsync();\nreturn new DashboardDto(jobsCount, usersCount);",
+    "explanation": "Một instance `AppDbContext` không hỗ trợ chạy song song nhiều truy vấn đồng thời. Hoặc `await` tuần tự, hoặc dùng `IDbContextFactory` để tách 2 kết nối riêng."
+  },
+  {
+    "id": "bh-cs-04",
+    "language": "csharp",
+    "title": "Lỗi `NullReferenceException` khi truy cập Navigation Property",
+    "difficulty": "Dễ",
+    "tags": [
+      "C#",
+      ".NET",
+      "EF Core",
+      "Backend"
+    ],
+    "prompt": "Action chi tiết việc làm đôi khi trả lỗi 500 `NullReferenceException` dù `job` tồn tại trong DB.",
+    "codeLines": [
+      "public async Task<IActionResult> Details(int id)",
+      "{",
+      "    var job = await _db.Jobs.FirstOrDefaultAsync(j => j.JobID == id);",
+      "    if (job == null) return NotFound();",
+      "    ViewBag.CompanyName = job.Company.Name;",
+      "    return View(job);",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 truy vấn `Jobs` nhưng thiếu `.Include(j => j.Company)` (EF Core mặc định không bật Lazy Loading) khiến `job.Company` bị `null` ở dòng 5.",
+      "Dòng 4 kiểm tra `job == null` sai, phải dùng `job is not null`.",
+      "Dòng 5 không được gán `string` vào `ViewBag`.",
+      "Dòng 1 phải trả về `Task<ViewResult>` thay vì `Task<IActionResult>`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var job = await _db.Jobs.Include(j => j.Company).FirstOrDefaultAsync(j => j.JobID == id);\nif (job == null) return NotFound();\nViewBag.CompanyName = job.Company?.Name ?? \"Đang cập nhật\";",
+    "explanation": "Cần `.Include(j => j.Company)` để nạp quan hệ từ DB và kết hợp toán tử null-conditional `?.` phòng trường hợp dữ liệu thiếu liên kết."
+  },
+  {
+    "id": "bh-cs-05",
+    "language": "csharp",
+    "title": "Lỗ hổng IDOR khi xóa hồ sơ CV của người dùng",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      "ASP.NET Core",
+      "Security",
+      "OWASP",
+      "Backend"
+    ],
+    "prompt": "Endpoint xóa CV dưới đây cho phép người dùng A đổi tham số `id` trên URL để xóa nhầm CV của người dùng B. Chọn dòng thiếu kiểm tra bảo mật.",
+    "codeLines": [
+      "[Authorize]",
+      "[HttpPost]",
+      "public async Task<IActionResult> DeleteResume(int id)",
+      "{",
+      "    var resume = await _db.Resumes.FindAsync(id);",
+      "    if (resume == null) return NotFound();",
+      "    _db.Resumes.Remove(resume);",
+      "    await _db.SaveChangesAsync();",
+      "    return Ok();",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 chỉ tìm theo `id` mà không kiểm tra `resume.UserID == currentUserId` (lỗ hổng IDOR / Broken Object Level Authorization).",
+      "Dòng 1 dùng `[Authorize]` bị sai, phải dùng `[AllowAnonymous]`.",
+      "Dòng 7 phải gọi `RemoveRange` thay vì `Remove`.",
+      "Dòng 9 phải trả `RedirectToAction` thay vì `Ok()` để chống IDOR."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var resume = await _db.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id && r.UserID == currentUserId);\nif (resume == null) return NotFound();",
+    "explanation": "`[Authorize]` chỉ xác thực người dùng đã đăng nhập, không tự động kiểm tra quyền sở hữu tài nguyên. Luôn ràng buộc `r.UserID == currentUserId`."
+  },
+  {
+    "id": "bh-cs-06",
+    "language": "csharp",
+    "title": "Lỗi Socket Exhaustion do tạo `new HttpClient()` trong vòng lặp",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      ".NET",
+      "HttpClient",
+      "Performance",
+      "Backend"
+    ],
+    "prompt": "Dịch vụ gọi API ngoài chạy vài giờ thì báo lỗi hết cổng kết nối (`SocketException: Only one usage of each socket address`).",
+    "codeLines": [
+      "public async Task<string> FetchStatusAsync(string url)",
+      "{",
+      "    using (var client = new HttpClient())",
+      "    {",
+      "        var res = await client.GetAsync(url);",
+      "        return await res.Content.ReadAsStringAsync();",
+      "    }",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 khởi tạo và dispose `new HttpClient()` cho mỗi request gây tồn đọng socket trạng thái `TIME_WAIT` (Socket Exhaustion); nên inject `IHttpClientFactory`.",
+      "Dòng 5 thiếu `ConfigureAwait(false)` làm tràn bộ nhớ socket.",
+      "Dòng 6 gọi `ReadAsStringAsync()` không đóng stream.",
+      "Từ khóa `using` không hỗ trợ `HttpClient` trong C#."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var client = _httpClientFactory.CreateClient();\nvar res = await client.GetAsync(url);",
+    "explanation": "Tạo mới và `Dispose()` `HttpClient` liên tục để lại socket ở trạng thái `TIME_WAIT` đến 4 phút. Dùng `IHttpClientFactory` để tái sử dụng `HttpMessageHandler` pool."
+  },
+  {
+    "id": "bh-cs-07",
+    "language": "csharp",
+    "title": "Lỗi `IQueryable` bị kéo toàn bộ bảng về RAM trước khi lọc",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      "EF Core",
+      "LINQ",
+      "Performance",
+      "Backend"
+    ],
+    "prompt": "API tìm việc làm tiêu tốn hàng trăm MB RAM mỗi lần gọi dù chỉ cần trả về 10 tin.",
+    "codeLines": [
+      "public async Task<List<Job>> SearchJobsAsync(string keyword)",
+      "{",
+      "    var allJobs = await _db.Jobs.ToListAsync();",
+      "    return allJobs",
+      "        .Where(j => j.Status == 1 && j.Title.Contains(keyword))",
+      "        .Take(10)",
+      "        .ToList();",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 gọi `ToListAsync()` quá sớm khiến EF Core tải toàn bộ bảng `Jobs` lên RAM rồi mới lọc `.Where()` và `.Take(10)`; phải đặt `.Where()` và `.Take(10)` trước `ToListAsync()`.",
+      "Dòng 5 dùng `.Contains(keyword)` không chạy được trên List trong C#.",
+      "Dòng 6 `.Take(10)` phải đặt trước `.Where()`.",
+      "Dòng 1 không nên trả về `List<Job>`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return await _db.Jobs.AsNoTracking().Where(j => j.Status == 1 && j.Title.Contains(keyword)).Take(10).ToListAsync();",
+    "explanation": "Gọi `ToListAsync()` thực thi truy vấn SQL ngay lập tức (client-side evaluation). Đưa `.Where()` và `.Take(10)` lên `IQueryable` để SQL Server chỉ trả về đúng 10 dòng."
+  },
+  {
+    "id": "bh-cs-08",
+    "language": "csharp",
+    "title": "Lỗi so sánh chuỗi mật khẩu/token không an toàn thời gian (Timing Attack)",
+    "difficulty": "Khó",
+    "tags": [
+      "C#",
+      "Security",
+      "ASP.NET Core",
+      "Backend"
+    ],
+    "prompt": "Middleware xác thực khóa nội bộ `X-Internal-Api-Key` cần tránh rò rỉ độ dài khớp qua thời gian so sánh (`==`).",
+    "codeLines": [
+      "public bool IsValidInternalKey(string providedKey, string expectedKey)",
+      "{",
+      "    if (string.IsNullOrEmpty(providedKey)) return false;",
+      "    return providedKey == expectedKey;",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 dùng `==` thoát sớm ngay ký tự sai đầu tiên (dễ bị Timing Attack); nên dùng `CryptographicOperations.FixedTimeEquals` trên mảng byte UTF-8.",
+      "Dòng 3 dùng `string.IsNullOrEmpty` gây lỗi khi `providedKey` là chuỗi trắng.",
+      "Dòng 4 phải dùng `Equals(..., StringComparison.OrdinalIgnoreCase)` để bảo mật API Key.",
+      "Không nên truyền `string` vào hàm kiểm tra API key."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(providedKey), Encoding.UTF8.GetBytes(expectedKey));",
+    "explanation": "So sánh `==` dừng sớm tại byte khác biệt đầu tiên; `CryptographicOperations.FixedTimeEquals` so sánh thời gian hằng số giúp chống Timing Side-Channel Attack."
+  },
+  {
+    "id": "bh-cs-09",
+    "language": "csharp",
+    "title": "Lỗi `DateTime.Now` lẫn múi giờ khi so sánh hạn nộp hồ sơ",
+    "difficulty": "Dễ",
+    "tags": [
+      "C#",
+      ".NET",
+      "DateTime",
+      "Backend"
+    ],
+    "prompt": "Hàm kiểm tra hết hạn tin tuyển dụng chạy đúng ở máy local (UTC+7) nhưng lệch 7 tiếng khi deploy lên Linux Docker container (UTC+0).",
+    "codeLines": [
+      "public bool IsJobExpired(Job job)",
+      "{",
+      "    // job.DeadlineUtc được lưu theo chuẩn UTC trong DB",
+      "    if (job.DeadlineUtc == null) return false;",
+      "    return DateTime.Now > job.DeadlineUtc.Value;",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 so sánh `DateTime.Now` (giờ địa phương của server) với `DeadlineUtc` (UTC); phải đổi sang `DateTime.UtcNow`.",
+      "Dòng 4 nên dùng `!job.DeadlineUtc.HasValue` vì `== null` không chạy với `DateTime?`.",
+      "Dòng 5 phải đảo dấu `<` thành `>`.",
+      "Docker container không hỗ trợ kiểu `DateTime`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return DateTime.UtcNow > job.DeadlineUtc.Value;",
+    "explanation": "Luôn đồng nhất chuẩn UTC (`DateTime.UtcNow` hoặc `DateTimeOffset.UtcNow`) khi lưu trữ và so sánh thời gian giữa các môi trường deploy."
+  },
+  {
+    "id": "bh-cs-10",
+    "language": "csharp",
+    "title": "Lỗi thay đổi Collection trong lúc đang duyệt `foreach`",
+    "difficulty": "Dễ",
+    "tags": [
+      "C#",
+      "Collections",
+      "Backend"
+    ],
+    "prompt": "Hàm lọc bỏ kỹ năng rỗng dưới đây ném ngoại lệ `InvalidOperationException: Collection was modified` khi gặp phần tử rỗng.",
+    "codeLines": [
+      "public void CleanSkills(List<string> skills)",
+      "{",
+      "    foreach (var s in skills)",
+      "    {",
+      "        if (string.IsNullOrWhiteSpace(s))",
+      "            skills.Remove(s);",
+      "    }",
+      "}"
+    ],
+    "bugLine": 6,
+    "options": [
+      "Dòng 6 gọi `skills.Remove(s)` ngay bên trong vòng `foreach` làm thay đổi phiên bản enumerator; nên dùng `skills.RemoveAll(string.IsNullOrWhiteSpace)`.",
+      "Dòng 5 dùng `IsNullOrWhiteSpace` sai, phải dùng `s == \"\"`.",
+      "Dòng 1 phải trả về `List<string>` thay vì `void`.",
+      "Dòng 3 phải đổi `var` thành `string`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "skills.RemoveAll(string.IsNullOrWhiteSpace);",
+    "explanation": "`foreach` trong C# khóa cấu trúc collection; mọi thao tác `Add`/`Remove` trực tiếp khi đang duyệt sẽ ném `InvalidOperationException`. Dùng `RemoveAll` hoặc duyệt ngược chỉ số `for`."
+  },
+  {
+    "id": "bh-cs-11",
+    "language": "csharp",
+    "title": "Lỗi Inject `Scoped` Service vào `Singleton` Service",
+    "difficulty": "Khó",
+    "tags": [
+      "C#",
+      "ASP.NET Core",
+      "DI",
+      "Backend"
+    ],
+    "prompt": "Ứng dụng .NET Core báo lỗi ngay khi khởi động: `Cannot consume scoped service 'AppDbContext' from singleton 'JobCacheService'`.",
+    "codeLines": [
+      "// Program.cs: builder.Services.AddSingleton<JobCacheService>();",
+      "public class JobCacheService",
+      "{",
+      "    private readonly AppDbContext _db;",
+      "    public JobCacheService(AppDbContext db) => _db = db;",
+      "    public int CountActive() => _db.Jobs.Count(j => j.Status == 1);",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 inject trực tiếp `AppDbContext` (vòng đời Scoped) vào `Singleton` gây Captive Dependency; phải inject `IServiceScopeFactory` và tạo scope mỗi lần truy vấn (hoặc dùng `IDbContextFactory`).",
+      "Dòng 6 dùng `Count` đồng bộ thay vì `CountAsync` là nguyên nhân gây lỗi DI.",
+      "Dòng 4 phải đổi `readonly` thành `static`.",
+      "Phải đăng ký `AppDbContext` là `Singleton` trong `Program.cs`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "public JobCacheService(IServiceScopeFactory scopeFactory) => _scopeFactory = scopeFactory;\n// Trong phương thức: using var scope = _scopeFactory.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();",
+    "explanation": "Singleton sống suốt vòng đời ứng dụng trong khi `AppDbContext` là Scoped theo từng HTTP Request. Inject `IServiceScopeFactory` hoặc `IDbContextFactory` để tạo scope ngắn hạn an toàn."
+  },
+  {
+    "id": "bh-cs-12",
+    "language": "csharp",
+    "title": "Lỗi `First()` ném ngoại lệ khi danh sách rỗng",
+    "difficulty": "Dễ",
+    "tags": [
+      "C#",
+      "LINQ",
+      "Backend"
+    ],
+    "prompt": "Hàm lấy CV mặc định cho ứng viên mới đăng ký (chưa có CV nào) liên tục gây lỗi 500 `Sequence contains no elements`.",
+    "codeLines": [
+      "public async Task<Resume?> GetDefaultResumeAsync(int userId)",
+      "{",
+      "    var resume = await _db.Resumes",
+      "        .Where(r => r.UserID == userId)",
+      "        .OrderByDescending(r => r.UpdatedAt)",
+      "        .FirstAsync();",
+      "    return resume;",
+      "}"
+    ],
+    "bugLine": 6,
+    "options": [
+      "Dòng 6 gọi `FirstAsync()` ném ngoại lệ khi không có bản ghi nào; phải đổi sang `FirstOrDefaultAsync()`.",
+      "Dòng 5 `OrderByDescending` không hoạt động trên cột `DateTime`.",
+      "Dòng 1 khai báo `Resume?` gây lỗi biên dịch với `FirstAsync()`.",
+      "Dòng 4 phải đổi `Where` thành `Single`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return await _db.Resumes.Where(r => r.UserID == userId).OrderByDescending(r => r.UpdatedAt).FirstOrDefaultAsync();",
+    "explanation": "`FirstAsync()` yêu cầu ít nhất 1 phần tử; với dữ liệu có thể rỗng luôn dùng `FirstOrDefaultAsync()`."
+  },
+  {
+    "id": "bh-js-01",
+    "language": "javascript",
+    "title": "Lỗi biến `var` trong vòng lặp kết hợp `setTimeout` (Closure)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Closure",
+      "Frontend"
+    ],
+    "prompt": "Đoạn code muốn in ra `0, 1, 2` cách nhau 100ms nhưng thực tế lại in ra `3, 3, 3`. Chọn dòng gây lỗi.",
+    "codeLines": [
+      "function printSequence() {",
+      "  for (var i = 0; i < 3; i++) {",
+      "    setTimeout(() => {",
+      "      console.log(i);",
+      "    }, i * 100);",
+      "  }",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 khai báo `var i` có phạm vi function-scope khiến cả 3 callback dùng chung 1 biến `i` (bằng 3 sau khi vòng lặp kết thúc); đổi `var` thành `let`.",
+      "Dòng 3 dùng arrow function không hỗ trợ `setTimeout`.",
+      "Dòng 5 truyền `i * 100` bằng 0 ở lượt đầu gây lỗi.",
+      "Dòng 4 phải dùng `console.info` thay cho `console.log`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "for (let i = 0; i < 3; i++) { setTimeout(() => console.log(i), i * 100); }",
+    "explanation": "`let` tạo lexical binding mới cho mỗi vòng lặp, nhờ đó mỗi closure giữ đúng giá trị `i` tại lần lặp tương ứng."
+  },
+  {
+    "id": "bh-js-02",
+    "language": "javascript",
+    "title": "Lỗi sắp xếp số sai do `Array.prototype.sort()` mặc định so sánh chuỗi",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Array",
+      "Frontend"
+    ],
+    "prompt": "Hàm sắp xếp điểm CV `[9, 100, 25, 4]` tăng dần lại trả về `[100, 25, 4, 9]`. Chọn dòng lỗi.",
+    "codeLines": [
+      "function sortScoresAsc(scores) {",
+      "  const copy = [...scores];",
+      "  return copy.sort();",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 gọi `.sort()` không truyền comparator nên JS ép phần tử sang chuỗi theo thứ tự từ điển (`'100' < '25'`); phải dùng `copy.sort((a, b) => a - b)`.",
+      "Dòng 2 dùng spread `[...scores]` biến số thành chuỗi.",
+      "Dòng 3 phải gọi `.reverse()` trước `.sort()`.",
+      "Hàm `sort()` không trả về mảng nên dòng 3 trả `undefined`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return [...scores].sort((a, b) => a - b);",
+    "explanation": "Mặc định `Array.prototype.sort()` sắp xếp theo mã UTF-16 của chuỗi. Luôn truyền hàm so sánh `(a, b) => a - b` khi sắp xếp số."
+  },
+  {
+    "id": "bh-js-03",
+    "language": "javascript",
+    "title": "Lỗi quên `await` khi gọi `res.json()` trong `fetch`",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Async",
+      "Fetch",
+      "Frontend"
+    ],
+    "prompt": "Hàm gọi API tải danh sách CV trả về `undefined` ở `data.items` dù server trả JSON hợp lệ `200 OK`.",
+    "codeLines": [
+      "async function loadResumes() {",
+      "  const res = await fetch('/api/resumes');",
+      "  if (!res.ok) throw new Error('HTTP ' + res.status);",
+      "  const data = res.json();",
+      "  return data.items;",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 thiếu `await` trước `res.json()`, khiến `data` là một `Promise` thay vì object JSON đã parse, nên `data.items` bị `undefined`.",
+      "Dòng 2 không được dùng `await` với `fetch`.",
+      "Dòng 3 kiểm tra `!res.ok` chặn mất phản hồi `200 OK`.",
+      "Phải dùng `JSON.parse(res)` thay vì `res.json()`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "const data = await res.json();\nreturn data.items;",
+    "explanation": "`Response.json()` đọc body stream bất đồng bộ và trả về một `Promise`. Cần `await res.json()` để lấy dữ liệu thực."
+  },
+  {
+    "id": "bh-js-04",
+    "language": "javascript",
+    "title": "Lỗi Race Condition khi gõ tìm kiếm nhanh trên ô Search",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Async",
+      "Frontend",
+      "Vue",
+      "React"
+    ],
+    "prompt": "Khi người dùng gõ `'re'` rồi gõ tiếp `'react'`, đôi khi kết quả của `'re'` trả về chậm hơn lại ghi đè lên kết quả mới nhất của `'react'`.",
+    "codeLines": [
+      "async function onSearchInput(keyword) {",
+      "  const res = await fetch('/api/jobs?q=' + encodeURIComponent(keyword));",
+      "  const jobs = await res.json();",
+      "  renderJobList(jobs);",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 không hủy request cũ bằng `AbortController` (hoặc không kiểm tra requestId mới nhất) nên phản hồi cũ đến sau sẽ ghi đè UI (Race Condition).",
+      "Dòng 2 dùng `encodeURIComponent` làm sai thứ tự gửi request.",
+      "Dòng 3 phải dùng `JSON.stringify` thay cho `res.json()`.",
+      "Dòng 4 gọi `renderJobList` bên trong hàm `async` bị cấm."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "if (activeCtrl) activeCtrl.abort();\nactiveCtrl = new AbortController();\nconst res = await fetch('/api/jobs?q=' + encodeURIComponent(keyword), { signal: activeCtrl.signal });",
+    "explanation": "Kết hợp Debounce + `AbortController` (hoặc đếm `requestSeq`) để hủy/bỏ qua phản hồi của các truy vấn cũ đã lỗi thời."
+  },
+  {
+    "id": "bh-js-05",
+    "language": "javascript",
+    "title": "Lỗi rò rỉ bộ nhớ (Memory Leak) do không gỡ `window` event listener trong Vue",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Vue",
+      "Frontend",
+      "Performance"
+    ],
+    "prompt": "Component Canvas Studio gắn sự kiện `keydown` lên `window`; mỗi lần mở/đóng trang lại chạy nhân đôi phím tắt Ctrl+Z và tăng RAM dần.",
+    "codeLines": [
+      "export default {",
+      "  mounted() {",
+      "    window.addEventListener('keydown', (e) => this.handleKey(e));",
+      "  },",
+      "  beforeUnmount() {",
+      "    window.removeEventListener('keydown', (e) => this.handleKey(e));",
+      "  }",
+      "};"
+    ],
+    "bugLine": 6,
+    "options": [
+      "Dòng 3 và dòng 6 truyền 2 hàm ẩn danh (arrow function) khác tham chiếu nhau nên `removeEventListener` không bao giờ gỡ được listener cũ; cần lưu cùng 1 reference `this._onKeyDown`.",
+      "Vue 3 không hỗ trợ hook `beforeUnmount`, phải dùng `onDestroy`.",
+      "`window` không có phương thức `removeEventListener`.",
+      "Phải truyền tham số thứ 3 `{ once: true }` ở dòng 6."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "mounted() { this._onKey = (e) => this.handleKey(e); window.addEventListener('keydown', this._onKey); },\nbeforeUnmount() { window.removeEventListener('keydown', this._onKey); }",
+    "explanation": "`removeEventListener` chỉ gỡ thành công khi nhận đúng tham chiếu hàm đã đăng ký trong `addEventListener`."
+  },
+  {
+    "id": "bh-js-06",
+    "language": "javascript",
+    "title": "Lỗi `Array.forEach` không chờ `async/await` bên trong",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Async",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Hàm tải đồng bộ 5 file cấu hình in ra `'Hoàn tất'` trước khi bất kỳ file nào tải xong.",
+    "codeLines": [
+      "async function uploadAll(files) {",
+      "  files.forEach(async (file) => {",
+      "    await uploadSingle(file);",
+      "  });",
+      "  console.log('Hoàn tất');",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "`forEach` bỏ qua giá trị Promise trả về từ callback `async`; phải đổi sang `for (const file of files) await uploadSingle(file)` (tuần tự) hoặc `await Promise.all(files.map(uploadSingle))` (song song).",
+      "Dòng 3 không được gọi `await` bên trong arrow function.",
+      "Dòng 5 phải thêm `await console.log('Hoàn tất')`.",
+      "Dòng 1 thiếu từ khóa `return`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "await Promise.all(files.map(file => uploadSingle(file)));\nconsole.log('Hoàn tất');",
+    "explanation": "`Array.prototype.forEach` được thiết kế đồng bộ và luôn trả về `undefined`, không chờ Promise của callback."
+  },
+  {
+    "id": "bh-js-07",
+    "language": "javascript",
+    "title": "Lỗi đột biến (Mutate) mảng gốc khi dùng `.splice()` trong state",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Frontend",
+      "Vue",
+      "React"
+    ],
+    "prompt": "Hàm tạo bản xem trước 3 kỹ năng đầu tiên vô tình làm mất vĩnh viễn các kỹ năng còn lại trong `cv.skills`.",
+    "codeLines": [
+      "function getTopThreeSkills(cv) {",
+      "  if (!cv || !Array.isArray(cv.skills)) return [];",
+      "  return cv.skills.splice(0, 3);",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 dùng `.splice(0, 3)` cắt trực tiếp và làm biến đổi mảng gốc `cv.skills`; phải dùng `.slice(0, 3)` để tạo mảng mới không làm hỏng dữ liệu gốc.",
+      "Dòng 2 dùng `Array.isArray` sai cú pháp.",
+      "Dòng 3 phải viết `splice(0, 2)` vì chỉ số bắt đầu từ 0.",
+      "Không thể gọi phương thức mảng trên thuộc tính của object."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return cv.skills.slice(0, 3);",
+    "explanation": "`splice()` thay đổi mảng gốc (mutating), còn `slice()` trả về bản sao nông của đoạn mảng mà giữ nguyên mảng gốc."
+  },
+  {
+    "id": "bh-js-08",
+    "language": "javascript",
+    "title": "Lỗi `||` nuốt mất giá trị hợp lệ `0` và `false`",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Khi ứng viên đặt `letterSpacing = 0`, hàm cấu hình lại ép về giá trị mặc định `1.2`.",
+    "codeLines": [
+      "function getSpacing(style) {",
+      "  const spacing = style.letterSpacing || 1.2;",
+      "  return spacing;",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng toán tử `||` coi `0` là falsy nên nhảy sang `1.2`; phải dùng Nullish Coalescing `style.letterSpacing ?? 1.2`.",
+      "Dòng 1 không truyền tham số mặc định cho `style`.",
+      "Số `1.2` không hợp lệ trong JavaScript, phải dùng `'1.2'`.",
+      "Dòng 2 phải dùng toán tử `&&` thay cho `||`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "const spacing = style?.letterSpacing ?? 1.2;",
+    "explanation": "Toán tử `??` chỉ dùng giá trị dự phòng khi vế trái là `null` hoặc `undefined`, bảo toàn nguyên vẹn `0`, `false`, và chuỗi rỗng `''`."
+  },
+  {
+    "id": "bh-js-09",
+    "language": "javascript",
+    "title": "Lỗi gán `innerHTML` trực tiếp từ input người dùng (DOM XSS)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Security",
+      "OWASP",
+      "Frontend"
+    ],
+    "prompt": "Khi người dùng nhập tên mẫu CV là `<img src=x onerror=alert(1)>`, trình duyệt thực thi luôn mã JavaScript độc hại.",
+    "codeLines": [
+      "function renderTemplateBadge(name) {",
+      "  const el = document.getElementById('badgeTitle');",
+      "  el.innerHTML = name;",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 gán thẳng chuỗi chưa lọc vào `el.innerHTML` gây lỗ hổng DOM XSS; phải dùng `el.textContent = name` để hiển thị văn bản thuần an toàn.",
+      "Dòng 2 dùng `getElementById` dễ bị XSS hơn `querySelector`.",
+      "Dòng 1 không kiểm tra `typeof name === 'string'`.",
+      "Chỉ cần gọi `name.trim()` trước dòng 3 là chống được XSS."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "el.textContent = name;",
+    "explanation": "`textContent` tự động coi toàn bộ nội dung là văn bản thuần, không phân tích thẻ HTML hay sự kiện `onerror`."
+  },
+  {
+    "id": "bh-js-10",
+    "language": "javascript",
+    "title": "Lỗi `v-for` dùng `index` làm `:key` khi danh sách hỗ trợ xóa/kéo thả",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Vue",
+      "Frontend"
+    ],
+    "prompt": "Trong danh sách Kinh nghiệm CV có nút xóa và kéo thả sắp xếp lại, khi xóa mục đầu tiên thì nội dung ô nhập ở mục tiếp theo bị nhảy sai trạng thái.",
+    "codeLines": [
+      "<div v-for=\"(item, index) in experiences\" :key=\"index\" class=\"exp-row\">",
+      "  <input v-model=\"item.company\" />",
+      "  <button @click=\"removeAt(index)\">Xóa</button>",
+      "</div>"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 dùng `:key=\"index\"` khiến Vue tái sử dụng nhầm DOM/trạng thái cục bộ khi mảng thay đổi thứ tự hoặc xóa phần tử; phải dùng ID duy nhất ổn định như `:key=\"item.id\"`.",
+      "Dòng 2 không được dùng `v-model` bên trong vòng lặp `v-for`.",
+      "Dòng 3 không được truyền `index` vào `removeAt`.",
+      "Cú pháp `(item, index)` bị ngược, phải là `(index, item)`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "<div v-for=\"(item, index) in experiences\" :key=\"item.id\" class=\"exp-row\">",
+    "explanation": "Sử dụng khóa ổn định (`item.id`) giúp Virtual DOM của Vue/React ánh xạ đúng từng phần tử khi thêm, xóa hoặc kéo thả đổi vị trí."
+  },
+  {
+    "id": "bh-py-01",
+    "language": "python",
+    "title": "Lỗi Mutable Default Argument trong Python",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "FastAPI",
+      "Backend",
+      "AI"
+    ],
+    "prompt": "Hàm gom kỹ năng của ứng viên bị dính lẫn kỹ năng của ứng viên trước đó khi không truyền tham số `bucket`.",
+    "codeLines": [
+      "def add_skill(skill: str, bucket: list = []):",
+      "    bucket.append(skill)",
+      "    return bucket"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 đặt giá trị mặc định là `list` khả biến (`[]`), được khởi tạo 1 lần duy nhất lúc định nghĩa hàm và dùng chung cho mọi lần gọi; phải dùng `bucket=None` rồi tạo `[]` bên trong.",
+      "Dòng 2 gọi `.append()` không hỗ trợ kiểu `str`.",
+      "Dòng 3 không nên trả về `bucket`.",
+      "Python không hỗ trợ type hint `: list` trên tham số mặc định."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "def add_skill(skill: str, bucket: list | None = None):\n    if bucket is None:\n        bucket = []\n    bucket.append(skill)\n    return bucket",
+    "explanation": "Tham số mặc định trong Python chỉ được đánh giá 1 lần lúc `def`. Luôn dùng `None` cho list/dict/set mặc định."
+  },
+  {
+    "id": "bh-py-02",
+    "language": "python",
+    "title": "Lỗi chặn Event Loop trong FastAPI `async def`",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "FastAPI",
+      "Async",
+      "AI",
+      "Backend"
+    ],
+    "prompt": "Endpoint AI nhận diện văn bản dùng `async def` nhưng khi 1 người gọi chạy mô hình CPU (3 giây) thì toàn bộ `/health` và request khác bị đứng theo.",
+    "codeLines": [
+      "@app.post('/api/embed')",
+      "async def embed_text(payload: EmbedReq):",
+      "    vec = onnx_model.encode(payload.text)  # CPU-bound blocking",
+      "    return {'dim': len(vec)}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 chạy tác vụ CPU-bound đồng bộ trực tiếp trong `async def` làm block toàn bộ event loop của Uvicorn; nên chuyển route sang `def` thường hoặc bọc bằng `await run_in_threadpool(...)`.",
+      "Dòng 1 dùng `@app.post` không cho phép chạy song song.",
+      "Dòng 4 trả về dict khiến FastAPI bị block.",
+      "ONNX chỉ chạy được nếu gọi `time.sleep(1)` trước dòng 3."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "vec = await run_in_threadpool(onnx_model.encode, payload.text)",
+    "explanation": "Trong FastAPI, hàm `def` thường được tự động chạy trên threadpool, còn `async def` chạy trực tiếp trên event loop chính — mọi lệnh blocking bên trong sẽ chặn toàn bộ server."
+  },
+  {
+    "id": "bh-py-03",
+    "language": "python",
+    "title": "Lỗi đọc toàn bộ file upload vào RAM trước khi kiểm tra dung lượng (OOM)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "FastAPI",
+      "Security",
+      "Performance"
+    ],
+    "prompt": "Nếu kẻ xấu gửi file PDF giả mạo nặng 2GB tới endpoint này, tiến trình FastAPI sẽ bị OOM Killed trước khi kịp kiểm tra giới hạn 5MB.",
+    "codeLines": [
+      "@app.post('/api/parse-pdf')",
+      "async def parse_pdf(file: UploadFile):",
+      "    content = await file.read()",
+      "    if len(content) > 5 * 1024 * 1024:",
+      "        raise HTTPException(413, 'File too large')",
+      "    return {'bytes': len(content)}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 đọc trọn bộ file vào RAM bằng `await file.read()` trước khi kiểm tra kích thước; phải đọc từng chunk 64KB và ngắt ngay khi vượt quá 5MB.",
+      "Dòng 4 tính sai 5MB (`5 * 1000 * 1000` mới đúng).",
+      "Dòng 5 phải trả mã HTTP 400 thay vì 413.",
+      "`UploadFile` tự động chặn file lớn hơn 1MB nên không có lỗi."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "chunks, total = [], 0\nwhile chunk := await file.read(65536):\n    total += len(chunk)\n    if total > 5 * 1024 * 1024: raise HTTPException(413, 'File too large')\n    chunks.append(chunk)",
+    "explanation": "Đọc theo luồng từng khối 64KB bảo vệ RAM VPS nhỏ khỏi tấn công gửi payload khổng lồ."
+  },
+  {
+    "id": "bh-py-04",
+    "language": "python",
+    "title": "Lỗi so sánh chuỗi con (`in`) nhận nhầm 'java' trong 'javascript'",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Regex",
+      "NLP",
+      "AI"
+    ],
+    "prompt": "Bộ lọc kỹ năng báo ứng viên JavaScript khớp kỹ năng Java dù CV không hề biết Java.",
+    "codeLines": [
+      "def has_skill(cv_text: str, skill: str) -> bool:",
+      "    return skill.lower() in cv_text.lower()"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng toán tử `in` khớp chuỗi con bất chấp biên từ (`'java'` nằm trong `'javascript'`, `'git'` trong `'digital'`); cần dùng regex kiểm tra biên từ an toàn `(?<![a-z0-9_])...(?![a-z0-9_#+])`.",
+      "Dòng 2 gọi `.lower()` làm mất ý nghĩa từ khóa kỹ thuật.",
+      "Dòng 1 không được dùng type hint `-> bool`.",
+      "Phải dùng `cv_text.find(skill) >= 0` sẽ khắc phục hoàn toàn lỗi này."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return bool(re.search(rf'(?<![a-z0-9_]){re.escape(skill.lower())}(?![a-z0-9_#+])', cv_text.lower()))",
+    "explanation": "Cần regex có ranh giới từ (hỗ trợ cả `C#`, `C++`, `.NET`) để loại bỏ false positive giữa tên công nghệ ngắn và từ thông thường."
+  },
+  {
+    "id": "bh-py-05",
+    "language": "python",
+    "title": "Lỗi `except:` bắt trơ cả `KeyboardInterrupt` và che giấu lỗi thật",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Clean Code",
+      "Backend"
+    ],
+    "prompt": "Hàm đọc file cấu hình JSON trả về `{}` khi có lỗi nhưng lại chặn luôn Ctrl+C và không ghi log nguyên nhân.",
+    "codeLines": [
+      "def load_config(path):",
+      "    try:",
+      "        with open(path, 'r', encoding='utf-8') as f:",
+      "            return json.load(f)",
+      "    except:",
+      "        return {}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 dùng bare `except:` bắt cả `SystemExit`/`KeyboardInterrupt` và nuốt lỗi im lặng; nên bắt cụ thể `(OSError, json.JSONDecodeError) as ex` kèm ghi log cảnh báo.",
+      "Dòng 3 mở file chế độ `'r'` gây lỗi ghi đè.",
+      "Dòng 4 phải dùng `json.loads(f)` thay vì `json.load(f)`.",
+      "Không được dùng `return` bên trong khối `with`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "except (OSError, json.JSONDecodeError) as ex:\n    logger.warning('Config error: %s', ex)\n    return {}",
+    "explanation": "Bắt ngoại lệ cụ thể giúp không chặn tín hiệu dừng tiến trình và dễ debug khi tệp JSON bị hỏng cú pháp."
+  },
+  {
+    "id": "bh-py-06",
+    "language": "python",
+    "title": "Lỗi dùng `is` để so sánh giá trị chuỗi/số lớn trong Python",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Backend"
+    ],
+    "prompt": "Hàm kiểm tra mã đơn hàng trùng khớp chạy đúng với số nhỏ (`< 256`) nhưng sai ngẫu nhiên với ID lớn (`>= 1000`).",
+    "codeLines": [
+      "def is_same_job(job_id: int, target_id: int) -> bool:",
+      "    return job_id is target_id"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng `is` (so sánh địa chỉ bộ nhớ đối tượng, chỉ trùng ngẫu nhiên ở integer interning `-5..256`); phải dùng `==` để so sánh giá trị.",
+      "Dòng 1 khai báo `int` sai, ID phải là `float`.",
+      "Python không hỗ trợ so sánh số lớn hơn 256.",
+      "Phải dùng `id(job_id) == id(target_id)` thay cho `is`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return job_id == target_id",
+    "explanation": "`is` kiểm tra identity (cùng object trong bộ nhớ), chỉ dùng cho `None`/`True`/`False`. So sánh giá trị số hoặc chuỗi luôn dùng `==`."
+  },
+  {
+    "id": "bh-py-07",
+    "language": "python",
+    "title": "Lỗi không giới hạn kích thước Cache gây rò rỉ RAM (Unbounded Cache)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Performance",
+      "AI",
+      "Backend"
+    ],
+    "prompt": "Server AI lưu vector của mọi CV vào dict toàn cục; sau vài tuần chạy liên tục RAM tăng dần cho đến khi crash.",
+    "codeLines": [
+      "CV_CACHE = {}",
+      "def get_or_encode(cv_hash: str, text: str):",
+      "    if cv_hash not in CV_CACHE:",
+      "        CV_CACHE[cv_hash] = model.encode(text)",
+      "    return CV_CACHE[cv_hash]"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 ghi không giới hạn vào `CV_CACHE` mà không có chính sách đuổi phần tử cũ (LRU); cần dùng `OrderedDict` giới hạn `MAX_SIZE` (hoặc `functools.lru_cache`) kèm `threading.Lock`.",
+      "Dòng 1 không được dùng `dict` lưu mảng numpy.",
+      "Dòng 3 dùng `not in` chậm O(n) trên dictionary.",
+      "Phải gọi `del text` sau dòng 4 để giải phóng `CV_CACHE`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "CV_CACHE[cv_hash] = model.encode(text)\nCV_CACHE.move_to_end(cv_hash)\nwhile len(CV_CACHE) > 256: CV_CACHE.popitem(last=False)",
+    "explanation": "Dict không có giới hạn kích thước sẽ tăng mãi trên server chạy dài ngày. Dùng LRU Cache với trần kích thước cố định giúp RAM luôn ổn định."
+  },
+  {
+    "id": "bh-py-08",
+    "language": "python",
+    "title": "Lỗi ghi file không atomic làm hỏng file chỉ mục khi container tắt đột ngột",
+    "difficulty": "Khó",
+    "tags": [
+      "Python",
+      "Reliability",
+      "Backend",
+      "AI"
+    ],
+    "prompt": "Nếu server bị restart đúng lúc đang lưu `jd_vector_meta.json`, tệp JSON bị cắt nửa chừng gây lỗi không đọc được ở lần khởi động sau.",
+    "codeLines": [
+      "def save_index_meta(path: Path, data: dict):",
+      "    with open(path, 'w', encoding='utf-8') as f:",
+      "        json.dump(data, f, ensure_ascii=False)"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 ghi đè trực tiếp lên file đích (`'w'`) nên nếu mất điện/kill giữa chừng file sẽ bị hỏng; phải ghi ra file `.tmp` rồi gọi `tmp_path.replace(path)` (atomic rename).",
+      "Dòng 3 đặt `ensure_ascii=False` làm hỏng tệp JSON trên Linux.",
+      "Dòng 2 phải mở file với chế độ `'a'` (append).",
+      "Cần dùng `pickle` thay vì `json` để ghi atomic."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "tmp = path.with_suffix('.tmp')\ntmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')\ntmp.replace(path)",
+    "explanation": "Ghi vào tệp tạm cùng thư mục rồi `replace()` đảm bảo tệp đích hoặc giữ nguyên bản cũ, hoặc chuyển trọn vẹn sang bản mới."
+  },
+  {
+    "id": "bh-py-09",
+    "language": "python",
+    "title": "Lỗi lặp đồng thời và xóa khóa khỏi `dict` trong Python",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Collections"
+    ],
+    "prompt": "Hàm xóa các bản ghi điểm 0 khỏi từ điển ném `RuntimeError: dictionary changed size during iteration`.",
+    "codeLines": [
+      "def drop_zero_scores(scores: dict):",
+      "    for k, v in scores.items():",
+      "        if v == 0:",
+      "            del scores[k]"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 xóa khóa trực tiếp trong lúc đang duyệt `scores.items()`; cần duyệt trên `list(scores.keys())` hoặc dùng dict comprehension `{k: v for k, v in scores.items() if v != 0}`.",
+      "Dòng 2 không được unpack `k, v` từ `scores.items()`.",
+      "Dòng 3 phải dùng `v is 0`.",
+      "Python không cho phép dùng từ khóa `del` với dictionary."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return {k: v for k, v in scores.items() if v != 0}",
+    "explanation": "Thay đổi kích thước `dict` trong khi đang lặp trên view `.items()` luôn ném `RuntimeError` trong Python 3."
+  },
+  {
+    "id": "bh-py-10",
+    "language": "python",
+    "title": "Lỗi chia cho 0 khi tính Cosine Similarity trên vector rỗng",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "AI",
+      "NumPy",
+      "Math"
+    ],
+    "prompt": "Khi văn bản rỗng sinh ra vector toàn số `0`, hàm tính Cosine trả về `NaN` làm lỗi toàn bộ phép xếp hạng.",
+    "codeLines": [
+      "def cosine_sim(a: np.ndarray, b: np.ndarray) -> float:",
+      "    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 không kiểm tra mẫu số `denom == 0` khi một trong hai vector có chuẩn bằng 0 (gây `0 / 0 = NaN`); cần kiểm tra `if denom <= 1e-12: return 0.0`.",
+      "Dòng 2 dùng `np.dot` sai, phải dùng `a * b`.",
+      "Hàm `float()` không chuyển được kiểu `np.float32`.",
+      "`np.linalg.norm` luôn trả về số âm."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "denom = float(np.linalg.norm(a) * np.linalg.norm(b))\nreturn 0.0 if denom <= 1e-12 else float(np.dot(a, b) / denom)",
+    "explanation": "Luôn bảo vệ phép chia khi tính độ tương đồng Cosine để tránh `NaN` lan truyền làm hỏng thuật toán sắp xếp."
+  },
+  {
+    "id": "bh-sql-01",
+    "language": "sql",
+    "title": "Lỗi đặt điều kiện lọc bảng phải trong `WHERE` phá vỡ `LEFT JOIN`",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "JOIN",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Truy vấn muốn liệt kê TẤT CẢ công ty kèm số tin đang tuyển (`Status = 1`), kể cả công ty có 0 tin, nhưng các công ty chưa đăng tin đều bị biến mất.",
+    "codeLines": [
+      "SELECT c.Name, COUNT(j.JobID) AS ActiveJobs",
+      "FROM Companies c",
+      "LEFT JOIN Jobs j ON c.CompanyID = j.CompanyID",
+      "WHERE j.Status = 1",
+      "GROUP BY c.CompanyID, c.Name;"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 lọc `WHERE j.Status = 1` loại bỏ toàn bộ hàng có `j.Status IS NULL`, biến `LEFT JOIN` thành `INNER JOIN`; phải chuyển `AND j.Status = 1` lên mệnh đề `ON` ở dòng 3.",
+      "Dòng 1 phải đổi `COUNT(j.JobID)` thành `COUNT(*)`.",
+      "Dòng 3 phải đổi `LEFT JOIN` thành `RIGHT JOIN`.",
+      "Dòng 5 không được group theo 2 cột."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT c.Name, COUNT(j.JobID) AS ActiveJobs\nFROM Companies c\nLEFT JOIN Jobs j ON c.CompanyID = j.CompanyID AND j.Status = 1\nGROUP BY c.CompanyID, c.Name;",
+    "explanation": "Mệnh đề `WHERE` thực thi sau `LEFT JOIN`, nên điều kiện trên bảng bên phải (trừ `IS NULL`) sẽ xóa sạch các dòng không khớp."
+  },
+  {
+    "id": "bh-sql-02",
+    "language": "sql",
+    "title": "Lỗi dùng `= NULL` thay vì `IS NULL` trong SQL",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "NULL",
+      "Backend"
+    ],
+    "prompt": "Câu truy vấn tìm các ứng viên chưa cập nhật địa chỉ luôn trả về 0 dòng dù trong bảng có nhiều hàng `Address` là `NULL`.",
+    "codeLines": [
+      "SELECT UserID, FullName",
+      "FROM Users",
+      "WHERE Address = NULL;"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 viết `Address = NULL` luôn cho kết quả `UNKNOWN` trong logic 3 giá trị của SQL; phải đổi sang `WHERE Address IS NULL`.",
+      "Dòng 3 phải viết `Address == NULL`.",
+      "Dòng 1 thiếu cột `Address` trong `SELECT`.",
+      "Cột kiểu chuỗi trong SQL không thể chứa `NULL`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT UserID, FullName FROM Users WHERE Address IS NULL;",
+    "explanation": "Trong chuẩn SQL, mọi phép so sánh `= NULL` hay `!= NULL` đều trả về `UNKNOWN`. Bắt buộc dùng `IS NULL` / `IS NOT NULL`."
+  },
+  {
+    "id": "bh-sql-03",
+    "language": "sql",
+    "title": "Lỗi dùng hàm tổng hợp `COUNT(*)` trong mệnh đề `WHERE`",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "GROUP BY",
+      "HAVING"
+    ],
+    "prompt": "Truy vấn tìm các công ty có từ 5 tin tuyển dụng trở lên báo lỗi cú pháp SQL Server.",
+    "codeLines": [
+      "SELECT CompanyID, COUNT(*) AS TotalJobs",
+      "FROM Jobs",
+      "WHERE COUNT(*) >= 5",
+      "GROUP BY CompanyID;"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 đặt `COUNT(*) >= 5` trong `WHERE` là sai thứ tự thực thi SQL; phải đặt sau `GROUP BY` bằng mệnh đề `HAVING COUNT(*) >= 5`.",
+      "Dòng 1 không được đặt alias `AS TotalJobs`.",
+      "Dòng 4 phải đặt trước dòng 2.",
+      "Phải đổi `COUNT(*)` thành `SUM(1)` trong `WHERE`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT CompanyID, COUNT(*) AS TotalJobs FROM Jobs GROUP BY CompanyID HAVING COUNT(*) >= 5;",
+    "explanation": "`WHERE` lọc từng dòng trước khi gom nhóm; `HAVING` mới được phép lọc trên kết quả hàm tổng hợp sau `GROUP BY`."
+  },
+  {
+    "id": "bh-sql-04",
+    "language": "sql",
+    "title": "Lỗi vô hiệu hóa Index (Non-SARGable) khi bọc hàm quanh cột có Index",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Indexing",
+      "Performance",
+      "Backend"
+    ],
+    "prompt": "Cột `CreatedAt` đã đánh B-Tree Index trên bảng 5 triệu dòng, nhưng truy vấn lấy tin năm 2026 vẫn bị Full Table Scan.",
+    "codeLines": [
+      "SELECT JobID, Title",
+      "FROM Jobs",
+      "WHERE YEAR(CreatedAt) = 2026;"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 gọi hàm `YEAR(CreatedAt)` trên cột đánh index khiến bộ tối ưu không thể Index Seek (Non-SARGable); nên đổi sang khoảng `CreatedAt >= '2026-01-01' AND CreatedAt < '2027-01-01'`.",
+      "Dòng 1 không chọn cột `CreatedAt` nên index bị bỏ qua.",
+      "SQL không hỗ trợ đánh index trên cột `DATETIME`.",
+      "Chỉ cần thêm `ORDER BY CreatedAt` là sẽ dùng Index Seek."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT JobID, Title FROM Jobs WHERE CreatedAt >= '2026-01-01' AND CreatedAt < '2027-01-01';",
+    "explanation": "Giữ cột nguyên bản ở vế trái của điều kiện so sánh (SARGable) cho phép SQL Server / PostgreSQL thực hiện Index Range Seek cực nhanh."
+  },
+  {
+    "id": "bh-sql-05",
+    "language": "sql",
+    "title": "Lỗi `UPDATE` thiếu mệnh đề `WHERE` cập nhật toàn bảng",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "DML",
+      "Database"
+    ],
+    "prompt": "Script muốn đóng duy nhất tin tuyển dụng `#405` nhưng vô tình đóng sạch toàn bộ 336 tin đang mở.",
+    "codeLines": [
+      "BEGIN TRANSACTION;",
+      "UPDATE Jobs",
+      "SET Status = 0;",
+      "COMMIT;"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 thiếu mệnh đề `WHERE JobID = 405` trước dấu chấm phẩy nên cập nhật toàn bộ bảng `Jobs`.",
+      "Dòng 1 dùng `BEGIN TRANSACTION` làm khóa toàn bảng.",
+      "Dòng 3 gán `Status = 0` không hợp lệ cho kiểu `INT`.",
+      "Dòng 4 phải đổi thành `END TRANSACTION`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "BEGIN TRANSACTION;\nUPDATE Jobs SET Status = 0 WHERE JobID = 405;\nCOMMIT;",
+    "explanation": "Luôn viết và kiểm tra mệnh đề `WHERE` (thậm chí chạy `SELECT` kiểm tra số dòng trước) đối với mọi lệnh `UPDATE`/`DELETE`."
+  },
+  {
+    "id": "bh-sql-06",
+    "language": "sql",
+    "title": "Lỗi `NOT IN` trả về rỗng khi Subquery chứa `NULL`",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "NULL",
+      "Subquery",
+      "Backend"
+    ],
+    "prompt": "Truy vấn tìm tin tuyển dụng chưa có trong bảng lịch phỏng vấn trả về 0 dòng ngay khi có 1 bản ghi `InterviewSchedules.JobID` bị `NULL`.",
+    "codeLines": [
+      "SELECT j.JobID, j.Title",
+      "FROM Jobs j",
+      "WHERE j.JobID NOT IN (",
+      "    SELECT s.JobID FROM InterviewSchedules s",
+      ");"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Nếu subquery trong `NOT IN` có bất kỳ giá trị `NULL` nào, phép so sánh `!= NULL` trả về `UNKNOWN` khiến cả câu truy vấn trả 0 dòng; nên thay bằng `NOT EXISTS` (hoặc lọc `WHERE s.JobID IS NOT NULL`).",
+      "Dòng 4 phải thêm `DISTINCT` mới khắc phục được `NULL`.",
+      "Dòng 1 không được dùng alias bảng `j`.",
+      "SQL không hỗ trợ `NOT IN` với bảng có hơn 100 dòng."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT j.JobID, j.Title FROM Jobs j WHERE NOT EXISTS (SELECT 1 FROM InterviewSchedules s WHERE s.JobID = j.JobID);",
+    "explanation": "`NOT EXISTS` an toàn tuyệt đối với `NULL` và thường có kế hoạch thực thi (Anti Semi Join) hiệu quả hơn `NOT IN`."
+  },
+  {
+    "id": "bh-sql-07",
+    "language": "sql",
+    "title": "Lỗi phân trang `OFFSET/FETCH` không ổn định do thiếu khóa duy nhất trong `ORDER BY`",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Pagination",
+      "Backend"
+    ],
+    "prompt": "Khi nhiều tin tuyển dụng có cùng ngày `CreatedAt`, người dùng chuyển từ Trang 1 sang Trang 2 thấy một số tin bị lặp lại hoặc biến mất.",
+    "codeLines": [
+      "SELECT JobID, Title, CreatedAt",
+      "FROM Jobs",
+      "WHERE Status = 1",
+      "ORDER BY CreatedAt DESC",
+      "OFFSET 10 ROWS FETCH NEXT 10 ROWS ONLY;"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 chỉ `ORDER BY CreatedAt DESC` (không duy nhất) khiến thứ tự các hàng trùng ngày không xác định giữa các trang; phải thêm tie-breaker duy nhất `ORDER BY CreatedAt DESC, JobID DESC`.",
+      "Dòng 5 phải viết `OFFSET 11 ROWS` cho trang 2.",
+      "Dòng 3 lọc `Status = 1` gây trùng dữ liệu phân trang.",
+      "SQL Server không hỗ trợ `OFFSET/FETCH` chung với `WHERE`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "ORDER BY CreatedAt DESC, JobID DESC",
+    "explanation": "Bổ sung khóa chính (`JobID DESC`) làm tiêu chí phụ đảm bảo thứ tự sắp xếp hoàn toàn tất định (deterministic) trên mọi trang."
+  },
+  {
+    "id": "bh-sql-08",
+    "language": "sql",
+    "title": "Lỗi `LIKE '%keyword%'` có dấu `%` đầu không tận dụng được B-Tree Index",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Performance",
+      "Indexing"
+    ],
+    "prompt": "Truy vấn tìm theo tiền tố mã ứng viên (VD bắt đầu bằng `'SCV2026'`) vẫn gây quét toàn bảng dù cột `Code` đã có B-Tree Index.",
+    "codeLines": [
+      "SELECT CandidateID, Code",
+      "FROM Candidates",
+      "WHERE Code LIKE '%SCV2026%';"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 dùng wildcard `%` ở đầu chuỗi (`'%SCV2026%'`) vô hiệu hóa B-Tree Index; khi tìm theo tiền tố phải đổi sang `LIKE 'SCV2026%'` (hoặc dùng Full-Text Search cho tìm giữa chuỗi).",
+      "Toán tử `LIKE` không bao giờ dùng được với B-Tree Index.",
+      "Dòng 3 phải đổi `%` thành `*`.",
+      "Phải chuyển cột `Code` sang kiểu `INT`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "WHERE Code LIKE 'SCV2026%';",
+    "explanation": "B-Tree Index sắp xếp theo thứ tự từ trái sang phải; chỉ `LIKE 'prefix%'` mới dùng được Index Range Scan."
+  },
+  {
+    "id": "bh-sec-01",
+    "language": "csharp",
+    "title": "Lỗ hổng SQL Injection do nối chuỗi trực tiếp vào câu SQL",
+    "difficulty": "Dễ",
+    "tags": [
+      "Security",
+      "OWASP",
+      "SQL",
+      "C#",
+      "Backend"
+    ],
+    "prompt": "Đoạn truy vấn tìm tài khoản theo email dưới đây cho phép kẻ tấn công vượt qua đăng nhập bằng chuỗi `' OR 1=1 --`.",
+    "codeLines": [
+      "public User? FindByEmail(string email)",
+      "{",
+      "    var sql = \"SELECT * FROM Users WHERE Email = '\" + email + \"'\";",
+      "    return _db.Users.FromSqlRaw(sql).FirstOrDefault();",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 nối chuỗi `email` trực tiếp vào câu SQL gây SQL Injection nghiêm trọng; phải dùng truy vấn tham số hóa (`FromSqlInterpolated` hoặc LINQ `_db.Users.FirstOrDefault(u => u.Email == email)`).",
+      "Dòng 4 dùng `FirstOrDefault()` thay vì `Single()` gây SQL Injection.",
+      "Dòng 1 không kiểm tra `email.Contains('@')`.",
+      "Chỉ cần dùng `SELECT Email` thay vì `SELECT *` là hết SQL Injection."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return _db.Users.FirstOrDefault(u => u.Email == email);",
+    "explanation": "Parameterized Query tách biệt hoàn toàn mã lệnh SQL khỏi dữ liệu đầu vào, ngăn triệt để SQL Injection."
+  },
+  {
+    "id": "bh-sec-02",
+    "language": "csharp",
+    "title": "Lỗ hổng lưu mật khẩu bằng MD5 không muối (Weak Hashing)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Security",
+      "OWASP",
+      "Auth",
+      "C#",
+      "Backend"
+    ],
+    "prompt": "Hàm đăng ký tài khoản băm mật khẩu người dùng nhưng rất dễ bị giải mã bằng Rainbow Table / GPU brute-force.",
+    "codeLines": [
+      "public string HashPassword(string password)",
+      "{",
+      "    var bytes = MD5.HashData(Encoding.UTF8.GetBytes(password));",
+      "    return Convert.ToHexString(bytes);",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 dùng `MD5` (quá nhanh, không salt) dễ bị phá bằng Rainbow Table/GPU; phải dùng thuật toán chuyên dụng chậm có salt ngẫu nhiên như `BCrypt`, `Argon2id`, hoặc `PBKDF2` (`PasswordHasher<T>`).",
+      "Dòng 4 dùng `ToHexString` làm lộ mật khẩu, phải đổi sang Base64.",
+      "Dòng 3 dùng `Encoding.UTF8` không an toàn, phải đổi sang ASCII.",
+      "Chỉ cần chạy MD5 hai lần (`MD5(MD5(password))`) là đủ chuẩn OWASP."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);",
+    "explanation": "Mật khẩu bắt buộc băm bằng KDF có work factor và salt riêng cho từng user (Argon2id / BCrypt / PBKDF2)."
+  },
+  {
+    "id": "bh-sec-03",
+    "language": "javascript",
+    "title": "Lỗ hổng Open Redirect khi chuyển hướng sau đăng nhập",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Security",
+      "OWASP",
+      "Web",
+      "Frontend",
+      "Backend"
+    ],
+    "prompt": "Kẻ xấu gửi link `/Account/Login?returnUrl=https://evil-phishing.com`; sau khi đăng nhập thành công, ứng viên bị chuyển thẳng sang trang lừa đảo.",
+    "codeLines": [
+      "function redirectAfterLogin(returnUrl) {",
+      "  if (returnUrl) {",
+      "    window.location.href = returnUrl;",
+      "  } else {",
+      "    window.location.href = '/';",
+      "  }",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 chuyển hướng tới bất kỳ URL nào chưa kiểm định (Open Redirect); phải xác thực đường dẫn nội bộ (bắt đầu bằng `/` nhưng không bắt đầu bằng `//` và cùng `window.location.origin`, hoặc dùng `Url.IsLocalUrl` ở server).",
+      "Dòng 2 phải kiểm tra `returnUrl.length > 0`.",
+      "Dòng 3 phải dùng `window.location.replace` là hết Open Redirect.",
+      "Chỉ cần cấm từ `'http'` là đủ (vẫn lọt `//evil.com`)."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "const isLocal = typeof returnUrl === 'string' && returnUrl.startsWith('/') && !returnUrl.startsWith('//');\nwindow.location.href = isLocal ? returnUrl : '/';",
+    "explanation": "Luôn xác thực `returnUrl` là đường dẫn nội bộ hợp lệ (chặn cả `https://evil.com`, `//evil.com`, `javascript:...`)."
+  },
+  {
+    "id": "bh-sec-04",
+    "language": "csharp",
+    "title": "Lỗ hổng lộ Stack Trace và thông tin nội bộ ra Client ở Production",
+    "difficulty": "Dễ",
+    "tags": [
+      "Security",
+      "OWASP",
+      "ASP.NET Core",
+      "Backend"
+    ],
+    "prompt": "Khi API gặp lỗi SQL ở Production, phản hồi trả nguyên câu truy vấn và tên bảng nội bộ về trình duyệt người dùng.",
+    "codeLines": [
+      "catch (Exception ex)",
+      "{",
+      "    return StatusCode(500, new { error = ex.ToString() });",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 trả thẳng `ex.ToString()` (chứa stack trace, tên bảng, đường dẫn file server) ra client; phải ghi log `ex` ở phía server và chỉ trả thông báo lỗi tổng quát cho người dùng.",
+      "Dòng 1 không được bắt `Exception` trong Controller.",
+      "Dòng 3 phải trả mã `400` thay vì `500`.",
+      "Dòng 3 thiếu `await` trước `StatusCode`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "_logger.LogError(ex, \"Lỗi xử lý yêu cầu\");\nreturn StatusCode(500, new { error = \"Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.\" });",
+    "explanation": "Không bao giờ trả chi tiết ngoại lệ nội bộ (`ex.ToString()`, `ex.StackTrace`) ra giao diện Production để tránh lộ bề mặt tấn công."
+  },
+  {
+    "id": "bh-sec-05",
+    "language": "csharp",
+    "title": "Lỗ hổng Path Traversal khi tải tệp CV theo tên file từ người dùng",
+    "difficulty": "Khó",
+    "tags": [
+      "Security",
+      "OWASP",
+      "File Upload",
+      "C#",
+      "Backend"
+    ],
+    "prompt": "Người dùng truyền `fileName=../../appsettings.json` và tải được nguyên file cấu hình chứa chuỗi kết nối DB!",
+    "codeLines": [
+      "public IActionResult DownloadCv(string fileName)",
+      "{",
+      "    var fullPath = Path.Combine(_env.WebRootPath, \"uploads\", fileName);",
+      "    if (!System.IO.File.Exists(fullPath)) return NotFound();",
+      "    return PhysicalFile(fullPath, \"application/pdf\");",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 ghép trực tiếp `fileName` chứa `../` gây Path Traversal; phải lấy `Path.GetFileName(fileName)` và xác minh `Path.GetFullPath(fullPath)` nằm trong thư mục `uploads` gốc.",
+      "Dòng 4 dùng `System.IO.File.Exists` gây lỗ hổng bảo mật.",
+      "Dòng 5 phải dùng `application/octet-stream` thay cho `application/pdf`.",
+      "`Path.Combine` tự động chặn `../` nên không cần kiểm tra."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var safeName = Path.GetFileName(fileName);\nvar root = Path.GetFullPath(Path.Combine(_env.WebRootPath, \"uploads\"));\nvar fullPath = Path.GetFullPath(Path.Combine(root, safeName));\nif (!fullPath.StartsWith(root + Path.DirectorySeparatorChar)) return BadRequest();",
+    "explanation": "`Path.Combine` không loại bỏ `../` hoặc đường dẫn tuyệt đối. Cần chuẩn hóa bằng `Path.GetFileName` kết hợp kiểm tra tiền tố `Path.GetFullPath`."
+  },
+  {
+    "id": "bh-java-01",
+    "language": "java",
+    "title": "So sánh chuỗi bằng `==` thay vì `.equals()` trong Java",
+    "difficulty": "Dễ",
+    "tags": [
+      "Java",
+      "Backend",
+      "Clean Code"
+    ],
+    "prompt": "Hàm kiểm tra quyền Admin luôn trả về `false` dù chuỗi `role` nhận từ API là `\"ADMIN\"`.",
+    "codeLines": [
+      "public boolean isAdmin(String role) {",
+      "    String normalized = role.trim().toUpperCase();",
+      "    return normalized == \"ADMIN\";",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 dùng `==` so sánh địa chỉ tham chiếu bộ nhớ thay vì nội dung chuỗi; cần đổi thành `\"ADMIN\".equals(normalized)`.",
+      "Dòng 2 gọi `.toUpperCase()` làm thay đổi kiểu dữ liệu sang `char[]`.",
+      "Dòng 1 phải trả về kiểu `Boolean` viết hoa thay vì `boolean`.",
+      "Java không cho phép dùng chuỗi hằng `\"ADMIN\"` trong câu lệnh `return`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return \"ADMIN\".equals(normalized);",
+    "explanation": "Trong Java, `==` so sánh tham chiếu object. `\"ADMIN\".equals(normalized)` vừa so sánh nội dung vừa tránh `NullPointerException`."
+  },
+  {
+    "id": "bh-java-02",
+    "language": "java",
+    "title": "Lỗi `ConcurrentModificationException` khi xóa phần tử trong vòng `for-each`",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Java",
+      "Backend",
+      "Collections"
+    ],
+    "prompt": "Đoạn code lọc bỏ các ứng viên đã hủy đơn bị văng `ConcurrentModificationException` ngay lúc chạy thực tế.",
+    "codeLines": [
+      "public void removeCancelled(List<Application> list) {",
+      "    for (Application app : list) {",
+      "        if (\"CANCELLED\".equals(app.getStatus())) {",
+      "            list.remove(app);",
+      "        }",
+      "    }",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 gọi `list.remove(app)` trực tiếp khi đang duyệt bằng enhanced for-loop; cần dùng `list.removeIf(app -> \"CANCELLED\".equals(app.getStatus()))` hoặc `Iterator.remove()`.",
+      "Dòng 3 so sánh chuỗi ngược thứ tự nên gây ngoại lệ.",
+      "Dòng 2 không được duyệt `List` bằng vòng `for-each`.",
+      "Cần chuyển `List` sang `ArrayList` trước dòng 2 là hết lỗi."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "list.removeIf(app -> \"CANCELLED\".equals(app.getStatus()));",
+    "explanation": "Thay đổi cấu trúc `List` khi đang duyệt bằng iterator ẩn của `for-each` làm hỏng bộ đếm `modCount` và kích hoạt fail-fast `ConcurrentModificationException`."
+  },
+  {
+    "id": "bh-java-03",
+    "language": "java",
+    "title": "`@Transactional` bị vô hiệu khi tự gọi nội bộ (Self-Invocation) trong Spring Boot",
+    "difficulty": "Khó",
+    "tags": [
+      "Java",
+      "Spring",
+      "Backend",
+      "Database"
+    ],
+    "prompt": "Khi `saveOrderAndNotify()` ném `RuntimeException`, dữ liệu trong DB vẫn bị lưu dở dang không rollback dù đã gắn `@Transactional`.",
+    "codeLines": [
+      "@Service",
+      "public class OrderService {",
+      "    public void processOrder(Order o) {",
+      "        this.saveOrderAndNotify(o);",
+      "    }",
+      "    @Transactional",
+      "    public void saveOrderAndNotify(Order o) {",
+      "        orderRepo.save(o);",
+      "        throw new RuntimeException(\"Payment failed\");",
+      "    }",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 gọi trực tiếp `this.saveOrderAndNotify(o)` bỏ qua Spring AOP Proxy nên `@Transactional` không được kích hoạt; cần tách sang bean khác hoặc đặt `@Transactional` ở method ngoài.",
+      "Dòng 9 phải ném `Exception` checked thay vì `RuntimeException` mới rollback.",
+      "Dòng 1 thiếu annotation `@Component` đi kèm `@Service`.",
+      "Spring Boot không hỗ trợ `@Transactional` trên method `void`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "@Transactional\npublic void processOrder(Order o) { ... }",
+    "explanation": "Spring AOP tạo proxy bọc quanh bean. Mọi lời gọi nội bộ qua `this.` đều đi thẳng vào đối tượng gốc, bỏ qua interceptor mở/rollback transaction."
+  },
+  {
+    "id": "bh-java-04",
+    "language": "java",
+    "title": "Nối chuỗi bằng `+` trong vòng lặp lớn gây tốn bộ nhớ O(n²)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Java",
+      "Performance",
+      "Backend"
+    ],
+    "prompt": "Hàm xuất file CSV 50.000 dòng chạy mất hơn 15 giây và kích hoạt GC liên tục.",
+    "codeLines": [
+      "public String buildCsv(List<String> rows) {",
+      "    String csv = \"\";",
+      "    for (String r : rows) {",
+      "        csv = csv + r + \"\\n\";",
+      "    }",
+      "    return csv;",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 nối `String` bất biến bằng `+` trong vòng lặp tạo hàng vạn object trung gian O(n²); cần dùng `StringBuilder` với `.append()`.",
+      "Dòng 2 gán chuỗi rỗng `\"\"` gây rò rỉ bộ nhớ String Pool.",
+      "Dòng 4 dùng `\"\\n\"` thay vì `System.lineSeparator()` làm chậm vòng lặp.",
+      "Không thể duyệt `List<String>` quá 10.000 phần tử trong Java."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "StringBuilder sb = new StringBuilder();\nfor (String r : rows) sb.append(r).append('\\n');\nreturn sb.toString();",
+    "explanation": "`String` trong Java là bất biến (immutable). Mỗi lần nối tạo mảng ký tự mới và copy toàn bộ chuỗi cũ, cần dùng `StringBuilder` để đạt O(n)."
+  },
+  {
+    "id": "bh-java-05",
+    "language": "java",
+    "title": "Lỗi `NullPointerException` khi unboxing `Integer` từ Map",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Java",
+      "Backend",
+      "Clean Code"
+    ],
+    "prompt": "Endpoint thống kê bị lỗi 500 `NullPointerException` mỗi khi gặp công ty chưa có tin tuyển dụng nào trong Map.",
+    "codeLines": [
+      "public int getJobCount(Map<String, Integer> counts, String company) {",
+      "    int total = counts.get(company);",
+      "    return total;",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 unbox trực tiếp `Integer` (có thể là `null`) sang kiểu nguyên thủy `int`; cần đổi thành `counts.getOrDefault(company, 0)`.",
+      "Dòng 1 không được dùng `String` làm khóa của `Map`.",
+      "Dòng 3 thiếu ép kiểu `(int) total`.",
+      "`Map.get()` luôn trả về `0` khi không có khóa nên lỗi nằm ở dòng 1."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return counts.getOrDefault(company, 0);",
+    "explanation": "Auto-unboxing `null` thành `int` gọi ngầm `null.intValue()` gây `NullPointerException`. `getOrDefault` an toàn và rõ nghĩa."
+  },
+  {
+    "id": "bh-java-06",
+    "language": "java",
+    "title": "Rò rỉ tài nguyên FileInputStream khi quên `try-with-resources`",
+    "difficulty": "Dễ",
+    "tags": [
+      "Java",
+      "Backend",
+      "Performance"
+    ],
+    "prompt": "Server đọc hàng nghìn file CV PDF rồi báo lỗi hệ điều hành `Too many open files`.",
+    "codeLines": [
+      "public byte[] readPdf(Path path) throws IOException {",
+      "    InputStream in = Files.newInputStream(path);",
+      "    return in.readAllBytes();",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 mở `InputStream` nhưng không đóng khi xong hoặc khi có ngoại lệ; cần bọc trong `try (InputStream in = Files.newInputStream(path)) { ... }` hoặc dùng `Files.readAllBytes(path)`.",
+      "Dòng 3 gọi `readAllBytes()` không hoạt động với file PDF.",
+      "Dòng 1 không nên khai báo `throws IOException`.",
+      "Java Garbage Collector tự đóng file ngay lập tức sau câu lệnh `return`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "try (InputStream in = Files.newInputStream(path)) {\n    return in.readAllBytes();\n}",
+    "explanation": "File descriptor là tài nguyên hệ điều hành hữu hạn, không được chờ GC; phải dùng `try-with-resources` để tự động gọi `close()`."
+  },
+  {
+    "id": "bh-java-07",
+    "language": "java",
+    "title": "Lỗi N+1 Query trên JPA/Hibernate khi duyệt quan hệ Lazy",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Java",
+      "Spring",
+      "SQL",
+      "Database",
+      "Performance"
+    ],
+    "prompt": "API trả về 100 tin tuyển dụng phát sinh tới 101 câu lệnh SQL tới cơ sở dữ liệu.",
+    "codeLines": [
+      "List<Job> jobs = jobRepository.findAll();",
+      "List<String> names = new ArrayList<>();",
+      "for (Job j : jobs) {",
+      "    names.add(j.getCompany().getName());",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 truy cập quan hệ `@ManyToOne(fetch = LAZY)` `j.getCompany()` bên trong vòng lặp gây thêm 1 truy vấn SQL cho mỗi job; cần dùng `JOIN FETCH` hoặc `@EntityGraph` ở truy vấn ban đầu.",
+      "Dòng 2 khởi tạo `ArrayList` không truyền dung lượng ban đầu gây ra 100 query.",
+      "Dòng 1 gọi `findAll()` bị cấm trong Spring Data JPA.",
+      "Đổi vòng `for` thành `jobs.stream().map(...)` sẽ giảm về 1 câu SQL duy nhất."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "@Query(\"SELECT j FROM Job j JOIN FETCH j.company\")\nList<Job> findAllWithCompany();",
+    "explanation": "N+1 Query xảy ra khi tải danh sách cha rồi kích hoạt Lazy Loading cho từng bản ghi con trong vòng lặp; cần nạp gộp bằng `JOIN FETCH`."
+  },
+  {
+    "id": "bh-cpp-01",
+    "language": "cpp",
+    "title": "Lỗi tràn bộ đệm (Off-by-One Buffer Overflow) trong vòng lặp mảng",
+    "difficulty": "Dễ",
+    "tags": [
+      "C++",
+      "Security",
+      "Memory"
+    ],
+    "prompt": "Chương trình C++ ghi đè vùng nhớ lân cận và thỉnh thoảng crash `Segmentation fault`.",
+    "codeLines": [
+      "void fillZeros(int arr[], int n) {",
+      "    for (int i = 0; i <= n; i++) {",
+      "        arr[i] = 0;",
+      "    }",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng điều kiện `i <= n` khiến vòng lặp ghi vào `arr[n]` nằm ngoài biên mảng `[0..n-1]`; phải sửa thành `i < n`.",
+      "Dòng 3 gán số `0` làm lỗi con trỏ NULL.",
+      "Dòng 1 phải truyền `int* arr` mới thay đổi được giá trị.",
+      "Dòng 2 phải dùng `++i` thay cho `i++` để tránh tràn mảng."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "for (int i = 0; i < n; ++i) arr[i] = 0;",
+    "explanation": "Mảng C++ đánh chỉ số từ `0` đến `n - 1`. Truy cập `arr[n]` là Undefined Behavior và lỗ hổng Out-of-Bounds Write."
+  },
+  {
+    "id": "bh-cpp-02",
+    "language": "cpp",
+    "title": "Trả về con trỏ tới biến cục bộ trên Stack (Dangling Pointer)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C++",
+      "Memory",
+      "Pointers"
+    ],
+    "prompt": "Hàm tạo số ngẫu nhiên trả về địa chỉ rác, giá trị đọc được bị sai hoàn toàn sau khi thoát hàm.",
+    "codeLines": [
+      "int* createScore(int base) {",
+      "    int score = base + 10;",
+      "    return &score;",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 trả về địa chỉ của biến cục bộ `score` nằm trên Stack (sẽ bị hủy ngay khi hàm kết thúc); nên trả về trực tiếp theo giá trị `int` hoặc dùng `std::unique_ptr<int>`.",
+      "Dòng 2 không được cộng số `10` với tham số `base`.",
+      "Dòng 1 thiếu từ khóa `const` trước `int base`.",
+      "Phải đổi `&score` thành `*score` ở dòng 3."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "int createScore(int base) { return base + 10; }",
+    "explanation": "Biến cục bộ sống trên stack frame của hàm. Trả về con trỏ/tham chiếu tới nó tạo ra Dangling Pointer (Undefined Behavior)."
+  },
+  {
+    "id": "bh-cpp-03",
+    "language": "cpp",
+    "title": "Rò rỉ bộ nhớ vì thiếu `virtual` destructor ở lớp cha đa hình",
+    "difficulty": "Khó",
+    "tags": [
+      "C++",
+      "OOP",
+      "Memory"
+    ],
+    "prompt": "Khi xóa đối tượng `PdfParser` thông qua con trỏ lớp cha `Parser*`, bộ đệm của lớp con không bao giờ được giải phóng.",
+    "codeLines": [
+      "class Parser {",
+      "public:",
+      "    ~Parser() {}",
+      "    virtual void parse() = 0;",
+      "};",
+      "class PdfParser : public Parser {",
+      "    std::vector<char> buffer;",
+      "public:",
+      "    void parse() override {}",
+      "};"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 khai báo destructor `~Parser()` không có `virtual`, nên `delete basePtr` chỉ gọi destructor lớp cha và bỏ qua `~PdfParser()`; cần khai báo `virtual ~Parser() = default;`.",
+      "Dòng 7 dùng `std::vector<char>` không tự giải phóng bộ nhớ.",
+      "Dòng 4 không được gán `= 0` cho hàm ảo.",
+      "Lớp `PdfParser` bắt buộc phải kế thừa `private Parser`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "virtual ~Parser() = default;",
+    "explanation": "Mọi lớp cha dùng cho đa hình (có hàm `virtual`) bắt buộc phải có `virtual` destructor để phép `delete` qua con trỏ lớp cha hủy đúng đối tượng dẫn xuất."
+  },
+  {
+    "id": "bh-cpp-04",
+    "language": "cpp",
+    "title": "Lỗi tràn số nguyên có dấu (Integer Overflow) khi tính điểm giữa",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C++",
+      "Algorithm",
+      "Binary Search"
+    ],
+    "prompt": "Thuật toán tìm kiếm nhị phân hoạt động đúng với mảng nhỏ nhưng bị chỉ số âm khi `left + right` vượt quá `INT_MAX`.",
+    "codeLines": [
+      "int binarySearch(const std::vector<int>& a, int target) {",
+      "    int left = 0, right = (int)a.size() - 1;",
+      "    while (left <= right) {",
+      "        int mid = (left + right) / 2;",
+      "        if (a[mid] == target) return mid;",
+      "        if (a[mid] < target) left = mid + 1; else right = mid - 1;",
+      "    }",
+      "    return -1;",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 tính `(left + right) / 2` có thể tràn số `int` (Signed Integer Overflow); phải sửa thành `left + (right - left) / 2`.",
+      "Dòng 3 điều kiện `left <= right` gây vòng lặp vô hạn.",
+      "Dòng 6 phải gán `left = mid` thay vì `mid + 1`.",
+      "Không được truyền `const std::vector<int>&` vào hàm tìm kiếm."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "int mid = left + (right - left) / 2;",
+    "explanation": "Khi `left` và `right` đều lớn hơn `INT_MAX / 2`, `left + right` tràn sang số âm trong C++. `left + (right - left) / 2` luôn an toàn."
+  },
+  {
+    "id": "bh-cpp-05",
+    "language": "cpp",
+    "title": "Truyền `std::vector` theo giá trị (Pass-by-Value) trong hàm đệ quy/vòng lặp",
+    "difficulty": "Dễ",
+    "tags": [
+      "C++",
+      "Performance",
+      "Memory"
+    ],
+    "prompt": "Hàm chỉ đọc `countMatches` sao chép toàn bộ 1 triệu phần tử mỗi lần gọi khiến CPU tăng 100%.",
+    "codeLines": [
+      "int countMatches(std::vector<int> data, int target) {",
+      "    int cnt = 0;",
+      "    for (int x : data) if (x == target) cnt++;",
+      "    return cnt;",
+      "}"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 truyền `std::vector<int> data` theo giá trị gây deep-copy toàn bộ mảng mỗi lần gọi; cần đổi thành tham chiếu hằng `const std::vector<int>& data`.",
+      "Dòng 3 dùng `for (int x : data)` bị chậm hơn vòng `while`.",
+      "Dòng 2 phải khởi tạo `long long cnt = 0`.",
+      "C++ tự động truyền `std::vector` theo tham chiếu nên không tốn bộ nhớ."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "int countMatches(const std::vector<int>& data, int target)",
+    "explanation": "Truyền container lớn theo giá trị sẽ cấp phát bộ nhớ heap mới và copy toàn bộ phần tử; dùng `const T&` tốn O(1) bộ nhớ."
+  },
+  {
+    "id": "bh-cpp-06",
+    "language": "cpp",
+    "title": "Giải phóng mảng `new[]` sai cách bằng `delete` thay vì `delete[]`",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C++",
+      "Memory",
+      "Clean Code"
+    ],
+    "prompt": "Công cụ Valgrind/AddressSanitizer báo lỗi `alloc-dealloc-mismatch` tại hàm xử lý bộ đệm.",
+    "codeLines": [
+      "void processBuffer(size_t n) {",
+      "    char* buf = new char[n];",
+      "    buf[0] = 'A';",
+      "    delete buf;",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 dùng `delete buf` cho vùng nhớ cấp phát bằng `new char[n]` (Undefined Behavior); phải dùng `delete[] buf` hoặc tốt nhất là `std::vector<char> buf(n)`.",
+      "Dòng 2 không thể dùng `size_t` làm kích thước mảng động.",
+      "Dòng 3 gán ký tự `'A'` làm hỏng null-terminator.",
+      "Phải gọi `free(buf)` thay cho `delete`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "std::vector<char> buf(n);\nbuf[0] = 'A';",
+    "explanation": "`new[]` phải luôn đi cặp với `delete[]`. Trong C++ hiện đại (RAII), nên dùng `std::vector` hoặc `std::unique_ptr<char[]>`."
+  },
+  {
+    "id": "bh-ts-01",
+    "language": "typescript",
+    "title": "Rò rỉ bộ nhớ khi quên dọn dẹp `addEventListener` trong `useEffect` (React)",
+    "difficulty": "Dễ",
+    "tags": [
+      "TypeScript",
+      "React",
+      "Frontend",
+      "Performance"
+    ],
+    "prompt": "Mỗi lần chuyển tab ra vào trang CV, sự kiện `keydown` lại chạy lặp 2 lần, 3 lần, 4 lần và rò rỉ RAM.",
+    "codeLines": [
+      "useEffect(() => {",
+      "  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };",
+      "  window.addEventListener('keydown', onKey);",
+      "}, [onClose]);"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 đăng ký listener trên `window` nhưng `useEffect` thiếu hàm cleanup `return () => window.removeEventListener('keydown', onKey);`.",
+      "Dòng 4 không được đưa `onClose` vào mảng dependency.",
+      "Dòng 2 phải dùng `document.onkeydown = onKey` sẽ tự dọn dẹp.",
+      "`useEffect` tự động gỡ bỏ tất cả listener khi component unmount."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "useEffect(() => {\n  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };\n  window.addEventListener('keydown', onKey);\n  return () => window.removeEventListener('keydown', onKey);\n}, [onClose]);",
+    "explanation": "Listener gắn vào đối tượng toàn cục `window` tồn tại ngoài vòng đời component nên bắt buộc phải gỡ bỏ trong cleanup function của `useEffect`."
+  },
+  {
+    "id": "bh-ts-02",
+    "language": "typescript",
+    "title": "Đột biến trực tiếp (Mutate) mảng state React khiến giao diện không render lại",
+    "difficulty": "Dễ",
+    "tags": [
+      "TypeScript",
+      "React",
+      "Frontend"
+    ],
+    "prompt": "Người dùng bấm nút thêm kỹ năng mới, dữ liệu mảng có tăng nhưng giao diện React không hề hiển thị kỹ năng mới.",
+    "codeLines": [
+      "const [skills, setSkills] = useState<string[]>(['React']);",
+      "function addSkill(name: string) {",
+      "  skills.push(name);",
+      "  setSkills(skills);",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3-4 mutate trực tiếp mảng `skills` và truyền lại cùng tham chiếu cũ nên React `Object.is` coi state không đổi; cần dùng `setSkills(prev => [...prev, name])`.",
+      "Dòng 1 khai báo kiểu `useState<string[]>` không hợp lệ trong TypeScript.",
+      "Hàm `addSkill` bắt buộc phải là `async` mới cập nhật được state.",
+      "Dòng 3 phải dùng `skills.unshift(name)` thay cho `push`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "setSkills(prev => [...prev, name]);",
+    "explanation": "React so sánh state theo tham chiếu (shallow comparison). Mutate mảng cũ giữ nguyên reference khiến React bỏ qua re-render."
+  },
+  {
+    "id": "bh-ts-03",
+    "language": "typescript",
+    "title": "Lỗi Stale Closure khi gọi `setCount(count + 1)` nhiều lần liên tiếp",
+    "difficulty": "Trung bình",
+    "tags": [
+      "TypeScript",
+      "React",
+      "Frontend"
+    ],
+    "prompt": "Nút '+2 điểm thưởng' gọi `setScore(score + 1)` hai lần nhưng điểm thực tế chỉ tăng lên 1.",
+    "codeLines": [
+      "const [score, setScore] = useState(0);",
+      "const addTwo = () => {",
+      "  setScore(score + 1);",
+      "  setScore(score + 1);",
+      "};"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Cả hai lệnh dòng 3-4 đều đọc cùng giá trị `score` cũ trong closure của lần render hiện tại; cần dùng functional updater `setScore(prev => prev + 1)`.",
+      "React cấm gọi `setScore` hai lần trong cùng một hàm.",
+      "Dòng 1 phải truyền `useState(0 as number)` mới cộng được.",
+      "Cần đặt `await` trước dòng 3 để đợi state cập nhật."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "setScore(prev => prev + 1);\nsetScore(prev => prev + 1);",
+    "explanation": "State updates trong React được gom batch bất đồng bộ. Functional updater `prev => prev + 1` luôn lấy giá trị mới nhất trong hàng đợi."
+  },
+  {
+    "id": "bh-ts-04",
+    "language": "typescript",
+    "title": "Dùng index mảng làm `key` khi danh sách có thể xóa/sắp xếp lại",
+    "difficulty": "Trung bình",
+    "tags": [
+      "TypeScript",
+      "React",
+      "Frontend"
+    ],
+    "prompt": "Khi xóa mục kinh nghiệm đầu tiên trong trình sửa CV, nội dung đang gõ dở ở ô input của mục thứ 2 bị nhảy nhầm sang mục khác.",
+    "codeLines": [
+      "{experiences.map((exp, idx) => (",
+      "  <ExperienceRow key={idx} item={exp} onDelete={handleDelete} />",
+      "))}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng `key={idx}` (vị trí mảng) khiến React tái sử dụng sai state nội bộ của component khi xóa/đảo phần tử; phải dùng ID ổn định duy nhất như `key={exp.id}`.",
+      "Dòng 1 không được dùng hàm `.map()` trong JSX.",
+      "Prop `key` phải là kiểu `string` dài ít nhất 8 ký tự.",
+      "Cần dùng `key={Math.random()}` để sửa lỗi này."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "<ExperienceRow key={exp.id} item={exp} onDelete={handleDelete} />",
+    "explanation": "`key` giúp React nhận diện danh tính từng phần tử qua các lần render. `Math.random()` lại làm unmount/remount liên tục, còn `exp.id` là chuẩn xác."
+  },
+  {
+    "id": "bh-ts-05",
+    "language": "typescript",
+    "title": "Lạm dụng kiểu `any` che mất lỗi `undefined` lúc chạy thực tế",
+    "difficulty": "Dễ",
+    "tags": [
+      "TypeScript",
+      "Frontend",
+      "Clean Code"
+    ],
+    "prompt": "TypeScript biên dịch báo 0 lỗi, nhưng khi API trả về user thiếu `profile`, trình duyệt văng `TypeError: Cannot read properties of undefined`.",
+    "codeLines": [
+      "function getCity(user: any): string {",
+      "  return user.profile.city.toUpperCase();",
+      "}"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 gán `user: any` vô hiệu hóa kiểm tra kiểu của TypeScript; cần định nghĩa interface rõ ràng với thuộc tính tùy chọn `profile?: { city?: string }` và dùng optional chaining `?.`.",
+      "Dòng 2 không được gọi `.toUpperCase()` trên kiểu `string`.",
+      "TypeScript không kiểm tra lỗi `null`/`undefined` kể cả khi có interface.",
+      "Phải đổi kiểu trả về thành `any` ở dòng 1."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "interface User { profile?: { city?: string }; }\nfunction getCity(user: User): string {\n  return (user.profile?.city ?? '').toUpperCase();\n}",
+    "explanation": "`any` tắt toàn bộ hệ thống kiểm tra kiểu tĩnh. Định nghĩa kiểu rõ + `strictNullChecks` + `?.` bắt lỗi ngay lúc code."
+  },
+  {
+    "id": "bh-ts-06",
+    "language": "typescript",
+    "title": "Vòng lặp gọi API vô hạn vì thiếu mảng dependency trong `useEffect`",
+    "difficulty": "Dễ",
+    "tags": [
+      "TypeScript",
+      "React",
+      "Frontend",
+      "Performance"
+    ],
+    "prompt": "Mở trang danh sách việc làm thấy tab Network bắn hàng trăm request `/api/jobs` mỗi giây không dừng.",
+    "codeLines": [
+      "useEffect(() => {",
+      "  fetch('/api/jobs')",
+      "    .then(r => r.json())",
+      "    .then(data => setJobs(data));",
+      "});"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 thiếu mảng dependency `[]`, nên mỗi lần `setJobs(data)` làm re-render, `useEffect` lại chạy lại vô hạn; cần truyền `[]` (hoặc dependency cụ thể) kèm `AbortController`.",
+      "Dòng 2 dùng `fetch` không tương thích với `useEffect`.",
+      "Dòng 3 thiếu `return` trước `r.json()`.",
+      "Phải đặt `setJobs` bên ngoài `useEffect`."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "useEffect(() => {\n  const ctrl = new AbortController();\n  fetch('/api/jobs', { signal: ctrl.signal }).then(r => r.json()).then(setJobs).catch(() => {});\n  return () => ctrl.abort();\n}, []);",
+    "explanation": "`useEffect` không có dependency array sẽ chạy sau MỌI lần render, dẫn tới vòng lặp vô hạn nếu bên trong gọi `setState`."
+  },
+  {
+    "id": "bh-ops-01",
+    "language": "dockerfile",
+    "title": "Đóng gói bí mật (API Key / DB Password) vào `ENV` trong Dockerfile",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Docker",
+      "DevOps",
+      "Security",
+      "Backend"
+    ],
+    "prompt": "Đội kiểm thử bảo mật phát hiện mật khẩu CSDL lộ nguyên văn khi chạy `docker history` trên image ứng dụng.",
+    "codeLines": [
+      "FROM mcr.microsoft.com/dotnet/aspnet:8.0",
+      "WORKDIR /app",
+      "ENV DB_PASSWORD=SuperSecret123!",
+      "COPY ./publish .",
+      "ENTRYPOINT [\"dotnet\", \"SmartCV.dll\"]"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 ghi cứng bí mật vào `ENV` khiến nó bị nướng vĩnh viễn vào lớp image; phải xóa khỏi Dockerfile và tiêm qua runtime env / Docker Secrets / Vault lúc chạy container.",
+      "Dòng 1 dùng base image `aspnet:8.0` không hỗ trợ biến môi trường.",
+      "Dòng 3 chỉ cần đổi `ENV` thành `ARG` là sẽ không bao giờ bị lộ trong `docker history`.",
+      "Dòng 4 phải chạy trước dòng 3 để ẩn biến môi trường."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "# Xóa ENV bí mật khỏi Dockerfile; truyền lúc chạy:\n# docker run --env-file .env.prod smartcv:latest",
+    "explanation": "Cả `ENV` lẫn `ARG` trong Dockerfile đều có thể bị đọc lại bằng `docker inspect`/`docker history`. Secrets chỉ được nạp tại runtime."
+  },
+  {
+    "id": "bh-ops-02",
+    "language": "dockerfile",
+    "title": "Làm hỏng Docker Layer Cache khi `COPY . .` trước `pip install`",
+    "difficulty": "Dễ",
+    "tags": [
+      "Docker",
+      "DevOps",
+      "Python",
+      "Performance"
+    ],
+    "prompt": "Mỗi lần chỉ sửa 1 dòng comment trong `main.py`, pipeline CI/CD lại phải tải và cài lại toàn bộ thư viện Python mất 4 phút.",
+    "codeLines": [
+      "FROM python:3.11-slim",
+      "WORKDIR /app",
+      "COPY . .",
+      "RUN pip install --no-cache-dir -r requirements.txt",
+      "CMD [\"uvicorn\", \"main:app\", \"--host\", \"0.0.0.0\"]"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 copy toàn bộ mã nguồn trước khi cài thư viện nên mọi thay đổi code đều làm mất cache tầng `pip install`; cần `COPY requirements.txt .` -> `RUN pip install ...` rồi mới `COPY . .`.",
+      "Dòng 4 dùng cờ `--no-cache-dir` làm mất Docker build cache.",
+      "Dòng 1 image `python:3.11-slim` không hỗ trợ layer cache.",
+      "Dòng 5 phải dùng `ENTRYPOINT` thay `CMD` mới giữ được cache."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "COPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY . .",
+    "explanation": "Docker xây dựng cache tuần tự từ trên xuống. Tách `COPY requirements.txt` lên trước giúp chỉ cài lại thư viện khi file dependencies thực sự đổi."
+  },
+  {
+    "id": "bh-ops-03",
+    "language": "http",
+    "title": "Cấu hình CORS `AllowAnyOrigin` kết hợp `AllowCredentials` gây lỗi trình duyệt & bảo mật",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Security",
+      "API",
+      "Backend",
+      "DevOps"
+    ],
+    "prompt": "Frontend gọi API có gửi Cookie đăng nhập bị lỗi CORS hoặc mở toang lỗ hổng đọc dữ liệu từ mọi tên miền lạ.",
+    "codeLines": [
+      "builder.Services.AddCors(options => {",
+      "    options.AddPolicy(\"Default\", p => p",
+      "        .AllowAnyOrigin()",
+      "        .AllowAnyMethod()",
+      "        .AllowCredentials());",
+      "});"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3-5 kết hợp `AllowAnyOrigin()` với `AllowCredentials()` bị chuẩn CORS cấm và ASP.NET Core ném ngoại lệ lúc khởi động; phải khai báo rõ danh sách tên miền tin cậy bằng `.WithOrigins(\"https://app.smartcv.vn\")`.",
+      "Dòng 4 phải đổi thành `WithMethods(\"GET\")` mới dùng được Cookie.",
+      "CORS chỉ áp dụng cho ứng dụng mobile chứ không áp dụng cho trình duyệt.",
+      "Xóa dòng 5 `AllowCredentials()` là vẫn gửi được Cookie HttpOnly bình thường."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": ".WithOrigins(\"https://smartcv.vn\", \"http://localhost:5173\")\n.AllowAnyHeader()\n.AllowAnyMethod()\n.AllowCredentials()",
+    "explanation": "Theo đặc tả Fetch/CORS, `Access-Control-Allow-Origin: *` không bao giờ được phép đi cùng `Access-Control-Allow-Credentials: true` để tránh đánh cắp dữ liệu phiên."
+  },
+  {
+    "id": "bh-ops-04",
+    "language": "bash",
+    "title": "Cấp quyền `chmod -R 777` trên thư mục upload sản xuất (Linux)",
+    "difficulty": "Dễ",
+    "tags": [
+      "Linux",
+      "Security",
+      "DevOps"
+    ],
+    "prompt": "Script triển khai chạy lệnh phân quyền nhanh khiến mọi tiến trình và người dùng hệ thống đều có thể sửa/thực thi file upload.",
+    "codeLines": [
+      "#!/usr/bin/env bash",
+      "mkdir -p /var/www/smartcv/uploads",
+      "chmod -R 777 /var/www/smartcv/uploads",
+      "systemctl restart smartcv.service"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 cấp quyền ghi và thực thi cho tất cả mọi người (`777`) vi phạm nguyên tắc đặc quyền tối thiểu; cần gán đúng chủ sở hữu `chown` cho user chạy service và dùng `750` (thư mục) / `640` (file).",
+      "Dòng 2 dùng cờ `-p` tạo thư mục ẩn không đọc được.",
+      "Dòng 4 phải dùng `reboot` thay vì `systemctl restart`.",
+      "Thư mục upload bắt buộc phải có quyền execute (`+x`) cho mọi file PDF."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "chown -R www-data:www-data /var/www/smartcv/uploads\nchmod 750 /var/www/smartcv/uploads",
+    "explanation": "File upload không bao giờ được cấp quyền thực thi hay world-writable (`777`), phòng ngừa leo thang đặc quyền và webshell."
+  },
+  {
+    "id": "bh-ops-05",
+    "language": "http",
+    "title": "Dùng HTTP `GET` để thực hiện thao tác xóa dữ liệu (Vi phạm Idempotency & CSRF)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "API",
+      "Security",
+      "Backend",
+      "Web"
+    ],
+    "prompt": "Khi trình duyệt hoặc trình quét link (prefetch/bot) đi qua trang quản trị, nhiều CV của người dùng tự động bị xóa.",
+    "codeLines": [
+      "[HttpGet(\"/Resume/Delete/{id}\")]",
+      "public async Task<IActionResult> Delete(int id) {",
+      "    await _resumeRepo.DeleteAsync(id);",
+      "    return RedirectToAction(\"MyResumes\");",
+      "}"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 dùng `[HttpGet]` cho hành động xóa làm thay đổi dữ liệu (dễ bị kích hoạt bởi prefetch, crawler và tấn công CSRF qua thẻ `<img>`); phải đổi sang `[HttpPost]` hoặc `[HttpDelete]` kèm `[ValidateAntiForgeryToken]` và kiểm tra quyền sở hữu.",
+      "Dòng 4 không được gọi `RedirectToAction` sau khi xóa.",
+      "Dòng 2 phải trả về `IActionResult` đồng bộ không có `async`.",
+      "Chỉ cần ẩn nút xóa bằng CSS là không còn rủi ro."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "[HttpPost(\"/Resume/Delete/{id}\")]\n[ValidateAntiForgeryToken]\npublic async Task<IActionResult> Delete(int id) { ... }",
+    "explanation": "HTTP `GET` phải là phương thức an toàn (safe & read-only). Mọi thao tác tạo/sửa/xóa bắt buộc dùng `POST`/`PUT`/`DELETE` kèm chống CSRF và kiểm tra chủ sở hữu."
+  },
+  {
+    "id": "bh-ops-06",
+    "language": "dockerfile",
+    "title": "Chạy Container ứng dụng bằng tài khoản `root` mặc định",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Docker",
+      "DevOps",
+      "Security",
+      "Linux"
+    ],
+    "prompt": "Nếu kẻ tấn công khai thác được lỗi RCE trong container, chúng có toàn quyền `root` để cài công cụ và tìm cách thoát container.",
+    "codeLines": [
+      "FROM node:20-alpine",
+      "WORKDIR /app",
+      "COPY package*.json ./",
+      "RUN npm ci --omit=dev",
+      "COPY . .",
+      "CMD [\"node\", \"server.js\"]"
+    ],
+    "bugLine": 6,
+    "options": [
+      "Thiếu chỉ thị `USER node` (non-root user) trước `CMD` ở dòng 6 khiến tiến trình Node.js chạy với quyền `root` mặc định trong container.",
+      "Dòng 4 chạy `npm ci` bắt buộc phải giữ quyền `root` lúc runtime.",
+      "Image `node:20-alpine` không có user nào khác ngoài `root`.",
+      "Dòng 6 phải thêm `sudo node server.js` để tăng bảo mật."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "RUN chown -R node:node /app\nUSER node\nCMD [\"node\", \"server.js\"]",
+    "explanation": "Best practice bảo mật Docker luôn chuyển sang user không phải root (`USER node` hoặc `USER app`) trước khi chạy tiến trình ứng dụng."
+  }
+]

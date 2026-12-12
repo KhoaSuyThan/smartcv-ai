@@ -46,6 +46,8 @@ namespace DoAnCS.Data
         public DbSet<CandidateInterviewEvent> CandidateInterviewEvents { get; set; } // Lịch phỏng vấn & nhắc hẹn cá nhân (SMARTCV-21)
         public DbSet<RecruitmentNote> RecruitmentNotes { get; set; } // Ghi chú tuyển dụng có cấu trúc (SMARTCV-21)
         public DbSet<CompanyJoinRequest> CompanyJoinRequests { get; set; } // Yêu cầu HR gia nhập doanh nghiệp (SEC-02)
+        public DbSet<ResumeViewDailyStat> ResumeViewDailyStats { get; set; } // Thống kê lượt xem CV tổng hợp theo ngày
+        public DbSet<ResumeViewDedupKey> ResumeViewDedupKeys { get; set; } // Khóa băm ẩn danh chống trùng lặp lượt xem theo ngày
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -390,6 +392,57 @@ namespace DoAnCS.Data
             modelBuilder.Entity<UpgradeRequest>(entity =>
             {
                 entity.HasIndex(u => u.OrderCode);
+            });
+
+            // Filtered Unique Index cho Slug chia sẻ công khai (tránh trùng và cho phép nhiều NULL)
+            modelBuilder.Entity<Resume>()
+                .HasIndex(r => r.Slug)
+                .IsUnique()
+                .HasFilter("[Slug] IS NOT NULL")
+                .HasDatabaseName("UX_Resumes_Slug");
+
+            // Cấu hình Analytics lượt xem CV (Privacy-by-Design)
+            modelBuilder.Entity<ResumeViewDailyStat>(entity =>
+            {
+                entity.Property(s => s.ViewDateUtc).HasColumnType("date");
+
+                entity.HasIndex(s => new
+                {
+                    s.ResumeID,
+                    s.ViewDateUtc,
+                    s.SourceChannel,
+                    s.ReferrerGroup,
+                    s.ViewerType,
+                    s.RegionBucket
+                })
+                .IsUnique()
+                .HasDatabaseName("UX_ResumeViewDailyStats_Key");
+
+                entity.HasIndex(s => s.ViewDateUtc)
+                      .HasDatabaseName("IX_ResumeViewDailyStats_Date");
+
+                entity.HasOne(s => s.Resume)
+                      .WithMany(r => r.ViewDailyStats)
+                      .HasForeignKey(s => s.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ResumeViewDedupKey>(entity =>
+            {
+                entity.Property(k => k.ViewDateUtc).HasColumnType("date");
+                entity.Property(k => k.VisitorHash).HasColumnType("CHAR(64)");
+
+                entity.HasIndex(k => new { k.ResumeID, k.ViewDateUtc, k.VisitorHash })
+                      .IsUnique()
+                      .HasDatabaseName("UX_ResumeViewDedupKeys_Resume_Date_Hash");
+
+                entity.HasIndex(k => k.ViewDateUtc)
+                      .HasDatabaseName("IX_ResumeViewDedupKeys_Date");
+
+                entity.HasOne(k => k.Resume)
+                      .WithMany(r => r.ViewDedupKeys)
+                      .HasForeignKey(k => k.ResumeID)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

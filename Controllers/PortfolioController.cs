@@ -11,6 +11,7 @@ using Microsoft.Extensions.Caching.Memory;
 using DoAnCS.Data;
 using DoAnCS.Models;
 using DoAnCS.Models.ViewModels;
+using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
 {
@@ -18,12 +19,17 @@ namespace DoAnCS.Controllers
     public class PortfolioController : BaseController
     {
         private readonly AppDbContext _context;
-        private readonly IMemoryCache _cache;
+        private readonly IPublicShareAccessService _shareAccess;
+        private readonly ICvViewAnalyticsService _viewAnalytics;
 
-        public PortfolioController(AppDbContext context, IMemoryCache cache)
+        public PortfolioController(
+            AppDbContext context,
+            IPublicShareAccessService shareAccess,
+            ICvViewAnalyticsService viewAnalytics)
         {
             _context = context;
-            _cache = cache;
+            _shareAccess = shareAccess;
+            _viewAnalytics = viewAnalytics;
         }
 
         /// <summary>
@@ -31,62 +37,141 @@ namespace DoAnCS.Controllers
         /// Ví dụ: /p/nguyen-van-a-a3e090
         /// </summary>
         [HttpGet("/p/{slug}")]
-        public async Task<IActionResult> SlugView(string slug)
+        public async Task<IActionResult> SlugView(string slug, string? preview = null)
         {
             if (string.IsNullOrWhiteSpace(slug))
             {
                 return RedirectToAction("Index", "Home");
             }
 
-            // 1. Tìm CV đang bật công khai (IsPublic == true)
+            // Chặn dò quét ID số qua /p/{id}: Slug chia sẻ hợp lệ không bao giờ toàn số
+            if (Regex.IsMatch(slug.Trim(), @"^\d+$"))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            string normalizedSlug = _shareAccess.NormalizeSlug(slug);
+            if (string.IsNullOrWhiteSpace(normalizedSlug))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            // 1. Tìm CV theo slug và kiểm tra phân quyền tập trung (Authorization + Passcode)
             var resume = await _context.Resumes
                 .Include(r => r.User)
                 .Include(r => r.ResumeSections)
-                .FirstOrDefaultAsync(r => r.Slug == slug && r.IsPublic);
+                .FirstOrDefaultAsync(r => r.Slug == normalizedSlug);
 
-            if (resume == null)
+            var access = await _shareAccess.EvaluateAccessAsync(HttpContext, resume);
+            if (access.DeniedNotFound || resume == null)
             {
-                // Thử kiểm tra nếu slug là UserID hợp lệ
-                if (int.TryParse(slug, out int userId))
-                {
-                    return RedirectToAction(nameof(UserView), new { id = userId });
-                }
+                return RenderNotFoundWithHeaders();
+            }
 
-                ViewBag.ErrorMessage = "Hồ sơ hoặc trang Portfolio này không tồn tại, hoặc chủ sở hữu đã tắt chế độ chia sẻ công khai.";
-                return View("NotFound");
+            if (access.RequiresPasscode)
+            {
+                string gateRobots = _shareAccess.GetRobotsDirective(resume, isGateOrError: true);
+                ViewData["RobotsMeta"] = gateRobots;
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, gateRobots, noStore: true);
+
+                return View("PasscodeGate", new SharePasscodeGateViewModel
+                {
+                    Slug = resume.Slug ?? normalizedSlug,
+                    TargetType = "portfolio",
+                    ReturnUrl = $"/p/{resume.Slug ?? normalizedSlug}"
+                });
             }
 
             var user = resume.User;
             if (user == null)
             {
-                ViewBag.ErrorMessage = "Không tìm thấy thông tin tài khoản sở hữu hồ sơ này.";
-                return View("NotFound");
+                return RenderNotFoundWithHeaders();
             }
 
-            // 2. Chống DoS & Thổi phồng lượt xem: Debounce ViewCount qua MemoryCache
-            TryIncrementViewCount(resume);
+            bool isActualOwner = CurrentUserId > 0 && CurrentUserId == user.UserID;
+            bool isGuestPreview = isActualOwner && string.Equals(preview, "guest", StringComparison.OrdinalIgnoreCase);
 
-            // 3. Lấy danh sách các CV công khai khác của ứng viên
-            var publicResumes = await _context.Resumes
-                .Where(r => r.UserID == user.UserID && r.IsPublic)
-                .OrderByDescending(r => r.UpdatedAt)
-                .ToListAsync();
+            // 2. Ghi nhận lượt xem qua dịch vụ Analytics tập trung (không ghi khi chủ sở hữu đang xem trước chế độ khách)
+            if (!isGuestPreview)
+            {
+                await _viewAnalytics.RecordViewAsync(HttpContext, resume, CvViewAnalyticsService.ChannelPortfolio);
+            }
+
+            // 3. Chỉ hiển thị đúng 1 CV chính đang xem trên trang Portfolio
+            var visiblePublicResumes = new List<Resume> { resume };
 
             // 4. Kiểm tra quyền xem thông tin liên hệ nhạy cảm (PII: Email, SĐT)
-            bool isAuthorized = CheckViewerAuthorization(user.UserID);
+            bool isAuthorized = !isGuestPreview && CheckViewerAuthorization(user.UserID);
 
-            var model = BuildPortfolioViewModel(user, publicResumes, resume, isAuthorized);
+            string robotsDirective = _shareAccess.GetRobotsDirective(resume);
+            ViewData["RobotsMeta"] = robotsDirective;
+            bool hasPasscode = !string.IsNullOrWhiteSpace(resume.SharePasscodeHash);
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: hasPasscode || !resume.IsPublic);
+
+            var model = BuildPortfolioViewModel(user, visiblePublicResumes, resume, isAuthorized, isGuestPreview);
             return View("Index", model);
         }
 
         /// <summary>
-        /// Đường dẫn công khai theo UserID: /portfolio/{id}
-        /// Áp dụng cơ chế chống dò quét ID (Anti-Enumeration / Anti-IDOR)
+        /// Xác thực Passcode chia sẻ cho cả Portfolio (/p/{slug}) và CV (/cv/p/{slug}).
+        /// Cấp Signed HttpOnly Cookie gắn với ShareTokenVersion khi thành công.
+        /// </summary>
+        [HttpPost("/p/{slug}/unlock")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UnlockPasscode(string slug, [FromForm] string? passcode, [FromForm] string? targetType)
+        {
+            string normalizedSlug = _shareAccess.NormalizeSlug(slug);
+            string normalizedTarget = string.Equals(targetType, "cv", StringComparison.OrdinalIgnoreCase) ? "cv" : "portfolio";
+
+            if (string.IsNullOrWhiteSpace(normalizedSlug) || Regex.IsMatch(normalizedSlug, @"^\d+$"))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            var resume = await _context.Resumes
+                .FirstOrDefaultAsync(r => r.Slug == normalizedSlug && r.IsPublic);
+
+            if (resume == null || string.IsNullOrWhiteSpace(resume.SharePasscodeHash))
+            {
+                return RenderNotFoundWithHeaders();
+            }
+
+            var verify = _shareAccess.VerifyPasscodeWithRateLimit(HttpContext, resume, passcode);
+            if (!verify.Success)
+            {
+                string gateRobots = _shareAccess.GetRobotsDirective(resume, isGateOrError: true);
+                ViewData["RobotsMeta"] = gateRobots;
+                _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, gateRobots, noStore: true);
+
+                return View("PasscodeGate", new SharePasscodeGateViewModel
+                {
+                    Slug = resume.Slug ?? normalizedSlug,
+                    TargetType = normalizedTarget,
+                    ReturnUrl = normalizedTarget == "cv" ? $"/cv/p/{resume.Slug}" : $"/p/{resume.Slug}",
+                    ErrorMessage = verify.ErrorMessage,
+                    IsRateLimited = verify.IsRateLimited
+                });
+            }
+
+            _shareAccess.IssuePasscodeGrantCookie(HttpContext, resume);
+            string redirectUrl = normalizedTarget == "cv" ? $"/cv/p/{resume.Slug}" : $"/p/{resume.Slug}";
+            return Redirect(redirectUrl);
+        }
+
+        /// <summary>
+        /// Đường dẫn quản trị/xem trước nội bộ theo UserID: /portfolio/{id}
+        /// Chặn hoàn toàn khách vãng lai dò quét ID tuần tự (chỉ Owner hoặc Admin mới được phép).
         /// </summary>
         [HttpGet("/portfolio/{id:int}")]
         public async Task<IActionResult> UserView(int id)
         {
-            if (id <= 0) return View("NotFound");
+            if (id <= 0) return RenderNotFoundWithHeaders();
+
+            bool isOwnerOrAdmin = (CurrentUserId > 0 && CurrentUserId == id) || User.IsInRole("Admin");
+            if (!isOwnerOrAdmin)
+            {
+                return RenderNotFoundWithHeaders();
+            }
 
             var user = await _context.Users
                 .Include(u => u.Resumes)
@@ -95,8 +180,7 @@ namespace DoAnCS.Controllers
 
             if (user == null)
             {
-                ViewBag.ErrorMessage = "Không tìm thấy hồ sơ ứng viên tương ứng với mã yêu cầu.";
-                return View("NotFound");
+                return RenderNotFoundWithHeaders();
             }
 
             // Lọc danh sách CV công khai thực tế
@@ -105,32 +189,33 @@ namespace DoAnCS.Controllers
                 .OrderByDescending(r => r.UpdatedAt)
                 .ToList();
 
-            bool isOwnerOrAdmin = (CurrentUserId > 0 && CurrentUserId == user.UserID) || User.IsInRole("Admin");
-
-            // BẢO MẬT CHỐNG DÒ QUÉT (Anti-Enumeration):
-            // Nếu ứng viên chưa bật công khai bất kỳ CV nào, chặn hoàn toàn khách vãng lai dò quét ID
-            if (!publicResumes.Any() && !isOwnerOrAdmin)
-            {
-                ViewBag.ErrorMessage = "Hồ sơ ứng viên này hiện đang ở chế độ riêng tư.";
-                return View("NotFound");
-            }
-
-            // Chuẩn hóa URL bảo mật: Chuyển hướng sang /p/{slug} để không làm lộ UserID tuần tự trên thanh địa chỉ
-            var featuredResume = publicResumes.FirstOrDefault();
+            // Ưu tiên CV được người dùng khóa chọn làm Portfolio chính (PrimaryPortfolioResumeId)
+            var featuredResume = (user.PrimaryPortfolioResumeId.HasValue
+                    ? publicResumes.FirstOrDefault(r => r.ResumeID == user.PrimaryPortfolioResumeId.Value)
+                    : null)
+                ?? publicResumes.FirstOrDefault();
             if (featuredResume != null && !string.IsNullOrEmpty(featuredResume.Slug))
             {
                 return RedirectToAction(nameof(SlugView), new { slug = featuredResume.Slug });
             }
 
-            // Trường hợp người dùng chưa sinh slug nhưng là chủ sở hữu hoặc admin xem thử
-            if (featuredResume != null)
-            {
-                TryIncrementViewCount(featuredResume);
-            }
+            string robotsDirective = _shareAccess.GetRobotsDirective(featuredResume, isGateOrError: true);
+            ViewData["RobotsMeta"] = robotsDirective;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: true);
 
             bool isAuthorized = CheckViewerAuthorization(user.UserID);
             var model = BuildPortfolioViewModel(user, publicResumes, featuredResume, isAuthorized);
             return View("Index", model);
+        }
+
+        private IActionResult RenderNotFoundWithHeaders()
+        {
+            Response.StatusCode = 404;
+            string robotsDirective = _shareAccess.GetRobotsDirective(null, isGateOrError: true);
+            ViewData["RobotsMeta"] = robotsDirective;
+            _shareAccess.ApplyRobotsAndCacheHeaders(HttpContext, robotsDirective, noStore: true);
+            ViewBag.ErrorMessage = "Hồ sơ hoặc trang Portfolio này không tồn tại, hoặc chủ sở hữu đã tắt chế độ chia sẻ công khai.";
+            return View("NotFound");
         }
 
         // ================= PRIVATE SECURITY & HELPER METHODS =================
@@ -147,42 +232,7 @@ namespace DoAnCS.Controllers
             return false;
         }
 
-        /// <summary>
-        /// Cơ chế phòng chống DoS và gian lận lượt xem:
-        /// Giới hạn mỗi IP chỉ được tăng tối đa 1 lượt xem cho 1 CV trong 30 phút.
-        /// Bỏ qua các bot crawler tự động.
-        /// </summary>
-        private void TryIncrementViewCount(Resume resume)
-        {
-            try
-            {
-                if (CurrentUserId > 0 && CurrentUserId == resume.UserID) return;
-
-                // Lọc bỏ bot/crawler phổ biến
-                string userAgent = Request.Headers["User-Agent"].ToString().ToLowerInvariant();
-                if (userAgent.Contains("bot") || userAgent.Contains("crawler") || userAgent.Contains("spider") || 
-                    userAgent.Contains("curl") || userAgent.Contains("python-requests") || userAgent.Contains("postman"))
-                {
-                    return;
-                }
-
-                string clientIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-                string cacheKey = $"portfolio_view_{resume.ResumeID}_{clientIp}";
-
-                if (!_cache.TryGetValue(cacheKey, out _))
-                {
-                    resume.ViewCount += 1;
-                    _context.SaveChanges();
-                    _cache.Set(cacheKey, true, TimeSpan.FromMinutes(30));
-                }
-            }
-            catch (Exception)
-            {
-                // Không để lỗi tăng view làm gián đoạn việc tải trang
-            }
-        }
-
-        private PortfolioViewModel BuildPortfolioViewModel(User user, List<Resume> publicResumes, Resume? featuredResume, bool isAuthorized)
+        private PortfolioViewModel BuildPortfolioViewModel(User user, List<Resume> publicResumes, Resume? featuredResume, bool isAuthorized, bool isGuestPreview = false)
         {
             string hostUrl = $"{Request.Scheme}://{Request.Host}";
             string shareUrl = featuredResume != null && !string.IsNullOrEmpty(featuredResume.Slug)
@@ -223,11 +273,17 @@ namespace DoAnCS.Controllers
                 IsOpenToWork = user.IsOpenToWork,
                 IsPro = user.IsPro,
                 IsViewerAuthorized = isAuthorized,
-                TotalViews = publicResumes.Sum(r => r.ViewCount),
+                IsOwner = !isGuestPreview && CurrentUserId > 0 && CurrentUserId == user.UserID,
+                IsGuestPreview = isGuestPreview,
+                TotalViews = featuredResume?.ViewCount ?? publicResumes.Sum(r => r.ViewCount),
                 PortfolioUrl = shareUrl,
+                ActiveSlug = featuredResume?.Slug,
+                HasPasscode = featuredResume != null && !string.IsNullOrWhiteSpace(featuredResume.SharePasscodeHash),
+                AllowSearchIndexing = featuredResume != null && featuredResume.AllowSearchIndexing && string.IsNullOrWhiteSpace(featuredResume.SharePasscodeHash),
                 SocialLinks = ParseSocialLinks(user.PortfolioLinks),
-                Skills = ParseSkills(user.Skills),
-                PublicResumes = publicResumes.Select(r => new PortfolioResumeItem
+                Skills = MergePortfolioSkills(user.Skills, featuredResume),
+                Awards = ExtractAwardsFromResume(featuredResume),
+                PublicResumes = (featuredResume != null ? new List<Resume> { featuredResume } : publicResumes.Take(1).ToList()).Select(r => new PortfolioResumeItem
                 {
                     ResumeID = r.ResumeID,
                     Title = string.IsNullOrWhiteSpace(r.Title) ? "Hồ sơ CV" : r.Title,
@@ -236,6 +292,7 @@ namespace DoAnCS.Controllers
                     UpdatedAt = r.UpdatedAt,
                     ViewCount = r.ViewCount,
                     FileUploadUrl = r.FileUploadUrl,
+                    HasPasscode = !string.IsNullOrWhiteSpace(r.SharePasscodeHash),
                     IsVueCV = (r.Title != null && r.Title.StartsWith("CV Vue:")) || !string.IsNullOrEmpty(r.JsonContent)
                 }).ToList()
             };
@@ -247,6 +304,160 @@ namespace DoAnCS.Controllers
             }
 
             return model;
+        }
+
+        /// <summary>Gộp kỹ năng từ hồ sơ User và CV chính (hỗ trợ Vue, Canvas, PDF đã lọc) khử trùng lặp.</summary>
+        private List<string> MergePortfolioSkills(string? userSkills, Resume? featuredResume)
+        {
+            var merged = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AddSkill(string? raw)
+            {
+                var clean = Regex.Replace(raw ?? "", "<[^>]*>", " ").Trim();
+                if (clean.Length >= 2 && seen.Add(clean))
+                {
+                    merged.Add(clean);
+                }
+            }
+
+            foreach (var s in ParseSkills(userSkills)) AddSkill(s);
+
+            if (featuredResume != null && !string.IsNullOrWhiteSpace(featuredResume.JsonContent))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(featuredResume.JsonContent);
+                    var root = doc.RootElement;
+
+                    void ReadSkillArray(JsonElement arr)
+                    {
+                        if (arr.ValueKind != JsonValueKind.Array) return;
+                        foreach (var item in arr.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String)
+                            {
+                                foreach (var part in (item.GetString() ?? "").Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
+                                    AddSkill(part);
+                            }
+                            else if (item.ValueKind == JsonValueKind.Object)
+                            {
+                                string? val = item.TryGetProperty("name", out var np) ? np.GetString()
+                                    : (item.TryGetProperty("title", out var tp) ? tp.GetString() : null);
+                                if (!string.IsNullOrWhiteSpace(val))
+                                {
+                                    foreach (var part in val.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+                                        AddSkill(part);
+                                }
+                            }
+                        }
+                    }
+
+                    if (root.TryGetProperty("skills", out var rootSkills)) ReadSkillArray(rootSkills);
+
+                    if (root.TryGetProperty("sections", out var sections))
+                    {
+                        if (sections.ValueKind == JsonValueKind.Object)
+                        {
+                            foreach (var prop in sections.EnumerateObject())
+                            {
+                                var key = prop.Name.ToLowerInvariant();
+                                if ((key == "skills" || key == "it_skills") && prop.Value.TryGetProperty("items", out var items))
+                                    ReadSkillArray(items);
+                            }
+                        }
+                        else if (sections.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var sec in sections.EnumerateArray())
+                            {
+                                var id = sec.TryGetProperty("id", out var idp) ? (idp.GetString() ?? "").ToLowerInvariant() : "";
+                                if ((id == "skills" || id == "it_skills") && sec.TryGetProperty("items", out var items))
+                                    ReadSkillArray(items);
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return merged.Take(24).ToList();
+        }
+
+        /// <summary>Trích xuất danh sách Chứng chỉ &amp; Giải thưởng từ CV chính cho trang Portfolio.</summary>
+        private List<PortfolioAwardItem> ExtractAwardsFromResume(Resume? featuredResume)
+        {
+            var awards = new List<PortfolioAwardItem>();
+            if (featuredResume == null || string.IsNullOrWhiteSpace(featuredResume.JsonContent)) return awards;
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void ReadAwardArray(JsonElement arr)
+            {
+                if (arr.ValueKind != JsonValueKind.Array) return;
+                foreach (var item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        var title = Regex.Replace(item.GetString() ?? "", "<[^>]*>", " ").Trim();
+                        if (!string.IsNullOrWhiteSpace(title) && seen.Add(title))
+                            awards.Add(new PortfolioAwardItem { Title = title });
+                    }
+                    else if (item.ValueKind == JsonValueKind.Object)
+                    {
+                        string title = (item.TryGetProperty("name", out var np) ? np.GetString()
+                            : (item.TryGetProperty("title", out var tp) ? tp.GetString() : "")) ?? "";
+                        title = Regex.Replace(title, "<[^>]*>", " ").Trim();
+                        if (string.IsNullOrWhiteSpace(title) || !seen.Add(title)) continue;
+
+                        string? year = item.TryGetProperty("year", out var yp) ? yp.GetString()
+                            : (item.TryGetProperty("time", out var tmp) ? tmp.GetString()
+                            : (item.TryGetProperty("date", out var dp) ? dp.GetString() : null));
+                        string? issuer = item.TryGetProperty("issuer", out var ip) ? ip.GetString()
+                            : (item.TryGetProperty("organization", out var op) ? op.GetString()
+                            : (item.TryGetProperty("description", out var descp) ? descp.GetString() : null));
+
+                        awards.Add(new PortfolioAwardItem
+                        {
+                            Title = title,
+                            Year = year?.Trim(),
+                            Issuer = issuer != null ? Regex.Replace(issuer, "<[^>]*>", " ").Trim() : null
+                        });
+                    }
+                }
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(featuredResume.JsonContent);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("certifications", out var rootCerts)) ReadAwardArray(rootCerts);
+                if (root.TryGetProperty("awards", out var rootAwards)) ReadAwardArray(rootAwards);
+
+                if (root.TryGetProperty("sections", out var sections))
+                {
+                    static bool IsAwardKey(string k) => k is "awards" or "certifications" or "certificates" or "honors";
+                    if (sections.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in sections.EnumerateObject())
+                        {
+                            if (IsAwardKey(prop.Name.ToLowerInvariant()) && prop.Value.TryGetProperty("items", out var items))
+                                ReadAwardArray(items);
+                        }
+                    }
+                    else if (sections.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var sec in sections.EnumerateArray())
+                        {
+                            var id = sec.TryGetProperty("id", out var idp) ? (idp.GetString() ?? "").ToLowerInvariant() : "";
+                            if (IsAwardKey(id) && sec.TryGetProperty("items", out var items))
+                                ReadAwardArray(items);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return awards.Take(12).ToList();
         }
 
         /// <summary>

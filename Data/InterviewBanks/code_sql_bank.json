@@ -1,0 +1,925 @@
+[
+  {
+    "id": "sql-01",
+    "title": "Lọc nhân viên phòng Engineering có lương > 2700",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "SELECT",
+      "WHERE",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Từ bảng `employees(emp_id, full_name, dept_id, salary, manager_id, hire_year)`, lấy cột `full_name`, `salary` của nhân viên thuộc `dept_id = 1` có `salary > 2700`, sắp xếp lương giảm dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT full_name, salary\nFROM employees\n-- Viết điều kiện lọc và sắp xếp tại đây\n;",
+    "solutionSql": "SELECT full_name, salary FROM employees WHERE dept_id = 1 AND salary > 2700 ORDER BY salary DESC;",
+    "orderSensitive": true,
+    "explanation": "Kết hợp mệnh đề `WHERE` với toán tử `AND` và sắp xếp `ORDER BY salary DESC`.",
+    "expectedColumns": [
+      "full_name",
+      "salary"
+    ],
+    "expectedRows": [
+      [
+        "An",
+        3200
+      ],
+      [
+        "Chi",
+        2900
+      ]
+    ]
+  },
+  {
+    "id": "sql-02",
+    "title": "Đếm số lượng nhân viên theo từng phòng ban",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "JOIN",
+      "GROUP BY",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Lấy `dept_name` và `emp_count` (số nhân viên thuộc phòng ban đó, bao gồm cả phòng ban có 0 nhân viên), sắp xếp theo `dept_name` tăng dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT d.dept_name, COUNT(e.emp_id) AS emp_count\nFROM departments d\n-- Dùng LEFT JOIN để không mất phòng ban rỗng\n;",
+    "solutionSql": "SELECT d.dept_name, COUNT(e.emp_id) AS emp_count FROM departments d LEFT JOIN employees e ON d.dept_id = e.dept_id GROUP BY d.dept_id, d.dept_name ORDER BY d.dept_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Phải dùng `LEFT JOIN` và `COUNT(e.emp_id)` (không dùng `COUNT(*)`) để phòng `HR` không có nhân viên vẫn trả về `0`.",
+    "expectedColumns": [
+      "dept_name",
+      "emp_count"
+    ],
+    "expectedRows": [
+      [
+        "Engineering",
+        3
+      ],
+      [
+        "HR",
+        0
+      ],
+      [
+        "Marketing",
+        2
+      ],
+      [
+        "Sales",
+        2
+      ]
+    ]
+  },
+  {
+    "id": "sql-03",
+    "title": "Tổng doanh thu đơn hàng đã thanh toán theo khách hàng",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "JOIN",
+      "SUM",
+      "GROUP BY",
+      "Data"
+    ],
+    "prompt": "Tính tổng `amount` (`total_spent`) cho mỗi khách hàng chỉ tính các đơn có `status = 'PAID'`. Trả về `name`, `total_spent` sắp xếp `total_spent` giảm dần.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT c.name, SUM(o.amount) AS total_spent\nFROM customers c\n-- Ghép với orders và lọc PAID\n;",
+    "solutionSql": "SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'PAID' GROUP BY c.customer_id, c.name ORDER BY total_spent DESC;",
+    "orderSensitive": true,
+    "explanation": "Lọc `o.status = 'PAID'` trước khi gom nhóm bằng `GROUP BY` và cộng tổng `SUM(o.amount)`.",
+    "expectedColumns": [
+      "name",
+      "total_spent"
+    ],
+    "expectedRows": [
+      [
+        "Lan",
+        1400
+      ],
+      [
+        "Minh",
+        900
+      ],
+      [
+        "Nam",
+        300
+      ]
+    ]
+  },
+  {
+    "id": "sql-04",
+    "title": "Tìm khách hàng chưa từng có đơn hàng nào",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "LEFT JOIN",
+      "NULL",
+      "Backend"
+    ],
+    "prompt": "Trả về `customer_id`, `name` của các khách hàng trong bảng `customers` chưa có bất kỳ bản ghi nào trong bảng `orders`.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT c.customer_id, c.name\nFROM customers c\n-- Tìm khách hàng không khớp trong orders\n;",
+    "solutionSql": "SELECT c.customer_id, c.name FROM customers c LEFT JOIN orders o ON c.customer_id = o.customer_id WHERE o.order_id IS NULL ORDER BY c.customer_id;",
+    "orderSensitive": true,
+    "explanation": "Kỹ thuật Anti-Join kinh điển bằng `LEFT JOIN ... WHERE o.order_id IS NULL` hoặc `NOT EXISTS`.",
+    "expectedColumns": [
+      "customer_id",
+      "name"
+    ],
+    "expectedRows": [
+      [
+        4,
+        "Oanh"
+      ]
+    ]
+  },
+  {
+    "id": "sql-05",
+    "title": "Lọc phòng ban có mức lương trung bình >= 2500",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "GROUP BY",
+      "HAVING",
+      "Data"
+    ],
+    "prompt": "Trả về `dept_name` và `avg_salary` (làm tròn nguyên bằng `ROUND(AVG(salary))`) của các phòng ban có lương trung bình `>= 2500`, sắp xếp `avg_salary` giảm dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT d.dept_name, ROUND(AVG(e.salary)) AS avg_salary\nFROM departments d\nJOIN employees e ON d.dept_id = e.dept_id\n-- GROUP BY và HAVING\n;",
+    "solutionSql": "SELECT d.dept_name, ROUND(AVG(e.salary)) AS avg_salary FROM departments d JOIN employees e ON d.dept_id = e.dept_id GROUP BY d.dept_id, d.dept_name HAVING AVG(e.salary) >= 2500 ORDER BY avg_salary DESC;",
+    "orderSensitive": true,
+    "explanation": "Điều kiện lọc trên hàm tổng hợp (`AVG`) phải viết trong `HAVING`, không thể đặt trong `WHERE`.",
+    "expectedColumns": [
+      "dept_name",
+      "avg_salary"
+    ],
+    "expectedRows": [
+      [
+        "Engineering",
+        2900.0
+      ],
+      [
+        "Sales",
+        2500.0
+      ]
+    ]
+  },
+  {
+    "id": "sql-06",
+    "title": "Liệt kê việc làm đang mở cùng tên công ty tại TP.HCM",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "JOIN",
+      "WHERE",
+      "Backend"
+    ],
+    "prompt": "Lấy `title`, `company_name`, `salary_max` của các tin có `is_active = 1` thuộc công ty ở `city = 'HCM'`, sắp xếp `salary_max` giảm dần.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT j.title, c.company_name, j.salary_max\nFROM jobs j\nJOIN companies c ON j.company_id = c.company_id\n-- Lọc tin active tại HCM\n;",
+    "solutionSql": "SELECT j.title, c.company_name, j.salary_max FROM jobs j JOIN companies c ON j.company_id = c.company_id WHERE j.is_active = 1 AND c.city = 'HCM' ORDER BY j.salary_max DESC;",
+    "orderSensitive": true,
+    "explanation": "Join `jobs` với `companies` theo `company_id` và áp dụng đồng thời 2 điều kiện lọc.",
+    "expectedColumns": [
+      "title",
+      "company_name",
+      "salary_max"
+    ],
+    "expectedRows": [
+      [
+        "Backend .NET",
+        "TechViet",
+        2500
+      ],
+      [
+        "Frontend Vue",
+        "TechViet",
+        2000
+      ]
+    ]
+  },
+  {
+    "id": "sql-07",
+    "title": "Tìm danh sách nhân viên và tên quản lý trực tiếp (Self Join)",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "Self Join",
+      "Backend"
+    ],
+    "prompt": "Lấy `full_name` (nhân viên) và `manager_name` (tên quản lý trực tiếp dựa trên `manager_id`). Chỉ lấy nhân viên CÓ quản lý, sắp xếp `full_name` tăng dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT e.full_name, m.full_name AS manager_name\nFROM employees e\n-- Self Join bảng employees\n;",
+    "solutionSql": "SELECT e.full_name, m.full_name AS manager_name FROM employees e JOIN employees m ON e.manager_id = m.emp_id ORDER BY e.full_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Dùng Self-Join (`INNER JOIN employees m ON e.manager_id = m.emp_id`) tự động loại các quản lý cấp cao có `manager_id IS NULL`.",
+    "expectedColumns": [
+      "full_name",
+      "manager_name"
+    ],
+    "expectedRows": [
+      [
+        "Binh",
+        "An"
+      ],
+      [
+        "Chi",
+        "An"
+      ],
+      [
+        "Em",
+        "Dung"
+      ],
+      [
+        "Huy",
+        "Giang"
+      ]
+    ]
+  },
+  {
+    "id": "sql-08",
+    "title": "Đếm số lượt ứng tuyển và điểm cao nhất của từng tin tuyển dụng",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "GROUP BY",
+      "MAX",
+      "COUNT"
+    ],
+    "prompt": "Trả về `title`, `app_count` và `top_score` cho các tin có ít nhất 1 hồ sơ ứng tuyển, sắp xếp `top_score` giảm dần.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT j.title, COUNT(a.app_id) AS app_count, MAX(a.score) AS top_score\nFROM jobs j\nJOIN applications a ON j.job_id = a.job_id\n-- Gom nhóm và sắp xếp\n;",
+    "solutionSql": "SELECT j.title, COUNT(a.app_id) AS app_count, MAX(a.score) AS top_score FROM jobs j JOIN applications a ON j.job_id = a.job_id GROUP BY j.job_id, j.title ORDER BY top_score DESC;",
+    "orderSensitive": true,
+    "explanation": "Kết hợp `INNER JOIN` với `COUNT` và `MAX` theo từng `job_id`.",
+    "expectedColumns": [
+      "title",
+      "app_count",
+      "top_score"
+    ],
+    "expectedRows": [
+      [
+        "AI Engineer",
+        2,
+        95
+      ],
+      [
+        "Frontend Vue",
+        1,
+        91
+      ],
+      [
+        "Backend .NET",
+        2,
+        88
+      ]
+    ]
+  },
+  {
+    "id": "sql-09",
+    "title": "Tìm nhân viên có lương cao hơn mức trung bình toàn công ty",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Subquery",
+      "AVG",
+      "Data"
+    ],
+    "prompt": "Lấy `full_name`, `salary` của những nhân viên có lương lớn hơn mức lương trung bình của toàn bảng `employees`, sắp xếp `salary` giảm dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT full_name, salary\nFROM employees\nWHERE salary > ( /* Subquery */ )\nORDER BY salary DESC;",
+    "solutionSql": "SELECT full_name, salary FROM employees WHERE salary > (SELECT AVG(salary) FROM employees) ORDER BY salary DESC;",
+    "orderSensitive": true,
+    "explanation": "Dùng Scalar Subquery `(SELECT AVG(salary) FROM employees)` trong mệnh đề `WHERE`.",
+    "expectedColumns": [
+      "full_name",
+      "salary"
+    ],
+    "expectedRows": [
+      [
+        "An",
+        3200
+      ],
+      [
+        "Chi",
+        2900
+      ],
+      [
+        "Binh",
+        2600
+      ]
+    ]
+  },
+  {
+    "id": "sql-10",
+    "title": "Tìm nhân viên có lương cao hơn quản lý trực tiếp",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Self Join",
+      "Backend"
+    ],
+    "prompt": "Trong bảng `employees`, kiểm tra và lấy `full_name`, `salary` của nhân viên có lương `>=` lương quản lý trực tiếp (`manager_id`), sắp xếp theo `full_name`.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT e.full_name, e.salary\nFROM employees e\nJOIN employees m ON e.manager_id = m.emp_id\n-- So sánh lương nhân viên và quản lý\n;",
+    "solutionSql": "SELECT e.full_name, e.salary FROM employees e JOIN employees m ON e.manager_id = m.emp_id WHERE e.salary >= m.salary ORDER BY e.full_name;",
+    "orderSensitive": true,
+    "explanation": "Self Join nối từng nhân viên với chính quản lý của họ rồi so sánh `e.salary >= m.salary`.",
+    "expectedColumns": [
+      "full_name",
+      "salary"
+    ],
+    "expectedRows": [
+      [
+        "Huy",
+        2500
+      ]
+    ]
+  },
+  {
+    "id": "sql-11",
+    "title": "Tìm mức lương cao thứ hai phân biệt (Second Highest Salary)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "DISTINCT",
+      "LIMIT",
+      "Backend"
+    ],
+    "prompt": "Trả về 1 dòng duy nhất gồm cột `second_highest_salary` là mức lương cao thứ hai (không tính trùng lặp) trong bảng `employees`.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT DISTINCT salary AS second_highest_salary\nFROM employees\n-- Sắp xếp và dùng LIMIT / OFFSET\n;",
+    "solutionSql": "SELECT DISTINCT salary AS second_highest_salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET 1;",
+    "orderSensitive": true,
+    "explanation": "Dùng `DISTINCT` để tránh trường hợp nhiều người cùng mức lương cao nhất, rồi `ORDER BY DESC LIMIT 1 OFFSET 1`.",
+    "expectedColumns": [
+      "second_highest_salary"
+    ],
+    "expectedRows": [
+      [
+        2900
+      ]
+    ]
+  },
+  {
+    "id": "sql-12",
+    "title": "Tìm khách hàng có từ 2 đơn PAID trở lên",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "GROUP BY",
+      "HAVING",
+      "Data"
+    ],
+    "prompt": "Lấy `name` và `paid_orders` (số đơn `PAID`) của khách hàng có ít nhất 2 đơn đã thanh toán.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT c.name, COUNT(*) AS paid_orders\nFROM customers c\nJOIN orders o ON c.customer_id = o.customer_id\n-- Lọc PAID và HAVING >= 2\n;",
+    "solutionSql": "SELECT c.name, COUNT(*) AS paid_orders FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'PAID' GROUP BY c.customer_id, c.name HAVING COUNT(*) >= 2;",
+    "orderSensitive": false,
+    "explanation": "Lọc `status = 'PAID'` ở `WHERE` và lọc số lượng nhóm ở `HAVING COUNT(*) >= 2`.",
+    "expectedColumns": [
+      "name",
+      "paid_orders"
+    ],
+    "expectedRows": [
+      [
+        "Lan",
+        3
+      ]
+    ]
+  },
+  {
+    "id": "sql-13",
+    "title": "Thống kê doanh thu theo tháng (YYYY-MM)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Date",
+      "GROUP BY",
+      "Data",
+      "BI"
+    ],
+    "prompt": "Tính tổng doanh thu `revenue` theo từng tháng (`substr(order_date, 1, 7) AS month`) chỉ tính đơn `PAID`, sắp xếp theo `month` tăng dần.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT substr(order_date, 1, 7) AS month, SUM(amount) AS revenue\nFROM orders\n-- Lọc đơn PAID và gom nhóm theo tháng\n;",
+    "solutionSql": "SELECT substr(order_date, 1, 7) AS month, SUM(amount) AS revenue FROM orders WHERE status = 'PAID' GROUP BY substr(order_date, 1, 7) ORDER BY month ASC;",
+    "orderSensitive": true,
+    "explanation": "Tách chuỗi `YYYY-MM` bằng `substr(order_date, 1, 7)` rồi gom nhóm theo tháng.",
+    "expectedColumns": [
+      "month",
+      "revenue"
+    ],
+    "expectedRows": [
+      [
+        "2026-01",
+        500
+      ],
+      [
+        "2026-02",
+        1900
+      ],
+      [
+        "2026-03",
+        200
+      ]
+    ]
+  },
+  {
+    "id": "sql-14",
+    "title": "Xếp hạng lương nhân viên trong từng phòng ban (DENSE_RANK)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "Data",
+      "Backend"
+    ],
+    "prompt": "Lấy `dept_name`, `full_name`, `salary` và thứ hạng lương `sal_rank` trong từng phòng ban (dùng `DENSE_RANK() OVER (PARTITION BY ... ORDER BY salary DESC)`), sắp xếp theo `dept_name` tăng dần, `sal_rank` tăng dần, `full_name` tăng dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT d.dept_name, e.full_name, e.salary,\n       DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS sal_rank\nFROM employees e\nJOIN departments d ON e.dept_id = d.dept_id\n-- Sắp xếp kết quả\n;",
+    "solutionSql": "SELECT d.dept_name, e.full_name, e.salary, DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS sal_rank FROM employees e JOIN departments d ON e.dept_id = d.dept_id ORDER BY d.dept_name ASC, sal_rank ASC, e.full_name ASC;",
+    "orderSensitive": true,
+    "explanation": "`DENSE_RANK()` cho phép hai người đồng hạng lương (VD: Giang và Huy cùng 2500 đều hạng 1) mà không bị nhảy cóc hạng tiếp theo.",
+    "expectedColumns": [
+      "dept_name",
+      "full_name",
+      "salary",
+      "sal_rank"
+    ],
+    "expectedRows": [
+      [
+        "Engineering",
+        "An",
+        3200,
+        1
+      ],
+      [
+        "Engineering",
+        "Chi",
+        2900,
+        2
+      ],
+      [
+        "Engineering",
+        "Binh",
+        2600,
+        3
+      ],
+      [
+        "Marketing",
+        "Dung",
+        2100,
+        1
+      ],
+      [
+        "Marketing",
+        "Em",
+        1800,
+        2
+      ],
+      [
+        "Sales",
+        "Giang",
+        2500,
+        1
+      ],
+      [
+        "Sales",
+        "Huy",
+        2500,
+        1
+      ]
+    ]
+  },
+  {
+    "id": "sql-15",
+    "title": "Lấy nhân viên có lương cao hơn trung bình chính phòng ban của họ",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Correlated Subquery",
+      "CTE",
+      "Data"
+    ],
+    "prompt": "Lấy `full_name`, `dept_id`, `salary` của những nhân viên có lương cao hơn mức lương trung bình của chính phòng ban mình, sắp xếp theo `emp_id`.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT e.full_name, e.dept_id, e.salary\nFROM employees e\n-- So sánh với AVG theo cùng dept_id\n;",
+    "solutionSql": "SELECT e.full_name, e.dept_id, e.salary FROM employees e WHERE e.salary > (SELECT AVG(e2.salary) FROM employees e2 WHERE e2.dept_id = e.dept_id) ORDER BY e.emp_id;",
+    "orderSensitive": true,
+    "explanation": "Dùng Correlated Subquery hoặc CTE tính `AVG(salary)` theo từng `dept_id` rồi join lại để so sánh.",
+    "expectedColumns": [
+      "full_name",
+      "dept_id",
+      "salary"
+    ],
+    "expectedRows": [
+      [
+        "An",
+        1,
+        3200
+      ],
+      [
+        "Dung",
+        2,
+        2100
+      ]
+    ]
+  },
+  {
+    "id": "sql-16",
+    "title": "Phân loại mức lương nhân viên bằng CASE WHEN",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "CASE WHEN",
+      "Data",
+      "BI"
+    ],
+    "prompt": "Đếm số lượng nhân viên theo nhóm `salary_tier`: `'High'` nếu `salary >= 2800`, `'Mid'` nếu `2200 <= salary < 2800`, còn lại `'Entry'`. Trả về `salary_tier`, `cnt` sắp xếp theo `salary_tier` tăng dần.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT CASE\n         WHEN salary >= 2800 THEN 'High'\n         WHEN salary >= 2200 THEN 'Mid'\n         ELSE 'Entry'\n       END AS salary_tier,\n       COUNT(*) AS cnt\nFROM employees\n-- Gom nhóm và sắp xếp\n;",
+    "solutionSql": "SELECT CASE WHEN salary >= 2800 THEN 'High' WHEN salary >= 2200 THEN 'Mid' ELSE 'Entry' END AS salary_tier, COUNT(*) AS cnt FROM employees GROUP BY salary_tier ORDER BY salary_tier ASC;",
+    "orderSensitive": true,
+    "explanation": "Kết hợp `CASE WHEN` với `GROUP BY` để phân tầng dữ liệu ngay tại tầng CSDL.",
+    "expectedColumns": [
+      "salary_tier",
+      "cnt"
+    ],
+    "expectedRows": [
+      [
+        "Entry",
+        2
+      ],
+      [
+        "High",
+        2
+      ],
+      [
+        "Mid",
+        3
+      ]
+    ]
+  },
+  {
+    "id": "sql-17",
+    "title": "Tính doanh thu theo thành phố (kể cả thành phố có 0 doanh thu)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "LEFT JOIN",
+      "COALESCE",
+      "Data"
+    ],
+    "prompt": "Trả về `city` và `total_revenue` (dùng `COALESCE(SUM(...), 0)`, chỉ tính đơn `PAID`) cho toàn bộ thành phố có khách hàng, sắp xếp `total_revenue` giảm dần, `city` tăng dần.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT c.city, COALESCE(SUM(o.amount), 0) AS total_revenue\nFROM customers c\nLEFT JOIN orders o ON c.customer_id = o.customer_id AND o.status = 'PAID'\n-- Gom nhóm và sắp xếp\n;",
+    "solutionSql": "SELECT c.city, COALESCE(SUM(o.amount), 0) AS total_revenue FROM customers c LEFT JOIN orders o ON c.customer_id = o.customer_id AND o.status = 'PAID' GROUP BY c.city ORDER BY total_revenue DESC, c.city ASC;",
+    "orderSensitive": true,
+    "explanation": "Điều kiện `o.status = 'PAID'` PHẢI đặt trong mệnh đề `ON` của `LEFT JOIN` (nếu đặt ở `WHERE` sẽ biến thành INNER JOIN và làm mất thành phố `DN`).",
+    "expectedColumns": [
+      "city",
+      "total_revenue"
+    ],
+    "expectedRows": [
+      [
+        "HCM",
+        1700
+      ],
+      [
+        "HN",
+        900
+      ],
+      [
+        "DN",
+        0
+      ]
+    ]
+  },
+  {
+    "id": "sql-18",
+    "title": "Tìm ứng viên có điểm cao nhất trong từng tin tuyển dụng",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "CTE",
+      "Backend"
+    ],
+    "prompt": "Dùng CTE + `ROW_NUMBER()` lấy `title`, `candidate_name`, `score` của ứng viên đứng hạng 1 trong mỗi tin tuyển dụng, sắp xếp theo `score` giảm dần.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "WITH ranked AS (\n  SELECT j.title, a.candidate_name, a.score,\n         ROW_NUMBER() OVER (PARTITION BY a.job_id ORDER BY a.score DESC) AS rn\n  FROM applications a\n  JOIN jobs j ON a.job_id = j.job_id\n)\nSELECT title, candidate_name, score FROM ranked\n-- Lọc hạng 1\n;",
+    "solutionSql": "WITH ranked AS (SELECT j.title, a.candidate_name, a.score, ROW_NUMBER() OVER (PARTITION BY a.job_id ORDER BY a.score DESC) AS rn FROM applications a JOIN jobs j ON a.job_id = j.job_id) SELECT title, candidate_name, score FROM ranked WHERE rn = 1 ORDER BY score DESC;",
+    "orderSensitive": true,
+    "explanation": "Mẫu truy vấn Top-1 per group kinh điển dùng CTE kết hợp `ROW_NUMBER() OVER (PARTITION BY ... ORDER BY ... DESC)`.",
+    "expectedColumns": [
+      "title",
+      "candidate_name",
+      "score"
+    ],
+    "expectedRows": [
+      [
+        "AI Engineer",
+        "An",
+        95
+      ],
+      [
+        "Frontend Vue",
+        "Linh",
+        91
+      ],
+      [
+        "Backend .NET",
+        "Khoa",
+        88
+      ]
+    ]
+  },
+  {
+    "id": "sql-19",
+    "title": "Tính tỷ lệ phần trăm đơn hàng thành công (PAID) trên tổng số đơn",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "CASE WHEN",
+      "Aggregation",
+      "Data"
+    ],
+    "prompt": "Trả về 1 dòng gồm cột `paid_rate_pct` = tỷ lệ phần trăm đơn `PAID` trên tổng số đơn trong bảng `orders`, làm tròn 2 chữ số thập phân.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT -- Tính tỷ lệ % đơn PAID làm tròn 2 chữ số (AS paid_rate_pct)\nFROM orders;",
+    "solutionSql": "SELECT ROUND(100.0 * SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END) / COUNT(*), 2) AS paid_rate_pct FROM orders;",
+    "orderSensitive": false,
+    "explanation": "Nhân `100.0` (số thực) trước khi chia `COUNT(*)` để tránh lỗi chia nguyên (integer division) trong SQLite/SQL Server.",
+    "expectedColumns": [
+      "paid_rate_pct"
+    ],
+    "expectedRows": [
+      [
+        83.33
+      ]
+    ]
+  },
+  {
+    "id": "sql-20",
+    "title": "Tính doanh thu lũy kế (Running Total) theo ngày đơn PAID",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "Data",
+      "BI"
+    ],
+    "prompt": "Với các đơn `status = 'PAID'`, trả về `order_id`, `order_date`, `amount` và `running_total` (tổng cộng dồn `amount` theo thứ tự `order_date ASC, order_id ASC`).",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT order_id, order_date, amount,\n       -- Dùng Window Function SUM(...) OVER (...) AS running_total\nFROM orders\nWHERE status = 'PAID';",
+    "solutionSql": "SELECT order_id, order_date, amount, SUM(amount) OVER (ORDER BY order_date ASC, order_id ASC) AS running_total FROM orders WHERE status = 'PAID' ORDER BY order_date ASC, order_id ASC;",
+    "orderSensitive": true,
+    "explanation": "Hàm cửa sổ `SUM(amount) OVER (ORDER BY ...)` tính tổng lũy kế trong 1 lượt quét mà không cần Self-Join O(n²).",
+    "expectedColumns": [
+      "order_id",
+      "order_date",
+      "amount",
+      "running_total"
+    ],
+    "expectedRows": [
+      [
+        101,
+        "2026-01-10",
+        500,
+        500
+      ],
+      [
+        102,
+        "2026-02-12",
+        700,
+        1200
+      ],
+      [
+        104,
+        "2026-02-20",
+        900,
+        2100
+      ],
+      [
+        105,
+        "2026-02-25",
+        300,
+        2400
+      ],
+      [
+        106,
+        "2026-03-01",
+        200,
+        2600
+      ]
+    ]
+  },
+  {
+    "id": "sql-21",
+    "title": "Top 2 mức lương cao nhất trong từng phòng ban",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "CTE",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Lấy `dept_name`, `full_name`, `salary` của những nhân viên nằm trong Top 2 mức lương cao nhất của từng phòng ban (dùng `DENSE_RANK() <= 2`), sắp xếp theo `dept_name ASC, salary DESC, full_name ASC`.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "WITH ranked AS (\n  -- Dùng DENSE_RANK() OVER (PARTITION BY ... ORDER BY ...)\n)\nSELECT dept_name, full_name, salary FROM ranked;",
+    "solutionSql": "WITH ranked AS (SELECT d.dept_name, e.full_name, e.salary, DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS dr FROM employees e JOIN departments d ON e.dept_id = d.dept_id) SELECT dept_name, full_name, salary FROM ranked WHERE dr <= 2 ORDER BY dept_name ASC, salary DESC, full_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Câu hỏi phỏng vấn SQL kinh điển (LeetCode 185): dùng `DENSE_RANK()` thay vì `ROW_NUMBER()` để không bỏ sót người đồng mức lương.",
+    "expectedColumns": [
+      "dept_name",
+      "full_name",
+      "salary"
+    ],
+    "expectedRows": [
+      [
+        "Engineering",
+        "An",
+        3200
+      ],
+      [
+        "Engineering",
+        "Chi",
+        2900
+      ],
+      [
+        "Marketing",
+        "Dung",
+        2100
+      ],
+      [
+        "Marketing",
+        "Em",
+        1800
+      ],
+      [
+        "Sales",
+        "Giang",
+        2500
+      ],
+      [
+        "Sales",
+        "Huy",
+        2500
+      ]
+    ]
+  },
+  {
+    "id": "sql-22",
+    "title": "Tính chênh lệch giữa đơn hiện tại và đơn trước đó của từng khách hàng (LAG)",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "LAG",
+      "Data"
+    ],
+    "prompt": "Chỉ xét đơn `PAID`, trả về `customer_id`, `order_id`, `amount` và `diff_prev` = `amount - prev_amount` (chênh lệch so với đơn `PAID` ngay trước đó của cùng khách hàng; nếu là đơn đầu tiên thì `NULL`), sắp xếp `customer_id ASC, order_date ASC`.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "SELECT customer_id, order_id, amount,\n       -- Dùng LAG(amount) OVER (...) tính diff_prev\nFROM orders\nWHERE status = 'PAID';",
+    "solutionSql": "SELECT customer_id, order_id, amount, amount - LAG(amount) OVER (PARTITION BY customer_id ORDER BY order_date ASC, order_id ASC) AS diff_prev FROM orders WHERE status = 'PAID' ORDER BY customer_id ASC, order_date ASC;",
+    "orderSensitive": true,
+    "explanation": "Hàm cửa sổ `LAG(amount) OVER (PARTITION BY customer_id ORDER BY ...)` truy xuất trực tiếp giá trị hàng liền trước cùng phân vùng.",
+    "expectedColumns": [
+      "customer_id",
+      "order_id",
+      "amount",
+      "diff_prev"
+    ],
+    "expectedRows": [
+      [
+        1,
+        101,
+        500,
+        null
+      ],
+      [
+        1,
+        102,
+        700,
+        200
+      ],
+      [
+        1,
+        106,
+        200,
+        -500
+      ],
+      [
+        2,
+        104,
+        900,
+        null
+      ],
+      [
+        3,
+        105,
+        300,
+        null
+      ]
+    ]
+  },
+  {
+    "id": "sql-23",
+    "title": "Tìm công ty có tổng điểm trung bình hồ sơ ứng tuyển cao nhất",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "JOIN",
+      "CTE",
+      "GROUP BY",
+      "Data"
+    ],
+    "prompt": "Tính điểm trung bình ứng viên (`ROUND(AVG(a.score), 1) AS avg_score`) cho mỗi công ty có hồ sơ ứng tuyển và trả về đúng 1 công ty có `avg_score` cao nhất (`company_name`, `avg_score`).",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT c.company_name, ROUND(AVG(a.score), 1) AS avg_score\nFROM companies c\n-- JOIN jobs, applications rồi lấy Top 1\n;",
+    "solutionSql": "SELECT c.company_name, ROUND(AVG(a.score), 1) AS avg_score FROM companies c JOIN jobs j ON c.company_id = j.company_id JOIN applications a ON j.job_id = a.job_id GROUP BY c.company_id, c.company_name ORDER BY avg_score DESC LIMIT 1;",
+    "orderSensitive": true,
+    "explanation": "Nối 3 bảng `companies -> jobs -> applications`, gom nhóm theo công ty và lấy Top 1.",
+    "expectedColumns": [
+      "company_name",
+      "avg_score"
+    ],
+    "expectedRows": [
+      [
+        "CloudVN",
+        88.5
+      ]
+    ]
+  },
+  {
+    "id": "sql-24",
+    "title": "Tìm các mức lương bị trùng lặp trong cùng phòng ban",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "GROUP BY",
+      "HAVING",
+      "Data Quality"
+    ],
+    "prompt": "Liệt kê `dept_id`, `salary`, `dup_count` cho các cặp `(dept_id, salary)` xuất hiện từ 2 nhân viên trở lên.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT dept_id, salary, COUNT(*) AS dup_count\nFROM employees\n-- Gom nhóm theo cặp (dept_id, salary)\n;",
+    "solutionSql": "SELECT dept_id, salary, COUNT(*) AS dup_count FROM employees GROUP BY dept_id, salary HAVING COUNT(*) >= 2;",
+    "orderSensitive": false,
+    "explanation": "Gom nhóm theo tổ hợp khóa `(dept_id, salary)` và lọc `HAVING COUNT(*) >= 2` để phát hiện bản ghi trùng.",
+    "expectedColumns": [
+      "dept_id",
+      "salary",
+      "dup_count"
+    ],
+    "expectedRows": [
+      [
+        3,
+        2500,
+        2
+      ]
+    ]
+  },
+  {
+    "id": "sql-25",
+    "title": "Phân tích đóng góp doanh thu (%) của từng khách hàng",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "CTE",
+      "BI",
+      "Data"
+    ],
+    "prompt": "Chỉ tính đơn `PAID`, trả về `name`, `total_spent` và `pct_share` (phần trăm đóng góp của khách hàng trên tổng doanh thu toàn hệ thống, làm tròn 1 chữ số thập phân), sắp xếp `total_spent` giảm dần.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "WITH cust AS (\n  -- Tổng chi tiêu PAID của từng khách hàng\n)\nSELECT name, total_spent,\n       -- Tính pct_share dựa trên tổng toàn hệ thống\nFROM cust;",
+    "solutionSql": "WITH cust AS (SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'PAID' GROUP BY c.customer_id, c.name) SELECT name, total_spent, ROUND(100.0 * total_spent / SUM(total_spent) OVER (), 1) AS pct_share FROM cust ORDER BY total_spent DESC;",
+    "orderSensitive": true,
+    "explanation": "`SUM(total_spent) OVER ()` tính tổng toàn bộ bảng CTE để chia tỷ trọng phần trăm chỉ trong 1 lần duyệt.",
+    "expectedColumns": [
+      "name",
+      "total_spent",
+      "pct_share"
+    ],
+    "expectedRows": [
+      [
+        "Lan",
+        1400,
+        53.8
+      ],
+      [
+        "Minh",
+        900,
+        34.6
+      ],
+      [
+        "Nam",
+        300,
+        11.5
+      ]
+    ]
+  }
+]

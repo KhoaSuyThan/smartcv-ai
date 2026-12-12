@@ -21,6 +21,7 @@ namespace DoAnCS.Services
     {
         private readonly HttpClient _httpClient;
         private readonly ILogger<OllamaService> _logger;
+        private readonly bool _isEnabled;
         private static string? _cachedModel = null;
         private static DateTime _lastModelCheck = DateTime.MinValue;
         private static readonly string[] PriorityModels = new[]
@@ -37,6 +38,8 @@ namespace DoAnCS.Services
         {
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
+            // Cờ bật/tắt Ollama Local (false khi triển khai VPS yếu để bỏ qua độ trễ ping 5s)
+            _isEnabled = configuration?.GetValue<bool>("Ollama:Enabled", true) ?? true;
             // OPS-01: Đọc URL Ollama từ cấu hình tập trung (Ollama:BaseUrl, mặc định http://127.0.0.1:11434)
             var baseUrl = AppRuntimeHelper.GetOllamaBaseUrl(configuration).TrimEnd('/') + "/";
             _httpClient.BaseAddress = new Uri(baseUrl);
@@ -45,6 +48,7 @@ namespace DoAnCS.Services
 
         public async Task<bool> IsAvailableAsync()
         {
+            if (!_isEnabled) return false;
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -60,6 +64,7 @@ namespace DoAnCS.Services
 
         public async Task<List<string>> GetInstalledModelsAsync()
         {
+            if (!_isEnabled) return new List<string>();
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -87,6 +92,7 @@ namespace DoAnCS.Services
 
         public async Task<List<string>> GetLoadedModelsAsync()
         {
+            if (!_isEnabled) return new List<string>();
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -114,6 +120,7 @@ namespace DoAnCS.Services
 
         public async Task<string?> GetActiveModelAsync()
         {
+            if (!_isEnabled) return null;
             // Cache model name trong 2 phút để giảm tải truy vấn lặp lại
             if (_cachedModel != null && (DateTime.Now - _lastModelCheck).TotalMinutes < 2)
             {
@@ -417,6 +424,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
         /// </summary>
         public async Task PreloadModelAsync(string keepAlive = "5m")
         {
+            if (!_isEnabled) return;
             try
             {
                 string? model = await GetActiveModelAsync();
@@ -447,6 +455,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
         /// </summary>
         public async Task UnloadModelAsync()
         {
+            if (!_isEnabled) return;
             try
             {
                 string? model = await GetActiveModelAsync();

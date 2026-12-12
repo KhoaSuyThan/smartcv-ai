@@ -25,7 +25,7 @@ namespace DoAnCS.Services
             [KeyModernMinimalist] = new CanvasTemplateMetadata
             {
                 Key = KeyModernMinimalist,
-                Name = "Modern Minimalist",
+                Name = "Tối Giản Chuẩn ATS",
                 Category = "IT / Kỹ sư Phần mềm",
                 LayoutType = "single-column",
                 Description = "Bố cục 1 cột thoáng đãng, phân cấp typography font Inter sắc nét, tối ưu cho bộ quét ATS và phong cách hiện đại.",
@@ -36,7 +36,7 @@ namespace DoAnCS.Services
             [KeyProfessionalTwoColumn] = new CanvasTemplateMetadata
             {
                 Key = KeyProfessionalTwoColumn,
-                Name = "Professional Two-Column",
+                Name = "Doanh Nghiệp Hai Cột",
                 Category = "Kinh doanh / Doanh nghiệp",
                 LayoutType = "two-column",
                 Description = "Bố cục 2 cột với sidebar màu xanh Navy thanh lịch (#1e3a8a). Phân tách rõ ràng thông tin liên hệ và lộ trình kinh nghiệm.",
@@ -47,7 +47,7 @@ namespace DoAnCS.Services
             [KeyCreativeTimeline] = new CanvasTemplateMetadata
             {
                 Key = KeyCreativeTimeline,
-                Name = "Creative Timeline",
+                Name = "Trục Thời Gian",
                 Category = "Product / Marketing / Thiết kế",
                 LayoutType = "single-column",
                 Description = "Bố cục trục thời gian (Timeline) hiện đại với điểm nhấn màu tím Indigo (#6366f1). Lý tưởng cho ngành Product, Marketing và Thiết kế.",

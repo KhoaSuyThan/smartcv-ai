@@ -157,6 +157,25 @@
     const viewport = document.getElementById('canvasViewport');
     if (!viewport || !appState.documentData) return;
 
+    // Nhấp vào vùng nền xám bên ngoài trang A4 coi như nhấp khoảng trống: bỏ chọn phần tử & ẩn khung thuộc tính
+    if (!viewport.dataset.outsideClearBound) {
+      viewport.dataset.outsideClearBound = '1';
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const target = e.target;
+        const isOutsidePaper = (
+          target === viewport ||
+          target.classList.contains('a4-page-card-slot') ||
+          target.classList.contains('page-insert-divider')
+        );
+        if (!isOutsidePaper) return;
+        if (document.activeElement && document.activeElement.isContentEditable) {
+          document.activeElement.blur();
+        }
+        clearSelection();
+      });
+    }
+
     viewport.innerHTML = '';
     const totalPages = appState.documentData.pages.length;
     const mathCore = window.CanvasMathCore;
@@ -197,19 +216,32 @@
         setActivePage(page.id);
       });
 
-      // Nhận diện kéo thả khối CV từ panel vào trang
+      // Nhận diện kéo thả khối CV & 4 nhóm yếu tố đồ họa kèm Live Drag Ghost Preview đầy đủ
       pageWrapper.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
+        if (!page.isLocked) {
+          updateDragGhostPreview(e, pageWrapper, page.id);
+        }
+      });
+
+      pageWrapper.addEventListener('dragleave', (e) => {
+        if (!pageWrapper.contains(e.relatedTarget)) {
+          clearDragGhostPreviews(page.id);
+        }
       });
 
       pageWrapper.addEventListener('drop', (e) => {
         e.preventDefault();
+        const ghostPos = (window.__SMARTCV_LAST_GHOST_POS && window.__SMARTCV_LAST_GHOST_POS.pageId === page.id)
+          ? { x: window.__SMARTCV_LAST_GHOST_POS.x, y: window.__SMARTCV_LAST_GHOST_POS.y }
+          : null;
+        clearDragGhostPreviews();
         if (page.isLocked) {
           alert('Trang này đang bị khóa, không thể chèn nội dung mới!');
           return;
         }
-        handlePageDrop(e, page.id);
+        handlePageDrop(e, page.id, ghostPos);
       });
 
       // 2. Thanh tiêu đề và công cụ thao tác trang (Page Actions Header Bar)
@@ -302,11 +334,11 @@
       headerBar.appendChild(actionsGroup);
       pageWrapper.appendChild(headerBar);
 
-      // 3. Mặt giấy A4 chứa nội dung
+      // 3. Mặt giấy A4 chứa nội dung (gắn force-light-card để site.css Dark Mode không biến contenteditable trên giấy trắng thành nền đen)
       const surface = document.createElement('div');
-      surface.className = `a4-page-surface${appState.showGrid ? ' show-grid' : ''}`;
+      surface.className = `a4-page-surface force-light-card${appState.showGrid ? ' show-grid' : ''}${appState.showPrintMargins ? ' show-print-margins' : ''}`;
       surface.id = `surface_${page.id}`;
-      surface.style.backgroundColor = page.background || '#ffffff';
+      surface.style.background = page.background || '#ffffff';
 
       if (page.isLocked) {
         const watermark = document.createElement('div');
@@ -366,13 +398,24 @@
         });
       }
 
+      // Khung kéo khoanh vùng chọn nhiều phần tử (Marquee / Lasso Selection)
+      const marqueeBox = document.createElement('div');
+      marqueeBox.className = 'canvas-marquee-box';
+      marqueeBox.id = `marquee_${page.id}`;
+      overlay.appendChild(marqueeBox);
+
       pageWrapper.appendChild(overlay);
 
-      // Nhấp vào vùng trống để bỏ chọn
+      // Nhấp vùng trống để bỏ chọn, hoặc kéo chuột để khoanh vùng chọn nhiều phần tử (Marquee Selection)
       pageWrapper.addEventListener('mousedown', (e) => {
-        if (e.target === pageWrapper || e.target === surface || e.target === overlay) {
+        if (e.button !== 0) return;
+        const isEmptyTarget = (e.target === pageWrapper || e.target === surface || e.target === overlay);
+        if (!isEmptyTarget) return;
+        if (page.isLocked) {
           clearSelection();
+          return;
         }
+        startMarqueeSelection(e, pageWrapper, page);
       });
 
       pageSlot.appendChild(pageWrapper);
@@ -431,23 +474,126 @@
     }
 
     if (el.type === 'shape') {
-      if (el.shapeType === 'rectangle') {
-        node.style.backgroundColor = el.fill || 'transparent';
-        if (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0)) {
-          node.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+      const normalizedShape = (el.shapeType === 'rect' || !el.shapeType) ? 'rectangle' : el.shapeType;
+      const fillVal = el.fill || 'transparent';
+      const strokeVal = el.stroke || '';
+      const strokeW = el.strokeWidth !== undefined ? Number(el.strokeWidth) : 1;
+
+      if (normalizedShape === 'rectangle' || normalizedShape === 'circle') {
+        if (typeof fillVal === 'string' && fillVal.includes('gradient(')) {
+          node.style.background = fillVal;
+        } else {
+          node.style.backgroundColor = fillVal;
         }
-        if (el.borderRadius) node.style.borderRadius = `${el.borderRadius}px`;
-      } else if (el.shapeType === 'line') {
-        node.style.backgroundColor = el.stroke || '#000000';
-        node.style.height = `${el.strokeWidth || 1}px`;
+        if (strokeVal && strokeW > 0) {
+          node.style.border = `${strokeW}px ${el.strokeStyle || 'solid'} ${strokeVal}`;
+        }
+        if (normalizedShape === 'circle') {
+          node.style.borderRadius = '50%';
+        } else if (el.borderRadius) {
+          node.style.borderRadius = `${el.borderRadius}px`;
+        }
+      } else if (normalizedShape === 'line') {
+        const lineStyle = (el.strokeStyle || 'solid').toLowerCase();
+        const lineColor = strokeVal || '#000000';
+        const lineThickness = Math.max(1, strokeW || 1);
+        const svgLineStyles = new Set([
+          'arrow-line', 'arrow-both', 'arrow-dashed',
+          'dot-both', 'hollow-dot-both', 'diamond-both', 'vertical-line'
+        ]);
+        if (lineStyle === 'vertical-line') {
+          node.style.width = `${Math.max(lineThickness + 10, el.width || 12)}px`;
+          node.style.height = `${Math.max(40, el.height || 180)}px`;
+          node.style.display = el.isHidden ? 'none' : 'flex';
+          node.style.justifyContent = 'center';
+        } else {
+          node.style.height = `${svgLineStyles.has(lineStyle) ? Math.max(lineThickness + 12, 16) : Math.max(lineThickness, 6)}px`;
+          node.style.display = el.isHidden ? 'none' : 'flex';
+          node.style.alignItems = 'center';
+        }
+
+        if (lineStyle === 'gradient') {
+          const bar = document.createElement('div');
+          bar.style.width = '100%';
+          bar.style.height = `${Math.max(2, lineThickness)}px`;
+          bar.style.borderRadius = '999px';
+          bar.style.background = `linear-gradient(90deg, transparent 0%, ${lineColor} 50%, transparent 100%)`;
+          bar.style.pointerEvents = 'none';
+          node.appendChild(bar);
+        } else if (svgLineStyles.has(lineStyle) && typeof Studio.renderLineSvgMarkup === 'function') {
+          node.innerHTML = Studio.renderLineSvgMarkup(lineStyle, lineColor, lineThickness, el.width || 360);
+        } else {
+          const bar = document.createElement('div');
+          bar.style.width = '100%';
+          bar.style.height = lineStyle === 'double' ? `${Math.max(4, lineThickness)}px` : '0px';
+          bar.style.borderTop = `${lineStyle === 'double' ? Math.max(4, lineThickness) : lineThickness}px ${lineStyle} ${lineColor}`;
+          bar.style.pointerEvents = 'none';
+          node.appendChild(bar);
+        }
+      } else if (typeof Studio.getShapeSvgDefinition === 'function' && Studio.getShapeSvgDefinition(normalizedShape)) {
+        // Vẽ vector SVG sắc nét cho toàn bộ 48 hình dạng (đa giác, mũi tên, ngôi sao, huy hiệu, ghi chú...)
+        const def = Studio.getShapeSvgDefinition(normalizedShape);
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+        svg.style.display = 'block';
+        svg.style.pointerEvents = 'none';
+
+        let svgFill = fillVal;
+        if (typeof svgFill === 'string' && svgFill.includes('gradient(')) {
+          const hexMatch = svgFill.match(/#[0-9a-fA-F]{3,8}/);
+          svgFill = hexMatch ? hexMatch[0] : '#2563eb';
+        }
+
+        const shapeEl = document.createElementNS(svgNS, def.tag === 'path' ? 'path' : 'polygon');
+        if (def.tag === 'path') {
+          shapeEl.setAttribute('d', def.d);
+        } else {
+          shapeEl.setAttribute('points', def.points);
+        }
+
+        shapeEl.setAttribute('fill', svgFill || '#e2e8f0');
+        if (strokeVal && strokeW > 0) {
+          shapeEl.setAttribute('stroke', strokeVal);
+          shapeEl.setAttribute('stroke-width', String(Math.max(1, strokeW * 1.5)));
+          shapeEl.setAttribute('vector-effect', 'non-scaling-stroke');
+          if (el.strokeStyle === 'dashed') {
+            shapeEl.setAttribute('stroke-dasharray', '6 4');
+          } else if (el.strokeStyle === 'dotted') {
+            shapeEl.setAttribute('stroke-dasharray', '2 4');
+            shapeEl.setAttribute('stroke-linecap', 'round');
+          }
+        }
+        if (el.borderRadius) {
+          node.style.borderRadius = el.borderRadius >= 500 ? '50%' : `${el.borderRadius}px`;
+          node.style.overflow = 'hidden';
+        }
+        svg.appendChild(shapeEl);
+        node.appendChild(svg);
       }
     } else if (el.type === 'text') {
-      node.textContent = el.text;
+      // Giải mã HTML entities phổ biến (&amp; -> &) trước khi gán textContent (vẫn an toàn chống XSS 100%)
+      const rawText = typeof el.text === 'string' ? el.text : '';
+      node.textContent = rawText
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'");
       node.style.fontSize = `${el.fontSize || 12}px`;
       node.style.fontWeight = el.fontWeight || 'normal';
       node.style.fontFamily = el.fontFamily || 'Inter, sans-serif';
       node.style.color = el.color || '#000000';
-      if (el.backgroundColor) node.style.backgroundColor = el.backgroundColor;
+      if (el.backgroundColor) {
+        if (typeof el.backgroundColor === 'string' && el.backgroundColor.includes('gradient(')) {
+          node.style.background = el.backgroundColor;
+        } else {
+          node.style.backgroundColor = el.backgroundColor;
+        }
+      }
       if (el.fontStyle) node.style.fontStyle = el.fontStyle;
       if (el.textDecoration) node.style.textDecoration = el.textDecoration;
       if (el.lineHeight) node.style.lineHeight = el.lineHeight;
@@ -472,24 +618,70 @@
       icon.style.fontSize = `${el.fontSize || 16}px`;
       icon.style.color = el.color || '#2563eb';
       node.appendChild(icon);
+      if (el.backgroundColor && el.backgroundColor !== 'transparent') {
+        node.style.backgroundColor = el.backgroundColor;
+      }
+      if (el.stroke && el.stroke !== 'transparent' && (el.strokeWidth || 0) > 0) {
+        node.style.border = `${el.strokeWidth}px ${el.strokeStyle || 'solid'} ${el.stroke}`;
+      }
+      if (el.borderRadius) {
+        node.style.borderRadius = el.borderRadius >= 500 ? '50%' : `${el.borderRadius}px`;
+      }
       node.style.display = el.isHidden ? 'none' : 'flex';
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
-      const img = document.createElement('img');
-      img.src = el.src || '';
-      img.alt = 'Ảnh CV';
-      img.loading = 'lazy';
-      img.draggable = false;
-      img.style.width = '100%';
-      img.style.height = '100%';
-      img.style.objectFit = el.objectFit || 'cover';
-      if (el.borderRadius) img.style.borderRadius = `${el.borderRadius}px`;
-      if (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0)) {
-        img.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+      const hasSrc = typeof el.src === 'string' && el.src.trim().length > 0;
+      const borderRad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
+        ? `${el.strokeWidth || 1}px solid ${el.stroke}`
+        : 'none';
+
+      // Khung placeholder gọn sạch khi chưa tải ảnh hoặc ảnh bị lỗi (tránh vỡ icon & chữ "Ảnh CV")
+      const renderImagePlaceholder = () => {
+        node.innerHTML = '';
+        const ph = document.createElement('div');
+        ph.style.width = '100%';
+        ph.style.height = '100%';
+        ph.style.display = 'flex';
+        ph.style.flexDirection = 'column';
+        ph.style.alignItems = 'center';
+        ph.style.justifyContent = 'center';
+        ph.style.gap = '4px';
+        ph.style.background = '#f1f5f9';
+        ph.style.color = '#64748b';
+        ph.style.borderRadius = borderRad;
+        if (borderCss !== 'none') ph.style.border = borderCss;
+        ph.style.overflow = 'hidden';
+        ph.style.userSelect = 'none';
+        ph.innerHTML =
+          '<svg width="42%" height="42%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.75">' +
+            '<circle cx="12" cy="8" r="4"></circle>' +
+            '<path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"></path>' +
+          '</svg>' +
+          '<span style="font-size:10px;font-weight:500;opacity:0.8;text-align:center;padding:0 6px;line-height:1.2;">Nhấp đúp tải ảnh</span>';
+        node.appendChild(ph);
+      };
+
+      if (hasSrc) {
+        const img = document.createElement('img');
+        img.src = el.src;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.draggable = false;
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = el.objectFit || 'cover';
+        img.style.display = 'block';
+        if (el.borderRadius) img.style.borderRadius = borderRad;
+        if (borderCss !== 'none') img.style.border = borderCss;
+        img.onerror = renderImagePlaceholder;
+        node.appendChild(img);
+      } else {
+        renderImagePlaceholder();
       }
+
       node.title = 'Nhấp đúp để thay ảnh đại diện';
-      node.appendChild(img);
       node.style.display = el.isHidden ? 'none' : 'block';
 
       // Nhấp đúp vào khung ảnh để thay ảnh trực tiếp tại chỗ (giữ nguyên khung tròn / 3:4)
@@ -505,16 +697,25 @@
       });
     }
 
-    // Sự kiện Mousedown: Chọn phần tử (hỗ trợ Shift+Click đa chọn & Alt+Click chọn lẻ trong nhóm)
+    // Sự kiện Mousedown: Chọn phần tử (hỗ trợ Shift+Click / Ctrl+Click đa chọn & Alt+Click chọn lẻ trong nhóm)
     node.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return; // Chỉ nhận chuột trái
       if (node.getAttribute('contenteditable') === 'true') return; // Không kéo khi đang gõ chữ
 
       e.stopPropagation();
-      selectElement(el.id, pageId, {
-        additive: !!e.shiftKey,
-        singleChild: !!e.altKey
-      });
+      const isAdditive = !!(e.shiftKey || e.ctrlKey || e.metaKey);
+      const alreadyInMulti = !isAdditive && !e.altKey &&
+        appState.selectedPageId === pageId &&
+        Array.isArray(appState.selectedElementIds) &&
+        appState.selectedElementIds.length > 1 &&
+        appState.selectedElementIds.includes(el.id);
+
+      if (!alreadyInMulti) {
+        selectElement(el.id, pageId, {
+          additive: isAdditive,
+          singleChild: !!e.altKey
+        });
+      }
 
       // Nếu phần tử hoặc trang đang bị khóa, không cho kéo
       if (el.isLocked || isPageLocked(pageId)) return;
@@ -572,19 +773,404 @@
 
     box.appendChild(rotHandle);
 
-    // Huy hiệu khóa (Lock Badge)
-    const lockBadge = document.createElement('div');
-    lockBadge.className = 'bb-lock-badge';
-    lockBadge.innerHTML = '<i class="fa-solid fa-lock"></i> Đã khóa';
-    box.appendChild(lockBadge);
-
-    // Huy hiệu nhóm (Loose Group Badge)
+    // Huy hiệu nhóm (Loose Group Badge) — Đã bỏ nhãn đỏ "Đã khóa", chỉ hiển thị icon khóa vàng gọn trên Floating Bar
     const groupBadge = document.createElement('div');
     groupBadge.className = 'bb-group-badge';
     groupBadge.innerHTML = '<i class="fa-solid fa-object-group"></i> Nhóm';
     box.appendChild(groupBadge);
 
+    // Thanh công cụ nổi chuẩn Canva ngay trên Bounding Box (AI Viết lại / Thay ảnh / Nhóm / Bỏ nhóm / Nhân bản / Khóa vàng / Xóa)
+    const floatBar = document.createElement('div');
+    floatBar.className = 'bb-floating-actions';
+    floatBar.addEventListener('mousedown', (e) => e.stopPropagation());
+    floatBar.addEventListener('click', (e) => e.stopPropagation());
+
+    const mkFloatBtn = (cls, iconHtml, title, labelText, onClick) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `bb-float-btn ${cls}`;
+      btn.title = title;
+      btn.innerHTML = labelText ? `${iconHtml}<span>${labelText}</span>` : iconHtml;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick();
+      });
+      return btn;
+    };
+
+    const btnAi = mkFloatBtn('bb-float-ai', '<i class="fa-solid fa-wand-magic-sparkles"></i>', 'AI Viết lại đoạn chữ này', 'AI Viết lại', () => {
+      const el = getSelectedElement();
+      if (el && typeof Studio.openAiRewriteModal === 'function') {
+        Studio.openAiRewriteModal(el, pageId);
+      }
+    });
+    const btnReplaceImg = mkFloatBtn('bb-float-img', '<i class="fa-solid fa-image"></i>', 'Thay ảnh khác vào khung này', 'Thay ảnh', () => {
+      const el = getSelectedElement();
+      const fileInput = document.getElementById('assetImageUploadInput');
+      if (el && el.type === 'image' && !el.isLocked && fileInput) {
+        appState.pendingReplaceImageId = el.id;
+        fileInput.value = '';
+        fileInput.click();
+      }
+    });
+    const btnGroup = mkFloatBtn('bb-float-group', '<i class="fa-solid fa-object-group"></i>', 'Gom nhóm các phần tử đã chọn (Ctrl+G)', 'Nhóm', () => {
+      if (typeof Studio.groupSelectedElements === 'function') {
+        Studio.groupSelectedElements();
+      }
+    });
+    const btnUngroup = mkFloatBtn('bb-float-ungroup', '<i class="fa-solid fa-object-ungroup"></i>', 'Tách nhóm phần tử (Ctrl+Shift+G)', 'Tách nhóm', () => {
+      if (typeof Studio.ungroupSelectedElements === 'function') {
+        Studio.ungroupSelectedElements();
+      }
+    });
+    const btnDup = mkFloatBtn('bb-float-dup', '<i class="fa-regular fa-clone"></i>', 'Nhân bản phần tử (Ctrl+D)', '', () => {
+      if (typeof Studio.duplicateSelectedElement === 'function') {
+        Studio.duplicateSelectedElement();
+      }
+    });
+    const btnLock = mkFloatBtn('bb-float-lock', '<i class="fa-solid fa-lock-open"></i>', 'Khóa / Mở khóa phần tử', '', () => {
+      if (typeof Studio.toggleSelectedElementLock === 'function') {
+        Studio.toggleSelectedElementLock();
+      }
+    });
+    const btnDel = mkFloatBtn('bb-float-del', '<i class="fa-solid fa-trash-can"></i>', 'Xóa phần tử (Delete)', '', () => {
+      if (typeof Studio.deleteSelectedElement === 'function') {
+        Studio.deleteSelectedElement();
+      }
+    });
+
+    floatBar.appendChild(btnAi);
+    floatBar.appendChild(btnReplaceImg);
+    floatBar.appendChild(btnGroup);
+    floatBar.appendChild(btnUngroup);
+    floatBar.appendChild(btnDup);
+    floatBar.appendChild(btnLock);
+    floatBar.appendChild(btnDel);
+    box.appendChild(floatBar);
+
     return box;
+  }
+
+  // Chọn hàng loạt nhiều phần tử (phục vụ Marquee Selection & Ctrl+A)
+  function selectMultipleElements(elementIds, pageId) {
+    if (!pageId || !Array.isArray(elementIds) || elementIds.length === 0) {
+      clearSelection();
+      return;
+    }
+    if (appState.activePageId !== pageId) {
+      setActivePage(pageId);
+    }
+    appState.selectedPageId = pageId;
+    appState.selectedElementIds = [...elementIds];
+    appState.selectedElementId = elementIds[0];
+    appState.singleChildOverride = false;
+
+    const idSet = new Set(elementIds);
+    document.querySelectorAll('.cv-bound-node').forEach(n => {
+      n.classList.remove('selected', 'multi-selected', 'in-selected-group');
+      if (idSet.has(n.dataset.elementId)) {
+        n.classList.add(idSet.size > 1 ? 'multi-selected' : 'selected');
+      }
+    });
+
+    refreshBoundingBox();
+    syncRibbonWithSelectedElement();
+    syncInspectorWithSelectedElement();
+    highlightLayerItem(appState.selectedElementId);
+    if (typeof Studio.updateGroupToolbarButtons === 'function') {
+      Studio.updateGroupToolbarButtons();
+    }
+  }
+
+  // Tính tỉ lệ hiển thị thực tế của mặt giấy A4 (tự động bù cả html { zoom: 80% } lẫn transform: scale)
+  function getPageSurfaceMetrics(pageId, fallbackEl = null) {
+    const surfaceEl = document.getElementById(`surface_${pageId}`)
+      || document.getElementById(`a4Card_${pageId}`)
+      || fallbackEl;
+    const fallbackZoom = appState.zoom || 1.0;
+    if (!surfaceEl) {
+      return { rect: { left: 0, top: 0, width: 794 * fallbackZoom, height: 1123 * fallbackZoom }, scaleX: fallbackZoom, scaleY: fallbackZoom };
+    }
+    const rect = surfaceEl.getBoundingClientRect();
+    const scaleX = rect.width > 0 ? (rect.width / 794) : fallbackZoom;
+    const scaleY = rect.height > 0 ? (rect.height / 1123) : fallbackZoom;
+    return { rect, scaleX, scaleY };
+  }
+
+  // Quy đổi tọa độ chuột viewport (clientX, clientY) sang tọa độ chuẩn trang A4 (0..794, 0..1123)
+  function clientToPageCoords(clientX, clientY, pageId, fallbackEl = null) {
+    const { rect, scaleX, scaleY } = getPageSurfaceMetrics(pageId, fallbackEl);
+    return {
+      x: (clientX - rect.left) / scaleX,
+      y: (clientY - rect.top) / scaleY,
+      scaleX,
+      scaleY,
+      rect
+    };
+  }
+
+  // Kéo khoanh vùng chọn nhiều phần tử trên mặt giấy A4 (Marquee / Rubber-band Selection)
+  function startMarqueeSelection(startEvent, pageWrapper, page) {
+    const { rect, scaleX, scaleY } = getPageSurfaceMetrics(page.id, pageWrapper);
+    const startX = (startEvent.clientX - rect.left) / scaleX;
+    const startY = (startEvent.clientY - rect.top) / scaleY;
+    const marqueeEl = document.getElementById(`marquee_${page.id}`);
+    const isAdditive = !!(startEvent.shiftKey || startEvent.ctrlKey || startEvent.metaKey);
+    const prevSelected = isAdditive && appState.selectedPageId === page.id
+      ? [...(appState.selectedElementIds || [])]
+      : [];
+
+    let isDraggingMarquee = false;
+
+    function onMouseMove(moveEvent) {
+      const curX = Math.max(0, Math.min(794, (moveEvent.clientX - rect.left) / scaleX));
+      const curY = Math.max(0, Math.min(1123, (moveEvent.clientY - rect.top) / scaleY));
+      const dx = curX - startX;
+      const dy = curY - startY;
+
+      if (!isDraggingMarquee && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+        isDraggingMarquee = true;
+        if (marqueeEl) marqueeEl.classList.add('active');
+      }
+
+      if (!isDraggingMarquee) return;
+
+      const minX = Math.min(startX, curX);
+      const minY = Math.min(startY, curY);
+      const width = Math.abs(dx);
+      const height = Math.abs(dy);
+
+      if (marqueeEl) {
+        marqueeEl.style.left = `${minX}px`;
+        marqueeEl.style.top = `${minY}px`;
+        marqueeEl.style.width = `${width}px`;
+        marqueeEl.style.height = `${height}px`;
+      }
+
+      // Kiểm tra giao nhau AABB với các phần tử trên trang
+      const hitIds = new Set(prevSelected);
+      (page.elements || []).forEach(el => {
+        if (el.isLocked || el.isHidden) return;
+        const ex1 = el.x || 0;
+        const ey1 = el.y || 0;
+        const ex2 = ex1 + (el.width || 0);
+        const ey2 = ey1 + (el.height || 0);
+        const intersects = !(ex2 < minX || ex1 > minX + width || ey2 < minY || ey1 > minY + height);
+        if (intersects) hitIds.add(el.id);
+      });
+
+      if (hitIds.size > 0) {
+        selectMultipleElements(Array.from(hitIds), page.id);
+      } else {
+        clearSelection();
+      }
+    }
+
+    function onMouseUp() {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      if (marqueeEl) {
+        marqueeEl.classList.remove('active');
+        marqueeEl.style.width = '0px';
+        marqueeEl.style.height = '0px';
+      }
+      if (!isDraggingMarquee && !isAdditive) {
+        clearSelection();
+      }
+    }
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  }
+
+  // ========================================================
+  // 6.1. LIVE DRAG GHOST PREVIEW KHI KÉO MỤC CV & 4 YẾU TỐ ĐỒ HỌA VÀO A4
+  // ========================================================
+  function buildDragGhostSpec(payload) {
+    if (!payload || !payload.kind) return null;
+    const themePrimary = appState.theme?.primaryColor || '#2563eb';
+    const themeAccentBg = appState.theme?.accentBgColor || '#eff6ff';
+    const themeFont = appState.theme?.bodyFont || 'Inter, sans-serif';
+
+    if (payload.kind === 'cv-block') {
+      const tpl = (Studio.cvBlockTemplates || []).find(t => t.key === payload.templateKey);
+      if (!tpl || !Array.isArray(tpl.elements) || tpl.elements.length === 0) return null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      tpl.elements.forEach(el => {
+        minX = Math.min(minX, el.x);
+        minY = Math.min(minY, el.y);
+        maxX = Math.max(maxX, el.x + el.width);
+        maxY = Math.max(maxY, el.y + el.height);
+      });
+      const items = tpl.elements.map(el => ({
+        ...el,
+        x: el.x - minX,
+        y: el.y - minY,
+        fontFamily: el.type === 'text' ? themeFont : el.fontFamily,
+        color: (el.color === '#2563eb' || el.themeRole === 'primary') ? themePrimary : el.color,
+        stroke: (el.stroke === '#2563eb' || el.strokeRole === 'primary') ? themePrimary : el.stroke
+      }));
+      return { width: maxX - minX, height: maxY - minY, elements: items };
+    }
+
+    if (payload.kind === 'preset-heading-level') {
+      const size = Number(payload.fontSize) || 22;
+      const lvl = (payload.level || 'h2').toUpperCase();
+      return {
+        width: 340,
+        height: size + 16,
+        elements: [{ type: 'text', x: 0, y: 0, width: 340, height: size + 16, text: `Tiêu đề ${lvl}`, fontSize: size, fontWeight: payload.fontWeight || 'bold', fontFamily: themeFont, color: '#0f172a' }]
+      };
+    }
+
+    if (payload.kind === 'preset-text') {
+      const preset = (Studio.textPresets || []).find(p => p.key === payload.presetKey) || { width: 420, height: 42, preview: 'Đoạn văn bản mô tả chi tiết nội dung CV...', fontSize: 11, fontWeight: 'normal', color: '#334155', lineHeight: 1.5 };
+      return {
+        width: preset.width,
+        height: preset.height,
+        elements: [{ type: 'text', x: 0, y: 0, width: preset.width, height: preset.height, text: preset.preview, fontSize: preset.fontSize, fontWeight: preset.fontWeight, fontFamily: themeFont, color: preset.color, lineHeight: preset.lineHeight || 1.5 }]
+      };
+    }
+
+    if (payload.kind === 'preset-shape-kind') {
+      const preset = Studio.buildShapePresetByKind(payload.shapeKind || 'rectangle', themePrimary, themeAccentBg);
+      const spec = Object.assign({ type: 'shape', x: 0, y: 0 }, preset);
+      return { width: spec.width, height: spec.height, elements: [spec] };
+    }
+
+    if (payload.kind === 'preset-line-style') {
+      const preset = Studio.buildLinePresetByStyle(payload.lineStyle || 'solid', payload.strokeWidth || 2, themePrimary);
+      const spec = Object.assign({ type: 'shape', x: 0, y: 0 }, preset);
+      return { width: spec.width, height: Math.max(spec.height, 8), elements: [spec] };
+    }
+
+    if (payload.kind === 'preset-icon') {
+      return {
+        width: 36,
+        height: 36,
+        elements: [{ type: 'icon', x: 0, y: 0, width: 36, height: 36, iconClass: payload.iconClass || 'fa-solid fa-star', fontSize: 24, color: themePrimary }]
+      };
+    }
+    return null;
+  }
+
+  function renderGhostElementDom(el) {
+    const d = document.createElement('div');
+    d.style.position = 'absolute';
+    d.style.left = `${el.x}px`;
+    d.style.top = `${el.y}px`;
+    d.style.width = `${el.width}px`;
+    d.style.height = `${el.height}px`;
+    d.style.pointerEvents = 'none';
+
+    if (el.type === 'text') {
+      d.textContent = el.text || '';
+      d.style.fontSize = `${el.fontSize || 12}px`;
+      d.style.fontWeight = el.fontWeight || 'normal';
+      d.style.fontFamily = el.fontFamily || 'Inter, sans-serif';
+      d.style.color = el.color || '#0f172a';
+      if (el.lineHeight) d.style.lineHeight = String(el.lineHeight);
+      if (el.textAlign) d.style.textAlign = el.textAlign;
+      d.style.whiteSpace = 'pre-wrap';
+    } else if (el.type === 'icon') {
+      d.style.display = 'flex';
+      d.style.alignItems = 'center';
+      d.style.justifyContent = 'center';
+      const i = document.createElement('i');
+      i.className = el.iconClass || 'fa-solid fa-star';
+      i.style.fontSize = `${el.fontSize || 24}px`;
+      i.style.color = el.color || '#2563eb';
+      d.appendChild(i);
+    } else if (el.type === 'shape') {
+      const st = el.shapeType || 'rectangle';
+      if (st === 'line') {
+        d.style.display = 'flex';
+        d.style.alignItems = 'center';
+        const bar = document.createElement('div');
+        bar.style.width = '100%';
+        bar.style.borderTop = `${el.strokeWidth || 2}px ${el.strokeStyle || 'solid'} ${el.stroke || '#2563eb'}`;
+        d.appendChild(bar);
+      } else if (st === 'triangle' || st === 'diamond' || st === 'star') {
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+        const poly = document.createElementNS(svgNS, 'polygon');
+        if (st === 'triangle') poly.setAttribute('points', '50,4 96,94 4,94');
+        else if (st === 'diamond') poly.setAttribute('points', '50,4 96,50 50,96 4,50');
+        else poly.setAttribute('points', '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36');
+        poly.setAttribute('fill', el.fill || '#eff6ff');
+        if (el.stroke) {
+          poly.setAttribute('stroke', el.stroke);
+          poly.setAttribute('stroke-width', '2');
+        }
+        svg.appendChild(poly);
+        d.appendChild(svg);
+      } else {
+        d.style.backgroundColor = el.fill || 'transparent';
+        if (el.stroke) d.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
+        if (st === 'circle') d.style.borderRadius = '50%';
+        else if (el.borderRadius) d.style.borderRadius = `${el.borderRadius}px`;
+      }
+    }
+    return d;
+  }
+
+  function clearDragGhostPreviews(onlyPageId = null) {
+    document.querySelectorAll('.drag-drop-ghost').forEach(g => {
+      if (!onlyPageId || g.dataset.pageId === onlyPageId) g.remove();
+    });
+    if (!onlyPageId) {
+      window.__SMARTCV_LAST_GHOST_POS = null;
+    }
+  }
+
+  function updateDragGhostPreview(e, pageWrapper, pageId) {
+    const payload = window.__SMARTCV_ACTIVE_DRAG;
+    if (!payload) return;
+    const overlay = document.getElementById(`overlay_${pageId}`);
+    if (!overlay) return;
+
+    const spec = buildDragGhostSpec(payload);
+    if (!spec) return;
+
+    const { x: localX, y: localY } = clientToPageCoords(e.clientX, e.clientY, pageId, pageWrapper);
+
+    let gx = Math.round(localX - spec.width / 2);
+    let gy = Math.round(localY - spec.height / 2);
+
+    // Bắt dính nhẹ vào lề trái chuẩn 48px khi kéo khối CV rộng
+    if (Math.abs(gx - 48) <= 18) gx = 48;
+    gx = Math.max(12, Math.min(gx, 794 - spec.width - 12));
+    gy = Math.max(12, Math.min(gy, 1123 - spec.height - 12));
+
+    const payloadSig = JSON.stringify(payload);
+    let ghost = overlay.querySelector('.drag-drop-ghost');
+    if (!ghost || ghost.dataset.sig !== payloadSig) {
+      clearDragGhostPreviews();
+      ghost = document.createElement('div');
+      ghost.className = 'drag-drop-ghost';
+      ghost.dataset.pageId = pageId;
+      ghost.dataset.sig = payloadSig;
+      ghost.style.width = `${spec.width}px`;
+      ghost.style.height = `${spec.height}px`;
+      spec.elements.forEach(item => ghost.appendChild(renderGhostElementDom(item)));
+      overlay.appendChild(ghost);
+    }
+
+    ghost.style.left = `${gx}px`;
+    ghost.style.top = `${gy}px`;
+    window.__SMARTCV_LAST_GHOST_POS = { pageId, x: gx, y: gy };
+  }
+
+  if (typeof window !== 'undefined' && !window.__SMARTCV_DRAGEND_CLEANUP) {
+    window.__SMARTCV_DRAGEND_CLEANUP = true;
+    document.addEventListener('dragend', () => {
+      window.__SMARTCV_ACTIVE_DRAG = null;
+      clearDragGhostPreviews();
+    });
   }
 
   // Chọn phần tử theo ID (hỗ trợ Shift+Click đa chọn & Loose Grouping)
@@ -703,6 +1289,27 @@
         bBox.style.width = `${Math.max(10, maxX - minX)}px`;
         bBox.style.height = `${Math.max(10, maxY - minY)}px`;
         bBox.style.transform = 'none';
+        const multiFloatBar = bBox.querySelector('.bb-floating-actions');
+        if (multiFloatBar) {
+          multiFloatBar.style.display = isPageLocked(appState.selectedPageId) ? 'none' : 'inline-flex';
+          multiFloatBar.classList.toggle('flip-bottom', minY < 48);
+          multiFloatBar.classList.remove('lock-only-pill');
+          const hasAnyGroup = selectedEls.some(e => !!e.groupId);
+          const btnAi = multiFloatBar.querySelector('.bb-float-ai');
+          const btnImg = multiFloatBar.querySelector('.bb-float-img');
+          const btnGrp = multiFloatBar.querySelector('.bb-float-group');
+          const btnUngrp = multiFloatBar.querySelector('.bb-float-ungroup');
+          const btnLock = multiFloatBar.querySelector('.bb-float-lock');
+          const btnDup = multiFloatBar.querySelector('.bb-float-dup');
+          const btnDel = multiFloatBar.querySelector('.bb-float-del');
+          if (btnAi) btnAi.style.display = 'none';
+          if (btnImg) btnImg.style.display = 'none';
+          if (btnGrp) btnGrp.style.display = 'inline-flex';
+          if (btnUngrp) btnUngrp.style.display = hasAnyGroup ? 'inline-flex' : 'none';
+          if (btnLock) btnLock.style.display = 'none';
+          if (btnDup) btnDup.style.display = 'inline-flex';
+          if (btnDel) btnDel.style.display = 'inline-flex';
+        }
         bBox.classList.add('active', 'group-box');
         return;
       }
@@ -732,6 +1339,37 @@
       const oob = mathCore.isElementOutOfBounds(el, 794, 1123);
       if (oob.isOutOfBounds) {
         bBox.classList.add('out-of-bounds');
+      }
+    }
+
+    // Đồng bộ nút hiện/ẩn trên thanh nổi Canva theo loại phần tử và vị trí mép trên
+    const floatBar = bBox.querySelector('.bb-floating-actions');
+    if (floatBar) {
+      const pageLocked = isPageLocked(appState.selectedPageId);
+      const isElLocked = !!el.isLocked;
+      floatBar.style.display = pageLocked ? 'none' : 'inline-flex';
+      floatBar.classList.toggle('flip-bottom', el.y < 48);
+
+      const btnAi = floatBar.querySelector('.bb-float-ai');
+      const btnImg = floatBar.querySelector('.bb-float-img');
+      const btnGrp = floatBar.querySelector('.bb-float-group');
+      const btnUngrp = floatBar.querySelector('.bb-float-ungroup');
+      const btnDup = floatBar.querySelector('.bb-float-dup');
+      const btnLock = floatBar.querySelector('.bb-float-lock');
+      const btnDel = floatBar.querySelector('.bb-float-del');
+
+      floatBar.classList.toggle('lock-only-pill', isElLocked);
+      if (btnAi) btnAi.style.display = (el.type === 'text' && !isElLocked) ? 'inline-flex' : 'none';
+      if (btnImg) btnImg.style.display = (el.type === 'image' && !isElLocked) ? 'inline-flex' : 'none';
+      if (btnGrp) btnGrp.style.display = 'none';
+      if (btnUngrp) btnUngrp.style.display = (!isElLocked && !!el.groupId) ? 'inline-flex' : 'none';
+      if (btnDup) btnDup.style.display = isElLocked ? 'none' : 'inline-flex';
+      if (btnDel) btnDel.style.display = isElLocked ? 'none' : 'inline-flex';
+      if (btnLock) {
+        btnLock.style.display = 'inline-flex';
+        btnLock.innerHTML = `<i class="fa-solid ${isElLocked ? 'fa-lock' : 'fa-lock-open'}"></i>`;
+        btnLock.title = isElLocked ? 'Mở khóa phần tử' : 'Khóa phần tử';
+        btnLock.classList.toggle('is-locked-active', isElLocked);
       }
     }
 
@@ -919,9 +1557,13 @@
     renderA4Pages,
     createBoundNode,
     createBoundingBoxElement,
+    getPageSurfaceMetrics,
+    clientToPageCoords,
     selectElement,
+    selectMultipleElements,
     clearSelection,
     refreshBoundingBox,
+    clearDragGhostPreviews,
     estimateTextHeightPx,
     measureAndReflow,
     measureAndReflowAllPages

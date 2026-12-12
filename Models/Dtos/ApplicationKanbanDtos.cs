@@ -61,6 +61,9 @@ namespace DoAnCS.Models.Dtos
         public int NotesCount { get; set; }
         public KanbanInterviewScheduleDto? InterviewSchedule { get; set; }
         public KanbanJobOfferDto? JobOffer { get; set; }
+        public int? AssignedInterviewSessionId { get; set; }
+        public int? AssignedInterviewStatus { get; set; }
+        public int? AssignedInterviewScore { get; set; }
     }
 
     public class KanbanConfigDto

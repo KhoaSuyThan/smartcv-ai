@@ -134,7 +134,8 @@ namespace DoAnCS.Services
                         profile.ExperienceSummary = extractedProjectText;
                         profile.ProjectEvidenceText = extractedProjectText;
 
-                        profile.HasSufficientData = profile.Skills.Count > 0 && pdfCleanText.Length >= 80;
+                        // Cho phép CV PDF tải lên đa ngành (kể cả ngoài nhóm TechTerms IT) được so khớp ngữ nghĩa nếu đủ nội dung
+                        profile.HasSufficientData = pdfCleanText.Length >= 80;
                         profile.InsufficientReason = profile.HasSufficientData ? null : "PDF_PARSE_LOW_QUALITY";
                         return profile;
                     }

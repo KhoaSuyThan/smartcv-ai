@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
+using Microsoft.Playwright;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -55,6 +57,8 @@ namespace DoAnCS.Controllers
             _ollamaService = ollamaService;
             _aiQuotaService = aiQuotaService;
         }
+
+        private static readonly System.Threading.SemaphoreSlim PlaywrightPdfGate = new(2, 2);
 
         private IActionResult CanvasDisabledResult() =>
             NotFound(new { success = false, message = "Trình thiết kế Canvas Studio hiện đang tạm đóng." });
@@ -294,6 +298,43 @@ namespace DoAnCS.Controllers
         }
 
         // ========================================================
+        // 0.2. GET: /api/canvas-studio/my-list (Danh sách CV Canvas của người dùng cho Modal Xuất PDF & Chuyển nhanh)
+        // ========================================================
+        [HttpGet("my-list")]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> GetMyCanvasResumes()
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            int currentUserId = GetCurrentUserId();
+            if (currentUserId <= 0)
+            {
+                return Unauthorized(new { success = false, message = "Vui lòng đăng nhập." });
+            }
+
+            var items = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.CanvasDocument)
+                .Where(r => r.UserID == currentUserId &&
+                            (r.EditorType == "canvas" || (r.Title != null && r.Title.StartsWith("CV Canvas:"))))
+                .OrderByDescending(r => r.UpdatedAt)
+                .Take(30)
+                .Select(r => new
+                {
+                    resumeId = r.ResumeID,
+                    title = r.Title ?? "CV Canvas",
+                    jobTitle = r.JobTitle ?? string.Empty,
+                    targetCompanyName = r.TargetCompanyName ?? string.Empty,
+                    pageCount = r.CanvasDocument != null ? r.CanvasDocument.PageCount : 1,
+                    updatedAt = r.UpdatedAt
+                })
+                .ToListAsync();
+
+            return Ok(new { success = true, items });
+        }
+
+        // ========================================================
         // 1. GET: /api/canvas-studio/data/{id}
         // ========================================================
         [HttpGet("data/{id}")]
@@ -520,6 +561,18 @@ namespace DoAnCS.Controllers
                 summary = System.Net.WebUtility.HtmlDecode(gen["summary"]?.ToString() ?? summary);
             }
 
+            // Cập nhật tiêu đề CV an toàn khi người dùng đổi tên trên Studio (không thay đổi schema DB)
+            string updatedTitle = resume.Title ?? "CV Canvas Studio";
+            if (!string.IsNullOrWhiteSpace(request.Title))
+            {
+                string cleanTitle = request.Title.Replace("\r", " ").Replace("\n", " ").Trim();
+                if (cleanTitle.Length > 150) cleanTitle = cleanTitle.Substring(0, 150).Trim();
+                if (!string.IsNullOrWhiteSpace(cleanTitle))
+                {
+                    updatedTitle = cleanTitle;
+                }
+            }
+
             // 4. Thực thi Transaction nguyên tử trên cả Resumes, ResumeCanvasDocuments & ResumeSections
             int newVersion = request.ClientVersion + 1;
             using var tx = await _context.Database.BeginTransactionAsync();
@@ -530,16 +583,17 @@ namespace DoAnCS.Controllers
                       SET Version = Version + 1, 
                           EditorType = 'canvas',
                           CanvasTemplateId = {0},
-                          JsonContent = {1}, 
-                          FullName = {2}, 
-                          JobTitle = {3}, 
-                          Email = {4}, 
-                          Phone = {5}, 
-                          Address = {6}, 
-                          Summary = {7}, 
-                          UpdatedAt = {8} 
-                      WHERE ResumeID = {9} AND Version = {10}",
-                    resolvedTemplateId, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
+                          Title = {1},
+                          JsonContent = {2}, 
+                          FullName = {3}, 
+                          JobTitle = {4}, 
+                          Email = {5}, 
+                          Phone = {6}, 
+                          Address = {7}, 
+                          Summary = {8}, 
+                          UpdatedAt = {9} 
+                      WHERE ResumeID = {10} AND Version = {11}",
+                    resolvedTemplateId, updatedTitle, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
 
                 if (rows == 0)
                 {
@@ -814,7 +868,18 @@ namespace DoAnCS.Controllers
 
             if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume, allowPublicRead: true))
             {
-                return StatusCode(StatusCodes.Status403Forbidden);
+                bool hasValidPrintToken = false;
+                var printToken = Request.Query["printToken"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(printToken) &&
+                    _cache.TryGetValue($"print_render_token:{printToken}", out (int ResumeId, int UserId, int[]? SelectedPages) tokenData) &&
+                    tokenData.ResumeId == resumeId)
+                {
+                    hasValidPrintToken = true;
+                }
+                if (!hasValidPrintToken)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden);
+                }
             }
 
             string filePath = Path.Combine(_env.ContentRootPath, "App_Data", "uploads", "canvas_assets", resumeId.ToString(), cleanFileName);
@@ -1315,9 +1380,18 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 
                 if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
                 {
-                    suggested = await _aiService.GenerateContent(prompt, isProRewrite, systemInstruction, 0.3, false);
-                    suggested = suggested.Trim().Trim('"', '\'', '`', '-').Trim();
-                    apiProvider = "Gemini";
+                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt,
+                        isProRewrite,
+                        systemInstruction,
+                        0.3,
+                        false,
+                        preferGroqFallback: true);
+                    if (!cloudRes.IsError)
+                    {
+                        suggested = cloudRes.Content.Trim().Trim('"', '\'', '`', '-').Trim();
+                        apiProvider = string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq" : cloudRes.ProviderLabel;
+                    }
                 }
 
                 if (string.IsNullOrWhiteSpace(suggested))
@@ -1355,6 +1429,110 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI đang bận. Vui lòng thử lại sau." });
             }
         }
+
+        // ========================================================
+        // 7. POST: /api/canvas-studio/export-pdf/{id} (Xuất PDF Vector A4 qua Playwright)
+        // ========================================================
+        [HttpPost("export-pdf/{id}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ExportPdf(int id, [FromBody] CanvasExportPdfRequest? request)
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            var resume = await _context.Resumes
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null)
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền xuất PDF hồ sơ này." });
+
+            // Tạo one-time printToken sống 45s để Playwright render trang PrintRender nội bộ
+            string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+            _cache.Set($"print_render_token:{token}", (resume.ResumeID, resume.UserID, request?.SelectedPages), TimeSpan.FromSeconds(45));
+
+            // Ưu tiên loopback 127.0.0.1:{LocalPort} khi HTTP để tránh lỗi DNS/proxy tương tự chuẩn Docker, bật IgnoreHTTPSErrors nếu HTTPS
+            bool isHttpLoopback = string.Equals(Request.Scheme, "http", StringComparison.OrdinalIgnoreCase)
+                                  && HttpContext.Connection.LocalPort > 0;
+            string origin = isHttpLoopback
+                ? $"http://127.0.0.1:{HttpContext.Connection.LocalPort}"
+                : $"{Request.Scheme}://{Request.Host}";
+            string renderUrl = $"{origin}/Resume/PrintRender/{resume.ResumeID}?token={token}";
+
+            await PlaywrightPdfGate.WaitAsync();
+            try
+            {
+                using var playwright = await Playwright.CreateAsync();
+                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+                {
+                    Headless = true,
+                    Args = new[] { "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage" }
+                });
+
+                await using var context = await browser.NewContextAsync(new BrowserNewContextOptions
+                {
+                    ViewportSize = new ViewportSize { Width = 794, Height = 1123 },
+                    IgnoreHTTPSErrors = !isHttpLoopback
+                });
+                var page = await context.NewPageAsync();
+
+                await page.GotoAsync(renderUrl, new PageGotoOptions
+                {
+                    WaitUntil = WaitUntilState.NetworkIdle,
+                    Timeout = 30000
+                });
+
+                await page.WaitForFunctionAsync("() => window.__SCV_PRINT_READY === true", null, new PageWaitForFunctionOptions
+                {
+                    Timeout = 15000
+                });
+
+                byte[] pdfBytes = await page.PdfAsync(new PagePdfOptions
+                {
+                    Format = "A4",
+                    PrintBackground = true,
+                    PreferCSSPageSize = true,
+                    Margin = new Margin { Top = "0", Right = "0", Bottom = "0", Left = "0" }
+                });
+
+                // Xác thực chữ ký %PDF- trước khi trả file về trình duyệt
+                bool hasPdfSignature = pdfBytes.Length >= 5 &&
+                    pdfBytes[0] == 0x25 && pdfBytes[1] == 0x50 && pdfBytes[2] == 0x44 && pdfBytes[3] == 0x46 && pdfBytes[4] == 0x2D;
+                if (!hasPdfSignature)
+                    throw new InvalidOperationException("Dữ liệu PDF xuất ra không chứa chữ ký %PDF- hợp lệ.");
+
+                string rawName = string.IsNullOrWhiteSpace(request?.FileName)
+                    ? (string.IsNullOrWhiteSpace(resume.Title) ? $"SmartCV_{resume.ResumeID}" : resume.Title)
+                    : request.FileName.Trim();
+                string safeName = System.Text.RegularExpressions.Regex.Replace(rawName, @"[^a-zA-Z0-9_\-\.\u00C0-\u1EF9 ]+", "_").Trim('_');
+                if (string.IsNullOrWhiteSpace(safeName)) safeName = $"SmartCV_{resume.ResumeID}";
+                if (!safeName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) safeName += ".pdf";
+
+                return File(pdfBytes, "application/pdf", safeName);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CanvasStudioExportPdf] Lỗi Playwright: {ex.Message}");
+                return StatusCode(StatusCodes.Status500InternalServerError, new
+                {
+                    success = false,
+                    message = "Không thể xuất PDF bằng Playwright. Vui lòng kiểm tra trình duyệt Chromium Playwright trên máy chủ."
+                });
+            }
+            finally
+            {
+                PlaywrightPdfGate.Release();
+            }
+        }
+    }
+
+    public class CanvasExportPdfRequest
+    {
+        public int[]? SelectedPages { get; set; }
+        public string? FileName { get; set; }
     }
 
     public class CanvasTranslateRequest
@@ -1374,6 +1552,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
     {
         public int ClientVersion { get; set; }
         public string? SaveRequestId { get; set; }
+        public string? Title { get; set; }
         public string JsonContent { get; set; } = string.Empty;
     }
 

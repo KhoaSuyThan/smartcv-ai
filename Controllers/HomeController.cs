@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using DoAnCS.Services;
 using X.PagedList;
 using X.PagedList.Extensions;
@@ -15,6 +17,7 @@ namespace DoAnCS.Controllers
         private readonly IWebHostEnvironment _env;
         private readonly IResumeDataExtractor _resumeDataExtractor;
         private readonly IJobMatchingAiService _jobMatchingAiService;
+        private readonly IJobVectorIndexService _jobVectorIndexService;
         private readonly ILogger<HomeController> _logger;
 
         public HomeController(
@@ -23,6 +26,7 @@ namespace DoAnCS.Controllers
             IWebHostEnvironment env,
             IResumeDataExtractor resumeDataExtractor,
             IJobMatchingAiService jobMatchingAiService,
+            IJobVectorIndexService jobVectorIndexService,
             ILogger<HomeController> logger)
         {
             _context = context;
@@ -30,17 +34,18 @@ namespace DoAnCS.Controllers
             _env = env;
             _resumeDataExtractor = resumeDataExtractor;
             _jobMatchingAiService = jobMatchingAiService;
+            _jobVectorIndexService = jobVectorIndexService;
             _logger = logger;
         }
 
         public async Task<IActionResult> Index()
         {
-            // 1. Lấy Job từ Database
+            // 1. Lấy 8 Job mới nhất từ Database (lưới 4x2 trên trang chủ)
             var jobsFromDb = await _context.Jobs
                 .Include(j => j.Company)
                 .Where(j => j.Status == 1)
                 .OrderByDescending(j => j.CreatedAt)
-                .Take(6)
+                .Take(8)
                 .ToListAsync();
 
             // 2. Mapping sang JobDto
@@ -58,7 +63,7 @@ namespace DoAnCS.Controllers
             // 3. Nạp vào đúng thuộc tính LatestJobs
             var viewModel = new HomeViewModel
             {
-                LatestJobs = mappedJobs.ToPagedList(1, 6), // Đổ vào đây nè Khoa!
+                LatestJobs = mappedJobs.ToPagedList(1, 8), // Hiển thị 8 việc làm (4x2) trên trang chủ
                 PopularTemplates = new List<Template>(),
                 VueTemplates = await _context.VueTemplates
                     .Where(t => t.IsActive == true)
@@ -80,20 +85,35 @@ namespace DoAnCS.Controllers
             IQueryable<Job> query = _context.Jobs.Include(j => j.Company)
             .Where(j => j.Status == 1);
 
+            // Làm sạch tham số lọc (tránh ASP.NET Core bind ?specialties= rỗng thành [null] gây lỗi Contains(NULL) ra 0 việc làm)
+            searchQuery = searchQuery?.Trim();
+            selectedProvince = selectedProvince?.Trim();
+            selectedDistrict = selectedDistrict?.Trim();
+            specialties = specialties?
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
+            selectedCompanies = selectedCompanies?
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
+
             // 2. Bộ lọc tìm kiếm theo từ khóa (Tiêu đề hoặc Mô tả)
             if (!string.IsNullOrEmpty(searchQuery))
             {
                 query = query.Where(j => j.Title.Contains(searchQuery) || j.Description.Contains(searchQuery));
             }
 
-            // 3. Bộ lọc theo Chuyên môn (Checkboxes)
-            if (specialties != null && specialties.Any())
+            // 3. Bộ lọc theo Chuyên môn (Checkboxes / Combobox)
+            if (specialties.Any())
             {
-                // Lọc những Job mà Tiêu đề hoặc Mô tả có chứa các từ khóa chuyên môn
+                // Lọc những Job mà Tiêu đề hoặc Mô tả có chứa các từ khóa chuyên môn hợp lệ
                 query = query.Where(j => specialties.Any(s => j.Title.Contains(s) || j.Description.Contains(s)));
             }
             // 4. Bộ lọc theo Công ty (Checkboxes)
-            if (selectedCompanies != null && selectedCompanies.Any())
+            if (selectedCompanies.Any())
             {
                 query = query.Where(j => selectedCompanies.Contains(j.Company.Name));
             }
@@ -117,10 +137,10 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 4. Sắp xếp (nếu không chọn salary thì sắp xếp theo ngày tạo mới nhất trên Database)
+            // 4. Sắp xếp (nếu không chọn salary thì sắp xếp theo ngày tạo mới nhất + JobID giảm dần để cố định phân trang toàn cục)
             if (sortBy != "salary")
             {
-                query = query.OrderByDescending(j => j.CreatedAt);
+                query = query.OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.JobID);
             }
 
             // === MATCHING LOGIC: So khớp kỹ năng CV với yêu cầu công việc ===
@@ -133,19 +153,39 @@ namespace DoAnCS.Controllers
 
             if (userIdClaim != null && int.TryParse(userIdClaim, out int userId))
             {
-                // Lấy danh sách CV của user để cho user chọn
+                // Chỉ lấy các CV đã được người dùng đẩy lên /Account/Profile?t=cv (IsPublic == true, tối đa 4 CV,
+                // bao gồm cả CV tạo trong hệ thống Vue/Canvas và CV PDF tải lên từ bên ngoài)
                 userResumes = await _context.Resumes
-                    .Where(r => r.UserID == userId)
+                    .Where(r => r.UserID == userId && r.IsPublic)
                     .OrderByDescending(r => r.UpdatedAt)
+                    .Take(4)
                     .ToListAsync();
 
-                // Xác định CV được chọn (mặc định = CV mới nhất)
+                ViewBag.HasAnyResumeInAccount = userResumes.Any()
+                    || await _context.Resumes.AnyAsync(r => r.UserID == userId);
+
+                // Xác định CV được chọn trong tập CV đã đẩy lên Profile (ưu tiên query -> Cookie ghi nhớ theo userId -> CV mới nhất)
+                string prefCookieKey = $"SmartCV_PreferredMatchResume_{userId}";
                 if (selectedResumeId.HasValue)
                 {
                     selectedResume = userResumes.FirstOrDefault(r => r.ResumeID == selectedResumeId.Value);
+                    if (selectedResume != null)
+                    {
+                        Response.Cookies.Append(prefCookieKey, selectedResume.ResumeID.ToString(), new CookieOptions
+                        {
+                            HttpOnly = true,
+                            SameSite = SameSiteMode.Lax,
+                            IsEssential = true,
+                            Expires = DateTimeOffset.UtcNow.AddDays(30)
+                        });
+                    }
                 }
-                // Ưu tiên lấy CV mà người dùng đang bật "Công khai" (IsPublic) trên Profile
-                selectedResume ??= userResumes.FirstOrDefault(r => r.IsPublic) ?? userResumes.FirstOrDefault();
+                else if (Request.Cookies.TryGetValue(prefCookieKey, out string? savedResumeIdStr)
+                         && int.TryParse(savedResumeIdStr, out int savedResumeId))
+                {
+                    selectedResume = userResumes.FirstOrDefault(r => r.ResumeID == savedResumeId);
+                }
+                selectedResume ??= userResumes.FirstOrDefault();
 
                 if (selectedResume != null)
                 {
@@ -172,13 +212,84 @@ namespace DoAnCS.Controllers
                 ViewBag.SavedJobs = new List<SavedJob>();
             }
 
+            // Trích xuất hồ sơ sạch trước bước phân trang để hỗ trợ Global Semantic Ranking toàn bộ kho việc làm
+            CandidateMatchProfile? candidateProfile = null;
+            bool isCvEmpty = false;
+            if (selectedResume != null)
+            {
+                candidateProfile = _resumeDataExtractor.ExtractProfile(selectedResume);
+                isCvEmpty = !candidateProfile.HasSufficientData;
+                userSkills = candidateProfile.Skills;
+            }
+
+            // Mặc định 'match' (Phù hợp nhất AI) khi user đã có CV trên Profile và chưa chọn kiểu sắp xếp khác
+            string effectiveSortBy = !string.IsNullOrWhiteSpace(sortBy)
+                ? sortBy.Trim().ToLowerInvariant()
+                : (selectedResume != null && !isCvEmpty ? "match" : "latest");
+            if (effectiveSortBy == "match" && (selectedResume == null || isCvEmpty))
+            {
+                effectiveSortBy = "latest";
+            }
+
             // Cấu hình phân trang và sắp xếp dữ liệu
             int pageSize = 10; // Mỗi trang hiện 10 tin
             int pageNumber = page ?? 1;
             int totalItemCount;
             List<Job> jobsRaw;
+            bool isGlobalAiRanking = false;
+            bool aiGlobalIndexing = false;
 
-            if (sortBy == "salary")
+            if (effectiveSortBy == "match" && candidateProfile != null && !isCvEmpty)
+            {
+                // Vòng 1 Toàn cục: lấy danh sách JobID thỏa mãn bộ lọc hiện tại (chỉ select ID, cực nhẹ)
+                var filteredIds = await query
+                    .OrderByDescending(j => j.CreatedAt)
+                    .ThenByDescending(j => j.JobID)
+                    .Select(j => j.JobID)
+                    .ToListAsync();
+
+                totalItemCount = filteredIds.Count;
+                int totalPages = Math.Max(1, (int)Math.Ceiling((double)totalItemCount / pageSize));
+                pageNumber = Math.Clamp(pageNumber, 1, totalPages);
+
+                List<int> pageIds;
+                var rankRes = totalItemCount > 0
+                    ? await _jobVectorIndexService.RankJobIdsAsync(candidateProfile, filteredIds)
+                    : null;
+
+                // Dùng kết quả xếp hạng toàn cục nếu chỉ mục đã phủ ít nhất 50% số tin thỏa bộ lọc
+                if (rankRes != null && rankRes.Success && rankRes.RankedJobIds.Count > 0
+                    && rankRes.IndexedCount > 0 && rankRes.IndexedCount * 2 >= filteredIds.Count)
+                {
+                    var parsedRankedIds = rankRes.RankedJobIds
+                        .Select(s => int.TryParse(s, out int idVal) ? idVal : 0)
+                        .Where(idVal => idVal > 0)
+                        .ToList();
+
+                    pageIds = parsedRankedIds.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+                    isGlobalAiRanking = true;
+                }
+                else
+                {
+                    // Fallback tức thì không bắt chờ nếu BackgroundService đang warm-up trong vài giây đầu
+                    pageIds = filteredIds.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+                    aiGlobalIndexing = _jobVectorIndexService.IsWarmingUp;
+                }
+
+                var loadedJobs = pageIds.Count > 0
+                    ? await _context.Jobs
+                        .Include(j => j.Company)
+                        .Where(j => pageIds.Contains(j.JobID))
+                        .ToListAsync()
+                    : new List<Job>();
+
+                // Giữ đúng thứ tự xếp hạng toàn cục theo pageIds
+                jobsRaw = pageIds
+                    .Select(id => loadedJobs.FirstOrDefault(j => j.JobID == id))
+                    .Where(j => j != null)
+                    .ToList()!;
+            }
+            else if (effectiveSortBy == "salary")
             {
                 // Lấy toàn bộ danh sách tóm tắt các tin thỏa mãn bộ lọc để sắp xếp theo lương chính xác 100%
                 // (Chỉ nạp 3 trường nhẹ JobID, Salary, CreatedAt trên RAM; đảm bảo không sót tin và phân trang toàn vẹn)
@@ -189,6 +300,7 @@ namespace DoAnCS.Controllers
                 var sortedIds = candidateSummary
                     .OrderByDescending(j => ParseMaxSalary(j.Salary))
                     .ThenByDescending(j => j.CreatedAt)
+                    .ThenByDescending(j => j.JobID)
                     .Select(j => j.JobID)
                     .ToList();
 
@@ -222,17 +334,12 @@ namespace DoAnCS.Controllers
                 jobsRaw = await query.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync();
             }
 
-            CandidateMatchProfile? candidateProfile = null;
-            bool isCvEmpty = false;
+            ViewBag.IsGlobalAiRanking = isGlobalAiRanking;
+            ViewBag.AiGlobalIndexing = aiGlobalIndexing;
 
-            if (selectedResume != null)
+            if (selectedResume != null && candidateProfile != null)
             {
-                // 1. Trích xuất dữ liệu CV sạch, loại bỏ hoàn toàn PII
-                candidateProfile = _resumeDataExtractor.ExtractProfile(selectedResume);
-                isCvEmpty = !candidateProfile.HasSufficientData;
-                userSkills = candidateProfile.Skills;
-
-                // 2. Gọi dịch vụ AI Semantic Matching cho danh sách tin của trang hiện tại
+                // 2. Gọi dịch vụ AI Semantic Matching cho danh sách 10 tin của trang hiện tại (Vòng 2: Evidence & Skills)
                 CandidateJobMatchResponseDto? aiMatchResult = null;
                 if (!isCvEmpty && jobsRaw.Any())
                 {
@@ -309,8 +416,8 @@ namespace DoAnCS.Controllers
                         matchDetails[jId] = detail;
                     }
 
-                    // Sắp xếp lại danh sách tin trong phạm vi trang hiện tại theo điểm tương thích AI giảm dần
-                    if (sortBy != "salary")
+                    // Sắp xếp lại danh sách tin trong phạm vi trang hiện tại theo điểm tương thích AI giảm dần (khi đang ở chế độ match)
+                    if (effectiveSortBy == "match")
                     {
                         jobsRaw = jobsRaw
                             .OrderByDescending(j => matchScores.ContainsKey(j.JobID.ToString()) ? matchScores[j.JobID.ToString()] : 0)
@@ -327,7 +434,8 @@ namespace DoAnCS.Controllers
                     ViewBag.AiBatchIncomplete = isPartialResponse;
                     ViewBag.AiBatchPartialCount = aiResultMap.Count;
                     ViewBag.AiBatchExpectedCount = jobsRaw.Count;
-                    ViewBag.AiServiceUnavailable = !isCvEmpty && !isPartialResponse;
+                    // Chỉ báo AI ngoại tuyến khi thực sự có việc làm cần chấm điểm và đã gọi AI thất bại
+                    ViewBag.AiServiceUnavailable = !isCvEmpty && jobsRaw.Any() && !isPartialResponse;
 
                     foreach (var job in jobsRaw)
                     {
@@ -458,7 +566,7 @@ namespace DoAnCS.Controllers
                 SelectedLocations = new List<string>(),
                 SelectedProvince = selectedProvince,
                 SelectedDistrict = selectedDistrict,
-                SortBy = sortBy ?? "latest"
+                SortBy = effectiveSortBy
             };
 
             Console.WriteLine($"[DEBUG] User: {User.Identity?.Name}, IsAuthenticated: {User.Identity?.IsAuthenticated}, IsInRole('User'): {User.IsInRole("User")}, ResumesCount: {userResumes?.Count ?? 0}");
@@ -466,7 +574,7 @@ namespace DoAnCS.Controllers
         }
 
         // Đổi tham số từ string sang int vì JobID trong DB của Khoa là kiểu int
-        public async Task<IActionResult> Details(int id)
+        public async Task<IActionResult> Details(int id, int? selectedResumeId = null)
         {
             // 1. Tìm Job trong Database kèm theo thông tin Công ty (Include)
             var jobDb = await _context.Jobs
@@ -494,6 +602,10 @@ namespace DoAnCS.Controllers
             // Lấy danh sách CV của người dùng (nếu đã đăng nhập) và xử lý Thẻ AI So khớp
             var matchCardVm = new JobMatchCardViewModel();
             ViewBag.IsJobSaved = false;
+            ViewBag.HasActiveApplication = false;
+            ViewBag.ActiveApplicationStatus = null;
+            ViewBag.IsJobClosed = jobDb.Status != 1;
+            ViewBag.IsJobExpired = jobDb.Deadline.HasValue && jobDb.Deadline.Value.Date < DateTime.Today;
 
             if (User.Identity?.IsAuthenticated == true)
             {
@@ -501,15 +613,43 @@ namespace DoAnCS.Controllers
                 if (int.TryParse(userIdClaim, out int userId))
                 {
                     ViewBag.IsJobSaved = await _context.SavedJobs.AnyAsync(s => s.UserId == userId && s.JobId == id);
+
+                    // Kiểm tra đơn ứng tuyển đang hoạt động để khóa nút ứng tuyển trùng trên UI
+                    var inactiveAppStatuses = new[] { "Rejected", "Từ chối", "Withdrawn", "DeclinedOffer" };
+                    var activeApp = await _context.Applications
+                        .AsNoTracking()
+                        .Where(a => a.JobID == id && a.Resume.UserID == userId && !inactiveAppStatuses.Contains(a.Status))
+                        .OrderByDescending(a => a.AppliedAt)
+                        .Select(a => new { a.Status })
+                        .FirstOrDefaultAsync();
+                    ViewBag.HasActiveApplication = activeApp != null;
+                    ViewBag.ActiveApplicationStatus = activeApp?.Status;
                     var userResumes = await _context.Resumes
                         .Where(r => r.UserID == userId)
-                        .OrderByDescending(r => r.UpdatedAt)
+                        .OrderByDescending(r => r.IsPublic)
+                        .ThenByDescending(r => r.UpdatedAt)
                         .ToListAsync();
 
                     ViewBag.UserResumes = userResumes;
 
-                    // Lấy CV mới nhất của tài khoản để đối sánh
-                    var latestResume = userResumes.FirstOrDefault();
+                    // Chỉ so khớp AI bằng các CV đã đẩy lên /Account/Profile?t=cv (đồng bộ với /Home/Jobs)
+                    var profilePublicResumes = userResumes
+                        .Where(r => r.IsPublic)
+                        .Take(4)
+                        .ToList();
+
+                    string prefCookieKey = $"SmartCV_PreferredMatchResume_{userId}";
+                    Resume? latestResume = null;
+                    if (selectedResumeId.HasValue)
+                    {
+                        latestResume = profilePublicResumes.FirstOrDefault(r => r.ResumeID == selectedResumeId.Value);
+                    }
+                    else if (Request.Cookies.TryGetValue(prefCookieKey, out string? savedResumeIdStr)
+                             && int.TryParse(savedResumeIdStr, out int savedResumeId))
+                    {
+                        latestResume = profilePublicResumes.FirstOrDefault(r => r.ResumeID == savedResumeId);
+                    }
+                    latestResume ??= profilePublicResumes.FirstOrDefault();
                     if (latestResume != null)
                     {
                         matchCardVm.ResumeId = latestResume.ResumeID;
@@ -1231,6 +1371,52 @@ namespace DoAnCS.Controllers
             }
 
             return -1.0;
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public IActionResult Privacy()
+        {
+            ViewBag.CurrentConsent = CvViewAnalyticsService.GetConsentLevel(HttpContext);
+            ViewBag.HasBrowserOptOut = string.Equals(Request.Headers["DNT"].ToString().Trim(), "1", StringComparison.Ordinal)
+                || string.Equals(Request.Headers["Sec-GPC"].ToString().Trim(), "1", StringComparison.Ordinal);
+            return View();
+        }
+
+        [HttpPost("/Privacy/Consent")]
+        [AllowAnonymous]
+        [ValidateAntiForgeryToken]
+        public IActionResult SetPrivacyConsent([FromBody] SetPrivacyConsentRequest? request)
+        {
+            string raw = (request?.ConsentLevel ?? string.Empty).Trim().ToLowerInvariant();
+            string normalized = raw switch
+            {
+                CvViewAnalyticsService.ConsentAnalyticsRegion => CvViewAnalyticsService.ConsentAnalyticsRegion,
+                CvViewAnalyticsService.ConsentOptOut => CvViewAnalyticsService.ConsentOptOut,
+                _ => CvViewAnalyticsService.ConsentEssential
+            };
+
+            Response.Cookies.Append(CvViewAnalyticsService.ConsentCookieName, normalized, new CookieOptions
+            {
+                HttpOnly = false,
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Secure = Request.IsHttps,
+                Path = "/",
+                MaxAge = TimeSpan.FromDays(180)
+            });
+
+            return Json(new
+            {
+                success = true,
+                consentLevel = normalized,
+                message = normalized switch
+                {
+                    CvViewAnalyticsService.ConsentAnalyticsRegion => "Đã lưu lựa chọn: Cho phép thống kê vùng tổng hợp.",
+                    CvViewAnalyticsService.ConsentOptOut => "Đã lưu lựa chọn: Từ chối ghi nhận thống kê lượt xem.",
+                    _ => "Đã lưu lựa chọn: Chỉ dùng cookie thiết yếu (không thống kê vùng)."
+                }
+            });
         }
     }
 }

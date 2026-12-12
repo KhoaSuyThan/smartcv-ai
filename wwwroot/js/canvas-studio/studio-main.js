@@ -4,7 +4,7 @@
  */
 (function (Studio) {
   'use strict';
-  const { appState, defaultMockDocument } = Studio;
+  const { appState, defaultBlankDocument } = Studio;
   const updateUndoRedoButtons = (...args) => Studio.updateUndoRedoButtons(...args);
   const updatePageCounter = (...args) => Studio.updatePageCounter(...args);
   const setActivePage = (...args) => Studio.setActivePage(...args);
@@ -32,7 +32,8 @@
   // 2. KHỞI CHẠY ỨNG DỤNG (INITIALIZATION)
   // ========================================================
   function initApp() {
-    appState.documentData = JSON.parse(JSON.stringify(defaultMockDocument));
+    // Khởi tạo khung chờ 1 trang A4 trắng sạch trong lúc chờ API tải CV thật
+    appState.documentData = JSON.parse(JSON.stringify(defaultBlankDocument));
 
     // Nối bộ quản lý lịch sử Undo/Redo từ module dùng chung CanvasMathCore
     const mathCore = window.CanvasMathCore;
@@ -41,12 +42,13 @@
       : null;
 
     bindHeaderEvents();
-    bindRibbonTabs();
     bindRibbonToolbarControls();
     bindZoomControls();
     bindGlobalKeyboardShortcuts();
-    bindRightResourcePanel();
     bindSidebarLeft();
+    if (typeof Studio.bindInspectorEvents === 'function') {
+      Studio.bindInspectorEvents();
+    }
     renderRightPanelContent();
     renderSidebarTemplates();
     bindThumbnailsDrawer();
@@ -61,8 +63,14 @@
     bindUnplacedItemsControls();
     bindAiTranslationControls();
     bindAiBulletRewriteControls();
+    if (typeof Studio.bindDataModeSwitch === 'function') {
+      Studio.bindDataModeSwitch();
+    }
     if (typeof Studio.bindAdminTemplateControls === 'function') {
       Studio.bindAdminTemplateControls();
+    }
+    if (typeof Studio.bindStudioExtras === 'function') {
+      Studio.bindStudioExtras();
     }
 
     // Nạp dữ liệu thực tế từ API Persistence Canvas Studio

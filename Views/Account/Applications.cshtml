@@ -5,6 +5,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/application-kanban.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/applications.css" asp-append-version="true" />
 }
 
 <form id="kanbanAntiForgeryForm" class="d-none">
@@ -13,34 +14,42 @@
 
 <div id="kanban-a11y-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
+<div id="scv-apps-page" class="scv-apps-page">
 <div class="container-fluid px-3 px-lg-4 kanban-page-wrap">
-    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <h3 class="fw-bold mb-0 d-flex align-items-center gap-2">
-                <i class="fas fa-columns text-primary fs-5"></i>
-                <span>Theo dõi ứng tuyển</span>
-            </h3>
-            <span class="kanban-total-pill" id="kanbanFilterSummary">Đang tải...</span>
-            <span class="kanban-auto-pill" title="Tự động chuyển cột theo trạng thái ứng tuyển và phản hồi từ nhà tuyển dụng">
-                <span class="kanban-auto-dot"></span>Tự động đồng bộ
-            </span>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <div class="kanban-segmented" role="group" aria-label="Chế độ hiển thị">
-                <button type="button" id="btnViewKanban" class="btn active" aria-pressed="true">
-                    <i class="fas fa-th-large me-1"></i>Bảng tiến độ
-                </button>
-                <button type="button" id="btnViewCalendar" class="btn" aria-pressed="false">
-                    <i class="fas fa-calendar-check me-1"></i>Lịch phỏng vấn
-                    <span id="calendarUpcomingBadge" class="badge bg-primary rounded-pill ms-1 d-none">0</span>
-                </button>
-                <button type="button" id="btnViewList" class="btn" aria-pressed="false">
-                    <i class="fas fa-list me-1"></i>Danh sách
-                </button>
+    <div class="scv-apps-header">
+        <nav aria-label="breadcrumb" class="scv-apps-breadcrumb">
+            <a href="/">Trang chủ</a>
+            <span aria-hidden="true">/</span>
+            <span class="fw-semibold" style="color: var(--scv-accent);" aria-current="page">Theo dõi ứng tuyển</span>
+        </nav>
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h1 class="scv-apps-title d-flex align-items-center gap-2">
+                    <i class="fas fa-columns" style="color: var(--scv-accent); font-size: 1.2rem;" aria-hidden="true"></i>
+                    <span>Theo dõi ứng tuyển</span>
+                </h1>
+                <span class="kanban-total-pill" id="kanbanFilterSummary">Đang tải...</span>
+                <span class="kanban-auto-pill" title="Tự động chuyển cột theo trạng thái ứng tuyển và phản hồi từ nhà tuyển dụng">
+                    <span class="kanban-auto-dot"></span>Tự động đồng bộ
+                </span>
             </div>
-            <a href="/Home/Jobs" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
-                <i class="fas fa-search me-1"></i>Tìm việc mới
-            </a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="kanban-segmented" role="group" aria-label="Chế độ hiển thị">
+                    <button type="button" id="btnViewKanban" class="btn active" aria-pressed="true">
+                        <i class="fas fa-th-large me-1"></i>Bảng tiến độ
+                    </button>
+                    <button type="button" id="btnViewCalendar" class="btn" aria-pressed="false">
+                        <i class="fas fa-calendar-check me-1"></i>Lịch phỏng vấn
+                        <span id="calendarUpcomingBadge" class="badge bg-primary rounded-pill ms-1 d-none">0</span>
+                    </button>
+                    <button type="button" id="btnViewList" class="btn" aria-pressed="false">
+                        <i class="fas fa-list me-1"></i>Danh sách
+                    </button>
+                </div>
+                <a href="/Home/Jobs" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                    <i class="fas fa-search me-1"></i>Tìm việc mới
+                </a>
+            </div>
         </div>
     </div>
 
@@ -48,16 +57,20 @@
     <section id="kanbanBoardView" aria-label="Bảng Kanban theo dõi ứng tuyển">
         <div class="kanban-filter-row">
             <div class="kanban-search-wrap">
+                <label for="kanbanFilterSearch" class="visually-hidden">Tìm vị trí, công ty hoặc ghi chú</label>
                 <i class="fas fa-search"></i>
-                <input type="text" id="kanbanFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm vị trí, công ty hoặc ghi chú..." aria-label="Tìm vị trí hoặc công ty" />
+                <input type="text" id="kanbanFilterSearch" name="kanbanFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm vị trí, công ty hoặc ghi chú..." />
             </div>
-            <select id="kanbanFilterResume" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo CV">
+            <label for="kanbanFilterResume" class="visually-hidden">Lọc theo CV</label>
+            <select id="kanbanFilterResume" name="kanbanFilterResume" class="form-select form-select-sm kanban-filter-control kanban-filter-select">
                 <option value="">Tất cả CV</option>
             </select>
-            <select id="kanbanFilterJob" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo vị trí">
+            <label for="kanbanFilterJob" class="visually-hidden">Lọc theo vị trí</label>
+            <select id="kanbanFilterJob" name="kanbanFilterJob" class="form-select form-select-sm kanban-filter-control kanban-filter-select">
                 <option value="">Tất cả vị trí</option>
             </select>
-            <select id="kanbanFilterOfficial" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo nguồn trạng thái">
+            <label for="kanbanFilterOfficial" class="visually-hidden">Lọc theo nguồn trạng thái</label>
+            <select id="kanbanFilterOfficial" name="kanbanFilterOfficial" class="form-select form-select-sm kanban-filter-control kanban-filter-select">
                 <option value="">Tất cả nguồn</option>
                 <option value="official_only">Đã nộp qua SmartCV</option>
                 <option value="personal_only">Đã lưu quan tâm</option>
@@ -82,10 +95,12 @@
     <section id="interviewCalendarView" class="d-none" aria-label="Lịch phỏng vấn và nhắc hẹn">
         <div class="kanban-filter-row">
             <div class="kanban-search-wrap">
+                <label for="ivFilterSearch" class="visually-hidden">Tìm kiếm lịch phỏng vấn</label>
                 <i class="fas fa-search"></i>
-                <input type="text" id="ivFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm tiêu đề buổi PV, công ty, người phỏng vấn..." aria-label="Tìm kiếm lịch phỏng vấn" />
+                <input type="text" id="ivFilterSearch" name="ivFilterSearch" class="form-control form-control-sm kanban-filter-control" placeholder="Tìm tiêu đề buổi PV, công ty, người phỏng vấn..." />
             </div>
-            <select id="ivFilterStatus" class="form-select form-select-sm kanban-filter-control kanban-filter-select" aria-label="Lọc theo trạng thái buổi phỏng vấn">
+            <label for="ivFilterStatus" class="visually-hidden">Lọc theo trạng thái buổi phỏng vấn</label>
+            <select id="ivFilterStatus" name="ivFilterStatus" class="form-select form-select-sm kanban-filter-control kanban-filter-select">
                 <option value="all">Tất cả trạng thái</option>
                 <option value="Scheduled">Đã lên lịch</option>
                 <option value="Completed">Đã hoàn thành</option>
@@ -100,7 +115,7 @@
 
     <!-- ================= CHẾ ĐỘ XEM DANH SÁCH CŨ (GIỮ ĐẦY ĐỦ CHỨC NĂNG) ================= -->
     <section id="tableListView" class="d-none" aria-label="Danh sách đơn ứng tuyển">
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
+        <div class="scv-apps-table-card mb-5">
             <div class="card-body p-0">
                 @if (Model != null && Model.Any())
                 {
@@ -220,6 +235,7 @@
         </div>
     </section>
 </div>
+</div>
 
 <!-- ================= MODAL CHI TIẾT THẺ & LỊCH SỬ TRẠNG THÁI ================= -->
 <div class="modal fade" id="kanbanDetailModal" tabindex="-1" aria-labelledby="kanbanDetailModalLabel" aria-hidden="true">
@@ -327,10 +343,12 @@
                                 </div>
                             </div>
                             <div class="mb-2">
-                                <input type="text" id="rnNoteTitle" class="form-control form-control-sm" maxlength="200" placeholder="Tiêu đề ghi chú (VD: Câu hỏi vòng Technical)..." required />
+                                <label for="rnNoteTitle" class="visually-hidden">Tiêu đề ghi chú</label>
+                                <input type="text" id="rnNoteTitle" name="rnNoteTitle" class="form-control form-control-sm" maxlength="200" placeholder="Tiêu đề ghi chú (VD: Câu hỏi vòng Technical)..." required />
                             </div>
                             <div class="mb-2">
-                                <textarea id="rnNoteContent" class="form-control form-control-sm" rows="3" maxlength="5000" placeholder="Nội dung chi tiết riêng tư của bạn..." required></textarea>
+                                <label for="rnNoteContent" class="visually-hidden">Nội dung chi tiết ghi chú</label>
+                                <textarea id="rnNoteContent" name="rnNoteContent" class="form-control form-control-sm" rows="3" maxlength="5000" placeholder="Nội dung chi tiết riêng tư của bạn..." required></textarea>
                             </div>
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div class="form-check mb-0">

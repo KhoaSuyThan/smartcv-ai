@@ -1,0 +1,332 @@
+@model DoAnCS.Models.Resume
+@{
+    Layout = null;
+    string printToken = ViewBag.PrintToken as string ?? "";
+    string selectedPagesJson = ViewBag.SelectedPagesJson as string ?? "[]";
+    string templateDtoJson = ViewBag.TemplateDtoJson as string ?? "null";
+    string pagesJsonRaw = ViewBag.PagesJsonRaw as string ?? "{\"pages\":[]}";
+    string generalJsonRaw = ViewBag.GeneralJsonRaw as string ?? "{}";
+    string sectionsJsonRaw = ViewBag.SectionsJsonRaw as string ?? "[]";
+    string metadataJsonRaw = ViewBag.MetadataJsonRaw as string ?? "{}";
+    string themeJsonRaw = ViewBag.ThemeJsonRaw as string ?? "null";
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <title>@(Model?.Title ?? "SmartCV")</title>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+    <style>
+        @@page {
+            size: A4 portrait;
+            margin: 0;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #ffffff;
+            font-family: 'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif;
+        }
+        .print-a4-page {
+            width: 794px;
+            height: 1123px;
+            position: relative;
+            overflow: hidden;
+            page-break-after: always;
+            break-after: page;
+        }
+        .print-a4-page:last-child {
+            page-break-after: auto;
+            break-after: auto;
+        }
+    </style>
+</head>
+<body>
+    <div id="printRoot"></div>
+
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script>
+        (async function () {
+            const PRINT_TOKEN = @Html.Raw(Newtonsoft.Json.JsonConvert.SerializeObject(printToken));
+            const SELECTED_PAGES = @Html.Raw(selectedPagesJson);
+            const EMBEDDED_TEMPLATE = @Html.Raw(templateDtoJson.Replace("</", "<\\/"));
+            const rawDoc = @Html.Raw(pagesJsonRaw.Replace("</", "<\\/"));
+            const generalData = @Html.Raw(generalJsonRaw.Replace("</", "<\\/"));
+            const sectionsData = @Html.Raw(sectionsJsonRaw.Replace("</", "<\\/"));
+            const metadata = @Html.Raw(metadataJsonRaw.Replace("</", "<\\/"));
+            const themeData = @Html.Raw(themeJsonRaw.Replace("</", "<\\/"));
+
+            let pages = Array.isArray(rawDoc?.pages) ? rawDoc.pages : [];
+
+            const hasElements = pages.some(p => Array.isArray(p.elements) && p.elements.length > 0);
+            if (!hasElements && window.CanvasTemplatesRegistry) {
+                try {
+                    if (EMBEDDED_TEMPLATE && typeof window.CanvasTemplatesRegistry.registerTemplate === 'function') {
+                        window.CanvasTemplatesRegistry.registerTemplate(EMBEDDED_TEMPLATE);
+                    }
+                    const tplKey = metadata?.templateKey || EMBEDDED_TEMPLATE?.key || 'modern-minimalist';
+                    const tpl = window.CanvasTemplatesRegistry.getTemplate(tplKey) || window.CanvasTemplatesRegistry.getTemplate('modern-minimalist');
+                    if (tpl && typeof tpl.generateLayout === 'function') {
+                        const gen = tpl.generateLayout(generalData, sectionsData, 3, themeData);
+                        if (gen && Array.isArray(gen.pages)) pages = gen.pages;
+                    }
+                } catch (err) {
+                    console.warn('[PrintRender] Fallback layout:', err);
+                }
+            }
+
+            if (window.CanvasDataAdapter && typeof window.CanvasDataAdapter.toRuntimeState === 'function') {
+                const adapted = window.CanvasDataAdapter.toRuntimeState({
+                    general: generalData,
+                    sections: sectionsData,
+                    metadata: metadata,
+                    theme: themeData,
+                    designDocument: { width: 794, height: 1123, pages: pages }
+                });
+                if (adapted?.documentData?.pages) {
+                    pages = adapted.documentData.pages;
+                }
+            }
+
+            const root = document.getElementById('printRoot');
+            const imgPromises = [];
+
+            pages.forEach((pg, idx) => {
+                const pageNum = idx + 1;
+                if (Array.isArray(SELECTED_PAGES) && SELECTED_PAGES.length > 0 && !SELECTED_PAGES.includes(pageNum)) {
+                    return;
+                }
+
+                const pageEl = document.createElement('div');
+                pageEl.className = 'print-a4-page';
+                pageEl.style.background = pg.background || '#ffffff';
+
+                (pg.elements || []).forEach(el => {
+                    if (el.isHidden || el.isPlaceholder) return;
+
+                    const node = document.createElement('div');
+                    node.style.position = 'absolute';
+                    node.style.left = (el.x || 0) + 'px';
+                    node.style.top = (el.y || 0) + 'px';
+                    node.style.width = (el.width || 100) + 'px';
+                    node.style.height = (el.height || 24) + 'px';
+                    node.style.zIndex = el.zIndex || 1;
+                    if (el.rotation) node.style.transform = `rotate(${el.rotation}deg)`;
+
+                    const st = el.style || {};
+                    const opacityVal = el.opacity !== undefined && el.opacity !== null
+                        ? (el.opacity > 1 ? el.opacity / 100 : el.opacity)
+                        : st.opacity;
+                    if (opacityVal !== undefined && opacityVal !== null) node.style.opacity = String(opacityVal);
+
+                    if (el.type === 'text') {
+                        const ff = el.fontFamily || st.fontFamily;
+                        node.style.fontFamily = (ff ? ff + ', ' : '') + "'Inter', 'Noto Sans', sans-serif";
+                        node.style.fontSize = (el.fontSize || st.fontSize || 12) + 'px';
+                        node.style.fontWeight = el.fontWeight || st.fontWeight || '400';
+                        node.style.fontStyle = el.fontStyle || st.fontStyle || 'normal';
+                        node.style.color = el.color || st.color || '#0f172a';
+                        node.style.textAlign = el.textAlign || st.textAlign || 'left';
+                        node.style.lineHeight = String(el.lineHeight || st.lineHeight || 1.45);
+                        const ls = el.letterSpacing ?? st.letterSpacing;
+                        if (ls) node.style.letterSpacing = ls + 'px';
+                        const td = el.textDecoration || st.textDecoration;
+                        if (td) node.style.textDecoration = td;
+                        const bg = el.backgroundColor || st.backgroundColor;
+                        if (bg && bg !== 'transparent') {
+                            node.style.backgroundColor = bg;
+                        }
+                        const br = el.borderRadius ?? st.borderRadius;
+                        if (br) node.style.borderRadius = br + 'px';
+                        if (el.padding || st.padding) node.style.padding = el.padding || st.padding;
+                        node.style.whiteSpace = 'pre-wrap';
+                        node.style.wordBreak = 'break-word';
+                        node.textContent = (el.text ?? el.content ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                    } else if (el.type === 'shape') {
+                        const shapeType = (el.shapeType || 'rectangle').toLowerCase();
+                        const fill = el.fill || st.fill || el.backgroundColor || st.backgroundColor || 'transparent';
+                        const stroke = el.stroke || st.stroke || '#94a3b8';
+                        const strokeWidth = el.strokeWidth ?? st.strokeWidth ?? 0;
+                        const strokeStyle = el.strokeStyle || st.strokeStyle || 'solid';
+                        const br = el.borderRadius ?? st.borderRadius ?? 0;
+                        if (shapeType === 'line') {
+                            const lw = Math.max(1, strokeWidth || 1);
+                            const ls = (strokeStyle || 'solid').toLowerCase();
+                            const W = Math.max(80, Math.round(el.width || 360));
+                            const midY = 8;
+                            node.style.display = 'flex';
+                            node.style.alignItems = 'center';
+                            if (ls === 'gradient') {
+                                node.innerHTML = `<div style="width:100%;height:${Math.max(2, lw)}px;border-radius:999px;background:linear-gradient(90deg,transparent 0%,${stroke} 50%,transparent 100%);"></div>`;
+                            } else if (ls === 'vertical-line') {
+                                node.innerHTML = `<svg viewBox="0 0 16 100" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;"><line x1="8" y1="2" x2="8" y2="98" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/></svg>`;
+                            } else if (ls === 'arrow-line') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="2" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${stroke}"/></svg>`;
+                            } else if (ls === 'arrow-both') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="10" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/><polygon points="11,3 1,${midY} 11,13" fill="${stroke}"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${stroke}"/></svg>`;
+                            } else if (ls === 'arrow-dashed') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="2" y1="${midY}" x2="${W - 10}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}" stroke-dasharray="6 4"/><polygon points="${W - 11},3 ${W - 1},${midY} ${W - 11},13" fill="${stroke}"/></svg>`;
+                            } else if (ls === 'dot-both') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="6" y1="${midY}" x2="${W - 6}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/><circle cx="5" cy="${midY}" r="4" fill="${stroke}"/><circle cx="${W - 5}" cy="${midY}" r="4" fill="${stroke}"/></svg>`;
+                            } else if (ls === 'hollow-dot-both') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="9" y1="${midY}" x2="${W - 9}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/><circle cx="5" cy="${midY}" r="3.8" fill="#ffffff" stroke="${stroke}" stroke-width="1.8"/><circle cx="${W - 5}" cy="${midY}" r="3.8" fill="#ffffff" stroke="${stroke}" stroke-width="1.8"/></svg>`;
+                            } else if (ls === 'diamond-both') {
+                                node.innerHTML = `<svg viewBox="0 0 ${W} 16" preserveAspectRatio="xMidYMid meet" style="width:100%;height:16px;display:block;"><line x1="9" y1="${midY}" x2="${W - 9}" y2="${midY}" stroke="${stroke}" stroke-width="${Math.max(1.5, lw)}"/><polygon points="6,3 11,${midY} 6,13 1,${midY}" fill="${stroke}"/><polygon points="${W - 6},3 ${W - 1},${midY} ${W - 6},13 ${W - 11},${midY}" fill="${stroke}"/></svg>`;
+                            } else {
+                                const bh = ls === 'double' ? Math.max(4, lw) : lw;
+                                node.innerHTML = `<div style="width:100%;height:${ls === 'double' ? bh : 0}px;border-top:${bh}px ${ls} ${stroke};"></div>`;
+                            }
+                        } else {
+                            // Bảng định nghĩa vector khớp 100% với 48 hình dạng trong studio-state.js
+                            const vectorShapes = {
+                                triangle: { t: 'p', v: '50,6 95,92 5,92' },
+                                'triangle-down': { t: 'p', v: '5,8 95,8 50,94' },
+                                'triangle-right': { t: 'p', v: '8,8 8,92 92,92' },
+                                diamond: { t: 'p', v: '50,4 96,50 50,96 4,50' },
+                                parallelogram: { t: 'p', v: '22,12 96,12 78,88 4,88' },
+                                'parallelogram-l': { t: 'p', v: '4,12 78,12 96,88 22,88' },
+                                trapezoid: { t: 'p', v: '22,12 78,12 96,88 4,88' },
+                                'trapezoid-down': { t: 'p', v: '4,12 96,12 78,88 22,88' },
+                                arch: { t: 'd', v: 'M12,92 V46 A38,38 0 0 1 88,46 V92 Z' },
+                                pentagon: { t: 'p', v: '50,4 96,38 78,94 22,94 4,38' },
+                                hexagon: { t: 'p', v: '25,6 75,6 97,50 75,94 25,94 3,50' },
+                                'hexagon-v': { t: 'p', v: '50,3 94,26 94,74 50,97 6,74 6,26' },
+                                heptagon: { t: 'p', v: '50,4 86,21 95,60 70,93 30,93 5,60 14,21' },
+                                octagon: { t: 'p', v: '30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30' },
+                                decagon: { t: 'p', v: '50,4 77,13 94,35 94,65 77,87 50,96 23,87 6,65 6,35 23,13' },
+                                'bevel-box': { t: 'p', v: '18,8 82,8 92,18 92,82 82,92 18,92 8,82 8,18' },
+                                'leaf-box': { t: 'd', v: 'M34,8 H92 V66 A26,26 0 0 1 66,92 H8 V34 A26,26 0 0 1 34,8 Z' },
+                                'arrow-right': { t: 'p', v: '4,30 60,30 60,10 96,50 60,90 60,70 4,70' },
+                                'arrow-left': { t: 'p', v: '96,30 40,30 40,10 4,50 40,90 40,70 96,70' },
+                                'arrow-up': { t: 'p', v: '30,96 30,40 10,40 50,4 90,40 70,40 70,96' },
+                                'arrow-down': { t: 'p', v: '30,4 30,60 10,60 50,96 90,60 70,60 70,4' },
+                                'arrow-both': { t: 'p', v: '4,50 28,16 28,34 72,34 72,16 96,50 72,84 72,66 28,66 28,84' },
+                                chevron: { t: 'p', v: '6,14 70,14 96,50 70,86 6,86 32,50' },
+                                'tag-arrow': { t: 'p', v: '6,18 72,18 96,50 72,82 6,82' },
+                                'ribbon-arrow': { t: 'p', v: '6,18 76,18 96,50 76,82 6,82 22,50' },
+                                'star-4': { t: 'p', v: '50,3 62,38 97,50 62,62 50,97 38,62 3,50 38,38' },
+                                star: { t: 'p', v: '50,4 63,36 97,38 71,60 79,94 50,76 21,94 29,60 3,38 37,36' },
+                                'star-6': { t: 'p', v: '50,3 62,26 89,26 75,50 89,74 62,74 50,97 38,74 11,74 25,50 11,26 38,26' },
+                                'star-8': { t: 'p', v: '50,3 60,24 83,17 76,40 97,50 76,60 83,83 60,76 50,97 40,76 17,83 24,60 3,50 24,40 17,17 40,24' },
+                                'star-12': { t: 'p', v: '50,3 57,26 74,9 68,32 91,26 74,43 97,50 74,57 91,74 68,68 74,91 57,74 50,97 43,74 26,91 32,68 9,74 26,57 3,50 26,43 9,26 32,32 26,9 43,26' },
+                                burst: { t: 'p', v: '50,3 58,18 74,9 73,26 91,26 82,42 97,50 82,58 91,74 73,74 74,91 58,82 50,97 42,82 26,91 27,74 9,74 18,58 3,50 18,42 9,26 27,26 26,9 42,18' },
+                                shield: { t: 'd', v: 'M50,4 L90,20 V52 C90,76 72,91 50,96 C28,91 10,76 10,52 V20 Z' },
+                                'plus-shape': { t: 'p', v: '35,6 65,6 65,35 94,35 94,65 65,65 65,94 35,94 35,65 6,65 6,35 35,35' },
+                                callout: { t: 'd', v: 'M10,10 H90 A6,6 0 0 1 96,16 V66 A6,6 0 0 1 90,72 H42 L22,92 V72 H10 A6,6 0 0 1 4,66 V16 A6,6 0 0 1 10,10 Z' },
+                                'speech-round': { t: 'd', v: 'M50,10 C76,10 96,25 96,44 C96,63 76,77 50,77 C43,77 36,76 30,74 L12,90 L18,69 C9,62 4,53 4,44 C4,25 24,10 50,10 Z' },
+                                'thought-bubble': { t: 'd', v: 'M28,68 C16,68 8,60 8,50 C8,42 13,35 21,33 C23,20 35,12 49,12 C62,12 73,19 76,30 C86,31 93,39 93,49 C93,60 84,68 72,68 Z M26,78 A5,5 0 1 1 26,88 A5,5 0 1 1 26,78 Z M16,88 A3,3 0 1 1 16,94 A3,3 0 1 1 16,88 Z' },
+                                ribbon: { t: 'p', v: '4,14 96,14 82,50 96,86 4,86' },
+                                'ribbon-slant': { t: 'p', v: '12,16 96,16 88,84 4,84' },
+                                semicircle: { t: 'd', v: 'M6,74 A44,44 0 0 1 94,74 Z' },
+                                'quarter-circle': { t: 'd', v: 'M10,90 V10 A80,80 0 0 1 90,90 Z' },
+                                cloud: { t: 'd', v: 'M26,78 C14,78 6,70 6,59 C6,50 12,42 21,40 C24,25 37,16 52,16 C66,16 78,25 81,38 C90,40 96,48 96,58 C96,69 87,78 75,78 Z' },
+                                heart: { t: 'd', v: 'M50,88 C47,85 10,60 10,34 C10,19 22,10 34,10 C42,10 47,15 50,21 C53,15 58,10 66,10 C78,10 90,19 90,34 C90,60 53,85 50,88 Z' },
+                                droplet: { t: 'd', v: 'M50,6 C50,6 86,46 86,66 A36,36 0 0 1 14,66 C14,46 50,6 50,6 Z' }
+                            };
+                            const vDef = vectorShapes[shapeType];
+                            if (vDef) {
+                                const dashAttr = strokeStyle === 'dashed' ? ' stroke-dasharray="6 4"' : strokeStyle === 'dotted' ? ' stroke-dasharray="2 4" stroke-linecap="round"' : '';
+                                const strokeAttr = strokeWidth > 0 ? ` stroke="${stroke}" stroke-width="${Math.max(1, strokeWidth * 1.5)}" vector-effect="non-scaling-stroke"${dashAttr}` : '';
+                                const inner = vDef.t === 'd'
+                                    ? `<path d="${vDef.v}" fill="${fill}"${strokeAttr}/>`
+                                    : `<polygon points="${vDef.v}" fill="${fill}"${strokeAttr}/>`;
+                                if (br) {
+                                    node.style.borderRadius = br >= 500 ? '50%' : (br + 'px');
+                                    node.style.overflow = 'hidden';
+                                }
+                                node.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">${inner}</svg>`;
+                            } else if (shapeType === 'circle') {
+                                node.style.backgroundColor = fill;
+                                node.style.borderRadius = '50%';
+                                if (strokeWidth > 0) node.style.border = `${strokeWidth}px ${strokeStyle} ${stroke}`;
+                            } else {
+                                node.style.backgroundColor = fill;
+                                if (br) node.style.borderRadius = br + 'px';
+                                if (strokeWidth > 0) node.style.border = `${strokeWidth}px ${strokeStyle} ${stroke}`;
+                            }
+                        }
+                    } else if (el.type === 'icon') {
+                        node.style.display = 'flex';
+                        node.style.alignItems = 'center';
+                        node.style.justifyContent = 'center';
+                        node.style.color = el.color || st.color || '#0f172a';
+                        node.style.fontSize = (el.fontSize || st.fontSize || 14) + 'px';
+                        const iconBg = el.backgroundColor || st.backgroundColor;
+                        if (iconBg && iconBg !== 'transparent') node.style.backgroundColor = iconBg;
+                        const iconStroke = el.stroke || st.stroke;
+                        const iconSw = el.strokeWidth ?? st.strokeWidth ?? 0;
+                        if (iconStroke && iconStroke !== 'transparent' && iconSw > 0) {
+                            node.style.border = `${iconSw}px ${el.strokeStyle || st.strokeStyle || 'solid'} ${iconStroke}`;
+                        }
+                        const iconBr = el.borderRadius ?? st.borderRadius ?? 0;
+                        if (iconBr) node.style.borderRadius = iconBr >= 500 ? '50%' : (iconBr + 'px');
+                        node.innerHTML = `<i class="${el.iconClass || 'fa-solid fa-circle'}"></i>`;
+                    } else if (el.type === 'image') {
+                        const rad = (st.borderRadius || el.borderRadius || 0) + 'px';
+                        const strokeW = st.strokeWidth ?? el.strokeWidth ?? 0;
+                        const strokeColor = st.stroke || el.stroke || '#2563eb';
+                        const borderCss = strokeW > 0 ? `${strokeW}px solid ${strokeColor}` : 'none';
+
+                        const renderCleanAvatarFallback = () => {
+                            node.innerHTML = '';
+                            const ph = document.createElement('div');
+                            ph.style.width = '100%';
+                            ph.style.height = '100%';
+                            ph.style.display = 'flex';
+                            ph.style.alignItems = 'center';
+                            ph.style.justifyContent = 'center';
+                            ph.style.background = '#f1f5f9';
+                            ph.style.color = '#94a3b8';
+                            ph.style.borderRadius = rad;
+                            if (borderCss !== 'none') ph.style.border = borderCss;
+                            ph.style.overflow = 'hidden';
+                            ph.innerHTML = '<svg width="46%" height="46%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 20c0-3.8 3.1-6.5 7-6.5s7 2.7 7 6.5"></path></svg>';
+                            node.appendChild(ph);
+                        };
+
+                        if (el.src && String(el.src).trim().length > 0) {
+                            const img = document.createElement('img');
+                            let src = String(el.src).trim();
+                            if (src.startsWith('/api/canvas-studio/asset/') && PRINT_TOKEN) {
+                                src += (src.includes('?') ? '&' : '?') + 'printToken=' + encodeURIComponent(PRINT_TOKEN);
+                            }
+                            img.src = src;
+                            img.alt = '';
+                            img.style.width = '100%';
+                            img.style.height = '100%';
+                            img.style.display = 'block';
+                            img.style.objectFit = st.objectFit || el.objectFit || 'cover';
+                            img.style.borderRadius = rad;
+                            if (borderCss !== 'none') img.style.border = borderCss;
+                            imgPromises.push(new Promise(resolve => {
+                                img.onload = resolve;
+                                img.onerror = () => { renderCleanAvatarFallback(); resolve(); };
+                            }));
+                            node.appendChild(img);
+                        } else {
+                            renderCleanAvatarFallback();
+                        }
+                    }
+
+                    pageEl.appendChild(node);
+                });
+
+                root.appendChild(pageEl);
+            });
+
+            await Promise.all(imgPromises);
+            if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+            }
+            window.__SCV_PRINT_READY = true;
+        })();
+    </script>
+</body>
+</html>
