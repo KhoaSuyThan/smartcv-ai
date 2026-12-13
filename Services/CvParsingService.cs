@@ -144,85 +144,89 @@ Quy tắc:
             var userPrompt = $"Dưới đây là toàn bộ nội dung văn bản CV cần trích xuất:\n\n---\n{rawText}\n---\n\nHãy trả về kết quả JSON hợp lệ:";
 
             string jsonResponse = string.Empty;
-            string providerUsed = "Local AI (Qwen 2.5 3B)";
+            string providerUsed = "AI Gateway";
             bool parsedOk = false;
-            bool allowCloudFallback = _config.GetValue<bool>("CvParsing:AllowCloudFallback", false);
 
-            // 2.1. Thử gọi Local Ollama (Qwen 2.5 3B)
+            // Tách sẵn thông tin liên hệ (Email, SĐT, Ngày sinh) cục bộ để luôn khôi phục đầy đủ nếu đi qua Cloud PII Gate
+            var localContacts = ExtractLocalContactFields(rawText);
+            var activeSel = await _aiService.GetActiveModelSelectionAsync(isPro: true);
+            bool cloudFallbackEnabled = await _aiService.IsCloudFallbackEnabledAsync();
+
             try
             {
-                var isOllamaAvailable = await _ollamaService.IsAvailableAsync();
-                if (isOllamaAvailable)
+                // Nếu Admin đang chọn Cloud API thì che PII trước khi gửi; nếu chọn Ollama thì gửi bản gốc (nếu fallback Groq, GeminiService tự che PII)
+                string promptToSend = activeSel.Provider == AiProviderCatalog.Ollama
+                    ? userPrompt
+                    : PiiRedactionGuard.SanitizeForCloud(userPrompt);
+
+                _logger.LogInformation("[CvParsingService] Đang phân tích CV qua cấu hình Admin: {Provider} ({Model})...", activeSel.Provider, activeSel.ModelId);
+                var primaryRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: promptToSend,
+                    isPro: true,
+                    systemInstruction: systemInstruction,
+                    temperature: 0.1,
+                    responseJson: true);
+
+                providerUsed = string.IsNullOrWhiteSpace(primaryRes.ProviderLabel)
+                    ? $"{AiProviderCatalog.GetDisplayName(activeSel.Provider)} ({activeSel.ModelId})"
+                    : primaryRes.ProviderLabel;
+
+                if (!primaryRes.IsError && !string.IsNullOrWhiteSpace(primaryRes.Content))
                 {
-                    _logger.LogInformation("[CvParsingService] Đang dùng Local Ollama để parse CV...");
-                    jsonResponse = await _ollamaService.GenerateJsonAsync(userPrompt, systemInstruction, temperature: 0.1, timeoutSeconds: 60);
-                    if (!string.IsNullOrWhiteSpace(jsonResponse))
+                    jsonResponse = primaryRes.Content;
+                    parsedOk = TryPopulateDtoFromJson(jsonResponse, dto);
+                    if (parsedOk && primaryRes.Provider != AiProviderCatalog.Ollama)
                     {
+                        MergeLocalContactsIntoDto(dto, localContacts);
+                    }
+                    else if (!parsedOk)
+                    {
+                        _logger.LogWarning("[CvParsingService] Phản hồi từ {Provider} không parse được JSON hợp lệ.", providerUsed);
+                    }
+                }
+                else if (primaryRes.IsError && !string.IsNullOrWhiteSpace(primaryRes.Content))
+                {
+                    dto.WarningMessage = primaryRes.Content;
+                }
+
+                // Nếu Ollama Local chạy thành công nhưng sinh JSON hỏng và công tắc Dự phòng Cloud AI đang bật → thử cứu hộ 1 lần qua Groq API
+                if (!parsedOk &&
+                    activeSel.Provider == AiProviderCatalog.Ollama &&
+                    primaryRes.Provider == AiProviderCatalog.Ollama &&
+                    !primaryRes.IsError &&
+                    cloudFallbackEnabled)
+                {
+                    _logger.LogInformation("[CvParsingService] Ollama trả JSON không hợp lệ → kích hoạt dự phòng Groq API (đã che PII)...");
+                    var groqRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt: PiiRedactionGuard.SanitizeForCloud(userPrompt),
+                        isPro: true,
+                        systemInstruction: systemInstruction,
+                        temperature: 0.1,
+                        responseJson: true,
+                        preferGroqFallback: true,
+                        allowCloudFallbackOverride: true);
+
+                    if (!groqRes.IsError && !string.IsNullOrWhiteSpace(groqRes.Content))
+                    {
+                        jsonResponse = groqRes.Content;
                         parsedOk = TryPopulateDtoFromJson(jsonResponse, dto);
                         if (parsedOk)
                         {
-                            providerUsed = "Local AI (Qwen 2.5 3B)";
+                            MergeLocalContactsIntoDto(dto, localContacts);
+                            providerUsed = groqRes.ProviderLabel;
+                            dto.WarningMessage = string.Empty;
                         }
-                        else
-                        {
-                            _logger.LogWarning("[CvParsingService] Phản hồi từ Local Ollama không parse được JSON hợp lệ.");
-                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(groqRes.Content))
+                    {
+                        dto.WarningMessage = groqRes.Content;
                     }
                 }
             }
-            catch (Exception ollamaEx)
+            catch (Exception ex)
             {
-                _logger.LogWarning(ollamaEx, "[CvParsingService] Local Ollama gặp sự cố khi phân tích CV.");
-            }
-
-            // 2.2. Fallback sang Groq/Cloud AI nếu Ollama tắt hoặc không parse được VÀ cấu hình cho phép
-            if (!parsedOk)
-            {
-                if (allowCloudFallback)
-                {
-                    try
-                    {
-                        // Tách sẵn Email, SĐT, Ngày sinh cục bộ trước khi che PII gửi sang Cloud LLM
-                        var localContacts = ExtractLocalContactFields(rawText);
-                        string anonymizedCvForCloud = PiiRedactionGuard.SanitizeForCloud(userPrompt);
-
-                        _logger.LogInformation("[CvParsingService] Đang gọi Groq/Cloud AI fallback (đã che PII)...");
-                        var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
-                            prompt: anonymizedCvForCloud,
-                            isPro: true,
-                            systemInstruction: systemInstruction,
-                            temperature: 0.1,
-                            responseJson: true,
-                            preferGroqFallback: true
-                        );
-
-                        if (!cloudRes.IsError && !string.IsNullOrWhiteSpace(cloudRes.Content))
-                        {
-                            jsonResponse = cloudRes.Content;
-                            parsedOk = TryPopulateDtoFromJson(jsonResponse, dto);
-                            if (parsedOk)
-                            {
-                                // Ghép lại thông tin liên hệ đã tách cục bộ (không bị mất do che PII)
-                                MergeLocalContactsIntoDto(dto, localContacts);
-                                providerUsed = $"Cloud AI ({cloudRes.ProviderLabel})";
-                            }
-                        }
-                        else if (!string.IsNullOrWhiteSpace(cloudRes.Content))
-                        {
-                            dto.WarningMessage = cloudRes.Content;
-                        }
-                    }
-                    catch (Exception cloudEx)
-                    {
-                        _logger.LogError(cloudEx, "[CvParsingService] Cloud Fallback cũng gặp lỗi.");
-                        dto.WarningMessage = "Không thể kết nối đến cả Local AI và Cloud AI để phân tích CV.";
-                    }
-                }
-                else
-                {
-                    _logger.LogInformation("[CvParsingService] Local AI không hoàn tất và Cloud Fallback bị tắt để bảo vệ dữ liệu cá nhân (PII).");
-                    dto.WarningMessage = "Không thể phân tích dữ liệu qua Local AI. Tính năng gửi dữ liệu lên Cloud AI đang tắt để bảo vệ dữ liệu cá nhân (PII).";
-                }
+                _logger.LogError(ex, "[CvParsingService] Lỗi khi phân tích CV qua AI Gateway.");
+                dto.WarningMessage = $"Không thể kết nối dịch vụ AI để phân tích CV: {ex.Message}";
             }
 
             if (!parsedOk && string.IsNullOrEmpty(dto.WarningMessage))

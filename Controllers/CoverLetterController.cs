@@ -234,101 +234,61 @@ namespace DoAnCS.Controllers
                     jobDescription = jobDescription.Substring(0, 4000);
                 }
 
-                // 3. Tiến hành gọi AI Engine (Ưu tiên Ollama Local -> Fallback Cloud Gemini)
-                // 3. Tiến hành gọi AI Engine (Ưu tiên tuyệt đối Ollama Local -> Fallback Cloud Gemini)
-                string generatedContent = string.Empty;
-                string engineUsed = "Ollama Local";
-                string? ollamaError = null;
-
-                bool isOllamaAvailable = await _ollamaService.IsAvailableAsync();
-                if (isOllamaAvailable)
+                // 3. Đồng bộ sinh thư qua AI Gateway trung tâm (/Admin/GeminiConfig: Ollama Local -> dự phòng Groq hoặc Cloud API đã chọn)
+                string toneDesc = (req.Tone?.ToLower().Trim()) switch
                 {
-                    try
-                    {
-                        var activeModel = await _ollamaService.GetActiveModelAsync();
-                        engineUsed = $"Ollama Local ({activeModel ?? "Qwen2.5"})";
-                        _logger.LogInformation("[CoverLetter] Đang sinh thư bằng mô hình Local: {Model}", engineUsed);
+                    "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài BẮT BUỘC chỉ từ 120 - 180 từ (khoảng 2 đoạn ngắn). Đi thẳng vào vấn đề, nêu 1-2 năng lực cốt lõi khớp với JD. Tuyệt đối không viết dài kín trang A4.",
+                    "confident" => "PHONG CÁCH TỰ TIN & QUYẾT ĐOÁN: Độ dài khoảng 220 - 260 từ. Nhấn mạnh thành tựu số liệu và cam kết tạo ra kết quả cụ thể.",
+                    "creative" => "PHONG CÁCH SÁNG TẠO & NHIỆT HUYẾT: Độ dài khoảng 220 - 270 từ. Thể hiện năng lượng đổi mới và am hiểu văn hóa doanh nghiệp.",
+                    _ => "PHONG CÁCH CHUYÊN NGHIỆP: Độ dài tiêu chuẩn khoảng 230 - 280 từ (3 đoạn văn cân đối). Chuẩn mực, trang trọng và lịch thiệp."
+                };
 
-                        generatedContent = await _ollamaService.GenerateCoverLetterAsync(
-                            resumeContext,
-                            jobDescription,
-                            req.Tone,
-                            targetJobTitle,
-                            companyName,
-                            candidateName,
-                            req.RecipientName);
-                    }
-                    catch (Exception ex)
-                    {
-                        ollamaError = ex.Message;
-                        _logger.LogWarning("[CoverLetter] Ollama sinh lỗi ({Message}), kích hoạt Fallback sang Cloud Gemini...", ex.Message);
-                        isOllamaAvailable = false;
-                    }
-                }
-                else
-                {
-                    _logger.LogWarning("[CoverLetter] Dịch vụ Ollama Local (127.0.0.1:11434) chưa sẵn sàng, kích hoạt Cloud Fallback.");
-                }
+                string recipientHeader = !string.IsNullOrWhiteSpace(req.RecipientName) ? req.RecipientName.Trim() : "Ban Tuyển Dụng / Bộ phận Nhân sự";
+                string companyHeader = !string.IsNullOrWhiteSpace(companyName) ? companyName : "Quý Công ty";
 
-                // Fallback sang Groq Cloud (hoặc provider đang chọn trên Admin) nếu Ollama offline hoặc lỗi
-                if (!isOllamaAvailable || string.IsNullOrWhiteSpace(generatedContent))
-                {
-                    engineUsed = "Groq Cloud";
-                    string toneDesc = (req.Tone?.ToLower().Trim()) switch
-                    {
-                        "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài BẮT BUỘC chỉ từ 120 - 180 từ (khoảng 2 đoạn ngắn). Đi thẳng vào vấn đề, nêu 1-2 năng lực cốt lõi khớp với JD. Tuyệt đối không viết dài kín trang A4.",
-                        "confident" => "PHONG CÁCH TỰ TIN & QUYẾT ĐOÁN: Độ dài khoảng 220 - 260 từ. Nhấn mạnh thành tựu số liệu và cam kết tạo ra kết quả cụ thể.",
-                        "creative" => "PHONG CÁCH SÁNG TẠO & NHIỆT HUYẾT: Độ dài khoảng 220 - 270 từ. Thể hiện năng lượng đổi mới và am hiểu văn hóa doanh nghiệp.",
-                        _ => "PHONG CÁCH CHUYÊN NGHIỆP: Độ dài tiêu chuẩn khoảng 230 - 280 từ (3 đoạn văn cân đối). Chuẩn mực, trang trọng và lịch thiệp."
-                    };
+                string coverLetterSystemInstruction = $@"Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu.
+Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng TIẾNG VIỆT sạch sẽ, chuyên nghiệp.
+QUY TẮC BẮT BUỘC:
+1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO: Dòng đầu tiên BẮT BUỘC là lời chào trực tiếp, ví dụ: 'Kính gửi {recipientHeader} {companyHeader},'. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
+2. TUYỆT ĐỐI KHÔNG dùng ký tự phân cách như '---', '***', '___' và không bọc lời chào trong cặp dấu '**...**'.
+3. CHỈ DÙNG kinh nghiệm, kỹ năng và dự án có thật trong CV, tuyệt đối không bịa đặt số liệu.
+4. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách (đặc biệt 'Ngắn gọn' chỉ 120 - 180 từ).
+5. Trả về trực tiếp nội dung thư dạng văn bản sạch, không bọc trong markdown codeblock.";
 
-                    string cloudPrompt = $@"Bạn là chuyên gia nhân sự. Hãy viết một bức Thư Xin Việc (Cover Letter) bằng TIẾNG VIỆT chuẩn mực, chuyên nghiệp.
-HỌ TÊN ỨNG VIÊN: {candidateName ?? "Ứng viên"}
-CÔNG TY: {companyName ?? "Quý Công ty"}
-VỊ TRÍ: {targetJobTitle ?? "Vị trí ứng tuyển"}
+                string coverLetterPrompt = $@"HỌ TÊN ỨNG VIÊN: {candidateName ?? "Ứng viên"}
+NGƯỜI NHẬN: {recipientHeader}
+CÔNG TY ỨNG TUYỂN: {companyHeader}
+VỊ TRÍ ỨNG TUYỂN: {targetJobTitle ?? "Vị trí ứng tuyển"}
 YÊU CẦU PHONG CÁCH: {toneDesc}
 
 === HỒ SƠ ỨNG VIÊN (CV) ===
 {resumeContext}
 
 === MÔ TẢ CÔNG VIỆC (JD) ===
-{jobDescription}
+{jobDescription}";
 
-YÊU CẦU BẮT BUỘC:
-1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO: Dòng đầu tiên BẮT BUỘC là lời chào, ví dụ: 'Kính gửi Ban Tuyển dụng {companyName ?? "Quý Công ty"},'.
-2. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
-3. TUYỆT ĐỐI KHÔNG dùng ký tự phân cách như '---', '***', '___' và không bọc lời chào trong cặp dấu '**...**'.
-4. CHỈ DÙNG kinh nghiệm có thật trong CV, không bịa đặt số liệu.
-5. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách (đặc biệt 'Ngắn gọn' chỉ 120-180 từ).
-6. Trả về trực tiếp nội dung thư dạng văn bản sạch, không bọc trong markdown codeblock.";
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: coverLetterPrompt,
+                    isPro: quota.IsPro,
+                    systemInstruction: coverLetterSystemInstruction,
+                    temperature: 0.35);
 
-                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
-                        prompt: cloudPrompt,
-                        isPro: quota.IsPro,
-                        systemInstruction: "Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu. Hãy trả về trực tiếp nội dung bức thư tiếng Việt sạch sẽ, bắt đầu từ lời chào kính gửi.",
-                        temperature: 0.35,
-                        preferGroqFallback: true);
+                string generatedContent = aiRes.Content;
+                string engineUsed = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
 
-                    generatedContent = cloudRes.Content;
-                    engineUsed = string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq Cloud" : cloudRes.ProviderLabel;
-
-                    // Kiểm tra nếu Cloud API trả về thông báo lỗi thay vì nội dung
-                    if (cloudRes.IsError || string.IsNullOrWhiteSpace(generatedContent) ||
-                        generatedContent.StartsWith("Lỗi API:") ||
-                        generatedContent.StartsWith("Lỗi:") ||
-                        generatedContent.StartsWith("Lỗi kết nối"))
+                if (aiRes.IsError || string.IsNullOrWhiteSpace(generatedContent))
+                {
+                    _logger.LogWarning("[CoverLetter] AI Gateway trả lỗi ({Provider}): {Error}", engineUsed, generatedContent);
+                    return BadRequest(new CoverLetterResponseDto
                     {
-                        string reason = !string.IsNullOrEmpty(ollamaError)
-                            ? $"Ollama Local lỗi: {ollamaError}. Cloud AI: {generatedContent}"
-                            : $"Dịch vụ AI phản hồi lỗi: {generatedContent}. Vui lòng kiểm tra lại dịch vụ Ollama Local hoặc cấu hình Groq API Key.";
-
-                        return BadRequest(new CoverLetterResponseDto
-                        {
-                            Success = false,
-                            Message = reason
-                        });
-                    }
+                        Success = false,
+                        Message = string.IsNullOrWhiteSpace(generatedContent)
+                            ? "Không thể sinh Thư xin việc do dịch vụ AI không phản hồi. Vui lòng kiểm tra lại cấu hình AI."
+                            : generatedContent
+                    });
                 }
+
+                _logger.LogInformation("[CoverLetter] Đã sinh thư bằng {Engine} ({Latency}ms)", engineUsed, aiRes.LatencyMs);
 
                 // Loại bỏ bọc markdown ```markdown ... ``` nếu model vô tình sinh ra
                 generatedContent = CleanMarkdownWrapper(generatedContent);

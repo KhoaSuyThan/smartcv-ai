@@ -3,8 +3,8 @@
 @{
     ViewData["Title"] = "Cấu hình AI";
 
-    var freeSelection = AiProviderCatalog.ParseModelSpec(Model.ModelName, isPro: false);
-    var proSelection = AiProviderCatalog.ParseModelSpec(Model.ProModelName, isPro: true);
+    var freeSelection = AiProviderCatalog.ParseModelSpec(AiProviderCatalog.NormalizeForTier(Model.ModelName, isPro: false), isPro: false);
+    var proSelection = AiProviderCatalog.ParseModelSpec(AiProviderCatalog.NormalizeForTier(Model.ProModelName, isPro: true), isPro: true);
 
     bool hasGeminiKey = !string.IsNullOrWhiteSpace(Model.ApiKey);
     bool hasGroqKey = !string.IsNullOrWhiteSpace(Model.GroqApiKey);
@@ -28,11 +28,17 @@
                     Quản lý song song Local Ollama và 5 Cloud API (Gemini Free, Groq Free, DeepSeek, xAI Grok, Claude) cho cả Tier FREE &amp; PRO.
                 </p>
             </div>
-            <div>
+            <div class="d-flex flex-wrap gap-2">
                 @if (TempData["Success"] != null)
                 {
                     <span class="badge bg-success-soft text-success px-3 py-2 animate-pulse">
                         <i class='bx bx-check-circle me-1'></i> @TempData["Success"]
+                    </span>
+                }
+                @if (TempData["Warning"] != null)
+                {
+                    <span class="badge bg-warning text-dark px-3 py-2">
+                        <i class='bx bx-error me-1'></i> @TempData["Warning"]
                     </span>
                 }
             </div>
@@ -249,6 +255,42 @@
                     </div>
 
                     @* =====================================================================
+                       CARD 1.5: CÔNG TẮC TỔNG DỰ PHÒNG CLOUD AI (GROQ) CHO TOÀN HỆ THỐNG
+                       ===================================================================== *@
+                    <div class="card border-0 shadow-sm rounded-4 mb-4 fallback-policy-card overflow-hidden">
+                        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                            <div style="flex: 1; min-width: 240px;">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <h6 class="fw-bold text-dark mb-0">
+                                        <i class='bx bx-shield-alt-2 text-primary me-1'></i>Dự phòng Cloud AI (Groq)
+                                    </h6>
+                                    <span class="badge-blue-soft">Toàn hệ thống</span>
+                                </div>
+                                <p class="text-muted small mb-0">
+                                    Tự động che PII và chuyển sang Groq API khi Local Ollama tắt hoặc lỗi.
+                                </p>
+                                <div id="groqFallbackKeyWarning" class="small text-warning mt-1 d-none">
+                                    <i class='bx bx-error-circle me-1'></i>Chưa nhập Groq API Key.
+                                    <a href="javascript:void(0)" class="fw-bold text-decoration-underline ms-1" onclick="jumpToProviderTab('groq')">Nhập ngay</a>
+                                </div>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input fallback-switch-input"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="EnableCloudFallback"
+                                       name="EnableCloudFallback"
+                                       value="true"
+                                       @(Model.EnableCloudFallback ? "checked" : "") />
+                                <input type="hidden" name="EnableCloudFallback" value="false" />
+                                <label class="form-check-label fw-semibold small text-dark ms-1" for="EnableCloudFallback" id="cloudFallbackStateLabel" style="cursor: pointer;">
+                                    @(Model.EnableCloudFallback ? "Đang bật" : "Đang tắt")
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    @* =====================================================================
                        CARD 2: CẤU HÌNH 2 TIER FREE & PRO ĐẶT CẠNH NHAU (50% - 50%)
                        ===================================================================== *@
                     <div class="row g-4 mb-4">
@@ -326,6 +368,9 @@
                                         <label class="form-label fw-bold text-dark small mb-1" for="proModelSelect">Model AI (Pro)</label>
                                         <select id="proModelSelect" class="form-select ai-field"></select>
                                         <input type="text" id="proCustomModelInput" class="form-control ai-field mt-2 d-none" placeholder="Nhập chính xác Model ID (vd: deepseek-flash)" />
+                                        <div id="proOllamaQloraNote" class="small text-muted mt-1">
+                                            <i class='bx bx-info-circle me-1'></i>Riêng So khớp ATS Vòng 3 luôn cố định chạy Local <code>smartcv-ats-3b</code> (lỗi mới dự phòng Groq).
+                                        </div>
                                     </div>
 
                                     <div class="row g-2 mb-3">
@@ -569,6 +614,8 @@
     #adminAiPage .tier-card-free  { border-top: 3px solid #10b981 !important; }
     #adminAiPage .tier-card-pro   { border-top: 3px solid #f59e0b !important; }
     #adminAiPage .chatbox-card    { border-left: 4px solid #2563eb !important; }
+    #adminAiPage .fallback-policy-card { border-left: 4px solid #0284c7 !important; }
+    #adminAiPage .fallback-switch-input { width: 2.8rem; height: 1.45rem; cursor: pointer; }
 
     /* Ô nhập Form & Khung nhập API Key liền mạch không cắt chữ */
     #adminAiPage .ai-field {
@@ -870,19 +917,21 @@
     // =========================================================================
     // DANH MỤC MODEL API ĐANG HOẠT ĐỘNG (CHỈ LẤY MODEL GỌI ĐƯỢC QUA API)
     // =========================================================================
+    // Tách cứng 2 danh sách nhà cung cấp giữa Tier FREE ($0) và Tier PRO (đủ 6 hãng)
+    const FREE_TIER_PROVIDERS = ["ollama", "groq", "gemini"];
+    const PRO_TIER_PROVIDERS  = ["ollama", "groq", "gemini", "deepseek", "grok", "claude"];
+
     const AI_PROVIDER_CATALOG = {
         ollama: {
             label: "Local Ollama (Cục bộ — $0)",
             requiresKey: false,
             keyInputId: null,
             freeModels: [
-                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Mặc định cục bộ)" },
-                { id: "qwen2.5:1.5b", name: "Qwen 2.5 1.5B (Siêu nhẹ)" }
+                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Mặc định cục bộ)" }
             ],
             proModels: [
-                { id: "smartcv-ats-3b", name: "SmartCV ATS 3B (QLoRA Fine-tuned)" },
-                { id: "qwen2.5:7b", name: "Qwen 2.5 7B (Chính xác cao)" },
-                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Cân bằng)" }
+                { id: "qwen2.5:3b", name: "Qwen 2.5 3B (Nhanh & ổn định)" },
+                { id: "qwen2.5:7b", name: "Qwen 2.5 7B (Chính xác cao)" }
             ]
         },
         gemini: {
@@ -896,7 +945,7 @@
                 { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite (Nhẹ)" }
             ],
             proModels: [
-                { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash (Mạnh nhất Free)" },
+                { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash (Mạnh nhất)" },
                 { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash (Ổn định)" },
                 { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite (Nhanh)" }
             ]
@@ -911,7 +960,7 @@
                 { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (Đa năng)" }
             ],
             proModels: [
-                { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B (Mạnh nhất Free Groq)" },
+                { id: "openai/gpt-oss-120b", name: "GPT-OSS 120B (Mạnh nhất Groq)" },
                 { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile (Đa năng)" },
                 { id: "llama-3.1-8b-instant", name: "Llama 3.1 8B Instant (Siêu tốc)" }
             ]
@@ -920,10 +969,7 @@
             label: "DeepSeek API",
             requiresKey: true,
             keyInputId: "DeepSeekApiKey",
-            freeModels: [
-                { id: "deepseek-flash", name: "DeepSeek Flash (V4.1-Flash — Rẻ & 1M)" },
-                { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro (Phân tích sâu)" }
-            ],
+            freeModels: [],
             proModels: [
                 { id: "deepseek-flash", name: "DeepSeek Flash (V4.1-Flash — Cân bằng)" },
                 { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro (Chuyên sâu)" }
@@ -933,13 +979,11 @@
             label: "xAI Grok API",
             requiresKey: true,
             keyInputId: "GrokApiKey",
-            freeModels: [
-                { id: "grok-4.3", name: "Grok 4.3 (Tiết kiệm)" },
-                { id: "grok-4.5", name: "Grok 4.5 (Cân bằng)" }
-            ],
+            freeModels: [],
             proModels: [
                 { id: "grok-4.7", name: "Grok 4.7 (Flagship)" },
                 { id: "grok-420-reasoning", name: "Grok 420 Reasoning (Suy luận sâu)" },
+                { id: "grok-4.5", name: "Grok 4.5 (Cân bằng)" },
                 { id: "grok-4.3", name: "Grok 4.3 (Tiết kiệm)" }
             ]
         },
@@ -947,10 +991,7 @@
             label: "Anthropic Claude API",
             requiresKey: true,
             keyInputId: "ClaudeApiKey",
-            freeModels: [
-                { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (Nhanh & Rẻ)" },
-                { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Cân bằng)" }
-            ],
+            freeModels: [],
             proModels: [
                 { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Khuyên dùng)" },
                 { id: "claude-opus-5-5", name: "Claude Opus 5.5 (Cao cấp nhất)" },
@@ -1005,6 +1046,18 @@
         }
     }
 
+    function updateGroqFallbackWarning() {
+        const sw = document.getElementById("EnableCloudFallback");
+        const warn = document.getElementById("groqFallbackKeyWarning");
+        const lbl = document.getElementById("cloudFallbackStateLabel");
+        if (lbl && sw) {
+            lbl.textContent = sw.checked ? "Đang bật" : "Đang tắt";
+        }
+        if (warn && sw) {
+            warn.classList.toggle("d-none", !(sw.checked && !hasKeyForProvider("groq")));
+        }
+    }
+
     function refreshAllKeyIndicators() {
         Object.keys(AI_PROVIDER_CATALOG).forEach(p => {
             const dot = document.getElementById("dot-" + p);
@@ -1014,17 +1067,25 @@
                 dot.classList.toggle("dot-empty", !ready);
             }
         });
-        populateProviderDropdown("freeProviderSelect", document.getElementById("freeProviderSelect").value || INITIAL_FREE.provider);
-        populateProviderDropdown("proProviderSelect", document.getElementById("proProviderSelect").value || INITIAL_PRO.provider);
+        populateProviderDropdown("freeProviderSelect", document.getElementById("freeProviderSelect").value || INITIAL_FREE.provider, FREE_TIER_PROVIDERS);
+        populateProviderDropdown("proProviderSelect", document.getElementById("proProviderSelect").value || INITIAL_PRO.provider, PRO_TIER_PROVIDERS);
         updateKeyWarning("free");
         updateKeyWarning("pro");
+        updateGroqFallbackWarning();
     }
 
-    function populateProviderDropdown(selectId, selectedProvider) {
+    function populateProviderDropdown(selectId, selectedProvider, allowedProviders) {
         const sel = document.getElementById(selectId);
         if (!sel) return;
+        const providers = Array.isArray(allowedProviders) && allowedProviders.length > 0
+            ? allowedProviders
+            : Object.keys(AI_PROVIDER_CATALOG);
+        const safeSelected = providers.includes(selectedProvider) ? selectedProvider : providers[0];
+
         sel.innerHTML = "";
-        Object.entries(AI_PROVIDER_CATALOG).forEach(([key, meta]) => {
+        providers.forEach(key => {
+            const meta = AI_PROVIDER_CATALOG[key];
+            if (!meta) return;
             const opt = document.createElement("option");
             opt.value = key;
             let suffix = "";
@@ -1032,7 +1093,7 @@
                 suffix = hasKeyForProvider(key) ? " ✓ Đã có key" : " ⚠ Thiếu key";
             }
             opt.textContent = meta.label + suffix;
-            if (key === selectedProvider) opt.selected = true;
+            if (key === safeSelected) opt.selected = true;
             sel.appendChild(opt);
         });
     }
@@ -1157,14 +1218,23 @@
 
     // Khởi tạo giao diện liên kết Provider -> Model khi load trang
     document.addEventListener("DOMContentLoaded", function () {
-        populateProviderDropdown("freeProviderSelect", INITIAL_FREE.provider);
-        populateModelDropdown("free", INITIAL_FREE.provider, INITIAL_FREE.modelId);
+        const safeFreeProvider = FREE_TIER_PROVIDERS.includes(INITIAL_FREE.provider) ? INITIAL_FREE.provider : "groq";
+        const safeProProvider  = PRO_TIER_PROVIDERS.includes(INITIAL_PRO.provider) ? INITIAL_PRO.provider : "groq";
 
-        populateProviderDropdown("proProviderSelect", INITIAL_PRO.provider);
-        populateModelDropdown("pro", INITIAL_PRO.provider, INITIAL_PRO.modelId);
+        populateProviderDropdown("freeProviderSelect", safeFreeProvider, FREE_TIER_PROVIDERS);
+        populateModelDropdown("free", safeFreeProvider, INITIAL_FREE.modelId);
 
-        // Kích hoạt mặc định tab key khớp với provider của FREE (nếu là cloud)
-        const defaultTabPill = document.getElementById("pill-" + INITIAL_FREE.provider);
+        populateProviderDropdown("proProviderSelect", safeProProvider, PRO_TIER_PROVIDERS);
+        populateModelDropdown("pro", safeProProvider, INITIAL_PRO.modelId);
+
+        updateGroqFallbackWarning();
+        const fallbackSwitch = document.getElementById("EnableCloudFallback");
+        if (fallbackSwitch) {
+            fallbackSwitch.addEventListener("change", updateGroqFallbackWarning);
+        }
+
+        // Kích hoạt mặc định tab key khớp với provider của FREE
+        const defaultTabPill = document.getElementById("pill-" + safeFreeProvider);
         if (defaultTabPill) defaultTabPill.click();
 
         ["free", "pro"].forEach(tier => {
@@ -1288,11 +1358,13 @@
         .then(data => {
             const ind = document.getElementById("typingIndicator");
             if (ind) ind.remove();
+            const tierLabel = "Tier " + (data.tier || (isPro ? "PRO" : "FREE"));
+            const badgeText = data.provider ? `${tierLabel} · ${data.provider}` : tierLabel;
             if (data.success) {
-                appendMessage(data.answer, false, "Tier " + (data.tier || (isPro ? "PRO" : "FREE")));
+                appendMessage(data.answer, false, badgeText);
                 setTimeout(refreshUsageStats, 500);
             } else {
-                appendMessage("❌ Lỗi: " + data.answer, false, isPro ? "Tier PRO" : "Tier FREE");
+                appendMessage("❌ Lỗi: " + data.answer, false, badgeText);
             }
         })
         .catch(() => {

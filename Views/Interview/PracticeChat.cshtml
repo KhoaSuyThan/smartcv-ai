@@ -338,7 +338,7 @@
                                         </div>
                                         <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light">
                                             <span class="badge bg-light text-secondary border" style="font-size: 0.65rem;">
-                                                <i class="fas fa-microchip me-1"></i>@(m.AiProvider == "local_qwen_3b" ? "Local AI (Qwen 2.5 3B)" : (m.AiProvider == "cloud_gemini" ? "Cloud AI (Gemini)" : "System AI"))
+                                                <i class="fas fa-microchip me-1"></i>@(m.AiProvider == "local_qwen_3b" ? "Local AI (Qwen 2.5 3B)" : (m.AiProvider == "cloud_gemini" ? "Cloud AI (Gemini)" : (m.AiProvider == "cloud_groq" ? "Cloud AI (Groq)" : (!string.IsNullOrWhiteSpace(m.AiProvider) && m.AiProvider != "system_template" ? m.AiProvider : "System AI"))))
                                             </span>
                                             <span class="text-muted" style="font-size: 0.65rem;">@m.CreatedAt.ToString("HH:mm")</span>
                                         </div>
@@ -606,6 +606,10 @@
 
                 <!-- Khung nhập tin nhắn: Cố định 100% bề ngang chân card, không bao giờ bị co lại -->
                 <div class="p-3 bg-light border-top flex-shrink-0 w-100">
+                    <div id="chatAiErrorAlert" class="alert alert-danger py-2 px-3 small rounded-3 mb-2 @(TempData["ErrorMessage"] != null ? "" : "d-none")" role="alert">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        <span id="chatAiErrorText">@TempData["ErrorMessage"]</span>
+                    </div>
                     @if (Model.Status == 0)
                     {
                         @await Html.PartialAsync("_WebcamInterviewWidget")
@@ -3831,7 +3835,7 @@
                         <span class="badge bg-danger text-white rounded-pill px-2 py-1 ms-1" id="timerBadge">0s</span>
                     </div>
                     <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
-                        Local AI (Qwen 2.5 3B) đang phân tích 4 trụ cột STAR và tra cứu English Polishing.
+                        Hệ thống AI đang phân tích 4 trụ cột STAR và tra cứu English Polishing.
                     </small>
                 </div>
             `;
@@ -3865,6 +3869,31 @@
                     window.FillerReviewUI.clearDraftVoiceState();
                 }
 
+                // Ẩn cảnh báo lỗi cũ (nếu có) trước khi gửi lượt mới
+                var errAlertEl = document.getElementById('chatAiErrorAlert');
+                if (errAlertEl) errAlertEl.classList.add('d-none');
+
+                function restoreDraftOnAiError(message) {
+                    clearInterval(timerInterval);
+                    if (userBubble && userBubble.parentNode) userBubble.remove();
+                    if (aiBubble && aiBubble.parentNode) aiBubble.remove();
+                    isSubmitting = false;
+                    answerInput.value = text;
+                    answerInput.readOnly = false;
+                    answerInput.placeholder = 'Nhập câu trả lời của bạn (theo cấu trúc STAR)...';
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-paper-plane"></i>';
+                        btn.title = 'Gửi câu trả lời';
+                    }
+                    var alertBox = document.getElementById('chatAiErrorAlert');
+                    var alertText = document.getElementById('chatAiErrorText');
+                    if (alertBox && alertText) {
+                        alertText.textContent = message || 'Hệ thống AI đang gặp sự cố. Câu trả lời của bạn đã được giữ nguyên, hãy thử gửi lại.';
+                        alertBox.classList.remove('d-none');
+                    }
+                }
+
                 fetch(formElement.action, {
                     method: 'POST',
                     body: formData,
@@ -3873,12 +3902,19 @@
                     }
                 })
                 .then(function (res) {
-                    clearInterval(timerInterval);
-                    window.location.reload();
+                    return res.text().then(function (rawBody) {
+                        var parsed = null;
+                        try { parsed = JSON.parse(rawBody); } catch (e) {}
+                        if (!res.ok || (parsed && parsed.success === false)) {
+                            restoreDraftOnAiError(parsed && parsed.message ? parsed.message : 'Hệ thống AI phản hồi lỗi (' + res.status + '). Vui lòng kiểm tra cấu hình AI và thử lại.');
+                            return;
+                        }
+                        clearInterval(timerInterval);
+                        window.location.reload();
+                    });
                 })
-                .catch(function (err) {
-                    clearInterval(timerInterval);
-                    window.location.reload();
+                .catch(function () {
+                    restoreDraftOnAiError('Không thể kết nối tới máy chủ để chấm điểm câu trả lời. Nội dung nháp đã được giữ nguyên.');
                 });
             }
         }

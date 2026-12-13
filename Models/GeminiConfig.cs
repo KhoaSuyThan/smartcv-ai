@@ -23,6 +23,10 @@ namespace DoAnCS.Models
         public double ProTemperature { get; set; } = 0.9;
         public int ProMaxOutputTokens { get; set; } = 4096;
 
+        // 1.2 Fallback Routing Policy
+        /// <summary>Khi chọn Local Ollama mà dịch vụ bận/lỗi, tự động che PII và chuyển sang Groq API (mặc định: true)</summary>
+        public bool EnableCloudFallback { get; set; } = true;
+
         // 2. Prompt Management
         public string? SystemInstruction { get; set; }
         public string? ChatbotSystemInstruction { get; set; }

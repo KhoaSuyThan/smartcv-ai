@@ -339,6 +339,16 @@
                             activeFilters.delete(filterValue);
                             this.classList.remove('active');
                         } else {
+                            // Giới hạn tối đa 2 bộ lọc cùng lúc: click chọn mục thứ 3 sẽ tự bỏ mục đầu tiên (FIFO)
+                            if (activeFilters.size >= 2) {
+                                const oldestFilter = activeFilters.values().next().value;
+                                if (oldestFilter) {
+                                    activeFilters.delete(oldestFilter);
+                                    filters.forEach(f => {
+                                        if (f.getAttribute('data-filter') === oldestFilter) f.classList.remove('active');
+                                    });
+                                }
+                            }
                             activeFilters.add(filterValue);
                             this.classList.add('active');
                         }

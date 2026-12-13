@@ -37,6 +37,43 @@ namespace DoAnCS.Services
             _configuration = configuration;
         }
 
+        /// <summary>
+        /// Đọc nhà cung cấp và Model ID hiện hành mà Admin đã chọn trên /Admin/GeminiConfig.
+        /// </summary>
+        public async Task<AiModelSelection> GetActiveModelSelectionAsync(bool isPro = false)
+        {
+            var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
+            return ResolveSelectionFromConfig(config, isPro);
+        }
+
+        /// <summary>
+        /// Kiểm tra công tắc tổng "Dự phòng Cloud AI (Groq)" từ cấu hình Admin (mặc định true).
+        /// </summary>
+        public async Task<bool> IsCloudFallbackEnabledAsync()
+        {
+            var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
+            return config?.EnableCloudFallback ?? true;
+        }
+
+        private AiModelSelection ResolveSelectionFromConfig(GeminiConfig? config, bool isPro)
+        {
+            string groqFallbackModel = GetGroqFallbackModel(isPro);
+            if (config == null)
+            {
+                return new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+            }
+
+            string rawModelSpec = isPro
+                ? (config.ProModelName ?? $"groq::{groqFallbackModel}")
+                : (config.ModelName ?? $"groq::{groqFallbackModel}");
+            string normalizedSpec = AiProviderCatalog.NormalizeForTier(rawModelSpec, isPro);
+            return AiProviderCatalog.ParseModelSpec(normalizedSpec, isPro);
+        }
+
+        private string GetGroqFallbackModel(bool isPro) => isPro
+            ? (_configuration?["Groq:FallbackProModel"] ?? "openai/gpt-oss-120b")
+            : (_configuration?["Groq:FallbackFreeModel"] ?? "openai/gpt-oss-20b");
+
         public async Task<string> GenerateContent(string prompt, bool isPro = false, string? systemInstruction = null, double? temperature = null, bool responseJson = false)
         {
             var result = await GenerateContentWithMetadataAsync(
@@ -45,7 +82,8 @@ namespace DoAnCS.Services
                 systemInstruction,
                 temperature,
                 responseJson,
-                preferGroqFallback: false);
+                preferGroqFallback: false,
+                allowCloudFallbackOverride: null);
             return result.Content;
         }
 
@@ -55,7 +93,8 @@ namespace DoAnCS.Services
             string? systemInstruction = null,
             double? temperature = null,
             bool responseJson = false,
-            bool preferGroqFallback = false)
+            bool preferGroqFallback = false,
+            bool? allowCloudFallbackOverride = null)
         {
             if (string.IsNullOrWhiteSpace(prompt))
             {
@@ -69,12 +108,10 @@ namespace DoAnCS.Services
             var sw = Stopwatch.StartNew();
             var config = await _context.GeminiConfigs.AsNoTracking().FirstOrDefaultAsync();
             bool ollamaEnabled = _configuration?.GetValue<bool>("Ollama:Enabled", true) ?? true;
+            bool effectiveCloudFallback = allowCloudFallbackOverride ?? (config?.EnableCloudFallback ?? true);
+            string groqFallbackModel = GetGroqFallbackModel(isPro);
 
-            string groqFallbackModel = isPro
-                ? (_configuration?["Groq:FallbackProModel"] ?? "openai/gpt-oss-120b")
-                : (_configuration?["Groq:FallbackFreeModel"] ?? "openai/gpt-oss-20b");
-
-            // Phân tách chính xác Provider và Model ID (mặc định Groq khi chưa có bản ghi cấu hình)
+            // Phân tách chính xác Provider và Model ID theo Tier từ cấu hình Admin
             AiModelSelection selection;
             if (config == null)
             {
@@ -92,86 +129,123 @@ namespace DoAnCS.Services
             }
             else
             {
-                string rawModelSpec = isPro
-                    ? (config.ProModelName ?? $"groq::{groqFallbackModel}")
-                    : (config.ModelName ?? $"groq::{groqFallbackModel}");
-                string normalizedSpec = AiProviderCatalog.NormalizeRetiredModel(rawModelSpec, isPro);
-                selection = AiProviderCatalog.ParseModelSpec(normalizedSpec, isPro);
+                selection = ResolveSelectionFromConfig(config, isPro);
             }
 
-            // Nếu đang ở nhánh fallback từ Ollama (hoặc Ollama bị tắt trên VPS) → tự động định tuyến sang Groq
             string groqApiKey = ResolveDecryptedApiKey(config, AiProviderCatalog.Groq);
-            if (selection.Provider == AiProviderCatalog.Ollama && (preferGroqFallback || !ollamaEnabled))
-            {
-                if (!string.IsNullOrWhiteSpace(groqApiKey))
-                {
-                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                }
-                else if (!ollamaEnabled)
-                {
-                    return new AiGenerationMetadataResult
-                    {
-                        Content = "Lỗi: Ollama Local đang tắt (Ollama:Enabled=false) và chưa cấu hình Groq API Key dự phòng.",
-                        Provider = AiProviderCatalog.Groq,
-                        ModelId = groqFallbackModel,
-                        ProviderLabel = "Groq Cloud",
-                        IsError = true
-                    };
-                }
-            }
-            else if (preferGroqFallback && !string.IsNullOrWhiteSpace(groqApiKey))
-            {
-                // Ở nhánh fallback từ Ollama: ưu tiên Groq nếu chưa cấu hình API key cho hãng hiện tại
-                // (vẫn tôn trọng nếu Admin chủ động chọn và cấu hình key Gemini/Claude/DeepSeek...)
-                string currentProviderKey = ResolveDecryptedApiKey(config, selection.Provider);
-                if (string.IsNullOrWhiteSpace(currentProviderKey))
-                {
-                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                }
-            }
-            else if (selection.Provider != AiProviderCatalog.Ollama && selection.Provider != AiProviderCatalog.Groq && !string.IsNullOrWhiteSpace(groqApiKey))
-            {
-                // Fallback an toàn cho các luồng chung nếu Admin chỉ mới nhập Groq API Key (chưa nhập key Gemini)
-                string currentProviderKey = ResolveDecryptedApiKey(config, selection.Provider);
-                if (string.IsNullOrWhiteSpace(currentProviderKey))
-                {
-                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                }
-            }
-
             double selectedTemp = temperature ?? (config != null ? (isPro ? config.ProTemperature : config.Temperature) : 0.7);
             int selectedMaxTokens = config != null ? (isPro ? config.ProMaxOutputTokens : config.MaxOutputTokens) : (isPro ? 4096 : 2048);
             string finalSystemInstruction = systemInstruction ?? config?.SystemInstruction ?? "Bạn là trợ lý ảo hỗ trợ tạo CV chuyên nghiệp.";
-            string providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
-            string providerLabel = $"{providerDisplay} ({selection.ModelId})";
 
-            // Nhánh chạy cục bộ 100% qua Ollama Local (không cần API key ngoài, 0 dữ liệu rời máy)
-            if (selection.Provider == AiProviderCatalog.Ollama)
+            bool isGroqFallback = false;
+            string? ollamaFailureReason = null;
+
+            // Trường hợp caller chủ động yêu cầu gọi thẳng nhánh dự phòng Groq (sau khi tác vụ Local chuyên biệt như QLoRA đã thất bại)
+            if (preferGroqFallback)
             {
-                string localReply = await CallOllamaLocalAsync(selection.ModelId, finalSystemInstruction, prompt, selectedTemp, selectedMaxTokens, responseJson);
-                sw.Stop();
-                bool localFailed = localReply.StartsWith("Lỗi ", StringComparison.OrdinalIgnoreCase);
-
-                // Nếu Ollama Local lỗi và đã cấu hình Groq API Key → tự động chuyển tiếp sang Groq
-                if (localFailed && !string.IsNullOrWhiteSpace(groqApiKey))
+                if (!effectiveCloudFallback)
                 {
-                    selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                    providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
-                    providerLabel = $"{providerDisplay} ({selection.ModelId})";
-                }
-                else
-                {
+                    sw.Stop();
                     return new AiGenerationMetadataResult
                     {
-                        Content = localReply,
-                        Provider = selection.Provider,
+                        Content = "Lỗi: Ollama Local không khả dụng và công tắc Dự phòng Cloud AI (Groq) đang tắt.",
+                        Provider = AiProviderCatalog.Ollama,
                         ModelId = selection.ModelId,
                         ProviderLabel = $"Ollama Local ({selection.ModelId})",
                         LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = localFailed
+                        IsError = true
                     };
                 }
+
+                if (string.IsNullOrWhiteSpace(groqApiKey))
+                {
+                    sw.Stop();
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = "Lỗi: Không thể dự phòng sang Groq API vì chưa cấu hình Groq API Key.",
+                        Provider = AiProviderCatalog.Groq,
+                        ModelId = groqFallbackModel,
+                        ProviderLabel = $"Groq ({groqFallbackModel}) [Dự phòng Ollama]",
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = true
+                    };
+                }
+
+                selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                isGroqFallback = true;
             }
+            else if (selection.Provider == AiProviderCatalog.Ollama)
+            {
+                // Nhánh chạy cục bộ qua Ollama Local theo đúng model Admin chọn
+                if (ollamaEnabled)
+                {
+                    var (localSuccess, localReply) = await CallOllamaLocalAsync(
+                        selection.ModelId,
+                        finalSystemInstruction,
+                        prompt,
+                        selectedTemp,
+                        selectedMaxTokens,
+                        responseJson);
+
+                    if (localSuccess)
+                    {
+                        sw.Stop();
+                        return new AiGenerationMetadataResult
+                        {
+                            Content = localReply,
+                            Provider = AiProviderCatalog.Ollama,
+                            ModelId = selection.ModelId,
+                            ProviderLabel = $"Ollama Local ({selection.ModelId})",
+                            LatencyMs = sw.ElapsedMilliseconds,
+                            IsError = false
+                        };
+                    }
+
+                    ollamaFailureReason = localReply;
+                }
+                else
+                {
+                    ollamaFailureReason = "Ollama Local đang tắt (Ollama:Enabled=false).";
+                }
+
+                // Ollama thất bại → kiểm tra công tắc Dự phòng Cloud AI (Groq)
+                if (!effectiveCloudFallback)
+                {
+                    sw.Stop();
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = $"{ollamaFailureReason} (Công tắc Dự phòng Cloud AI đang tắt).",
+                        Provider = AiProviderCatalog.Ollama,
+                        ModelId = selection.ModelId,
+                        ProviderLabel = $"Ollama Local ({selection.ModelId})",
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = true
+                    };
+                }
+
+                if (string.IsNullOrWhiteSpace(groqApiKey))
+                {
+                    sw.Stop();
+                    return new AiGenerationMetadataResult
+                    {
+                        Content = $"{ollamaFailureReason} Không thể dự phòng sang Groq API vì chưa cấu hình Groq API Key.",
+                        Provider = AiProviderCatalog.Groq,
+                        ModelId = groqFallbackModel,
+                        ProviderLabel = $"Groq ({groqFallbackModel}) [Dự phòng Ollama]",
+                        LatencyMs = sw.ElapsedMilliseconds,
+                        IsError = true
+                    };
+                }
+
+                // Tự động chuyển tiếp sang Groq API dự phòng
+                selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
+                isGroqFallback = true;
+            }
+
+            string providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
+            string providerLabel = isGroqFallback
+                ? $"{providerDisplay} ({selection.ModelId}) [Dự phòng Ollama]"
+                : $"{providerDisplay} ({selection.ModelId})";
 
             // PII Privacy Gate: bắt buộc che Email, SĐT, DOB, CCCD, URL MXH trước khi gửi ra Cloud API
             string cloudSafePrompt = PiiRedactionGuard.SanitizeForCloud(prompt);
@@ -180,6 +254,7 @@ namespace DoAnCS.Services
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 Console.WriteLine($"CRITICAL ERROR: {providerDisplay} API Key is NULL in Database!");
+                sw.Stop();
                 return new AiGenerationMetadataResult
                 {
                     Content = $"Lỗi: Hệ thống chưa cấu hình {providerDisplay} API Key!",
@@ -197,6 +272,7 @@ namespace DoAnCS.Services
             // PERF-04: Giảm số lần retry & backoff ngắn (1s -> 2s, trần Retry-After <= 5s) tránh treo HTTP request 75-120s
             int maxRetries = 3;
             int delayMs = 1000;
+            string lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay})!";
 
             for (int i = 0; i < maxRetries; i++)
             {
@@ -248,43 +324,31 @@ namespace DoAnCS.Services
                     }
 
                     Console.WriteLine($"[{providerDisplay} API Error] {response.StatusCode}: {responseString}");
-                    sw.Stop();
-                    return new AiGenerationMetadataResult
-                    {
-                        Content = $"Lỗi API ({providerDisplay}): {response.StatusCode}",
-                        Provider = selection.Provider,
-                        ModelId = selection.ModelId,
-                        ProviderLabel = providerLabel,
-                        LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = true
-                    };
+                    lastCloudError = $"Lỗi API ({providerDisplay} - {(int)response.StatusCode}): {ExtractErrorMessage(responseString)}";
+                    break;
                 }
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[{providerDisplay} Exception]: {ex.Message}");
+                    lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay}): {ex.Message}";
                     if (i < maxRetries - 1)
                     {
                         await Task.Delay(Math.Min(delayMs, 5000));
                         delayMs = Math.Min(delayMs * 2, 5000);
                         continue;
                     }
-                    sw.Stop();
-                    return new AiGenerationMetadataResult
-                    {
-                        Content = $"Lỗi kết nối hệ thống AI ({providerDisplay})!",
-                        Provider = selection.Provider,
-                        ModelId = selection.ModelId,
-                        ProviderLabel = providerLabel,
-                        LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = true
-                    };
+                    break;
                 }
             }
 
             sw.Stop();
+            string finalError = isGroqFallback && !string.IsNullOrWhiteSpace(ollamaFailureReason)
+                ? $"Ollama Local lỗi ({ollamaFailureReason}) và Groq API dự phòng cũng thất bại ({lastCloudError})."
+                : lastCloudError;
+
             return new AiGenerationMetadataResult
             {
-                Content = "Lỗi kết nối hệ thống AI sau nhiều lần thử!",
+                Content = finalError,
                 Provider = selection.Provider,
                 ModelId = selection.ModelId,
                 ProviderLabel = providerLabel,
@@ -997,7 +1061,7 @@ namespace DoAnCS.Services
             return obj["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.ToString();
         }
 
-        private async Task<string> CallOllamaLocalAsync(string modelId, string systemInstruction, string prompt, double temperature, int maxTokens, bool responseJson)
+        private async Task<(bool Success, string Content)> CallOllamaLocalAsync(string modelId, string systemInstruction, string prompt, double temperature, int maxTokens, bool responseJson)
         {
             try
             {
@@ -1005,6 +1069,7 @@ namespace DoAnCS.Services
                 {
                     ["model"] = modelId,
                     ["stream"] = false,
+                    ["keep_alive"] = "15m",
                     ["messages"] = new[]
                     {
                         new { role = "system", content = systemInstruction },
@@ -1030,16 +1095,20 @@ namespace DoAnCS.Services
                 {
                     var obj = JObject.Parse(responseString);
                     string? reply = obj["message"]?["content"]?.ToString();
-                    return string.IsNullOrWhiteSpace(reply) ? "Ollama Local không sinh được phản hồi." : reply;
+                    if (string.IsNullOrWhiteSpace(reply))
+                    {
+                        return (false, $"Ollama Local ({modelId}) trả về phản hồi rỗng.");
+                    }
+                    return (true, reply);
                 }
 
                 Console.WriteLine($"[Ollama Local Error] {response.StatusCode}: {responseString}");
-                return $"Lỗi Ollama Local ({modelId}): {ExtractErrorMessage(responseString)}";
+                return (false, $"Ollama Local ({modelId}) lỗi HTTP {(int)response.StatusCode}: {ExtractErrorMessage(responseString)}");
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[Ollama Local Exception]: {ex.Message}");
-                return $"Lỗi kết nối Ollama Local ({OllamaBaseUrl}): Hãy kiểm tra tiến trình Ollama đang chạy.";
+                return (false, $"Không kết nối được Ollama Local ({OllamaBaseUrl}): {ex.Message}");
             }
         }
 

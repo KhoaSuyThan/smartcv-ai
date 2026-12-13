@@ -69,6 +69,7 @@ CREATE TABLE [GeminiConfigs] (
 	ProUserRateLimit INT NOT NULL DEFAULT 50,
 	ChatbotApiKey nvarchar(max) NULL,
 	TopCandidatesCount INT NOT NULL DEFAULT 10, -- Số ứng viên tối đa Smart Match lọc và xếp hạng
+    [EnableCloudFallback] BIT NOT NULL DEFAULT 1, -- Tự động dự phòng sang Groq API khi Local Ollama lỗi/bận
     CONSTRAINT [PK_GeminiConfigs] PRIMARY KEY ([Id])
 );
 

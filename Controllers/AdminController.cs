@@ -954,12 +954,13 @@ namespace DoAnCS.Controllers
                 GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey),
                 ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey),
                 ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey),
-                ModelName = AiProviderCatalog.NormalizeRetiredModel(config.ModelName, isPro: false),
+                ModelName = AiProviderCatalog.NormalizeForTier(config.ModelName, isPro: false),
                 Temperature = config.Temperature,
                 MaxOutputTokens = config.MaxOutputTokens,
-                ProModelName = AiProviderCatalog.NormalizeRetiredModel(config.ProModelName, isPro: true),
+                ProModelName = AiProviderCatalog.NormalizeForTier(config.ProModelName, isPro: true),
                 ProTemperature = config.ProTemperature,
                 ProMaxOutputTokens = config.ProMaxOutputTokens,
+                EnableCloudFallback = config.EnableCloudFallback,
                 SystemInstruction = config.SystemInstruction,
                 ChatbotSystemInstruction = config.ChatbotSystemInstruction,
                 SkillTemplate = config.SkillTemplate,
@@ -1016,16 +1017,24 @@ namespace DoAnCS.Controllers
                 config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey);
                 config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey); // Key riêng cho chatbox
 
+                // Khóa cứng Tier FREE chỉ chấp nhận nhóm nhà cung cấp miễn phí (Local Ollama, Groq, Gemini)
+                var rawFreeSpec = AiProviderCatalog.ParseModelSpec(model.ModelName, isPro: false);
+                if (!AiProviderCatalog.IsAllowedForFreeTier(rawFreeSpec.Provider))
+                {
+                    TempData["Warning"] = "Tier FREE chỉ cho phép chọn nhóm miễn phí (Local Ollama, Groq, Google Gemini). Hệ thống đã tự chuẩn hóa cấu hình Tier FREE.";
+                }
+
                 // Chuẩn hóa định dạng provider::modelId cho cả FREE và PRO
-                config.ModelName = AiProviderCatalog.NormalizeRetiredModel(model.ModelName, isPro: false);
+                config.ModelName = AiProviderCatalog.NormalizeForTier(model.ModelName, isPro: false);
                 config.Temperature = model.Temperature;
                 config.MaxOutputTokens = model.MaxOutputTokens;
                 
-                // Cập nhật cấu hình Pro
-                config.ProModelName = AiProviderCatalog.NormalizeRetiredModel(model.ProModelName, isPro: true);
+                // Cập nhật cấu hình Pro & chính sách dự phòng Cloud AI (Groq)
+                config.ProModelName = AiProviderCatalog.NormalizeForTier(model.ProModelName, isPro: true);
                 config.ProTemperature = model.ProTemperature;
                 config.ProMaxOutputTokens = model.ProMaxOutputTokens;
                 config.ProUserRateLimit = model.ProUserRateLimit;
+                config.EnableCloudFallback = model.EnableCloudFallback;
 
                 config.SystemInstruction = model.SystemInstruction;
                 config.ChatbotSystemInstruction = model.ChatbotSystemInstruction;
@@ -1088,9 +1097,16 @@ namespace DoAnCS.Controllers
                 if (string.IsNullOrWhiteSpace(prompt))
                     return Json(new { success = false, answer = "Vui lòng nhập nội dung." });
 
-                var answer = await _aiService.GenerateContent(prompt, isPro: isPro);
+                var aiResult = await _aiService.GenerateContentWithMetadataAsync(prompt, isPro: isPro);
                 
-                return Json(new { success = true, answer = answer, tier = isPro ? "PRO" : "FREE" });
+                return Json(new
+                {
+                    success = !aiResult.IsError,
+                    answer = aiResult.Content,
+                    tier = isPro ? "PRO" : "FREE",
+                    provider = aiResult.ProviderLabel,
+                    latencyMs = aiResult.LatencyMs
+                });
             }
             catch (Exception ex)
             {

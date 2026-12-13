@@ -344,6 +344,8 @@ Dưới đây là dữ liệu JSON CV cần dịch:
             bool isPro = quota.IsPro;
 
             string prompt = "";
+            string? customSystemInstruction = null;
+            double? customTemperature = null;
 
             // 4. Chuẩn hóa 'type' để tránh lỗi chữ hoa/thường hoặc khoảng trắng
             string? requestType = type?.ToLower().Trim();
@@ -459,45 +461,9 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 3. Nếu câu gốc không có số liệu, KHÔNG tự chèn thêm các ký hiệu giả định (như [X%]) trừ khi câu văn yêu cầu so sánh rõ rệt.
 4. CHỈ XUẤT RA ĐÚNG 01 DÒNG DUY NHẤT, không có lời dẫn, không dấu ngoặc kép bọc ngoài, không gạch đầu dòng.";
 
-                    // 4. Ưu tiên thực thi Local AI qua Ollama (Local First)
-                    try
-                    {
-                        if (await _ollamaService.IsAvailableAsync())
-                        {
-                            string systemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
-                            string ollamaRaw = await _ollamaService.GenerateTextAsync(prompt, systemInstruction, temperature: 0.3, timeoutSeconds: 30);
-                            string cleanResult = CleanAIResult(ollamaRaw).Trim().Trim('"', '\'', '`', '-').Trim();
-
-                            if (!string.IsNullOrWhiteSpace(cleanResult))
-                            {
-                                int estimatedTokens = CountTokens(prompt, cleanResult);
-                                string activeModel = await _ollamaService.GetActiveModelAsync() ?? "local";
-
-                                try
-                                {
-                                    var ollamaLog = new DoAnCS.Models.AILog
-                                    {
-                                        UserID = userId,
-                                        RequestType = "rewrite_bullet",
-                                        InputText = prompt,
-                                        OutputText = cleanResult,
-                                        UsedTokens = estimatedTokens,
-                                        ApiProvider = $"Ollama Local ({activeModel})",
-                                        CreatedAt = DateTime.Now
-                                    };
-                                    _context.AILogs.Add(ollamaLog);
-                                    await _context.SaveChangesAsync();
-                                }
-                                catch (Exception) { }
-
-                                return Json(new { success = true, data = cleanResult, provider = $"Ollama Local ({activeModel})" });
-                            }
-                        }
-                    }
-                    catch (Exception exOllama)
-                    {
-                        Console.WriteLine($"[AIController] Ollama Rewrite Bullet fallback to Gemini: {exOllama.Message}");
-                    }
+                    // 4. Đồng bộ qua AI Gateway trung tâm (/Admin/GeminiConfig: Ollama Local -> dự phòng Groq hoặc Cloud API đã chọn)
+                    customSystemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
+                    customTemperature = 0.3;
                     break;
 
                 case "check_grammar": // Kiểm tra lỗi chính tả & ngữ pháp
@@ -632,15 +598,26 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
                     break;
             }
 
-            // 6. Gọi Service AI (Truyền thêm trạng thái Pro & ưu tiên fallback Groq khi đi từ nhánh Ollama)
+            // 6. Gọi Service AI tập trung theo cấu hình /Admin/GeminiConfig
             try 
             {
                 var aiMeta = await _aiService.GenerateContentWithMetadataAsync(
                     prompt,
                     isPro,
-                    preferGroqFallback: requestType == "rewrite_bullet");
+                    systemInstruction: customSystemInstruction,
+                    temperature: customTemperature);
+
+                if (aiMeta.IsError)
+                {
+                    return Json(new { success = false, data = aiMeta.Content, message = aiMeta.Content, provider = aiMeta.ProviderLabel });
+                }
+
                 var rawResult = aiMeta.Content;
                 var aiResult = CleanAIResult(rawResult);
+                if (requestType == "rewrite_bullet")
+                {
+                    aiResult = aiResult.Trim().Trim('"', '\'', '`', '-').Trim();
+                }
                 
                 // 7. Ghi Log AI và Cập nhật Token
                 // Đếm token chính xác bằng TiktokenSharp (cl100k_base dùng cho Gemini/GPT)
@@ -672,8 +649,8 @@ YÊU CẦU BẮT BUỘC (QUAN TRỌNG NHẤT):
 
                 await _context.SaveChangesAsync();
                 
-                // Trả về kết quả thành công
-                return Json(new { success = true, data = aiResult });
+                // Trả về kết quả thành công kèm nhãn nhà cung cấp thực tế
+                return Json(new { success = true, data = aiResult, provider = apiProvider });
             }
             catch (Exception ex)
             {

@@ -26,6 +26,15 @@
         </div>
     </div>
 
+    @if (TempData["WarningMessage"] != null)
+    {
+        <div class="alert alert-warning alert-dismissible fade show rounded-3 shadow-sm mb-3 small d-flex align-items-center gap-2" role="alert">
+            <i class="fas fa-exclamation-triangle flex-shrink-0"></i>
+            <div>@TempData["WarningMessage"]</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
     <!-- GIAI ĐOẠN 2: Banner Chẩn đoán Kỹ năng (Skill Gap Diagnostic) nếu có -->
     @if (Model.SkillDiagnostic != null && Model.SkillDiagnostic.TargetMode == "jd")
     {
