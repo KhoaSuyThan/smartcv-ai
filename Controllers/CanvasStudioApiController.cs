@@ -1170,7 +1170,12 @@ namespace DoAnCS.Controllers
                 {
                     string prompt = CanvasTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
                     string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
-                    string aiResponse = await _aiService.GenerateContent(prompt, isProTranslate, systemInstruction, 0.2, true);
+                    var aiMeta = await _aiService.GenerateContentWithMetadataAsync(prompt, isProTranslate, systemInstruction, 0.2, true);
+                    if (aiMeta.IsError)
+                    {
+                        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = aiMeta.Content });
+                    }
+                    string aiResponse = aiMeta.Content;
 
                     aiResponse = aiResponse.Trim();
                     if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
@@ -1202,7 +1207,7 @@ namespace DoAnCS.Controllers
                             InputText = $"Translate {textMap.Count} fields to {request.TargetLanguage}",
                             OutputText = "Successfully translated Canvas Studio text fields.",
                             UsedTokens = (prompt.Length / 4) + (aiResponse.Length / 4) + 100,
-                            ApiProvider = "Gemini",
+                            ApiProvider = string.IsNullOrWhiteSpace(aiMeta.ProviderLabel) ? "AI Gateway" : aiMeta.ProviderLabel,
                             CreatedAt = DateTime.Now
                         };
                         _context.AILogs.Add(aiLog);
@@ -1370,42 +1375,32 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
 
             try
             {
-                string suggested = string.Empty;
-                string apiProvider = "Gemini";
-
-                if (_ollamaService != null)
+                if (_aiService == null)
                 {
-                    try
-                    {
-                        if (await _ollamaService.IsAvailableAsync())
-                        {
-                            string ollamaRaw = await _ollamaService.GenerateTextAsync(prompt, systemInstruction, temperature: 0.3, timeoutSeconds: 30);
-                            suggested = ollamaRaw.Trim().Trim('"', '\'', '`', '-').Trim();
-                            string activeModel = await _ollamaService.GetActiveModelAsync() ?? "local";
-                            apiProvider = $"Ollama Local ({activeModel})";
-                        }
-                    }
-                    catch (Exception exOllama)
-                    {
-                        Console.WriteLine($"[CanvasStudioRewrite] Ollama error, fallback to Cloud: {exOllama.Message}");
-                    }
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo trên máy chủ." });
                 }
 
-                if (string.IsNullOrWhiteSpace(suggested) && _aiService != null)
+                // Đồng bộ hoàn toàn theo cấu hình /Admin/GeminiConfig (Local Ollama -> dự phòng Groq hoặc Cloud API đã chọn)
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt,
+                    isProRewrite,
+                    systemInstruction,
+                    0.3,
+                    responseJson: false);
+
+                if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
                 {
-                    var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
-                        prompt,
-                        isProRewrite,
-                        systemInstruction,
-                        0.3,
-                        false,
-                        preferGroqFallback: true);
-                    if (!cloudRes.IsError)
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new
                     {
-                        suggested = cloudRes.Content.Trim().Trim('"', '\'', '`', '-').Trim();
-                        apiProvider = string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq" : cloudRes.ProviderLabel;
-                    }
+                        success = false,
+                        message = string.IsNullOrWhiteSpace(aiRes.Content)
+                            ? "Không thể sinh nội dung từ AI. Vui lòng thử lại sau."
+                            : aiRes.Content
+                    });
                 }
+
+                string suggested = aiRes.Content.Trim().Trim('"', '\'', '`', '-').Trim();
+                string apiProvider = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
 
                 if (string.IsNullOrWhiteSpace(suggested))
                 {

@@ -422,12 +422,15 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
         /// Nạp trước model vào GPU VRAM ngay khi người dùng bước vào phòng phỏng vấn
         /// Giúp triệt tiêu hoàn toàn thời gian chờ khởi động model khi gửi câu trả lời
         /// </summary>
-        public async Task PreloadModelAsync(string keepAlive = "5m")
+        public async Task PreloadModelAsync(string keepAlive = "5m", string? preferredModel = null)
         {
             if (!_isEnabled) return;
             try
             {
-                string? model = await GetActiveModelAsync();
+                // Ưu tiên nạp đúng model Admin cấu hình trên /Admin/GeminiConfig thay vì đoán mặc định
+                string? model = !string.IsNullOrWhiteSpace(preferredModel)
+                    ? preferredModel.Trim()
+                    : await GetActiveModelAsync();
                 if (string.IsNullOrEmpty(model)) return;
 
                 var requestBody = new

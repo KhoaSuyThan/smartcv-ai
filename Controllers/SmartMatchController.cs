@@ -353,11 +353,14 @@ QUY TẮC BẮT BUỘC:
                 string privacyMode = "Zero-Data-Egress (100% Local AI)";
                 string providerLogName = string.Empty;
 
-                // 1. Ưu tiên gọi đúng mô hình QLoRA tự huấn luyện smartcv-ats-3b trên Ollama Local
+                // Riêng SmartMatch Vòng 3 luôn cố định ưu tiên model QLoRA tự huấn luyện smartcv-ats-3b trên Ollama Local ($0)
+                // để tránh tốn chi phí API dù Tier Pro chọn hãng trả phí; chỉ dự phòng sang Groq API khi Ollama lỗi và công tắc tổng đang bật.
+                bool cloudFallbackEnabled = await _aiService.IsCloudFallbackEnabledAsync();
+
                 try
                 {
                     var genResult = await _ollamaService.GenerateJsonWithPreferredModelAsync(
-                        new[] { "smartcv-ats-3b", "qwen2.5:3b", "qwen2.5:1.5b" },
+                        new[] { "smartcv-ats-3b", "qwen2.5:3b" },
                         userPrompt,
                         systemInstruction: atsSystemPrompt,
                         temperature: 0.1,
@@ -371,26 +374,32 @@ QUY TẮC BẮT BUỘC:
                 }
                 catch (Exception ollamaEx)
                 {
-                    // 2. Fallback sang Groq Cloud (CV đã ẩn danh PII sẵn + vẫn giữ nguyên hậu kiểm AtsGroundingService)
-                    Console.WriteLine($"[SmartMatch DeepVerify] Ollama không khả dụng ({ollamaEx.Message}) → Fallback Groq Cloud...");
+                    if (!cloudFallbackEnabled)
+                    {
+                        throw new InvalidOperationException($"Ollama Local (smartcv-ats-3b) gặp sự cố ({ollamaEx.Message}) và công tắc Dự phòng Cloud AI đang tắt.");
+                    }
+
+                    // Dự phòng sang Groq API ($0 Free Tier) khi Ollama lỗi (CV đã ẩn danh PII sẵn + vẫn hậu kiểm AtsGroundingService)
+                    Console.WriteLine($"[SmartMatch DeepVerify] Ollama không khả dụng ({ollamaEx.Message}) → Dự phòng Groq API...");
                     var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
                         prompt: userPrompt,
                         isPro: true,
                         systemInstruction: atsSystemPrompt,
                         temperature: 0.1,
                         responseJson: true,
-                        preferGroqFallback: true);
+                        preferGroqFallback: true,
+                        allowCloudFallbackOverride: true);
 
                     if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
                     {
-                        throw new InvalidOperationException($"Ollama Local ({ollamaEx.Message}) và Cloud Fallback ({cloudRes.Content}) đều không khả dụng.");
+                        throw new InvalidOperationException($"Ollama Local lỗi ({ollamaEx.Message}) và Groq API dự phòng cũng thất bại ({cloudRes.Content}).");
                     }
 
                     rawLlmResponse = cloudRes.Content;
                     modelUsed = cloudRes.ModelId;
                     latencyMs = cloudRes.LatencyMs;
                     isFineTunedQlora = false;
-                    privacyMode = $"PII-Anonymized + {cloudRes.ProviderLabel} Fallback";
+                    privacyMode = $"PII-Anonymized + {cloudRes.ProviderLabel}";
                     providerLogName = cloudRes.ProviderLabel;
                 }
 
@@ -468,13 +477,21 @@ QUY TẮC BẮT BUỘC:
 
                 return Json(responsePayload);
             }
+            catch (InvalidOperationException aiEx)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = aiEx.Message
+                });
+            }
             catch (Exception ex)
             {
                 return Json(new
                 {
                     success = false,
                     message = AppRuntimeHelper.FormatClientError(
-                        "Không thể kết nối cả Ollama Local AI lẫn Groq Cloud Fallback. Hãy kiểm tra dịch vụ Ollama hoặc cấu hình Groq API Key.",
+                        "Không thể hoàn tất thẩm định AI. Hãy kiểm tra cấu hình tại /Admin/GeminiConfig.",
                         ex,
                         "SmartMatch.DeepVerifyCandidate")
                 });

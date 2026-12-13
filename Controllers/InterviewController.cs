@@ -384,6 +384,8 @@ namespace DoAnCS.Controllers
             ViewBag.TargetJobs = targetJobs;
             ViewBag.SelectedJobId = selectedJobId;
             ViewBag.SelectedResumeId = selectedResumeId;
+            // Đồng bộ trạng thái mặc định công tắc Dự phòng Cloud AI (Groq) từ /Admin/GeminiConfig
+            ViewBag.DefaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
             return View();
         }
 
@@ -398,8 +400,9 @@ namespace DoAnCS.Controllers
         {
             int userId = CurrentUserId;
             bool isZeroAiBankMode = interviewType == 3 || interviewType == 4;
-            // User thường luôn mặc định bật dự phòng Cloud AI khi Local AI bận; chỉ Admin được phép tắt để kiểm thử Local AI
-            bool effectiveCloudFallback = User.IsInRole("Admin") ? enableCloudFallback : true;
+            // User thường luôn dùng trạng thái công tắc tổng từ /Admin/GeminiConfig; Admin có thể ghi đè tạm ngay tại phòng phỏng vấn
+            bool defaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
+            bool effectiveCloudFallback = User.IsInRole("Admin") ? enableCloudFallback : defaultCloudFallback;
 
             if (interviewType != 0 && interviewType != 1 && interviewType != 3 && interviewType != 4)
             {
@@ -686,8 +689,19 @@ namespace DoAnCS.Controllers
                 }
                 else if (interviewType == 1)
                 {
-                    // Gọi động cơ sinh đề Failover (User mặc định tự dự phòng Cloud AI; chỉ Admin được tắt)
-                    var (quizQuestions, aiProvider) = await GenerateQuizQuestionsWithFailoverAsync(cvSummary, questionCount, jobInfo, enableCloudFallback: effectiveCloudFallback, diagnostic: diagnostic);
+                    // Bộ 2 (Trắc nghiệm Chuyên môn): Đồng bộ theo /Admin/GeminiConfig; nếu AI lỗi tự động rơi về Offline Technical Template kèm cảnh báo nhỏ
+                    var (quizQuestions, aiProvider, quizFallbackWarning) = await GenerateQuizQuestionsWithFailoverAsync(
+                        cvSummary,
+                        questionCount,
+                        jobInfo,
+                        isPro: isPro,
+                        enableCloudFallback: effectiveCloudFallback,
+                        diagnostic: diagnostic);
+
+                    if (!string.IsNullOrWhiteSpace(quizFallbackWarning))
+                    {
+                        TempData["WarningMessage"] = quizFallbackWarning;
+                    }
 
                     int index = 1;
                     foreach (var q in quizQuestions)
@@ -734,8 +748,8 @@ namespace DoAnCS.Controllers
                         targetSkillsList.Add("Kiến trúc ứng dụng và giải quyết bài toán kỹ thuật");
                     }
 
-                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|Deadline:ISO
-                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}";
+                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|Deadline:ISO|CloudFallback:0/1
+                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|CloudFallback:{(effectiveCloudFallback ? 1 : 0)}";
                     await _context.SaveChangesAsync();
 
                     string primaryTarget = targetSkillsList.First();
@@ -753,45 +767,26 @@ Yêu cầu bắt buộc:
 3. Giọng điệu chuyên nghiệp, khắt khe, đi thẳng vào bản chất kỹ thuật, không vòng vo.
 4. CHỈ TRẢ VỀ DUY NHẤT nội dung câu hỏi phỏng vấn bằng tiếng Việt (không thêm bất kỳ lời chào, lời dẫn hay ký tự phụ bên ngoài).";
 
-                    string firstQuestion = "";
-                    string aiProvider = "local_qwen_3b";
+                    // Đồng bộ qua AI Gateway trung tâm (/Admin/GeminiConfig: Ollama Local -> dự phòng Groq hoặc Cloud API đã chọn)
+                    var firstRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt: leadTechPrompt,
+                        isPro: isPro,
+                        systemInstruction: "Bạn là Tech Lead phỏng vấn kỹ thuật. Chỉ trả về duy nhất 01 câu hỏi tình huống thực tế bằng tiếng Việt.",
+                        temperature: 0.5,
+                        responseJson: false,
+                        allowCloudFallbackOverride: effectiveCloudFallback);
 
-                    try
+                    if (firstRes.IsError || string.IsNullOrWhiteSpace(firstRes.Content))
                     {
-                        // 1. Thử gọi Local AI (Ollama Qwen 2.5 3B)
-                        firstQuestion = await _ollamaService.GenerateTextAsync(leadTechPrompt);
-                        if (string.IsNullOrWhiteSpace(firstQuestion))
-                        {
-                            throw new Exception("Local AI trả về rỗng.");
-                        }
-                        firstQuestion = CleanAiQuestionContent(firstQuestion);
+                        await transaction.RollbackAsync();
+                        TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(firstRes.Content)
+                            ? "Hệ thống AI không thể khởi tạo câu hỏi phỏng vấn lúc này. Vui lòng kiểm tra cấu hình tại /Admin/GeminiConfig."
+                            : firstRes.Content;
+                        return RedirectToAction(nameof(Practice));
                     }
-                    catch (Exception ollamaEx)
-                    {
-                        // 2. Fallback sang Cloud AI (mặc định luôn bật cho User; chỉ Admin có thể tắt để test thuần Local)
-                        Console.WriteLine($"[Interview Local AI Fallback to Cloud] {ollamaEx.Message}");
-                        if (effectiveCloudFallback)
-                        {
-                            try
-                            {
-                                var cloudRes = await _aiService.GenerateContentWithMetadataAsync(leadTechPrompt, preferGroqFallback: true);
-                                if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
-                                    throw new Exception(cloudRes.Content);
-                                firstQuestion = CleanAiQuestionContent(cloudRes.Content);
-                                aiProvider = cloudRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudRes.Provider}";
-                            }
-                            catch (Exception)
-                            {
-                                firstQuestion = $"Dựa trên hồ sơ của bạn với vị trí {matchedJobTitle}, bạn có thể chia sẻ một tình huống thực tế khó khăn nhất khi làm việc với {primaryTarget} mà bạn đã trực tiếp giải quyết không? Hãy nêu rõ bối cảnh, nhiệm vụ, giải pháp kỹ thuật cụ thể và kết quả đo lường đạt được.";
-                                aiProvider = "system_template";
-                            }
-                        }
-                        else
-                        {
-                            firstQuestion = $"Dựa trên hồ sơ của bạn với vị trí {matchedJobTitle}, bạn có thể chia sẻ một tình huống thực tế khó khăn nhất khi làm việc với {primaryTarget} mà bạn đã trực tiếp giải quyết không? Hãy nêu rõ bối cảnh, nhiệm vụ, giải pháp kỹ thuật cụ thể và kết quả đo lường đạt được.";
-                            aiProvider = "system_template";
-                        }
-                    }
+
+                    string firstQuestion = CleanAiQuestionContent(firstRes.Content);
+                    string aiProvider = string.IsNullOrWhiteSpace(firstRes.ProviderLabel) ? "AI Gateway" : firstRes.ProviderLabel;
 
                     string skillType = unverifiedSkills.Contains(primaryTarget) ? "unverified" : (missingSkills.Contains(primaryTarget) ? "missing" : "technical");
                     string formattedFirstQuestion = $"[TARGET_SKILL:{primaryTarget}|TYPE:{skillType}]\n{firstQuestion}\n\n💡 Gợi ý trả lời theo STAR: Nêu rõ Bối cảnh (S), Nhiệm vụ (T), Hành động kỹ thuật đã làm (A), và Kết quả đo lường (R).";
@@ -874,11 +869,21 @@ Yêu cầu bắt buộc:
             ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
 
             // Cơ chế Pre-warm / Pre-load Model:
-            // Giữ model trong 5 phút để khi người dùng nhấn Gửi, AI phản hồi nhanh hơn.
+            // Chỉ preload VRAM khi Admin đang cấu hình Local Ollama (bỏ qua hoàn toàn nếu đang dùng Cloud API).
             // PERF-03: Không gọi UnloadModelAsync() khi 1 phiên kết thúc để tránh xả VRAM của các phiên đồng thời khác.
             if (session.Status == 0)
             {
-                _ = Task.Run(async () => await _ollamaService.PreloadModelAsync("5m"));
+                bool isProChat = User.IsInRole("Admin") || await _context.Users
+                    .AsNoTracking()
+                    .Where(u => u.UserID == userId)
+                    .Select(u => u.IsPro)
+                    .FirstOrDefaultAsync();
+                var activeSel = await _aiService.GetActiveModelSelectionAsync(isProChat);
+                if (activeSel.Provider == AiProviderCatalog.Ollama)
+                {
+                    string targetOllamaModel = activeSel.ModelId;
+                    _ = Task.Run(async () => await _ollamaService.PreloadModelAsync("5m", targetOllamaModel));
+                }
             }
 
             return View(session);
@@ -945,7 +950,7 @@ Yêu cầu bắt buộc:
                 return RedirectToAction(nameof(PracticeChat), new { sessionId = sessionId });
             }
 
-            // 1. Lưu câu trả lời của ứng viên (kèm chỉ số tốc độ nói WPM nếu trả lời bằng giọng nói)
+            // 1. Chuẩn bị bản ghi câu trả lời ứng viên (chưa lưu DB trước khi AI chấm thành công để tránh chấm giả 70 điểm khi AI lỗi)
             string trimmedAnswer = answer.Trim();
             var candidateMsg = new InterviewMessage
             {
@@ -955,8 +960,6 @@ Yêu cầu bắt buộc:
                 SpeechMetricsJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson),
                 CreatedAt = DateTime.Now
             };
-            _context.InterviewMessages.Add(candidateMsg);
-            await _context.SaveChangesAsync();
 
             // Lấy câu hỏi tương ứng vừa đặt ra trước đó để chấm điểm
             var lastQuestionMsg = session.Messages
@@ -980,18 +983,37 @@ Yêu cầu bắt buộc:
             string evalJobTitle = session.Job?.Title ?? session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
             string jobProfessionalContext = session.Job != null ? BuildJobProfessionalContext(session.Job) : "";
             string evalJdLine = !string.IsNullOrWhiteSpace(jobProfessionalContext) ? $"\n- Yêu cầu vị trí tuyển dụng (JD): {jobProfessionalContext}" : "";
+            bool? sessionCloudFallbackOverride = null;
+            int maxQuestions = 3;
+            var targetSkillsList = new List<string>();
             if (!string.IsNullOrEmpty(session.AiEvaluation))
             {
                 var parts = session.AiEvaluation.Split('|');
                 foreach (var part in parts)
                 {
-                    if (part.StartsWith("Job:"))
+                    if (part.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(part.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
+                    {
+                        maxQuestions = parsedMax;
+                    }
+                    else if (part.StartsWith("Job:", StringComparison.OrdinalIgnoreCase))
                     {
                         evalJobTitle = part.Substring("Job:".Length);
-                        break;
+                    }
+                    else if (part.StartsWith("Skills:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        targetSkillsList = part.Substring("Skills:".Length)
+                            .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                            .ToList();
+                    }
+                    else if (part.StartsWith("CloudFallback:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sessionCloudFallbackOverride = part.Substring("CloudFallback:".Length).Trim() == "1";
                     }
                 }
             }
+            bool sessionCloudFallback = sessionCloudFallbackOverride ?? await _aiService.IsCloudFallbackEnabledAsync();
+            bool isProSession = aiQuota.IsPro;
 
             // 2. Chấm điểm định lượng STAR 4 trụ cột và English Polishing qua Local AI (Qwen 2.5 3B) JSON Mode
             string evaluationPrompt = $@"Bạn là Giám khảo Phỏng vấn Kỹ thuật Cấp cao (Principal Tech Lead) chuyên chấm điểm theo phương pháp STAR.
@@ -1057,112 +1079,90 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA 
             int totalScore = 70;
             string generalFeedback = "Đã ghi nhận câu trả lời kỹ thuật của bạn.";
             string englishFeedbackJson = "{}";
-            string aiEvalProvider = "local_qwen_3b";
+
+            // Gọi AI Gateway trung tâm chấm điểm STAR (Ollama Local -> dự phòng Groq hoặc Cloud API đã chọn)
+            var evalRes = await _aiService.GenerateContentWithMetadataAsync(
+                prompt: evaluationPrompt,
+                isPro: isProSession,
+                systemInstruction: "Bạn là Giám khảo Phỏng vấn Kỹ thuật Cấp cao. Bắt buộc trả về đúng 1 đối tượng JSON hợp lệ theo schema STAR được yêu cầu.",
+                temperature: 0.2,
+                responseJson: true,
+                allowCloudFallbackOverride: sessionCloudFallback);
+
+            if (evalRes.IsError || string.IsNullOrWhiteSpace(evalRes.Content))
+            {
+                string errMsg = string.IsNullOrWhiteSpace(evalRes.Content)
+                    ? "Hệ thống AI không thể chấm điểm câu trả lời lúc này. Vui lòng thử gửi lại."
+                    : evalRes.Content;
+
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                {
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = errMsg });
+                }
+
+                TempData["ErrorMessage"] = errMsg;
+                return RedirectToAction(nameof(PracticeChat), new { sessionId });
+            }
+
+            string evalResponse = CleanJson(evalRes.Content);
+            string aiEvalProvider = string.IsNullOrWhiteSpace(evalRes.ProviderLabel) ? "AI Gateway" : evalRes.ProviderLabel;
+            bool parsedSuccess = false;
 
             try
             {
-                // 1. Thử gọi Local AI (Ollama Qwen 2.5 3B) JSON Mode
-                string evalResponse = await _ollamaService.GenerateJsonAsync(evaluationPrompt);
-                if (string.IsNullOrWhiteSpace(evalResponse)) throw new Exception("Local AI JSON rỗng");
-
-                bool parsedSuccess = false;
-
-                // Thử parse qua JsonDocument thông thường
-                try
+                using (JsonDocument doc = JsonDocument.Parse(evalResponse))
                 {
-                    using (JsonDocument doc = JsonDocument.Parse(evalResponse))
+                    var root = doc.RootElement;
+                    situationScore = root.TryGetProperty("situationScore", out var sProp) ? sProp.GetInt32() : 15;
+                    taskScore = root.TryGetProperty("taskScore", out var tProp) ? tProp.GetInt32() : 15;
+                    actionScore = root.TryGetProperty("actionScore", out var aProp) ? aProp.GetInt32() : 28;
+                    resultScore = root.TryGetProperty("resultScore", out var rProp) ? rProp.GetInt32() : 12;
+
+                    if (root.TryGetProperty("generalFeedback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString()))
                     {
-                        var root = doc.RootElement;
-                        situationScore = root.TryGetProperty("situationScore", out var sProp) ? sProp.GetInt32() : 15;
-                        taskScore = root.TryGetProperty("taskScore", out var tProp) ? tProp.GetInt32() : 15;
-                        actionScore = root.TryGetProperty("actionScore", out var aProp) ? aProp.GetInt32() : 28;
-                        resultScore = root.TryGetProperty("resultScore", out var rProp) ? rProp.GetInt32() : 12;
-
-                        if (root.TryGetProperty("generalFeedback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString()))
-                        {
-                            generalFeedback = fbProp.GetString()!;
-                        }
-                        else if (root.TryGetProperty("feedback", out var fbProp2) && !string.IsNullOrWhiteSpace(fbProp2.GetString()))
-                        {
-                            generalFeedback = fbProp2.GetString()!;
-                        }
-
-                        englishFeedbackJson = evalResponse;
-                        parsedSuccess = true;
+                        generalFeedback = fbProp.GetString()!;
                     }
-                }
-                catch (Exception jsonEx)
-                {
-                    Console.WriteLine($"[JSON Parse Soft Fail - Trích xuất cứu hộ Regex] {jsonEx.Message}");
-                }
-
-                // Nếu JsonDocument bị cắt cụt do chạm trần token, dùng Regex trích xuất cứu hộ trực tiếp từ text
-                if (!parsedSuccess)
-                {
-                    var sMatch = Regex.Match(evalResponse, @"\""situationScore\""\s*:\s*(\d+)");
-                    if (sMatch.Success) int.TryParse(sMatch.Groups[1].Value, out situationScore);
-
-                    var tMatch = Regex.Match(evalResponse, @"\""taskScore\""\s*:\s*(\d+)");
-                    if (tMatch.Success) int.TryParse(tMatch.Groups[1].Value, out taskScore);
-
-                    var aMatch = Regex.Match(evalResponse, @"\""actionScore\""\s*:\s*(\d+)");
-                    if (aMatch.Success) int.TryParse(aMatch.Groups[1].Value, out actionScore);
-
-                    var rMatch = Regex.Match(evalResponse, @"\""resultScore\""\s*:\s*(\d+)");
-                    if (rMatch.Success) int.TryParse(rMatch.Groups[1].Value, out resultScore);
-
-                    var fbMatch = Regex.Match(evalResponse, @"\""generalFeedback\""\s*:\s*\""([^\""]+)\""");
-                    if (fbMatch.Success) generalFeedback = fbMatch.Groups[1].Value;
+                    else if (root.TryGetProperty("feedback", out var fbProp2) && !string.IsNullOrWhiteSpace(fbProp2.GetString()))
+                    {
+                        generalFeedback = fbProp2.GetString()!;
+                    }
 
                     englishFeedbackJson = evalResponse;
+                    parsedSuccess = true;
                 }
-
-                // Chuẩn hóa và cộng dồn điểm số
-                situationScore = Math.Clamp(situationScore, 0, 20);
-                taskScore = Math.Clamp(taskScore, 0, 20);
-                actionScore = Math.Clamp(actionScore, 0, 40);
-                resultScore = Math.Clamp(resultScore, 0, 20);
-                totalScore = situationScore + taskScore + actionScore + resultScore;
             }
-            catch (Exception localEx)
+            catch (Exception jsonEx)
             {
-                Console.WriteLine($"[Interview Evaluation Local AI Fallback] {localEx.Message}");
-                try
-                {
-                    // 2. Fallback sang Groq Cloud (hoặc provider Admin chọn) nếu Ollama tắt/lỗi
-                    var cloudEvalRes = await _aiService.GenerateContentWithMetadataAsync(evaluationPrompt, responseJson: true, preferGroqFallback: true);
-                    if (cloudEvalRes.IsError || string.IsNullOrWhiteSpace(cloudEvalRes.Content))
-                        throw new Exception(cloudEvalRes.Content);
-                    string cloudEval = CleanJson(cloudEvalRes.Content);
-                    aiEvalProvider = cloudEvalRes.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudEvalRes.Provider}";
-
-                    using (JsonDocument doc = JsonDocument.Parse(cloudEval))
-                    {
-                        var root = doc.RootElement;
-                        situationScore = root.TryGetProperty("situationScore", out var sProp) ? sProp.GetInt32() : 15;
-                        taskScore = root.TryGetProperty("taskScore", out var tProp) ? tProp.GetInt32() : 15;
-                        actionScore = root.TryGetProperty("actionScore", out var aProp) ? aProp.GetInt32() : 28;
-                        resultScore = root.TryGetProperty("resultScore", out var rProp) ? rProp.GetInt32() : 12;
-
-                        situationScore = Math.Clamp(situationScore, 0, 20);
-                        taskScore = Math.Clamp(taskScore, 0, 20);
-                        actionScore = Math.Clamp(actionScore, 0, 40);
-                        resultScore = Math.Clamp(resultScore, 0, 20);
-                        totalScore = situationScore + taskScore + actionScore + resultScore;
-
-                        if (root.TryGetProperty("generalFeedback", out var fbProp) && !string.IsNullOrWhiteSpace(fbProp.GetString()))
-                        {
-                            generalFeedback = fbProp.GetString()!;
-                        }
-                        englishFeedbackJson = cloudEval;
-                    }
-                }
-                catch
-                {
-                    aiEvalProvider = "system_template";
-                    totalScore = 70;
-                }
+                Console.WriteLine($"[JSON Parse Soft Fail - Trích xuất cứu hộ Regex] {jsonEx.Message}");
             }
+
+            // Nếu JSON bị cắt cụt do chạm trần token, dùng Regex trích xuất cứu hộ trực tiếp từ text
+            if (!parsedSuccess)
+            {
+                var sMatch = Regex.Match(evalResponse, @"\""situationScore\""\s*:\s*(\d+)");
+                if (sMatch.Success) int.TryParse(sMatch.Groups[1].Value, out situationScore);
+
+                var tMatch = Regex.Match(evalResponse, @"\""taskScore\""\s*:\s*(\d+)");
+                if (tMatch.Success) int.TryParse(tMatch.Groups[1].Value, out taskScore);
+
+                var aMatch = Regex.Match(evalResponse, @"\""actionScore\""\s*:\s*(\d+)");
+                if (aMatch.Success) int.TryParse(aMatch.Groups[1].Value, out actionScore);
+
+                var rMatch = Regex.Match(evalResponse, @"\""resultScore\""\s*:\s*(\d+)");
+                if (rMatch.Success) int.TryParse(rMatch.Groups[1].Value, out resultScore);
+
+                var fbMatch = Regex.Match(evalResponse, @"\""generalFeedback\""\s*:\s*\""([^\""]+)\""");
+                if (fbMatch.Success) generalFeedback = fbMatch.Groups[1].Value;
+
+                englishFeedbackJson = evalResponse;
+            }
+
+            // Chuẩn hóa và cộng dồn điểm số thực tế
+            situationScore = Math.Clamp(situationScore, 0, 20);
+            taskScore = Math.Clamp(taskScore, 0, 20);
+            actionScore = Math.Clamp(actionScore, 0, 40);
+            resultScore = Math.Clamp(resultScore, 0, 20);
+            totalScore = situationScore + taskScore + actionScore + resultScore;
 
             candidateMsg.StarSituationScore = situationScore;
             candidateMsg.StarTaskScore = taskScore;
@@ -1172,24 +1172,15 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA 
             candidateMsg.Feedback = generalFeedback;
             candidateMsg.EnglishFeedback = englishFeedbackJson;
             candidateMsg.AiProvider = aiEvalProvider;
-            await _context.SaveChangesAsync();
 
-            // Đọc số câu hỏi cấu hình từ trường AiEvaluation tạm thời
-            int maxQuestions = 3; // Mặc định là 3
-            if (!string.IsNullOrEmpty(session.AiEvaluation) && session.AiEvaluation.StartsWith("MaxQuestions:"))
-            {
-                string maxPart = session.AiEvaluation.Split('|')[0];
-                if (int.TryParse(maxPart.Substring("MaxQuestions:".Length), out int parsedMax))
-                {
-                    maxQuestions = parsedMax;
-                }
-            }
-
-            // Tính số lượng câu trả lời đã gửi trong phiên này
-            int answerCount = session.Messages.Count(m => m.Role == "candidate");
+            // Tính số lượng câu trả lời sau khi tính thêm câu vừa chấm
+            int answerCount = session.Messages.Count(m => m.Role == "candidate") + 1;
 
             if (answerCount >= maxQuestions) // Kết thúc phỏng vấn sau số lượng câu hỏi đã chọn
             {
+                _context.InterviewMessages.Add(candidateMsg);
+                await _context.SaveChangesAsync();
+
                 session.Status = 1; // Đã hoàn thành
                 session.CompletedAt = DateTime.Now;
 
@@ -1225,27 +1216,18 @@ Yêu cầu nhận xét:
 4. Lời khuyên cụ thể để ứng viên chuẩn bị cho các đợt phỏng vấn thật.
 QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 từ, đi thẳng vào bản chất kỹ thuật, không viết dài dòng.";
 
-                string finalEvaluation = "Hoàn thành buổi phỏng vấn.";
-                try
-                {
-                    finalEvaluation = await _ollamaService.GenerateTextAsync(summaryPrompt);
-                    if (string.IsNullOrWhiteSpace(finalEvaluation)) throw new Exception("Rỗng");
-                    finalEvaluation = finalEvaluation.Trim();
-                }
-                catch
-                {
-                    try
-                    {
-                        var cloudSum = await _aiService.GenerateContentWithMetadataAsync(summaryPrompt, preferGroqFallback: true);
-                        if (cloudSum.IsError || string.IsNullOrWhiteSpace(cloudSum.Content))
-                            throw new Exception(cloudSum.Content);
-                        finalEvaluation = cloudSum.Content.Trim();
-                    }
-                    catch
-                    {
-                        finalEvaluation = $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn{(session.Job != null ? $" cho vị trí {session.Job.Title}" : "")} với điểm trung bình {session.OverallScore}/100. Điểm thành phần STAR: S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20.";
-                    }
-                }
+                var sumRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: summaryPrompt,
+                    isPro: isProSession,
+                    systemInstruction: "Bạn là Giám khảo Phỏng vấn Cấp cao. Viết nhận xét tổng kết bằng tiếng Việt súc tích 150-200 từ.",
+                    temperature: 0.4,
+                    responseJson: false,
+                    allowCloudFallbackOverride: sessionCloudFallback);
+
+                // Nếu riêng bước tóm tắt cuối phiên bị lỗi, vẫn giữ trọn điểm trung bình đã chấm và ghi chú rõ nguyên nhân
+                string finalEvaluation = (!sumRes.IsError && !string.IsNullOrWhiteSpace(sumRes.Content))
+                    ? sumRes.Content.Trim()
+                    : $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn{(session.Job != null ? $" cho vị trí {session.Job.Title}" : "")} với điểm trung bình {session.OverallScore}/100 (S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20). Lưu ý: Phần nhận xét tổng kết tự động từ AI tạm gián đoạn ({sumRes.Content}).";
 
                 session.AiEvaluation = finalEvaluation;
                 await _context.SaveChangesAsync();
@@ -1263,25 +1245,7 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
             else
             {
                 // Sinh câu hỏi tiếp theo dựa trên danh sách lỗ hổng kỹ năng (SmartMatch Diagnostics)
-                string jobTitle = session.Job?.Title ?? session.Resume?.JobTitle ?? "Kỹ sư phần mềm";
-                var targetSkillsList = new List<string>();
-
-                // Phân tích cấu hình từ AiEvaluation: MaxQuestions:X|Job:Title|Skills:Skill1,Skill2,...
-                if (!string.IsNullOrEmpty(session.AiEvaluation))
-                {
-                    var parts = session.AiEvaluation.Split('|');
-                    foreach (var part in parts)
-                    {
-                        if (part.StartsWith("Job:"))
-                        {
-                            jobTitle = part.Substring("Job:".Length);
-                        }
-                        else if (part.StartsWith("Skills:"))
-                        {
-                            targetSkillsList = part.Substring("Skills:".Length).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
-                        }
-                    }
-                }
+                string jobTitle = evalJobTitle;
 
                 // Nhận diện kỹ năng hiện tại từ câu hỏi trước đó
                 string currentTargetSkill = "Kỹ năng chuyên môn";
@@ -1313,32 +1277,30 @@ Yêu cầu:
 3. Giọng điệu Tech Lead nghiêm khắc, đi thẳng vào bản chất, không vòng vo.
 4. CHỈ TRẢ VỀ DUY NHẤT nội dung câu hỏi đào sâu bằng tiếng Việt.";
 
-                    string drillDownQuestion = "";
-                    string drillDownProvider = "local_qwen_3b";
+                    var drillRes = await _aiService.GenerateContentWithMetadataAsync(
+                        prompt: drillDownPrompt,
+                        isPro: isProSession,
+                        systemInstruction: "Bạn là Tech Lead phỏng vấn kỹ thuật. Chỉ trả về duy nhất 01 câu hỏi đào sâu bằng tiếng Việt.",
+                        temperature: 0.5,
+                        responseJson: false,
+                        allowCloudFallbackOverride: sessionCloudFallback);
 
-                    try
+                    if (drillRes.IsError || string.IsNullOrWhiteSpace(drillRes.Content))
                     {
-                        drillDownQuestion = await _ollamaService.GenerateTextAsync(drillDownPrompt);
-                        if (string.IsNullOrWhiteSpace(drillDownQuestion)) throw new Exception("Rỗng");
-                        drillDownQuestion = drillDownQuestion.Trim();
-                    }
-                    catch
-                    {
-                        try
+                        string errMsg = string.IsNullOrWhiteSpace(drillRes.Content)
+                            ? "Hệ thống AI không thể tạo câu hỏi đào sâu lúc này. Vui lòng thử gửi lại."
+                            : drillRes.Content;
+
+                        if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                         {
-                            var cloudDrill = await _aiService.GenerateContentWithMetadataAsync(drillDownPrompt, preferGroqFallback: true);
-                            if (cloudDrill.IsError || string.IsNullOrWhiteSpace(cloudDrill.Content))
-                                throw new Exception(cloudDrill.Content);
-                            drillDownQuestion = cloudDrill.Content.Trim();
-                            drillDownProvider = cloudDrill.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudDrill.Provider}";
+                            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = errMsg });
                         }
-                        catch
-                        {
-                            drillDownQuestion = $"Câu trả lời của bạn về {currentTargetSkill} còn khá ngắn và chưa cụ thể. Bạn có thể giải thích chi tiết hơn về các bước kỹ thuật (Action) bạn đã thực hiện và kết quả (Result) cụ thể đạt được không?";
-                            drillDownProvider = "system_template";
-                        }
+                        TempData["ErrorMessage"] = errMsg;
+                        return RedirectToAction(nameof(PracticeChat), new { sessionId });
                     }
 
+                    string drillDownQuestion = drillRes.Content.Trim();
+                    string drillDownProvider = string.IsNullOrWhiteSpace(drillRes.ProviderLabel) ? "AI Gateway" : drillRes.ProviderLabel;
                     string formattedDrillDown = $"[TARGET_SKILL:{currentTargetSkill}|TYPE:drilldown][IS_DRILLDOWN]\n{drillDownQuestion}\n\n💡 Nhắc nhở: Câu trả lời trước khá ngắn. Hãy trình bày rõ Hành động kỹ thuật (Action) và Kết quả (Result) đo lường được theo chuẩn STAR.";
 
                     var drillDownMsg = new InterviewMessage
@@ -1349,6 +1311,8 @@ Yêu cầu:
                         AiProvider = drillDownProvider,
                         CreatedAt = DateTime.Now
                     };
+                    // Lưu nguyên tử cả câu trả lời đã chấm và câu hỏi đào sâu cùng lúc
+                    _context.InterviewMessages.Add(candidateMsg);
                     _context.InterviewMessages.Add(drillDownMsg);
                     await _context.SaveChangesAsync();
 
@@ -1392,37 +1356,30 @@ Yêu cầu bắt buộc:
 3. Giọng điệu chuyên nghiệp, khắt khe, đi thẳng vào bản chất kỹ thuật, không vòng vo.
 4. CHỈ TRẢ VỀ DUY NHẤT nội dung câu hỏi phỏng vấn bằng tiếng Việt (không thêm bất kỳ lời chào, lời dẫn hay ký tự phụ bên ngoài).";
 
-                string nextQuestion = "";
-                string aiProvider = "local_qwen_3b";
+                var nextRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: nextQuestionPrompt,
+                    isPro: isProSession,
+                    systemInstruction: "Bạn là Tech Lead phỏng vấn kỹ thuật. Chỉ trả về duy nhất 01 câu hỏi tình huống thực tế bằng tiếng Việt.",
+                    temperature: 0.5,
+                    responseJson: false,
+                    allowCloudFallbackOverride: sessionCloudFallback);
 
-                try
+                if (nextRes.IsError || string.IsNullOrWhiteSpace(nextRes.Content))
                 {
-                    // 1. Thử gọi Local AI (Ollama Qwen 2.5 3B)
-                    nextQuestion = await _ollamaService.GenerateTextAsync(nextQuestionPrompt);
-                    if (string.IsNullOrWhiteSpace(nextQuestion))
+                    string errMsg = string.IsNullOrWhiteSpace(nextRes.Content)
+                        ? "Hệ thống AI không thể tạo câu hỏi tiếp theo lúc này. Vui lòng thử gửi lại."
+                        : nextRes.Content;
+
+                    if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
                     {
-                        throw new Exception("Local AI trả về rỗng.");
+                        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = errMsg });
                     }
-                    nextQuestion = CleanAiQuestionContent(nextQuestion);
+                    TempData["ErrorMessage"] = errMsg;
+                    return RedirectToAction(nameof(PracticeChat), new { sessionId });
                 }
-                catch (Exception ollamaEx)
-                {
-                    // 2. Fallback sang Groq Cloud (hoặc provider Admin chọn)
-                    Console.WriteLine($"[Interview Next Question Local AI Fallback] {ollamaEx.Message}");
-                    try
-                    {
-                        var cloudNext = await _aiService.GenerateContentWithMetadataAsync(nextQuestionPrompt, preferGroqFallback: true);
-                        if (cloudNext.IsError || string.IsNullOrWhiteSpace(cloudNext.Content))
-                            throw new Exception(cloudNext.Content);
-                        nextQuestion = CleanAiQuestionContent(cloudNext.Content);
-                        aiProvider = cloudNext.Provider == AiProviderCatalog.Groq ? "cloud_groq" : $"cloud_{cloudNext.Provider}";
-                    }
-                    catch
-                    {
-                        nextQuestion = $"Hãy chia sẻ một tình huống thực tế khác liên quan đến [{nextTargetSkill}] mà bạn đã từng gặp phải, và cách bạn giải quyết nó?";
-                        aiProvider = "system_template";
-                    }
-                }
+
+                string nextQuestion = CleanAiQuestionContent(nextRes.Content);
+                string aiProvider = string.IsNullOrWhiteSpace(nextRes.ProviderLabel) ? "AI Gateway" : nextRes.ProviderLabel;
 
                 string formattedNextQuestion = $"[TARGET_SKILL:{nextTargetSkill}|TYPE:target]\n{nextQuestion}\n\n💡 Gợi ý trả lời theo STAR: Nêu rõ Bối cảnh (S), Nhiệm vụ (T), Hành động kỹ thuật đã làm (A), và Kết quả đo lường (R).";
 
@@ -1434,6 +1391,8 @@ Yêu cầu bắt buộc:
                     AiProvider = aiProvider,
                     CreatedAt = DateTime.Now
                 };
+                // Lưu nguyên tử cả câu trả lời đã chấm và câu hỏi kế tiếp cùng lúc
+                _context.InterviewMessages.Add(candidateMsg);
                 _context.InterviewMessages.Add(nextMsg);
                 await _context.SaveChangesAsync();
 
@@ -2349,39 +2308,27 @@ Tóm tắt CV của Ứng viên:
 
             try
             {
-                string aiQuestions = string.Empty;
-                string providerUsed = "cloud_api";
+                // Đồng bộ hoàn toàn theo cấu hình /Admin/GeminiConfig (Local Ollama -> dự phòng Groq hoặc Cloud API đã chọn)
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: prompt,
+                    isPro: true,
+                    systemInstruction: "Bạn là chuyên gia tuyển dụng kỹ thuật. Chỉ trả về mảng JSON hợp lệ gồm các đối tượng có 2 khóa question và expectedAnswer, không kèm markdown.",
+                    temperature: 0.2,
+                    responseJson: true);
 
-                // Ưu tiên gọi Ollama Local trước (miễn phí, bảo mật CV/JD nội bộ); nếu offline/lỗi thì tự dự phòng sang Cloud AI provider đang cấu hình
-                if (await _ollamaService.IsAvailableAsync())
+                if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
                 {
-                    try
+                    return Json(new
                     {
-                        string localRaw = await _ollamaService.GenerateJsonAsync(
-                            prompt,
-                            systemInstruction: "Bạn là chuyên gia tuyển dụng kỹ thuật. Chỉ trả về mảng JSON hợp lệ gồm các đối tượng có 2 khóa question và expectedAnswer, không kèm markdown.",
-                            temperature: 0.2,
-                            timeoutSeconds: 60);
-                        string cleanedLocal = CleanJson(localRaw);
-                        if (!string.IsNullOrWhiteSpace(cleanedLocal) && cleanedLocal.TrimStart().StartsWith("["))
-                        {
-                            using var _ = JsonDocument.Parse(cleanedLocal);
-                            aiQuestions = cleanedLocal;
-                            providerUsed = "ollama_local";
-                        }
-                    }
-                    catch
-                    {
-                        // Bỏ qua lỗi cục bộ để dự phòng sang Cloud AI đang cấu hình bên dưới
-                    }
+                        success = false,
+                        message = string.IsNullOrWhiteSpace(aiRes.Content)
+                            ? "Hệ thống AI không thể gợi ý câu hỏi lúc này. Vui lòng kiểm tra cấu hình tại /Admin/GeminiConfig."
+                            : aiRes.Content
+                    });
                 }
 
-                if (string.IsNullOrWhiteSpace(aiQuestions))
-                {
-                    aiQuestions = await _aiService.GenerateContent(prompt, responseJson: true);
-                    aiQuestions = CleanJson(aiQuestions);
-                    providerUsed = "cloud_api";
-                }
+                string aiQuestions = CleanJson(aiRes.Content);
+                string providerUsed = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
 
                 await LogAiUsage($"interview_recruiter_questions:{providerUsed}", prompt, aiQuestions);
 
@@ -2968,87 +2915,68 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
         /// Tầng 2: Cloud AI (Gemini Fallback) - Chỉ gọi khi enableCloudFallback = true và đã ẩn danh hóa PII
         /// Tầng 3: Ngân hàng đề kỹ thuật Offline chuẩn (25+ câu đa ngành, xáo trộn ngẫu nhiên Random.Shared)
         /// </summary>
-        private async Task<(List<QuizQuestionDto> questions, string provider)> GenerateQuizQuestionsWithFailoverAsync(
-            string cvSummary, int count, string? jobInfo, bool enableCloudFallback = false, SkillDiagnosticDto? diagnostic = null)
+        /// <summary>
+        /// Sinh đề Trắc nghiệm (Bộ 2) đồng bộ theo /Admin/GeminiConfig:
+        /// - Khi Admin chọn Local Ollama: gọi Ollama trước -> lỗi + bật Dự phòng thì tự qua Groq API.
+        /// - Khi Admin chọn Cloud API: ẩn danh PII và gọi thẳng Cloud API đó (không ping Ollama).
+        /// - Nếu AI lỗi hoặc sinh thiếu câu: tự động chuyển sang Ngân hàng đề tĩnh (Offline Technical Template) kèm lý do cảnh báo để ứng viên vẫn làm bài bình thường.
+        /// </summary>
+        private async Task<(List<QuizQuestionDto> questions, string provider, string? fallbackWarning)> GenerateQuizQuestionsWithFailoverAsync(
+            string cvSummary, int count, string? jobInfo, bool isPro = false, bool enableCloudFallback = true, SkillDiagnosticDto? diagnostic = null)
         {
-            // TẦNG 1: Thử nghiệm Local AI (Ollama JSON Mode)
+            string? aiFailureReason = null;
+            string quizSystemPrompt = "You are a Senior Tech Lead and Technical Interviewer. You must generate high-quality technical multiple-choice questions with clear explanations. Output ONLY valid JSON array without any markdown formatting or commentary.";
+
             try
             {
-                if (await _ollamaService.IsAvailableAsync())
+                var activeSel = await _aiService.GetActiveModelSelectionAsync(isPro);
+
+                // Nếu Admin đang chọn Cloud API thì rút gọn & ẩn danh CV/JD ngay trước khi ghép prompt
+                string promptCv = activeSel.Provider == AiProviderCatalog.Ollama ? cvSummary : MinimizeCvAndJobContext(cvSummary);
+                string? promptJob = (activeSel.Provider == AiProviderCatalog.Ollama || string.IsNullOrEmpty(jobInfo))
+                    ? jobInfo
+                    : MinimizeCvAndJobContext(jobInfo);
+
+                string prompt = BuildQuizPrompt(promptCv, count, promptJob, diagnostic);
+
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: prompt,
+                    isPro: isPro,
+                    systemInstruction: quizSystemPrompt,
+                    temperature: 0.2,
+                    responseJson: true,
+                    allowCloudFallbackOverride: enableCloudFallback);
+
+                if (!aiRes.IsError && !string.IsNullOrWhiteSpace(aiRes.Content))
                 {
-                    var (ollamaQuestions, modelName) = await TryGenerateQuizWithOllamaAsync(cvSummary, count, jobInfo, diagnostic);
-                    if (ollamaQuestions != null && ollamaQuestions.Count >= count)
+                    string cleanedJson = CleanJson(aiRes.Content);
+                    var parsedQuestions = ParseAndValidateQuizJson(cleanedJson, count);
+                    if (parsedQuestions != null && parsedQuestions.Count >= count)
                     {
-                        string providerName = string.IsNullOrWhiteSpace(modelName) ? "Local AI (Ollama)" : $"Local AI (Ollama: {modelName})";
-                        return (ollamaQuestions.Take(count).ToList(), providerName);
+                        await LogAiUsage("interview_quiz", prompt, cleanedJson);
+                        string providerLabel = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
+                        return (parsedQuestions.Take(count).ToList(), providerLabel, null);
                     }
+
+                    aiFailureReason = $"Phản hồi từ {aiRes.ProviderLabel} chưa đủ {count} câu trắc nghiệm đúng cấu trúc JSON.";
+                }
+                else
+                {
+                    aiFailureReason = string.IsNullOrWhiteSpace(aiRes.Content)
+                        ? "Dịch vụ AI không phản hồi khi tạo đề trắc nghiệm."
+                        : aiRes.Content;
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[QuizEngine] Local AI Ollama không thành công: {ex.Message}. Tuyến tiếp theo được kích hoạt.");
+                Console.WriteLine($"[QuizEngine] AI Gateway sinh đề trắc nghiệm lỗi: {ex.Message}. Chuyển sang Offline Template.");
+                aiFailureReason = ex.Message;
             }
 
-            // TẦNG 2: Cloud AI (Ưu tiên Groq fallback) - Chỉ gọi khi có cấu hình bật rõ ràng (Cloud Fallback Policy)
-            if (enableCloudFallback)
-            {
-                try
-                {
-                    // Giảm thiểu dữ liệu: Loại bỏ toàn bộ PII (tên, email, số điện thoại, công ty...) trước khi gửi ra Cloud
-                    string minimizedCv = MinimizeCvAndJobContext(cvSummary);
-                    string? minimizedJob = !string.IsNullOrEmpty(jobInfo) ? MinimizeCvAndJobContext(jobInfo) : null;
-
-                    var (cloudQuestions, cloudProviderLabel) = await TryGenerateQuizWithCloudAsync(minimizedCv, count, minimizedJob, diagnostic);
-                    if (cloudQuestions != null && cloudQuestions.Count >= count)
-                    {
-                        return (cloudQuestions.Take(count).ToList(), $"Cloud AI ({cloudProviderLabel})");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[QuizEngine] Cloud AI không thành công: {ex.Message}. Kích hoạt Offline Template.");
-                }
-            }
-
-            // TẦNG 3: Ngân hàng câu hỏi Offline Template kỹ thuật (Bảo đảm 100% offline, xáo trộn đa ngành)
+            // Tầng dự phòng cuối cùng cho Bộ 2 (không cần AI chấm điểm): Ngân hàng câu hỏi Offline Template kỹ thuật + thông báo cảnh báo nhẹ
             var offlineQuestions = GetOfflineTechnicalQuizTemplates(count, cvSummary, jobInfo, diagnostic);
-            return (offlineQuestions, "Offline Technical Template");
-        }
-
-        /// <summary>
-        /// Sinh đề trắc nghiệm bằng Local AI Ollama JSON Mode
-        /// </summary>
-        private async Task<(List<QuizQuestionDto>? questions, string modelName)> TryGenerateQuizWithOllamaAsync(
-            string cvSummary, int count, string? jobInfo, SkillDiagnosticDto? diagnostic = null)
-        {
-            // Lấy đúng model thực tế từ service, không đoán hay gán cứng qwen2.5:3b
-            string? activeModel = await _ollamaService.GetActiveModelAsync();
-            string prompt = BuildQuizPrompt(cvSummary, count, jobInfo, diagnostic);
-
-            string systemPrompt = "You are a Senior Tech Lead and Technical Interviewer. You must generate high-quality technical multiple-choice questions with clear explanations. Output ONLY valid JSON array without any markdown formatting or commentary.";
-
-            // Tăng timeout lên 60s để Ollama có đủ thời gian suy luận toàn bộ 5-10 câu trọn vẹn
-            string jsonResponse = await _ollamaService.GenerateJsonAsync(prompt, systemPrompt, temperature: 0.2, timeoutSeconds: 60);
-            var parsed = ParseAndValidateQuizJson(jsonResponse, count);
-            return (parsed, activeModel ?? "");
-        }
-
-        /// <summary>
-        /// Sinh đề trắc nghiệm bằng Cloud AI (Ưu tiên Groq fallback, vẫn hỗ trợ Gemini — đã qua lọc dữ liệu định danh)
-        /// </summary>
-        private async Task<(List<QuizQuestionDto>? questions, string providerLabel)> TryGenerateQuizWithCloudAsync(
-            string cvSummary, int count, string? jobInfo, SkillDiagnosticDto? diagnostic = null)
-        {
-            string prompt = BuildQuizPrompt(cvSummary, count, jobInfo, diagnostic);
-            var cloudRes = await _aiService.GenerateContentWithMetadataAsync(prompt, responseJson: true, preferGroqFallback: true);
-            if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
-            {
-                return (null, cloudRes.ProviderLabel);
-            }
-            string aiResponse = CleanJson(cloudRes.Content);
-            await LogAiUsage("interview_quiz", prompt, aiResponse);
-
-            return (ParseAndValidateQuizJson(aiResponse, count), string.IsNullOrWhiteSpace(cloudRes.ProviderLabel) ? "Groq" : cloudRes.ProviderLabel);
+            string warningMessage = $"Hệ thống AI sinh đề đang tạm gián đoạn ({aiFailureReason}). Đã tự động chuyển sang Ngân hàng đề trắc nghiệm chuẩn để bạn tiếp tục làm bài.";
+            return (offlineQuestions, "Offline Technical Template", warningMessage);
         }
 
         /// <summary>

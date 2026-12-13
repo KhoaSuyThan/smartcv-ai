@@ -44,6 +44,14 @@ namespace DoAnCS.Services
         };
 
         /// <summary>
+        /// Tập nhà cung cấp được phép sử dụng cho Tier FREE (nhóm $0 / Free Tier).
+        /// </summary>
+        private static readonly HashSet<string> FreeTierProviders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            Ollama, Groq, Gemini
+        };
+
+        /// <summary>
         /// Danh sách model đã bị hãng tắt hoặc deprecated sắp tự chuyển hướng (2025-2026) cần tự nâng cấp sang bản kế nhiệm.
         /// </summary>
         private static readonly Dictionary<string, (string FreeReplacement, string ProReplacement)> RetiredModelFallbacks =
@@ -114,6 +122,29 @@ namespace DoAnCS.Services
                 return isPro ? replacement.ProReplacement : replacement.FreeReplacement;
             }
             return parsed.ToStorageValue();
+        }
+
+        /// <summary>
+        /// Kiểm tra nhà cung cấp có được phép dùng trong Tier FREE ($0 / Miễn phí) hay không.
+        /// </summary>
+        public static bool IsAllowedForFreeTier(string? provider) =>
+            !string.IsNullOrWhiteSpace(provider) && FreeTierProviders.Contains(provider.Trim());
+
+        /// <summary>
+        /// Chuẩn hóa model theo Tier: nâng cấp model retired và khóa cứng Tier FREE chỉ dùng nhóm miễn phí (Ollama, Groq, Gemini).
+        /// </summary>
+        public static string NormalizeForTier(string? rawValue, bool isPro)
+        {
+            string normalized = NormalizeRetiredModel(rawValue, isPro);
+            if (!isPro)
+            {
+                var parsed = ParseModelSpec(normalized, isPro: false);
+                if (!IsAllowedForFreeTier(parsed.Provider))
+                {
+                    return $"{Groq}::openai/gpt-oss-20b";
+                }
+            }
+            return normalized;
         }
 
         /// <summary>

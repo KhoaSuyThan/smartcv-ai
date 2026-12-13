@@ -48,7 +48,7 @@ namespace DoAnCS.Services
         Task<string> GenerateCoverLetterAsync(string resumeContext, string jobDescription, string tone, string? targetJobTitle = null, string? companyName = null, string? candidateName = null, string? recipientName = null);
 
         /// <summary>Preload trước mô hình vào GPU VRAM ngay khi người dùng vào phòng phỏng vấn</summary>
-        Task PreloadModelAsync(string keepAlive = "5m");
+        Task PreloadModelAsync(string keepAlive = "5m", string? preferredModel = null);
 
         /// <summary>Giải phóng mô hình khỏi GPU VRAM ngay lập tức khi hoàn thành hoặc thoát phòng</summary>
         Task UnloadModelAsync();

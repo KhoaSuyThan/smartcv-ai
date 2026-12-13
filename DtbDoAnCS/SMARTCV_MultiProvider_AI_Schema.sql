@@ -23,6 +23,11 @@ BEGIN
         ALTER TABLE [GeminiConfigs] ADD [ClaudeApiKey] NVARCHAR(MAX) NULL;
     END
 
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'EnableCloudFallback')
+    BEGIN
+        ALTER TABLE [GeminiConfigs] ADD [EnableCloudFallback] BIT NOT NULL CONSTRAINT [DF_GeminiConfigs_EnableCloudFallback] DEFAULT 1;
+    END
+
     -- Tự động nâng cấp các Model ID đã bị hãng tắt hoàn toàn (2025-2026) sang bản kế nhiệm tương ứng
     UPDATE [GeminiConfigs]
     SET [ModelName] = 'gemini::gemini-3.5-flash-lite'
