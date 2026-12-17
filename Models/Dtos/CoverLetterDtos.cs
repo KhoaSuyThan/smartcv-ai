@@ -32,6 +32,9 @@ namespace DoAnCS.Models.Dtos
         public string? RecipientName { get; set; }    // Người nhận (VD: Ban Tuyển Dụng / HR Manager)
 
         public string Tone { get; set; } = "Professional"; // Professional | Confident | Creative | Concise
+
+        [MaxLength(10)]
+        public string Language { get; set; } = "vi"; // vi | en | ja | ko | zh
     }
 
     /// <summary>

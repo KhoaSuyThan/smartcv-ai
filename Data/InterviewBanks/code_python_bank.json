@@ -1711,5 +1711,367 @@
         "hidden": true
       }
     ]
+  },
+  {
+    "id": "py-26",
+    "title": "Tính Precision, Recall và F1-Score cho bài toán phân loại nhị phân",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "AI",
+      "ML",
+      "Data"
+    ],
+    "prompt": "Cho 2 danh sách nhãn nhị phân `y_true` và `y_pred` (chỉ gồm `0` và `1`). Viết hàm `binary_f1(y_true, y_pred)` trả về điểm F1 làm tròn 4 chữ số thập phân (nếu `precision + recall == 0` trả về `0.0`).",
+    "functionName": "binary_f1",
+    "starterCode": "def binary_f1(y_true, y_pred):\n    # Tính TP, FP, FN rồi suy ra F1-Score\n    return 0.0",
+    "solutionCode": "def binary_f1(y_true, y_pred):\n    tp = sum(1 for t, p in zip(y_true, y_pred) if t == 1 and p == 1)\n    fp = sum(1 for t, p in zip(y_true, y_pred) if t == 0 and p == 1)\n    fn = sum(1 for t, p in zip(y_true, y_pred) if t == 1 and p == 0)\n    denom = 2 * tp + fp + fn\n    return 0.0 if denom == 0 else round(2 * tp / denom, 4)",
+    "explanation": "Dùng công thức tương đương `F1 = 2*TP / (2*TP + FP + FN)` vừa gọn vừa tránh 2 lần chia trung gian.",
+    "testCases": [
+      {
+        "input": [
+          [
+            1,
+            1,
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            1,
+            1
+          ]
+        ],
+        "expected": 0.6667,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": 0,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1
+          ]
+        ],
+        "expected": 1,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-27",
+    "title": "Cắt đoạn văn bản có gối đầu (RAG Text Chunking)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "AI",
+      "NLP",
+      "RAG",
+      "Backend"
+    ],
+    "prompt": "Viết hàm `chunk_words_overlap(text, chunk_size, overlap)` tách văn bản theo khoảng trắng thành các đoạn dài tối đa `chunk_size` từ, mỗi đoạn kế tiếp gối đầu `overlap` từ (`0 <= overlap < chunk_size`). Trả về danh sách các chuỗi đoạn.",
+    "functionName": "chunk_words_overlap",
+    "starterCode": "def chunk_words_overlap(text, chunk_size, overlap):\n    # Chia văn bản thành các chunk có overlap cho RAG\n    return []",
+    "solutionCode": "def chunk_words_overlap(text, chunk_size, overlap):\n    words = text.split()\n    if not words or chunk_size <= 0 or overlap >= chunk_size:\n        return []\n    step = chunk_size - overlap\n    chunks = []\n    for i in range(0, len(words), step):\n        part = words[i:i + chunk_size]\n        chunks.append(' '.join(part))\n        if i + chunk_size >= len(words):\n            break\n    return chunks",
+    "explanation": "Bước nhảy `step = chunk_size - overlap` và dừng ngay khi cửa sổ đã phủ tới từ cuối cùng để tránh sinh chunk thừa.",
+    "testCases": [
+      {
+        "input": [
+          "a b c d e f",
+          3,
+          1
+        ],
+        "expected": [
+          "a b c",
+          "c d e",
+          "e f"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          "one two",
+          5,
+          1
+        ],
+        "expected": [
+          "one two"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          "",
+          3,
+          1
+        ],
+        "expected": [],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-28",
+    "title": "Chuẩn hóa điểm Min-Max Scaling về [0, 1]",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "AI",
+      "ML",
+      "Data"
+    ],
+    "prompt": "Viết hàm `min_max_scale(values)` chuẩn hóa danh sách số thực về đoạn `[0.0, 1.0]` làm tròn 4 chữ số thập phân. Nếu danh sách rỗng trả `[]`; nếu `max == min` trả danh sách toàn `0.0`.",
+    "functionName": "min_max_scale",
+    "starterCode": "def min_max_scale(values):\n    # Chuẩn hóa Min-Max về [0, 1]\n    return []",
+    "solutionCode": "def min_max_scale(values):\n    if not values:\n        return []\n    lo, hi = min(values), max(values)\n    if hi == lo:\n        return [0.0] * len(values)\n    return [round((v - lo) / (hi - lo), 4) for v in values]",
+    "explanation": "Áp dụng `(x - min) / (max - min)` và bảo vệ trường hợp chia 0 khi mọi phần tử bằng nhau.",
+    "testCases": [
+      {
+        "input": [
+          [
+            10,
+            20,
+            30
+          ]
+        ],
+        "expected": [
+          0,
+          0.5,
+          1
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            5,
+            5,
+            5
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          0
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-29",
+    "title": "Trộn nhiều luồng log đã sắp xếp theo timestamp",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Heap",
+      "Backend",
+      "DevOps",
+      "Algorithm"
+    ],
+    "prompt": "Cho danh sách các luồng log `streams`, mỗi luồng gồm các cặp `[timestamp, msg]` đã sắp xếp tăng dần theo `timestamp`. Viết hàm `merge_log_streams(streams)` gộp tất cả thành một danh sách tăng dần theo `timestamp` (giữ ổn định thứ tự nếu cùng timestamp).",
+    "functionName": "merge_log_streams",
+    "starterCode": "import heapq\n\ndef merge_log_streams(streams):\n    # Dùng heapq gộp k danh sách đã sắp xếp\n    return []",
+    "solutionCode": "import heapq\n\ndef merge_log_streams(streams):\n    heap = []\n    for s_idx, stream in enumerate(streams):\n        if stream:\n            heapq.heappush(heap, (stream[0][0], s_idx, 0, stream[0][1]))\n    out = []\n    while heap:\n        ts, s_idx, i_idx, msg = heapq.heappop(heap)\n        out.append([ts, msg])\n        nxt = i_idx + 1\n        if nxt < len(streams[s_idx]):\n            heapq.heappush(heap, (streams[s_idx][nxt][0], s_idx, nxt, streams[s_idx][nxt][1]))\n    return out",
+    "explanation": "K-way merge dùng Min-Heap (`heapq`) đạt O(N log K), tiết kiệm hơn gộp rồi sort lại toàn bộ.",
+    "testCases": [
+      {
+        "input": [
+          [
+            [
+              [
+                1,
+                "a"
+              ],
+              [
+                5,
+                "c"
+              ]
+            ],
+            [
+              [
+                2,
+                "b"
+              ],
+              [
+                4,
+                "d"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            "a"
+          ],
+          [
+            2,
+            "b"
+          ],
+          [
+            4,
+            "d"
+          ],
+          [
+            5,
+            "c"
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [],
+            [
+              [
+                3,
+                "x"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            3,
+            "x"
+          ]
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                2,
+                "s1"
+              ]
+            ],
+            [
+              [
+                2,
+                "s2"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            2,
+            "s1"
+          ],
+          [
+            2,
+            "s2"
+          ]
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "py-30",
+    "title": "Tính độ trễ phân vị P95 (95th Percentile Latency)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Data",
+      "DevOps",
+      "Backend",
+      "Performance"
+    ],
+    "prompt": "Viết hàm `calc_p95(latencies)` nhận danh sách độ trễ (ms) không rỗng và trả về giá trị tại phân vị P95 theo phương pháp Nearest-Rank (`index = ceil(0.95 * n) - 1` trên mảng đã sắp xếp tăng dần). Nếu rỗng trả về `0`.",
+    "functionName": "calc_p95",
+    "starterCode": "import math\n\ndef calc_p95(latencies):\n    # Tính phân vị P95 theo Nearest-Rank\n    return 0",
+    "solutionCode": "import math\n\ndef calc_p95(latencies):\n    if not latencies:\n        return 0\n    arr = sorted(latencies)\n    idx = max(0, min(len(arr) - 1, math.ceil(0.95 * len(arr)) - 1))\n    return arr[idx]",
+    "explanation": "Phân vị P95 phản ánh độ trễ đuôi (tail latency) chính xác hơn trung bình cộng khi giám sát SLA API.",
+    "testCases": [
+      {
+        "input": [
+          [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            500
+          ]
+        ],
+        "expected": 500,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            100,
+            120,
+            110,
+            130,
+            140,
+            150,
+            160,
+            170,
+            180,
+            190,
+            200,
+            210,
+            220,
+            230,
+            240,
+            250,
+            260,
+            270,
+            280,
+            900
+          ]
+        ],
+        "expected": 280,
+        "hidden": false
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": 0,
+        "hidden": true
+      }
+    ]
   }
 ]

@@ -1100,7 +1100,12 @@
 
     function populateModelDropdown(tier, provider, desiredModelId) {
         const meta = AI_PROVIDER_CATALOG[provider] || AI_PROVIDER_CATALOG.gemini;
-        const models = tier === "pro" ? meta.proModels : meta.freeModels;
+        // Ẩn model chuyên dụng ATS (smartcv-ats-3b*) khỏi dropdown cấu hình AI chung
+        const models = (tier === "pro" ? meta.proModels : meta.freeModels)
+            .filter(m => !String(m.id || "").toLowerCase().startsWith("smartcv-ats-3b"));
+        const safeDesiredId = (desiredModelId && String(desiredModelId).toLowerCase().startsWith("smartcv-ats-3b"))
+            ? ""
+            : desiredModelId;
         const sel = document.getElementById(tier + "ModelSelect");
         const customInput = document.getElementById(tier + "CustomModelInput");
         sel.innerHTML = "";
@@ -1110,7 +1115,7 @@
             const opt = document.createElement("option");
             opt.value = m.id;
             opt.textContent = m.name;
-            if (desiredModelId && m.id === desiredModelId) {
+            if (safeDesiredId && m.id === safeDesiredId) {
                 opt.selected = true;
                 matchedPreset = true;
             }
@@ -1122,13 +1127,13 @@
         customOpt.textContent = "✎ Tự nhập Model ID khác...";
         sel.appendChild(customOpt);
 
-        if (desiredModelId && !matchedPreset) {
+        if (safeDesiredId && !matchedPreset) {
             sel.value = CUSTOM_OPTION_VALUE;
-            customInput.value = desiredModelId;
+            customInput.value = safeDesiredId;
             customInput.classList.remove("d-none");
         } else {
             customInput.classList.add("d-none");
-            if (!desiredModelId && models.length > 0) {
+            if (!safeDesiredId && models.length > 0) {
                 sel.value = models[0].id;
             }
         }

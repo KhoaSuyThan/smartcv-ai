@@ -503,12 +503,9 @@ namespace DoAnCS.Controllers
             }
             else if (interviewType == 1) // Trắc nghiệm
             {
-                int minQ = 5;
-                int maxQ = isPro ? 20 : 10;
-                if (questionCount < minQ || questionCount > maxQ)
-                {
-                    questionCount = minQ;
-                }
+                int minQ = 1;
+                int maxQ = isPro ? 50 : 20;
+                questionCount = Math.Clamp(questionCount, minQ, maxQ);
             }
             else if (interviewType == 3) // Thực chiến Code & Săn lỗi (Zero-AI Bank)
             {
@@ -1015,9 +1012,8 @@ Yêu cầu bắt buộc:
             bool sessionCloudFallback = sessionCloudFallbackOverride ?? await _aiService.IsCloudFallbackEnabledAsync();
             bool isProSession = aiQuota.IsPro;
 
-            // 2. Chấm điểm định lượng STAR 4 trụ cột và English Polishing qua Local AI (Qwen 2.5 3B) JSON Mode
-            string evaluationPrompt = $@"Bạn là Giám khảo Phỏng vấn Kỹ thuật Cấp cao (Principal Tech Lead) chuyên chấm điểm theo phương pháp STAR.
-Hãy đánh giá câu trả lời của ứng viên cho câu hỏi kỹ thuật dưới đây.
+            // 2. Chấm điểm định lượng STAR 4 trụ cột và English Polishing qua AI Gateway JSON Mode (thân thiện, công bằng với sinh viên/fresher)
+            string evaluationPrompt = $@"Bạn là Giám khảo Phỏng vấn Kỹ thuật thân thiện, thực tế (Tech Lead). Hãy đánh giá công bằng và linh hoạt câu trả lời của ứng viên cho câu hỏi dưới đây (KHÔNG rập khuôn bắt buộc phải ghi nhãn chữ S/T/A/R, và bỏ qua các lỗi chính tả nhỏ do nhận diện giọng nói nếu ý kỹ thuật vẫn rõ ràng).
 
 Ngữ cảnh:
 - Vị trí: {evalJobTitle}{evalJdLine}
@@ -1025,16 +1021,16 @@ Ngữ cảnh:
 - Câu trả lời của ứng viên: ""{answer}""
 
 TIÊU CHÍ CHẤM ĐIỂM ĐỊNH LƯỢNG STAR (Tổng 100 điểm):
-1. Situation (Tình huống / Bối cảnh dự án) [0 - 20 điểm]: Bối cảnh bài toán, quy mô hoặc khó khăn kỹ thuật gặp phải.
-2. Task (Nhiệm vụ / Trách nhiệm) [0 - 20 điểm]: Mục tiêu kỹ thuật cần đạt và vai trò của ứng viên.
-3. Action (Hành động kỹ thuật thực chiến) [0 - 40 điểm]: Kiến trúc, thuật toán, cách viết code/cấu hình cụ thể và xử lý lỗi (TRỌNG SỐ QUAN TRỌNG NHẤT).
-4. Result (Kết quả & Đo lường) [0 - 20 điểm]: Hiệu năng đạt được, số liệu đo lường cụ thể (ms, %, RPS, dung lượng) và bài học kinh nghiệm.
+1. Situation (Tình huống / Bối cảnh dự án) [0 - 20 điểm]: Nêu rõ bối cảnh dự án hoặc bài toán/khó khăn gặp phải (nêu rõ -> 15..19 điểm).
+2. Task (Nhiệm vụ / Trách nhiệm) [0 - 20 điểm]: Làm rõ vai trò và mục tiêu cần giải quyết (nêu rõ -> 15..19 điểm).
+3. Action (Hành động kỹ thuật thực tế) [0 - 40 điểm]: Trình bày cụ thể công nghệ/framework/thuật toán và giải pháp đã áp dụng (cụ thể, hợp lý -> 30..37 điểm).
+4. Result (Kết quả & Đo lường) [0 - 20 điểm]: Nêu kết quả đạt được hoặc số liệu đo lường cụ thể (%, ms, số người dùng...) -> 16..20 điểm.
 
-THANG NEO PHÂN HÓA ĐIỂM SỐ (SCORING ANCHORS — BẮT BUỘC PHÂN HÓA RÕ, KHÔNG NEO MẶC ĐỊNH MỐC 70):
-- 85 - 100 điểm (Xuất sắc): Đủ cả 4 trụ cột S-T-A-R, hành động kỹ thuật sâu (nêu rõ cơ chế/kiến trúc/trade-off) VÀ có số liệu đo lường định lượng thực tế (hasQuantifiedMetrics = true).
-- 65 - 84 điểm (Khá / Tốt): Có bối cảnh và hành động kỹ thuật hợp lý nhưng thiếu số liệu đo lường cụ thể hoặc chưa đào sâu phương án xử lý sự cố.
-- 35 - 64 điểm (Trung bình / Yếu): Trả lời sơ sài, chung chung, thiếu từ 1 đến 2 trụ cột STAR.
-- 0 - 34 điểm (Lạc đề / Không đạt): Trả lời quá ngắn, né tránh câu hỏi, hoặc hoàn toàn sai lệch kỹ thuật.
+THANG NEO PHÂN HÓA ĐIỂM SỐ (BẮT BUỘC PHÂN HÓA RÕ, KHÔNG NEO MẶC ĐỊNH MỐC 70):
+- 80 - 95 điểm (Tốt / Xuất sắc): Đúng trọng tâm, đủ bối cảnh + vai trò + giải pháp kỹ thuật/công nghệ cụ thể VÀ có kết quả/số liệu rõ ràng (hasQuantifiedMetrics = true).
+- 65 - 79 điểm (Khá): Đủ ý chính và công nghệ thực tế, thiếu nhẹ chi tiết hoặc số liệu đo lường.
+- 45 - 64 điểm (Trung bình): Có liên quan nhưng còn chung chung, ít chi tiết kỹ thuật.
+- 0 - 40 điểm (Yếu / Lạc đề): Trả lời quá sơ sài, né tránh câu hỏi hoặc hoàn toàn sai lệch kỹ thuật.
 
 YÊU CẦU KIỂM TRA SỐ LIỆU (Metric Verification):
 - Kiểm tra xem câu trả lời có chứa con số đo lường định lượng thực tế hay không (ví dụ: giảm 40% latency, tăng 2x RPS, giảm 30% RAM). Nếu có số liệu cụ thể đặt hasQuantifiedMetrics = true, nếu chỉ nói chung chung đặt hasQuantifiedMetrics = false.
@@ -1419,6 +1415,8 @@ Yêu cầu bắt buộc:
 
             // 1. Kiểm tra quyền sở hữu phiên phỏng vấn (Authorization Check)
             var session = await _context.InterviewSessions
+                .Include(s => s.Job)
+                .Include(s => s.Resume)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
 
@@ -1449,11 +1447,12 @@ Yêu cầu bắt buộc:
             try
             {
                 string targetLang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "vi";
-                const string techVoicePrompt =
-                    "Phỏng vấn kỹ thuật phần mềm bằng tiếng Việt kết hợp thuật ngữ tiếng Anh: " +
-                    "ASP.NET Core, C#, Entity Framework, SQL Server, Vue.js, React, TypeScript, JavaScript, Python, FastAPI, Docker, Kubernetes, " +
-                    "Chrome DevTools, Network, Performance, Lighthouse, LCP, WebP, srcset, lazy loading, code-splitting, bundle, slider, CDN, Cache-Control, " +
-                    "GitHub Actions, CI/CD, JWT, RESTful API, Microservices, Redis, Ollama, QLoRA, Groq, AWS.";
+                // Prompt ngắn gọn theo vị trí ứng tuyển để tránh Whisper tự chèn từ khóa kỹ thuật không có trong lời nói
+                string roleContext = (session.Job?.Title ?? session.Resume?.JobTitle ?? "Công nghệ thông tin").Trim();
+                if (string.IsNullOrWhiteSpace(roleContext)) roleContext = "Công nghệ thông tin";
+                string techVoicePrompt = targetLang == "en"
+                    ? $"Technical job interview answer in English for {roleContext}."
+                    : $"Câu trả lời phỏng vấn bằng tiếng Việt cho vị trí {roleContext}.";
 
                 await using var audioStream = audioFile.OpenReadStream();
                 var sttResult = await _aiService.TranscribeAudioWithGroqAsync(
@@ -2973,7 +2972,17 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                 aiFailureReason = ex.Message;
             }
 
-            // Tầng dự phòng cuối cùng cho Bộ 2 (không cần AI chấm điểm): Ngân hàng câu hỏi Offline Template kỹ thuật + thông báo cảnh báo nhẹ
+            // Tầng dự phòng cho Bộ 2: Ưu tiên Ngân hàng 300 câu Trắc nghiệm IT chuẩn (trộn đáp án Fisher-Yates); chỉ rơi về 25 câu mẫu nếu kho rỗng
+            if (_questionBankService.McqPoolCount > 0)
+            {
+                var bankQuestions = _questionBankService.SelectQuizQuestions(count, $"{cvSummary} {jobInfo}", out _);
+                if (bankQuestions.Count > 0)
+                {
+                    string warningMsg = $"Hệ thống AI sinh đề đang tạm gián đoạn ({aiFailureReason}). Đã tự động lấy {bankQuestions.Count} câu từ Ngân hàng đề Trắc nghiệm IT chuẩn (300 câu) để bạn làm bài.";
+                    return (bankQuestions, "IT MCQ Bank (300 câu)", warningMsg);
+                }
+            }
+
             var offlineQuestions = GetOfflineTechnicalQuizTemplates(count, cvSummary, jobInfo, diagnostic);
             string warningMessage = $"Hệ thống AI sinh đề đang tạm gián đoạn ({aiFailureReason}). Đã tự động chuyển sang Ngân hàng đề trắc nghiệm chuẩn để bạn tiếp tục làm bài.";
             return (offlineQuestions, "Offline Technical Template", warningMessage);

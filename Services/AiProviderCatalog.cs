@@ -136,9 +136,16 @@ namespace DoAnCS.Services
         public static string NormalizeForTier(string? rawValue, bool isPro)
         {
             string normalized = NormalizeRetiredModel(rawValue, isPro);
+            var parsed = ParseModelSpec(normalized, isPro);
+
+            // Model smartcv-ats-3b* dành riêng cố định cho ATS Vòng 3, không dùng cho luồng AI chung
+            if (parsed.ModelId.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{Ollama}::qwen2.5:3b";
+            }
+
             if (!isPro)
             {
-                var parsed = ParseModelSpec(normalized, isPro: false);
                 if (!IsAllowedForFreeTier(parsed.Provider))
                 {
                     return $"{Groq}::openai/gpt-oss-20b";

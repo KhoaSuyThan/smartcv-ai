@@ -2417,10 +2417,10 @@ body.right-panel-collapsed .bottom-pages-drawer {
   cursor: not-allowed !important;
 }
 
-/* Phase 2: Trạng thái Placeholder gợi ý (tự ẩn 100% khi in PDF) & Loose Grouping */
+/* Giữ nguyên kiểu chữ chuẩn của mẫu cho các ô dữ liệu mẫu (không tự in nghiêng hay làm mờ khi F5 / chuyển mẫu trống) */
 .cv-bound-node.is-placeholder-node {
-  opacity: 0.55;
-  font-style: italic;
+  opacity: 1;
+  font-style: inherit;
 }
 
 .cv-bound-node.is-placeholder-node[contenteditable="true"] {
@@ -4250,8 +4250,7 @@ body.right-panel-collapsed .bottom-pages-drawer {
     page-break-after: auto !important;
   }
 
-  /* Hủy lưới hiển thị, ẩn triệt để các phần tử Placeholder rỗng và hủy chế độ xem 2 trang khi in */
-  .cv-bound-node.is-placeholder-node,
+  /* Hủy lưới hiển thị, giữ nguyên văn bản hiển thị trên Canvas khi in PDF (WYSIWYG 100%) */
   .cv-reflow-measure-probe {
     display: none !important;
     visibility: hidden !important;
@@ -4669,7 +4668,7 @@ body.studio-preview-mode .canvas-viewport {
 }
 
 body.studio-preview-mode .cv-bound-node.is-placeholder-node {
-  opacity: 0 !important;
+  opacity: 1 !important;
 }
 
 body.studio-preview-mode .a4-page-surface.show-grid::before,

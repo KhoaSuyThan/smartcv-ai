@@ -1095,9 +1095,9 @@ namespace DoAnCS.Controllers
                 return CanvasDisabledResult();
 
             var targetLang = request?.TargetLanguage?.Trim()?.ToLowerInvariant();
-            if (targetLang != "vi" && targetLang != "en")
+            if (targetLang is not ("vi" or "en" or "ja" or "ko" or "zh"))
             {
-                return BadRequest(new { success = false, message = "Vui lòng chọn ngôn ngữ đích hợp lệ ('vi' hoặc 'en')." });
+                return BadRequest(new { success = false, message = "Vui lòng chọn ngôn ngữ đích hợp lệ ('vi', 'en', 'ja', 'ko' hoặc 'zh')." });
             }
 
             if (request == null || request.ClientVersion < 0)
@@ -1157,45 +1157,121 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, code = "CORRUPTED_JSON", message = "Dữ liệu CV bị lỗi định dạng." });
             }
 
-            var textMap = CanvasTranslationService.ExtractTranslatableFields(envelope);
-            if (!textMap.Any())
+            var designPages = envelope["designDocument"]?["pages"] as JArray;
+            HashSet<int>? allowedPageSet = (designPages != null && request?.PageIndices != null && request.PageIndices.Length > 0)
+                ? request.PageIndices.Where(p => p >= 0 && p < designPages.Count).ToHashSet()
+                : null;
+            if (allowedPageSet != null && allowedPageSet.Count == 0)
+            {
+                allowedPageSet = null;
+            }
+
+            // Gom trực tiếp các text node trên trang được chọn để không dịch nhầm sang trang khác
+            var toTranslate = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var nodeRefs = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            if (designPages != null && designPages.Count > 0)
+            {
+                int nodeSeq = 0;
+                for (int pgIdx = 0; pgIdx < designPages.Count; pgIdx++)
+                {
+                    if (allowedPageSet != null && !allowedPageSet.Contains(pgIdx)) continue;
+                    if (designPages[pgIdx] is not JObject pg || pg["elements"] is not JArray els) continue;
+
+                    foreach (var el in els.OfType<JObject>())
+                    {
+                        if (!string.Equals(el["type"]?.ToString(), "text", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (el["isHidden"]?.Value<bool>() == true) continue;
+
+                        string? bTarget = el["binding"]?["target"]?.ToString();
+                        if (string.Equals(bTarget, "general.fullName", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(bTarget, "general.email", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(bTarget, "general.phone", StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        string txt = (el["text"]?.ToString() ?? string.Empty).Trim();
+                        if (txt.Length < 2 || txt.Contains('@')) continue;
+
+                        string key = $"n{nodeSeq++}";
+                        toTranslate[key] = txt.Length > 600 ? txt[..600] : txt;
+                        nodeRefs[key] = el;
+                        if (toTranslate.Count >= 60) break;
+                    }
+                    if (toTranslate.Count >= 60) break;
+                }
+            }
+
+            bool usedFallbackEnvelopeExtract = false;
+            if (!toTranslate.Any() && allowedPageSet == null)
+            {
+                var legacyMap = CanvasTranslationService.ExtractTranslatableFields(envelope);
+                foreach (var kv in legacyMap)
+                {
+                    toTranslate[kv.Key] = kv.Value;
+                }
+                usedFallbackEnvelopeExtract = toTranslate.Count > 0;
+            }
+
+            if (!toTranslate.Any())
             {
                 return Ok(new { success = true, message = "Không có trường văn bản cần dịch.", data = envelope });
             }
 
             var translatedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string apiProvider = "AI Gateway";
             if (_aiService != null)
             {
                 try
                 {
-                    string prompt = CanvasTranslationService.BuildTranslationPrompt(textMap, request.TargetLanguage);
-                    string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV quốc tế. Hãy dịch các giá trị văn bản trong JSON sang ngôn ngữ đích. Chỉ trả về JSON thô hợp lệ.";
-                    var aiMeta = await _aiService.GenerateContentWithMetadataAsync(prompt, isProTranslate, systemInstruction, 0.2, true);
-                    if (aiMeta.IsError)
-                    {
-                        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = aiMeta.Content });
-                    }
-                    string aiResponse = aiMeta.Content;
+                    const int batchSize = 20;
+                    var entries = toTranslate.ToList();
+                    int totalPromptChars = 0;
+                    int totalRespChars = 0;
+                    string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV CNTT quốc tế. Giữ nguyên key JSON, giữ tên riêng, email, SĐT, URL và tên công nghệ. Chỉ trả về JSON object thô hợp lệ.";
 
-                    aiResponse = aiResponse.Trim();
-                    if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < entries.Count; i += batchSize)
                     {
-                        aiResponse = aiResponse.Substring(7);
-                    }
-                    if (aiResponse.StartsWith("```"))
-                    {
-                        aiResponse = aiResponse.Substring(3);
-                    }
-                    if (aiResponse.EndsWith("```"))
-                    {
-                        aiResponse = aiResponse.Substring(0, aiResponse.Length - 3);
-                    }
-                    aiResponse = aiResponse.Trim();
+                        var chunk = entries.Skip(i).Take(batchSize).ToDictionary(k => k.Key, v => v.Value);
+                        string prompt = CanvasTranslationService.BuildTranslationPrompt(chunk, targetLang);
+                        totalPromptChars += prompt.Length;
 
-                    var parsedAi = JObject.Parse(aiResponse);
-                    foreach (var prop in parsedAi.Properties())
-                    {
-                        translatedMap[prop.Name] = prop.Value?.ToString() ?? "";
+                        var aiMeta = await _aiService.GenerateContentWithMetadataAsync(prompt, isProTranslate, systemInstruction, 0.2, true);
+                        if (aiMeta.IsError)
+                        {
+                            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = aiMeta.Content });
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(aiMeta.ProviderLabel))
+                        {
+                            apiProvider = aiMeta.ProviderLabel;
+                        }
+
+                        string aiResponse = (aiMeta.Content ?? string.Empty).Trim();
+                        totalRespChars += aiResponse.Length;
+                        if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            aiResponse = aiResponse.Substring(7);
+                        }
+                        else if (aiResponse.StartsWith("```"))
+                        {
+                            aiResponse = aiResponse.Substring(3);
+                        }
+                        if (aiResponse.EndsWith("```"))
+                        {
+                            aiResponse = aiResponse.Substring(0, aiResponse.Length - 3);
+                        }
+                        aiResponse = aiResponse.Trim();
+
+                        var parsedAi = JObject.Parse(aiResponse);
+                        foreach (var prop in parsedAi.Properties())
+                        {
+                            string val = prop.Value?.ToString() ?? "";
+                            if (!string.IsNullOrWhiteSpace(val))
+                            {
+                                translatedMap[prop.Name] = val.Trim();
+                            }
+                        }
                     }
 
                     try
@@ -1204,10 +1280,10 @@ namespace DoAnCS.Controllers
                         {
                             UserID = currentUserId,
                             RequestType = "canvas_studio_translate",
-                            InputText = $"Translate {textMap.Count} fields to {request.TargetLanguage}",
+                            InputText = $"Translate {toTranslate.Count} fields to {targetLang}",
                             OutputText = "Successfully translated Canvas Studio text fields.",
-                            UsedTokens = (prompt.Length / 4) + (aiResponse.Length / 4) + 100,
-                            ApiProvider = string.IsNullOrWhiteSpace(aiMeta.ProviderLabel) ? "AI Gateway" : aiMeta.ProviderLabel,
+                            UsedTokens = (totalPromptChars / 4) + (totalRespChars / 4) + 100,
+                            ApiProvider = apiProvider,
                             CreatedAt = DateTime.Now
                         };
                         _context.AILogs.Add(aiLog);
@@ -1217,17 +1293,51 @@ namespace DoAnCS.Controllers
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[CanvasStudioTranslate] Lỗi AI Service: {ex.Message}");
-                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI hiện không khả dụng. Vui lòng thử lại sau." });
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI hiện không khả dụng hoặc trả về JSON chưa hợp lệ. Vui lòng thử lại." });
                 }
             }
 
-            CanvasTranslationService.ApplyTranslations(envelope, translatedMap, request.TargetLanguage);
+            if (usedFallbackEnvelopeExtract)
+            {
+                CanvasTranslationService.ApplyTranslations(envelope, translatedMap, targetLang);
+            }
+            else
+            {
+                var generalObj = envelope["general"] as JObject ?? new JObject();
+                envelope["general"] = generalObj;
+                var sectionsToken = envelope["sections"] ?? new JArray();
+                envelope["sections"] = sectionsToken;
+
+                // Khi chỉ dịch 1 phần số trang: KHÔNG ghi đè general/sections dùng chung & gỡ binding để tránh lan sang trang khác
+                bool isPartialPageTranslate = allowedPageSet != null && designPages != null && allowedPageSet.Count < designPages.Count;
+
+                foreach (var kv in translatedMap)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Value) || !nodeRefs.TryGetValue(kv.Key, out var el)) continue;
+                    string cleanVal = kv.Value.Trim();
+                    el["text"] = cleanVal;
+                    if (isPartialPageTranslate)
+                    {
+                        el.Remove("binding");
+                    }
+                    else
+                    {
+                        string? bTarget = el["binding"]?["target"]?.ToString();
+                        if (!string.IsNullOrWhiteSpace(bTarget))
+                        {
+                            UpdateBoundDataValue(generalObj, sectionsToken, bTarget, cleanVal);
+                        }
+                    }
+                }
+            }
+
             CanvasDataProjector.ProjectCanvasPayload(envelope);
 
             envelope["metadata"] ??= new JObject();
             envelope["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
             envelope["metadata"]!["lastTranslatedLanguage"] = targetLang;
 
+            // Tách bản JSON nhẹ lưu DB trước khi gắn các khóa phản hồi API (success, provider, version)
             var translatedDesignDoc = envelope["designDocument"] as JObject;
             var lightTranslatedObj = (JObject)envelope.DeepClone();
             lightTranslatedObj.Remove("designDocument");
@@ -1300,6 +1410,8 @@ namespace DoAnCS.Controllers
                 return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi hệ thống khi lưu bản dịch.", ex, "Canvas.Translate") });
             }
 
+            envelope["success"] = true;
+            envelope["provider"] = apiProvider;
             envelope["version"] = newVersion;
             return Content(envelope.ToString(Formatting.None), "application/json");
         }
@@ -1318,12 +1430,13 @@ namespace DoAnCS.Controllers
 
             if (string.IsNullOrWhiteSpace(request?.BulletText))
             {
-                return BadRequest(new { success = false, message = "Nội dung bullet point không được để trống." });
+                return BadRequest(new { success = false, message = "Nội dung cần viết lại không được để trống." });
             }
 
-            if (request.BulletText.Length > 500)
+            string cleanBullet = request.BulletText.Trim();
+            if (cleanBullet.Length > 800)
             {
-                return BadRequest(new { success = false, message = "Nội dung bullet point vượt quá độ dài cho phép (tối đa 500 ký tự)." });
+                cleanBullet = cleanBullet[..800].Trim();
             }
 
             var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == id);
@@ -1356,36 +1469,69 @@ namespace DoAnCS.Controllers
             }
 
             string safeJobTitle = string.IsNullOrWhiteSpace(request.JobTitle) ? "Chuyên viên" : request.JobTitle.Replace("\r", " ").Replace("\n", " ").Trim();
-            if (safeJobTitle.Length > 100) safeJobTitle = safeJobTitle.Substring(0, 100).Trim();
+            if (safeJobTitle.Length > 100) safeJobTitle = safeJobTitle[..100].Trim();
 
-            string prompt = $@"Dưới đây là một dòng mô tả kinh nghiệm làm việc của ứng viên cho vị trí '{safeJobTitle}':
-""{request.BulletText}""
+            string normalizedSection = (request.SectionType ?? "general").Trim().ToLowerInvariant();
+            string normalizedStyle = (request.Style ?? "star").Trim().ToLowerInvariant();
 
-Nhiệm vụ: Diễn đạt lại dòng mô tả trên sao cho chuyên nghiệp, sắc bén và tối ưu hóa từ khóa tuyển dụng:
-- Bắt đầu bằng một ĐỘNG TỪ HÀNH ĐỘNG mạnh mẽ (ví dụ: Xây dựng, Tối ưu, Tái cấu trúc, Dẫn dắt, Thiết kế, Triển khai...).
-- Tinh gọn câu chữ, làm nổi bật trách nhiệm và kết quả dựa trên các chi tiết CÓ SẴN.
+            string styleDirective = normalizedStyle switch
+            {
+                "concise" => "Súc tích, ngắn gọn hết mức (loại bỏ từ thừa, đi thẳng vào kỹ năng/kết quả cốt lõi).",
+                "technical" => "Chuyên sâu kỹ thuật: giữ và làm rõ tên công nghệ, kiến trúc hoặc cách triển khai CÓ TRONG <INPUT>.",
+                "professional" => "Chuyên nghiệp, ngôn từ chuẩn tuyển dụng & súc tích bậc cao.",
+                "impact" => "Mạnh mẽ, nhấn mạnh tác động & vai trò chủ động bằng động từ hành động (không tự bịa số liệu).",
+                "executive" => "Chuyên nghiệp, ngôn từ chuẩn tuyển dụng & súc tích bậc cao.",
+                _ => "Theo tinh thần STAR/chuyên nghiệp, rõ ngữ cảnh và hành động kỹ thuật."
+            };
 
-QUY TẮC BẮT BUỘC (STRICT GROUNDING):
-1. GIỮ NGUYÊN SỰ THẬT: Chỉ sắp xếp và diễn đạt lại những thông tin người dùng đã cung cấp.
-2. TUYỆT ĐỐI KHÔNG tự bịa đặt số liệu (phần trăm %, doanh thu, số lượng người dùng), tên công nghệ, dự án hoặc thành tích mà câu gốc KHÔNG đề cập.
-3. Nếu câu gốc không có số liệu, KHÔNG tự chèn thêm các ký hiệu giả định (như [X%]) trừ khi câu văn yêu cầu so sánh rõ rệt.
-4. CHỈ XUẤT RA ĐÚNG 01 DÒNG DUY NHẤT, không có lời dẫn, không dấu ngoặc kép bọc ngoài, không gạch đầu dòng.";
+            string sectionDirective = normalizedSection switch
+            {
+                "summary" => "Đây là đoạn MỤC TIÊU / TÓM TẮT NGHỀ NGHIỆP (Summary). Viết tối đa 2-4 câu ngắn, mạch lạc theo ngôi ẩn hoặc ngôi thứ nhất gián tiếp (không bắt đầu bằng 'Tôi tên là' nếu đoạn gốc không dùng).",
+                "skills" => "Đây là mục KỸ NĂNG (Skills). Gom nhóm hoặc liệt kê sạch sẽ, đúng tên công nghệ CÓ TRONG <INPUT>, giữ cấu trúc dấu phẩy hoặc gạch đầu dòng • rõ ràng.",
+                "education" => "Đây là mục HỌC VẤN (Education). Chuẩn hóa tên trường, ngành học, thời gian và thành tích CÓ TRONG <INPUT>, không biến thành mô tả công việc.",
+                "project" => "Đây là mô tả DỰ ÁN (Project). Giữ nguyên tên dự án và công nghệ CÓ TRONG <INPUT>, diễn đạt rõ vai trò và kết quả thực tế.",
+                "experience" => "Đây là mô tả KINH NGHIỆM LÀM VIỆC (Experience). Bắt đầu bằng động từ hành động mạnh, nêu rõ công việc và kết quả từ <INPUT>.",
+                _ => "Giữ đúng ngữ cảnh và định dạng mục hiện tại của đoạn <INPUT>."
+            };
 
-            string systemInstruction = "Bạn là chuyên gia tư vấn viết CV chuyên nghiệp. Hãy viết lại bullet point kinh nghiệm sắc bén, chuẩn ATS và tuyệt đối không bịa số liệu.";
+            string customNote = string.IsNullOrWhiteSpace(request.CustomInstruction)
+                ? string.Empty
+                : $"\n- YÊU CẦU THÊM CỦA ỨNG VIÊN: {request.CustomInstruction.Trim().Replace("<", "").Replace(">", "")}";
+
+            string cvHint = string.IsNullOrWhiteSpace(request.CvContext)
+                ? string.Empty
+                : $"\nNgữ cảnh bổ sung từ CV (CHỈ dùng để hiểu ngành/ngôn ngữ, KHÔNG chép từ khóa từ đây vào bản viết lại nếu <INPUT> không nhắc tới): {request.CvContext.Trim()[..Math.Min(request.CvContext.Trim().Length, 400)]}";
+
+            string prompt = $@"Ứng viên đang ứng tuyển vị trí: '{safeJobTitle}'.
+Loại mục CV: {normalizedSection}. {sectionDirective}
+Phong cách viết lại: {styleDirective}{customNote}{cvHint}
+
+<INPUT>
+{cleanBullet}
+</INPUT>
+
+QUY TẮC NGHIÊM NGẶT (STRICT GROUNDING & OUTPUT FORMAT):
+1. CHỈ ĐƯỢC viết lại nội dung nằm bên trong cặp thẻ <INPUT>...</INPUT>. Tuyệt đối KHÔNG sao chép kỹ năng hay chi tiết từ ngữ cảnh khác nếu <INPUT> không đề cập.
+2. KHÔNG tự bịa đặt số liệu (%, KPI, doanh thu), tên công nghệ, dự án hoặc thành tích mới không có trong <INPUT>.
+3. Giữ nguyên ngôn ngữ của <INPUT> (nếu tiếng Việt giữ tiếng Việt, nếu tiếng Anh giữ tiếng Anh), trừ khi yêu cầu thêm chỉ định dịch.
+4. Nếu đoạn gốc có nhiều dòng hoặc nhiều gạch đầu dòng, giữ xuống dòng rõ ràng bằng '\n' (dùng ký tự `• ` nếu là danh sách).
+5. CHỈ TRẢ VỀ ĐÚNG ĐOẠN VĂN BẢN ĐÃ VIẾT LẠI. Không lời chào, không giải thích, không tiêu đề ('Bản viết lại:', 'Đề xuất:'), không bọc dấu ngoặc kép hoặc markdown ```.";
+
+            string systemInstruction = "Bạn là chuyên gia biên tập CV IT chuẩn ATS. Nhiệm vụ: chỉ viết lại đúng đoạn văn bản trong thẻ <INPUT>, tuyệt đối không thêm lời dẫn hay thông tin bịa đặt bên ngoài.";
+
+            if (_aiService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo trên máy chủ." });
+            }
 
             try
             {
-                if (_aiService == null)
-                {
-                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo trên máy chủ." });
-                }
-
                 // Đồng bộ hoàn toàn theo cấu hình /Admin/GeminiConfig (Local Ollama -> dự phòng Groq hoặc Cloud API đã chọn)
                 var aiRes = await _aiService.GenerateContentWithMetadataAsync(
                     prompt,
                     isProRewrite,
                     systemInstruction,
-                    0.3,
+                    0.35,
                     responseJson: false);
 
                 if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
@@ -1399,7 +1545,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     });
                 }
 
-                string suggested = aiRes.Content.Trim().Trim('"', '\'', '`', '-').Trim();
+                string suggested = CleanRewrittenOutput(aiRes.Content);
                 string apiProvider = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
 
                 if (string.IsNullOrWhiteSpace(suggested))
@@ -1413,7 +1559,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                     {
                         UserID = currentUserId,
                         RequestType = "canvas_studio_bullet_rewrite",
-                        InputText = request.BulletText,
+                        InputText = cleanBullet,
                         OutputText = suggested,
                         UsedTokens = (prompt.Length / 4) + (suggested.Length / 4) + 80,
                         ApiProvider = apiProvider,
@@ -1427,6 +1573,7 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                 return Ok(new
                 {
                     success = true,
+                    provider = apiProvider,
                     originalText = request.BulletText,
                     suggestedText = suggested
                 });
@@ -1535,6 +1682,489 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
                 PlaywrightPdfGate.Release();
             }
         }
+
+        // Làm sạch câu trả lời AI Rewrite (gỡ lời dẫn, markdown/thẻ XML và khoảng trắng thừa) nhưng giữ nguyên xuống dòng nội dung
+        private static string CleanRewrittenOutput(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw.Trim();
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"^```[a-zA-Z]*\s*", string.Empty);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*```$", string.Empty);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"</?(?:INPUT|OUTPUT|REWRITE)[^>]*>", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"^(?:Bản\s*viết\s*lại|Đề\s*xuất|Gợi\s*ý|Suggested\s*Rewrite|Output)\s*[:：]\s*", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = s.Trim().Trim('"', '\'', '`').Trim();
+            return s;
+        }
+
+        // ========================================================
+        // 8. POST: /api/canvas-studio/ai/tailor-clone/{id} (Nhân bản CV 2 chế độ: Bản mới hoặc Trang tiếp theo)
+        // ========================================================
+        [HttpPost("ai/tailor-clone/{id}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
+        public async Task<IActionResult> TailorClone(int id, [FromBody] CanvasTailorCloneRequest request)
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            var source = await _context.Resumes
+                .Include(r => r.CanvasDocument)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (source == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy bản CV gốc của bạn." });
+            }
+
+            int currentUserId = GetCurrentUserId();
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, source))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền nhân bản hồ sơ này." });
+            }
+
+            bool useAi = request?.UseAiTailor == true;
+            string mode = string.Equals(request?.DestinationMode, "next_page", StringComparison.OrdinalIgnoreCase)
+                ? "next_page"
+                : "new_resume";
+
+            string targetRole = (request?.TargetRole ?? string.Empty).Trim();
+            string? targetCompanyName = null;
+            string? jdText = null;
+            int? validJobId = null;
+
+            if (request?.TargetJobId.HasValue == true && request.TargetJobId.Value > 0)
+            {
+                var job = await _context.Jobs
+                    .Include(j => j.Company)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(j => j.JobID == request.TargetJobId.Value && j.Status == 1);
+                if (job != null)
+                {
+                    validJobId = job.JobID;
+                    targetCompanyName = job.Company?.Name;
+                    if (string.IsNullOrWhiteSpace(targetRole))
+                    {
+                        targetRole = job.Title;
+                    }
+                    jdText = string.Join("\n", new[] { job.Title, job.Company?.Name, job.Description, job.Requirements }
+                        .Where(s => !string.IsNullOrWhiteSpace(s)));
+                }
+            }
+
+            if (useAi && string.IsNullOrWhiteSpace(targetRole) && string.IsNullOrWhiteSpace(request?.NewInfoNotes))
+            {
+                return BadRequest(new { success = false, message = "Vui lòng chọn 1 việc làm, nhập vị trí mục tiêu hoặc nhập thông tin muốn AI điều chỉnh (hoặc tắt công tắc AI để sao chép nguyên mẫu)." });
+            }
+
+            bool isProUser = false;
+            if (_aiQuotaService != null && useAi)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProUser = quota.IsPro;
+            }
+            else if (mode == "new_resume")
+            {
+                var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == currentUserId);
+                isProUser = user?.IsPro ?? false;
+            }
+
+            if (mode == "new_resume")
+            {
+                int totalCvCount = await _context.Resumes.CountAsync(r => r.UserID == currentUserId);
+                int maxTotalResumes = isProUser ? 50 : 10;
+                if (totalCvCount >= maxTotalResumes)
+                {
+                    return BadRequest(new { success = false, message = $"Tài khoản của bạn đã đạt giới hạn {maxTotalResumes} hồ sơ CV. Vui lòng xóa bớt CV không dùng để tạo thêm." });
+                }
+            }
+
+            JObject envelope;
+            try
+            {
+                envelope = string.IsNullOrWhiteSpace(source.JsonContent)
+                    ? new JObject()
+                    : JObject.Parse(source.JsonContent);
+                if (source.CanvasDocument != null && !string.IsNullOrWhiteSpace(source.CanvasDocument.PagesJson))
+                {
+                    envelope["designDocument"] = JObject.Parse(source.CanvasDocument.PagesJson);
+                }
+            }
+            catch
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { success = false, message = "Dữ liệu trang thiết kế của CV gốc bị lỗi định dạng." });
+            }
+
+            var designDoc = envelope["designDocument"] as JObject ?? new JObject { ["width"] = 794, ["height"] = 1123, ["pages"] = new JArray() };
+            var pagesArr = designDoc["pages"] as JArray ?? new JArray();
+            if (pagesArr.Count == 0)
+            {
+                return BadRequest(new { success = false, message = "Bản CV gốc chưa có trang thiết kế nào để nhân bản." });
+            }
+
+            List<int> chosenIndices;
+            if (request?.SelectedPageIndices != null && request.SelectedPageIndices.Length > 0)
+            {
+                chosenIndices = request.SelectedPageIndices
+                    .Where(p => p >= 0 && p < pagesArr.Count)
+                    .Distinct()
+                    .OrderBy(p => p)
+                    .ToList();
+            }
+            else if (mode == "next_page" || request?.OnlySelectedPage == true)
+            {
+                chosenIndices = new List<int> { Math.Clamp(request?.SourcePageIndex ?? 0, 0, pagesArr.Count - 1) };
+            }
+            else
+            {
+                chosenIndices = Enumerable.Range(0, pagesArr.Count).ToList();
+            }
+            if (chosenIndices.Count == 0) chosenIndices.Add(0);
+
+            List<JObject> targetPages;
+            var clonedNextPages = new List<JObject>();
+            if (mode == "next_page")
+            {
+                foreach (int srcIdx in chosenIndices)
+                {
+                    var cp = (JObject)pagesArr[srcIdx].DeepClone();
+                    string pageSuffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant();
+                    cp["id"] = $"page_tailor_{pageSuffix}";
+                    if (cp["elements"] is JArray pageEls)
+                    {
+                        int elSeq = 0;
+                        foreach (var el in pageEls.OfType<JObject>())
+                        {
+                            el["id"] = $"el_t{pageSuffix}_{elSeq++}";
+                        }
+                    }
+                    clonedNextPages.Add(cp);
+                }
+                targetPages = clonedNextPages;
+            }
+            else
+            {
+                var selectedArr = new JArray();
+                int seqPage = 1;
+                foreach (int srcIdx in chosenIndices)
+                {
+                    var cp = (JObject)pagesArr[srcIdx].DeepClone();
+                    cp["pageIndex"] = seqPage;
+                    cp["pageNumber"] = seqPage;
+                    seqPage++;
+                    selectedArr.Add(cp);
+                }
+                pagesArr = selectedArr;
+                designDoc["pages"] = pagesArr;
+                envelope["designDocument"] = designDoc;
+                targetPages = pagesArr.OfType<JObject>().ToList();
+            }
+
+            var editableMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var nodeRefs = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            int nodeIdx = 0;
+            foreach (var pg in targetPages)
+            {
+                if (pg["elements"] is not JArray els) continue;
+                foreach (var el in els.OfType<JObject>())
+                {
+                    if (!string.Equals(el["type"]?.ToString(), "text", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (el["isHidden"]?.Value<bool>() == true) continue;
+
+                    string bTarget = (el["binding"]?["target"]?.ToString() ?? string.Empty).Trim().ToLowerInvariant();
+                    if (bTarget is "general.fullname" or "general.email" or "general.phone" or "general.address" or "general.dob" or "general.website" or "general.linkedin" or "general.github")
+                        continue;
+                    if (bTarget.Contains("education"))
+                        continue;
+
+                    string txt = (el["text"]?.ToString() ?? string.Empty).Trim();
+                    if (txt.Length < 4 || txt.Contains('@') || txt.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string key = $"t{nodeIdx++}";
+                    editableMap[key] = txt.Length > 500 ? txt[..500] : txt;
+                    nodeRefs[key] = el;
+                    if (editableMap.Count >= 35) break;
+                }
+                if (editableMap.Count >= 35) break;
+            }
+
+            string providerUsed = "clone_only";
+            var generalObj = envelope["general"] as JObject ?? new JObject();
+            envelope["general"] = generalObj;
+            var sectionsToken = envelope["sections"] ?? new JArray();
+            envelope["sections"] = sectionsToken;
+
+            if (useAi && editableMap.Count > 0)
+            {
+                if (_aiService == null)
+                {
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo." });
+                }
+
+                string roleLabel = string.IsNullOrWhiteSpace(targetRole) ? (request?.NewTitle ?? source.Title ?? "Chuyên viên IT") : targetRole;
+                string sysPrompt =
+                    "Bạn là chuyên gia tối ưu CV CNTT. Ứng viên đang tạo một phiên bản CV mới cho vị trí mục tiêu khác (ví dụ chuyển từ Frontend sang Backend hoặc Fullstack) dựa trên bố cục & văn phong của bản CV gốc. " +
+                    "Nhiệm vụ: nhận vào một JSON object {key: text} chứa các khung chữ cần điều chỉnh (chức danh, mục tiêu, kỹ năng, mô tả dự án/kinh nghiệm) và trả về DUY NHẤT 1 JSON object có ĐÚNG CÁC KEY ĐẦU VÀO với nội dung đã viết lại cho vị trí mới. " +
+                    "Quy tắc bắt buộc:\n" +
+                    "1. Giữ nguyên văn phong, độ dài tương đương bản gốc để KHÔNG làm vỡ bố cục khung A4.\n" +
+                    "2. Giữ nguyên ngôn ngữ của bản gốc (tiếng Việt hoặc tiếng Anh).\n" +
+                    "3. Tích hợp tự nhiên thông tin kỹ năng/dự án mới mà ứng viên cung cấp (nếu có); KHÔNG tự bịa tên công ty hay thành tích không có thật.\n" +
+                    "4. Nếu 1 key là tiêu đề mục hoặc thông tin không nên đổi, hãy giữ nguyên giá trị gốc.\n" +
+                    "Chỉ trả về duy nhất JSON object hợp lệ, không markdown, không giải thích thêm.";
+
+                var userSb = new System.Text.StringBuilder();
+                userSb.AppendLine($"Vị trí mục tiêu của bản CV mới: {roleLabel}");
+                if (!string.IsNullOrWhiteSpace(request?.NewInfoNotes))
+                {
+                    string notes = request.NewInfoNotes.Trim();
+                    userSb.AppendLine($"Thông tin / Kỹ năng / Dự án mới ứng viên muốn đưa vào:\n{(notes.Length > 1500 ? notes[..1500] : notes)}");
+                }
+                if (!string.IsNullOrWhiteSpace(jdText))
+                {
+                    userSb.AppendLine($"Mô tả công việc (JD) mục tiêu tham khảo:\n{(jdText.Length > 1500 ? jdText[..1500] : jdText)}");
+                }
+                userSb.AppendLine("\nJSON các khối chữ hiện tại của bản CV gốc cần điều chỉnh:");
+                userSb.AppendLine(JsonConvert.SerializeObject(editableMap, Formatting.None));
+
+                try
+                {
+                    var aiMeta = await _aiService.GenerateContentWithMetadataAsync(userSb.ToString(), isProUser, sysPrompt, 0.3, true);
+                    if (aiMeta.IsError)
+                    {
+                        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = aiMeta.Content });
+                    }
+
+                    providerUsed = string.IsNullOrWhiteSpace(aiMeta.ProviderLabel) ? "AI Gateway" : aiMeta.ProviderLabel;
+                    string rawJson = (aiMeta.Content ?? string.Empty).Trim();
+                    if (rawJson.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) rawJson = rawJson.Substring(7);
+                    else if (rawJson.StartsWith("```")) rawJson = rawJson.Substring(3);
+                    if (rawJson.EndsWith("```")) rawJson = rawJson.Substring(0, rawJson.Length - 3);
+                    rawJson = rawJson.Trim();
+
+                    var rewrittenObj = JObject.Parse(rawJson);
+                    foreach (var prop in rewrittenObj.Properties())
+                    {
+                        string? newVal = prop.Value?.ToString();
+                        if (string.IsNullOrWhiteSpace(newVal) || !nodeRefs.TryGetValue(prop.Name, out var el)) continue;
+                        string cleanVal = newVal.Trim();
+                        el["text"] = cleanVal;
+                        el["isPlaceholder"] = false;
+                        string? bTarget = el["binding"]?["target"]?.ToString();
+                        if (mode == "new_resume" && !string.IsNullOrWhiteSpace(bTarget))
+                        {
+                            UpdateBoundDataValue(generalObj, sectionsToken, bTarget, cleanVal);
+                        }
+                    }
+
+                    try
+                    {
+                        _context.AILogs.Add(new AILog
+                        {
+                            UserID = currentUserId,
+                            RequestType = "canvas_studio_tailor_clone",
+                            InputText = $"Tailor {editableMap.Count} nodes for {roleLabel}",
+                            OutputText = "Successfully tailored CV version.",
+                            UsedTokens = (userSb.Length / 4) + (rawJson.Length / 4) + 80,
+                            ApiProvider = providerUsed,
+                            CreatedAt = DateTime.Now
+                        });
+                        await _context.SaveChangesAsync();
+                    }
+                    catch { }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[TailorClone] Lỗi AI Service: {ex.Message}");
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Không thể điều chỉnh nội dung CV qua AI lúc này. Vui lòng thử lại." });
+                }
+            }
+
+            // Chế độ 1: Nối trang bản sao ngay bên dưới CV hiện tại -> gỡ binding trên trang bản sao để tránh xung đột trang gốc
+            if (mode == "next_page" && clonedNextPages.Count > 0)
+            {
+                foreach (var cp in clonedNextPages)
+                {
+                    if (cp["elements"] is JArray clonedEls)
+                    {
+                        foreach (var el in clonedEls.OfType<JObject>())
+                        {
+                            el.Remove("binding");
+                        }
+                    }
+                }
+
+                return Content(JsonConvert.SerializeObject(new
+                {
+                    success = true,
+                    mode = "next_page",
+                    provider = providerUsed,
+                    newPageData = clonedNextPages[0],
+                    newPagesData = clonedNextPages
+                }, Formatting.None), "application/json");
+            }
+
+            // Chế độ 2: Tạo bản CV mới độc lập trong Resumes + ResumeCanvasDocuments (giữ nguyên mẫu thiết kế)
+            string newTitle = !string.IsNullOrWhiteSpace(request?.NewTitle)
+                ? request.NewTitle.Trim()
+                : (!string.IsNullOrWhiteSpace(targetRole) ? $"CV {targetRole}" : $"{source.Title} (Bản mới)");
+            if (newTitle.Length > 150) newTitle = newTitle[..150];
+
+            CanvasDataProjector.ProjectCanvasPayload(envelope);
+            envelope["version"] = 1;
+            envelope["metadata"] ??= new JObject();
+            envelope["metadata"]!["updatedAt"] = DateTime.UtcNow.ToString("o");
+
+            var lightClone = (JObject)envelope.DeepClone();
+            lightClone.Remove("designDocument");
+            lightClone.Remove("theme");
+            lightClone.Remove("unplacedItems");
+
+            string? newJobTitle = generalObj["jobTitle"]?.ToString();
+            if (string.IsNullOrWhiteSpace(newJobTitle) && !string.IsNullOrWhiteSpace(targetRole))
+                newJobTitle = targetRole;
+            if (string.IsNullOrWhiteSpace(newJobTitle))
+                newJobTitle = source.JobTitle;
+
+            int actualRootId = source.ParentResumeID ?? source.ResumeID;
+            var newResume = new Resume
+            {
+                UserID = currentUserId,
+                TemplateID = source.TemplateID,
+                Title = newTitle,
+                FullName = source.FullName,
+                JobTitle = newJobTitle,
+                Email = source.Email,
+                Phone = source.Phone,
+                Address = source.Address,
+                BirthDate = source.BirthDate,
+                AvatarUrl = source.AvatarUrl,
+                Summary = generalObj["summary"]?.ToString() ?? source.Summary,
+                ThemeColor = source.ThemeColor,
+                IsDraft = source.IsDraft,
+                Version = 1,
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now,
+                FileUploadUrl = null,
+                IsPublic = false,
+                Slug = null,
+                ViewCount = 0,
+                JsonContent = lightClone.ToString(Formatting.None),
+                EditorType = "canvas",
+                CanvasTemplateId = source.CanvasTemplateId,
+                ParentResumeID = actualRootId,
+                TargetJobID = validJobId,
+                TargetCompanyName = targetCompanyName
+            };
+
+            _context.Resumes.Add(newResume);
+            await _context.SaveChangesAsync();
+
+            _context.ResumeCanvasDocuments.Add(new ResumeCanvasDocument
+            {
+                ResumeID = newResume.ResumeID,
+                SchemaVersion = source.CanvasDocument?.SchemaVersion ?? 1,
+                ThemeConfigJson = source.CanvasDocument?.ThemeConfigJson,
+                PagesJson = designDoc.ToString(Formatting.None),
+                UnplacedItemsJson = source.CanvasDocument?.UnplacedItemsJson,
+                PageCount = Math.Max(1, pagesArr.Count),
+                UpdatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                mode = "new_resume",
+                provider = providerUsed,
+                newResumeId = newResume.ResumeID,
+                title = newResume.Title,
+                redirectUrl = $"/Resume/Studio/{newResume.ResumeID}"
+            });
+        }
+
+        private static void UpdateBoundDataValue(JObject general, JToken sections, string bindingTarget, string newValue)
+        {
+            if (string.IsNullOrWhiteSpace(bindingTarget)) return;
+            string normalized = System.Text.RegularExpressions.Regex.Replace(
+                bindingTarget.Trim(),
+                @"\[(?:id=['""]?)?([^'""\]]+)['""]?\]",
+                ".$1");
+            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"\.+", ".");
+            var tokens = normalized.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length < 2) return;
+
+            if (string.Equals(tokens[0], "general", StringComparison.OrdinalIgnoreCase))
+            {
+                general[tokens[1]] = newValue;
+                return;
+            }
+
+            if (!string.Equals(tokens[0], "sections", StringComparison.OrdinalIgnoreCase)) return;
+
+            JObject? secObj = null;
+            string secKey = tokens[1].ToLowerInvariant();
+            if (sections is JArray secArr)
+            {
+                secObj = secArr.OfType<JObject>().FirstOrDefault(s =>
+                    string.Equals(s["id"]?.ToString(), secKey, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s["type"]?.ToString(), secKey, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (sections is JObject secDict)
+            {
+                secObj = secDict.Properties()
+                    .FirstOrDefault(p => string.Equals(p.Name, secKey, StringComparison.OrdinalIgnoreCase))?.Value as JObject;
+            }
+
+            if (secObj == null) return;
+            if (tokens.Length == 3 && string.Equals(tokens[2], "title", StringComparison.OrdinalIgnoreCase))
+            {
+                secObj["title"] = newValue;
+                return;
+            }
+
+            if (tokens.Length >= 5 &&
+                string.Equals(tokens[2], "items", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(tokens[3], out int itemIdx) &&
+                secObj["items"] is JArray itemsArr &&
+                itemIdx >= 0 && itemIdx < itemsArr.Count &&
+                itemsArr[itemIdx] is JObject itemObj)
+            {
+                string field = tokens[4];
+                itemObj[field] = newValue;
+                string fieldLower = field.ToLowerInvariant();
+                if (fieldLower is "role" or "position" or "title")
+                {
+                    itemObj["role"] = newValue;
+                    itemObj["position"] = newValue;
+                    itemObj["title"] = newValue;
+                }
+                else if (fieldLower is "desc" or "description")
+                {
+                    itemObj["desc"] = newValue;
+                    itemObj["description"] = newValue;
+                }
+                else if (fieldLower is "time" or "period")
+                {
+                    itemObj["time"] = newValue;
+                    itemObj["period"] = newValue;
+                }
+                else if (fieldLower is "major" or "degree")
+                {
+                    itemObj["major"] = newValue;
+                    if (itemObj["degree"] != null || fieldLower == "degree")
+                        itemObj["degree"] = newValue;
+                }
+                else if (fieldLower is "school" or "institution" or "university")
+                {
+                    itemObj["school"] = newValue;
+                }
+            }
+        }
     }
 
     public class CanvasExportPdfRequest
@@ -1547,6 +2177,20 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
     {
         public string TargetLanguage { get; set; } = "en";
         public int ClientVersion { get; set; }
+        public int[]? PageIndices { get; set; }
+    }
+
+    public class CanvasTailorCloneRequest
+    {
+        public string? DestinationMode { get; set; } = "new_resume";
+        public int? TargetJobId { get; set; }
+        public string? TargetRole { get; set; }
+        public string? NewTitle { get; set; }
+        public string? NewInfoNotes { get; set; }
+        public bool UseAiTailor { get; set; } = true;
+        public int SourcePageIndex { get; set; }
+        public bool OnlySelectedPage { get; set; }
+        public int[]? SelectedPageIndices { get; set; }
     }
 
     public class CanvasRewriteBulletRequest
@@ -1554,6 +2198,10 @@ QUY TẮC BẮT BUỘC (STRICT GROUNDING):
         public string BulletText { get; set; } = string.Empty;
         public string? JobTitle { get; set; }
         public string? Company { get; set; }
+        public string? SectionType { get; set; }
+        public string? Style { get; set; }
+        public string? CustomInstruction { get; set; }
+        public string? CvContext { get; set; }
     }
 
     public class CanvasSaveRequest

@@ -6,8 +6,41 @@ using System.Text.Json.Serialization;
 namespace DoAnCS.Models
 {
     // =========================================================================
-    // 1. DTO ĐỌC TỪ 4 FILE NGÂN HÀNG ĐỀ JSON (Data/InterviewBanks/*.json)
+    // 1. DTO ĐỌC TỪ 6 FILE NGÂN HÀNG ĐỀ JSON (Data/InterviewBanks/*.json)
     // =========================================================================
+
+    public class McqBankItem
+    {
+        [JsonPropertyName("id")]
+        public string Id { get; set; } = string.Empty;
+
+        [JsonPropertyName("track")]
+        public string Track { get; set; } = string.Empty;
+
+        [JsonPropertyName("topic")]
+        public string Topic { get; set; } = string.Empty;
+
+        [JsonPropertyName("difficulty")]
+        public string Difficulty { get; set; } = "medium";
+
+        [JsonPropertyName("tags")]
+        public List<string> Tags { get; set; } = new();
+
+        [JsonPropertyName("question")]
+        public string Question { get; set; } = string.Empty;
+
+        [JsonPropertyName("codeSnippet")]
+        public string? CodeSnippet { get; set; }
+
+        [JsonPropertyName("options")]
+        public List<string> Options { get; set; } = new();
+
+        [JsonPropertyName("correctIndex")]
+        public int CorrectIndex { get; set; }
+
+        [JsonPropertyName("explanation")]
+        public string Explanation { get; set; } = string.Empty;
+    }
 
     public class JsTestCaseItem
     {

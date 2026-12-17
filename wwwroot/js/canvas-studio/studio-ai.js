@@ -12,8 +12,207 @@
   const syncRibbonWithSelectedElement = (...args) => Studio.syncRibbonWithSelectedElement(...args);
 
   // ========================================================
-  // 2.3. DỊCH THUẬT CV THÔNG MINH (AI TRANSLATE - SMARTCV-52 HẠNG MỤC 8.2)
+  // 2.3. BỘ CHỌN TRANG AI 1 HÀNG & DỊCH THUẬT 5 NGÔN NGỮ
   // ========================================================
+  let translatePageIndices = [0];
+
+  function escapeHtmlSafe(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getActivePageIndex() {
+    const pages = appState.documentData?.pages || [];
+    if (pages.length <= 1) return 0;
+    const idx = pages.findIndex(p => p.id === appState.activePageId);
+    return idx >= 0 ? idx : 0;
+  }
+
+  function normalizePageIndices(rawIndices) {
+    const pages = appState.documentData?.pages || [];
+    if (pages.length <= 1) return [0];
+    const arr = Array.isArray(rawIndices) ? rawIndices : [getActivePageIndex()];
+    const clean = [...new Set(arr.map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < pages.length))].sort((a, b) => a - b);
+    return clean.length > 0 ? clean : [getActivePageIndex()];
+  }
+
+  function extractPageShortLabel(page, idx, maxLen = 42) {
+    const els = (page?.elements || []).filter(e => e && e.type === 'text' && !e.isHidden && !e.isPlaceholder);
+    const cleanText = (v) => String(v || '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+    let roleTxt = '';
+    const boundJob = els.find(e => String(e.binding?.target || '').toLowerCase() === 'general.jobtitle');
+    if (boundJob) {
+      roleTxt = cleanText(boundJob.text);
+    } else {
+      const topCandidates = els
+        .filter(e => Number(e.y || 0) < 230)
+        .sort((a, b) => Number(a.y || 0) - Number(b.y || 0))
+        .map(e => cleanText(e.text))
+        .filter(t => t.length >= 4 && t.length <= 65 && !t.includes('@') && !/^[\d\s\+\-\(\)\.]{7,}$/.test(t) && !/^(tp\.|hồ chí minh|hà nội|đà nẵng)/i.test(t));
+      if (topCandidates.length >= 2) roleTxt = topCandidates[1];
+      else if (topCandidates.length === 1) roleTxt = topCandidates[0];
+    }
+
+    if (!roleTxt) return `Trang ${idx + 1}`;
+    let compact = roleTxt.replace(/^(thực tập sinh|nhân viên|kỹ sư|chuyên viên)\s+/i, '').trim();
+    if (compact.length < 3) compact = roleTxt;
+    if (compact.length > maxLen) compact = compact.slice(0, maxLen - 1) + '…';
+    return `Trang ${idx + 1} · ${compact}`;
+  }
+
+  function formatPageScopeSummary(pageIndices) {
+    const pages = appState.documentData?.pages || [];
+    if (pages.length <= 1) return 'CV hiện tại';
+    const clean = normalizePageIndices(pageIndices);
+    if (clean.length >= pages.length) return `Tất cả (${pages.length} trang)`;
+    if (clean.length === 1) return extractPageShortLabel(pages[clean[0]], clean[0], 34);
+    return `Trang ${clean.map(i => i + 1).join(', ')}`;
+  }
+
+  let pageDdOutsideBound = false;
+  function ensurePageDdOutsideClose() {
+    if (pageDdOutsideBound) return;
+    pageDdOutsideBound = true;
+    document.addEventListener('click', (e) => {
+      document.querySelectorAll('.scv-page-dd.open').forEach(dd => {
+        if (!dd.contains(e.target)) dd.classList.remove('open');
+      });
+    });
+  }
+
+  function renderAiPageScopeBar(containerId, currentIndices, onChange, opts = {}) {
+    const bar = document.getElementById(containerId);
+    if (!bar) return;
+    const pages = appState.documentData?.pages || [];
+    if (pages.length <= 1) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+
+    ensurePageDdOutsideClose();
+    const wasOpen = !!bar.querySelector('.scv-page-dd.open');
+    const selected = normalizePageIndices(currentIndices);
+    const selectedSet = new Set(selected);
+    const activePageIdx = getActivePageIndex();
+    const labelText = opts.label || 'Trang áp dụng:';
+
+    bar.style.display = 'flex';
+    bar.innerHTML = '';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'scv-page-scope-label';
+    lbl.innerHTML = `<i class="fa-regular fa-file-lines text-primary"></i><span>${escapeHtmlSafe(labelText)}</span>`;
+    bar.appendChild(lbl);
+
+    const dd = document.createElement('div');
+    dd.className = `scv-page-dd${wasOpen ? ' open' : ''}`;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'scv-page-dd-trigger';
+    trigger.innerHTML = `
+      <span class="scv-page-dd-summary"></span>
+      <span class="scv-page-dd-meta">
+        <span class="scv-page-dd-count">${selected.length}/${pages.length} trang</span>
+        <i class="fa-solid fa-chevron-down scv-page-dd-caret"></i>
+      </span>
+    `;
+    trigger.querySelector('.scv-page-dd-summary').textContent = formatPageScopeSummary(selected);
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !dd.classList.contains('open');
+      document.querySelectorAll('.scv-page-dd.open').forEach(o => o.classList.remove('open'));
+      if (willOpen) dd.classList.add('open');
+    });
+
+    const menu = document.createElement('div');
+    menu.className = 'scv-page-dd-menu';
+    menu.addEventListener('click', (e) => e.stopPropagation());
+
+    const head = document.createElement('div');
+    head.className = 'scv-page-dd-head';
+    const quickWrap = document.createElement('div');
+    quickWrap.className = 'scv-page-dd-quick';
+
+    const btnAll = document.createElement('button');
+    btnAll.type = 'button';
+    btnAll.className = 'scv-page-dd-quick-btn';
+    btnAll.textContent = `Chọn tất cả (${pages.length})`;
+    btnAll.addEventListener('click', () => onChange(pages.map((_, i) => i)));
+
+    const btnOnlyActive = document.createElement('button');
+    btnOnlyActive.type = 'button';
+    btnOnlyActive.className = 'scv-page-dd-quick-btn';
+    btnOnlyActive.textContent = `Chỉ Trang ${activePageIdx + 1}`;
+    btnOnlyActive.addEventListener('click', () => onChange([activePageIdx]));
+
+    const btnDone = document.createElement('button');
+    btnDone.type = 'button';
+    btnDone.className = 'scv-page-dd-done-btn';
+    btnDone.textContent = 'Xong';
+    btnDone.addEventListener('click', () => dd.classList.remove('open'));
+
+    quickWrap.appendChild(btnAll);
+    quickWrap.appendChild(btnOnlyActive);
+    head.appendChild(quickWrap);
+    head.appendChild(btnDone);
+    menu.appendChild(head);
+
+    const list = document.createElement('div');
+    list.className = 'scv-page-dd-list';
+
+    pages.forEach((pg, idx) => {
+      const item = document.createElement('label');
+      item.className = 'scv-page-dd-item';
+      const fullLabel = extractPageShortLabel(pg, idx, 48);
+      item.title = fullLabel;
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = selectedSet.has(idx);
+      cb.addEventListener('change', () => {
+        const nextSet = new Set(selected);
+        if (cb.checked) {
+          nextSet.add(idx);
+        } else {
+          if (nextSet.size <= 1) {
+            cb.checked = true;
+            return;
+          }
+          nextSet.delete(idx);
+        }
+        onChange([...nextSet].sort((a, b) => a - b));
+      });
+
+      const txtSpan = document.createElement('span');
+      txtSpan.className = 'scv-page-dd-item-text';
+      txtSpan.textContent = fullLabel;
+
+      item.appendChild(cb);
+      item.appendChild(txtSpan);
+
+      if (idx === activePageIdx) {
+        const tag = document.createElement('span');
+        tag.className = 'scv-page-dd-active-tag';
+        tag.textContent = 'Đang xem';
+        item.appendChild(tag);
+      }
+
+      list.appendChild(item);
+    });
+
+    menu.appendChild(list);
+    dd.appendChild(trigger);
+    dd.appendChild(menu);
+    bar.appendChild(dd);
+  }
+
   function bindAiTranslationControls() {
     const btnOpenTranslate = document.getElementById('btnTranslateCV');
     const modal = document.getElementById('modalTranslateStudio');
@@ -22,8 +221,17 @@
     const btnExecute = document.getElementById('btnExecuteTranslate');
     const spinner = document.getElementById('translateLoadingState');
 
+    const renderTranslatePageScope = () => {
+      renderAiPageScopeBar('translatePageScopeBar', translatePageIndices, (nextIndices) => {
+        translatePageIndices = nextIndices;
+        renderTranslatePageScope();
+      }, { label: 'Trang dịch:' });
+    };
+
     if (btnOpenTranslate && modal) {
       btnOpenTranslate.addEventListener('click', () => {
+        translatePageIndices = [getActivePageIndex()];
+        renderTranslatePageScope();
         modal.style.display = 'flex';
       });
     }
@@ -55,6 +263,10 @@
                             document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
 
           const targetDocId = appState.documentId || appState.resumeId;
+          const totalPages = (appState.documentData?.pages || []).length;
+          const cleanIndices = normalizePageIndices(translatePageIndices);
+          const pageIndices = (totalPages > 1 && cleanIndices.length < totalPages) ? cleanIndices : null;
+
           const res = await fetch(`/api/canvas-studio/translate/${targetDocId}`, {
             method: 'POST',
             headers: {
@@ -63,7 +275,8 @@
             },
             body: JSON.stringify({
               targetLanguage: targetLang,
-              clientVersion: appState.currentVersion || 0
+              clientVersion: appState.currentVersion || 0,
+              pageIndices: pageIndices
             })
           });
 
@@ -94,7 +307,8 @@
 
           const langBadge = document.getElementById('textLangSwitchVal');
           if (langBadge) {
-            langBadge.textContent = targetLang === 'en' ? 'EN ↔ VI' : 'VI ↔ EN';
+            const lCode = ({ vi: 'VI', en: 'EN', ja: 'JP', ko: 'KR', zh: 'CN' })[String(targetLang).toLowerCase()] || 'EN';
+            langBadge.textContent = `Dịch · ${lCode}`;
           }
 
           renderA4Pages();
@@ -118,10 +332,66 @@
   }
 
   // ========================================================
-  // 2.3.1. AI VIẾT LẠI BULLET POINT (AI REWRITE - SMARTCV-52 HẠNG MỤC 8.3)
+  // 2.3.1. AI VIẾT LẠI THÔNG MINH (NHẬN DIỆN LOẠI MỤC + NGỮ CẢNH CV + PHONG CÁCH + ĐỊNH DẠNG DANH SÁCH)
   // ========================================================
   let activeRewriteTargetElement = null;
   let activeRewritePageId = null;
+  let activeRewriteStyle = 'star';
+
+  // Tự động nhận diện loại mục (Summary / Experience / Project / Skills / Education) từ binding và tiêu đề mục phía trên
+  function detectSectionTypeForElement(el, pageId) {
+    const bTarget = String(el?.binding?.target || '').toLowerCase();
+    if (bTarget.includes('summary') || bTarget.includes('objective') || bTarget.includes('about')) return 'summary';
+    if (bTarget.includes('skill')) return 'skills';
+    if (bTarget.includes('education') || bTarget.includes('cert')) return 'education';
+    if (bTarget.includes('project')) return 'project';
+    if (bTarget.includes('exp') || bTarget.includes('work')) return 'experience';
+
+    const page = (appState.documentData?.pages || []).find(p => p.id === pageId);
+    if (page && Array.isArray(page.elements)) {
+      const elY = Number(el.y || 0);
+      const elX = Number(el.x || 0);
+      const headingsAbove = page.elements
+        .filter(other => {
+          if (!other || other.id === el.id || other.type !== 'text' || other.isHidden) return false;
+          const oy = Number(other.y || 0);
+          const ox = Number(other.x || 0);
+          if (oy >= elY || (elY - oy) > 320) return false;
+          if (Math.abs(ox - elX) > 260) return false;
+          const t = String(other.text || '').trim();
+          if (t.length < 3 || t.length > 55) return false;
+          const fw = Number(other.fontWeight || 400);
+          return fw >= 600 || other.fontWeight === 'bold' || t === t.toUpperCase();
+        })
+        .sort((a, b) => Number(b.y || 0) - Number(a.y || 0));
+
+      for (const h of headingsAbove) {
+        const txt = String(h.text || '').toLowerCase();
+        if (/mục tiêu|giới thiệu|tóm tắt|summary|objective|profile|about/.test(txt)) return 'summary';
+        if (/kỹ năng|skills|tech stack|công nghệ/.test(txt)) return 'skills';
+        if (/học vấn|chứng chỉ|giải thưởng|education|certification|award/.test(txt)) return 'education';
+        if (/dự án|project/.test(txt)) return 'project';
+        if (/kinh nghiệm|hoạt động|experience|work|employment/.test(txt)) return 'experience';
+      }
+    }
+    return 'general';
+  }
+
+  // Trích xuất danh sách từ khóa công nghệ rất gọn từ mục Kỹ năng (không gửi toàn văn CV gây lạc mục)
+  function collectCompactSkillsHint() {
+    const tokens = [];
+    const sections = Array.isArray(appState.sectionsData) ? appState.sectionsData : [];
+    sections.forEach(s => {
+      const k = `${s?.id || ''} ${s?.type || ''} ${s?.title || ''}`.toLowerCase();
+      if (!k.includes('skill') && !k.includes('kỹ năng')) return;
+      (s.items || []).forEach(it => {
+        const val = (it?.name || it?.title || it?.desc || '').trim();
+        if (val && val.length <= 80) tokens.push(val);
+      });
+    });
+    const joined = [...new Set(tokens)].join(', ').replace(/\s+/g, ' ').trim();
+    return joined ? joined.slice(0, 180) : null;
+  }
 
   // Thu thập các đoạn text phù hợp để AI viết lại trên toàn CV (khi user mở từ Sidebar mà chưa chọn phần tử)
   function collectRewriteCandidateTexts() {
@@ -137,14 +407,34 @@
           .replace(/&quot;/g, '"')
           .replace(/&#39;/g, "'")
           .trim();
-        if (txt.length < 12 || txt.length > 500) return;
-        const target = (el.binding?.target || '').toLowerCase();
-        const priority = (target.includes('desc') || target.includes('summary') || target.includes('exp') || target.includes('project')) ? 1 : 2;
-        candidates.push({ el, pageId: pg.id, pageNum: pgIdx + 1, text: txt, priority });
+        if (txt.length < 12 || txt.length > 750) return;
+        const sec = detectSectionTypeForElement(el, pg.id);
+        const priority = (sec === 'experience' || sec === 'project' || sec === 'summary') ? 1 : 2;
+        candidates.push({ el, pageId: pg.id, pageNum: pgIdx + 1, text: txt, sectionType: sec, priority });
       });
     });
     candidates.sort((a, b) => a.priority - b.priority);
     return candidates;
+  }
+
+  function syncRewriteTargetPreview(el, pageId) {
+    const originalTextContainer = document.getElementById('rewriteOriginalText');
+    const suggestedTextContainer = document.getElementById('rewriteSuggestedText');
+    const secSelect = document.getElementById('rewriteSectionTypeSelect');
+    const btnAccept = document.getElementById('btnAcceptRewrite');
+    const providerTag = document.getElementById('rewriteProviderTag');
+
+    activeRewriteTargetElement = el;
+    activeRewritePageId = pageId || appState.selectedPageId || appState.activePageId;
+
+    const currentText = (el?.text || '').trim();
+    if (originalTextContainer) originalTextContainer.textContent = currentText;
+    if (suggestedTextContainer) suggestedTextContainer.textContent = '';
+    if (btnAccept) btnAccept.disabled = true;
+    if (providerTag) providerTag.style.display = 'none';
+
+    const detected = detectSectionTypeForElement(el, activeRewritePageId);
+    if (secSelect) secSelect.value = detected;
   }
 
   async function requestAiRewriteForElement(el, pageId) {
@@ -153,6 +443,9 @@
     const spinner = document.getElementById('rewriteSpinner');
     const btnAccept = document.getElementById('btnAcceptRewrite');
     const btnRetry = document.getElementById('btnRetryRewrite');
+    const secSelect = document.getElementById('rewriteSectionTypeSelect');
+    const customInput = document.getElementById('rewriteCustomInstructionInput');
+    const providerTag = document.getElementById('rewriteProviderTag');
 
     if (!el || el.type !== 'text') return;
     activeRewriteTargetElement = el;
@@ -174,6 +467,10 @@
     if (btnRetry) btnRetry.disabled = true;
 
     const jobTitle = appState.generalData?.jobTitle || '';
+    const sectionType = secSelect ? secSelect.value : detectSectionTypeForElement(el, activeRewritePageId);
+    const customInstruction = (customInput?.value || '').trim();
+    const shouldSendSkillHint = (sectionType === 'summary' || sectionType === 'project' || sectionType === 'experience') && currentText.length >= 35;
+    const cvContext = shouldSendSkillHint ? collectCompactSkillsHint() : null;
 
     try {
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
@@ -186,7 +483,14 @@
           'Content-Type': 'application/json',
           'RequestVerificationToken': csrfToken
         },
-        body: JSON.stringify({ bulletText: currentText.slice(0, 500), jobTitle: jobTitle })
+        body: JSON.stringify({
+          bulletText: currentText.slice(0, 800),
+          jobTitle: jobTitle,
+          sectionType: sectionType,
+          style: activeRewriteStyle,
+          customInstruction: customInstruction || null,
+          cvContext: cvContext
+        })
       });
 
       if (!res.ok) {
@@ -195,7 +499,14 @@
       }
 
       const data = await res.json();
-      if (suggestedTextContainer) suggestedTextContainer.textContent = data.suggestedText || '';
+      if (suggestedTextContainer) {
+        suggestedTextContainer.textContent = data.suggestedText || '';
+        syncRewriteListButtons(data.suggestedText || '');
+      }
+      if (providerTag && data.provider) {
+        providerTag.textContent = data.provider;
+        providerTag.style.display = 'inline-block';
+      }
       if (btnAccept) btnAccept.disabled = !(data.suggestedText && data.suggestedText.trim());
     } catch (err) {
       if (suggestedTextContainer) suggestedTextContainer.textContent = 'Lỗi: ' + err.message;
@@ -212,15 +523,19 @@
     const pickerSelect = document.getElementById('rewriteCandidateSelect');
     const originalTextContainer = document.getElementById('rewriteOriginalText');
     const suggestedTextContainer = document.getElementById('rewriteSuggestedText');
+    const customInput = document.getElementById('rewriteCustomInstructionInput');
     const spinner = document.getElementById('rewriteSpinner');
     const btnAccept = document.getElementById('btnAcceptRewrite');
     if (!modal) return;
+    if (customInput) customInput.value = '';
 
     const el = explicitEl || getSelectedElement();
     if (el && el.type === 'text' && !el.isLocked && !el.isPlaceholder && (el.text || '').trim().length >= 5) {
+      const targetPid = explicitPageId || appState.selectedPageId || appState.activePageId;
       if (pickerWrap) pickerWrap.style.display = 'none';
+      syncRewriteTargetPreview(el, targetPid);
       modal.style.display = 'flex';
-      requestAiRewriteForElement(el, explicitPageId || appState.selectedPageId || appState.activePageId);
+      requestAiRewriteForElement(el, targetPid);
       return;
     }
 
@@ -238,19 +553,76 @@
         return;
       }
 
+      const secBadgeMap = { summary: 'Mục tiêu', experience: 'Kinh nghiệm', project: 'Dự án', skills: 'Kỹ năng', education: 'Học vấn', general: 'Nội dung' };
       candidates.forEach((c, idx) => {
         const opt = document.createElement('option');
         opt.value = `${c.pageId}::${c.el.id}`;
-        const preview = c.text.replace(/\s+/g, ' ').slice(0, 72) + (c.text.length > 72 ? '…' : '');
-        opt.textContent = `[Trang ${c.pageNum}] ${preview}`;
+        const preview = c.text.replace(/\s+/g, ' ').slice(0, 68) + (c.text.length > 68 ? '…' : '');
+        opt.textContent = `[Trang ${c.pageNum} · ${secBadgeMap[c.sectionType] || 'Nội dung'}] ${preview}`;
         if (idx === 0) opt.selected = true;
         pickerSelect.appendChild(opt);
       });
 
       pickerWrap.style.display = 'block';
+      syncRewriteTargetPreview(candidates[0].el, candidates[0].pageId);
       modal.style.display = 'flex';
       requestAiRewriteForElement(candidates[0].el, candidates[0].pageId);
     }
+  }
+
+  const REWRITE_STRIP_LIST_RE = /^(?:\d+[\.\)]\s+|[•\-\–\—\*\+]\s+)/;
+
+  // Đọc văn bản giữ nguyên toàn bộ xuống dòng từ ô contenteditable (tránh .textContent nuốt mất Enter/<div>)
+  function getRewriteEditorPlainText(el) {
+    if (!el) return '';
+    return String(el.innerText || el.textContent || '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function detectRewriteListStyle(text) {
+    const nonEmpty = String(text || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (nonEmpty.length === 0) return 'none';
+    if (nonEmpty.every(l => /^\d+[\.\)]\s+/.test(l))) return 'ordered';
+    if (nonEmpty.every(l => /^•\s+/.test(l))) return 'bullet';
+    if (nonEmpty.every(l => /^[\–\-\—]\s+/.test(l))) return 'dash';
+    return 'none';
+  }
+
+  function syncRewriteListButtons(text) {
+    const activeKind = detectRewriteListStyle(text);
+    document.querySelectorAll('#rewriteListFormatGroup .scv-rewrite-list-btn').forEach(btn => {
+      const k = btn.getAttribute('data-list-style') || 'none';
+      btn.classList.toggle('active', k === activeKind);
+    });
+  }
+
+  function applyRewriteListFormat(requestedKind) {
+    const editor = document.getElementById('rewriteSuggestedText');
+    if (!editor) return;
+    const raw = getRewriteEditorPlainText(editor);
+    if (!raw) return;
+
+    const currentStyle = detectRewriteListStyle(raw);
+    const targetStyle = (requestedKind !== 'none' && currentStyle === requestedKind) ? 'none' : requestedKind;
+
+    const normalizedRaw = raw.includes('\n') ? raw : raw.replace(/(?<=\S)\s+•\s*/g, '\n• ');
+    const lines = normalizedRaw.split('\n');
+    let counter = 1;
+    const formatted = lines.map(line => {
+      const t = line.trim();
+      if (!t) return '';
+      const stripped = t.replace(REWRITE_STRIP_LIST_RE, '').trim();
+      if (targetStyle === 'none') return stripped;
+      if (targetStyle === 'ordered') return `${counter++}. ${stripped}`;
+      if (targetStyle === 'dash') return `– ${stripped}`;
+      return `• ${stripped}`;
+    }).filter((v, idx, arr) => v !== '' || (idx > 0 && arr[idx - 1] !== '')).join('\n');
+
+    editor.textContent = formatted;
+    syncRewriteListButtons(formatted);
   }
 
   function bindAiBulletRewriteControls() {
@@ -276,12 +648,34 @@
       });
     }
 
+    document.querySelectorAll('.rewrite-style-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        activeRewriteStyle = chip.getAttribute('data-style') || 'star';
+        document.querySelectorAll('.rewrite-style-chip').forEach(c => {
+          c.classList.toggle('active', c === chip);
+        });
+      });
+    });
+
+    document.querySelectorAll('#rewriteListFormatGroup .scv-rewrite-list-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyRewriteListFormat(btn.getAttribute('data-list-style') || 'bullet');
+      });
+    });
+
+    if (suggestedTextContainer) {
+      suggestedTextContainer.addEventListener('input', () => {
+        syncRewriteListButtons(getRewriteEditorPlainText(suggestedTextContainer));
+      });
+    }
+
     if (pickerSelect) {
       pickerSelect.addEventListener('change', () => {
         const [pId, elId] = (pickerSelect.value || '').split('::');
         const page = appState.documentData?.pages?.find(p => p.id === pId);
         const found = page?.elements?.find(e => e.id === elId);
         if (found) {
+          syncRewriteTargetPreview(found, pId);
           requestAiRewriteForElement(found, pId);
         }
       });
@@ -298,7 +692,7 @@
     if (btnAccept) {
       btnAccept.addEventListener('click', () => {
         if (!activeRewriteTargetElement || !suggestedTextContainer) return;
-        const newText = suggestedTextContainer.textContent.trim();
+        const newText = getRewriteEditorPlainText(suggestedTextContainer);
         if (!newText || newText.startsWith('Lỗi:')) return;
 
         pushUndoSnapshot();
@@ -577,7 +971,26 @@
     const badge = document.getElementById('sbCompletionScoreBadge');
     const fill = document.getElementById('sbCompletionProgressFill');
     const tipsList = document.getElementById('sbCompletionTipsList');
+    const tipsCountBadge = document.getElementById('sbCompletionTipsCount');
+    const tipsToggleBtn = document.getElementById('btnToggleCompletionTips');
     const scanBtn = document.getElementById('btnAiScanToolbar');
+
+    if (tipsToggleBtn && !tipsToggleBtn.dataset.boundToggle) {
+      tipsToggleBtn.dataset.boundToggle = '1';
+      tipsToggleBtn.addEventListener('click', () => {
+        const listEl = document.getElementById('sbCompletionTipsList');
+        const expanded = tipsToggleBtn.getAttribute('aria-expanded') === 'true';
+        const nextExpanded = !expanded;
+        tipsToggleBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+        if (listEl) listEl.style.display = nextExpanded ? 'flex' : 'none';
+      });
+    }
+
+    if (tipsCountBadge) {
+      const needFixCount = tips.filter(t => t.status !== 'done').length;
+      tipsCountBadge.textContent = needFixCount > 0 ? `${needFixCount} gợi ý` : 'Đạt chuẩn';
+      tipsCountBadge.classList.toggle('is-ok', needFixCount === 0);
+    }
 
     const colorHex = isUsingSampleData ? '#64748b' : (score >= 80 ? '#10b981' : (score >= 50 ? '#f59e0b' : '#ef4444'));
     if (badge) {
@@ -689,6 +1102,9 @@
   }
 
   Object.assign(Studio, {
+    getActivePageIndex,
+    normalizePageIndices,
+    renderAiPageScopeBar,
     bindAiTranslationControls,
     bindAiBulletRewriteControls,
     openAiRewriteModal,

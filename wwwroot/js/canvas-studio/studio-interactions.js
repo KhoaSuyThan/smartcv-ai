@@ -101,6 +101,11 @@
       }));
     }
 
+    // Gỡ binding trên trang bản sao để sửa chữ hoặc dịch riêng trang mới không ghi đè lan sang trang gốc
+    (clonedPage.elements || []).forEach(el => {
+      if (el && el.binding) delete el.binding;
+    });
+
     appState.documentData.pages.splice(targetIdx + 1, 0, clonedPage);
 
     // Chuẩn hóa lại thứ tự

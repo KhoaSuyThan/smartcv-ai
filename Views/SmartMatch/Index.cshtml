@@ -728,7 +728,31 @@
                     </ul>
                 </div>
             </div>
+            ${Array.isArray(data.interviewQuestions) && data.interviewQuestions.length > 0 ? `
+                <div class="mt-3 p-3 rounded-4 border" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <h6 class="fw-bold text-indigo small mb-0"><i class="fas fa-comments text-primary me-1"></i>Câu hỏi gợi ý phỏng vấn ứng viên (3 câu)</h6>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="copyDeepVerifyQuestions(this)" data-questions="${escapeHtml(JSON.stringify(data.interviewQuestions))}">
+                            <i class="fas fa-copy me-1"></i>Sao chép
+                        </button>
+                    </div>
+                    <ol class="small mb-0 ps-3 d-flex flex-column gap-1">
+                        ${data.interviewQuestions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
+                    </ol>
+                </div>` : ''}
             ${warningsHtml}`;
+    }
+
+    function copyDeepVerifyQuestions(btn) {
+        try {
+            const list = JSON.parse(btn.getAttribute('data-questions') || '[]');
+            const text = list.map((q, i) => `${i + 1}. ${q}`).join('\n');
+            navigator.clipboard.writeText(text).then(() => {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fas fa-check me-1"></i>Đã chép';
+                setTimeout(() => { btn.innerHTML = orig; }, 2000);
+            });
+        } catch (e) { }
     }
 
     function renderEmpty(msg) {

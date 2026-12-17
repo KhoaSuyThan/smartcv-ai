@@ -521,12 +521,12 @@
                         ? '<span class="scv-iv-soft-pill is-pro"><i class="fas fa-crown" aria-hidden="true"></i>Pro: 3 – 10 câu</span>'
                         : '<span class="scv-iv-soft-pill"><i class="fas fa-user" aria-hidden="true"></i>Free: 3 – 5 câu (Pro mở 10 câu)</span>';
                 } else if (selectedType === "1") {
-                    min = 5;
-                    max = isPro ? 20 : 10;
+                    min = 1;
+                    max = isPro ? 50 : 20;
                     defaultValue = 5;
                     label = isPro
-                        ? '<span class="scv-iv-soft-pill is-pro"><i class="fas fa-crown" aria-hidden="true"></i>Pro: 5 – 20 câu</span>'
-                        : '<span class="scv-iv-soft-pill"><i class="fas fa-user" aria-hidden="true"></i>Free: 5 – 10 câu (Pro mở 20 câu)</span>';
+                        ? '<span class="scv-iv-soft-pill is-pro"><i class="fas fa-crown" aria-hidden="true"></i>Pro: 1 – 50 câu</span>'
+                        : '<span class="scv-iv-soft-pill"><i class="fas fa-user" aria-hidden="true"></i>Free: 1 – 20 câu (Pro mở 50 câu)</span>';
                 } else if (selectedType === "3") {
                     min = 1;
                     max = 30;
