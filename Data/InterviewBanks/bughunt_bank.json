@@ -2108,5 +2108,464 @@
     "correctOptionIndex": 0,
     "fixedCode": "RUN chown -R node:node /app\nUSER node\nCMD [\"node\", \"server.js\"]",
     "explanation": "Best practice bảo mật Docker luôn chuyển sang user không phải root (`USER node` hoặc `USER app`) trước khi chạy tiến trình ứng dụng."
+  },
+  {
+    "id": "bh-cs-13",
+    "language": "csharp",
+    "title": "Chặn luồng bằng .Result gây Thread Pool Starvation",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      ".NET",
+      "ASP.NET Core",
+      "Async",
+      "Backend"
+    ],
+    "prompt": "Khi có 100 sinh viên gọi API cùng lúc, toàn bộ server ASP.NET Core bị treo chậm dù CPU chỉ ở mức 15%. Xác định dòng gây nghẽn.",
+    "codeLines": [
+      "[HttpGet(\"/api/profile/{id}\")]",
+      "public IActionResult GetProfile(int id)",
+      "{",
+      "    var user = _userService.GetByIdAsync(id).Result;",
+      "    if (user == null) return NotFound();",
+      "    return Ok(user);",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 dùng .Result chặn cứng luồng ThreadPool chờ I/O gây Thread Pool Starvation khi tải cao; cần đổi action sang async Task<IActionResult> và dùng await.",
+      "Dòng 2 trả về IActionResult thay vì ActionResult<User> buộc ASP.NET Core phải tuần tự hóa toàn bộ đối tượng trên luồng chính trước khi giải phóng bộ nhớ.",
+      "Dòng 4 gọi GetByIdAsync(id) không truyền CancellationToken làm kết nối DB bị treo lại vĩnh viễn ngay cả khi kết quả đã đọc xong vào biến user.",
+      "Dòng 5 trả NotFound() sau khi gọi đồng bộ làm middleware nén phản hồi chờ hết thời gian timeout mặc định rồi mới trả luồng về lại cho Kestrel."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "public async Task<IActionResult> GetProfile(int id)\n{\n    var user = await _userService.GetByIdAsync(id);\n    return user == null ? NotFound() : Ok(user);\n}",
+    "explanation": "Sync-over-async (`.Result` / `.Wait()`) chiếm giữ luồng ThreadPool trong lúc chờ I/O, gây cạn kiệt luồng khi có nhiều request đồng thời."
+  },
+  {
+    "id": "bh-cs-14",
+    "language": "csharp",
+    "title": "Lỗi quên lưu thay đổi hoặc cập nhật thiếu Transaction",
+    "difficulty": "Trung bình",
+    "tags": [
+      "C#",
+      "EF Core",
+      "Database",
+      "Backend"
+    ],
+    "prompt": "Chức năng chuyển điểm thưởng giữa 2 ví có thể trừ tiền ví A xong rồi gặp lỗi khi cộng ví B khiến mất cân bằng số dư.",
+    "codeLines": [
+      "public async Task TransferAsync(int fromId, int toId, decimal amount)",
+      "{",
+      "    var a = await _db.Wallets.FindAsync(fromId);",
+      "    a!.Balance -= amount;",
+      "    await _db.SaveChangesAsync();",
+      "    var b = await _db.Wallets.FindAsync(toId);",
+      "    b!.Balance += amount;",
+      "    await _db.SaveChangesAsync();",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 gọi SaveChangesAsync() tách rời hai bước trừ và cộng thành 2 transaction riêng; cần gom chung 1 SaveChangesAsync() hoặc bọc BeginTransactionAsync().",
+      "Dòng 3 và dòng 6 dùng FindAsync() lấy dữ liệu từ bộ nhớ đệm cục bộ của DbContext nên EF Core không gửi lệnh UPDATE cho cột Balance ở bước sau.",
+      "Dòng 4 dùng toán tử -= trực tiếp trên kiểu decimal mà không gọi Math.Round() gây sai số dấu phẩy động giữa hai lần lưu liên tiếp trong cơ sở dữ liệu trong bối cảnh vận hành Lỗi quên lưu thay đổi hoặc cập nhật thiếu Transaction với Backend.",
+      "Dòng 7 cộng vào ví B mà không gọi _db.Wallets.Update(b) nên EF Core Change Tracker bỏ qua thuộc tính Balance đã sửa và không thực thi câu lệnh SQL."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "var a = await _db.Wallets.FindAsync(fromId);\nvar b = await _db.Wallets.FindAsync(toId);\na!.Balance -= amount;\nb!.Balance += amount;\nawait _db.SaveChangesAsync();",
+    "explanation": "Một lần `SaveChangesAsync()` tự động bọc tất cả lệnh SQL trong 1 transaction atomic; tách 2 lần gọi mà không có transaction ngoài sẽ mất tính toàn vẹn."
+  },
+  {
+    "id": "bh-cs-15",
+    "language": "csharp",
+    "title": "Lọc chuỗi bằng ToLower() phá vỡ Index trên cột DB",
+    "difficulty": "Khó",
+    "tags": [
+      "C#",
+      "EF Core",
+      "SQL",
+      "Performance",
+      "Backend"
+    ],
+    "prompt": "Truy vấn kiểm tra email đã tồn tại trên bảng 2 triệu user luôn quét toàn bảng dù cột Email đã có Unique Index.",
+    "codeLines": [
+      "public Task<bool> EmailExistsAsync(string email)",
+      "{",
+      "    var norm = email.Trim().ToLower();",
+      "    return _db.Users.AnyAsync(u => u.Email.ToLower() == norm);",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 gọi u.Email.ToLower() dịch thành LOWER(email) trong SQL làm vô hiệu hóa B-Tree Index; nên tận dụng collation CI của cột hoặc lưu cột EmailNormalized.",
+      "Dòng 4 dùng AnyAsync() thay vì CountAsync() > 0 buộc EF Core tải toàn bộ các cột của bảng Users về bộ nhớ ứng dụng trước khi kiểm tra trùng khớp.",
+      "Dòng 3 dùng Trim().ToLower() phụ thuộc locale hệ điều hành nhưng không gây ảnh hưởng tới SQL; nguyên nhân là hàm không đánh dấu async và await trực tiếp theo quy ước biên dịch Lọc chuỗi bằng ToLower phá vỡ Index trên cột DB của EF Core.",
+      "Dòng 4 so sánh == trên chuỗi trong biểu thức LINQ bị EF Core chuyển thành toán tử LIKE có ký tự đại diện hai đầu nên không bao giờ sử dụng được Index."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return _db.Users.AnyAsync(u => u.Email == email.Trim()); // Với cột collation utf8mb4_unicode_ci hoặc cột NormalizedEmail có Index",
+    "explanation": "Bọc hàm `LOWER()` quanh cột đã đánh Index khiến bộ tối ưu DB không dùng được Index Seek (trừ khi tạo Functional Index tương ứng)."
+  },
+  {
+    "id": "bh-js-11",
+    "language": "javascript",
+    "title": "Bỏ quên xử lý lỗi trên Promise.all làm hỏng cả trang",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Async",
+      "Node.js",
+      "Frontend"
+    ],
+    "prompt": "Trang Dashboard tải song song 3 widget (Hồ sơ, Gợi ý việc, Thông báo); chỉ cần API Thông báo lỗi 503 là cả 3 widget đều trắng trang.",
+    "codeLines": [
+      "async function loadDashboard() {",
+      "  const [profile, jobs, notifs] = await Promise.all([",
+      "    fetchJson('/api/profile'),",
+      "    fetchJson('/api/jobs'),",
+      "    fetchJson('/api/notifications')",
+      "  ]);",
+      "  return { profile, jobs, notifs };",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng Promise.all thất bại ngay lập tức (fail-fast) khi 1 nhánh bị reject; nên dùng Promise.allSettled để hiển thị các widget thành công và fallback nhánh lỗi.",
+      "Dòng 2 truyền 3 lời gọi fetchJson vào mảng khiến trình duyệt mở 3 kết nối tuần tự; chỉ cần dùng Promise.race sẽ lấy được dữ liệu của cả 3 API nhanh hơn trong bối cảnh vận hành Bỏ quên xử lý lỗi trên Promise.all làm hỏng cả trang với Frontend.",
+      "Dòng 7 trả về object shorthand trong hàm async làm mất trạng thái reject của từng Promise con, nên giao diện không phân biệt được nhánh nào đang bị lỗi.",
+      "Dòng 2 thiếu khối finally đóng kết nối fetch khiến lỗi 503 ở API Thông báo tự động hủy bỏ hai phản hồi 200 OK của Hồ sơ và Gợi ý việc làm."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "const [p, j, n] = await Promise.allSettled([fetchJson(\"/api/profile\"), fetchJson(\"/api/jobs\"), fetchJson(\"/api/notifications\")]);",
+    "explanation": "`Promise.all` reject ngay khi bất kỳ promise nào lỗi; `Promise.allSettled` luôn đợi tất cả hoàn tất để tách riêng kết quả thành công và lỗi."
+  },
+  {
+    "id": "bh-js-12",
+    "language": "javascript",
+    "title": "Lỗ hổng Prototype Pollution khi trộn object đệ quy",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Node.js",
+      "Security",
+      "OWASP",
+      "Backend"
+    ],
+    "prompt": "API nhận JSON cấu hình từ client rồi gộp vào object đích; payload chứa {\"__proto__\":{\"isAdmin\":true}} làm mọi object khác có isAdmin = true.",
+    "codeLines": [
+      "function mergeConfig(target, source) {",
+      "  for (const key in source) {",
+      "    if (typeof source[key] === \"object\" && source[key] !== null) {",
+      "      target[key] = mergeConfig(target[key] || {}, source[key]);",
+      "    } else target[key] = source[key];",
+      "  }",
+      "  return target;",
+      "}"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 duyệt mọi khóa kể cả __proto__, constructor, prototype gây Prototype Pollution; phải chặn các khóa nguy hiểm này và chỉ duyệt Object.keys(source).",
+      "Dòng 4 dùng toán tử || {} khi target[key] là mảng rỗng sẽ ghi đè nguyên mẫu Array.prototype; chỉ cần đổi sang target[key] ?? {} để chặn hoàn toàn lỗ hổng.",
+      "Dòng 3 dùng typeof source[key] === \"object\" bỏ sót kiểm tra Array.isArray nên cho phép kẻ tấn công chèn thêm thuộc tính mới vào mọi hàm toàn cục.",
+      "Dòng 7 trả trực tiếp tham chiếu target thay vì sao chép nông {...target} nên thuộc tính isAdmin bị chia sẻ sang các phiên đăng nhập khác trong Node.js."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "for (const key of Object.keys(source)) {\n  if (key === \"__proto__\" || key === \"constructor\" || key === \"prototype\") continue;\n  ...\n}",
+    "explanation": "Cần chặn `__proto__`, `constructor`, `prototype` (hoặc dùng `Object.create(null)`) khi merge sâu dữ liệu từ người dùng."
+  },
+  {
+    "id": "bh-js-13",
+    "language": "javascript",
+    "title": "Lỗi chặn Event Loop trong Express/Node.js do hàm Sync",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Node.js",
+      "Backend",
+      "Performance"
+    ],
+    "prompt": "Khi một người dùng tải mẫu hợp đồng lớn 20MB, mọi request khác vào server Node.js đều bị đứng chờ tới khi đọc xong file.",
+    "codeLines": [
+      "app.get('/api/export', (req, res) => {",
+      "  const data = fs.readFileSync('/data/report.pdf');",
+      "  res.type('application/pdf').send(data);",
+      "});"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 dùng fs.readFileSync đọc đồng bộ toàn bộ file vào RAM làm block hoàn toàn luồng đơn Event Loop; nên dùng fs.createReadStream(...).pipe(res).",
+      "Dòng 3 gọi res.send(data) không đặt header Content-Length khiến Express phải nén Gzip đồng bộ toàn bộ 20MB và khóa kết nối của các người dùng khác khi đồng bộ trạng thái Lỗi chặn Event Loop trong Express/Node.js do hàm Sync qua Node.js.",
+      "Dòng 1 không khai báo async cho route handler nên Node.js không cấp phát luồng phụ trong libuv ThreadPool khi thực thi lệnh đọc tệp ở dòng 2.",
+      "Dòng 2 truyền đường dẫn tuyệt đối thay vì path.join(__dirname, ...) buộc hệ điều hành khóa inode của tệp PDF cho đến khi gửi xong phản hồi HTTP."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "app.get('/api/export', (req, res) => {\n  res.type('application/pdf');\n  fs.createReadStream('/data/report.pdf').pipe(res);\n});",
+    "explanation": "Không dùng hàm `*Sync` trong request handler Node.js; stream (`createReadStream().pipe(res)`) vừa không block Event Loop vừa tiết kiệm RAM."
+  },
+  {
+    "id": "bh-py-11",
+    "language": "python",
+    "title": "Lỗi ghép chuỗi đường dẫn tạo lỗ hổng Command Injection",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Python",
+      "Security",
+      "OWASP",
+      "Backend"
+    ],
+    "prompt": "Endpoint chuyển đổi file dùng subprocess với shell=True; kẻ tấn công truyền tên file \"; rm -rf / #\" để chạy lệnh hệ thống.",
+    "codeLines": [
+      "def convert_doc(filename: str):",
+      "    cmd = f'libreoffice --headless --convert-to pdf {filename}'",
+      "    subprocess.run(cmd, shell=True, check=True)"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 chạy lệnh chuỗi với shell=True cho phép ký tự ; | && chèn lệnh tùy ý (Command Injection); phải truyền danh sách đối số với shell=False và kiểm tra tên file.",
+      "Dòng 2 dùng f-string ghép trực tiếp filename mà không bọc ngoặc kép quanh biến là nguyên nhân duy nhất; chỉ cần thêm dấu ngoặc kép với shell=True là an toàn theo quy ước biên dịch Lỗi ghép chuỗi đường dẫn tạo lỗ hổng Command Injection của Python.",
+      "Dòng 3 đặt check=True khiến tiến trình con không chặn được lỗi thoát và trả quyền thực thi ngược về shell gốc của hệ điều hành Linux trong container.",
+      "Dòng 1 nhận filename kiểu str thay vì pathlib.Path nên bộ phân tích tham số của subprocess không tự động loại bỏ các ký tự điều khiển nguy hiểm."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "safe_name = os.path.basename(filename)\nsubprocess.run(['libreoffice', '--headless', '--convert-to', 'pdf', safe_name], shell=False, check=True)",
+    "explanation": "Truyền mảng đối số cùng `shell=False` tránh hoàn toàn trình thông dịch shell phân tích ký tự `;`, `|`, `&&`."
+  },
+  {
+    "id": "bh-py-12",
+    "language": "python",
+    "title": "So sánh float trực tiếp bằng == gây sai số nhị phân",
+    "difficulty": "Dễ",
+    "tags": [
+      "Python",
+      "Math",
+      "Testing",
+      "Backend"
+    ],
+    "prompt": "Unit test kiểm tra tổng tỷ trọng điểm ATS (0.1 + 0.2 == 0.3) luôn báo thất bại dù toán học hoàn toàn đúng.",
+    "codeLines": [
+      "def is_valid_weights(w1: float, w2: float) -> bool:",
+      "    return (w1 + w2) == 0.3"
+    ],
+    "bugLine": 2,
+    "options": [
+      "Dòng 2 so sánh số dấu phẩy động IEEE 754 trực tiếp bằng == (0.1 + 0.2 = 0.30000000000000004); cần dùng math.isclose(w1 + w2, 0.3, rel_tol=1e-9).",
+      "Dòng 2 cộng hai biến float trong dấu ngoặc đơn khiến Python 3 tự động chuyển đổi sang kiểu số phức khi kiểm tra bằng toán tử == với hằng số thập phân.",
+      "Dòng 1 khai báo type hint : float làm trình thông dịch cắt bớt phần lẻ sau dấu phẩy còn 1 chữ số trước khi thực hiện phép cộng ở dòng 2.",
+      "Dòng 2 nên đổi sang toán tử is thay vì == hoặc ép kiểu str(w1 + w2) == \"0.3\" để bỏ qua hoàn toàn sai số biểu diễn nhị phân của phần cứng CPU."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "return math.isclose(w1 + w2, 0.3, rel_tol=1e-9)",
+    "explanation": "Số thực nhị phân IEEE 754 không biểu diễn chính xác 0.1 hay 0.2; dùng `math.isclose()` hoặc `decimal.Decimal`."
+  },
+  {
+    "id": "bh-sql-09",
+    "language": "sql",
+    "title": "Sai thứ tự cột trong Composite Index (Leftmost Prefix)",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Indexing",
+      "Performance",
+      "Database"
+    ],
+    "prompt": "Bảng Applications có Composite Index (company_id, created_at). Truy vấn lọc chỉ theo created_at chạy cực chậm trên 3 triệu dòng.",
+    "codeLines": [
+      "-- CREATE INDEX idx_app_comp_date ON applications(company_id, created_at);",
+      "SELECT app_id, student_id",
+      "FROM applications",
+      "WHERE created_at >= '2026-03-01';"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Dòng 4 chỉ lọc theo cột thứ hai (created_at) mà không có cột dẫn đầu (company_id), vi phạm quy tắc Leftmost Prefix nên không tận dụng được Index Seek.",
+      "Dòng 4 so sánh cột datetime với chuỗi ISO không gọi hàm CAST(... AS DATETIME) nên Composite Index bị bỏ qua dù đã có cột created_at bên trong.",
+      "Dòng 2 chọn hai cột app_id và student_id không nằm trong idx_app_comp_date nên MariaDB cấm sử dụng chỉ mục tổng hợp này cho mọi điều kiện lọc.",
+      "Composite Index trên 2 cột chỉ hoạt động với toán tử bằng (=) chứ không hỗ trợ toán tử khoảng (>=) trên bất kỳ cột thời gian nào trong bảng."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "-- Tạo thêm chỉ mục dẫn đầu bởi created_at: CREATE INDEX idx_app_created ON applications(created_at);",
+    "explanation": "B-Tree Composite Index `(A, B)` hỗ trợ lọc theo `(A)` hoặc `(A, B)`, nhưng không tối ưu khi chỉ lọc theo `(B)` đơn lẻ."
+  },
+  {
+    "id": "bh-sql-10",
+    "language": "sql",
+    "title": "Nhầm lẫn COUNT(*) với COUNT(column) khi cột có NULL",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "Aggregation",
+      "NULL",
+      "Data"
+    ],
+    "prompt": "Báo cáo muốn đếm số sinh viên ĐÃ nộp số điện thoại theo từng lớp, nhưng kết quả luôn bằng tổng sĩ số lớp kể cả người chưa nhập SĐT.",
+    "codeLines": [
+      "SELECT class_name, COUNT(*) AS has_phone_count",
+      "FROM students",
+      "GROUP BY class_name;"
+    ],
+    "bugLine": 1,
+    "options": [
+      "Dòng 1 dùng COUNT(*) đếm mọi dòng kể cả dòng có phone IS NULL; cần đổi sang COUNT(phone) để chỉ đếm các bản ghi có số điện thoại khác NULL.",
+      "Dòng 3 chỉ gom nhóm theo class_name mà không thêm phone vào GROUP BY nên SQL tự động tính gộp cả những sinh viên chưa điền thông tin liên hệ.",
+      "Dòng 1 phải đổi sang SUM(phone) thay vì COUNT(*) vì hàm COUNT trong chuẩn SQL luôn bỏ qua mọi điều kiện kiểm tra giá trị rỗng trên bảng.",
+      "Dòng 2 không lọc DISTINCT students trước khi đếm nên những sinh viên trùng mã số sinh viên làm con số has_phone_count tăng đúng bằng sĩ số lớp."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "SELECT class_name, COUNT(phone) AS has_phone_count FROM students GROUP BY class_name;",
+    "explanation": "`COUNT(*)` đếm tổng số hàng; `COUNT(col)` chỉ đếm các hàng mà `col IS NOT NULL`."
+  },
+  {
+    "id": "bh-sec-06",
+    "language": "javascript",
+    "title": "Lưu JWT Access Token trong localStorage dễ bị đánh cắp qua XSS",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Security",
+      "OWASP",
+      "JWT",
+      "Frontend",
+      "Auth"
+    ],
+    "prompt": "Ứng dụng lưu JWT dài hạn trong localStorage; chỉ cần 1 thư viện bên thứ ba bị XSS là toàn bộ token phiên đăng nhập bị đọc sạch.",
+    "codeLines": [
+      "async function onLoginSuccess(resp) {",
+      "  const { accessToken } = await resp.json();",
+      "  localStorage.setItem('auth_token', accessToken);",
+      "  window.location.reload();",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 lưu JWT trong localStorage có thể bị mọi mã JS đọc khi dính XSS; nên lưu token phiên trong Cookie gắn cờ HttpOnly, Secure và SameSite=Lax/Strict.",
+      "Dòng 3 lưu token dưới tên khóa \"auth_token\" quá phổ biến nên script độc hại dễ đoán; chỉ cần mã hóa Base64 tên khóa và lưu sang sessionStorage là an toàn.",
+      "Dòng 4 gọi window.location.reload() ngay sau khi ghi localStorage khiến trình duyệt gửi kèm token dạng văn bản rõ qua URL ở lần tải lại đầu tiên.",
+      "Dòng 2 đọc accessToken từ body JSON thay vì đọc từ response header Authorization nên trình duyệt tự động lưu bản sao token vào HTTP Disk Cache."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "// Server đặt Set-Cookie: auth_token=...; HttpOnly; Secure; SameSite=Lax; Path=/",
+    "explanation": "Cookie `HttpOnly` không thể bị truy cập bởi `document.cookie` hay JS, giảm mạnh rủi ro mất token khi xảy ra XSS."
+  },
+  {
+    "id": "bh-java-08",
+    "language": "java",
+    "title": "Override equals() nhưng quên override hashCode()",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Java",
+      "Collections",
+      "OOP",
+      "Backend"
+    ],
+    "prompt": "Hai đối tượng SkillTag giống hệt nhau về id được đưa vào HashSet nhưng tập hợp vẫn chứa cả hai bản trùng lặp.",
+    "codeLines": [
+      "public class SkillTag {",
+      "    private final String id;",
+      "    public SkillTag(String id) { this.id = id; }",
+      "    @Override public boolean equals(Object o) {",
+      "        return o instanceof SkillTag s && Objects.equals(id, s.id);",
+      "    }",
+      "}"
+    ],
+    "bugLine": 4,
+    "options": [
+      "Lớp ghi đè equals() nhưng không ghi đè hashCode() nên 2 đối tượng bằng nhau vẫn có mã băm khác nhau, khiến HashSet/HashMap xếp chúng vào 2 bucket riêng.",
+      "Dòng 5 dùng Objects.equals(id, s.id) so sánh tham chiếu chuỗi thay vì id.equals(s.id) nên HashSet coi hai thực thể tạo mới hoàn toàn khác biệt.",
+      "Dòng 2 khai báo trường id là final làm ngăn không cho lớp HashSet tự động tính lại chỉ số băm khi chèn phần tử thứ hai có cùng mã vào bảng băm.",
+      "Dòng 4 chỉ cài đặt equals() mà thiếu implements Comparable<SkillTag> khiến HashSet không biết cách kiểm tra trùng lặp giữa các đối tượng trong bucket khi đồng bộ trạng thái Override equals nhưng quên override hashCode qua Collections."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "@Override public int hashCode() { return Objects.hash(id); }",
+    "explanation": "Hợp đồng `equals`/`hashCode` trong Java bắt buộc: nếu `a.equals(b)` là `true` thì `a.hashCode() == b.hashCode()`."
+  },
+  {
+    "id": "bh-java-09",
+    "language": "java",
+    "title": "Race Condition khi tăng biến đếm int bằng nhiều luồng",
+    "difficulty": "Trung bình",
+    "tags": [
+      "Java",
+      "Concurrency",
+      "Backend"
+    ],
+    "prompt": "Bộ đếm lượt xem gian hàng trong Spring @Service (Singleton) bị hụt số đáng kể khi 50 luồng truy cập đồng thời.",
+    "codeLines": [
+      "@Service",
+      "public class BoothCounterService {",
+      "    private int visits = 0;",
+      "    public void increment() {",
+      "        visits++;",
+      "    }",
+      "}"
+    ],
+    "bugLine": 5,
+    "options": [
+      "Dòng 5 thực hiện visits++ gồm 3 bước đọc-cộng-ghi không atomic giữa các luồng (Race Condition); cần đổi sang AtomicInteger với incrementAndGet().",
+      "Dòng 3 chỉ cần thêm từ khóa volatile trước int visits = 0 là thao tác visits++ ở dòng 5 sẽ trở thành hoàn toàn atomic trên mọi lõi CPU.",
+      "Dòng 1 gắn @Service mặc định tạo bean mới cho từng HTTP request nên mỗi luồng có biến visits riêng và không cộng dồn chung vào một biến duy nhất.",
+      "Dòng 4 không trả về giá trị int sau khi cộng khiến trình biên dịch JIT của JVM loại bỏ hẳn câu lệnh visits++ vì cho rằng biến không được sử dụng."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "private final AtomicInteger visits = new AtomicInteger(0);\npublic int increment() { return visits.incrementAndGet(); }",
+    "explanation": "`volatile` chỉ đảm bảo tính nhìn thấy (visibility), không đảm bảo tính nguyên tử cho `++`. Cần `AtomicInteger` hoặc `synchronized`."
+  },
+  {
+    "id": "bh-ts-07",
+    "language": "typescript",
+    "title": "Ép kiểu bằng toán tử as che giấu dữ liệu JSON sai cấu trúc",
+    "difficulty": "Trung bình",
+    "tags": [
+      "TypeScript",
+      "Frontend",
+      "Backend",
+      "Clean Code"
+    ],
+    "prompt": "API đổi định dạng trả về lỗi nhưng hàm parse vẫn vượt qua kiểm tra TypeScript và gây crash ở component hiển thị điểm.",
+    "codeLines": [
+      "interface ScoreResp { score: number; }",
+      "async function fetchScore(url: string): Promise<number> {",
+      "  const data = (await (await fetch(url)).json()) as ScoreResp;",
+      "  return data.score.toFixed(1) as unknown as number;",
+      "}"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 dùng type assertion \"as ScoreResp\" chỉ lừa trình biên dịch chứ không kiểm tra dữ liệu thực ở runtime; cần validate runtime (Zod/guard).",
+      "Dòng 3 lồng hai từ khóa await trong cùng một biểu thức làm TypeScript không suy luận được kiểu trả về của Response.json() và chuyển nhầm sang kiểu any.",
+      "Dòng 1 khai báo ScoreResp dạng interface thay vì class nên trình biên dịch không thể kiểm tra cấu trúc thuộc tính score khi giải mã phản hồi HTTP.",
+      "Dòng 4 gọi toFixed(1) trên số nguyên làm trình duyệt ném ngoại lệ; chỉ cần đổi dòng 3 sang dấu ngoặc nhọn <ScoreResp> là dữ liệu được kiểm chứng lúc chạy."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "const raw: unknown = await res.json();\nif (!raw || typeof (raw as any).score !== \"number\") throw new Error(\"Invalid response\");\nreturn Number((raw as ScoreResp).score.toFixed(1));",
+    "explanation": "TypeScript types bị xóa sạch ở runtime; dữ liệu từ API ngoài phải có runtime guard (hoặc schema validator như Zod) và không ép `toFixed()` (string) thành `number`."
+  },
+  {
+    "id": "bh-ops-07",
+    "language": "http",
+    "title": "Thiếu giới hạn timeout khi gọi dịch vụ bên ngoài gây nghẽn toàn bộ worker",
+    "difficulty": "Trung bình",
+    "tags": [
+      "API",
+      "DevOps",
+      "Backend",
+      "Performance"
+    ],
+    "prompt": "Khi máy chủ AI bên ngoài bị treo không trả gói FIN, toàn bộ luồng xử lý web của ứng dụng bị kẹt vô thời hạn và dẫn tới lỗi 502.",
+    "codeLines": [
+      "import requests",
+      "def score_cv(payload: dict):",
+      "    resp = requests.post('http://ai-service:8000/score', json=payload)",
+      "    return resp.json()"
+    ],
+    "bugLine": 3,
+    "options": [
+      "Dòng 3 gọi requests.post không truyền tham số timeout=(connect, read) nên kết nối có thể chờ vô hạn khi dịch vụ đích treo, làm cạn sạch worker.",
+      "Dòng 3 gọi trực tiếp requests.post thay vì khởi tạo requests.Session() khiến kết nối TCP không được giữ sống (Keep-Alive) và gây treo vô thời hạn.",
+      "Dòng 4 gọi resp.json() mà không kiểm tra resp.status_code == 200 làm trình phân tích JSON khóa luồng chính khi dịch vụ AI trả về trang lỗi HTML.",
+      "Dòng 3 gửi dữ liệu qua tham số json=payload không nén Gzip khiến đường truyền nội bộ Docker bị đầy bộ đệm và không nhận được tín hiệu đóng kết nối."
+    ],
+    "correctOptionIndex": 0,
+    "fixedCode": "resp = requests.post('http://ai-service:8000/score', json=payload, timeout=(3, 15))\nresp.raise_for_status()\nreturn resp.json()",
+    "explanation": "Mặc định `requests` trong Python không có timeout (chờ vô hạn). Luôn đặt `timeout=(connect_s, read_s)` cho mọi lời gọi mạng."
   }
 ]

@@ -246,10 +246,22 @@ namespace DoAnCS.Controllers
                 string recipientHeader = !string.IsNullOrWhiteSpace(req.RecipientName) ? req.RecipientName.Trim() : "Ban Tuyển Dụng / Bộ phận Nhân sự";
                 string companyHeader = !string.IsNullOrWhiteSpace(companyName) ? companyName : "Quý Công ty";
 
+                string langCode = (req.Language ?? "vi").Trim().ToLowerInvariant();
+                if (langCode is not ("vi" or "en" or "ja" or "ko" or "zh")) langCode = "vi";
+
+                string langInstruction = langCode switch
+                {
+                    "en" => "TIẾNG ANH chuyên nghiệp (Professional English), mở thư bằng lời chào tiếng Anh phù hợp (ví dụ: 'Dear Hiring Manager,').",
+                    "ja" => "TIẾNG NHẬT chuyên nghiệp (日本語) chuẩn văn phong thư ứng tuyển Nhật Bản (志望動機・送付状), lịch sự (Keigo).",
+                    "ko" => "TIẾNG HÀN chuyên nghiệp (한국어) chuẩn văn phong thư xin việc/tự giới thiệu (자기소개서), lịch sự (하십시오체).",
+                    "zh" => "TIẾNG TRUNG GIẢN THỂ chuyên nghiệp (简体中文) chuẩn văn phong thư ứng tuyển (求职信).",
+                    _ => $"TIẾNG VIỆT sạch sẽ, chuyên nghiệp (bắt đầu thẳng bằng lời chào như 'Kính gửi {recipientHeader} {companyHeader},')."
+                };
+
                 string coverLetterSystemInstruction = $@"Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu.
-Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng TIẾNG VIỆT sạch sẽ, chuyên nghiệp.
+Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng {langInstruction}
 QUY TẮC BẮT BUỘC:
-1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO: Dòng đầu tiên BẮT BUỘC là lời chào trực tiếp, ví dụ: 'Kính gửi {recipientHeader} {companyHeader},'. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
+1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO phù hợp ngôn ngữ đã chọn. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
 2. TUYỆT ĐỐI KHÔNG dùng ký tự phân cách như '---', '***', '___' và không bọc lời chào trong cặp dấu '**...**'.
 3. CHỈ DÙNG kinh nghiệm, kỹ năng và dự án có thật trong CV, tuyệt đối không bịa đặt số liệu.
 4. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách (đặc biệt 'Ngắn gọn' chỉ 120 - 180 từ).

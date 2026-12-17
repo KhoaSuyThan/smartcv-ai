@@ -11,9 +11,11 @@ namespace DoAnCS.Services
 {
     public interface IInterviewQuestionBankService
     {
+        int McqPoolCount { get; }
         int CodeAndBugHuntPoolCount { get; }
         int CaseStudyPoolCount { get; }
         List<string> ExtractRelevantTags(string contextText);
+        List<QuizQuestionDto> SelectQuizQuestions(int count, string contextText, out List<string> detectedTags);
         List<CodeChallengeStoredItem> SelectCodeAndBugHuntItems(int count, string contextText, out List<string> detectedTags);
         List<CaseStudyBankItem> SelectCaseStudyItems(int count, string contextText, out List<string> detectedTags);
         (int score, string feedback) GradeCodeChallenge(CodeChallengeStoredItem stored, CodeSubmissionItemDto? submission);
@@ -21,12 +23,13 @@ namespace DoAnCS.Services
     }
 
     /// <summary>
-    /// Singleton quản lý 4 ngân hàng đề luyện phỏng vấn Zero-AI (130 bài chuẩn).
-    /// Nạp JSON 1 lần vào RAM khi khởi động (< 1 MB), chọn đề theo kỹ năng CV/JD không trùng lặp.
+    /// Singleton quản lý 6 ngân hàng đề luyện phỏng vấn (300 câu Trắc nghiệm IT + Code JS/Python/SQL + BugHunt + Case Study).
+    /// Nạp JSON 1 lần vào RAM khi khởi động, chọn đề theo kỹ năng CV/JD không trùng lặp.
     /// </summary>
     public class InterviewQuestionBankService : IInterviewQuestionBankService
     {
         private readonly ILogger<InterviewQuestionBankService> _logger;
+        private readonly List<McqBankItem> _mcqBank;
         private readonly List<CodeJsBankItem> _jsBank;
         private readonly List<CodeJsBankItem> _pythonBank;
         private readonly List<CodeSqlBankItem> _sqlBank;
@@ -96,6 +99,7 @@ namespace DoAnCS.Services
             _logger = logger;
             var bankDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "InterviewBanks");
 
+            _mcqBank = LoadBank<McqBankItem>(Path.Combine(bankDir, "mcq_it_bank.json"));
             _jsBank = LoadBank<CodeJsBankItem>(Path.Combine(bankDir, "code_js_bank.json"));
             _pythonBank = LoadBank<CodeJsBankItem>(Path.Combine(bankDir, "code_python_bank.json"));
             _sqlBank = LoadBank<CodeSqlBankItem>(Path.Combine(bankDir, "code_sql_bank.json"));
@@ -103,10 +107,11 @@ namespace DoAnCS.Services
             _caseStudyBank = LoadBank<CaseStudyBankItem>(Path.Combine(bankDir, "casestudy_bank.json"));
 
             _logger.LogInformation(
-                "InterviewQuestionBankService loaded: JS={JsCount}, Python={PyCount}, SQL={SqlCount}, BugHunt={BugCount}, CaseStudy={CaseCount}",
-                _jsBank.Count, _pythonBank.Count, _sqlBank.Count, _bugHuntBank.Count, _caseStudyBank.Count);
+                "InterviewQuestionBankService loaded: MCQ={McqCount}, JS={JsCount}, Python={PyCount}, SQL={SqlCount}, BugHunt={BugCount}, CaseStudy={CaseCount}",
+                _mcqBank.Count, _jsBank.Count, _pythonBank.Count, _sqlBank.Count, _bugHuntBank.Count, _caseStudyBank.Count);
         }
 
+        public int McqPoolCount => _mcqBank.Count;
         public int CodeAndBugHuntPoolCount => _jsBank.Count + _pythonBank.Count + _sqlBank.Count + _bugHuntBank.Count;
         public int CaseStudyPoolCount => _caseStudyBank.Count;
 
@@ -154,6 +159,68 @@ namespace DoAnCS.Services
             }
 
             return matched.ToList();
+        }
+
+        /// <summary>
+        /// Chọn câu Trắc nghiệm IT theo trọng số kỹ năng CV/JD (có nhiễu nhẹ đa dạng hóa đề) và trộn đáp án A/B/C/D Fisher-Yates.
+        /// </summary>
+        public List<QuizQuestionDto> SelectQuizQuestions(int count, string contextText, out List<string> detectedTags)
+        {
+            detectedTags = ExtractRelevantTags(contextText);
+            if (_mcqBank.Count == 0)
+            {
+                return new List<QuizQuestionDto>();
+            }
+
+            int safeCount = Math.Clamp(count, 1, Math.Min(50, _mcqBank.Count));
+            var tagSet = new HashSet<string>(detectedTags, StringComparer.OrdinalIgnoreCase);
+
+            var picked = _mcqBank
+                .Select(item =>
+                {
+                    int matchScore = ScoreTags(item.Tags, tagSet);
+                    double jitter = Random.Shared.NextDouble() * 4.5;
+                    return (Item: item, Rank: matchScore * 3.0 + jitter);
+                })
+                .OrderByDescending(x => x.Rank)
+                .Take(safeCount)
+                .Select(x => x.Item)
+                .ToList();
+
+            ShuffleInPlace(picked);
+
+            string[] letters = { "A", "B", "C", "D" };
+            var results = new List<QuizQuestionDto>(picked.Count);
+            foreach (var raw in picked)
+            {
+                var indexed = raw.Options
+                    .Select((text, idx) => (Text: text, IsCorrect: idx == raw.CorrectIndex))
+                    .ToList();
+                ShuffleInPlace(indexed);
+
+                var formattedOptions = new List<string>(4);
+                string correctLetter = "A";
+                for (int i = 0; i < indexed.Count && i < letters.Length; i++)
+                {
+                    formattedOptions.Add($"{letters[i]}. {indexed[i].Text}");
+                    if (indexed[i].IsCorrect) correctLetter = letters[i];
+                }
+
+                string fullQuestion = string.IsNullOrWhiteSpace(raw.CodeSnippet)
+                    ? raw.Question.Trim()
+                    : $"{raw.Question.Trim()}\n```\n{raw.CodeSnippet.Trim()}\n```";
+
+                results.Add(new QuizQuestionDto
+                {
+                    Question = fullQuestion,
+                    Options = formattedOptions,
+                    CorrectAnswer = correctLetter,
+                    Topic = !string.IsNullOrWhiteSpace(raw.Topic) ? raw.Topic.Trim() : "Kiến thức IT",
+                    Explanation = !string.IsNullOrWhiteSpace(raw.Explanation) ? raw.Explanation.Trim() : "Đáp án đúng theo chuẩn kỹ thuật chuyên ngành."
+                });
+            }
+
+            return results;
         }
 
         public List<CodeChallengeStoredItem> SelectCodeAndBugHuntItems(int count, string contextText, out List<string> detectedTags)

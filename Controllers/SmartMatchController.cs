@@ -293,6 +293,12 @@ namespace DoAnCS.Controllers
                 var cachedPayload = TryLoadDeepVerifyCache(jobId, normalizedSource, resumeId, contentHash);
                 if (cachedPayload != null)
                 {
+                    if (cachedPayload["interviewQuestions"] == null)
+                    {
+                        var cachedMatched = cachedPayload["matchedSkills"]?.Select(x => x?["skill"]?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
+                        var cachedMissing = cachedPayload["missingSkills"]?.Select(x => x?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
+                        cachedPayload["interviewQuestions"] = Newtonsoft.Json.Linq.JArray.FromObject(BuildFallbackInterviewQuestions(job.Title, cachedMatched, cachedMissing));
+                    }
                     cachedPayload["fromCache"] = true;
                     return Content(cachedPayload.ToString(Formatting.None), "application/json");
                 }
@@ -451,6 +457,10 @@ QUY TẮC BẮT BUỘC:
                     missingSkills = verified.MissingSkills,
                     strengths = verified.Strengths,
                     gapsAndSuggestions = verified.GapsAndSuggestions,
+                    interviewQuestions = BuildFallbackInterviewQuestions(
+                        job.Title,
+                        verified.MatchedSkills.Select(s => s.Skill),
+                        verified.MissingSkills),
                     groundingSummary = new
                     {
                         strictRawJsonValid = verified.GroundingSummary.StrictRawJsonValid,
@@ -496,6 +506,29 @@ QUY TẮC BẮT BUỘC:
                         "SmartMatch.DeepVerifyCandidate")
                 });
             }
+        }
+
+        // Sinh 3 câu hỏi phỏng vấn thực chiến xoay quanh kỹ năng khớp, khoảng trống CV và tình huống xử lý lỗi
+        private static List<string> BuildFallbackInterviewQuestions(
+            string? jobTitle,
+            IEnumerable<string> matchedSkills,
+            IEnumerable<string> missingSkills)
+        {
+            string role = string.IsNullOrWhiteSpace(jobTitle) ? "vị trí ứng tuyển" : jobTitle.Trim();
+            var matched = matchedSkills.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList();
+            var missing = missingSkills.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList();
+
+            string q1 = matched.Count > 0
+                ? $"Bạn đã áp dụng {string.Join(", ", matched)} trong dự án thực tế nào? Hãy trình bày quyết định thiết kế kỹ thuật chính và kết quả đo được."
+                : $"Trong các dự án đã làm gần đây, phần nào bạn tự tin nhất liên quan trực tiếp đến vị trí {role}?";
+
+            string q2 = missing.Count > 0
+                ? $"Tin tuyển dụng {role} yêu cầu {string.Join(", ", missing)} nhưng CV chưa thể hiện rõ — bạn từng tiếp cận mảng này ở mức độ nào và kế hoạch bắt nhịp trong 2 tuần đầu ra sao?"
+                : $"Với yêu cầu chuyên sâu của vị trí {role}, đâu là điểm kỹ thuật bạn cho rằng mình cần tối ưu thêm khi vào làm chính thức?";
+
+            string q3 = $"Hãy mô tả một sự cố hoặc bài toán hiệu năng/lỗi khó nhất bạn từng trực tiếp xử lý khi làm {role}: bạn đã khoanh vùng nguyên nhân gốc rễ và kiểm chứng lại như thế nào?";
+
+            return new List<string> { q1, q2, q3 };
         }
 
         // Cache bộ nhớ cho danh sách file PDF trong CV_Vector_Index.json để truy xuất cực nhanh

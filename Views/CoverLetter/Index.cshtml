@@ -148,9 +148,34 @@
                             </div>
                         </div>
 
+                        <!-- Chọn Ngôn ngữ (5 ngôn ngữ, có Beta cho JP/KR/ZH) -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">3. Ngôn ngữ xuất thư</label>
+                            <div class="d-flex flex-wrap gap-2" id="coverLetterLangGroup">
+                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 active" style="cursor: pointer;">
+                                    <input type="radio" name="coverLetterLang" value="vi" class="d-none" checked onchange="syncClLangCards()" /> Tiếng Việt
+                                </label>
+                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3" style="cursor: pointer;">
+                                    <input type="radio" name="coverLetterLang" value="en" class="d-none" onchange="syncClLangCards()" /> Tiếng Anh
+                                </label>
+                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
+                                    <input type="radio" name="coverLetterLang" value="ja" class="d-none" onchange="syncClLangCards()" /> Tiếng Nhật
+                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
+                                </label>
+                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
+                                    <input type="radio" name="coverLetterLang" value="ko" class="d-none" onchange="syncClLangCards()" /> Tiếng Hàn
+                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
+                                </label>
+                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
+                                    <input type="radio" name="coverLetterLang" value="zh" class="d-none" onchange="syncClLangCards()" /> Tiếng Trung
+                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
+                                </label>
+                            </div>
+                        </div>
+
                         <!-- Chọn Tone Cards (4 phong cách) -->
                         <div class="mb-4">
-                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">3. Phong cách văn phong (Tone)</label>
+                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">4. Phong cách văn phong (Tone)</label>
                             <input type="hidden" id="selectedTone" value="Professional">
                             <div class="row g-2">
                                 <div class="col-6">
@@ -954,6 +979,14 @@
         }
     }
 
+    // Đồng bộ trạng thái active cho các pill chọn ngôn ngữ xuất Cover Letter
+    function syncClLangCards() {
+        document.querySelectorAll('#coverLetterLangGroup label').forEach(lbl => {
+            const r = lbl.querySelector('input[type="radio"]');
+            if (r) lbl.classList.toggle('active', r.checked);
+        });
+    }
+
     // Chọn phong cách văn phong (Tone)
     function selectTone(tone, element) {
         document.getElementById('selectedTone').value = tone;
@@ -1007,6 +1040,8 @@
         const companyName = document.getElementById('inputCompanyName').value.trim();
         const jobDescription = document.getElementById('inputJobDescription').value.trim();
         const tone = document.getElementById('selectedTone').value;
+        const langEl = document.querySelector('input[name="coverLetterLang"]:checked');
+        const language = langEl ? langEl.value : 'vi';
 
         if (!jobTitle) {
             showToast('Vui lòng nhập Vị trí ứng tuyển.', 'warning');
@@ -1047,7 +1082,8 @@
             jobTitle: jobTitle,
             companyName: companyName,
             jobDescription: jobDescription,
-            tone: tone
+            tone: tone,
+            language: language
         };
 
         // Bật trạng thái Loading
@@ -1481,6 +1517,8 @@
         const companyName = document.getElementById('inputCompanyName').value.trim();
         const jobDescription = document.getElementById('inputJobDescription').value.trim();
         const tone = document.getElementById('selectedTone').value;
+        const langEl = document.querySelector('input[name="coverLetterLang"]:checked');
+        const language = langEl ? langEl.value : 'vi';
 
         let resumeId = null;
         const selectResume = document.getElementById('selectResumeId');
@@ -1498,7 +1536,8 @@
             jobTitle: jobTitle,
             companyName: companyName,
             jobDescription: jobDescription,
-            tone: tone
+            tone: tone,
+            language: language
         };
 
         const btnSave = document.getElementById('btnSave');

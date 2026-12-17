@@ -270,9 +270,15 @@ namespace DoAnCS.Services
 
         public static string BuildTranslationPrompt(Dictionary<string, string> textMap, string targetLanguage)
         {
-            string langName = targetLanguage.Equals("en", StringComparison.OrdinalIgnoreCase)
-                ? "Tiếng Anh chuyên nghiệp (Professional English)"
-                : "Tiếng Việt chuẩn mực";
+            string langCode = (targetLanguage ?? "en").Trim().ToLowerInvariant();
+            string langName = langCode switch
+            {
+                "vi" => "Tiếng Việt chuẩn mực, chuyên ngành CNTT tự nhiên, súc tích",
+                "ja" => "Tiếng Nhật (日本語) chuẩn văn phong CV/Rirekisho chuyên ngành CNTT, lịch sự và súc tích",
+                "ko" => "Tiếng Hàn (한국어) chuẩn văn phong hồ sơ xin việc (이력서) chuyên ngành CNTT, lịch sự và chuyên nghiệp",
+                "zh" => "Tiếng Trung giản thể (简体中文) chuẩn văn phong CV chuyên ngành CNTT, súc tích và tự nhiên",
+                _ => "Tiếng Anh chuyên nghiệp chuyên ngành CNTT (Professional English)"
+            };
 
             var payload = new JObject();
             foreach (var kvp in textMap)
@@ -282,8 +288,8 @@ namespace DoAnCS.Services
 
             return $@"Bạn là chuyên gia dịch thuật CV và nhân sự quốc tế. Hãy dịch các đoạn văn bản trong JSON dưới đây sang {langName}.
 YÊU CẦU BẮT BUỘC:
-1. Giữ nguyên 100% cấu trúc khóa (keys).
-2. Dịch các giá trị chuỗi (values) một cách tự nhiên, chuẩn văn phong CV quốc tế.
+1. Giữ nguyên 100% cấu trúc khóa (keys), giữ nguyên tên riêng, email, số điện thoại, link URL, tên công nghệ/ngôn ngữ lập trình (C#, .NET, React, SQL, Docker, Git...).
+2. Dịch các giá trị chuỗi (values) một cách tự nhiên, súc tích, chuẩn văn phong CV quốc tế.
 3. Chỉ trả về chuỗi JSON thô hợp lệ, KHÔNG bọc trong markdown ```json ... ```, KHÔNG kèm lời dẫn.
 4. Xuất các ký tự UTF-8 trực tiếp, tuyệt đối không dùng escape Unicode sequence dạng '\uXXXX'.
 

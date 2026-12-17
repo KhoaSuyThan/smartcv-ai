@@ -5436,11 +5436,16 @@
             var chatTimerText = document.getElementById('chatTimerText');
             if (!isFinished && chatTimerBadge && chatTimerText) {
                 var chatRemaining = @chatRemainingSec;
+                var chatTimerHandle = null;
                 function renderChatTimer() {
                     if (chatRemaining <= 0) {
                         chatTimerText.textContent = 'Hết giờ dự kiến';
                         chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
                         chatTimerBadge.classList.add('bg-danger', 'border-danger');
+                        if (chatTimerHandle) {
+                            clearInterval(chatTimerHandle);
+                            chatTimerHandle = null;
+                        }
                         return false;
                     }
                     var mins = Math.floor(chatRemaining / 60);
@@ -5453,10 +5458,11 @@
                     return true;
                 }
                 if (renderChatTimer()) {
-                    var chatTimerHandle = setInterval(function () {
+                    chatTimerHandle = setInterval(function () {
                         chatRemaining--;
-                        if (!renderChatTimer()) {
+                        if (!renderChatTimer() && chatTimerHandle) {
                             clearInterval(chatTimerHandle);
+                            chatTimerHandle = null;
                         }
                     }, 1000);
                 }

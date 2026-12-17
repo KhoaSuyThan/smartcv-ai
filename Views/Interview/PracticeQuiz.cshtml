@@ -1,7 +1,43 @@
 @model DoAnCS.Models.PracticeQuizViewModel
+@using System.Net
+@using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Html
 @{
     ViewData["Title"] = "Trắc nghiệm chuyên môn AI";
     bool isCompleted = Model.Status == 1;
+}
+@functions {
+    // Tô sáng mã code trong dấu ```...``` và `...` kèm bảo vệ HTML-encode và giữ nguyên nội dung bên trong code block
+    public IHtmlContent FormatQuizRichText(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return HtmlString.Empty;
+        string encoded = WebUtility.HtmlEncode(raw).Replace("\r\n", "\n");
+
+        // Tách tạm các khối fenced code để tránh regex inline backtick và <br /> làm hỏng mã nguồn bên trong
+        var codeBlocks = new List<string>();
+        encoded = Regex.Replace(
+            encoded,
+            @"```(?:[a-zA-Z0-9#+_-]*)\n?([\s\S]*?)```",
+            m =>
+            {
+                string placeholder = $"__SCV_QUIZ_CODE_BLOCK_{codeBlocks.Count}__";
+                codeBlocks.Add($"<pre class=\"scv-quiz-code\"><code>{m.Groups[1].Value.Trim()}</code></pre>");
+                return placeholder;
+            });
+
+        encoded = Regex.Replace(
+            encoded,
+            @"`([^`\r\n]+)`",
+            "<code class=\"scv-inline-code\">$1</code>");
+        encoded = encoded.Replace("\n", "<br />");
+
+        for (int i = 0; i < codeBlocks.Count; i++)
+        {
+            encoded = encoded.Replace($"__SCV_QUIZ_CODE_BLOCK_{i}__", codeBlocks[i]);
+        }
+
+        return new HtmlString(encoded);
+    }
 }
 
 <div class="container-fluid px-lg-5 py-4" style="min-height: 85vh;">
@@ -280,7 +316,7 @@
                                 </span>
                                 <div class="flex-grow-1">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <h5 class="fw-bold text-dark mb-0 pt-1">@q.Question</h5>
+                                        <h5 class="fw-bold text-dark mb-0 pt-1">@FormatQuizRichText(q.Question)</h5>
                                     </div>
                                     @if (isCompleted && !string.IsNullOrEmpty(q.Topic))
                                     {
@@ -347,7 +383,7 @@
                                                    @(isCompleted && q.CandidateAnswer == optLetter ? "checked" : "") />
                                             <div class="@boxClass d-flex align-items-center">
                                                 <span class="option-indicator me-2 fw-bold bg-light rounded-circle text-center">@optLetter</span>
-                                                <span class="small">@(opt.Contains('.') ? opt.Substring(opt.IndexOf('.') + 1).Trim() : opt)</span>
+                                                <span class="small">@FormatQuizRichText(opt.Contains('.') ? opt.Substring(opt.IndexOf('.') + 1).Trim() : opt)</span>
                                                 @Html.Raw(iconHtml)
                                             </div>
                                         </label>
@@ -395,7 +431,7 @@
                                             <i class="fas fa-lightbulb text-warning mt-1"></i>
                                             <div class="small">
                                                 <strong class="text-primary d-block mb-1">💡 Giải thích từ Tech Lead:</strong>
-                                                <span class="text-secondary">@q.Explanation</span>
+                                                <span class="text-secondary">@FormatQuizRichText(q.Explanation)</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1157,6 +1193,32 @@
         background-color: #334155 !important;
         color: #ffffff !important;
     }
+    .scv-inline-code {
+        background: #e0f2fe;
+        color: #0369a1;
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        font-weight: 600;
+    }
+    .scv-quiz-code {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin: 8px 0;
+        overflow-x: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        font-weight: 400;
+        white-space: pre;
+    }
+    [data-bs-theme="dark"] .scv-inline-code {
+        background: rgba(56, 189, 248, 0.16);
+        color: #7dd3fc;
+    }
     [data-bs-theme="dark"] .diagnostic-card {
         background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(20, 184, 166, 0.15) 100%) !important;
         border: 1px solid #334155 !important;
@@ -1342,13 +1404,11 @@
                 }
             });
 
-            // 3. Quản lý Đếm ngược Thời gian thi (1 phút/câu, đếm chính xác theo Deadline từ Server)
+            // 3. Quản lý Đếm ngược Thời gian thi (đếm chính xác theo Deadline từ Server; hết giờ kể cả khi F5 tự động nộp)
             if (!isCompleted) {
-                var initialRemainingSeconds = @Model.RemainingSeconds;
-                if (initialRemainingSeconds <= 0) {
-                    initialRemainingSeconds = @Model.TotalTimeSeconds;
-                }
+                var initialRemainingSeconds = Math.max(0, @Model.RemainingSeconds);
                 var targetEndTime = Date.now() + (initialRemainingSeconds * 1000);
+                var timerInterval = null;
 
                 function updateCountdown() {
                     var now = Date.now();
@@ -1368,7 +1428,10 @@
                     }
 
                     if (remainingSeconds <= 0) {
-                        clearInterval(timerInterval);
+                        if (timerInterval) {
+                            clearInterval(timerInterval);
+                            timerInterval = null;
+                        }
                         displayEl.text("00:00");
                         
                         // Hết giờ: Xóa draft
@@ -1398,7 +1461,9 @@
                 }
 
                 updateCountdown();
-                var timerInterval = setInterval(updateCountdown, 1000);
+                if (initialRemainingSeconds > 0) {
+                    timerInterval = setInterval(updateCountdown, 1000);
+                }
             }
 
             // 4. QUY ĐỊNH BẮT BUỘC: Chỉ được nộp bài khi đã chọn đủ toàn bộ câu hỏi
