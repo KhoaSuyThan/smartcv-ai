@@ -53,18 +53,20 @@ namespace DoAnCS.Controllers
             {
                 job_id = j.JobID.ToString(),
                 job_title = j.Title,
-                employer_name = j.Company?.Name,
-                employer_logo = j.Company?.LogoUrl,
-                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company != null ? j.Company.Address : "Toàn quốc"),
-                job_description = j.Description,
+                employer_name = j.Company?.Name ?? string.Empty,
+                employer_logo = j.Company?.LogoUrl ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company?.Address ?? "Toàn quốc"),
+                job_description = j.Description ?? string.Empty,
                 job_apply_link = j.Company?.Website ?? "#"
             }).ToList();
 
-            // 3. Nạp vào đúng thuộc tính LatestJobs
+            // 3. Nạp vào đúng thuộc tính LatestJobs & Kho mẫu CV Canvas chính thức
+            var canvasTemplates = (await CanvasTemplateService.GetTemplatesAsync(_context)).ToList();
             var viewModel = new HomeViewModel
             {
                 LatestJobs = mappedJobs.ToPagedList(1, 8), // Hiển thị 8 việc làm (4x2) trên trang chủ
                 PopularTemplates = new List<Template>(),
+                CanvasTemplates = canvasTemplates,
                 VueTemplates = await _context.VueTemplates
                     .Where(t => t.IsActive == true)
                     .ToListAsync(),
@@ -78,8 +80,8 @@ namespace DoAnCS.Controllers
             return View(viewModel);
         }
 
-        // SỬA: Thêm tham số int? page
-        public async Task<IActionResult> Jobs(int? page, string searchQuery, List<string> specialties, List<string> selectedCompanies, string selectedProvince, string selectedDistrict, string sortBy, int? selectedResumeId)
+        // SỬA: Thêm tham số int? page + lọc nhiều Tech phổ biến & Cấp bậc IT
+        public async Task<IActionResult> Jobs(int? page, string? searchQuery, List<string>? specialties, List<string>? selectedCompanies, string? selectedProvince, string? selectedDistrict, string? sortBy, int? selectedResumeId, List<string>? selectedTechs = null, List<string>? selectedLevels = null)
         {
             // 1. Khởi tạo Query lấy từ Database
             IQueryable<Job> query = _context.Jobs.Include(j => j.Company)
@@ -99,18 +101,88 @@ namespace DoAnCS.Controllers
                 .Select(c => c.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList() ?? new List<string>();
+            selectedTechs = selectedTechs?
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
+            selectedLevels = selectedLevels?
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .Select(l => l.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList() ?? new List<string>();
 
-            // 2. Bộ lọc tìm kiếm theo từ khóa (Tiêu đề hoặc Mô tả)
+            // 2. Bộ lọc tìm kiếm theo từ khóa (hỗ trợ nhiều từ khóa phân cách bằng dấu phẩy ',' khi click chọn nhiều Tech)
             if (!string.IsNullOrEmpty(searchQuery))
             {
-                query = query.Where(j => j.Title.Contains(searchQuery) || j.Description.Contains(searchQuery));
+                var rawQueryTokens = searchQuery
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(t => t.Trim())
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (rawQueryTokens.Count > 1 || IsKnownTechFilterToken(rawQueryTokens.FirstOrDefault()))
+                {
+                    var expandedQueryTerms = ExpandTechFilterTokens(rawQueryTokens);
+                    query = query.Where(j => expandedQueryTerms.Any(kw =>
+                        j.Title.Contains(kw) ||
+                        (j.Description != null && j.Description.Contains(kw)) ||
+                        (j.Requirements != null && j.Requirements.Contains(kw))));
+                }
+                else
+                {
+                    query = query.Where(j =>
+                        j.Title.Contains(searchQuery) ||
+                        (j.Description != null && j.Description.Contains(searchQuery)) ||
+                        (j.Requirements != null && j.Requirements.Contains(searchQuery)));
+                }
+            }
+
+            // 2.5. Bộ lọc Tech phổ biến chọn nhiều (tương thích ngược URL cũ có selectedTechs)
+            if (selectedTechs.Any())
+            {
+                var distinctTechTerms = ExpandTechFilterTokens(selectedTechs);
+                query = query.Where(j => distinctTechTerms.Any(kw =>
+                    j.Title.Contains(kw) ||
+                    (j.Description != null && j.Description.Contains(kw)) ||
+                    (j.Requirements != null && j.Requirements.Contains(kw))));
+            }
+
+            // 2.6. Bộ lọc Cấp bậc IT chọn nhiều (Dropdown checkbox)
+            if (selectedLevels.Any())
+            {
+                var expandedLevelTerms = new List<string>();
+                foreach (var lv in selectedLevels)
+                {
+                    switch (lv.ToLowerInvariant())
+                    {
+                        case "intern":
+                            expandedLevelTerms.AddRange(new[] { "intern", "thực tập" });
+                            break;
+                        case "fresher":
+                            expandedLevelTerms.AddRange(new[] { "fresher", "mới ra trường" });
+                            break;
+                        case "middle":
+                            expandedLevelTerms.AddRange(new[] { "middle", "mid-level", "mid " });
+                            break;
+                        default:
+                            expandedLevelTerms.Add(lv);
+                            break;
+                    }
+                }
+                var distinctLevelTerms = expandedLevelTerms.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                query = query.Where(j => distinctLevelTerms.Any(kw =>
+                    j.Title.Contains(kw) ||
+                    (j.Description != null && j.Description.Contains(kw)) ||
+                    (j.Requirements != null && j.Requirements.Contains(kw))));
             }
 
             // 3. Bộ lọc theo Chuyên môn (Checkboxes / Combobox)
             if (specialties.Any())
             {
                 // Lọc những Job mà Tiêu đề hoặc Mô tả có chứa các từ khóa chuyên môn hợp lệ
-                query = query.Where(j => specialties.Any(s => j.Title.Contains(s) || j.Description.Contains(s)));
+                query = query.Where(j => specialties.Any(s => j.Title.Contains(s) || (j.Description != null && j.Description.Contains(s))));
             }
             // 4. Bộ lọc theo Công ty (Checkboxes)
             if (selectedCompanies.Any())
@@ -147,9 +219,9 @@ namespace DoAnCS.Controllers
             var matchScores = new Dictionary<string, int>(); // job_id (string) -> MatchScore %
             var matchDetails = new Dictionary<string, JobMatchDetail>(); // job_id (string) -> Chi tiết giải thích
             var userIdClaim = User.FindFirst("UserID")?.Value;
-            List<Resume> userResumes = null;
-            Resume selectedResume = null;
-            List<string> userSkills = null;
+            List<Resume>? userResumes = null;
+            Resume? selectedResume = null;
+            List<string>? userSkills = null;
 
             if (userIdClaim != null && int.TryParse(userIdClaim, out int userId))
             {
@@ -357,9 +429,9 @@ namespace DoAnCS.Controllers
                 var validBatchJobIds = jobsRaw.Select(j => j.JobID.ToString()).ToHashSet();
                 var aiResultMap = new Dictionary<string, JobMatchResultDto>();
 
-                if (hasAiResults)
+                if (hasAiResults && aiMatchResult?.Results != null)
                 {
-                    foreach (var r in aiMatchResult!.Results)
+                    foreach (var r in aiMatchResult.Results)
                     {
                         // Kiểm tra tính hợp lệ: JobId không rỗng, thuộc batch gửi đi và không bị lặp khóa
                         if (!string.IsNullOrEmpty(r.JobId) && validBatchJobIds.Contains(r.JobId) && !aiResultMap.ContainsKey(r.JobId))
@@ -466,11 +538,11 @@ namespace DoAnCS.Controllers
                 job_id = j.JobID.ToString(),
                 job_title = j.Title,
                 employer_name = j.Company != null ? j.Company.Name : "N/A",
-                employer_logo = j.Company != null ? j.Company.LogoUrl : null,
-                job_salary = j.Salary,
-                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company != null ? j.Company.Address : "Toàn quốc"),
-                job_description = j.Description,
-                job_apply_link = j.Company != null ? j.Company.Website : "#"
+                employer_logo = j.Company?.LogoUrl ?? string.Empty,
+                job_salary = j.Salary ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company?.Address ?? "Toàn quốc"),
+                job_description = j.Description ?? string.Empty,
+                job_apply_link = j.Company?.Website ?? "#"
             }).ToList();
 
             var pagedList = new StaticPagedList<JobDto>(jobDtos, pageNumber, pageSize, totalItemCount);
@@ -557,7 +629,7 @@ namespace DoAnCS.Controllers
             var viewModel = new HomeViewModel
             {
                 RealJobs = pagedList,
-                SearchQuery = searchQuery,
+                SearchQuery = searchQuery ?? string.Empty,
                 SelectedSpecialties = specialties ?? new List<string>(), // Lưu lại các checkbox đã chọn
                 SelectedCompanies = selectedCompanies ?? new List<string>(),
                 AllSpecialties = allSpecs.OrderBy(s => s).ToList(),
@@ -566,7 +638,9 @@ namespace DoAnCS.Controllers
                 SelectedLocations = new List<string>(),
                 SelectedProvince = selectedProvince,
                 SelectedDistrict = selectedDistrict,
-                SortBy = effectiveSortBy
+                SortBy = effectiveSortBy,
+                SelectedTechs = selectedTechs,
+                SelectedLevels = selectedLevels
             };
 
             Console.WriteLine($"[DEBUG] User: {User.Identity?.Name}, IsAuthenticated: {User.Identity?.IsAuthenticated}, IsInRole('User'): {User.IsInRole("User")}, ResumesCount: {userResumes?.Count ?? 0}");
@@ -588,12 +662,12 @@ namespace DoAnCS.Controllers
             {
                 job_id = jobDb.JobID.ToString(), // Chắc chắn map JobID để gửi đơn ứng tuyển
                 job_title = jobDb.Title,
-                employer_name = jobDb.Company?.Name,
-                employer_logo = jobDb.Company?.LogoUrl,
-                job_city = !string.IsNullOrEmpty(jobDb.Location) ? jobDb.Location : (jobDb.Company != null ? jobDb.Company.Address : "Toàn quốc"),
-                job_description = jobDb.Description,
-                job_requirements = jobDb.Requirements,
-                job_salary = jobDb.Salary,
+                employer_name = jobDb.Company?.Name ?? string.Empty,
+                employer_logo = jobDb.Company?.LogoUrl ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(jobDb.Location) ? jobDb.Location : (jobDb.Company?.Address ?? "Toàn quốc"),
+                job_description = jobDb.Description ?? string.Empty,
+                job_requirements = jobDb.Requirements ?? string.Empty,
+                job_salary = jobDb.Salary ?? string.Empty,
                 job_deadline = jobDb.Deadline,
                 job_created_at = jobDb.CreatedAt,
                 job_apply_link = jobDb.Company?.Website ?? "#"
@@ -729,8 +803,20 @@ namespace DoAnCS.Controllers
 
             ViewBag.JobMatchCard = matchCardVm;
 
-            // 4. Lưu CompanyID vào ViewBag để liên kết sang trang chi tiết công ty
+            // 4. Lưu CompanyID, danh sách câu hỏi sàng lọc & thống kê Review Công ty 5 tiêu chí
             ViewBag.CompanyID = jobDb.CompanyID;
+            ViewBag.ScreeningQuestions = DoAnCS.Models.Dtos.ScreeningQuestionHelper.ParseQuestions(jobDb.ScreeningQuestionsJson);
+
+            var companyReviews = await _context.CompanyReviews
+                .AsNoTracking()
+                .Where(r => r.CompanyID == jobDb.CompanyID)
+                .Select(r => new { r.OverallRating, r.RecommendToFriend })
+                .ToListAsync();
+            ViewBag.CompanyReviewCount = companyReviews.Count;
+            ViewBag.CompanyReviewAvg = companyReviews.Count > 0 ? Math.Round(companyReviews.Average(r => r.OverallRating), 1) : 0.0;
+            ViewBag.CompanyRecommendPercent = companyReviews.Count > 0
+                ? (int)Math.Round(companyReviews.Count(r => r.RecommendToFriend) * 100.0 / companyReviews.Count)
+                : 0;
 
             // 5. Trả về View với Model là đối tượng JobDto
             return View(jobDto);
@@ -743,7 +829,7 @@ namespace DoAnCS.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleSaveJob(int jobId)
         {
-            if (!User.Identity.IsAuthenticated)
+            if (User.Identity?.IsAuthenticated != true)
             {
                 return Json(new { success = false, requireLogin = true, message = "Vui lòng đăng nhập để lưu việc làm yêu thích!" });
             }
@@ -862,7 +948,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         public async Task<IActionResult> SubmitFeedback(double rating, string comment)
         {
-            if (!User.Identity.IsAuthenticated)
+            if (User.Identity?.IsAuthenticated != true)
             {
                 return Json(new { success = false, message = "Bạn cần đăng nhập để đánh giá." });
             }
@@ -918,7 +1004,7 @@ namespace DoAnCS.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyFeedback()
         {
-            if (!User.Identity.IsAuthenticated) return Json(new { success = false });
+            if (User.Identity?.IsAuthenticated != true) return Json(new { success = false });
 
             var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!int.TryParse(userIdClaim, out int userId)) return Json(new { success = false });
@@ -955,7 +1041,7 @@ namespace DoAnCS.Controllers
                     {
                         if (general.TryGetProperty("jobTitle", out var jt))
                         {
-                            var jobTitle = StripHtml(jt.GetString());
+                            var jobTitle = StripHtml(jt.GetString() ?? string.Empty);
                             if (!string.IsNullOrEmpty(jobTitle)) skills.Add(jobTitle.Trim());
                         }
                     }
@@ -977,7 +1063,7 @@ namespace DoAnCS.Controllers
                                 {
                                     if (item.TryGetProperty("name", out var name))
                                     {
-                                        var skillName = StripHtml(name.GetString())?.Trim();
+                                        var skillName = StripHtml(name.GetString() ?? string.Empty).Trim();
                                         if (!string.IsNullOrEmpty(skillName)) skills.Add(skillName);
                                     }
                                 }
@@ -990,7 +1076,7 @@ namespace DoAnCS.Controllers
                                 {
                                     if (item.TryGetProperty("desc", out var desc))
                                     {
-                                        var text = StripHtml(desc.GetString());
+                                        var text = StripHtml(desc.GetString() ?? string.Empty);
                                         if (!string.IsNullOrEmpty(text))
                                         {
                                             // Trích xuất các từ khóa kỹ thuật phổ biến
@@ -999,7 +1085,7 @@ namespace DoAnCS.Controllers
                                     }
                                     if (item.TryGetProperty("role", out var role))
                                     {
-                                        var roleText = StripHtml(role.GetString())?.Trim();
+                                        var roleText = StripHtml(role.GetString() ?? string.Empty).Trim();
                                         if (!string.IsNullOrEmpty(roleText)) skills.Add(roleText);
                                     }
                                 }
@@ -1417,6 +1503,48 @@ namespace DoAnCS.Controllers
                     _ => "Đã lưu lựa chọn: Chỉ dùng cookie thiết yếu (không thống kê vùng)."
                 }
             });
+        }
+
+        private static bool IsKnownTechFilterToken(string? token)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return false;
+            return token.Trim().ToLowerInvariant() is ".net / c#" or "react / vue" or "python / ai" or "mobile" or "sql / data" or "devops";
+        }
+
+        private static List<string> ExpandTechFilterTokens(IEnumerable<string> tokens)
+        {
+            var expanded = new List<string>();
+            foreach (var raw in tokens)
+            {
+                var t = raw?.Trim();
+                if (string.IsNullOrWhiteSpace(t)) continue;
+                switch (t.ToLowerInvariant())
+                {
+                    case ".net / c#":
+                    case ".net":
+                        expanded.AddRange(new[] { ".net", "c#", "asp.net" });
+                        break;
+                    case "react / vue":
+                        expanded.AddRange(new[] { "react", "vue", "angular", "frontend", "front-end", "javascript", "typescript" });
+                        break;
+                    case "python / ai":
+                        expanded.AddRange(new[] { "python", "ai", "machine learning", "deep learning", "nlp", "llm" });
+                        break;
+                    case "mobile":
+                        expanded.AddRange(new[] { "mobile", "flutter", "android", "ios", "swift", "kotlin", "react native" });
+                        break;
+                    case "sql / data":
+                        expanded.AddRange(new[] { "sql", "data", "power bi", "postgresql", "mysql", "database" });
+                        break;
+                    case "devops":
+                        expanded.AddRange(new[] { "devops", "docker", "kubernetes", "aws", "azure", "cloud", "ci/cd" });
+                        break;
+                    default:
+                        expanded.Add(t);
+                        break;
+                }
+            }
+            return expanded.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
     }
 }

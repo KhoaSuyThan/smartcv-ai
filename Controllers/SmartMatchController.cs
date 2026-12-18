@@ -293,6 +293,12 @@ namespace DoAnCS.Controllers
                 var cachedPayload = TryLoadDeepVerifyCache(jobId, normalizedSource, resumeId, contentHash);
                 if (cachedPayload != null)
                 {
+                    if (cachedPayload["interviewQuestions"] == null)
+                    {
+                        var cachedMatched = cachedPayload["matchedSkills"]?.Select(x => x?["skill"]?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
+                        var cachedMissing = cachedPayload["missingSkills"]?.Select(x => x?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
+                        cachedPayload["interviewQuestions"] = Newtonsoft.Json.Linq.JArray.FromObject(BuildFallbackInterviewQuestions(job.Title, cachedMatched, cachedMissing));
+                    }
                     cachedPayload["fromCache"] = true;
                     return Content(cachedPayload.ToString(Formatting.None), "application/json");
                 }
@@ -353,11 +359,14 @@ QUY TẮC BẮT BUỘC:
                 string privacyMode = "Zero-Data-Egress (100% Local AI)";
                 string providerLogName = string.Empty;
 
-                // 1. Ưu tiên gọi đúng mô hình QLoRA tự huấn luyện smartcv-ats-3b trên Ollama Local
+                // Riêng SmartMatch Vòng 3 luôn cố định ưu tiên model QLoRA tự huấn luyện smartcv-ats-3b trên Ollama Local ($0)
+                // để tránh tốn chi phí API dù Tier Pro chọn hãng trả phí; chỉ dự phòng sang Groq API khi Ollama lỗi và công tắc tổng đang bật.
+                bool cloudFallbackEnabled = await _aiService.IsCloudFallbackEnabledAsync();
+
                 try
                 {
                     var genResult = await _ollamaService.GenerateJsonWithPreferredModelAsync(
-                        new[] { "smartcv-ats-3b", "qwen2.5:3b", "qwen2.5:1.5b" },
+                        new[] { "smartcv-ats-3b", "qwen2.5:3b" },
                         userPrompt,
                         systemInstruction: atsSystemPrompt,
                         temperature: 0.1,
@@ -371,26 +380,32 @@ QUY TẮC BẮT BUỘC:
                 }
                 catch (Exception ollamaEx)
                 {
-                    // 2. Fallback sang Groq Cloud (CV đã ẩn danh PII sẵn + vẫn giữ nguyên hậu kiểm AtsGroundingService)
-                    Console.WriteLine($"[SmartMatch DeepVerify] Ollama không khả dụng ({ollamaEx.Message}) → Fallback Groq Cloud...");
+                    if (!cloudFallbackEnabled)
+                    {
+                        throw new InvalidOperationException($"Ollama Local (smartcv-ats-3b) gặp sự cố ({ollamaEx.Message}) và công tắc Dự phòng Cloud AI đang tắt.");
+                    }
+
+                    // Dự phòng sang Groq API ($0 Free Tier) khi Ollama lỗi (CV đã ẩn danh PII sẵn + vẫn hậu kiểm AtsGroundingService)
+                    Console.WriteLine($"[SmartMatch DeepVerify] Ollama không khả dụng ({ollamaEx.Message}) → Dự phòng Groq API...");
                     var cloudRes = await _aiService.GenerateContentWithMetadataAsync(
                         prompt: userPrompt,
                         isPro: true,
                         systemInstruction: atsSystemPrompt,
                         temperature: 0.1,
                         responseJson: true,
-                        preferGroqFallback: true);
+                        preferGroqFallback: true,
+                        allowCloudFallbackOverride: true);
 
                     if (cloudRes.IsError || string.IsNullOrWhiteSpace(cloudRes.Content))
                     {
-                        throw new InvalidOperationException($"Ollama Local ({ollamaEx.Message}) và Cloud Fallback ({cloudRes.Content}) đều không khả dụng.");
+                        throw new InvalidOperationException($"Ollama Local lỗi ({ollamaEx.Message}) và Groq API dự phòng cũng thất bại ({cloudRes.Content}).");
                     }
 
                     rawLlmResponse = cloudRes.Content;
                     modelUsed = cloudRes.ModelId;
                     latencyMs = cloudRes.LatencyMs;
                     isFineTunedQlora = false;
-                    privacyMode = $"PII-Anonymized + {cloudRes.ProviderLabel} Fallback";
+                    privacyMode = $"PII-Anonymized + {cloudRes.ProviderLabel}";
                     providerLogName = cloudRes.ProviderLabel;
                 }
 
@@ -442,6 +457,10 @@ QUY TẮC BẮT BUỘC:
                     missingSkills = verified.MissingSkills,
                     strengths = verified.Strengths,
                     gapsAndSuggestions = verified.GapsAndSuggestions,
+                    interviewQuestions = BuildFallbackInterviewQuestions(
+                        job.Title,
+                        verified.MatchedSkills.Select(s => s.Skill),
+                        verified.MissingSkills),
                     groundingSummary = new
                     {
                         strictRawJsonValid = verified.GroundingSummary.StrictRawJsonValid,
@@ -468,17 +487,48 @@ QUY TẮC BẮT BUỘC:
 
                 return Json(responsePayload);
             }
+            catch (InvalidOperationException aiEx)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = aiEx.Message
+                });
+            }
             catch (Exception ex)
             {
                 return Json(new
                 {
                     success = false,
                     message = AppRuntimeHelper.FormatClientError(
-                        "Không thể kết nối cả Ollama Local AI lẫn Groq Cloud Fallback. Hãy kiểm tra dịch vụ Ollama hoặc cấu hình Groq API Key.",
+                        "Không thể hoàn tất thẩm định AI. Hãy kiểm tra cấu hình tại /Admin/GeminiConfig.",
                         ex,
                         "SmartMatch.DeepVerifyCandidate")
                 });
             }
+        }
+
+        // Sinh 3 câu hỏi phỏng vấn thực chiến xoay quanh kỹ năng khớp, khoảng trống CV và tình huống xử lý lỗi
+        private static List<string> BuildFallbackInterviewQuestions(
+            string? jobTitle,
+            IEnumerable<string> matchedSkills,
+            IEnumerable<string> missingSkills)
+        {
+            string role = string.IsNullOrWhiteSpace(jobTitle) ? "vị trí ứng tuyển" : jobTitle.Trim();
+            var matched = matchedSkills.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList();
+            var missing = missingSkills.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList();
+
+            string q1 = matched.Count > 0
+                ? $"Bạn đã áp dụng {string.Join(", ", matched)} trong dự án thực tế nào? Hãy trình bày quyết định thiết kế kỹ thuật chính và kết quả đo được."
+                : $"Trong các dự án đã làm gần đây, phần nào bạn tự tin nhất liên quan trực tiếp đến vị trí {role}?";
+
+            string q2 = missing.Count > 0
+                ? $"Tin tuyển dụng {role} yêu cầu {string.Join(", ", missing)} nhưng CV chưa thể hiện rõ — bạn từng tiếp cận mảng này ở mức độ nào và kế hoạch bắt nhịp trong 2 tuần đầu ra sao?"
+                : $"Với yêu cầu chuyên sâu của vị trí {role}, đâu là điểm kỹ thuật bạn cho rằng mình cần tối ưu thêm khi vào làm chính thức?";
+
+            string q3 = $"Hãy mô tả một sự cố hoặc bài toán hiệu năng/lỗi khó nhất bạn từng trực tiếp xử lý khi làm {role}: bạn đã khoanh vùng nguyên nhân gốc rễ và kiểm chứng lại như thế nào?";
+
+            return new List<string> { q1, q2, q3 };
         }
 
         // Cache bộ nhớ cho danh sách file PDF trong CV_Vector_Index.json để truy xuất cực nhanh
@@ -895,7 +945,7 @@ QUY TẮC BẮT BUỘC:
                 {
                     string jsonStr = await System.IO.File.ReadAllTextAsync(cachePath);
                     var cachedData = JsonConvert.DeserializeObject<dynamic>(jsonStr);
-                    if (cachedData != null && cachedData.candidates != null)
+                    if (cachedData is not null && cachedData.candidates is not null)
                     {
                         foreach (var c in cachedData.candidates)
                         {
@@ -1187,7 +1237,7 @@ QUY TẮC BẮT BUỘC:
             {
                 try
                 {
-                    dynamic json = JsonConvert.DeserializeObject(resume.JsonContent);
+                    dynamic? json = JsonConvert.DeserializeObject(resume.JsonContent);
                     if (json != null)
                     {
                         // 1. Kiểm tra nếu là CV tải lên từ file PDF đã được bóc tách và che PII
@@ -1315,10 +1365,10 @@ QUY TẮC BẮT BUỘC:
                                 foreach (var w in workArr)
                                 {
                                     var parts = new List<string>();
-                                    if (w["company"] != null) parts.Add(w["company"].ToString());
-                                    if (w["position"] != null) parts.Add(w["position"].ToString());
-                                    if (w["period"] != null) parts.Add($"({w["period"]})");
-                                    if (w["description"] != null) parts.Add(StripHTML(w["description"].ToString()));
+                                    if (w["company"] is not null) parts.Add(w["company"]!.ToString());
+                                    if (w["position"] is not null) parts.Add(w["position"]!.ToString());
+                                    if (w["period"] is not null) parts.Add($"({w["period"]})");
+                                    if (w["description"] is not null) parts.Add(StripHTML(w["description"]!.ToString()));
                                     if (parts.Any()) sb.AppendLine("- " + string.Join(" | ", parts));
                                 }
                             }
@@ -1405,7 +1455,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         }
 
         /// <summary>Parse JSON từ kết quả AI trả về</summary>
-        private MatchResultDto ParseMatchResult(string aiResult)
+        private MatchResultDto? ParseMatchResult(string aiResult)
         {
             try
             {
@@ -1421,7 +1471,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
 
                 string cleaned = aiResult.Substring(startIndex, endIndex - startIndex + 1);
 
-                dynamic json = JsonConvert.DeserializeObject(cleaned);
+                dynamic? json = JsonConvert.DeserializeObject(cleaned);
                 if (json == null) return null;
 
                 return new MatchResultDto
@@ -1443,7 +1493,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         }
 
         /// <summary>An toàn parse JSON array string</summary>
-        private List<string> SafeParseJsonArray(string jsonArrayStr)
+        private List<string> SafeParseJsonArray(string? jsonArrayStr)
         {
             if (string.IsNullOrWhiteSpace(jsonArrayStr)) return new List<string>();
             try
@@ -1984,17 +2034,17 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         private class MatchResultDto
         {
             public int MatchScore { get; set; }
-            public string MatchedSkills { get; set; }
-            public string MissingSkills { get; set; }
-            public string Suggestions { get; set; }
-            public string Strengths { get; set; }
-            public string Summary { get; set; }
-            public string Recommendation { get; set; }
+            public string MatchedSkills { get; set; } = string.Empty;
+            public string MissingSkills { get; set; } = string.Empty;
+            public string Suggestions { get; set; } = string.Empty;
+            public string Strengths { get; set; } = string.Empty;
+            public string Summary { get; set; } = string.Empty;
+            public string Recommendation { get; set; } = string.Empty;
         }
 
         public class PythonFilterResponse
         {
-            public List<PythonTopCV> top_cvs { get; set; }
+            public List<PythonTopCV> top_cvs { get; set; } = new List<PythonTopCV>();
         }
 
         public class PythonTopCV
@@ -2006,7 +2056,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         /// <summary>Response từ endpoint /api/embed-cv của Python</summary>
         public class EmbedCVResponse
         {
-            public List<float> vector { get; set; }
+            public List<float> vector { get; set; } = new List<float>();
         }
 
         // ===========================

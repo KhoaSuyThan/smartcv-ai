@@ -1,0 +1,334 @@
+@model DoAnCS.Services.SalaryInsightsViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Thống kê Mức lương & Thị trường IT";
+    var rolesJson = JsonSerializer.Serialize(Model.Roles.Select(r => new
+    {
+        name = r.RoleName,
+        shortName = r.Key switch
+        {
+            "ai_ml" => "AI / ML",
+            "data" => "Data",
+            "fullstack" => "Fullstack",
+            "ba_pm" => "IT BA",
+            "backend" => "Backend",
+            "mobile" => "Mobile",
+            "security" => "Security",
+            "devops" => "DevOps",
+            "frontend" => "Frontend",
+            "qa" => "QA / Tester",
+            _ => r.SearchKeyword
+        },
+        min = r.MinMillion,
+        median = r.MedianMillion,
+        max = r.MaxMillion,
+        jobs = r.ActiveJobsCount
+    }));
+    var techJson = JsonSerializer.Serialize(Model.TopTechDemand.Select(t => new
+    {
+        name = t.TechName,
+        count = t.JobCount
+    }));
+}
+
+@section Styles {
+    <style>
+        #scv-salary-page {
+            max-width: 1520px;
+            margin: 0 auto;
+        }
+        #scv-salary-page .scv-sal-hero {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0d9488 100%);
+            color: #ffffff;
+            border-radius: 20px;
+            padding: 1.75rem 2rem;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+        }
+        #scv-salary-page .scv-sal-card {
+            background: var(--scv-surface);
+            border: 1px solid var(--scv-border);
+            border-radius: 16px;
+            padding: 1.25rem;
+            box-shadow: var(--scv-shadow-sm);
+        }
+        #scv-salary-page .scv-level-pill {
+            padding: 0.42rem 0.95rem;
+            border-radius: 999px;
+            border: 1px solid var(--scv-border);
+            background: var(--scv-surface);
+            color: var(--scv-text);
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-decoration: none;
+            transition: all 0.18s ease;
+        }
+        #scv-salary-page .scv-level-pill:hover {
+            border-color: #2563eb;
+            color: #2563eb;
+        }
+        #scv-salary-page .scv-level-pill.active {
+            background: linear-gradient(135deg, #2563eb, #0ea5e9);
+            border-color: transparent;
+            color: #ffffff;
+        }
+        #scv-salary-page .scv-sal-bar-wrap {
+            height: 8px;
+            border-radius: 999px;
+            background: var(--scv-border);
+            overflow: hidden;
+            position: relative;
+        }
+        #scv-salary-page .scv-sal-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #0ea5e9, #10b981);
+        }
+        #scv-salary-page .table {
+            color: var(--scv-text);
+            --bs-table-bg: transparent;
+            --bs-table-color: var(--scv-text);
+            --bs-table-border-color: var(--scv-border);
+        }
+        #scv-salary-page .scv-source-badge {
+            font-size: 0.74rem;
+            padding: 0.22rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.16);
+            color: #a7f3d0;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+    </style>
+}
+
+<div id="scv-salary-page" class="container-fluid px-3 px-lg-4 py-4">
+    <!-- Hero -->
+    <section class="scv-sal-hero mb-4">
+        <div class="row align-items-center g-3">
+            <div class="col-lg-8">
+                <div class="scv-source-badge mb-2">
+                    <i class="fas fa-database"></i>
+                    <span>@Model.SourceLabel</span>
+                </div>
+                <h1 class="h3 fw-bold mb-2 text-white">Thống kê Mức lương &amp; Thị trường IT Việt Nam</h1>
+                <p class="mb-0 text-white-50 small">
+                    So sánh mặt bằng lương theo cấp bậc (Intern → Senior), theo dõi nhu cầu Tech Stack thực tế trên SmartCV và định vị mức lương trước khi đàm phán Offer.
+                </p>
+            </div>
+            <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                <div class="px-3 py-2 rounded-3" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);">
+                    <div class="small text-white-50">Tin đang mở trên SmartCV</div>
+                    <div class="h4 fw-bold mb-0 text-white">@Model.TotalActiveJobs <span class="fs-6 fw-normal">tin</span></div>
+                </div>
+                <div class="px-3 py-2 rounded-3" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18);">
+                    <div class="small text-white-50">Tin công khai lương</div>
+                    <div class="h4 fw-bold mb-0 text-warning">@Model.TotalParsedSalaryJobs <span class="fs-6 fw-normal text-white-50">mẫu</span></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bộ lọc Cấp bậc & Khu vực -->
+    <section class="scv-sal-card mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="small fw-bold text-uppercase" style="color: var(--scv-text-muted);">Cấp bậc IT:</span>
+                @foreach (var lv in Model.AvailableLevels)
+                {
+                    var isAct = lv.Equals(Model.SelectedLevel, StringComparison.OrdinalIgnoreCase);
+                    <a href="/Career/SalaryInsights?level=@Uri.EscapeDataString(lv)&city=@Uri.EscapeDataString(Model.SelectedCity)"
+                       class="scv-level-pill @(isAct ? "active" : "")">@lv</a>
+                }
+            </div>
+            <form method="get" action="/Career/SalaryInsights" class="d-flex align-items-center gap-2">
+                <input type="hidden" name="level" value="@Model.SelectedLevel" />
+                <label for="cityFilter" class="small fw-semibold mb-0 text-nowrap" style="color: var(--scv-text-muted);">Khu vực:</label>
+                <select name="city" id="cityFilter" class="form-select form-select-sm" style="min-width: 170px;" onchange="this.form.submit()">
+                    <option value="">Toàn quốc</option>
+                    @foreach (var c in Model.AvailableCities)
+                    {
+                        <option value="@c" selected="@(Model.SelectedCity.Equals(c, StringComparison.OrdinalIgnoreCase))">@c</option>
+                    }
+                </select>
+                <a href="/Career/Orientation" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold text-nowrap">
+                    <i class="fas fa-compass me-1"></i>Định hướng nghề IT
+                </a>
+            </form>
+        </div>
+    </section>
+
+    <!-- Biểu đồ chính: Lương theo vị trí & Nhu cầu Tech Stack -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="scv-sal-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h2 class="h6 fw-bold mb-0">Mặt bằng lương IT cấp bậc <span class="text-primary">@Model.SelectedLevel</span></h2>
+                        <div class="small" style="color: var(--scv-text-muted);">Đơn vị: triệu VNĐ/tháng (Tối thiểu · Trung vị · Tối đa)</div>
+                    </div>
+                </div>
+                <div style="height: 360px;">
+                    <canvas id="salaryByRoleChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="scv-sal-card h-100">
+                <div class="mb-3">
+                    <h2 class="h6 fw-bold mb-0">Nhu cầu Tech Stack trên SmartCV</h2>
+                    <div class="small" style="color: var(--scv-text-muted);">Số tin tuyển dụng đang mở có đề cập kỹ năng</div>
+                </div>
+                <div style="height: 360px;">
+                    <canvas id="techDemandChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng chi tiết từng vị trí IT -->
+    <section class="scv-sal-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 class="h5 fw-bold mb-1">Chi tiết khoảng lương &amp; số lượng tin tuyển dụng (@Model.SelectedLevel)</h2>
+                <div class="small" style="color: var(--scv-text-muted);">Thanh màu hiển thị đúng khoảng lương từ <strong>Tối thiểu → Tối đa</strong> (chấm trắng đánh dấu <strong>Trung vị</strong>) trên cùng thang đo để dễ so sánh trực tiếp.</div>
+            </div>
+        </div>
+        @{
+            double globalMaxScale = Math.Max(Model.Roles.Any() ? Model.Roles.Max(x => x.MaxMillion) : 80.0, 10.0);
+        }
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="small text-uppercase" style="color: var(--scv-text-muted);">
+                        <th>Vị trí chuyên môn IT</th>
+                        <th style="min-width: 260px;">Khoảng lương (Min – Max)</th>
+                        <th class="text-center">Trung vị</th>
+                        <th class="text-center">Tin đang mở</th>
+                        <th>Nguồn dữ liệu</th>
+                        <th class="text-end">Hành động</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Roles)
+                    {
+                        var leftPct = Math.Clamp((r.MinMillion / globalMaxScale) * 100.0, 0, 96);
+                        var rightPct = Math.Clamp((r.MaxMillion / globalMaxScale) * 100.0, leftPct + 4, 100);
+                        var widthPct = Math.Max(rightPct - leftPct, 4);
+                        var medianPct = Math.Clamp((r.MedianMillion / globalMaxScale) * 100.0, leftPct, rightPct);
+                        <tr>
+                            <td class="fw-bold" style="font-size: 0.96rem;">@r.RoleName</td>
+                            <td style="min-width: 260px;">
+                                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                                    <span class="fw-bold" style="font-size: 0.98rem; color: var(--scv-text);">
+                                        @r.MinMillion.ToString("0.#") – @r.MaxMillion.ToString("0.#") <span class="fw-normal small" style="color: var(--scv-text-muted);">triệu</span>
+                                    </span>
+                                    <span class="small fw-semibold text-success" style="font-size: 0.78rem;">Max @r.MaxMillion.ToString("0.#") tr</span>
+                                </div>
+                                <div class="scv-sal-bar-wrap" style="height: 10px;" title="Tối thiểu @r.MinMillion.ToString("0.#") tr · Trung vị @r.MedianMillion.ToString("0.#") tr · Tối đa @r.MaxMillion.ToString("0.#") tr">
+                                    <div class="scv-sal-bar-fill" style="position: absolute; left: @leftPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%; width: @widthPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%;"></div>
+                                    <span style="position: absolute; top: 50%; left: @medianPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%; transform: translate(-50%, -50%); width: 10px; height: 10px; border-radius: 50%; background: #ffffff; border: 2px solid #1d4ed8; box-shadow: 0 0 0 2px rgba(37,99,235,0.25);"></span>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold" style="font-size: 0.96rem;">
+                                    @r.MedianMillion.ToString("0.#") tr
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                <span class="fw-bold" style="font-size: 1.08rem; color: var(--scv-text);">@r.ActiveJobsCount</span>
+                            </td>
+                            <td><span class="small fw-medium" style="color: var(--scv-text-muted);">@r.SourceBadge</span></td>
+                            <td class="text-end">
+                                <a href="/Home/Jobs?searchQuery=@Uri.EscapeDataString(r.SearchKeyword)" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                                    Tìm việc <i class="fas fa-arrow-right ms-1"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const roles = @Html.Raw(rolesJson);
+            const techs = @Html.Raw(techJson);
+
+            function getThemeColors() {
+                const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+                return {
+                    text: isDark ? '#cbd5e1' : '#334155',
+                    grid: isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)'
+                };
+            }
+
+            const colors = getThemeColors();
+
+            const roleCtx = document.getElementById('salaryByRoleChart');
+            if (roleCtx && typeof Chart !== 'undefined') {
+                new Chart(roleCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: roles.map(r => r.shortName || r.name),
+                        datasets: [
+                            { label: 'Tối thiểu (tr)', data: roles.map(r => r.min), backgroundColor: 'rgba(14, 165, 233, 0.55)', borderRadius: 6 },
+                            { label: 'Trung vị (tr)', data: roles.map(r => r.median), backgroundColor: 'rgba(37, 99, 235, 0.85)', borderRadius: 6 },
+                            { label: 'Tối đa (tr)', data: roles.map(r => r.max), backgroundColor: 'rgba(16, 185, 129, 0.72)', borderRadius: 6 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: colors.text } },
+                            tooltip: {
+                                callbacks: {
+                                    title: (items) => {
+                                        const idx = items?.[0]?.dataIndex ?? 0;
+                                        return roles[idx]?.name || '';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: { ticks: { color: colors.text, font: { size: 11, weight: '600' }, maxRotation: 0, minRotation: 0, autoSkip: false }, grid: { display: false } },
+                            y: { ticks: { color: colors.text }, grid: { color: colors.grid }, beginAtZero: true }
+                        }
+                    }
+                });
+            }
+
+            const techCtx = document.getElementById('techDemandChart');
+            if (techCtx && typeof Chart !== 'undefined') {
+                new Chart(techCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: techs.map(t => t.name),
+                        datasets: [{
+                            label: 'Số tin tuyển dụng',
+                            data: techs.map(t => t.count),
+                            backgroundColor: 'rgba(16, 185, 129, 0.78)',
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { color: colors.text, precision: 0 }, grid: { color: colors.grid }, beginAtZero: true },
+                            y: { ticks: { color: colors.text, font: { size: 11 } }, grid: { display: false } }
+                        }
+                    }
+                });
+            }
+        })();
+    </script>
+}

@@ -1,0 +1,92 @@
+{
+  "title": "Trắc nghiệm Định hướng Nghề nghiệp IT (6 Trục Năng Lực)",
+  "scaleLabels": [
+    "1 - Hoàn toàn không phù hợp",
+    "2 - Ít phù hợp",
+    "3 - Bình thường",
+    "4 - Khá phù hợp",
+    "5 - Rất đúng với tôi"
+  ],
+  "axes": [
+    {
+      "key": "backend",
+      "name": "Backend & Logic Hệ thống",
+      "shortName": "Backend / Logic",
+      "roleTitle": "Backend Developer (.NET / Java / Node.js)",
+      "searchKeyword": "Backend",
+      "description": "Bạn mạnh về tư duy cấu trúc dữ liệu, thiết kế API, tối ưu hiệu năng cơ sở dữ liệu và xử lý nghiệp vụ cốt lõi phía máy chủ.",
+      "techStack": ["C# / ASP.NET Core", "Java Spring Boot", "SQL Server / PostgreSQL", "Redis", "REST / Microservices"],
+      "salaryHint": "12 – 52 triệu/tháng"
+    },
+    {
+      "key": "frontend",
+      "name": "Frontend & Trải nghiệm Giao diện",
+      "shortName": "Frontend / UI",
+      "roleTitle": "Frontend / Mobile Developer (React / Vue / Flutter)",
+      "searchKeyword": "Frontend",
+      "description": "Bạn nhạy bén về thẩm mỹ, trải nghiệm người dùng (UX), thích nhìn thấy ngay sản phẩm trực quan tương tác mượt mà trên trình duyệt và thiết bị di động.",
+      "techStack": ["TypeScript", "React / Vue 3", "HTML5 / CSS3 / Tailwind", "Flutter", "Figma / UI-UX"],
+      "salaryHint": "11 – 48 triệu/tháng"
+    },
+    {
+      "key": "ai_data",
+      "name": "AI & Khoa học Dữ liệu",
+      "shortName": "AI / Data",
+      "roleTitle": "AI Engineer / Data Analyst & Engineer",
+      "searchKeyword": "AI",
+      "description": "Bạn hứng thú với toán học, thống kê, khai phá dữ liệu lớn, huấn luyện mô hình học máy (ML/LLM) và biến dữ liệu thô thành dự đoán có giá trị.",
+      "techStack": ["Python", "SQL / Power BI", "PyTorch / ONNX", "LLM / RAG", "FastAPI / Spark"],
+      "salaryHint": "14 – 68 triệu/tháng"
+    },
+    {
+      "key": "devops_sec",
+      "name": "Hạ tầng, Cloud & Bảo mật",
+      "shortName": "DevOps / Security",
+      "roleTitle": "DevOps / Cloud / Cybersecurity Engineer",
+      "searchKeyword": "DevOps",
+      "description": "Bạn thích tự động hóa triển khai (CI/CD), làm chủ Linux/Container, giám sát hệ thống chịu tải cao và săn tìm, vá các lỗ hổng bảo mật.",
+      "techStack": ["Docker / Kubernetes", "Linux", "AWS / Azure", "CI/CD GitHub Actions", "OWASP / Pentest"],
+      "salaryHint": "15 – 64 triệu/tháng"
+    },
+    {
+      "key": "ba_pm",
+      "name": "Phân tích Nghiệp vụ & Sản phẩm",
+      "shortName": "BA / Product",
+      "roleTitle": "IT Business Analyst (BA) / Product Owner",
+      "searchKeyword": "Business Analyst",
+      "description": "Bạn giao tiếp rõ ràng, thích lắng nghe bài toán kinh doanh, vẽ luồng quy trình (UML/BPMN), viết đặc tả tính năng và làm cầu nối giữa khách hàng với team kỹ thuật.",
+      "techStack": ["UML / BPMN / Draw.io", "SQL cơ bản", "Jira / Agile Scrum", "Figma Wireframe", "API Spec"],
+      "salaryHint": "12 – 54 triệu/tháng"
+    },
+    {
+      "key": "qa_test",
+      "name": "Kiểm thử & Đảm bảo Chất lượng",
+      "shortName": "QA / Tester",
+      "roleTitle": "QA / QC / Automation Test Engineer",
+      "searchKeyword": "Tester",
+      "description": "Bạn tỉ mỉ, có tư duy phản biện sắc bén, thích phát hiện các kịch bản biên (edge cases) mà lập trình viên bỏ sót và viết kịch bản tự động bảo vệ chất lượng sản phẩm.",
+      "techStack": ["Test Case / Bug Tracking", "Playwright / Selenium", "Postman / API Testing", "SQL", "CI Test Pipeline"],
+      "salaryHint": "10 – 42 triệu/tháng"
+    }
+  ],
+  "questions": [
+    { "id": 1,  "axis": "backend",    "text": "Tôi thích giải các bài toán thuật toán, tối ưu truy vấn SQL và thiết kế luồng xử lý dữ liệu chặt chẽ phía sau ứng dụng." },
+    { "id": 2,  "axis": "frontend",   "text": "Tôi dễ nhận ra các chi tiết lệch bố cục, màu sắc hoặc trải nghiệm thao tác chưa mượt trên website/ứng dụng di động." },
+    { "id": 3,  "axis": "ai_data",    "text": "Tôi thấy hứng thú khi phân tích bảng số liệu lớn, vẽ biểu đồ xu hướng hoặc thử nghiệm mô hình AI / học máy." },
+    { "id": 4,  "axis": "devops_sec", "text": "Tôi thích mày mò cấu hình máy chủ Linux, Docker, mạng máy tính hoặc tìm hiểu cách hệ thống chống tấn công bảo mật." },
+    { "id": 5,  "axis": "ba_pm",      "text": "Tôi thích trò chuyện với người dùng/khách hàng để làm rõ nhu cầu thực sự rồi phác thảo tài liệu tính năng cho cả nhóm." },
+    { "id": 6,  "axis": "qa_test",    "text": "Khi dùng một phần mềm mới, tôi thường vô thức thử nhập dữ liệu sai hoặc bấm nhanh nhiều lần xem hệ thống có bị lỗi không." },
+    { "id": 7,  "axis": "backend",    "text": "Tôi muốn xây dựng những API chịu tải tốt, phân quyền bảo mật rõ ràng và dễ mở rộng cho nhiều ứng dụng cùng gọi." },
+    { "id": 8,  "axis": "frontend",   "text": "Tôi thích tự tay biến bản thiết kế giao diện (Figma) thành màn hình sống động, hỗ trợ tốt cả Dark Mode và điện thoại." },
+    { "id": 9,  "axis": "ai_data",    "text": "Tôi sẵn sàng đọc tài liệu toán xác suất, thống kê hoặc nghiên cứu bài báo kỹ thuật để nâng độ chính xác của mô hình." },
+    { "id": 10, "axis": "devops_sec", "text": "Tôi thấy thỏa mãn khi tự động hóa quy trình build/deploy chỉ bằng 1 lệnh thay vì thao tác thủ công lặp đi lặp lại." },
+    { "id": 11, "axis": "ba_pm",      "text": "Tôi mạnh ở việc sắp xếp thứ tự ưu tiên công việc, điều phối tiến độ sprint và giải thích kỹ thuật bằng ngôn ngữ dễ hiểu." },
+    { "id": 12, "axis": "qa_test",    "text": "Tôi thích lập danh sách kiểm tra chi tiết (checklist), tái hiện lỗi từng bước rõ ràng và đảm bảo sản phẩm không lỗi trước khi ra mắt." },
+    { "id": 13, "axis": "backend",    "text": "Tôi thích làm việc với kiến trúc phần mềm (Clean Architecture, Design Patterns, hàng đợi bất đồng bộ) hơn là căn chỉnh giao diện." },
+    { "id": 14, "axis": "frontend",   "text": "Tôi có cảm hứng mạnh khi người dùng cuối khen giao diện dễ nhìn, trực quan và thao tác nhanh gọn." },
+    { "id": 15, "axis": "ai_data",    "text": "Tôi thích xử lý dữ liệu văn bản, âm thanh hoặc hành vi người dùng để tạo ra tính năng gợi ý thông minh." },
+    { "id": 16, "axis": "devops_sec", "text": "Khi hệ thống bị chậm hoặc sập dịch vụ, tôi thích đọc log, theo dõi CPU/RAM và khoanh vùng nút cổ chai hạ tầng." },
+    { "id": 17, "axis": "ba_pm",      "text": "Tôi quan tâm đến bài toán giá trị sản phẩm (ai sẽ dùng, giải quyết nỗi đau nào) ngang bằng hoặc hơn cả dòng code." },
+    { "id": 18, "axis": "qa_test",    "text": "Tôi muốn viết các bộ kiểm thử tự động (Unit/E2E test) chạy mỗi khi có code mới để phát hiện hồi quy sớm nhất." }
+  ]
+}

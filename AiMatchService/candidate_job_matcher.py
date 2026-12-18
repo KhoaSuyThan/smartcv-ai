@@ -411,29 +411,32 @@ def match_single_job(
         match_level = "Liên quan thấp"
         explanation = f"CV không có bất kỳ kỹ năng nào phù hợp với yêu cầu tuyển dụng của vị trí {job.title}."
 
-    # === QUY TẮC 1A (v2.1): PHẠT CHÉO VAI TRÒ KHI CHỈ KHỚP KỸ NĂNG PHỤ TRỢ CHUNG ===
-    # Chặn trường hợp lệch mảng Frontend <-> Backend nhưng trùng 1-2 từ khóa chung như REST API, Git, Agile...
+    # === QUY TẮC 0B: LỆCH MẢNG CHUYÊN MÔN VÀ CHỈ KHỚP KỸ NĂNG PHỤ TRỢ (Chuẩn NCKH RQ1 -> 0-32%: Liên quan thấp) ===
     elif role_mismatch and all_matched_are_auxiliary:
         final_score = min(base_score, 32)
         match_level = "Liên quan thấp"
-        explanation = f"Hồ sơ lệch mảng chuyên môn với vị trí {job.title} và chỉ trùng kỹ năng phụ trợ chung ({', '.join(matched_evidence[:3])}), thiếu kỹ năng cốt lõi."
+        explanation = f"Lệch mảng chuyên môn với vị trí {job.title} và chỉ trùng kỹ năng phụ trợ ({', '.join(matched_evidence[:3])})."
 
-    # === QUY TẮC 1: BẪY 1 TỪ KHÓA TỔNG QUÁT (GENERAL 1-EVIDENCE CAP) ===
-    # Nếu JD yêu cầu từ 3 kỹ năng trở lên mà CV chỉ có duy nhất <= 1 bằng chứng,
-    # BẤT KỂ cùng nhóm hay lệch nhóm, BẤT KỂ cosine cao thế nào: CHẶN TRẦN TỐI ĐA 38 ĐIỂM!
+    # === QUY TẮC 1: CHỈ KHỚP <= 1 KỸ NĂNG TRÊN JD NHIỀU YÊU CẦU (0-39%: Liên quan thấp) ===
     elif total_req_count >= 3 and len(matched_evidence) <= 1:
-        final_score = min(base_score, 38)
+        final_score = min(base_score, 35)
         match_level = "Liên quan thấp"
         one_skill_name = matched_evidence[0] if matched_evidence else "N/A"
         explanation = f"Hồ sơ chỉ có 1 bằng chứng kỹ năng ({one_skill_name}) trên tổng số {total_req_count} yêu cầu cốt lõi của vị trí {job.title}."
 
-    # === QUY TẮC 2: CHỈ LIỆT KÊ TỪ KHÓA MÀ 0 DỰ ÁN THỰC CHIẾN (SPAM CAP) ===
-    elif len(matched_evidence) >= 2 and len(proven_in_projects) == 0:
-        final_score = min(base_score, 40)
-        match_level = "Liên quan thấp"
-        explanation = f"CV có liệt kê kỹ năng ({', '.join(matched_evidence[:4])}) nhưng chưa thấy xuất hiện trong phần mô tả kinh nghiệm hoặc dự án thực tế."
+    # === QUY TẮC 1A: LỆCH MẢNG NHẸ TRONG IT NHƯNG CÓ KỸ NĂNG CHUYÊN MÔN CHỒNG LẤP -> 40-55% (Phù hợp một phần) ===
+    elif role_mismatch:
+        final_score = min(55, max(40, base_score))
+        match_level = "Phù hợp một phần"
+        explanation = f"Cùng ngành CNTT nhưng hơi lệch mảng với vị trí {job.title}. Đã khớp {len(matched_evidence)}/{total_req_count} kỹ năng; còn thiếu: {', '.join(missing_evidence[:3])}."
 
-    # === QUY TẮC 3: PHÙ HỢP CAO (YÊU CẦU ĐỒNG THỜI SEMANTIC + EVIDENCE + THỰC CHIẾN) ===
+    # === QUY TẮC 2: CÓ LIỆT KÊ KỸ NĂNG NHƯNG CHƯA CÓ BẰNG CHỨNG DỰ ÁN -> 40-50% (Phù hợp một phần) ===
+    elif len(matched_evidence) >= 2 and len(proven_in_projects) == 0:
+        final_score = min(50, max(40, base_score))
+        match_level = "Phù hợp một phần"
+        explanation = f"CV có liệt kê kỹ năng ({', '.join(matched_evidence[:4])}) nhưng chưa thấy mô tả trong phần kinh nghiệm hoặc dự án thực tế."
+
+    # === QUY TẮC 3: PHÙ HỢP CAO (70-100%, YÊU CẦU ĐỒNG THỜI SEMANTIC + EVIDENCE + THỰC CHIẾN) ===
     elif (
         semantic_sim >= 0.45 
         and (evidence_score >= 0.50 or len(matched_evidence) >= 3)
@@ -445,16 +448,17 @@ def match_single_job(
         if len(missing_evidence) >= 2 and final_score > 85:
             final_score = 85
         
-        if final_score >= 68:
+        if final_score >= 70:
             match_level = "Phù hợp cao"
             explanation = f"Độ tương thích ngữ nghĩa tốt ({round(semantic_sim, 2)}). Tìm thấy {len(matched_evidence)} kỹ năng phù hợp ({len(proven_in_projects)} kỹ năng có trong ngữ cảnh dự án/kinh nghiệm)."
         else:
+            final_score = max(40, final_score)
             match_level = "Phù hợp một phần"
             explanation = f"Có nền tảng liên quan ({round(semantic_sim, 2)}), nhưng còn thiếu một số yêu cầu: {', '.join(missing_evidence[:3])}."
 
-    # === QUY TẮC 4: PHÙ HỢP MỘT PHẦN ===
+    # === QUY TẮC 4: PHÙ HỢP MỘT PHẦN (40-69%) ===
     elif (semantic_sim >= 0.28 or len(matched_evidence) >= 2):
-        final_score = min(62, max(38, base_score))
+        final_score = min(66, max(40, base_score))
         match_level = "Phù hợp một phần"
         explanation = f"Đáp ứng một phần yêu cầu ({len(matched_evidence)}/{total_req_count} kỹ năng). Còn thiếu: {', '.join(missing_evidence[:3])}."
 
@@ -672,12 +676,15 @@ def _compute_hybrid_score_fast(
 
     if total_req_count >= 2 and matched_count == 0:
         return min(base_score, 25)
+    # Chuẩn NCKH RQ1: lệch mảng chuyên môn và chỉ khớp kỹ năng phụ trợ bị chặn <= 32% (đồng nhất 100% Vòng 2)
     if role_mismatch and all_matched_are_auxiliary:
         return min(base_score, 32)
     if total_req_count >= 3 and matched_count <= 1:
-        return min(base_score, 38)
+        return min(base_score, 35)
+    if role_mismatch:
+        return min(55, max(40, base_score))
     if matched_count >= 2 and proven_count == 0:
-        return min(base_score, 40)
+        return min(50, max(40, base_score))
     if (
         semantic_sim >= 0.45
         and (evidence_score >= 0.50 or matched_count >= 3)
@@ -687,9 +694,9 @@ def _compute_hybrid_score_fast(
         final_score = min(100, max(base_score, int(round(semantic_sim * 100))))
         if missing_count >= 2 and final_score > 85:
             final_score = 85
-        return final_score
+        return final_score if final_score >= 70 else max(40, final_score)
     if semantic_sim >= 0.28 or matched_count >= 2:
-        return min(62, max(38, base_score))
+        return min(66, max(40, base_score))
     return min(base_score, 35)
 
 

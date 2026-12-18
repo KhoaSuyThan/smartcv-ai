@@ -13,7 +13,7 @@ namespace DoAnCS.Models
         public int UserID { get; set; }
 
         [ForeignKey("UserID")]
-        public virtual User User { get; set; }
+        public virtual User User { get; set; } = null!;
 
         [Required]
         public DateTime RequestDate { get; set; } = DateTime.Now;

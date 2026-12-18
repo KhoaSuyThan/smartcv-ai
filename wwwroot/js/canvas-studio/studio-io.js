@@ -450,7 +450,8 @@
               // Đồng bộ nhãn ngôn ngữ dịch thuật & màu nền trang đang dùng
               const langBadge = document.getElementById('textLangSwitchVal');
               if (langBadge && appState.metadata?.lastTranslatedLanguage) {
-                langBadge.textContent = appState.metadata.lastTranslatedLanguage === 'en' ? 'EN ↔ VI' : 'VI ↔ EN';
+                const lCode = ({ vi: 'VI', en: 'EN', ja: 'JP', ko: 'KR', zh: 'CN' })[String(appState.metadata.lastTranslatedLanguage).toLowerCase()];
+                langBadge.textContent = lCode ? `Dịch · ${lCode}` : 'Dịch CV';
               }
               const firstBg = (appState.documentData?.pages?.[0]?.background || '#ffffff').toLowerCase();
               document.querySelectorAll('.sb-bg-presets .bg-preset-box').forEach(b => {

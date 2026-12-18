@@ -944,3 +944,215 @@
         padding: 1.15rem;
     }
 }
+
+/* ============================================================================
+   7. ĐÁNH GIÁ CÔNG TY IT 5 TIÊU CHÍ (COMPANY REVIEWS - LIGHT & DARK SAFE)
+   ============================================================================ */
+
+#scv-companies-page .scv-rating-chip,
+#scv-company-detail-page .scv-rating-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    margin-top: 0.32rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    text-decoration: none;
+}
+
+[data-bs-theme="dark"] #scv-companies-page .scv-rating-chip,
+[data-bs-theme="dark"] #scv-company-detail-page .scv-rating-chip {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.35);
+}
+
+#scv-companies-page .scv-rating-chip-sub {
+    font-weight: 500;
+    opacity: 0.9;
+}
+
+#scv-company-detail-page .scv-review-overview {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 14px;
+    padding: 1.15rem;
+}
+
+#scv-company-detail-page .scv-review-big-score {
+    font-size: 2.35rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--scv-text);
+}
+
+#scv-company-detail-page .scv-recommend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.78rem;
+    padding: 0.24rem 0.7rem;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+[data-bs-theme="dark"] #scv-company-detail-page .scv-recommend-pill {
+    color: #34d399;
+}
+
+#scv-company-detail-page .scv-criteria-row {
+    display: grid;
+    grid-template-columns: 165px 1fr 34px;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.84rem;
+}
+
+#scv-company-detail-page .scv-criteria-label {
+    color: var(--scv-text);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#scv-company-detail-page .scv-criteria-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--scv-border);
+    overflow: hidden;
+}
+
+#scv-company-detail-page .scv-criteria-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10b981, #f59e0b);
+}
+
+#scv-company-detail-page .scv-criteria-val {
+    font-weight: 700;
+    text-align: right;
+    color: var(--scv-text);
+}
+
+#scv-company-detail-page .scv-review-form {
+    background: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 14px;
+    padding: 1.15rem;
+}
+
+#scv-company-detail-page .scv-review-card {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: 12px;
+    padding: 0.9rem 1.05rem;
+}
+
+/* Thẻ Review nhỏ gọn nằm dưới Liên hệ & Địa điểm ở cột phải */
+#scv-company-detail-page .scv-review-compact-card {
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+    border-radius: var(--scv-radius-lg);
+    padding: 1rem 1.15rem;
+    box-shadow: var(--scv-shadow-sm);
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#scv-company-detail-page .scv-review-compact-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(245, 158, 11, 0.55);
+    box-shadow: var(--scv-shadow-md);
+}
+
+#scv-company-detail-page .scv-compact-stars-big {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 1.55rem;
+    line-height: 1;
+    filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.22));
+}
+
+#scv-company-detail-page .scv-compact-avg-num {
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: var(--scv-text);
+    line-height: 1;
+}
+
+#scv-company-detail-page .scv-compact-avg-den {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--scv-text-muted);
+    margin-left: 2px;
+}
+
+#scv-company-detail-page .scv-star-empty {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] #scv-company-detail-page .scv-star-empty {
+    color: #475569;
+}
+
+#scv-company-detail-page .scv-star-picker-row {
+    display: grid;
+    grid-template-columns: 130px 1fr 62px;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.35rem 0.6rem;
+    border-radius: 10px;
+    background: var(--scv-surface);
+    border: 1px solid var(--scv-border);
+}
+
+#scv-company-detail-page .scv-star-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    user-select: none;
+}
+
+#scv-company-detail-page .scv-star-slot {
+    font-size: 1.48rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+    transition: transform 0.12s ease;
+}
+
+#scv-company-detail-page .scv-star-slot:hover {
+    transform: scale(1.16);
+}
+
+#scv-company-detail-page .scv-star-val-badge {
+    text-align: right;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #d97706;
+}
+
+[data-bs-theme="dark"] #scv-company-detail-page .scv-star-val-badge {
+    color: #fbbf24;
+}
+
+@media (max-width: 575.98px) {
+    #scv-company-detail-page .scv-criteria-row {
+        grid-template-columns: 135px 1fr 30px;
+        font-size: 0.78rem;
+    }
+    #scv-company-detail-page .scv-star-picker-row {
+        grid-template-columns: 105px 1fr 54px;
+        gap: 0.45rem;
+    }
+    #scv-company-detail-page .scv-star-slot {
+        font-size: 1.28rem;
+    }
+}

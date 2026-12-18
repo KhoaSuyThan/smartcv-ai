@@ -15,7 +15,7 @@
 <head>
     <meta charset="utf-8" />
     <title>@(Model?.Title ?? "SmartCV")</title>
-    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
     <style>
         @@page {
@@ -31,7 +31,7 @@
             margin: 0;
             padding: 0;
             background: #ffffff;
-            font-family: 'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif;
+            font-family: 'Inter', 'Noto Sans', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'DejaVu Sans', sans-serif;
         }
         .print-a4-page {
             width: 794px;
@@ -109,7 +109,8 @@
                 pageEl.style.background = pg.background || '#ffffff';
 
                 (pg.elements || []).forEach(el => {
-                    if (el.isHidden || el.isPlaceholder) return;
+                    // Chỉ bỏ qua phần tử bị ẩn chủ động; giữ nguyên toàn bộ nội dung hiển thị trên Canvas (WYSIWYG 100%)
+                    if (el.isHidden) return;
 
                     const node = document.createElement('div');
                     node.style.position = 'absolute';
@@ -128,7 +129,7 @@
 
                     if (el.type === 'text') {
                         const ff = el.fontFamily || st.fontFamily;
-                        node.style.fontFamily = (ff ? ff + ', ' : '') + "'Inter', 'Noto Sans', sans-serif";
+                        node.style.fontFamily = (ff ? ff + ', ' : '') + "'Inter', 'Noto Sans', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif";
                         node.style.fontSize = (el.fontSize || st.fontSize || 12) + 'px';
                         node.style.fontWeight = el.fontWeight || st.fontWeight || '400';
                         node.style.fontStyle = el.fontStyle || st.fontStyle || 'normal';

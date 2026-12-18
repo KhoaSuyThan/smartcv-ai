@@ -16,12 +16,12 @@ namespace DoAnCS.Models
         public int JobID { get; set; }
 
         [ForeignKey("JobID")]
-        public virtual Job Job { get; set; }
+        public virtual Job Job { get; set; } = null!;
 
         public int ResumeID { get; set; }
 
         [ForeignKey("ResumeID")]
-        public virtual Resume Resume { get; set; }
+        public virtual Resume Resume { get; set; } = null!;
 
         /// <summary>Điểm phù hợp tổng thể (0-100)</summary>
         public int MatchScore { get; set; }

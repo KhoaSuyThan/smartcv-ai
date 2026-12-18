@@ -2193,5 +2193,388 @@
         "hidden": true
       }
     ]
+  },
+  {
+    "id": "js-31",
+    "title": "So sánh kỹ năng còn thiếu giữa CV và JD (Skill Gap)",
+    "difficulty": "Dễ",
+    "tags": [
+      "JavaScript",
+      "Set",
+      "Frontend",
+      "React",
+      "Vue"
+    ],
+    "prompt": "Viết hàm `findSkillGap(cvSkills, jdSkills)` trả về mảng các kỹ năng có trong `jdSkills` nhưng chưa có trong `cvSkills` (so sánh không phân biệt hoa/thường, giữ nguyên cách viết và thứ tự của `jdSkills`, loại trùng).",
+    "functionName": "findSkillGap",
+    "starterCode": "function findSkillGap(cvSkills, jdSkills) {\n  // Trả về danh sách kỹ năng JD còn thiếu\n  return [];\n}",
+    "solutionCode": "function findSkillGap(cvSkills, jdSkills) {\n  const owned = new Set(cvSkills.map(s => s.trim().toLowerCase()));\n  const seen = new Set();\n  const missing = [];\n  for (const s of jdSkills) {\n    const norm = s.trim().toLowerCase();\n    if (norm && !owned.has(norm) && !seen.has(norm)) {\n      seen.add(norm);\n      missing.push(s.trim());\n    }\n  }\n  return missing;\n}",
+    "explanation": "Chuẩn hóa `cvSkills` vào `Set` chữ thường để tra cứu O(1) và dùng `seen` tránh lặp phần tử trong kết quả.",
+    "testCases": [
+      {
+        "input": [
+          [
+            "React",
+            "HTML",
+            "CSS"
+          ],
+          [
+            "react",
+            "TypeScript",
+            "Docker",
+            "typescript"
+          ]
+        ],
+        "expected": [
+          "TypeScript",
+          "Docker"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            "C#",
+            "SQL"
+          ],
+          [
+            "c#",
+            "sql"
+          ]
+        ],
+        "expected": [],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          [
+            "Git",
+            "Linux"
+          ]
+        ],
+        "expected": [
+          "Git",
+          "Linux"
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-32",
+    "title": "Mô phỏng bộ lọc Debounce theo mốc thời gian",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Frontend",
+      "Performance",
+      "React",
+      "Vue"
+    ],
+    "prompt": "Cho mảng sự kiện gõ phím `events` gồm `[timestampMs, value]` đã sắp xếp tăng dần và độ trễ `delayMs`. Một sự kiện được thực thi nếu không có sự kiện nào khác xảy ra trong khoảng `delayMs` sau nó (tức `nextTime - curTime >= delayMs`, sự kiện cuối cùng luôn được thực thi). Trả về mảng các `value` được thực thi.",
+    "functionName": "simulateDebounce",
+    "starterCode": "function simulateDebounce(events, delayMs) {\n  // Trả về mảng value sẽ thực sự gọi API\n  return [];\n}",
+    "solutionCode": "function simulateDebounce(events, delayMs) {\n  const res = [];\n  for (let i = 0; i < events.length; i++) {\n    const isLast = i === events.length - 1;\n    if (isLast || events[i + 1][0] - events[i][0] >= delayMs) {\n      res.push(events[i][1]);\n    }\n  }\n  return res;\n}",
+    "explanation": "Mô phỏng đúng cơ chế trailing-edge debounce: chỉ phát sự kiện khi khoảng nghỉ tới lần gõ kế tiếp đạt ít nhất `delayMs`.",
+    "testCases": [
+      {
+        "input": [
+          [
+            [
+              0,
+              "r"
+            ],
+            [
+              100,
+              "re"
+            ],
+            [
+              200,
+              "rea"
+            ],
+            [
+              600,
+              "react"
+            ]
+          ],
+          300
+        ],
+        "expected": [
+          "rea",
+          "react"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              0,
+              "a"
+            ],
+            [
+              500,
+              "b"
+            ]
+          ],
+          300
+        ],
+        "expected": [
+          "a",
+          "b"
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          200
+        ],
+        "expected": [],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-33",
+    "title": "So sánh bằng sâu hai cấu trúc JSON (Deep Equal)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Recursion",
+      "Object",
+      "Frontend",
+      "Testing"
+    ],
+    "prompt": "Viết hàm `deepEqual(a, b)` kiểm tra 2 giá trị JSON (primitive, null, array, plain object) có bằng nhau sâu hay không (không phụ thuộc thứ tự khóa trong object).",
+    "functionName": "deepEqual",
+    "starterCode": "function deepEqual(a, b) {\n  // So sánh sâu 2 giá trị JSON\n  return false;\n}",
+    "solutionCode": "function deepEqual(a, b) {\n  if (a === b) return true;\n  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;\n  if (Array.isArray(a) !== Array.isArray(b)) return false;\n  if (Array.isArray(a)) {\n    if (a.length !== b.length) return false;\n    return a.every((v, i) => deepEqual(v, b[i]));\n  }\n  const ka = Object.keys(a), kb = Object.keys(b);\n  if (ka.length !== kb.length) return false;\n  return ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));\n}",
+    "explanation": "Kiểm tra nhánh primitive, phân biệt Array vs Object, rồi đệ quy so sánh từng khóa mà không phụ thuộc thứ tự key.",
+    "testCases": [
+      {
+        "input": [
+          {
+            "a": 1,
+            "b": [
+              2,
+              3
+            ]
+          },
+          {
+            "b": [
+              2,
+              3
+            ],
+            "a": 1
+          }
+        ],
+        "expected": true,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            1,
+            2
+          ],
+          {
+            "0": 1,
+            "1": 2
+          }
+        ],
+        "expected": false,
+        "hidden": false
+      },
+      {
+        "input": [
+          {
+            "a": 1,
+            "b": null
+          },
+          {
+            "a": 1,
+            "c": null
+          }
+        ],
+        "expected": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-34",
+    "title": "Hợp nhất phân trang phản hồi API không trùng ID",
+    "difficulty": "Trung bình",
+    "tags": [
+      "JavaScript",
+      "Frontend",
+      "Backend",
+      "API",
+      "Array"
+    ],
+    "prompt": "Khi tải trang tiếp theo của danh sách việc làm có thể bị trùng `id` do dữ liệu mới chèn lên đầu. Viết hàm `mergeUniqueById(existing, incoming)` giữ nguyên thứ tự `existing`, cập nhật item trùng `id` bằng bản mới nhất trong `incoming`, và nối các item mới chưa có vào cuối.",
+    "functionName": "mergeUniqueById",
+    "starterCode": "function mergeUniqueById(existing, incoming) {\n  // Hợp nhất không trùng id, cập nhật bản mới\n  return [];\n}",
+    "solutionCode": "function mergeUniqueById(existing, incoming) {\n  const map = new Map();\n  for (const item of existing) map.set(item.id, item);\n  for (const item of incoming) map.set(item.id, item);\n  return [...map.values()];\n}",
+    "explanation": "`Map.set` cập nhật giá trị tại chỗ khi khóa đã tồn tại mà không đổi vị trí ban đầu, còn khóa mới tự nối vào cuối.",
+    "testCases": [
+      {
+        "input": [
+          [
+            {
+              "id": 1,
+              "t": "Old"
+            },
+            {
+              "id": 2,
+              "t": "B"
+            }
+          ],
+          [
+            {
+              "id": 1,
+              "t": "New"
+            },
+            {
+              "id": 3,
+              "t": "C"
+            }
+          ]
+        ],
+        "expected": [
+          {
+            "id": 1,
+            "t": "New"
+          },
+          {
+            "id": 2,
+            "t": "B"
+          },
+          {
+            "id": 3,
+            "t": "C"
+          }
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [],
+          [
+            {
+              "id": 5,
+              "t": "X"
+            }
+          ]
+        ],
+        "expected": [
+          {
+            "id": 5,
+            "t": "X"
+          }
+        ],
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            {
+              "id": 1,
+              "t": "A"
+            }
+          ],
+          [
+            {
+              "id": 1,
+              "t": "A2"
+            }
+          ]
+        ],
+        "expected": [
+          {
+            "id": 1,
+            "t": "A2"
+          }
+        ],
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "id": "js-35",
+    "title": "Đếm số phòng phỏng vấn tối thiểu cần thiết (Meeting Rooms II)",
+    "difficulty": "Khó",
+    "tags": [
+      "JavaScript",
+      "Sorting",
+      "Intervals",
+      "Algorithm",
+      "Backend"
+    ],
+    "prompt": "Cho danh sách các khung giờ phỏng vấn `[start, end]` tại ngày hội IT Open Day. Một phòng có thể đón ứng viên tiếp theo nếu `start >= prevEnd`. Trả về số phòng phỏng vấn tối thiểu cần mở cùng lúc.",
+    "functionName": "minInterviewRooms",
+    "starterCode": "function minInterviewRooms(intervals) {\n  // Tìm số phòng tối thiểu cần thiết\n  return 0;\n}",
+    "solutionCode": "function minInterviewRooms(intervals) {\n  if (!intervals.length) return 0;\n  const starts = intervals.map(x => x[0]).sort((a, b) => a - b);\n  const ends = intervals.map(x => x[1]).sort((a, b) => a - b);\n  let rooms = 0, maxRooms = 0, e = 0;\n  for (let s = 0; s < starts.length; s++) {\n    while (e < ends.length && ends[e] <= starts[s]) { rooms--; e++; }\n    rooms++;\n    if (rooms > maxRooms) maxRooms = rooms;\n  }\n  return maxRooms;\n}",
+    "explanation": "Tách mảng `starts` và `ends` sắp xếp độc lập rồi dùng 2 con trỏ quét sự kiện (Sweep Line) đạt O(n log n).",
+    "testCases": [
+      {
+        "input": [
+          [
+            [
+              0,
+              30
+            ],
+            [
+              5,
+              10
+            ],
+            [
+              15,
+              20
+            ]
+          ]
+        ],
+        "expected": 2,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              7,
+              10
+            ],
+            [
+              2,
+              4
+            ]
+          ]
+        ],
+        "expected": 1,
+        "hidden": false
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              5
+            ],
+            [
+              5,
+              8
+            ],
+            [
+              2,
+              6
+            ]
+          ]
+        ],
+        "expected": 2,
+        "hidden": true
+      }
+    ]
   }
 ]

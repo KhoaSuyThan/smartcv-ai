@@ -4585,6 +4585,10 @@
     const btnTogglePreview = document.getElementById('btnToggleExportPreview');
     const exportPreviewViewport = document.getElementById('exportPreviewViewport');
     const exportPreviewIndicator = document.getElementById('exportPreviewPageIndicator');
+    const pdfSinglePageNav = document.getElementById('pdfSinglePageNav');
+    const btnPdfPrevPage = document.getElementById('btnPdfPrevPage');
+    const btnPdfNextPage = document.getElementById('btnPdfNextPage');
+    const btnPdfViewAllSelected = document.getElementById('btnPdfViewAllSelected');
     const btnPdfZoomOut = document.getElementById('btnPdfPreviewZoomOut');
     const btnPdfZoomIn = document.getElementById('btnPdfPreviewZoomIn');
     const pdfZoomValEl = document.getElementById('pdfPreviewZoomVal');
@@ -4593,32 +4597,65 @@
     const summaryEl = document.getElementById('exportSelectedSummary');
     const currentPageLabel = document.getElementById('exportCurrentPageLabel');
     let previewScale = 1.0;
+    let previewFocusPageNum = null; // null = xem tất cả trang đang tích; số >= 1 = xem đúng trang vừa click
+
+    function cloneCleanA4Surface(pageId, scale) {
+      const surfaceEl = document.getElementById(`surface_${pageId}`);
+      if (!surfaceEl) return null;
+      const cloned = surfaceEl.cloneNode(true);
+      cloned.removeAttribute('id');
+      cloned.classList.remove('show-grid', 'show-print-margins');
+      cloned.style.position = 'relative';
+      cloned.style.width = '794px';
+      cloned.style.height = '1123px';
+      cloned.style.transformOrigin = 'top left';
+      cloned.style.transform = `scale(${scale})`;
+      cloned.style.pointerEvents = 'none';
+      // Gỡ khung chọn/tay cầm biên tập nhưng giữ nguyên nội dung hiển thị khớp 100% với bản PDF in
+      cloned.querySelectorAll('.canvas-element.selected').forEach(n => n.classList.remove('selected'));
+      cloned.querySelectorAll('.resize-handle, .rotate-handle, .element-floating-bar, .marquee-selection-box').forEach(n => n.remove());
+      cloned.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
+      return cloned;
+    }
 
     function renderExportPdfPreview() {
       if (!exportPreviewViewport || !modalFullPreview || modalFullPreview.style.display !== 'flex') return;
       const pages = appState.documentData?.pages || [];
-      const selectedNums = getSelectedExportPageNumbers() || [];
-      const selectedPages = selectedNums
-        .map(num => ({ pageNum: num, page: pages[num - 1] }))
-        .filter(item => !!item.page);
+      let targetPages = [];
+
+      if (previewFocusPageNum && previewFocusPageNum >= 1 && previewFocusPageNum <= pages.length) {
+        targetPages = [{ pageNum: previewFocusPageNum, page: pages[previewFocusPageNum - 1] }];
+        if (pdfSinglePageNav) pdfSinglePageNav.classList.toggle('is-active', pages.length > 1);
+        if (btnPdfPrevPage) btnPdfPrevPage.disabled = previewFocusPageNum <= 1;
+        if (btnPdfNextPage) btnPdfNextPage.disabled = previewFocusPageNum >= pages.length;
+      } else {
+        previewFocusPageNum = null;
+        if (pdfSinglePageNav) pdfSinglePageNav.classList.remove('is-active');
+        const selectedNums = getSelectedExportPageNumbers() || [];
+        targetPages = selectedNums
+          .map(num => ({ pageNum: num, page: pages[num - 1] }))
+          .filter(item => !!item.page);
+      }
 
       exportPreviewViewport.innerHTML = '';
       if (pdfZoomValEl) pdfZoomValEl.textContent = `${Math.round(previewScale * 100)}%`;
 
-      if (selectedPages.length === 0) {
+      if (targetPages.length === 0) {
         if (exportPreviewIndicator) exportPreviewIndicator.textContent = '0 trang';
         exportPreviewViewport.innerHTML = '<div style="color:#94a3b8;font-size:14px;padding:48px 16px;text-align:center;">Chọn ít nhất 1 trang để xem trước bản in A4.</div>';
         return;
       }
 
       if (exportPreviewIndicator) {
-        exportPreviewIndicator.textContent = `${selectedPages.length} trang`;
+        exportPreviewIndicator.textContent = previewFocusPageNum
+          ? `Trang ${previewFocusPageNum} / ${pages.length}`
+          : `${targetPages.length} trang`;
       }
 
       const scaledW = Math.round(794 * previewScale);
       const scaledH = Math.round(1123 * previewScale);
 
-      selectedPages.forEach(item => {
+      targetPages.forEach(item => {
         const wrap = document.createElement('div');
         wrap.className = 'pdf-preview-page-wrap';
 
@@ -4632,30 +4669,19 @@
         slot.style.width = `${scaledW}px`;
         slot.style.height = `${scaledH}px`;
 
-        const surfaceEl = document.getElementById(`surface_${item.page.id}`);
-        if (surfaceEl) {
-          const cloned = surfaceEl.cloneNode(true);
-          cloned.removeAttribute('id');
-          cloned.classList.remove('show-grid', 'show-print-margins');
-          cloned.style.position = 'relative';
-          cloned.style.width = '794px';
-          cloned.style.height = '1123px';
-          cloned.style.transformOrigin = 'top left';
-          cloned.style.transform = `scale(${previewScale})`;
-          cloned.style.pointerEvents = 'none';
-          cloned.querySelectorAll('.is-placeholder-node').forEach(n => n.remove());
-          cloned.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
-          slot.appendChild(cloned);
-        }
+        const cloned = cloneCleanA4Surface(item.page.id, previewScale);
+        if (cloned) slot.appendChild(cloned);
 
         wrap.appendChild(slot);
         exportPreviewViewport.appendChild(wrap);
       });
     }
 
-    function openFullExportPreview() {
+    function openFullExportPreview(focusPageNum = null) {
       if (!modalFullPreview) return;
+      previewFocusPageNum = (typeof focusPageNum === 'number' && focusPageNum >= 1) ? focusPageNum : null;
       modalFullPreview.style.display = 'flex';
+      exportPreviewViewport.scrollTop = 0;
       renderExportPdfPreview();
     }
 
@@ -4726,37 +4752,65 @@
       if (currentPageLabel) currentPageLabel.textContent = `Trang hiện tại (Trang ${activeIdx + 1})`;
 
       pagesGrid.innerHTML = '';
-      const scaleX = 72 / 794;
-      const scaleY = 102 / 1123;
+      const thumbW = 106;
+      const thumbH = 150;
+      const thumbScale = thumbW / 794;
+      const scaleX = thumbW / 794;
+      const scaleY = thumbH / 1123;
 
       pages.forEach((pg, idx) => {
-        const tile = document.createElement('label');
+        const pageNum = idx + 1;
+        const cbId = `exportPageCb_${pageNum}`;
+        const tile = document.createElement('div');
         tile.className = 'export-page-tile checked';
+
         const cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.id = cbId;
         cb.value = pg.id;
-        cb.dataset.pageNum = String(idx + 1);
+        cb.dataset.pageNum = String(pageNum);
         cb.checked = true;
+        cb.title = `Chọn xuất Trang ${pageNum}`;
 
+        // Khung Live Preview thu nhỏ thực tế của trang CV — click để xem toàn bộ trang đó
         const mini = document.createElement('div');
-        mini.className = 'export-page-mini';
+        mini.className = 'export-page-mini force-light-card';
         mini.style.backgroundColor = pg.background || '#ffffff';
-        (pg.elements || []).forEach(el => {
-          if (el.isHidden) return;
-          const m = document.createElement('div');
-          m.style.position = 'absolute';
-          m.style.left = `${Math.round((el.x || 0) * scaleX)}px`;
-          m.style.top = `${Math.round((el.y || 0) * scaleY)}px`;
-          m.style.width = `${Math.max(2, Math.round((el.width || 20) * scaleX))}px`;
-          m.style.height = `${Math.max(1, Math.round((el.height || 8) * scaleY))}px`;
-          m.style.backgroundColor = el.type === 'shape' ? (el.fill && el.fill !== 'transparent' ? el.fill : (el.stroke || '#cbd5e1')) : (el.color || '#64748b');
-          m.style.opacity = '0.75';
-          mini.appendChild(m);
+        mini.title = `Nhấn để xem toàn bộ Trang ${pageNum}`;
+
+        const clonedLive = cloneCleanA4Surface(pg.id, thumbScale);
+        if (clonedLive) {
+          mini.appendChild(clonedLive);
+        } else {
+          // Fallback nhẹ nếu DOM trang chưa kịp dựng
+          (pg.elements || []).forEach(el => {
+            if (el.isHidden) return;
+            const m = document.createElement('div');
+            m.style.position = 'absolute';
+            m.style.left = `${Math.round((el.x || 0) * scaleX)}px`;
+            m.style.top = `${Math.round((el.y || 0) * scaleY)}px`;
+            m.style.width = `${Math.max(2, Math.round((el.width || 20) * scaleX))}px`;
+            m.style.height = `${Math.max(1, Math.round((el.height || 8) * scaleY))}px`;
+            m.style.backgroundColor = el.type === 'shape' ? (el.fill && el.fill !== 'transparent' ? el.fill : (el.stroke || '#cbd5e1')) : (el.color || '#64748b');
+            m.style.opacity = '0.75';
+            mini.appendChild(m);
+          });
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'export-page-zoom-overlay';
+        overlay.innerHTML = '<span class="export-page-zoom-pill"><i class="fa-solid fa-magnifying-glass-plus"></i> Xem trang</span>';
+        mini.appendChild(overlay);
+
+        mini.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openFullExportPreview(pageNum);
         });
 
-        const lbl = document.createElement('span');
+        const lbl = document.createElement('label');
         lbl.className = 'export-page-label';
-        lbl.textContent = `Trang ${idx + 1}`;
+        lbl.htmlFor = cbId;
+        lbl.textContent = `Trang ${pageNum}`;
 
         cb.addEventListener('change', () => {
           tile.classList.toggle('checked', cb.checked);
@@ -4860,7 +4914,30 @@
     });
 
     if (btnTogglePreview) {
-      btnTogglePreview.addEventListener('click', openFullExportPreview);
+      btnTogglePreview.addEventListener('click', () => openFullExportPreview(null));
+    }
+    if (btnPdfPrevPage) {
+      btnPdfPrevPage.addEventListener('click', () => {
+        if (previewFocusPageNum && previewFocusPageNum > 1) {
+          previewFocusPageNum--;
+          renderExportPdfPreview();
+        }
+      });
+    }
+    if (btnPdfNextPage) {
+      btnPdfNextPage.addEventListener('click', () => {
+        const total = (appState.documentData?.pages || []).length;
+        if (previewFocusPageNum && previewFocusPageNum < total) {
+          previewFocusPageNum++;
+          renderExportPdfPreview();
+        }
+      });
+    }
+    if (btnPdfViewAllSelected) {
+      btnPdfViewAllSelected.addEventListener('click', () => {
+        previewFocusPageNum = null;
+        renderExportPdfPreview();
+      });
     }
     if (btnCloseFullPreview) {
       btnCloseFullPreview.addEventListener('click', closeFullExportPreview);
@@ -4878,7 +4955,7 @@
     }
     if (btnPdfZoomIn) {
       btnPdfZoomIn.addEventListener('click', () => {
-        previewScale = Math.min(1.3, +(previewScale + 0.1).toFixed(2));
+        previewScale = Math.min(1.5, +(previewScale + 0.1).toFixed(2));
         renderExportPdfPreview();
       });
     }
@@ -4984,21 +5061,38 @@
       btnCloseShortcuts.addEventListener('click', () => { modalShortcuts.style.display = 'none'; });
     }
 
-    // 3. Nhân bản CV theo vị trí ứng tuyển (SMARTCV-7 API /Resume/GetAvailableJobs & /Resume/CreateJobVersion)
+    // 3. Nhân bản CV 2 chế độ (Tạo bản CV mới hoặc Trang tiếp theo — /api/canvas-studio/ai/tailor-clone)
     const btnTailor = document.getElementById('btnSbTailorForJob');
     const modalTailor = document.getElementById('modalTailorJdStudio');
     const btnCloseTailor = document.getElementById('btnCloseTailorModal');
     const btnCancelTailor = document.getElementById('btnCancelTailorModal');
     const btnSubmitTailor = document.getElementById('btnSubmitTailorModal');
     const jobSelect = document.getElementById('tailorJobSelect');
+    const roleInput = document.getElementById('tailorTargetRoleInput');
     const titleInput = document.getElementById('tailorVersionTitle');
+    const titleWrap = document.getElementById('tailorTitleWrap');
+    const useAiSwitch = document.getElementById('tailorUseAiSwitch');
+    const newInfoWrap = document.getElementById('tailorNewInfoWrap');
+    const newInfoInput = document.getElementById('tailorNewInfoNotes');
+    const loadingBox = document.getElementById('tailorLoadingBox');
     const errBox = document.getElementById('tailorErrorMsg');
 
     let loadedJobsCache = null;
+    let tailorPageIndices = [0];
+
+    const renderTailorPageScope = () => {
+      if (typeof Studio.renderAiPageScopeBar === 'function') {
+        Studio.renderAiPageScopeBar('tailorPageScopeBar', tailorPageIndices, (nextIndices) => {
+          tailorPageIndices = nextIndices;
+          renderTailorPageScope();
+        }, { label: 'Trang nguồn:' });
+      }
+    };
 
     function closeTailorModal() {
       if (modalTailor) modalTailor.style.display = 'none';
       if (errBox) errBox.style.display = 'none';
+      if (loadingBox) loadingBox.style.display = 'none';
     }
 
     if (btnCloseTailor) btnCloseTailor.addEventListener('click', closeTailorModal);
@@ -5009,13 +5103,29 @@
       });
     }
 
-    if (jobSelect && titleInput) {
+    function syncDestModeUi() {
+      const dest = document.querySelector('input[name="tailorDestinationMode"]:checked')?.value || 'new_resume';
+      if (titleWrap) titleWrap.style.display = dest === 'new_resume' ? 'block' : 'none';
+      renderTailorPageScope();
+    }
+    document.querySelectorAll('input[name="tailorDestinationMode"]').forEach(r => {
+      r.addEventListener('change', syncDestModeUi);
+    });
+
+    if (useAiSwitch && newInfoWrap) {
+      useAiSwitch.addEventListener('change', () => {
+        newInfoWrap.style.display = useAiSwitch.checked ? 'block' : 'none';
+      });
+    }
+
+    if (jobSelect) {
       jobSelect.addEventListener('change', () => {
         const opt = jobSelect.options[jobSelect.selectedIndex];
         if (opt && opt.value) {
           const jTitle = opt.dataset.jobTitle || '';
           const cName = opt.dataset.companyName || '';
-          titleInput.value = `CV ${jTitle}${cName ? ' - ' + cName : ''}`.slice(0, 120);
+          if (roleInput) roleInput.value = jTitle;
+          if (titleInput) titleInput.value = `CV ${jTitle}${cName ? ' - ' + cName : ''}`.slice(0, 120);
         }
       });
     }
@@ -5023,7 +5133,9 @@
     if (btnTailor && modalTailor) {
       btnTailor.addEventListener('click', async () => {
         if (errBox) errBox.style.display = 'none';
-        if (titleInput) titleInput.value = `${(appState.title || 'CV Canvas').replace(/^CV Canvas:\s*/i, '')} (Phiên bản ứng tuyển)`;
+        if (titleInput) titleInput.value = `${(appState.title || 'CV Canvas').replace(/^CV Canvas:\s*/i, '')} (Phiên bản mới)`;
+        tailorPageIndices = [typeof Studio.getActivePageIndex === 'function' ? Studio.getActivePageIndex() : 0];
+        syncDestModeUi();
         modalTailor.style.display = 'flex';
 
         if (!loadedJobsCache && jobSelect) {
@@ -5031,15 +5143,11 @@
           try {
             const res = await fetch('/Resume/GetAvailableJobs');
             const json = await res.json();
-            if (json.success && Array.isArray(json.data)) {
-              loadedJobsCache = json.data;
-            } else {
-              loadedJobsCache = [];
-            }
+            loadedJobsCache = (json.success && Array.isArray(json.data)) ? json.data : [];
           } catch {
             loadedJobsCache = [];
           }
-          jobSelect.innerHTML = '<option value="">-- Tự đặt tên phiên bản (không gắn tin cụ thể) --</option>';
+          jobSelect.innerHTML = '<option value="">-- Tự nhập vị trí mục tiêu --</option>';
           loadedJobsCache.forEach(j => {
             const opt = document.createElement('option');
             opt.value = j.jobId;
@@ -5054,46 +5162,120 @@
 
     if (btnSubmitTailor) {
       btnSubmitTailor.addEventListener('click', async () => {
+        const destMode = document.querySelector('input[name="tailorDestinationMode"]:checked')?.value || 'new_resume';
+        const useAi = useAiSwitch ? useAiSwitch.checked : true;
         const verTitle = (titleInput?.value || '').trim();
-        if (!verTitle) {
+        const targetRole = (roleInput?.value || '').trim();
+        const newNotes = (newInfoInput?.value || '').trim();
+
+        if (destMode === 'new_resume' && !verTitle) {
           if (errBox) { errBox.textContent = 'Vui lòng nhập tên phiên bản CV mới.'; errBox.style.display = 'block'; }
           return;
         }
+        if (useAi && !targetRole && !newNotes && !(jobSelect && jobSelect.value)) {
+          if (errBox) { errBox.textContent = 'Hãy chọn việc làm, nhập vị trí mục tiêu mới hoặc nhập kỹ năng/dự án mới để AI điều chỉnh (hoặc tắt công tắc AI để sao chép nguyên mẫu).'; errBox.style.display = 'block'; }
+          return;
+        }
+
         if (errBox) errBox.style.display = 'none';
+        if (loadingBox) loadingBox.style.display = 'block';
         btnSubmitTailor.disabled = true;
 
         try {
-          if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+          if ((appState.saveStatus === 'dirty' || appState.isSaving) && typeof saveDocumentToServer === 'function') {
             await saveDocumentToServer(false);
           }
-          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-          const selOpt = jobSelect && jobSelect.value ? jobSelect.options[jobSelect.selectedIndex] : null;
-          const payload = {
-            rootResumeId: appState.documentId || appState.resumeId,
-            versionTitle: verTitle,
-            targetJobId: selOpt ? parseInt(selOpt.value, 10) : null,
-            targetJobTitle: selOpt?.dataset.jobTitle || null,
-            targetCompanyName: selOpt?.dataset.companyName || null
-          };
 
-          const res = await fetch('/Resume/CreateJobVersion', {
+          const selOpt = jobSelect && jobSelect.value ? jobSelect.options[jobSelect.selectedIndex] : null;
+          const cleanSelected = typeof Studio.normalizePageIndices === 'function'
+            ? Studio.normalizePageIndices(tailorPageIndices)
+            : tailorPageIndices;
+          const totalPages = (appState.documentData?.pages || []).length;
+          const targetDocId = appState.documentId || appState.resumeId;
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+          const res = await fetch(`/api/canvas-studio/ai/tailor-clone/${targetDocId}`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'RequestVerificationToken': csrfToken
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify({
+              destinationMode: destMode,
+              newTitle: verTitle || null,
+              targetRole: targetRole || null,
+              targetJobId: selOpt && selOpt.value ? parseInt(selOpt.value, 10) : null,
+              newInfoNotes: newNotes || null,
+              useAiTailor: useAi,
+              sourcePageIndex: cleanSelected[0] || 0,
+              onlySelectedPage: destMode === 'new_resume' && cleanSelected.length < totalPages,
+              selectedPageIndices: cleanSelected
+            })
           });
+
           const data = await res.json().catch(() => ({}));
-          if (res.ok && data.success && data.newResumeId) {
-            closeTailorModal();
-            window.open(`/Resume/Studio/${data.newResumeId}`, '_blank');
-          } else {
-            throw new Error(data.message || 'Không thể tạo phiên bản CV.');
+          if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể tạo phiên bản CV mới.');
+          }
+
+          closeTailorModal();
+
+          if (data.mode === 'new_resume' && data.redirectUrl) {
+            window.location.href = data.redirectUrl;
+            return;
+          }
+
+          const rawNewPages = Array.isArray(data.newPagesData) && data.newPagesData.length > 0
+            ? data.newPagesData
+            : (data.newPageData ? [data.newPageData] : []);
+
+          if (data.mode === 'next_page' && rawNewPages.length > 0) {
+            pushUndoSnapshot();
+            appState.documentData = appState.documentData || { width: 794, height: 1123, pages: [] };
+
+            let firstAddedPage = null;
+            rawNewPages.forEach(rawPg => {
+              let runtimeNewPage = rawPg;
+              if (window.CanvasDataAdapter?.toRuntimeState) {
+                const adapted = window.CanvasDataAdapter.toRuntimeState({
+                  designDocument: { pages: [rawPg] },
+                  general: {},
+                  sections: []
+                });
+                if (adapted?.documentData?.pages?.[0]) {
+                  runtimeNewPage = adapted.documentData.pages[0];
+                }
+              }
+              runtimeNewPage.pageIndex = appState.documentData.pages.length + 1;
+              appState.documentData.pages.push(runtimeNewPage);
+              if (!firstAddedPage) firstAddedPage = runtimeNewPage;
+            });
+
+            if (firstAddedPage) {
+              appState.activePageId = firstAddedPage.id;
+              renderA4Pages();
+              setActivePage(firstAddedPage.id);
+              updatePageCounter();
+              if (typeof window.cycleMockSaveState === 'function') window.cycleMockSaveState('dirty');
+              if (typeof Studio.evaluateCvCompleteness === 'function') Studio.evaluateCvCompleteness();
+
+              setTimeout(() => {
+                const card = document.getElementById(`a4Card_${firstAddedPage.id}`) ||
+                             document.querySelector(`.a4-page-card[data-page-id="${firstAddedPage.id}"]`);
+                if (card && typeof card.scrollIntoView === 'function') {
+                  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }, 80);
+
+              if (typeof saveDocumentToServer === 'function') {
+                await saveDocumentToServer(false);
+              }
+            }
           }
         } catch (err) {
           if (errBox) { errBox.textContent = err.message; errBox.style.display = 'block'; }
         } finally {
+          if (loadingBox) loadingBox.style.display = 'none';
           btnSubmitTailor.disabled = false;
         }
       });

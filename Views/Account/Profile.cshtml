@@ -12,7 +12,7 @@
     string roleIcon = isAdmin ? "bi-shield-lock-fill" : (isRecruiter ? "bi-building" : "bi-person-fill");
 
     var defaultAvt = "https://cdn2.fptshop.com.vn/small/avatar_trang_1_cd729c335b.jpg";
-    string tParam = Context.Request.Query["t"];
+    string tParam = Context.Request.Query["t"].ToString();
     string activeTab = "info";
     if (tParam == "password") activeTab = "password";
     else if (tParam == "employer" && !isAdmin && !isRecruiter) activeTab = "employer";
@@ -1477,7 +1477,7 @@
                                                         }
                                                         else
                                                         {
-                                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới."><i class="bi bi-plus-circle"></i><span>Tạo mới</span></a>
+                                                            <a href="/Resume/CanvasTemplates" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" title="Tạo bản CV mới với trình thiết kế Canvas Studio."><i class="bi bi-plus-circle"></i><span>Tạo mới</span></a>
                                                         }
                                                         <button type="button" id="btnCopy_@cv.ResumeID" class="btn btn-sm btn-outline-success rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1 @(cv.IsPublic ? "" : "d-none")" style="font-size: 0.76rem;" onclick="copyPublicLink('@cv.Slug')"><i class="bi bi-link-45deg"></i><span>Copy Link</span></button>
                                                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.76rem;" onclick="window.SmartCvShareManager && window.SmartCvShareManager.openModal(@cv.ResumeID)" title="Quản lý Slug, Passcode, Thu hồi link"><i class="bi bi-sliders"></i><span>Chia sẻ</span></button>
@@ -1725,7 +1725,7 @@
                                         }
                                         else
                                         {
-                                            <a href="/Resume/VueTemplates" class="btn btn-sm btn-light text-secondary rounded-circle p-2" title="CV tạo bằng trình Beta cũ không còn hỗ trợ sửa trực tiếp. Bấm để tạo CV mới.">
+                                            <a href="/Resume/CanvasTemplates" class="btn btn-sm btn-light text-secondary rounded-circle p-2" title="Tạo bản CV mới với trình thiết kế Canvas Studio.">
                                                 <i class="bi bi-plus-circle small"></i>
                                             </a>
                                         }

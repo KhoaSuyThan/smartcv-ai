@@ -52,6 +52,22 @@
                                 <span class="fw-semibold" style="color: var(--scv-text);">@safeEmployer</span>
                             }
                         </span>
+                        @{
+                            int compRevCount = ViewBag.CompanyReviewCount is int cRev ? cRev : 0;
+                            double compRevAvg = ViewBag.CompanyReviewAvg is double dRev ? dRev : 0;
+                            int compRecPct = ViewBag.CompanyRecommendPercent is int pRev ? pRev : 0;
+                        }
+                        @if (compRevCount > 0 && ViewBag.CompanyID != null)
+                        {
+                            <a href="/Companies/Details/@ViewBag.CompanyID#company-reviews"
+                               class="badge rounded-pill text-decoration-none d-inline-flex align-items-center gap-1 px-2 py-1"
+                               style="background: rgba(245, 158, 11, 0.14); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); font-size: 0.74rem;"
+                               title="Xem @compRevCount đánh giá ẩn danh 5 tiêu chí về @safeEmployer">
+                                <i class="fas fa-star text-warning" aria-hidden="true"></i>
+                                <span>@compRevAvg.ToString("0.0")</span>
+                                <span class="opacity-75">(@compRevCount · @compRecPct% khuyến nghị)</span>
+                            </a>
+                        }
                         <span class="scv-jd-dot d-none d-sm-inline-block" aria-hidden="true"></span>
                         <span class="d-inline-flex align-items-center gap-1">
                             <i class='bx bx-map fs-5' style="color: var(--scv-accent);" aria-hidden="true"></i>
@@ -196,6 +212,9 @@
                                 <div class="min-w-0">
                                     <span class="scv-jd-info-label">Mức lương</span>
                                     <span class="scv-jd-info-val scv-jd-info-val--success">@(string.IsNullOrEmpty(Model.job_salary) ? "Thỏa thuận" : Model.job_salary)</span>
+                                    <a href="/Career/SalaryInsights" class="d-block small text-decoration-none mt-1" style="font-size: 0.74rem; color: var(--scv-accent);">
+                                        <i class="fas fa-chart-column me-1"></i>So sánh mặt bằng lương IT →
+                                    </a>
                                 </div>
                             </div>
 
@@ -528,9 +547,86 @@
                                 <div class="p-3 rounded-3" style="background: var(--scv-warning-bg); border: 1px solid var(--scv-warning-border);">
                                     <div class="fw-bold mb-1" style="color: var(--scv-text);">Chưa có CV nào</div>
                                     <p class="small mb-2" style="color: var(--scv-text-secondary);">Bạn cần có ít nhất 1 CV để ứng tuyển vào vị trí này.</p>
-                                    <a href="/Resume/VueTemplates" class="btn btn-primary btn-sm fw-semibold">Tạo CV ngay</a>
+                                    <a href="/Resume/CanvasTemplates" class="btn btn-primary btn-sm fw-semibold">Tạo CV ngay</a>
                                 </div>
                             }
+                        }
+
+                        @{
+                            var screeningQuestions = ViewBag.ScreeningQuestions as List<DoAnCS.Models.Dtos.ScreeningQuestionItem>
+                                ?? new List<DoAnCS.Models.Dtos.ScreeningQuestionItem>();
+                        }
+                        @if (screeningQuestions.Any())
+                        {
+                            <div class="mt-3 pt-3 border-top" style="border-color: var(--scv-border) !important;" id="applyScreeningSection">
+                                <div class="small fw-bold text-uppercase mb-2 d-flex align-items-center gap-2" style="color: var(--scv-text-muted); font-size: 0.74rem;">
+                                    <i class="fas fa-clipboard-question" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                                    <span>Câu hỏi sàng lọc từ Nhà tuyển dụng</span>
+                                </div>
+                                <div class="d-flex flex-column gap-2">
+                                    @for (int sqIdx = 0; sqIdx < screeningQuestions.Count; sqIdx++)
+                                    {
+                                        var sq = screeningQuestions[sqIdx];
+                                        <div class="p-2 rounded-3 border js-screening-item"
+                                             data-qid="@sq.Id"
+                                             data-question="@sq.Question"
+                                             data-type="@sq.Type"
+                                             data-required="@(sq.Required ? "true" : "false")"
+                                             style="background: var(--scv-surface-muted, rgba(148,163,184,0.08)); border-color: var(--scv-border) !important;">
+                                            <label class="form-label small fw-semibold mb-1 d-block" style="color: var(--scv-text);">
+                                                @(sqIdx + 1). @sq.Question
+                                                @if (sq.Required)
+                                                {
+                                                    <span class="text-danger">*</span>
+                                                }
+                                            </label>
+                                            @if (string.Equals(sq.Type, "yesno", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <div class="d-flex gap-3">
+                                                    <div class="form-check mb-0">
+                                                        <input class="form-check-input js-sq-radio" type="radio" name="sq_@sq.Id" id="sq_yes_@sqIdx" value="Có" />
+                                                        <label class="form-check-label small" for="sq_yes_@sqIdx">Có</label>
+                                                    </div>
+                                                    <div class="form-check mb-0">
+                                                        <input class="form-check-input js-sq-radio" type="radio" name="sq_@sq.Id" id="sq_no_@sqIdx" value="Không" />
+                                                        <label class="form-check-label small" for="sq_no_@sqIdx">Không</label>
+                                                    </div>
+                                                </div>
+                                            }
+                                            else if (string.Equals(sq.Type, "checkbox", StringComparison.OrdinalIgnoreCase) && sq.Options.Any())
+                                            {
+                                                <div class="d-flex flex-wrap gap-3">
+                                                    @for (int oIdx = 0; oIdx < sq.Options.Count; oIdx++)
+                                                    {
+                                                        var opt = sq.Options[oIdx];
+                                                        <div class="form-check mb-0">
+                                                            <input class="form-check-input js-sq-checkbox" type="checkbox" name="sq_@sq.Id" id="sq_chk_@(sqIdx)_@oIdx" value="@opt" />
+                                                            <label class="form-check-label small" for="sq_chk_@(sqIdx)_@oIdx">@opt</label>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                            else if (string.Equals(sq.Type, "radio", StringComparison.OrdinalIgnoreCase) && sq.Options.Any())
+                                            {
+                                                <div class="d-flex flex-wrap gap-3">
+                                                    @for (int oIdx = 0; oIdx < sq.Options.Count; oIdx++)
+                                                    {
+                                                        var opt = sq.Options[oIdx];
+                                                        <div class="form-check mb-0">
+                                                            <input class="form-check-input js-sq-radio" type="radio" name="sq_@sq.Id" id="sq_rad_@(sqIdx)_@oIdx" value="@opt" />
+                                                            <label class="form-check-label small" for="sq_rad_@(sqIdx)_@oIdx">@opt</label>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <input type="text" class="form-control form-control-sm js-sq-input" maxlength="500" placeholder="Nhập câu trả lời ngắn gọn của bạn..." />
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            </div>
                         }
                     </form>
                 </div>
@@ -617,6 +713,37 @@
                         return;
                     }
 
+                    // Thu thập câu trả lời sàng lọc (nếu tin tuyển dụng có gắn câu hỏi)
+                    const screeningItems = applyForm.querySelectorAll('.js-screening-item');
+                    const screeningAnswers = [];
+                    for (const el of screeningItems) {
+                        const qid = el.getAttribute('data-qid') || '';
+                        const question = el.getAttribute('data-question') || '';
+                        const type = el.getAttribute('data-type') || 'text';
+                        const isReq = el.getAttribute('data-required') === 'true';
+                        let ans = '';
+                        if (type === 'yesno' || type === 'radio') {
+                            const checked = el.querySelector('.js-sq-radio:checked');
+                            ans = checked ? checked.value : '';
+                        } else if (type === 'checkbox') {
+                            const checkedList = Array.from(el.querySelectorAll('.js-sq-checkbox:checked')).map(c => c.value);
+                            ans = checkedList.join(', ');
+                        } else {
+                            const inp = el.querySelector('.js-sq-input');
+                            ans = inp ? inp.value.trim() : '';
+                        }
+                        if (isReq && !ans) {
+                            const msg = 'Vui lòng trả lời câu hỏi bắt buộc: "' + question + '"';
+                            if (typeof Swal !== 'undefined') {
+                                Swal.fire({ icon: 'warning', title: 'Thiếu thông tin sàng lọc', text: msg });
+                            } else {
+                                alert(msg);
+                            }
+                            return;
+                        }
+                        screeningAnswers.push({ questionId: qid, question: question, answer: ans });
+                    }
+
                     btnSubmit.disabled = true;
                     const originalHtml = btnSubmit.innerHTML;
                     btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Đang gửi...';
@@ -627,7 +754,8 @@
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 JobId: parseInt(document.getElementById('jobIdInput').value),
-                                ResumeId: parseInt(selectedCv.value)
+                                ResumeId: parseInt(selectedCv.value),
+                                ScreeningAnswersJson: screeningAnswers.length > 0 ? JSON.stringify(screeningAnswers) : null
                             })
                         });
 

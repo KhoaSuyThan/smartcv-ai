@@ -22,6 +22,7 @@ namespace DoAnCS.Services
         private readonly HttpClient _httpClient;
         private readonly ILogger<OllamaService> _logger;
         private readonly bool _isEnabled;
+        private readonly IOllamaConcurrencyGate? _concurrencyGate;
         private static string? _cachedModel = null;
         private static DateTime _lastModelCheck = DateTime.MinValue;
         private static readonly string[] PriorityModels = new[]
@@ -34,7 +35,11 @@ namespace DoAnCS.Services
             "deepseek-r1:7b"
         };
 
-        public OllamaService(IHttpClientFactory httpClientFactory, ILogger<OllamaService> logger, IConfiguration? configuration = null)
+        public OllamaService(
+            IHttpClientFactory httpClientFactory,
+            ILogger<OllamaService> logger,
+            IConfiguration? configuration = null,
+            IOllamaConcurrencyGate? concurrencyGate = null)
         {
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(180); // Đảm bảo đủ thời gian cho tác vụ suy luận LLM
@@ -44,6 +49,19 @@ namespace DoAnCS.Services
             var baseUrl = AppRuntimeHelper.GetOllamaBaseUrl(configuration).TrimEnd('/') + "/";
             _httpClient.BaseAddress = new Uri(baseUrl);
             _logger = logger;
+            _concurrencyGate = concurrencyGate;
+        }
+
+        private async Task<IDisposable?> AcquireSlotOrThrowAsync(CancellationToken ct)
+        {
+            if (_concurrencyGate == null) return null;
+            var lease = await _concurrencyGate.TryAcquireAsync(ct);
+            if (lease == null)
+            {
+                throw new TimeoutException(
+                    $"Ollama Local đang quá tải (đạt giới hạn {_concurrencyGate.MaxConcurrentRequests} luồng song song).");
+            }
+            return lease;
         }
 
         public async Task<bool> IsAvailableAsync()
@@ -195,6 +213,7 @@ namespace DoAnCS.Services
             };
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
 
             var res = await _httpClient.PostAsync("api/generate", content, cts.Token);
@@ -272,6 +291,7 @@ namespace DoAnCS.Services
 
             var sw = Stopwatch.StartNew();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(payload), Encoding.UTF8, "application/json");
             var res = await _httpClient.PostAsync("api/chat", content, cts.Token);
             res.EnsureSuccessStatusCode();
@@ -322,6 +342,7 @@ namespace DoAnCS.Services
             };
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
 
             var res = await _httpClient.PostAsync("api/generate", content, cts.Token);
@@ -406,6 +427,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
 
             _logger.LogInformation("[OllamaService] Bắt đầu gửi yêu cầu sinh Cover Letter tới model: {Model}", model);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)); // Cho phép tối đa 2 phút, chống ngắt giữa chừng
+            using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
 
             var res = await _httpClient.PostAsync("api/generate", content, cts.Token);
@@ -422,12 +444,15 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
         /// Nạp trước model vào GPU VRAM ngay khi người dùng bước vào phòng phỏng vấn
         /// Giúp triệt tiêu hoàn toàn thời gian chờ khởi động model khi gửi câu trả lời
         /// </summary>
-        public async Task PreloadModelAsync(string keepAlive = "5m")
+        public async Task PreloadModelAsync(string keepAlive = "5m", string? preferredModel = null)
         {
             if (!_isEnabled) return;
             try
             {
-                string? model = await GetActiveModelAsync();
+                // Ưu tiên nạp đúng model Admin cấu hình trên /Admin/GeminiConfig thay vì đoán mặc định
+                string? model = !string.IsNullOrWhiteSpace(preferredModel)
+                    ? preferredModel.Trim()
+                    : await GetActiveModelAsync();
                 if (string.IsNullOrEmpty(model)) return;
 
                 var requestBody = new

@@ -36,6 +36,12 @@ public class SpeechTranscriptionResult
 }
 
 public interface IAIService {
+    /// <summary>Đọc cặp (Provider, ModelId) hiện hành mà Admin đã cấu hình cho Tier Free hoặc Pro.</summary>
+    Task<AiModelSelection> GetActiveModelSelectionAsync(bool isPro = false);
+
+    /// <summary>Kiểm tra trạng thái công tắc tổng "Dự phòng Cloud AI (Groq)" trên trang cấu hình Admin.</summary>
+    Task<bool> IsCloudFallbackEnabledAsync();
+
     Task<string> GenerateContent(string prompt, bool isPro = false, string? systemInstruction = null, double? temperature = null, bool responseJson = false);
     Task<AiGenerationMetadataResult> GenerateContentWithMetadataAsync(
         string prompt,
@@ -43,7 +49,8 @@ public interface IAIService {
         string? systemInstruction = null,
         double? temperature = null,
         bool responseJson = false,
-        bool preferGroqFallback = false);
+        bool preferGroqFallback = false,
+        bool? allowCloudFallbackOverride = null);
     Task<SpeechTranscriptionResult> TranscribeAudioWithGroqAsync(
         Stream audioStream,
         string fileName,

@@ -921,5 +921,203 @@
         11.5
       ]
     ]
+  },
+  {
+    "id": "sql-26",
+    "title": "Tìm tin tuyển dụng chưa có bất kỳ ứng viên nào nộp hồ sơ",
+    "difficulty": "Dễ",
+    "tags": [
+      "SQL",
+      "LEFT JOIN",
+      "NULL",
+      "Backend"
+    ],
+    "prompt": "Trả về `job_id`, `title` của những tin tuyển dụng trong bảng `jobs` chưa có bản ghi nào trong `applications`, sắp xếp theo `job_id` tăng dần.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT j.job_id, j.title\nFROM jobs j\n-- Tìm tin chưa có hồ sơ ứng tuyển\n;",
+    "solutionSql": "SELECT j.job_id, j.title FROM jobs j LEFT JOIN applications a ON j.job_id = a.job_id WHERE a.app_id IS NULL ORDER BY j.job_id ASC;",
+    "orderSensitive": true,
+    "explanation": "Anti-Join với `LEFT JOIN ... WHERE a.app_id IS NULL` phát hiện tin chưa có lượt ứng tuyển.",
+    "expectedColumns": [
+      "job_id",
+      "title"
+    ],
+    "expectedRows": [
+      [
+        13,
+        "QA Engineer"
+      ]
+    ]
+  },
+  {
+    "id": "sql-27",
+    "title": "Đếm số tin đang mở và đã đóng theo từng công ty (Pivot CASE)",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "CASE WHEN",
+      "GROUP BY",
+      "Data",
+      "BI"
+    ],
+    "prompt": "Trả về `company_name`, `active_jobs`, `closed_jobs` cho toàn bộ công ty trong `companies`, sắp xếp theo `company_name` tăng dần.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT c.company_name,\n       SUM(CASE WHEN j.is_active = 1 THEN 1 ELSE 0 END) AS active_jobs,\n       SUM(CASE WHEN j.is_active = 0 THEN 1 ELSE 0 END) AS closed_jobs\nFROM companies c\nLEFT JOIN jobs j ON c.company_id = j.company_id\n-- GROUP BY và ORDER BY\n;",
+    "solutionSql": "SELECT c.company_name, SUM(CASE WHEN j.is_active = 1 THEN 1 ELSE 0 END) AS active_jobs, SUM(CASE WHEN j.is_active = 0 THEN 1 ELSE 0 END) AS closed_jobs FROM companies c LEFT JOIN jobs j ON c.company_id = j.company_id GROUP BY c.company_id, c.company_name ORDER BY c.company_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Conditional Aggregation bằng `SUM(CASE WHEN ...)` giúp xoay cột thống kê chỉ trong 1 lần quét.",
+    "expectedColumns": [
+      "company_name",
+      "active_jobs",
+      "closed_jobs"
+    ],
+    "expectedRows": [
+      [
+        "CloudVN",
+        1,
+        0
+      ],
+      [
+        "FinSoft",
+        0,
+        1
+      ],
+      [
+        "TechViet",
+        2,
+        0
+      ]
+    ]
+  },
+  {
+    "id": "sql-28",
+    "title": "Thống kê số ứng viên đạt điểm >= 85 theo từng công ty",
+    "difficulty": "Trung bình",
+    "tags": [
+      "SQL",
+      "LEFT JOIN",
+      "COUNT",
+      "Backend",
+      "Data"
+    ],
+    "prompt": "Lấy `company_name` và `high_score_apps` (số hồ sơ có `score >= 85`, kể cả công ty có `0`), sắp xếp `high_score_apps DESC, company_name ASC`.",
+    "setupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES (1,'TechViet','HCM'),(2,'CloudVN','HN'),(3,'FinSoft','HCM');\nINSERT INTO jobs VALUES\n  (10,1,'Backend .NET',2500,1),\n  (11,1,'Frontend Vue',2000,1),\n  (12,2,'AI Engineer',3000,1),\n  (13,3,'QA Engineer',1800,0);\nINSERT INTO applications VALUES\n  (1,10,'Khoa',88),(2,10,'Dat',74),(3,11,'Linh',91),(4,12,'An',95),(5,12,'Tuan',82);\n",
+    "starterSql": "SELECT c.company_name, COUNT(a.app_id) AS high_score_apps\nFROM companies c\n-- LEFT JOIN jobs và applications với điều kiện score >= 85\n;",
+    "solutionSql": "SELECT c.company_name, COUNT(a.app_id) AS high_score_apps FROM companies c LEFT JOIN jobs j ON c.company_id = j.company_id LEFT JOIN applications a ON j.job_id = a.job_id AND a.score >= 85 GROUP BY c.company_id, c.company_name ORDER BY high_score_apps DESC, c.company_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Đặt điều kiện `a.score >= 85` ngay trong mệnh đề `ON` của `LEFT JOIN` để giữ nguyên công ty có 0 hồ sơ đạt ngưỡng.",
+    "expectedColumns": [
+      "company_name",
+      "high_score_apps"
+    ],
+    "expectedRows": [
+      [
+        "TechViet",
+        2
+      ],
+      [
+        "CloudVN",
+        1
+      ],
+      [
+        "FinSoft",
+        0
+      ]
+    ]
+  },
+  {
+    "id": "sql-29",
+    "title": "Tính tổng quỹ lương và chênh lệch so với trung bình phòng ban",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "Window Function",
+      "Data",
+      "Backend"
+    ],
+    "prompt": "Với mỗi nhân viên, trả về `full_name`, `dept_id`, `salary` và `dept_avg` (`ROUND(AVG(salary) OVER (PARTITION BY dept_id), 1)`), sắp xếp `dept_id ASC, salary DESC, full_name ASC`.",
+    "setupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Marketing'),(3,'Sales'),(4,'HR');\nINSERT INTO employees VALUES\n  (1,'An',1,3200,NULL,2021),\n  (2,'Binh',1,2600,1,2022),\n  (3,'Chi',1,2900,1,2023),\n  (4,'Dung',2,2100,NULL,2021),\n  (5,'Em',2,1800,4,2024),\n  (6,'Giang',3,2500,NULL,2022),\n  (7,'Huy',3,2500,6,2023);\n",
+    "starterSql": "SELECT full_name, dept_id, salary,\n       -- Dùng AVG(...) OVER (PARTITION BY dept_id)\nFROM employees;",
+    "solutionSql": "SELECT full_name, dept_id, salary, ROUND(AVG(salary) OVER (PARTITION BY dept_id), 1) AS dept_avg FROM employees ORDER BY dept_id ASC, salary DESC, full_name ASC;",
+    "orderSensitive": true,
+    "explanation": "Window Function cho phép giữ nguyên từng dòng nhân viên trong khi vẫn gắn giá trị tổng hợp của cả phòng ban.",
+    "expectedColumns": [
+      "full_name",
+      "dept_id",
+      "salary",
+      "dept_avg"
+    ],
+    "expectedRows": [
+      [
+        "An",
+        1,
+        3200,
+        2900
+      ],
+      [
+        "Chi",
+        1,
+        2900,
+        2900
+      ],
+      [
+        "Binh",
+        1,
+        2600,
+        2900
+      ],
+      [
+        "Dung",
+        2,
+        2100,
+        1950
+      ],
+      [
+        "Em",
+        2,
+        1800,
+        1950
+      ],
+      [
+        "Giang",
+        3,
+        2500,
+        2500
+      ],
+      [
+        "Huy",
+        3,
+        2500,
+        2500
+      ]
+    ]
+  },
+  {
+    "id": "sql-30",
+    "title": "Tìm khách hàng chi tiêu lớn hơn 50% tổng doanh thu toàn hệ thống",
+    "difficulty": "Khó",
+    "tags": [
+      "SQL",
+      "CTE",
+      "HAVING",
+      "Data",
+      "BI"
+    ],
+    "prompt": "Chỉ tính đơn `PAID`, trả về `name` và `total_spent` của khách hàng có tổng chi tiêu lớn hơn `50%` tổng doanh thu `PAID` toàn hệ thống.",
+    "setupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES (1,'Lan','HCM'),(2,'Minh','HN'),(3,'Nam','HCM'),(4,'Oanh','DN');\nINSERT INTO orders VALUES\n  (101,1,500,'PAID','2026-01-10'),\n  (102,1,700,'PAID','2026-02-12'),\n  (103,2,400,'CANCELLED','2026-01-15'),\n  (104,2,900,'PAID','2026-02-20'),\n  (105,3,300,'PAID','2026-02-25'),\n  (106,1,200,'PAID','2026-03-01');\n",
+    "starterSql": "WITH totals AS (\n  -- Tổng PAID theo khách hàng\n)\nSELECT name, total_spent FROM totals\n-- So sánh với 0.5 * tổng toàn hệ thống\n;",
+    "solutionSql": "WITH totals AS (SELECT c.name, SUM(o.amount) AS total_spent FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'PAID' GROUP BY c.customer_id, c.name) SELECT name, total_spent FROM totals WHERE total_spent > 0.5 * (SELECT SUM(total_spent) FROM totals);",
+    "orderSensitive": false,
+    "explanation": "CTE giúp tránh viết lặp biểu thức tổng hợp khi so sánh chi tiêu từng khách với tổng toàn hệ thống.",
+    "expectedColumns": [
+      "name",
+      "total_spent"
+    ],
+    "expectedRows": [
+      [
+        "Lan",
+        1400
+      ]
+    ]
   }
 ]

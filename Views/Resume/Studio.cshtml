@@ -18,7 +18,7 @@
     <!-- Google Fonts Canva Top Fonts & Font Awesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Mulish:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Quicksand:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&family=Source+Serif+4:ital,wght@0,400;0,600;0,700;1,400&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
     <!-- SmartCV Canvas Studio CSS -->
@@ -76,16 +76,17 @@
             border-radius: 16px;
             box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.22);
         }
-        /* Hộp thoại Xem trước bản in A4 cỡ lớn có cuộn dọc */
+        /* Hộp thoại Xem trước bản in A4 cỡ lớn phủ trọn chiều cao khung nhìn (không bị co 80% theo vh) */
         .pdf-full-preview-card {
-            width: min(980px, 96vw);
-            height: 92vh;
+            width: min(1360px, 100%);
+            height: 100%;
+            max-height: 100%;
             display: flex;
             flex-direction: column;
             background: #ffffff;
             color: #111827;
             border: 1px solid #e5e7eb;
-            border-radius: 16px;
+            border-radius: 14px;
             overflow: hidden;
             box-shadow: 0 28px 60px -12px rgba(15, 23, 42, 0.32);
         }
@@ -333,12 +334,12 @@
         .canva-export-card .export-pages-grid {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px;
-            padding: 10px;
+            gap: 12px;
+            padding: 12px;
             border-radius: 10px;
             background: #f9fafb;
             border: 1px solid #e5e7eb;
-            max-height: 175px;
+            max-height: 240px;
             overflow-y: auto;
         }
         .canva-export-card .export-page-tile {
@@ -346,13 +347,16 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
             padding: 6px;
-            border-radius: 8px;
+            border-radius: 10px;
             border: 1.5px solid #e5e7eb;
             background: #ffffff;
-            cursor: pointer;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+        }
+        .canva-export-card .export-page-tile:hover {
+            border-color: #93c5fd;
+            transform: translateY(-1px);
         }
         .canva-export-card .export-page-tile.checked {
             border-color: #2563eb;
@@ -360,26 +364,97 @@
         }
         .canva-export-card .export-page-tile input[type="checkbox"] {
             position: absolute;
-            top: 6px;
-            left: 6px;
+            top: 9px;
+            left: 9px;
             accent-color: #2563eb;
-            width: 14px;
-            height: 14px;
-            z-index: 2;
+            width: 15px;
+            height: 15px;
+            z-index: 4;
+            cursor: pointer;
         }
         .canva-export-card .export-page-mini {
             position: relative;
-            width: 72px;
-            height: 102px;
-            border: 1px solid #e5e7eb;
-            border-radius: 4px;
+            width: 106px;
+            height: 150px;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
             overflow: hidden;
-            background: #ffffff;
+            background: #ffffff !important;
+            cursor: zoom-in;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        }
+        .canva-export-card .export-page-zoom-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.42);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            z-index: 3;
+            pointer-events: none;
+        }
+        .canva-export-card .export-page-mini:hover .export-page-zoom-overlay {
+            opacity: 1;
+        }
+        .canva-export-card .export-page-zoom-pill {
+            background: rgba(255, 255, 255, 0.96);
+            color: #1d4ed8;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
         .canva-export-card .export-page-label {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 600;
             color: #374151;
+            cursor: pointer;
+            user-select: none;
+            margin: 0;
+        }
+        .pdf-single-page-nav {
+            display: none;
+            align-items: center;
+            gap: 6px;
+        }
+        .pdf-single-page-nav.is-active {
+            display: inline-flex;
+        }
+        .pdf-single-nav-btn {
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            border-radius: 7px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        .pdf-single-nav-btn:hover:not(:disabled) {
+            border-color: #3b82f6;
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+        .pdf-single-nav-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        [data-bs-theme="dark"] .pdf-single-nav-btn {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .pdf-single-nav-btn:hover:not(:disabled) {
+            background: rgba(37, 99, 235, 0.22);
+            border-color: #3b82f6;
+            color: #93c5fd;
         }
         .canva-filename-group {
             display: flex;
@@ -734,6 +809,182 @@
             flex-direction: row !important;
         }
 
+        /* Cụm nút chọn kiểu gạch đầu dòng & khung co giãn cho modal AI Viết Lại */
+        .scv-rewrite-list-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+        .scv-rewrite-list-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 22px;
+            min-width: 24px;
+            padding: 0 6px;
+            border-radius: 5px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #cbd5e1;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            line-height: 1;
+            transition: all 0.12s ease;
+        }
+        .scv-rewrite-list-btn:hover {
+            border-color: #a855f7;
+            color: #e9d5ff;
+            background: #1e1b4b;
+        }
+        .scv-rewrite-list-btn.active {
+            border-color: #9333ea;
+            background: #9333ea;
+            color: #ffffff;
+        }
+        .scv-rewrite-box {
+            border-radius: 8px;
+            padding: 11px 12px;
+            font-size: 13px;
+            line-height: 1.55;
+            min-height: 82px;
+            max-height: 220px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            position: relative;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        .scv-rewrite-box-orig {
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+            white-space: pre-wrap;
+        }
+        .scv-rewrite-box-ai {
+            background: #0f172a;
+            border: 1px solid #a855f7;
+            color: #f1f5f9;
+        }
+        .scv-rewrite-style-row {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 5px;
+            overflow-x: auto;
+        }
+        .scv-rewrite-style-row .rewrite-style-chip {
+            flex: 1 1 auto;
+            white-space: nowrap;
+            font-size: 11.5px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #cbd5e1;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .scv-rewrite-style-row .rewrite-style-chip.active {
+            background: #9333ea;
+            border-color: #9333ea;
+            color: #ffffff;
+        }
+        /* Bộ chọn trang AI 1 hàng cố định dạng Dropdown Checkbox (gọn cả khi CV 10+ trang) */
+        .scv-page-scope-bar {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 10px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            position: relative;
+        }
+        .scv-page-scope-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .scv-page-dd { position: relative; flex: 1 1 auto; min-width: 0; }
+        .scv-page-dd-trigger {
+            width: 100%; height: 30px; padding: 0 10px; border-radius: 8px;
+            border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
+            font-size: 12px; font-weight: 600; display: flex; align-items: center;
+            justify-content: space-between; gap: 8px; cursor: pointer;
+            transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        }
+        .scv-page-dd-trigger:hover, .scv-page-dd.open .scv-page-dd-trigger {
+            border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+        }
+        .scv-page-dd-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; flex: 1 1 auto; min-width: 0; }
+        .scv-page-dd-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .scv-page-dd-count { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        .scv-page-dd-caret { font-size: 10px; color: #64748b; transition: transform 0.15s ease; }
+        .scv-page-dd.open .scv-page-dd-caret { transform: rotate(180deg); color: #2563eb; }
+        .scv-page-dd-menu {
+            display: none; position: absolute; top: calc(100% + 5px); left: 0; right: 0;
+            background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px;
+            box-shadow: 0 14px 30px -6px rgba(15, 23, 42, 0.18); z-index: 1095; overflow: hidden;
+        }
+        .scv-page-dd.open .scv-page-dd-menu { display: block; }
+        .scv-page-dd-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+        .scv-page-dd-quick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .scv-page-dd-quick-btn { border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; cursor: pointer; line-height: 1.4; }
+        .scv-page-dd-quick-btn:hover { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
+        .scv-page-dd-done-btn { border: none; background: #2563eb; color: #ffffff; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 6px; cursor: pointer; line-height: 1.4; }
+        .scv-page-dd-list { max-height: 210px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+        .scv-page-dd-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font-size: 12px; color: #1e293b; cursor: pointer; user-select: none; }
+        .scv-page-dd-item:hover { background: #f1f5f9; }
+        .scv-page-dd-item:has(input:checked) { background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+        .scv-page-dd-item input[type="checkbox"] { accent-color: #2563eb; width: 14px; height: 14px; margin: 0; flex-shrink: 0; cursor: pointer; }
+        .scv-page-dd-item-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
+        .scv-page-dd-active-tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #e0f2fe; color: #0369a1; flex-shrink: 0; }
+        /* Thẻ chọn 5 ngôn ngữ kèm nhãn Beta */
+        .scv-lang-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
+        .scv-lang-card {
+            position: relative; display: flex; align-items: center; gap: 8px; padding: 9px 10px;
+            border-radius: 10px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; user-select: none;
+            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .scv-lang-card:hover { border-color: #93c5fd; background: #f0f9ff; }
+        .scv-lang-card:has(input:checked) { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12); }
+        .scv-lang-card input[type="radio"] { accent-color: #2563eb; flex-shrink: 0; margin: 0; }
+        .scv-lang-code { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 20px; padding: 0 5px; border-radius: 5px; background: #e2e8f0; color: #1e293b; font-size: 10.5px; font-weight: 800; flex-shrink: 0; }
+        .scv-lang-card:has(input:checked) .scv-lang-code { background: #2563eb; color: #ffffff; }
+        .scv-lang-beta-badge {
+            position: absolute; top: 4px; right: 5px; font-size: 9px; font-weight: 700; line-height: 1.2;
+            padding: 1px 5px; border-radius: 999px; background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; pointer-events: none;
+        }
+        /* Nút thu gọn / mở rộng Gợi ý tối ưu hồ sơ */
+        .sb-tips-toggle-btn {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 8px 10px; border-radius: 9px; border: 1px solid #e2e8f0; background: #f8fafc;
+            color: #1e293b; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
+        }
+        .sb-tips-toggle-btn:hover { border-color: #93c5fd; background: #eff6ff; }
+        .sb-tips-count-badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+        .sb-tips-count-badge.is-ok { background: #dcfce7; color: #15803d; border-color: #bbf7d0; }
+        .sb-tips-chevron { font-size: 11px; color: #64748b; transition: transform 0.18s ease; }
+        .sb-tips-toggle-btn[aria-expanded="true"] .sb-tips-chevron { transform: rotate(180deg); }
+        .studio-light-modal input::placeholder, .studio-light-modal textarea::placeholder { color: #94a3b8 !important; opacity: 0.65 !important; }
+        [data-bs-theme="dark"] .scv-page-scope-bar { background: #0f172a; border-color: #334155; }
+        [data-bs-theme="dark"] .scv-page-scope-label { color: #cbd5e1; }
+        [data-bs-theme="dark"] .scv-page-dd-trigger, [data-bs-theme="dark"] .scv-page-dd-menu { background: #1e293b; border-color: #334155; color: #f8fafc; }
+        [data-bs-theme="dark"] .scv-page-dd-head { background: #0f172a; border-bottom-color: #334155; }
+        [data-bs-theme="dark"] .scv-page-dd-quick-btn { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+        [data-bs-theme="dark"] .scv-page-dd-item { color: #e2e8f0; }
+        [data-bs-theme="dark"] .scv-page-dd-item:hover { background: #334155; }
+        [data-bs-theme="dark"] .scv-page-dd-item:has(input:checked) { background: rgba(37, 99, 235, 0.25); color: #93c5fd; }
+        [data-bs-theme="dark"] .scv-lang-card { background: #0f172a; border-color: #334155; color: #f8fafc; }
+        [data-bs-theme="dark"] .scv-lang-card:has(input:checked) { background: rgba(37, 99, 235, 0.2); border-color: #3b82f6; }
+        [data-bs-theme="dark"] .sb-tips-toggle-btn { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+
         @@media print {
             /* Ghi đè min-height: 125vh & display: flex của _Layout.cshtml (125vh = 371mm > 297mm làm CV 1 trang bị kéo thành 2 trang) */
             html, body {
@@ -790,7 +1041,6 @@
             #modalTranslateStudio,
             #modalRewriteBulletStudio,
             #modalAdminSaveTemplate,
-            .cv-bound-node.is-placeholder-node,
             .cv-reflow-measure-probe,
             .modal-studio-overlay,
             .modal-beta-overlay {
@@ -1659,6 +1909,115 @@
             background: rgba(37, 99, 235, 0.16);
             border-color: #3b82f6;
             color: #93c5fd;
+        }
+        /* Class dùng chung cho Modal Dịch CV và Tạo phiên bản CV mới (Light + Dark Mode đồng bộ) */
+        .scv-modal-title-main {
+            font-size: 16.5px;
+            font-weight: 700;
+            margin: 0;
+            color: #111827;
+        }
+        .scv-modal-title-sky {
+            font-size: 16.5px;
+            font-weight: 700;
+            margin: 0;
+            color: #0369a1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .scv-modal-subtext {
+            font-size: 12.5px;
+            color: #64748b;
+            margin-bottom: 12px;
+        }
+        .scv-tailor-dest-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .scv-tailor-dest-card:has(input:checked) {
+            border-color: #3b82f6;
+            background: rgba(37, 99, 235, 0.06);
+        }
+        .scv-tailor-dest-primary {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1d4ed8;
+        }
+        .scv-tailor-dest-teal {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #0f766e;
+        }
+        .scv-tailor-dest-desc {
+            font-size: 11px;
+            color: #64748b;
+        }
+        .scv-modal-loading-sky {
+            display: none;
+            text-align: center;
+            padding: 12px;
+            background: #f0f9ff;
+            border: 1px dashed #7dd3fc;
+            border-radius: 10px;
+            color: #0369a1;
+            margin-bottom: 12px;
+        }
+        .scv-modal-loading-amber {
+            display: none;
+            padding: 10px;
+            text-align: center;
+            background: #fffbeb;
+            border: 1px dashed #fbbf24;
+            border-radius: 8px;
+            color: #92400e;
+            font-size: 12.5px;
+        }
+        [data-bs-theme="dark"] .scv-modal-title-main {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .scv-modal-title-sky {
+            color: #38bdf8;
+        }
+        [data-bs-theme="dark"] .scv-modal-subtext,
+        [data-bs-theme="dark"] .scv-tailor-dest-desc {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .scv-tailor-dest-card {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .scv-tailor-dest-card:has(input:checked) {
+            background: rgba(37, 99, 235, 0.18);
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .scv-tailor-dest-primary {
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .scv-tailor-dest-teal {
+            color: #2dd4bf;
+        }
+        [data-bs-theme="dark"] .scv-modal-loading-sky {
+            background: rgba(14, 165, 233, 0.14);
+            border-color: #0284c7;
+            color: #7dd3fc;
+        }
+        [data-bs-theme="dark"] .scv-modal-loading-amber {
+            background: rgba(245, 158, 11, 0.14);
+            border-color: #d97706;
+            color: #fcd34d;
+        }
+        [data-bs-theme="dark"] #modalTranslateStudio .scv-lang-card {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] #modalTranslateStudio .scv-lang-card:has(input:checked) {
+            background: rgba(37, 99, 235, 0.18);
+            border-color: #3b82f6;
         }
         [data-bs-theme="dark"] #modalTailorJdStudio .form-select,
         [data-bs-theme="dark"] #modalTailorJdStudio .form-control {
@@ -2653,12 +3012,19 @@
                             </div>
                         </div>
 
-                        <!-- Gợi ý hoàn thiện checklist (Cập nhật động, bấm vào để nhảy tới mục cần sửa) -->
-                        <div class="sb-group mt-3">
-                            <span class="sb-label">
-                                <i class="fa-solid fa-lightbulb text-warning me-1"></i> Gợi ý tối ưu hồ sơ
-                            </span>
-                            <div class="sb-tips-list" id="sbCompletionTipsList">
+                        <!-- Gợi ý hoàn thiện checklist (Mặc định thu gọn, bấm mũi tên để ẩn/hiện) -->
+                        <div class="sb-group mt-2">
+                            <button type="button" id="btnToggleCompletionTips" class="sb-tips-toggle-btn" aria-expanded="false" aria-controls="sbCompletionTipsList">
+                                <span class="d-inline-flex align-items-center gap-1">
+                                    <i class="fa-solid fa-lightbulb text-warning"></i>
+                                    <span>Gợi ý tối ưu hồ sơ</span>
+                                </span>
+                                <span class="d-inline-flex align-items-center gap-2">
+                                    <span id="sbCompletionTipsCount" class="sb-tips-count-badge">--</span>
+                                    <i class="fa-solid fa-chevron-down sb-tips-chevron"></i>
+                                </span>
+                            </button>
+                            <div class="sb-tips-list mt-2" id="sbCompletionTipsList" style="display: none;">
                                 <div class="sb-tip-item pending">
                                     <i class="fa-solid fa-spinner fa-spin text-primary"></i>
                                     <span>Đang phân tích cấu trúc hồ sơ...</span>
@@ -2681,11 +3047,11 @@
 
                             <button type="button" class="btn-ai-tool-card mt-2" id="btnSbAiTranslate">
                                 <div class="ai-tool-icon" style="background: rgba(6, 182, 212, 0.12); color: #0891b2;">
-                                    <i class="fa-solid fa-language"></i>
+                                    <i class="fa-solid fa-globe"></i>
                                 </div>
                                 <div class="ai-tool-info">
                                     <div class="ai-tool-name">Dịch CV Thông minh</div>
-                                    <div class="ai-tool-desc">Dịch Anh ↔ Việt bảo toàn 100% tọa độ</div>
+                                    <div class="ai-tool-desc">Dịch 5 ngôn ngữ bảo toàn 100% tọa độ</div>
                                 </div>
                             </button>
 
@@ -2917,9 +3283,9 @@
                             </button>
                         </div>
 
-                        <button type="button" class="tb-badge-btn btn-lang-switch" id="btnTranslateCV" title="Dịch CV thông minh song ngữ (VI ↔ EN)">
-                            <i class="fa-solid fa-language"></i>
-                            <span id="textLangSwitchVal">VI | EN</span>
+                        <button type="button" class="tb-badge-btn btn-lang-switch" id="btnTranslateCV" title="Dịch CV 5 ngôn ngữ (Việt, Anh, Nhật, Hàn, Trung)">
+                            <i class="fa-solid fa-globe"></i>
+                            <span id="textLangSwitchVal">Dịch CV</span>
                         </button>
 
                         @if (ViewBag.IsAdmin == true)
@@ -3370,106 +3736,176 @@
         </div>
     </div>
 
-    <!-- MODAL DỊCH THUẬT CANVAS STUDIO (SMARTCV-52 HẠNG MỤC 8.2) -->
-    <div id="modalTranslateStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 480px; max-width: 90vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
-                <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
-                    <i class="fa-solid fa-language"></i> Dịch Thuật CV Thông Minh (AI)
+    <!-- MODAL DỊCH THUẬT CV ĐA NGÔN NGỮ (5 NGÔN NGỮ: VI / EN / JA / KO / ZH) -->
+    <div id="modalTranslateStudio" class="canva-export-backdrop" style="z-index: 1065;">
+        <div class="studio-light-modal" style="width: 560px; max-width: 94vw; padding: 20px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                <h3 class="scv-modal-title-sky">
+                    <i class="fa-solid fa-globe"></i> Dịch CV Thông Minh
                 </h3>
-                <button type="button" id="btnCloseTranslateModal" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
+                <button type="button" id="btnCloseTranslateModal" class="canva-export-close" aria-label="Đóng">&times;</button>
             </div>
-            <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 18px; line-height: 1.5;">
-                Hệ thống chỉ dịch các trường nội dung văn bản thuần túy và tiêu đề mục, <strong>bảo toàn 100% bố cục, vị trí tọa độ, phông chữ và kích thước hình học</strong> của bạn.
+            <p class="scv-modal-subtext">
+                Dịch nội dung CV sang 5 ngôn ngữ, giữ nguyên bố cục và tên riêng.
             </p>
-            <div style="margin-bottom: 20px;">
-                <div style="font-size: 13px; font-weight: 600; display: block; margin-bottom: 8px; color: #e2e8f0;">Chọn ngôn ngữ đích:</div>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                    <label style="border: 2px solid #3b82f6; border-radius: 8px; padding: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; background: rgba(59, 130, 246, 0.1);">
+            <!-- Chọn trang dịch (tự hiện khi CV có từ 2 trang trở lên) -->
+            <div id="translatePageScopeBar" class="scv-page-scope-bar"></div>
+            <div class="mb-3">
+                <div class="canva-field-label mb-2">Chọn ngôn ngữ đích:</div>
+                <div class="scv-lang-grid">
+                    <label class="scv-lang-card">
                         <input type="radio" name="radioTargetLang" value="en" checked />
+                        <span class="scv-lang-code">EN</span>
                         <div>
-                            <div style="font-weight: 600; font-size: 14px;">🇬🇧 Tiếng Anh</div>
-                            <div style="font-size: 11px; color: #94a3b8;">English (Standard)</div>
+                            <div style="font-weight: 700; font-size: 12.5px;">Tiếng Anh</div>
+                            <div style="font-size: 11px; color: #64748b;">English</div>
                         </div>
                     </label>
-                    <label style="border: 2px solid #334155; border-radius: 8px; padding: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; background: rgba(51, 65, 85, 0.2);">
+                    <label class="scv-lang-card">
                         <input type="radio" name="radioTargetLang" value="vi" />
+                        <span class="scv-lang-code">VI</span>
                         <div>
-                            <div style="font-weight: 600; font-size: 14px;">🇻🇳 Tiếng Việt</div>
-                            <div style="font-size: 11px; color: #94a3b8;">Vietnamese</div>
+                            <div style="font-weight: 700; font-size: 12.5px;">Tiếng Việt</div>
+                            <div style="font-size: 11px; color: #64748b;">Vietnamese</div>
+                        </div>
+                    </label>
+                    <label class="scv-lang-card">
+                        <span class="scv-lang-beta-badge">Beta</span>
+                        <input type="radio" name="radioTargetLang" value="ja" />
+                        <span class="scv-lang-code">JP</span>
+                        <div>
+                            <div style="font-weight: 700; font-size: 12.5px;">Tiếng Nhật</div>
+                            <div style="font-size: 11px; color: #64748b;">日本語</div>
+                        </div>
+                    </label>
+                    <label class="scv-lang-card">
+                        <span class="scv-lang-beta-badge">Beta</span>
+                        <input type="radio" name="radioTargetLang" value="ko" />
+                        <span class="scv-lang-code">KR</span>
+                        <div>
+                            <div style="font-weight: 700; font-size: 12.5px;">Tiếng Hàn</div>
+                            <div style="font-size: 11px; color: #64748b;">한국어</div>
+                        </div>
+                    </label>
+                    <label class="scv-lang-card">
+                        <span class="scv-lang-beta-badge">Beta</span>
+                        <input type="radio" name="radioTargetLang" value="zh" />
+                        <span class="scv-lang-code">CN</span>
+                        <div>
+                            <div style="font-weight: 700; font-size: 12.5px;">Tiếng Trung</div>
+                            <div style="font-size: 11px; color: #64748b;">简体中文</div>
                         </div>
                     </label>
                 </div>
             </div>
-            <div id="translateLoadingState" style="display: none; text-align: center; padding: 16px 0; color: #38bdf8;">
-                <i class="fa-solid fa-spinner fa-spin fa-2x me-2"></i>
-                <div style="margin-top: 8px; font-size: 13px;">Đang dịch thuật văn bản qua AI... Vui lòng chờ</div>
+            <div id="translateLoadingState" class="scv-modal-loading-sky">
+                <i class="fa-solid fa-spinner fa-spin me-2"></i>
+                <span style="font-size: 13px; font-weight: 600;">Đang dịch nội dung CV... Vui lòng chờ</span>
             </div>
-            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
-                <button type="button" id="btnCancelTranslate" class="btn-top" style="padding: 8px 16px; border-radius: 6px; cursor: pointer;">Hủy</button>
-                <button type="button" id="btnExecuteTranslate" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer;">
-                    <i class="fa-solid fa-play me-1"></i> Bắt đầu dịch
+            <div style="display: flex; justify-content: flex-end; gap: 8px;">
+                <button type="button" id="btnCancelTranslate" class="btn btn-sm btn-outline-secondary">Hủy</button>
+                <button type="button" id="btnExecuteTranslate" class="btn btn-sm btn-primary fw-semibold px-3">
+                    <i class="fa-solid fa-globe me-1"></i> Bắt đầu dịch
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- MODAL AI REWRITE BULLET POINT (SMARTCV-52 HẠNG MỤC 8.3) -->
+    <!-- MODAL AI REWRITE BULLET POINT (NHẬN DIỆN LOẠI MỤC + CHỌN PHONG CÁCH 1 HÀNG + KHUNG CO GIÃN) -->
     <div id="modalRewriteBulletStudio" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 1050; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 640px; max-width: 92vw; padding: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-                <h3 style="font-size: 18px; font-weight: 700; margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI Viết Lại Bullet Point (STAR & ATS)
+        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; width: 720px; max-width: 94vw; max-height: 92vh; overflow-y: auto; padding: 22px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); color: #f8fafc;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                <h3 style="font-size: 17px; font-weight: 700; margin: 0; color: #c084fc; display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI Viết Lại Thông Minh (STAR &amp; ATS)
                 </h3>
                 <button type="button" id="btnCloseRewriteModal" style="background: transparent; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
-            <p style="font-size: 13px; color: #94a3b8; margin-bottom: 12px;">
-                Tối ưu hóa câu mô tả kinh nghiệm bắt đầu bằng động từ hành động mạnh mẽ, chuẩn hóa từ khóa ATS và nghiêm cấm tự bịa số liệu.
-            </p>
 
             <!-- Bộ chọn nhanh đoạn văn bản trên CV khi mở từ Tab Smart AI mà chưa chọn sẵn text -->
-            <div id="rewriteCandidatePickerWrap" style="display: none; margin-bottom: 14px;">
+            <div id="rewriteCandidatePickerWrap" style="display: none; margin-bottom: 12px;">
                 <label for="rewriteCandidateSelect" style="font-size: 12px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 5px;">
                     Chọn đoạn nội dung trên CV cần AI viết lại:
                 </label>
                 <select id="rewriteCandidateSelect" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 13px;"></select>
             </div>
 
-            <!-- SO SÁNH TRƯỚC VÀ SAU (DIFF PREVIEW) -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
-                <div>
-                    <div style="font-size: 12px; font-weight: 600; color: #94a3b8; display: block; margin-bottom: 6px;">
-                        <i class="fa-solid fa-pen me-1"></i> BẢN GỐC HIỆN TẠI:
-                    </div>
-                    <div id="rewriteOriginalText" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 13px; min-height: 110px; color: #e2e8f0; line-height: 1.5; white-space: pre-wrap;"></div>
+            <!-- Loại mục nhận diện tự động + 4 nút Cách viết lại gọn chung 1 hàng -->
+            <div class="row g-2 mb-2 align-items-end">
+                <div class="col-md-4">
+                    <label for="rewriteSectionTypeSelect" style="font-size: 11.5px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Loại mục</label>
+                    <select id="rewriteSectionTypeSelect" style="width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12px;">
+                        <option value="summary">Mục tiêu nghề nghiệp</option>
+                        <option value="experience">Kinh nghiệm làm việc</option>
+                        <option value="project">Mô tả dự án</option>
+                        <option value="skills">Kỹ năng chuyên môn</option>
+                        <option value="education">Học vấn &amp; Chứng chỉ</option>
+                        <option value="general">Nội dung chung</option>
+                    </select>
                 </div>
-                <div>
-                    <div style="font-size: 12px; font-weight: 600; color: #a855f7; display: block; margin-bottom: 6px;">
-                        <i class="fa-solid fa-sparkles me-1"></i> ĐỀ XUẤT TỐI ƯU CỦA AI:
-                    </div>
-                    <div id="rewriteSuggestedContainer" style="background: #0f172a; border: 1px solid #a855f7; border-radius: 8px; padding: 12px; font-size: 13px; min-height: 110px; color: #f1f5f9; line-height: 1.5; white-space: pre-wrap; position: relative;">
-                        <div id="rewriteSpinner" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.85); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #c084fc;">
-                            <i class="fa-solid fa-spinner fa-spin fa-2x"></i>
-                            <span style="font-size: 12px;">AI đang phân tích & viết lại...</span>
-                        </div>
-                        <div id="rewriteSuggestedText"></div>
+                <div class="col-md-8">
+                    <div style="font-size: 11.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 4px;">Cách viết lại</div>
+                    <div class="scv-rewrite-style-row" id="rewriteStyleGroup">
+                        <button type="button" class="rewrite-style-chip active" data-style="star">STAR &amp; ATS</button>
+                        <button type="button" class="rewrite-style-chip" data-style="concise">Ngắn gọn</button>
+                        <button type="button" class="rewrite-style-chip" data-style="technical">Kỹ thuật</button>
+                        <button type="button" class="rewrite-style-chip" data-style="professional">Chuyên nghiệp</button>
                     </div>
                 </div>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div style="font-size: 12px; color: #64748b;">
-                    <i class="fa-solid fa-rotate-left me-1"></i> Sau khi chấp nhận, bạn luôn có thể bấm <strong>Ctrl+Z</strong> để hoàn tác.
+            <!-- Ô nhập yêu cầu bổ sung (tùy chọn) -->
+            <div style="margin-bottom: 14px;">
+                <label for="rewriteCustomInstructionInput" style="font-size: 11.5px; font-weight: 600; color: #cbd5e1; display: block; margin-bottom: 4px;">Yêu cầu bổ sung (tùy chọn)</label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="rewriteCustomInstructionInput" placeholder="VD: rút gọn còn 2 dòng, nhấn mạnh vai trò nhóm trưởng..."
+                           style="flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12.5px;" />
+                    <button type="button" id="btnRetryRewrite" class="btn-top" style="padding: 6px 14px; border-radius: 6px; background: #7c3aed; color: #fff; border: none; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                        <i class="fa-solid fa-arrows-rotate me-1"></i> Viết lại ngay
+                    </button>
+                </div>
+            </div>
+
+            <!-- SO SÁNH TRƯỚC VÀ SAU (DIFF PREVIEW CO GIÃN THEO ĐÁP ÁN) -->
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; align-items: start;">
+                <div style="min-width: 0;">
+                    <div style="font-size: 12px; font-weight: 600; color: #94a3b8; display: flex; align-items: center; height: 22px; margin-bottom: 6px;">
+                        <i class="fa-solid fa-pen me-1"></i> BẢN GỐC HIỆN TẠI:
+                    </div>
+                    <div id="rewriteOriginalText" class="scv-rewrite-box scv-rewrite-box-orig"></div>
+                </div>
+                <div style="min-width: 0;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; margin-bottom: 6px;">
+                        <span style="font-size: 12px; font-weight: 600; color: #c084fc; white-space: nowrap;">
+                            <i class="fa-solid fa-sparkles me-1"></i> ĐỀ XUẤT CỦA AI:
+                        </span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <div class="scv-rewrite-list-bar" id="rewriteListFormatGroup" role="group" aria-label="Định dạng gạch đầu dòng">
+                                <button type="button" class="scv-rewrite-list-btn" data-list-style="bullet" title="Gạch đầu dòng chấm tròn (•)">•</button>
+                                <button type="button" class="scv-rewrite-list-btn" data-list-style="ordered" title="Danh sách số thứ tự (1. 2. 3.)">1.</button>
+                                <button type="button" class="scv-rewrite-list-btn" data-list-style="dash" title="Gạch đầu dòng ngang (–)">–</button>
+                                <button type="button" class="scv-rewrite-list-btn" data-list-style="none" title="Bỏ gạch đầu dòng"><i class="fa-solid fa-ban" style="font-size: 10px;"></i></button>
+                            </div>
+                            <span id="rewriteProviderTag" style="font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #0f172a; border: 1px solid #475569; color: #94a3b8; display: none;"></span>
+                        </div>
+                    </div>
+                    <div id="rewriteSuggestedContainer" class="scv-rewrite-box scv-rewrite-box-ai">
+                        <div id="rewriteSpinner" style="display: none; position: absolute; inset: 0; background: rgba(15, 23, 42, 0.88); border-radius: 8px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #c084fc; z-index: 2;">
+                            <i class="fa-solid fa-spinner fa-spin fa-2x"></i>
+                            <span style="font-size: 12px;">AI đang phân tích &amp; viết lại...</span>
+                        </div>
+                        <div id="rewriteSuggestedText" contenteditable="true" style="outline: none; min-height: 54px; width: 100%; display: block; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;" title="Bạn có thể chỉnh sửa trực tiếp câu đề xuất trước khi áp dụng"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div style="font-size: 12px; color: #94a3b8;">
+                    <i class="fa-solid fa-rotate-left me-1"></i> Có thể sửa trực tiếp ô bên phải và bấm <strong>Ctrl+Z</strong> để hoàn tác.
                 </div>
                 <div style="display: flex; gap: 10px;">
-                    <button type="button" id="btnRetryRewrite" class="btn-top" style="padding: 8px 14px; border-radius: 6px; cursor: pointer;">
-                        <i class="fa-solid fa-arrows-rotate me-1"></i> Thử lại
-                    </button>
-                    <button type="button" id="btnCancelRewrite" class="btn-top" style="padding: 8px 16px; border-radius: 6px; cursor: pointer;">Hủy bỏ</button>
+                    <button type="button" id="btnCancelRewrite" class="btn-top" style="padding: 8px 16px; border-radius: 6px; cursor: pointer;">Đóng</button>
                     <button type="button" id="btnAcceptRewrite" class="btn-top btn-top-primary" style="padding: 8px 20px; border-radius: 6px; background: #9333ea; color: #fff; border: none; font-weight: 600; cursor: pointer;" disabled>
                         <i class="fa-solid fa-check me-1"></i> Chấp nhận &amp; Cập nhật
                     </button>
@@ -3658,6 +4094,12 @@
                     <span id="exportPreviewPageIndicator" class="canva-filetype-badge">1 trang</span>
                 </div>
                 <div class="pdf-full-preview-tools">
+                    <!-- Điều hướng nhanh khi đang bấm xem trực tiếp 1 trang từ Live Preview thu nhỏ -->
+                    <div id="pdfSinglePageNav" class="pdf-single-page-nav">
+                        <button type="button" id="btnPdfPrevPage" class="pdf-single-nav-btn" title="Trang trước"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" id="btnPdfNextPage" class="pdf-single-nav-btn" title="Trang sau"><i class="fa-solid fa-chevron-right"></i></button>
+                        <button type="button" id="btnPdfViewAllSelected" class="pdf-single-nav-btn" title="Xem tất cả trang đang chọn">Xem tất cả</button>
+                    </div>
                     <div class="pdf-preview-zoom-pill" title="Thu phóng bản xem trước">
                         <button type="button" id="btnPdfPreviewZoomOut" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
                         <span id="pdfPreviewZoomVal" style="min-width:42px;text-align:center;">100%</span>
@@ -3712,33 +4154,85 @@
         </div>
     </div>
 
-    <!-- MODAL NHÂN BẢN CV THEO VỊ TRÍ ỨNG TUYỂN (LIGHT MODE) -->
-    <div id="modalTailorJdStudio" class="canva-export-backdrop" style="z-index: 1060;">
-        <div class="studio-light-modal" style="width: 480px; max-width: 92vw; padding: 20px;">
+    <!-- MODAL NHÂN BẢN PHIÊN BẢN CV MỚI (TẠO BẢN RIÊNG BIỆT HOẶC TRANG TIẾP THEO) -->
+    <div id="modalTailorJdStudio" class="canva-export-backdrop" style="z-index: 1065;">
+        <div class="studio-light-modal" style="width: 580px; max-width: 94vw; max-height: 92vh; overflow-y: auto; padding: 20px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-                <h3 style="font-size: 16px; font-weight: 700; margin: 0; color: #111827;">
-                    <i class="fa-solid fa-code-branch text-primary me-2"></i> Tạo phiên bản CV mới
+                <h3 class="scv-modal-title-main">
+                    <i class="fa-solid fa-code-branch text-warning me-2"></i> Tạo phiên bản CV mới
                 </h3>
                 <button type="button" id="btnCloseTailorModal" class="canva-export-close" aria-label="Đóng">&times;</button>
             </div>
-            <p style="font-size: 12.5px; color: #6b7280; margin-bottom: 14px;">
-                Nhân bản CV này thành phiên bản độc lập để tùy chỉnh riêng cho một vị trí ứng tuyển mà không ảnh hưởng bản gốc.
+            <p class="scv-modal-subtext">
+                Giữ nguyên mẫu CV hiện tại để tạo phiên bản mới cho vị trí khác.
             </p>
+
+            <!-- Lựa chọn nơi tạo: Bản CV riêng biệt vs Trang tiếp theo -->
             <div class="mb-3">
-                <label for="tailorJobSelect" class="canva-field-label">Chọn việc làm mục tiêu (tùy chọn)</label>
-                <select id="tailorJobSelect" class="form-select form-select-sm">
-                    <option value="">-- Đang tải danh sách việc làm --</option>
-                </select>
+                <div class="canva-field-label mb-1">Nơi tạo phiên bản mới</div>
+                <div class="row g-2">
+                    <div class="col-sm-6">
+                        <label class="p-2 rounded-3 d-flex align-items-start gap-2 h-100 scv-tailor-dest-card">
+                            <input type="radio" name="tailorDestinationMode" value="new_resume" checked class="mt-1" />
+                            <div>
+                                <div class="scv-tailor-dest-primary">Bản CV riêng biệt</div>
+                                <div class="scv-tailor-dest-desc">Không đụng bản gốc, tự mở thẳng bản mới</div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="p-2 rounded-3 d-flex align-items-start gap-2 h-100 scv-tailor-dest-card">
+                            <input type="radio" name="tailorDestinationMode" value="next_page" class="mt-1" />
+                            <div>
+                                <div class="scv-tailor-dest-teal">Trang tiếp theo của CV này</div>
+                                <div class="scv-tailor-dest-desc">Nối trang mới ngay bên dưới &amp; cuộn tới</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
             </div>
-            <div class="mb-3">
+
+            <!-- Chọn trang nguồn để nhân bản (tự hiện khi CV có từ 2 trang trở lên) -->
+            <div id="tailorPageScopeBar" class="scv-page-scope-bar"></div>
+
+            <div class="row g-2 mb-2">
+                <div class="col-md-6">
+                    <label for="tailorJobSelect" class="canva-field-label">Chọn việc làm mục tiêu (tùy chọn)</label>
+                    <select id="tailorJobSelect" class="form-select form-select-sm">
+                        <option value="">-- Tự nhập vị trí mục tiêu --</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label for="tailorTargetRoleInput" class="canva-field-label">Vị trí mục tiêu mới</label>
+                    <input type="text" id="tailorTargetRoleInput" class="form-control form-control-sm" placeholder="VD: Backend .NET / Fullstack Intern" />
+                </div>
+            </div>
+
+            <div class="mb-2" id="tailorTitleWrap">
                 <label for="tailorVersionTitle" class="canva-field-label">Tên phiên bản CV mới *</label>
                 <input type="text" id="tailorVersionTitle" class="form-control form-control-sm" placeholder="VD: CV Backend .NET — Ứng tuyển FPT" />
+            </div>
+
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="tailorUseAiSwitch" checked />
+                <label class="form-check-label small fw-semibold text-primary" for="tailorUseAiSwitch">
+                    Dùng AI viết lại nội dung theo văn phong bản gốc &amp; thông tin mới bên dưới
+                </label>
+            </div>
+
+            <div class="mb-3" id="tailorNewInfoWrap">
+                <label for="tailorNewInfoNotes" class="canva-field-label">Thông tin / Kỹ năng / Dự án cho vị trí mới (tùy chọn)</label>
+                <textarea id="tailorNewInfoNotes" rows="3" class="form-control form-control-sm" placeholder="VD: Kỹ năng Backend gồm C#, ASP.NET Core, SQL Server, Docker. Dự án: API quản lý đặt lịch khám bệnh dùng EF Core &amp; JWT..."></textarea>
+            </div>
+
+            <div id="tailorLoadingBox" class="scv-modal-loading-amber mb-2">
+                <i class="fa-solid fa-spinner fa-spin me-1"></i> AI đang điều chỉnh nội dung theo bố cục CV gốc...
             </div>
             <div id="tailorErrorMsg" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 10px;"></div>
             <div style="display: flex; justify-content: flex-end; gap: 8px;">
                 <button type="button" id="btnCancelTailorModal" class="btn btn-sm btn-outline-secondary">Hủy</button>
-                <button type="button" id="btnSubmitTailorModal" class="btn btn-sm btn-primary fw-semibold">
-                    <i class="fa-solid fa-clone me-1"></i> Tạo &amp; Mở bản sao
+                <button type="button" id="btnSubmitTailorModal" class="btn btn-sm btn-primary fw-semibold px-3">
+                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i> Tạo &amp; Mở bản sao
                 </button>
             </div>
         </div>

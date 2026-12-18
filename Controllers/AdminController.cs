@@ -97,6 +97,7 @@ namespace DoAnCS.Controllers
                 decimal amount = (req.Notes != null && req.Notes.Contains("RecruiterPro")) ? 100000 : 20000;
                 totalRevenue += amount;
                 
+                if (!req.DecisionDate.HasValue) continue;
                 var date = req.DecisionDate.Value;
                 
                 // Doanh thu theo năm hiện tại (Từng tháng)
@@ -337,7 +338,7 @@ namespace DoAnCS.Controllers
         public class JobJsonModel
         {
             public int job_id { get; set; }
-            public string company_name { get; set; }
+            public string company_name { get; set; } = string.Empty;
         }
 
 
@@ -527,10 +528,10 @@ namespace DoAnCS.Controllers
             return View(vm);
         }
 
-        // 2. Trang quản lý Mẫu CV (Chuyển hướng an toàn sang quản lý VueTemplates chính thức)
+        // 2. Trang quản lý Mẫu CV (Chuyển hướng sang quản lý Mẫu CV Canvas chính thức)
         public IActionResult Templates()
         {
-            return RedirectToAction(nameof(VueTemplates));
+            return RedirectToAction(nameof(CanvasTemplates));
         }
 
 
@@ -668,7 +669,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> EditVueCV(int id, string returnUrl = null)
+        public async Task<IActionResult> EditVueCV(int id, string? returnUrl = null)
         {
             var template = await _context.VueTemplates.FindAsync(id);
             if (template == null) return NotFound();
@@ -678,7 +679,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditVueCV(int id, VueTemplate template, IFormFile? uploadImage, string[] selectedCategories, string returnUrl = null)
+        public async Task<IActionResult> EditVueCV(int id, VueTemplate template, IFormFile? uploadImage, string[] selectedCategories, string? returnUrl = null)
         {
             if (id != template.Id) return NotFound();
 
@@ -948,18 +949,19 @@ namespace DoAnCS.Controllers
             var displayConfig = new GeminiConfig
             {
                 Id = config.Id,
-                ApiKey = _encryptionService.Decrypt(config.ApiKey),
-                GroqApiKey = _encryptionService.Decrypt(config.GroqApiKey),
-                DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey),
-                GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey),
-                ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey),
-                ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey),
-                ModelName = AiProviderCatalog.NormalizeRetiredModel(config.ModelName, isPro: false),
+                ApiKey = _encryptionService.Decrypt(config.ApiKey ?? string.Empty),
+                GroqApiKey = _encryptionService.Decrypt(config.GroqApiKey ?? string.Empty),
+                DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey ?? string.Empty),
+                GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey ?? string.Empty),
+                ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey ?? string.Empty),
+                ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey ?? string.Empty),
+                ModelName = AiProviderCatalog.NormalizeForTier(config.ModelName, isPro: false),
                 Temperature = config.Temperature,
                 MaxOutputTokens = config.MaxOutputTokens,
-                ProModelName = AiProviderCatalog.NormalizeRetiredModel(config.ProModelName, isPro: true),
+                ProModelName = AiProviderCatalog.NormalizeForTier(config.ProModelName, isPro: true),
                 ProTemperature = config.ProTemperature,
                 ProMaxOutputTokens = config.ProMaxOutputTokens,
+                EnableCloudFallback = config.EnableCloudFallback,
                 SystemInstruction = config.SystemInstruction,
                 ChatbotSystemInstruction = config.ChatbotSystemInstruction,
                 SkillTemplate = config.SkillTemplate,
@@ -1009,23 +1011,31 @@ namespace DoAnCS.Controllers
             if (config != null)
             {
                 // Cập nhật giá trị và mã hóa AES toàn bộ API Keys nhạy cảm trước khi lưu
-                config.ApiKey = _encryptionService.Encrypt(model.ApiKey);
-                config.GroqApiKey = _encryptionService.Encrypt(model.GroqApiKey);
-                config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey);
-                config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey);
-                config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey);
-                config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey); // Key riêng cho chatbox
+                config.ApiKey = _encryptionService.Encrypt(model.ApiKey ?? string.Empty);
+                config.GroqApiKey = _encryptionService.Encrypt(model.GroqApiKey ?? string.Empty);
+                config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey ?? string.Empty);
+                config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey ?? string.Empty);
+                config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey ?? string.Empty);
+                config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey ?? string.Empty); // Key riêng cho chatbox
+
+                // Khóa cứng Tier FREE chỉ chấp nhận nhóm nhà cung cấp miễn phí (Local Ollama, Groq, Gemini)
+                var rawFreeSpec = AiProviderCatalog.ParseModelSpec(model.ModelName, isPro: false);
+                if (!AiProviderCatalog.IsAllowedForFreeTier(rawFreeSpec.Provider))
+                {
+                    TempData["Warning"] = "Tier FREE chỉ cho phép chọn nhóm miễn phí (Local Ollama, Groq, Google Gemini). Hệ thống đã tự chuẩn hóa cấu hình Tier FREE.";
+                }
 
                 // Chuẩn hóa định dạng provider::modelId cho cả FREE và PRO
-                config.ModelName = AiProviderCatalog.NormalizeRetiredModel(model.ModelName, isPro: false);
+                config.ModelName = AiProviderCatalog.NormalizeForTier(model.ModelName, isPro: false);
                 config.Temperature = model.Temperature;
                 config.MaxOutputTokens = model.MaxOutputTokens;
                 
-                // Cập nhật cấu hình Pro
-                config.ProModelName = AiProviderCatalog.NormalizeRetiredModel(model.ProModelName, isPro: true);
+                // Cập nhật cấu hình Pro & chính sách dự phòng Cloud AI (Groq)
+                config.ProModelName = AiProviderCatalog.NormalizeForTier(model.ProModelName, isPro: true);
                 config.ProTemperature = model.ProTemperature;
                 config.ProMaxOutputTokens = model.ProMaxOutputTokens;
                 config.ProUserRateLimit = model.ProUserRateLimit;
+                config.EnableCloudFallback = model.EnableCloudFallback;
 
                 config.SystemInstruction = model.SystemInstruction;
                 config.ChatbotSystemInstruction = model.ChatbotSystemInstruction;
@@ -1088,9 +1098,16 @@ namespace DoAnCS.Controllers
                 if (string.IsNullOrWhiteSpace(prompt))
                     return Json(new { success = false, answer = "Vui lòng nhập nội dung." });
 
-                var answer = await _aiService.GenerateContent(prompt, isPro: isPro);
+                var aiResult = await _aiService.GenerateContentWithMetadataAsync(prompt, isPro: isPro);
                 
-                return Json(new { success = true, answer = answer, tier = isPro ? "PRO" : "FREE" });
+                return Json(new
+                {
+                    success = !aiResult.IsError,
+                    answer = aiResult.Content,
+                    tier = isPro ? "PRO" : "FREE",
+                    provider = aiResult.ProviderLabel,
+                    latencyMs = aiResult.LatencyMs
+                });
             }
             catch (Exception ex)
             {
@@ -1585,6 +1602,7 @@ namespace DoAnCS.Controllers
 
             _context.CanvasTemplates.Add(entity);
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
 
             TempData["Success"] = $"Đã tạo mẫu CV Canvas '{TemplateName}' thành công! Bạn có thể mở mẫu trong Studio để tinh chỉnh bố cục và bấm Lưu Mẫu JSON.";
             return RedirectToAction(nameof(CanvasTemplates));
@@ -1649,6 +1667,7 @@ namespace DoAnCS.Controllers
 
             tpl.UpdatedAt = DateTime.Now;
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
 
             // Đồng bộ ngược metadata sang file Data/CanvasTemplates/{key}.json để bền vững qua các lần khởi động lại
             await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: false);
@@ -1668,6 +1687,7 @@ namespace DoAnCS.Controllers
             tpl.IsActive = !tpl.IsActive;
             tpl.UpdatedAt = DateTime.Now;
             await _context.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
             return Ok(new { success = true, isActive = tpl.IsActive });
         }
 
@@ -1681,6 +1701,7 @@ namespace DoAnCS.Controllers
                 await SyncCanvasTemplateMetadataToJsonAsync(tpl, isDeleted: true);
                 _context.CanvasTemplates.Remove(tpl);
                 await _context.SaveChangesAsync();
+                CanvasTemplateService.InvalidateCache();
                 TempData["Success"] = $"Đã xóa mẫu CV Canvas '{tpl.TemplateName}' khỏi danh mục!";
             }
             return RedirectToAction(nameof(CanvasTemplates));

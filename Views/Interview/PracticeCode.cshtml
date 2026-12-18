@@ -1764,8 +1764,8 @@
                 document.getElementById('btnSubmitCodeSession').addEventListener('click', () => requestManualSubmit());
                 document.getElementById('btnConfirmSubmitCode')?.addEventListener('click', () => executeSubmit(false));
 
-                // Đồng hồ đếm ngược: chỉ tự nộp khi đếm từ > 0 về 0 (tránh khóa khi mở lại phiên đã quá giờ)
-                const startedWithTime = remainingSeconds > 0;
+                // Đồng hồ đếm ngược: khai báo timerHandle trước updateTimer() để tránh TDZ và tự động nộp bài ngay khi hết giờ (kể cả sau F5)
+                let timerHandle = null;
                 function updateTimer() {
                     const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
                     const secs = Math.max(0, remainingSeconds) % 60;
@@ -1779,8 +1779,11 @@
                         badgeEl.classList.add('bg-danger', 'scv-timer-warning');
                     }
                     if (remainingSeconds <= 0) {
-                        clearInterval(timerHandle);
-                        if (startedWithTime) submitSession(true);
+                        if (timerHandle) {
+                            clearInterval(timerHandle);
+                            timerHandle = null;
+                        }
+                        submitSession(true);
                         return;
                     }
                     remainingSeconds--;
@@ -1788,7 +1791,9 @@
 
                 renderActiveQuestion();
                 updateTimer();
-                const timerHandle = setInterval(updateTimer, 1000);
+                if (remainingSeconds > 0) {
+                    timerHandle = setInterval(updateTimer, 1000);
+                }
             })();
         </script>
     }

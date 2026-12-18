@@ -25,6 +25,9 @@ BEGIN
 
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'ClaudeApiKey')
         ALTER TABLE [GeminiConfigs] ADD [ClaudeApiKey] NVARCHAR(MAX) NULL;
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'EnableCloudFallback')
+        ALTER TABLE [GeminiConfigs] ADD [EnableCloudFallback] BIT NOT NULL CONSTRAINT [DF_GeminiConfigs_EnableCloudFallback] DEFAULT 1;
 END";
 
             await context.Database.ExecuteSqlRawAsync(alterSql);
@@ -44,22 +47,23 @@ END";
                     ProMaxOutputTokens = 4096,
                     UserRateLimit = 10,
                     ProUserRateLimit = 50,
-                    TopCandidatesCount = 10
+                    TopCandidatesCount = 10,
+                    EnableCloudFallback = true
                 });
                 await context.SaveChangesAsync();
             }
             else
             {
-                // Tự động thay thế các model ID đã bị hãng tắt (retired) để tránh lỗi runtime
+                // Tự động chuẩn hóa các model ID đã bị hãng tắt (retired) và khóa Tier FREE chỉ dùng nhóm hãng miễn phí
                 bool updated = false;
-                var normalizedFree = AiProviderCatalog.NormalizeRetiredModel(config.ModelName, isPro: false);
+                var normalizedFree = AiProviderCatalog.NormalizeForTier(config.ModelName, isPro: false);
                 if (!string.Equals(config.ModelName, normalizedFree, StringComparison.Ordinal))
                 {
                     config.ModelName = normalizedFree;
                     updated = true;
                 }
 
-                var normalizedPro = AiProviderCatalog.NormalizeRetiredModel(config.ProModelName, isPro: true);
+                var normalizedPro = AiProviderCatalog.NormalizeForTier(config.ProModelName, isPro: true);
                 if (!string.Equals(config.ProModelName, normalizedPro, StringComparison.Ordinal))
                 {
                     config.ProModelName = normalizedPro;

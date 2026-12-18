@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -341,12 +342,15 @@ namespace DoAnCS.Controllers
                 // Nếu là Admin thì job.CompanyID đã được lấy từ Dropdown qua Model Binding
 
                 // 4. Kiểm tra ID công ty lần cuối trước khi lưu
-                if (job.CompanyID == null || job.CompanyID == 0)
+                if (job.CompanyID <= 0)
                 {
                     ModelState.AddModelError("", "Lỗi: Không xác định được công ty. Vui lòng kiểm tra lại thông tin tài khoản.");
                 }
                 else
                 {
+                    // Chuẩn hóa danh sách câu hỏi sàng lọc ứng viên (tối đa 5 câu, cho phép null)
+                    job.ScreeningQuestionsJson = ScreeningQuestionHelper.NormalizeQuestionsJson(job.ScreeningQuestionsJson);
+
                     _context.Add(job);
                     await _context.SaveChangesAsync();
                     TempData["Success"] = "Đăng tin tuyển dụng thành công!";
@@ -364,7 +368,7 @@ namespace DoAnCS.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Recruiter,Admin")]
-        public async Task<IActionResult> Edit(int id, string returnUrl = null)
+        public async Task<IActionResult> Edit(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job == null) return NotFound();
@@ -381,7 +385,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(int id, Job job, string returnUrl = null)
+        public async Task<IActionResult> Edit(int id, Job job, string? returnUrl = null)
         {
             if (id != job.JobID) return NotFound();
 
@@ -411,6 +415,7 @@ namespace DoAnCS.Controllers
                     jobInDb.Salary = job.Salary;
                     jobInDb.Deadline = job.Deadline;
                     jobInDb.Location = job.Location;
+                    jobInDb.ScreeningQuestionsJson = ScreeningQuestionHelper.NormalizeQuestionsJson(job.ScreeningQuestionsJson);
 
                     // Xử lý trạng thái theo Role
                     if (User.IsInRole("Admin"))
@@ -498,7 +503,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Approve(int id, string returnUrl = null)
+        public async Task<IActionResult> Approve(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job != null)
@@ -517,7 +522,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Reject(int id, string returnUrl = null)
+        public async Task<IActionResult> Reject(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job != null)
@@ -903,9 +908,10 @@ namespace DoAnCS.Controllers
 
             // Gửi thông báo cho Nhà tuyển dụng
             var recruiterId = offer.Application.Job.RecruiterID;
+            var candidateName = User.Identity?.Name ?? "Ứng viên";
             string feedbackMsg = response == "Accepted" 
-                ? $"Ứng viên \"{User.Identity.Name}\" đã ĐỒNG Ý nhận thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\" 🎉."
-                : $"Ứng viên \"{User.Identity.Name}\" đã TỪ CHỐI thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\".";
+                ? $"Ứng viên \"{candidateName}\" đã ĐỒNG Ý nhận thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\" 🎉."
+                : $"Ứng viên \"{candidateName}\" đã TỪ CHỐI thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\".";
 
             await NotificationController.CreateNotification(
                 _context, _hubContext, recruiterId, "Application",
@@ -954,6 +960,7 @@ namespace DoAnCS.Controllers
             var application = await _context.Applications
                 .Include(a => a.Job)
                 .Include(a => a.Resume)
+                    .ThenInclude(r => r.CanvasDocument)
                 .FirstOrDefaultAsync(a => a.ApplicationID == applicationId);
 
             if (application == null) return NotFound("Không tìm thấy đơn ứng tuyển.");
@@ -986,6 +993,20 @@ namespace DoAnCS.Controllers
             }
 
             ViewBag.ResumeId = application.ResumeID;
+            if (CanvasTemplateService.IsCanvasResume(application.Resume))
+            {
+                var canvasPayload = await CanvasTemplateService.BuildCanvasRenderPayloadAsync(_context, application.Resume!);
+                ViewBag.TemplateDtoJson = canvasPayload.TemplateDtoJson;
+                ViewBag.PagesJsonRaw = canvasPayload.PagesJsonRaw;
+                ViewBag.GeneralJsonRaw = canvasPayload.GeneralJsonRaw;
+                ViewBag.SectionsJsonRaw = canvasPayload.SectionsJsonRaw;
+                ViewBag.MetadataJsonRaw = canvasPayload.MetadataJsonRaw;
+                ViewBag.ThemeJsonRaw = canvasPayload.ThemeJsonRaw;
+                ViewBag.BackUrl = $"/Jobs/Candidates/{application.JobID}";
+                ViewBag.BackLabel = "Danh sách ứng viên";
+                return View("~/Views/Resume/PublicViewerCanvas.cshtml", application.Resume);
+            }
+
             return View("~/Views/Resume/PublicViewerCVVue.cshtml", application.Resume);
         }
         // ==========================================
@@ -1033,13 +1054,23 @@ namespace DoAnCS.Controllers
                     if (alreadyApplied)
                         return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
 
+                    // Kiểm tra & chuẩn hóa câu trả lời sàng lọc nếu tin tuyển dụng có câu hỏi sàng lọc
+                    var screeningValidation = ScreeningQuestionHelper.ValidateAndNormalizeAnswers(
+                        job.ScreeningQuestionsJson,
+                        request.ScreeningAnswersJson);
+                    if (!screeningValidation.IsValid)
+                    {
+                        return Json(new { success = false, message = screeningValidation.ErrorMessage });
+                    }
+
                     // Register Application
                     var application = new Application
                     {
                         JobID = request.JobId,
                         ResumeID = request.ResumeId,
                         AppliedAt = DateTime.Now,
-                        Status = "Pending"
+                        Status = "Pending",
+                        ScreeningAnswersJson = screeningValidation.NormalizedJson
                     };
 
                     _context.Applications.Add(application);
@@ -1271,11 +1302,12 @@ namespace DoAnCS.Controllers
     {
         public int JobId { get; set; }
         public int ResumeId { get; set; }
+        public string? ScreeningAnswersJson { get; set; }
     }
 
     public class SkillStat
     {
-        public string Skill { get; set; }
+        public string Skill { get; set; } = string.Empty;
         public int Count { get; set; }
         public int Percentage { get; set; }
     }

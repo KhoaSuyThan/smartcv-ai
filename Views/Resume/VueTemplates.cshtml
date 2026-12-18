@@ -13,23 +13,34 @@
 <div id="scv-vue-templates" class="scv-tpl-page scv-tpl-vue">
 <div class="container-fluid" style="max-width: 1680px;">
 
-    <!-- Header & Bộ công cụ tìm kiếm / lọc (Tông chủ đạo Xanh dương) -->
+    <!-- Header & Bộ công cụ tìm kiếm / lọc (Phiên bản cổ điển để đối chiếu) -->
     <div class="scv-tpl-header">
         <nav aria-label="breadcrumb" class="scv-tpl-breadcrumb">
             <a href="/">Trang chủ</a>
             <span aria-hidden="true">/</span>
-            <span class="scv-tpl-breadcrumb-active" aria-current="page">Mẫu CV Vue</span>
+            <a asp-action="CanvasTemplates">Mẫu CV</a>
+            <span aria-hidden="true">/</span>
+            <span class="scv-tpl-breadcrumb-active" aria-current="page">Mẫu CV Vue (Cổ điển)</span>
         </nav>
 
         <div class="row align-items-center g-3">
-            <div class="col-lg-8 col-md-8">
-                <h1 class="scv-tpl-title">Mẫu CV Vue chuyên nghiệp, tương tác cao</h1>
+            <div class="col-lg-7 col-md-7">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h1 class="scv-tpl-title mb-0">Mẫu CV Vue cổ điển</h1>
+                    <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" style="font-size: 0.72rem; font-weight: 600;">
+                        Phiên bản cũ · Đối chiếu
+                    </span>
+                </div>
                 <p class="scv-tpl-desc">
-                    Tạo CV tương tác cao, tùy chỉnh trực quan chuẩn ATS và xem trước thời gian thực.
+                    Kho mẫu CV truyền thống được lưu giữ song song để đối chiếu và hỗ trợ các hồ sơ cũ. Khuyến nghị dùng <strong>Mẫu CV Canvas</strong> mới để có trải nghiệm kéo thả &amp; xuất PDF sắc nét hơn.
                 </p>
             </div>
-            <!-- Nút Tải lên CV PDF (AI Import) giữ nguyên luồng xử lý -->
-            <div class="col-lg-4 col-md-4 text-md-end text-start">
+            <!-- Nút chuyển sang Canvas chính thức + Nút Tải lên CV PDF (AI Import) -->
+            <div class="col-lg-5 col-md-5 text-md-end text-start d-flex flex-wrap justify-content-md-end gap-2">
+                <a asp-action="CanvasTemplates" class="scv-tpl-btn-outline">
+                    <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+                    <span>Sang Mẫu CV Canvas</span>
+                </a>
                 <label for="cvPdfInput" class="visually-hidden">Chọn tệp CV PDF để AI bóc tách</label>
                 <input type="file" id="cvPdfInput" accept="application/pdf,.pdf" class="d-none" />
                 <button type="button" class="scv-tpl-btn-primary" id="btnTriggerPdfUpload" onclick="document.getElementById('cvPdfInput').click();" title="Tải file PDF sẵn có để AI tự động trích xuất thông tin vào CV Builder">
@@ -167,7 +178,7 @@
                                 <div class="p-2 bg-white rounded-3 border">
                                     <label for="reviewTemplateSelect" class="form-label small fw-bold text-dark mb-1"><i class="fas fa-palette text-primary me-1"></i> Chọn Mẫu CV Vue khởi tạo</label>
                                     <select class="form-select form-select-sm" id="reviewTemplateSelect">
-                                        @foreach (var t in Model)
+                                        @foreach (var t in Model ?? Enumerable.Empty<DoAnCS.Models.VueTemplate>())
                                         {
                                             bool isTemplatePro = t.IsPremium;
                                             bool canUse = !isTemplatePro || isUserPro;
@@ -452,6 +463,16 @@
                         activeFilters.delete(filterValue);
                         this.classList.remove('active');
                     } else {
+                        // Giới hạn tối đa 2 bộ lọc cùng lúc: click chọn mục thứ 3 sẽ tự bỏ mục đầu tiên (FIFO)
+                        if (activeFilters.size >= 2) {
+                            const oldestFilter = activeFilters.values().next().value;
+                            if (oldestFilter) {
+                                activeFilters.delete(oldestFilter);
+                                filters.forEach(f => {
+                                    if (f.getAttribute('data-filter') === oldestFilter) f.classList.remove('active');
+                                });
+                            }
+                        }
                         activeFilters.add(filterValue);
                         this.classList.add('active');
                     }

@@ -14,7 +14,7 @@
 </head>
 <body>
     @{
-        bool showRegister = !ViewData.ModelState.IsValid && ViewData.ModelState.Keys.Any(k => k.StartsWith("Register.") && ViewData.ModelState[k].Errors.Count > 0);
+        bool showRegister = !ViewData.ModelState.IsValid && ViewData.ModelState.Keys.Any(k => k.StartsWith("Register.") && (ViewData.ModelState[k]?.Errors.Count ?? 0) > 0);
     }
     <div class="container @(showRegister ? "active" : "")">
         <div class="form-box login">
@@ -72,7 +72,7 @@
                     
                     @if (showRegister)
                     {
-                        var registerErrors = ViewData.ModelState.Where(x => x.Key.StartsWith("Register.") && x.Value.Errors.Count > 0).SelectMany(x => x.Value.Errors).Select(x => x.ErrorMessage).ToList();
+                        var registerErrors = ViewData.ModelState.Where(x => x.Key.StartsWith("Register.") && (x.Value?.Errors.Count ?? 0) > 0).SelectMany(x => x.Value!.Errors).Select(x => x.ErrorMessage).ToList();
                         if (registerErrors.Any())
                         {
                             <div class="auth-error-alert" style="color: #d9534f; background: rgba(242, 222, 222, 0.8); border: 1px solid #ebccd1; padding: 10px; border-radius: 8px; margin-bottom: 15px; font-weight: 500; font-size: 14px; text-align: center;">

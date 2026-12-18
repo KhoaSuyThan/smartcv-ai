@@ -27,7 +27,7 @@ AppRuntimeHelper.Initialize(builder.Environment);
 var onlineConnectionString = builder.Configuration.GetConnectionString("OnlineConnection");
 var localConnectionString = builder.Configuration.GetConnectionString("LocalConnection");
 
-string activeConnectionString = !string.IsNullOrEmpty(onlineConnectionString) ? onlineConnectionString : localConnectionString;
+string activeConnectionString = !string.IsNullOrEmpty(onlineConnectionString) ? onlineConnectionString : (localConnectionString ?? string.Empty);
 // OPS-01: Không in Connection String ra console/log để tránh lộ thông tin xác thực CSDL
 Log.Information("Database connection target: {Target}", !string.IsNullOrEmpty(onlineConnectionString) ? "OnlineConnection" : "LocalConnection");
 // --- 1. ĐĂNG KÝ SERVICES ---
@@ -42,6 +42,7 @@ builder.Services.AddHttpClient("VoiceTtsClient", client =>
     var ttsTimeout = builder.Configuration.GetValue<int>("VoiceTts:TimeoutSeconds", 20);
     client.Timeout = TimeSpan.FromSeconds(ttsTimeout);
 });
+builder.Services.AddSingleton<IOllamaConcurrencyGate, OllamaConcurrencyGate>(); // Giới hạn luồng đồng thời chống nghẽn Ollama Local
 builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
@@ -66,6 +67,7 @@ builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăn
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
+builder.Services.AddScoped<ICareerInsightsService, CareerInsightsService>(); // Thống kê lương IT (Hybrid) & Trắc nghiệm định hướng 6 trục
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
@@ -113,8 +115,8 @@ builder.Services.AddAuthentication(options =>
     {
         OnValidatePrincipal = async context =>
         {
-            var userIdClaim = context.Principal.FindFirst("UserID")?.Value;
-            var loginTimeClaim = context.Principal.FindFirst("LoginTime")?.Value;
+            var userIdClaim = context.Principal?.FindFirst("UserID")?.Value;
+            var loginTimeClaim = context.Principal?.FindFirst("LoginTime")?.Value;
 
             if (int.TryParse(userIdClaim, out int userId) && long.TryParse(loginTimeClaim, out long loginTime))
             {
@@ -157,7 +159,7 @@ builder.Services.AddAuthentication(options =>
                 }
 
                 // === BƯỚC 3: Đồng bộ claim IsPro từ trạng thái đã cache (không gọi Users.FindAsync mỗi request) ===
-                if (resolvedIsPro.HasValue)
+                if (resolvedIsPro.HasValue && context.Principal != null)
                 {
                     var isProClaim = context.Principal.HasClaim("IsPro", "True");
                     if (resolvedIsPro.Value != isProClaim)
@@ -423,6 +425,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception analyticsDbEx)
     {
         Log.Warning(analyticsDbEx, "[CV View Analytics DB Warning] Lỗi đồng bộ CSDL Analytics lượt xem CV");
+    }
+
+    try
+    {
+        await ItPlatformDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Log.Information("[IT Platform DB] Schema CompanyReviews & Screening Questions đã đồng bộ thành công.");
+    }
+    catch (Exception itPlatformEx)
+    {
+        Log.Warning(itPlatformEx, "[IT Platform DB Warning] Lỗi đồng bộ CSDL IT-First Platform");
     }
 }
 

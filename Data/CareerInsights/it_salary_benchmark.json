@@ -1,0 +1,136 @@
+{
+  "sourceLabel": "Tổng hợp tin tuyển dụng SmartCV + Báo cáo tham chiếu thị trường IT Việt Nam 2025–2026",
+  "unit": "triệu VNĐ/tháng",
+  "roles": [
+    {
+      "key": "backend",
+      "name": "Backend Developer (.NET / Java / Node.js)",
+      "searchKeyword": "Backend",
+      "keywords": ["backend", "back-end", ".net", "c#", "asp.net", "java", "spring", "node.js", "nodejs", "golang", "php", "laravel"],
+      "levels": {
+        "Intern":  { "min": 4,  "median": 6,  "max": 8 },
+        "Fresher": { "min": 9,  "median": 12, "max": 16 },
+        "Junior":  { "min": 14, "median": 19, "max": 25 },
+        "Middle":  { "min": 24, "median": 33, "max": 44 },
+        "Senior":  { "min": 38, "median": 52, "max": 75 }
+      }
+    },
+    {
+      "key": "frontend",
+      "name": "Frontend Developer (React / Vue / Angular)",
+      "searchKeyword": "Frontend",
+      "keywords": ["frontend", "front-end", "react", "vue", "angular", "next.js", "typescript", "javascript", "js engineer"],
+      "levels": {
+        "Intern":  { "min": 3.5, "median": 5.5, "max": 7.5 },
+        "Fresher": { "min": 8.5, "median": 11.5, "max": 15 },
+        "Junior":  { "min": 13,  "median": 18,  "max": 24 },
+        "Middle":  { "min": 22,  "median": 30,  "max": 40 },
+        "Senior":  { "min": 35,  "median": 48,  "max": 68 }
+      }
+    },
+    {
+      "key": "fullstack",
+      "name": "Fullstack Developer",
+      "searchKeyword": "Fullstack",
+      "keywords": ["fullstack", "full-stack", "full stack"],
+      "levels": {
+        "Intern":  { "min": 4,  "median": 6,  "max": 8.5 },
+        "Fresher": { "min": 10, "median": 13, "max": 17 },
+        "Junior":  { "min": 15, "median": 21, "max": 27 },
+        "Middle":  { "min": 26, "median": 36, "max": 48 },
+        "Senior":  { "min": 40, "median": 55, "max": 78 }
+      }
+    },
+    {
+      "key": "mobile",
+      "name": "Mobile Developer (Flutter / iOS / Android)",
+      "searchKeyword": "Mobile",
+      "keywords": ["mobile", "flutter", "android", "ios", "swift", "kotlin", "react native"],
+      "levels": {
+        "Intern":  { "min": 4,  "median": 6,  "max": 8 },
+        "Fresher": { "min": 9,  "median": 12.5, "max": 16 },
+        "Junior":  { "min": 15, "median": 20, "max": 26 },
+        "Middle":  { "min": 25, "median": 34, "max": 45 },
+        "Senior":  { "min": 38, "median": 52, "max": 72 }
+      }
+    },
+    {
+      "key": "ai_ml",
+      "name": "AI / Machine Learning Engineer",
+      "searchKeyword": "AI",
+      "keywords": ["ai ", "ai/", "artificial intelligence", "machine learning", "deep learning", "nlp", "computer vision", "llm", "pytorch", "tensorflow"],
+      "levels": {
+        "Intern":  { "min": 5,  "median": 7,  "max": 10 },
+        "Fresher": { "min": 12, "median": 16, "max": 22 },
+        "Junior":  { "min": 18, "median": 25, "max": 34 },
+        "Middle":  { "min": 30, "median": 42, "max": 58 },
+        "Senior":  { "min": 48, "median": 68, "max": 95 }
+      }
+    },
+    {
+      "key": "data",
+      "name": "Data Analyst / Data Engineer",
+      "searchKeyword": "Data",
+      "keywords": ["data analyst", "data engineer", "data scientist", "bi ", "power bi", "sql", "etl", "spark", "warehouse"],
+      "levels": {
+        "Intern":  { "min": 4,  "median": 6,  "max": 8.5 },
+        "Fresher": { "min": 10, "median": 13, "max": 17 },
+        "Junior":  { "min": 15, "median": 21, "max": 28 },
+        "Middle":  { "min": 26, "median": 36, "max": 48 },
+        "Senior":  { "min": 40, "median": 56, "max": 80 }
+      }
+    },
+    {
+      "key": "devops",
+      "name": "DevOps / Cloud Engineer",
+      "searchKeyword": "DevOps",
+      "keywords": ["devops", "cloud", "aws", "azure", "gcp", "kubernetes", "k8s", "docker", "sre", "platform engineer", "system engineer"],
+      "levels": {
+        "Intern":  { "min": 4.5, "median": 6.5, "max": 9 },
+        "Fresher": { "min": 11,  "median": 14.5, "max": 19 },
+        "Junior":  { "min": 17,  "median": 23,  "max": 31 },
+        "Middle":  { "min": 28,  "median": 39,  "max": 52 },
+        "Senior":  { "min": 45,  "median": 62,  "max": 88 }
+      }
+    },
+    {
+      "key": "qa",
+      "name": "QA / QC / Automation Tester",
+      "searchKeyword": "Tester",
+      "keywords": ["tester", "qa", "qc", "quality assurance", "automation test", "selenium", "playwright"],
+      "levels": {
+        "Intern":  { "min": 3,  "median": 5,  "max": 7 },
+        "Fresher": { "min": 8,  "median": 10.5, "max": 14 },
+        "Junior":  { "min": 12, "median": 16, "max": 22 },
+        "Middle":  { "min": 20, "median": 27, "max": 36 },
+        "Senior":  { "min": 30, "median": 42, "max": 58 }
+      }
+    },
+    {
+      "key": "ba_pm",
+      "name": "IT Business Analyst (BA) / Product",
+      "searchKeyword": "Business Analyst",
+      "keywords": ["business analyst", "it ba", "product owner", "product manager", "scrum master", "pmo", "erp"],
+      "levels": {
+        "Intern":  { "min": 3.5, "median": 5.5, "max": 7.5 },
+        "Fresher": { "min": 9,   "median": 12,  "max": 15.5 },
+        "Junior":  { "min": 14,  "median": 19,  "max": 25 },
+        "Middle":  { "min": 24,  "median": 33,  "max": 45 },
+        "Senior":  { "min": 38,  "median": 54,  "max": 78 }
+      }
+    },
+    {
+      "key": "security",
+      "name": "Cybersecurity / An ninh mạng",
+      "searchKeyword": "Security",
+      "keywords": ["security", "cybersecurity", "pentest", "an ninh mạng", "soc", "infosec", "network engineer"],
+      "levels": {
+        "Intern":  { "min": 4.5, "median": 6.5, "max": 9 },
+        "Fresher": { "min": 11,  "median": 14.5, "max": 19 },
+        "Junior":  { "min": 17,  "median": 24,  "max": 32 },
+        "Middle":  { "min": 28,  "median": 40,  "max": 54 },
+        "Senior":  { "min": 45,  "median": 64,  "max": 92 }
+      }
+    }
+  ]
+}

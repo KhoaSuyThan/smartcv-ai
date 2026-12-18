@@ -29,6 +29,17 @@
         background: var(--wc-surface) !important;
         color: var(--wc-text) !important;
         border-bottom: 1px solid var(--wc-border) !important;
+        cursor: grab;
+        user-select: none;
+    }
+    .wc-panel-header:active {
+        cursor: grabbing;
+    }
+    #webcamMonitorPanel.wc-floating {
+        position: fixed !important;
+        z-index: 1060 !important;
+        box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28) !important;
+        margin: 0 !important;
     }
     .wc-signal-box {
         background: var(--wc-surface) !important;
@@ -72,12 +83,13 @@
     }
 </style>
 
-<!-- Khung theo dõi Webcam Mini (mặc định ẩn; hiện khi bật camera hoặc hiển thị trạng thái từ chối/đã xóa) -->
+<!-- Khung theo dõi Webcam Mini (mặc định ẩn; hỗ trợ kéo thả di chuyển trong khung nhìn) -->
 <div id="webcamMonitorPanel" class="card shadow-sm rounded-4 mb-2 wc-panel-card d-none overflow-hidden" style="z-index: 9;">
-    <div class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between">
+    <div id="webcamPanelDragHeader" class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between" title="Kéo thả để di chuyển khung WebCam">
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="fw-bold small" style="color: var(--wc-text);">
-                <i class="fas fa-video text-primary me-1"></i> Webcam Tự Luyện AI (On-Device)
+                <i class="fas fa-grip-vertical text-muted me-1"></i>
+                <i class="fas fa-video text-primary me-1"></i> WebCam (On-Device)
             </span>
             <span id="webcamStatusBadge" class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
                 Camera đang tắt
@@ -86,9 +98,14 @@
                 MediaPipe 478-Mesh
             </span>
         </div>
-        <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
-            <i class="fas fa-times" style="font-size: 0.75rem;"></i>
-        </button>
+        <div class="d-flex align-items-center gap-1">
+            <button type="button" id="webcamResetPosBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-none align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Đưa WebCam về vị trí ban đầu">
+                <i class="fas fa-undo" style="font-size: 0.7rem;"></i>
+            </button>
+            <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
+                <i class="fas fa-times" style="font-size: 0.75rem;"></i>
+            </button>
+        </div>
     </div>
 
     <div class="card-body p-3" id="webcamMonitorBody" style="max-height: 48vh; overflow-y: auto;">
@@ -168,6 +185,70 @@
         </div>
     </div>
 </div>
+
+<script>
+    // Cho phép kéo thả di chuyển khung WebCam tự do trong màn hình phỏng vấn mà không ảnh hưởng MediaPipe 478-Mesh
+    (function () {
+        var panel = document.getElementById('webcamMonitorPanel');
+        var header = document.getElementById('webcamPanelDragHeader');
+        var resetBtn = document.getElementById('webcamResetPosBtn');
+        if (!panel || !header) return;
+
+        var dragging = false;
+        var offsetX = 0, offsetY = 0;
+
+        // Đọc hệ số zoom thực tế của tài liệu (tương thích html { zoom: 80% } ở _Layout.cshtml và mobile zoom: 1)
+        function getPageZoom() {
+            var z = parseFloat(window.getComputedStyle(document.documentElement).zoom);
+            return (!isNaN(z) && z > 0) ? z : 1;
+        }
+
+        header.addEventListener('pointerdown', function (e) {
+            if (e.target.closest('button')) return;
+            var z = getPageZoom();
+            var rect = panel.getBoundingClientRect();
+            if (!panel.classList.contains('wc-floating')) {
+                var viewW = window.innerWidth / z;
+                panel.style.width = Math.min(rect.width / z, Math.max(360, viewW - 32)) + 'px';
+                panel.style.left = (rect.left / z) + 'px';
+                panel.style.top = (rect.top / z) + 'px';
+                panel.classList.add('wc-floating');
+                if (resetBtn) { resetBtn.classList.remove('d-none'); resetBtn.classList.add('d-flex'); }
+            }
+            var currentRect = panel.getBoundingClientRect();
+            dragging = true;
+            offsetX = (e.clientX - currentRect.left) / z;
+            offsetY = (e.clientY - currentRect.top) / z;
+            header.setPointerCapture && header.setPointerCapture(e.pointerId);
+        });
+
+        window.addEventListener('pointermove', function (e) {
+            if (!dragging) return;
+            var z = getPageZoom();
+            var maxLeft = Math.max(8, (window.innerWidth / z) - panel.offsetWidth - 8);
+            var maxTop = Math.max(8, (window.innerHeight / z) - 60);
+            var nextLeft = Math.min(Math.max(8, (e.clientX / z) - offsetX), maxLeft);
+            var nextTop = Math.min(Math.max(8, (e.clientY / z) - offsetY), maxTop);
+            panel.style.left = nextLeft + 'px';
+            panel.style.top = nextTop + 'px';
+        });
+
+        function stopDragging() { dragging = false; }
+        window.addEventListener('pointerup', stopDragging);
+        window.addEventListener('pointercancel', stopDragging);
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function () {
+                panel.classList.remove('wc-floating');
+                panel.style.width = '';
+                panel.style.left = '';
+                panel.style.top = '';
+                resetBtn.classList.add('d-none');
+                resetBtn.classList.remove('d-flex');
+            });
+        }
+    })();
+</script>
 
 <!-- Modal Xin Phép (Consent) Trước Khi Bật Camera -->
 <div class="modal fade" id="webcamConsentModal" tabindex="-1" aria-labelledby="webcamConsentModalLabel" aria-hidden="true">
