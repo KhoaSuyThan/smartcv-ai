@@ -5,6 +5,12 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-18]
+
+- **Nâng cấp Live Preview từng trang Xuất PDF (Canvas Studio) & Sửa Dark Mode + Thu gọn 1 trang cho Cover Letter (`Views/Resume/Studio.cshtml`, `wwwroot/js/canvas-studio/studio-ui-panels.js`, `Views/CoverLetter/Index.cshtml`):**
+  - **Modal "Tải xuống CV":** Thay wireframe giả bằng **Live Preview thu nhỏ thật** (`106×150px` chuẩn tỷ lệ A4) clone trực tiếp từ từng trang CV; tách riêng checkbox chọn trang với thao tác **click vào ảnh thu nhỏ để mở xem toàn bộ trang đó** cỡ lớn (mở rộng hộp thoại `#modalPdfFullPreview` phủ trọn chiều cao màn hình `1360px × 100%` không bị co dưới `zoom: 80%`, hỗ trợ chuyển `←`/`→`, `Xem tất cả`, zoom tới `150%` và khớp 100% file PDF).
+  - **Trang `/CoverLetter`:** Cô lập CSS trong `#scv-cover-letter-page`, vá triệt để lỗi Dark Mode & mất chữ nút tab *CV trên hệ thống*; ẩn footer và khóa Flexbox không tạo thanh cuộn cho trang chính/navbar; khôi phục độ thoáng cột trái, gộp **Ngôn ngữ xuất thư** (dropdown 5 ngôn ngữ) & **Phong cách văn phong (Tone)** (mô tả siêu gọn) về cùng 1 hàng và khôi phục Live Preview A4 mặc định `100%` (có nút zoom `- / +`).
+
 ## [2026-12-17]
 
 - **Đồng bộ ngược toàn bộ vá lỗi & nâng cấp AI/UX từ HUTECH IT Open Day sang SmartCV (`DoAnWeb`, 0 thay đổi schema DB):**

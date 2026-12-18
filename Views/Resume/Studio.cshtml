@@ -76,16 +76,17 @@
             border-radius: 16px;
             box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.22);
         }
-        /* Hộp thoại Xem trước bản in A4 cỡ lớn có cuộn dọc */
+        /* Hộp thoại Xem trước bản in A4 cỡ lớn phủ trọn chiều cao khung nhìn (không bị co 80% theo vh) */
         .pdf-full-preview-card {
-            width: min(980px, 96vw);
-            height: 92vh;
+            width: min(1360px, 100%);
+            height: 100%;
+            max-height: 100%;
             display: flex;
             flex-direction: column;
             background: #ffffff;
             color: #111827;
             border: 1px solid #e5e7eb;
-            border-radius: 16px;
+            border-radius: 14px;
             overflow: hidden;
             box-shadow: 0 28px 60px -12px rgba(15, 23, 42, 0.32);
         }
@@ -333,12 +334,12 @@
         .canva-export-card .export-pages-grid {
             display: flex;
             flex-wrap: wrap;
-            gap: 10px;
-            padding: 10px;
+            gap: 12px;
+            padding: 12px;
             border-radius: 10px;
             background: #f9fafb;
             border: 1px solid #e5e7eb;
-            max-height: 175px;
+            max-height: 240px;
             overflow-y: auto;
         }
         .canva-export-card .export-page-tile {
@@ -346,13 +347,16 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 5px;
+            gap: 6px;
             padding: 6px;
-            border-radius: 8px;
+            border-radius: 10px;
             border: 1.5px solid #e5e7eb;
             background: #ffffff;
-            cursor: pointer;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+        }
+        .canva-export-card .export-page-tile:hover {
+            border-color: #93c5fd;
+            transform: translateY(-1px);
         }
         .canva-export-card .export-page-tile.checked {
             border-color: #2563eb;
@@ -360,26 +364,97 @@
         }
         .canva-export-card .export-page-tile input[type="checkbox"] {
             position: absolute;
-            top: 6px;
-            left: 6px;
+            top: 9px;
+            left: 9px;
             accent-color: #2563eb;
-            width: 14px;
-            height: 14px;
-            z-index: 2;
+            width: 15px;
+            height: 15px;
+            z-index: 4;
+            cursor: pointer;
         }
         .canva-export-card .export-page-mini {
             position: relative;
-            width: 72px;
-            height: 102px;
-            border: 1px solid #e5e7eb;
-            border-radius: 4px;
+            width: 106px;
+            height: 150px;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
             overflow: hidden;
-            background: #ffffff;
+            background: #ffffff !important;
+            cursor: zoom-in;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+        }
+        .canva-export-card .export-page-zoom-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.42);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            z-index: 3;
+            pointer-events: none;
+        }
+        .canva-export-card .export-page-mini:hover .export-page-zoom-overlay {
+            opacity: 1;
+        }
+        .canva-export-card .export-page-zoom-pill {
+            background: rgba(255, 255, 255, 0.96);
+            color: #1d4ed8;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
         .canva-export-card .export-page-label {
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: 600;
             color: #374151;
+            cursor: pointer;
+            user-select: none;
+            margin: 0;
+        }
+        .pdf-single-page-nav {
+            display: none;
+            align-items: center;
+            gap: 6px;
+        }
+        .pdf-single-page-nav.is-active {
+            display: inline-flex;
+        }
+        .pdf-single-nav-btn {
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            border-radius: 7px;
+            padding: 4px 9px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+        .pdf-single-nav-btn:hover:not(:disabled) {
+            border-color: #3b82f6;
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+        .pdf-single-nav-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        [data-bs-theme="dark"] .pdf-single-nav-btn {
+            background: #0f172a;
+            border-color: #334155;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .pdf-single-nav-btn:hover:not(:disabled) {
+            background: rgba(37, 99, 235, 0.22);
+            border-color: #3b82f6;
+            color: #93c5fd;
         }
         .canva-filename-group {
             display: flex;
@@ -4019,6 +4094,12 @@
                     <span id="exportPreviewPageIndicator" class="canva-filetype-badge">1 trang</span>
                 </div>
                 <div class="pdf-full-preview-tools">
+                    <!-- Điều hướng nhanh khi đang bấm xem trực tiếp 1 trang từ Live Preview thu nhỏ -->
+                    <div id="pdfSinglePageNav" class="pdf-single-page-nav">
+                        <button type="button" id="btnPdfPrevPage" class="pdf-single-nav-btn" title="Trang trước"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" id="btnPdfNextPage" class="pdf-single-nav-btn" title="Trang sau"><i class="fa-solid fa-chevron-right"></i></button>
+                        <button type="button" id="btnPdfViewAllSelected" class="pdf-single-nav-btn" title="Xem tất cả trang đang chọn">Xem tất cả</button>
+                    </div>
                     <div class="pdf-preview-zoom-pill" title="Thu phóng bản xem trước">
                         <button type="button" id="btnPdfPreviewZoomOut" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
                         <span id="pdfPreviewZoomVal" style="min-width:42px;text-align:center;">100%</span>

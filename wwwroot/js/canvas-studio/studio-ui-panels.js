@@ -4585,6 +4585,10 @@
     const btnTogglePreview = document.getElementById('btnToggleExportPreview');
     const exportPreviewViewport = document.getElementById('exportPreviewViewport');
     const exportPreviewIndicator = document.getElementById('exportPreviewPageIndicator');
+    const pdfSinglePageNav = document.getElementById('pdfSinglePageNav');
+    const btnPdfPrevPage = document.getElementById('btnPdfPrevPage');
+    const btnPdfNextPage = document.getElementById('btnPdfNextPage');
+    const btnPdfViewAllSelected = document.getElementById('btnPdfViewAllSelected');
     const btnPdfZoomOut = document.getElementById('btnPdfPreviewZoomOut');
     const btnPdfZoomIn = document.getElementById('btnPdfPreviewZoomIn');
     const pdfZoomValEl = document.getElementById('pdfPreviewZoomVal');
@@ -4593,32 +4597,65 @@
     const summaryEl = document.getElementById('exportSelectedSummary');
     const currentPageLabel = document.getElementById('exportCurrentPageLabel');
     let previewScale = 1.0;
+    let previewFocusPageNum = null; // null = xem tất cả trang đang tích; số >= 1 = xem đúng trang vừa click
+
+    function cloneCleanA4Surface(pageId, scale) {
+      const surfaceEl = document.getElementById(`surface_${pageId}`);
+      if (!surfaceEl) return null;
+      const cloned = surfaceEl.cloneNode(true);
+      cloned.removeAttribute('id');
+      cloned.classList.remove('show-grid', 'show-print-margins');
+      cloned.style.position = 'relative';
+      cloned.style.width = '794px';
+      cloned.style.height = '1123px';
+      cloned.style.transformOrigin = 'top left';
+      cloned.style.transform = `scale(${scale})`;
+      cloned.style.pointerEvents = 'none';
+      // Gỡ khung chọn/tay cầm biên tập nhưng giữ nguyên nội dung hiển thị khớp 100% với bản PDF in
+      cloned.querySelectorAll('.canvas-element.selected').forEach(n => n.classList.remove('selected'));
+      cloned.querySelectorAll('.resize-handle, .rotate-handle, .element-floating-bar, .marquee-selection-box').forEach(n => n.remove());
+      cloned.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
+      return cloned;
+    }
 
     function renderExportPdfPreview() {
       if (!exportPreviewViewport || !modalFullPreview || modalFullPreview.style.display !== 'flex') return;
       const pages = appState.documentData?.pages || [];
-      const selectedNums = getSelectedExportPageNumbers() || [];
-      const selectedPages = selectedNums
-        .map(num => ({ pageNum: num, page: pages[num - 1] }))
-        .filter(item => !!item.page);
+      let targetPages = [];
+
+      if (previewFocusPageNum && previewFocusPageNum >= 1 && previewFocusPageNum <= pages.length) {
+        targetPages = [{ pageNum: previewFocusPageNum, page: pages[previewFocusPageNum - 1] }];
+        if (pdfSinglePageNav) pdfSinglePageNav.classList.toggle('is-active', pages.length > 1);
+        if (btnPdfPrevPage) btnPdfPrevPage.disabled = previewFocusPageNum <= 1;
+        if (btnPdfNextPage) btnPdfNextPage.disabled = previewFocusPageNum >= pages.length;
+      } else {
+        previewFocusPageNum = null;
+        if (pdfSinglePageNav) pdfSinglePageNav.classList.remove('is-active');
+        const selectedNums = getSelectedExportPageNumbers() || [];
+        targetPages = selectedNums
+          .map(num => ({ pageNum: num, page: pages[num - 1] }))
+          .filter(item => !!item.page);
+      }
 
       exportPreviewViewport.innerHTML = '';
       if (pdfZoomValEl) pdfZoomValEl.textContent = `${Math.round(previewScale * 100)}%`;
 
-      if (selectedPages.length === 0) {
+      if (targetPages.length === 0) {
         if (exportPreviewIndicator) exportPreviewIndicator.textContent = '0 trang';
         exportPreviewViewport.innerHTML = '<div style="color:#94a3b8;font-size:14px;padding:48px 16px;text-align:center;">Chọn ít nhất 1 trang để xem trước bản in A4.</div>';
         return;
       }
 
       if (exportPreviewIndicator) {
-        exportPreviewIndicator.textContent = `${selectedPages.length} trang`;
+        exportPreviewIndicator.textContent = previewFocusPageNum
+          ? `Trang ${previewFocusPageNum} / ${pages.length}`
+          : `${targetPages.length} trang`;
       }
 
       const scaledW = Math.round(794 * previewScale);
       const scaledH = Math.round(1123 * previewScale);
 
-      selectedPages.forEach(item => {
+      targetPages.forEach(item => {
         const wrap = document.createElement('div');
         wrap.className = 'pdf-preview-page-wrap';
 
@@ -4632,30 +4669,19 @@
         slot.style.width = `${scaledW}px`;
         slot.style.height = `${scaledH}px`;
 
-        const surfaceEl = document.getElementById(`surface_${item.page.id}`);
-        if (surfaceEl) {
-          const cloned = surfaceEl.cloneNode(true);
-          cloned.removeAttribute('id');
-          cloned.classList.remove('show-grid', 'show-print-margins');
-          cloned.style.position = 'relative';
-          cloned.style.width = '794px';
-          cloned.style.height = '1123px';
-          cloned.style.transformOrigin = 'top left';
-          cloned.style.transform = `scale(${previewScale})`;
-          cloned.style.pointerEvents = 'none';
-          cloned.querySelectorAll('.is-placeholder-node').forEach(n => n.remove());
-          cloned.querySelectorAll('[contenteditable]').forEach(n => n.removeAttribute('contenteditable'));
-          slot.appendChild(cloned);
-        }
+        const cloned = cloneCleanA4Surface(item.page.id, previewScale);
+        if (cloned) slot.appendChild(cloned);
 
         wrap.appendChild(slot);
         exportPreviewViewport.appendChild(wrap);
       });
     }
 
-    function openFullExportPreview() {
+    function openFullExportPreview(focusPageNum = null) {
       if (!modalFullPreview) return;
+      previewFocusPageNum = (typeof focusPageNum === 'number' && focusPageNum >= 1) ? focusPageNum : null;
       modalFullPreview.style.display = 'flex';
+      exportPreviewViewport.scrollTop = 0;
       renderExportPdfPreview();
     }
 
@@ -4726,37 +4752,65 @@
       if (currentPageLabel) currentPageLabel.textContent = `Trang hiện tại (Trang ${activeIdx + 1})`;
 
       pagesGrid.innerHTML = '';
-      const scaleX = 72 / 794;
-      const scaleY = 102 / 1123;
+      const thumbW = 106;
+      const thumbH = 150;
+      const thumbScale = thumbW / 794;
+      const scaleX = thumbW / 794;
+      const scaleY = thumbH / 1123;
 
       pages.forEach((pg, idx) => {
-        const tile = document.createElement('label');
+        const pageNum = idx + 1;
+        const cbId = `exportPageCb_${pageNum}`;
+        const tile = document.createElement('div');
         tile.className = 'export-page-tile checked';
+
         const cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.id = cbId;
         cb.value = pg.id;
-        cb.dataset.pageNum = String(idx + 1);
+        cb.dataset.pageNum = String(pageNum);
         cb.checked = true;
+        cb.title = `Chọn xuất Trang ${pageNum}`;
 
+        // Khung Live Preview thu nhỏ thực tế của trang CV — click để xem toàn bộ trang đó
         const mini = document.createElement('div');
-        mini.className = 'export-page-mini';
+        mini.className = 'export-page-mini force-light-card';
         mini.style.backgroundColor = pg.background || '#ffffff';
-        (pg.elements || []).forEach(el => {
-          if (el.isHidden) return;
-          const m = document.createElement('div');
-          m.style.position = 'absolute';
-          m.style.left = `${Math.round((el.x || 0) * scaleX)}px`;
-          m.style.top = `${Math.round((el.y || 0) * scaleY)}px`;
-          m.style.width = `${Math.max(2, Math.round((el.width || 20) * scaleX))}px`;
-          m.style.height = `${Math.max(1, Math.round((el.height || 8) * scaleY))}px`;
-          m.style.backgroundColor = el.type === 'shape' ? (el.fill && el.fill !== 'transparent' ? el.fill : (el.stroke || '#cbd5e1')) : (el.color || '#64748b');
-          m.style.opacity = '0.75';
-          mini.appendChild(m);
+        mini.title = `Nhấn để xem toàn bộ Trang ${pageNum}`;
+
+        const clonedLive = cloneCleanA4Surface(pg.id, thumbScale);
+        if (clonedLive) {
+          mini.appendChild(clonedLive);
+        } else {
+          // Fallback nhẹ nếu DOM trang chưa kịp dựng
+          (pg.elements || []).forEach(el => {
+            if (el.isHidden) return;
+            const m = document.createElement('div');
+            m.style.position = 'absolute';
+            m.style.left = `${Math.round((el.x || 0) * scaleX)}px`;
+            m.style.top = `${Math.round((el.y || 0) * scaleY)}px`;
+            m.style.width = `${Math.max(2, Math.round((el.width || 20) * scaleX))}px`;
+            m.style.height = `${Math.max(1, Math.round((el.height || 8) * scaleY))}px`;
+            m.style.backgroundColor = el.type === 'shape' ? (el.fill && el.fill !== 'transparent' ? el.fill : (el.stroke || '#cbd5e1')) : (el.color || '#64748b');
+            m.style.opacity = '0.75';
+            mini.appendChild(m);
+          });
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'export-page-zoom-overlay';
+        overlay.innerHTML = '<span class="export-page-zoom-pill"><i class="fa-solid fa-magnifying-glass-plus"></i> Xem trang</span>';
+        mini.appendChild(overlay);
+
+        mini.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openFullExportPreview(pageNum);
         });
 
-        const lbl = document.createElement('span');
+        const lbl = document.createElement('label');
         lbl.className = 'export-page-label';
-        lbl.textContent = `Trang ${idx + 1}`;
+        lbl.htmlFor = cbId;
+        lbl.textContent = `Trang ${pageNum}`;
 
         cb.addEventListener('change', () => {
           tile.classList.toggle('checked', cb.checked);
@@ -4860,7 +4914,30 @@
     });
 
     if (btnTogglePreview) {
-      btnTogglePreview.addEventListener('click', openFullExportPreview);
+      btnTogglePreview.addEventListener('click', () => openFullExportPreview(null));
+    }
+    if (btnPdfPrevPage) {
+      btnPdfPrevPage.addEventListener('click', () => {
+        if (previewFocusPageNum && previewFocusPageNum > 1) {
+          previewFocusPageNum--;
+          renderExportPdfPreview();
+        }
+      });
+    }
+    if (btnPdfNextPage) {
+      btnPdfNextPage.addEventListener('click', () => {
+        const total = (appState.documentData?.pages || []).length;
+        if (previewFocusPageNum && previewFocusPageNum < total) {
+          previewFocusPageNum++;
+          renderExportPdfPreview();
+        }
+      });
+    }
+    if (btnPdfViewAllSelected) {
+      btnPdfViewAllSelected.addEventListener('click', () => {
+        previewFocusPageNum = null;
+        renderExportPdfPreview();
+      });
     }
     if (btnCloseFullPreview) {
       btnCloseFullPreview.addEventListener('click', closeFullExportPreview);
@@ -4878,7 +4955,7 @@
     }
     if (btnPdfZoomIn) {
       btnPdfZoomIn.addEventListener('click', () => {
-        previewScale = Math.min(1.3, +(previewScale + 0.1).toFixed(2));
+        previewScale = Math.min(1.5, +(previewScale + 0.1).toFixed(2));
         renderExportPdfPreview();
       });
     }
