@@ -5,37 +5,31 @@
     int? selectedResumeId = ViewBag.SelectedResumeId as int?;
 }
 
-<div class="cover-letter-workspace py-4">
+<div id="scv-cover-letter-page" class="cover-letter-workspace py-2">
     <div class="container-fluid px-lg-4">
-        <!-- Header & Toolbar -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
-            <div>
-                <nav aria-label="breadcrumb">
-                    <ol class="breadcrumb mb-1">
-                        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none">Trang chủ</a></li>
-                        <li class="breadcrumb-item active" aria-current="page">Cover Letter AI</li>
-                    </ol>
-                </nav>
-                <h1 class="h3 fw-bold mb-1 d-flex align-items-center gap-2">
+        <!-- Header gọn 1 dòng để toàn bộ không gian làm việc nằm gọn trong 1 trang -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2 cl-top-header">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h1 class="h5 fw-bold mb-0 d-flex align-items-center gap-2 cl-page-title">
                     <i class="fas fa-magic text-primary"></i> Trợ lý Soạn thảo Cover Letter
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-6 fw-semibold">Local AI / Ollama</span>
                 </h1>
-                <p class="text-muted mb-0 small">Cá nhân hóa thư xin việc dựa trên hồ sơ CV và bản mô tả công việc (JD) với trí tuệ nhân tạo.</p>
+                <span class="badge rounded-pill cl-engine-pill">Local AI / Ollama</span>
+                <span class="cl-header-sub d-none d-md-inline">Cá nhân hóa thư xin việc từ CV &amp; JD</span>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-outline-primary rounded-pill px-3 shadow-sm d-flex align-items-center gap-2" onclick="openSavedLettersModal()">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-flex align-items-center gap-2 cl-btn-saved" onclick="openSavedLettersModal()">
                     <i class="fas fa-folder-open"></i> Thư đã lưu
                     <span id="saved-count-badge" class="badge bg-primary text-white rounded-pill ms-1 d-none">0</span>
                 </button>
             </div>
         </div>
 
-        <!-- 2 Cột Split-Workspace -->
-        <div class="row g-4">
-            <!-- Cột Trái: Input Workspace -->
+        <!-- 2 Cột Split-Workspace vừa khít 100% khung nhìn bên dưới Navbar -->
+        <div class="row g-3 cl-split-row">
+            <!-- Cột Trái: Input Workspace khôi phục độ thoáng ban đầu -->
             <div class="col-12 col-xl-5">
-                <div class="card border-0 shadow-sm rounded-4 h-100 cl-card-input">
-                    <div class="card-body p-4">
+                <div class="card border shadow-sm rounded-4 h-100 cl-card-input">
+                    <div class="card-body p-4 d-flex flex-column cl-input-body">
                         <h2 class="h5 fw-bold mb-3 d-flex align-items-center gap-2 text-primary">
                             <i class="fas fa-sliders-h"></i> Thiết lập Nội dung Thư
                         </h2>
@@ -43,14 +37,14 @@
                         <!-- Chọn nguồn CV -->
                         <div class="mb-3">
                             <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">1. Nguồn Hồ sơ Ứng viên (CV)</label>
-                            <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-2" id="cvSourceTabs" role="tablist">
+                            <ul class="nav nav-pills nav-fill p-1 rounded-3 mb-2 cl-source-tabs" id="cvSourceTabs" role="tablist">
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link active py-2 small fw-semibold" id="tab-saved-cv" data-bs-toggle="pill" data-bs-target="#panel-saved-cv" type="button" role="tab">
+                                    <button class="nav-link active py-2 small fw-semibold cl-source-tab" id="tab-saved-cv" data-bs-toggle="pill" data-bs-target="#panel-saved-cv" type="button" role="tab">
                                         <i class="fas fa-file-invoice me-1"></i> CV trên hệ thống
                                     </button>
                                 </li>
                                 <li class="nav-item" role="presentation">
-                                    <button class="nav-link py-2 small fw-semibold" id="tab-custom-cv" data-bs-toggle="pill" data-bs-target="#panel-custom-cv" type="button" role="tab">
+                                    <button class="nav-link py-2 small fw-semibold cl-source-tab" id="tab-custom-cv" data-bs-toggle="pill" data-bs-target="#panel-custom-cv" type="button" role="tab">
                                         <i class="fas fa-keyboard me-1"></i> Nhập tóm tắt CV
                                     </button>
                                 </li>
@@ -75,21 +69,21 @@
                                             }
                                         }
                                     </select>
-                                    <div class="form-text small mb-2">Hệ thống sẽ tự động tổng hợp mục tiêu, kinh nghiệm và kỹ năng trong CV.</div>
+                                    <div class="cl-helper-row mt-1">Hệ thống sẽ tự động tổng hợp mục tiêu, kinh nghiệm và kỹ năng trong CV.</div>
 
                                     <!-- Khung hiển thị thông tin đồng bộ từ CV -->
-                                    <div id="cvSyncCard" class="cv-sync-card p-3 rounded-3 border @(ViewBag.PreloadedResumeCandidateName != null ? "" : "d-none")">
+                                    <div id="cvSyncCard" class="cv-sync-card p-3 mt-2 rounded-3 border @(ViewBag.PreloadedResumeCandidateName != null ? "" : "d-none")">
                                         <div class="d-flex align-items-center justify-content-between mb-1">
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill d-inline-flex align-items-center gap-1 px-2.5 py-1 small">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill d-inline-flex align-items-center gap-1 px-2 py-1" style="font-size: 0.72rem;">
                                                 <i class="fas fa-check-circle"></i> Đã nạp nội dung từ CV
                                             </span>
-                                            <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-primary small fw-semibold" onclick="toggleCvDetails()">
-                                                <span id="btnToggleCvText">Xem chi tiết</span> <i class="fas fa-chevron-down ms-1" id="iconToggleCv" style="font-size: 0.7rem;"></i>
+                                            <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-primary fw-semibold" style="font-size: 0.75rem;" onclick="toggleCvDetails()">
+                                                <span id="btnToggleCvText">Xem chi tiết</span> <i class="fas fa-chevron-down ms-1" id="iconToggleCv" style="font-size: 0.68rem;"></i>
                                             </button>
                                         </div>
                                         <div class="small fw-bold d-flex flex-wrap align-items-center gap-2 mt-1" id="cvSyncNameTitle">
-                                            <span class="text-body"><i class="fas fa-user-circle text-primary me-1"></i><span id="cvSyncCandidateName">@(ViewBag.PreloadedResumeCandidateName ?? "")</span></span>
-                                            <span class="text-muted">•</span>
+                                            <span class="cl-sync-name"><i class="fas fa-user-circle text-primary me-1"></i><span id="cvSyncCandidateName">@(ViewBag.PreloadedResumeCandidateName ?? "")</span></span>
+                                            <span class="cl-muted-sep">•</span>
                                             <span id="cvSyncJobTitle" class="text-primary fw-bold">@(ViewBag.PreloadedResumeTitle ?? "")</span>
                                         </div>
                                         <div class="d-flex flex-wrap gap-1 mt-2" id="cvSyncSkillBadges">
@@ -97,21 +91,18 @@
                                             {
                                                 foreach (string skill in (List<string>)ViewBag.PreloadedResumeSkills)
                                                 {
-                                                    <span class="badge bg-light text-secondary border rounded-pill">@skill</span>
+                                                    <span class="badge cl-skill-chip rounded-pill">@skill</span>
                                                 }
                                             }
                                         </div>
                                         <div id="cvSyncFullDetails" class="mt-2 pt-2 border-top small d-none">
-                                            <div class="mb-1 text-body"><strong>Tóm tắt CV:</strong> <span id="cvSyncSummary" class="text-muted">@(ViewBag.PreloadedResumeSummary ?? "Đã nạp hồ sơ")</span></div>
-                                            <div class="fst-italic text-success" style="font-size: 0.8rem;">
-                                                <i class="fas fa-info-circle me-1"></i> AI sẽ tự động phân tích mục tiêu, kinh nghiệm và kỹ năng này để viết thư sát với JD.
-                                            </div>
+                                            <div class="mb-1 cl-sync-name"><strong>Tóm tắt CV:</strong> <span id="cvSyncSummary" class="cl-muted-text">@(ViewBag.PreloadedResumeSummary ?? "Đã nạp hồ sơ")</span></div>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="tab-pane fade" id="panel-custom-cv" role="tabpanel">
                                     <textarea class="form-control rounded-3" id="inputRawResumeText" rows="4" maxlength="3000" placeholder="Dán đoạn tóm tắt kinh nghiệm, kỹ năng, dự án nổi bật của bạn tại đây..."></textarea>
-                                    <div class="d-flex justify-content-between form-text small">
+                                    <div class="d-flex justify-content-between cl-helper-row mt-1">
                                         <span>Dữ liệu sẽ được tự động lọc thông tin nhạy cảm trước khi gửi AI.</span>
                                         <span id="charCountResume">0 / 3000</span>
                                     </div>
@@ -138,94 +129,81 @@
 
                         <!-- Mô tả công việc (JD) -->
                         <div class="mb-3">
-                            <label for="inputJobDescription" class="form-label fw-bold small text-uppercase mb-1 cl-section-label">
-                                2. Bản mô tả công việc (JD) <span class="text-danger">*</span>
-                            </label>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label for="inputJobDescription" class="form-label fw-bold small text-uppercase mb-0 cl-section-label">
+                                    2. Bản mô tả công việc (JD) <span class="text-danger">*</span>
+                                </label>
+                                <span id="charCountJd" class="cl-helper-row">0 / 3000</span>
+                            </div>
                             <textarea class="form-control rounded-3" id="inputJobDescription" rows="5" maxlength="3000" placeholder="Dán yêu cầu công việc hoặc trách nhiệm chính từ tin tuyển dụng..." required>@(preloadedJob != null ? (preloadedJob.Description + "\n" + preloadedJob.Requirements) : "")</textarea>
-                            <div class="d-flex justify-content-between form-text small">
-                                <span>AI sẽ đối chiếu yêu cầu JD với năng lực trong CV của bạn.</span>
-                                <span id="charCountJd">0 / 3000</span>
-                            </div>
                         </div>
 
-                        <!-- Chọn Ngôn ngữ (5 ngôn ngữ, có Beta cho JP/KR/ZH) -->
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">3. Ngôn ngữ xuất thư</label>
-                            <div class="d-flex flex-wrap gap-2" id="coverLetterLangGroup">
-                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 active" style="cursor: pointer;">
-                                    <input type="radio" name="coverLetterLang" value="vi" class="d-none" checked onchange="syncClLangCards()" /> Tiếng Việt
-                                </label>
-                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3" style="cursor: pointer;">
-                                    <input type="radio" name="coverLetterLang" value="en" class="d-none" onchange="syncClLangCards()" /> Tiếng Anh
-                                </label>
-                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
-                                    <input type="radio" name="coverLetterLang" value="ja" class="d-none" onchange="syncClLangCards()" /> Tiếng Nhật
-                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
-                                </label>
-                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
-                                    <input type="radio" name="coverLetterLang" value="ko" class="d-none" onchange="syncClLangCards()" /> Tiếng Hàn
-                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
-                                </label>
-                                <label class="btn btn-outline-primary btn-sm rounded-pill px-3 position-relative" style="cursor: pointer; padding-right: 38px !important;">
-                                    <input type="radio" name="coverLetterLang" value="zh" class="d-none" onchange="syncClLangCards()" /> Tiếng Trung
-                                    <span class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill bg-warning text-dark" style="font-size: 9px; margin-right: 2px;">Beta</span>
-                                </label>
+                        <!-- Đưa Ngôn ngữ xuất thư (Dropdown) & Phong cách văn phong (Tone) về cùng 1 hàng -->
+                        <div class="row g-3 mb-3 align-items-start">
+                            <div class="col-md-4">
+                                <label for="selectCoverLetterLang" class="form-label fw-bold small text-uppercase mb-2 cl-section-label">3. Ngôn ngữ xuất thư</label>
+                                <select class="form-select rounded-3 py-2" id="selectCoverLetterLang">
+                                    <option value="vi" selected>Tiếng Việt</option>
+                                    <option value="en">Tiếng Anh</option>
+                                    <option value="ja">Tiếng Nhật (Beta)</option>
+                                    <option value="ko">Tiếng Hàn (Beta)</option>
+                                    <option value="zh">Tiếng Trung (Beta)</option>
+                                </select>
+                                <div class="cl-helper-row mt-1">Chọn ngôn ngữ đầu ra cho thư.</div>
                             </div>
-                        </div>
-
-                        <!-- Chọn Tone Cards (4 phong cách) -->
-                        <div class="mb-4">
-                            <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">4. Phong cách văn phong (Tone)</label>
-                            <input type="hidden" id="selectedTone" value="Professional">
-                            <div class="row g-2">
-                                <div class="col-6">
-                                    <div class="tone-card active p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Professional', this)">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <i class="fas fa-briefcase text-primary"></i>
-                                            <span class="fw-bold small">Chuyên nghiệp</span>
+                            <div class="col-md-8">
+                                <label class="form-label fw-bold small text-uppercase mb-2 cl-section-label">4. Phong cách văn phong (Tone)</label>
+                                <input type="hidden" id="selectedTone" value="Professional">
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <div class="tone-card active px-2 py-2 rounded-3 border text-start cursor-pointer" onclick="selectTone('Professional', this)">
+                                            <div class="d-flex align-items-center gap-1">
+                                                <i class="fas fa-briefcase text-primary" style="font-size: 0.78rem;"></i>
+                                                <span class="fw-bold" style="font-size: 0.8rem;">Chuyên nghiệp</span>
+                                            </div>
+                                            <p class="cl-tone-desc mb-0">Chuẩn mực, trang trọng</p>
                                         </div>
-                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Chuẩn mực, trang trọng, phù hợp môi trường doanh nghiệp.</p>
                                     </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Confident', this)">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <i class="fas fa-trophy text-warning"></i>
-                                            <span class="fw-bold small">Tự tin</span>
+                                    <div class="col-6">
+                                        <div class="tone-card px-2 py-2 rounded-3 border text-start cursor-pointer" onclick="selectTone('Confident', this)">
+                                            <div class="d-flex align-items-center gap-1">
+                                                <i class="fas fa-trophy text-warning" style="font-size: 0.78rem;"></i>
+                                                <span class="fw-bold" style="font-size: 0.8rem;">Tự tin</span>
+                                            </div>
+                                            <p class="cl-tone-desc mb-0">Nêu bật số liệu, quyết đoán</p>
                                         </div>
-                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Nêu bật thành tựu số liệu và tinh thần quyết đoán.</p>
                                     </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Creative', this)">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <i class="fas fa-palette text-info"></i>
-                                            <span class="fw-bold small">Sáng tạo</span>
+                                    <div class="col-6">
+                                        <div class="tone-card px-2 py-2 rounded-3 border text-start cursor-pointer" onclick="selectTone('Creative', this)">
+                                            <div class="d-flex align-items-center gap-1">
+                                                <i class="fas fa-palette text-info" style="font-size: 0.78rem;"></i>
+                                                <span class="fw-bold" style="font-size: 0.8rem;">Sáng tạo</span>
+                                            </div>
+                                            <p class="cl-tone-desc mb-0">Giàu cảm hứng, linh hoạt</p>
                                         </div>
-                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Giàu cảm hứng, phù hợp Agency, Marketing, Startup.</p>
                                     </div>
-                                </div>
-                                <div class="col-6">
-                                    <div class="tone-card p-3 rounded-3 border text-start cursor-pointer" onclick="selectTone('Concise', this)">
-                                        <div class="d-flex align-items-center gap-2 mb-1">
-                                            <i class="fas fa-compress-alt text-success"></i>
-                                            <span class="fw-bold small">Ngắn gọn</span>
+                                    <div class="col-6">
+                                        <div class="tone-card px-2 py-2 rounded-3 border text-start cursor-pointer" onclick="selectTone('Concise', this)">
+                                            <div class="d-flex align-items-center gap-1">
+                                                <i class="fas fa-compress-alt text-success" style="font-size: 0.78rem;"></i>
+                                                <span class="fw-bold" style="font-size: 0.8rem;">Ngắn gọn</span>
+                                            </div>
+                                            <p class="cl-tone-desc mb-0">Súc tích, đi thẳng vấn đề</p>
                                         </div>
-                                        <p class="text-muted mb-0" style="font-size: 0.75rem;">Súc tích, đi thẳng vào năng lực giải quyết vấn đề.</p>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Nút Sinh Cover Letter -->
-                        <div class="d-grid">
-                            <button type="button" class="btn btn-primary btn-lg rounded-pill fw-bold shadow py-3 btn-generate-cl" id="btnGenerate" onclick="generateCoverLetter()">
+                        <!-- Nút Sinh Cover Letter khôi phục kích thước đầy đủ -->
+                        <div class="d-grid mt-auto pt-2">
+                            <button type="button" class="btn btn-primary btn-lg rounded-pill fw-bold shadow py-2 btn-generate-cl" id="btnGenerate" onclick="generateCoverLetter()">
                                 <span class="btn-text d-flex align-items-center justify-content-center gap-2">
                                     <i class="fas fa-wand-magic-sparkles"></i> Sinh Cover Letter bằng AI
                                 </span>
                                 <span class="btn-loading d-none align-items-center justify-content-center gap-2">
                                     <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                                    <span>AI đang suy luận & soạn thảo thư...</span>
+                                    <span>AI đang suy luận &amp; soạn thảo thư...</span>
                                 </span>
                             </button>
                         </div>
@@ -233,27 +211,32 @@
                 </div>
             </div>
 
-            <!-- Cột Phải: Live Document Preview & Editor (Trang giấy A4) -->
+            <!-- Cột Phải: Live Document Preview & Editor (Mặc định 100% chuẩn A4) -->
             <div class="col-12 col-xl-7">
-                <div class="card border-0 shadow-sm rounded-4 h-100 cl-card-preview">
-                    <!-- Action Toolbar -->
-                    <div class="card-header bg-transparent border-bottom p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="card border shadow-sm rounded-4 h-100 cl-card-preview">
+                    <!-- Action Toolbar gọn 1 dòng + nút zoom nhanh Live Preview -->
+                    <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 cl-preview-toolbar">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 small fw-semibold" id="badgeEngine">
+                            <span class="badge rounded-pill px-2 py-1 fw-semibold cl-toolbar-pill" id="badgeEngine">
                                 <i class="fas fa-pen-nib me-1"></i> Soạn thảo trực tiếp
                             </span>
-                            <span class="text-muted small border-start ps-2" id="statWordCount">
+                            <span class="cl-muted-text small border-start ps-2" id="statWordCount">
                                 <i class="fas fa-feather-alt me-1"></i> 0 từ &bull; 0 ký tự
                             </span>
-                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1.5 small fw-semibold ms-1" id="statPageCount">
+                            <span class="badge rounded-pill px-2 py-1 fw-semibold cl-toolbar-pill" id="statPageCount">
                                 <i class="fas fa-file-alt me-1"></i> 1 trang A4
                             </span>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnCopy" onclick="copyCoverLetter()" title="Sao chép toàn bộ thư">
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <div class="cl-zoom-group me-1" title="Thu phóng bản xem trước A4">
+                                <button type="button" class="cl-zoom-btn" onclick="adjustClPreviewZoom(-0.1)" aria-label="Thu nhỏ"><i class="fas fa-minus"></i></button>
+                                <span id="clPreviewZoomLabel" class="cl-zoom-val">100%</span>
+                                <button type="button" class="cl-zoom-btn" onclick="adjustClPreviewZoom(0.1)" aria-label="Phóng to"><i class="fas fa-plus"></i></button>
+                            </div>
+                            <button type="button" class="btn btn-sm rounded-pill px-2 cl-action-btn" id="btnCopy" onclick="copyCoverLetter()" title="Sao chép toàn bộ thư">
                                 <i class="fas fa-copy me-1"></i> Sao chép
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btnPrint" onclick="printCoverLetter()" title="In hoặc lưu dạng PDF">
+                            <button type="button" class="btn btn-sm rounded-pill px-2 cl-action-btn" id="btnPrint" onclick="printCoverLetter()" title="In hoặc lưu dạng PDF">
                                 <i class="fas fa-print me-1"></i> In / PDF
                             </button>
                             <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" id="btnSave" onclick="saveCoverLetter()" title="Lưu thư vào hệ thống SmartCV">
@@ -264,7 +247,7 @@
 
                     <!-- Khung lá thư A4 (Luôn sẵn sàng soạn thảo trực tiếp hoặc sinh bằng AI) -->
                     <div class="card-body cl-paper-container">
-                        <!-- Danh sách các trang A4 tách biệt độc lập chuẩn Word / Google Docs -->
+                        <!-- Danh sách các trang A4 tách biệt độc lập chuẩn Word / Google Docs (mặc định 100%) -->
                         <div id="clPagesContainer" class="d-flex flex-column align-items-center w-100" oninput="handleEditorInput()">
                             <!-- Trang 1 mặc định -->
                             <div id="clPaperSheet" class="cl-paper-sheet cl-a4-page force-light-card" data-page-index="1" style="background-color: #ffffff !important; color: #1e293b !important;">
@@ -342,58 +325,272 @@
 </div>
 
 <style>
-    /* Scoped Styles cho Workspace Cover Letter */
-    .cover-letter-workspace {
-        min-height: calc(100vh - 120px);
-        background-color: var(--bs-body-bg);
+    /* Ẩn footer trên trang Cover Letter để tối đa hóa không gian soạn thảo */
+    footer {
+        display: none !important;
     }
 
-    .cl-card-input, .cl-card-preview {
-        background: var(--bs-card-bg, #ffffff);
+    /* Scoped Styles cô lập cho Workspace Cover Letter (không cuộn cả navbar + Light/Dark Mode đồng bộ --scv-*) */
+    #scv-cover-letter-page {
+        --cl-preview-zoom: 1;
+        background-color: var(--scv-bg, #f8fafc);
+        color: var(--scv-text, #0f172a);
+    }
+
+    #scv-cover-letter-page .cl-page-title {
+        color: var(--scv-text, #0f172a);
+    }
+    #scv-cover-letter-page .cl-engine-pill {
+        background: rgba(37, 99, 235, 0.1);
+        color: #1d4ed8;
+        border: 1px solid rgba(37, 99, 235, 0.25);
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 4px 10px;
+    }
+    #scv-cover-letter-page .cl-header-sub,
+    #scv-cover-letter-page .cl-muted-text,
+    #scv-cover-letter-page .cl-muted-sep,
+    #scv-cover-letter-page .cl-helper-row {
+        color: var(--scv-text-muted, #64748b);
+        font-size: 0.76rem;
+    }
+
+    #scv-cover-letter-page .cl-card-input,
+    #scv-cover-letter-page .cl-card-preview {
+        background: var(--scv-surface, #ffffff);
+        border-color: var(--scv-border, #e2e8f0) !important;
         transition: box-shadow 0.2s ease;
     }
 
-    .cl-section-label {
-        letter-spacing: 0.5px;
+    /* Khóa trang chính vừa khít 100% khung nhìn bên dưới Navbar (không tạo thanh cuộn trang chính/navbar) */
+    @@media (min-width: 1200px) {
+        html, body {
+            height: 100% !important;
+            overflow: hidden !important;
+        }
+        body {
+            display: flex !important;
+            flex-direction: column !important;
+        }
+        .content-wrapper,
+        .content-wrapper > main[role="main"] {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+        }
+        #scv-cover-letter-page,
+        #scv-cover-letter-page > .container-fluid {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #scv-cover-letter-page .cl-split-row {
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+        #scv-cover-letter-page .cl-split-row > div {
+            height: 100%;
+            min-height: 0;
+        }
+        #scv-cover-letter-page .cl-card-input,
+        #scv-cover-letter-page .cl-card-preview {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #scv-cover-letter-page .cl-input-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            scrollbar-width: thin;
+        }
+        #scv-cover-letter-page .cl-paper-container {
+            flex: 1 1 auto;
+            height: auto;
+            min-height: 0;
+        }
     }
 
-    .cv-sync-card {
-        background-color: rgba(13, 110, 253, 0.04);
-        border-color: rgba(13, 110, 253, 0.15) !important;
-        transition: all 0.25s ease;
+    #scv-cover-letter-page .cl-section-label {
+        font-size: 0.72rem;
+        letter-spacing: 0.45px;
+        color: var(--scv-text, #1e293b);
     }
 
-    /* Tone Card Interaction */
-    .tone-card {
+    /* Tab nguồn CV: khóa tương phản sắc nét cả Light & Dark Mode (sửa triệt để lỗi mất chữ trên nút active) */
+    #scv-cover-letter-page .cl-source-tabs {
+        background-color: #f1f5f9 !important;
+        border: 1px solid #e2e8f0;
+    }
+    #scv-cover-letter-page .cl-source-tabs .cl-source-tab {
+        color: #334155 !important;
+        background: transparent !important;
+        border-radius: 8px;
+        transition: all 0.15s ease;
+    }
+    #scv-cover-letter-page .cl-source-tabs .cl-source-tab:hover:not(.active) {
+        color: #0f172a !important;
+        background: rgba(15, 23, 42, 0.05) !important;
+    }
+    #scv-cover-letter-page .cl-source-tabs .cl-source-tab.active {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+    }
+
+    /* Pill chọn ngôn ngữ gọn 1 hàng + badge Beta inline */
+    #scv-cover-letter-page .cl-lang-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.78rem;
+        font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s ease;
-        background-color: var(--bs-tertiary-bg, #f8f9fa);
-        border-color: var(--bs-border-color, #dee2e6) !important;
+        user-select: none;
+        transition: all 0.15s ease;
     }
-    .tone-card:hover {
-        transform: translateY(-2px);
-        border-color: #0d6efd !important;
+    #scv-cover-letter-page .cl-lang-pill:hover {
+        border-color: #3b82f6;
+        color: #1d4ed8;
+        background: #eff6ff;
     }
-    .tone-card.active {
-        background-color: rgba(13, 110, 253, 0.08);
-        border-color: #0d6efd !important;
-        box-shadow: 0 0 0 1px #0d6efd;
+    #scv-cover-letter-page .cl-lang-pill.active {
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+    }
+    #scv-cover-letter-page .cl-beta-tag {
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: #facc15;
+        color: #1e293b;
+        line-height: 1.25;
     }
 
-    /* Khung giả lập bàn làm việc chứa trang A4 (Có thanh cuộn độc lập) */
+    #scv-cover-letter-page .cv-sync-card {
+        background-color: rgba(37, 99, 235, 0.05);
+        border-color: rgba(37, 99, 235, 0.18) !important;
+        transition: all 0.2s ease;
+    }
+    #scv-cover-letter-page .cl-sync-name {
+        color: var(--scv-text, #0f172a);
+    }
+    #scv-cover-letter-page .cl-skill-chip {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+        font-size: 0.7rem;
+        font-weight: 600;
+    }
+
+    /* Tone Card thu gọn */
+    #scv-cover-letter-page .tone-card {
+        cursor: pointer;
+        transition: all 0.15s ease;
+        background-color: #f8fafc;
+        border-color: #e2e8f0 !important;
+        color: #0f172a;
+    }
+    #scv-cover-letter-page .tone-card:hover {
+        transform: translateY(-1px);
+        border-color: #3b82f6 !important;
+    }
+    #scv-cover-letter-page .tone-card.active {
+        background-color: rgba(37, 99, 235, 0.08);
+        border-color: #2563eb !important;
+        box-shadow: 0 0 0 1px #2563eb;
+    }
+    #scv-cover-letter-page .cl-tone-desc {
+        font-size: 0.7rem;
+        color: #64748b;
+        line-height: 1.3;
+        margin-top: 2px;
+    }
+
+    /* Toolbar Cột phải & nút zoom Live Preview */
+    #scv-cover-letter-page .cl-preview-toolbar {
+        border-bottom-color: var(--scv-border, #e2e8f0) !important;
+    }
+    #scv-cover-letter-page .cl-toolbar-pill {
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+        font-size: 0.74rem;
+    }
+    #scv-cover-letter-page .cl-action-btn {
+        background: #ffffff;
+        color: #334155;
+        border: 1px solid #cbd5e1;
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+    #scv-cover-letter-page .cl-action-btn:hover {
+        background: #f1f5f9;
+        border-color: #94a3b8;
+        color: #0f172a;
+    }
+    #scv-cover-letter-page .cl-zoom-group {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        background: #f8fafc;
+        overflow: hidden;
+    }
+    #scv-cover-letter-page .cl-zoom-btn {
+        border: none;
+        background: transparent;
+        color: #334155;
+        width: 24px;
+        height: 24px;
+        font-size: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    #scv-cover-letter-page .cl-zoom-btn:hover {
+        background: #e2e8f0;
+        color: #0f172a;
+    }
+    #scv-cover-letter-page .cl-zoom-val {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #1e293b;
+        min-width: 36px;
+        text-align: center;
+    }
+
+    /* Khung giả lập bàn làm việc chứa trang A4 thu nhỏ */
     .cl-paper-container {
-        background-color: var(--bs-tertiary-bg, #f1f5f9);
-        height: calc(100vh - 210px);
-        min-height: 650px;
+        background-color: #eef2f7;
+        height: calc(100vh - 200px);
+        min-height: 520px;
         border-radius: 0 0 16px 16px;
         overflow-y: auto;
         overflow-x: auto;
-        padding: 32px 20px 60px 20px !important;
+        padding: 18px 16px 32px 16px !important;
         display: block; /* Tránh bug flexbox đẩy nội dung tràn vào vùng tọa độ âm làm mất header */
         box-sizing: border-box;
-        scroll-padding-top: 32px;
+        scroll-padding-top: 18px;
         scrollbar-width: thin;
         scrollbar-color: #94a3b8 rgba(0, 0, 0, 0.05);
+    }
+    #clPagesContainer {
+        zoom: var(--cl-preview-zoom, 1);
     }
 
     /* Thanh cuộn chuyên nghiệp cho cả Light và Dark Mode */
@@ -553,75 +750,137 @@
         line-height: 1.8;
     }
 
-    /* Tối ưu Dark Mode toàn diện: sắc nét, tương phản cao, triệt tiêu mờ chữ */
-    [data-bs-theme="dark"] .cover-letter-workspace {
-        color: #f1f5f9;
+    /* Tối ưu Dark Mode toàn diện (Navy Slate chuẩn --scv-*): sắc nét, không còn mảng trắng chói */
+    [data-bs-theme="dark"] #scv-cover-letter-page {
+        background-color: #0b1120 !important;
+        color: #f8fafc !important;
     }
-    [data-bs-theme="dark"] .cl-card-input,
-    [data-bs-theme="dark"] .cl-card-preview {
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-page-title,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-sync-name,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-section-label {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-engine-pill {
+        background: rgba(59, 130, 246, 0.18) !important;
+        color: #93c5fd !important;
+        border-color: rgba(96, 165, 250, 0.35) !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-header-sub,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-muted-text,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-muted-sep,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-helper-row,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-tone-desc {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-card-input,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-card-preview {
         background-color: #1e293b !important;
         border-color: #334155 !important;
     }
-    [data-bs-theme="dark"] .cl-section-label,
-    [data-bs-theme="dark"] .cl-card-input label {
-        color: #f8fafc !important; /* Trắng sáng rõ, không bị mờ */
-        font-weight: 700 !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-preview-toolbar {
+        border-bottom-color: #334155 !important;
     }
-    [data-bs-theme="dark"] .cl-card-input .form-text,
-    [data-bs-theme="dark"] .cover-letter-workspace p.text-muted,
-    [data-bs-theme="dark"] .cover-letter-workspace .text-muted:not(.badge *) {
-        color: #cbd5e1 !important; /* Xám bạc sáng rõ */
-    }
-    [data-bs-theme="dark"] .cv-sync-card {
-        background-color: rgba(15, 23, 42, 0.75) !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-source-tabs {
+        background-color: #0f172a !important;
         border-color: #334155 !important;
     }
-    [data-bs-theme="dark"] .cv-sync-card .text-body {
-        color: #f8fafc !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-source-tabs .cl-source-tab {
+        color: #cbd5e1 !important;
     }
-    [data-bs-theme="dark"] .cv-sync-card .badge.bg-light {
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-source-tabs .cl-source-tab:hover:not(.active) {
+        background: rgba(148, 163, 184, 0.12) !important;
+        color: #ffffff !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-source-tabs .cl-source-tab.active {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-lang-pill {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-lang-pill:hover {
+        border-color: #3b82f6 !important;
+        color: #93c5fd !important;
+        background: rgba(37, 99, 235, 0.16) !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-lang-pill.active {
+        background: #2563eb !important;
+        border-color: #3b82f6 !important;
+        color: #ffffff !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cv-sync-card {
+        background-color: rgba(15, 23, 42, 0.85) !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-skill-chip {
         background-color: #334155 !important;
         color: #e2e8f0 !important;
         border-color: #475569 !important;
     }
-    [data-bs-theme="dark"] .nav-pills.bg-light {
+    [data-bs-theme="dark"] #scv-cover-letter-page .form-select,
+    [data-bs-theme="dark"] #scv-cover-letter-page .form-control {
         background-color: #0f172a !important;
-        border: 1px solid #334155;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
     }
-    [data-bs-theme="dark"] .nav-pills .nav-link {
-        color: #94a3b8 !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .form-control::placeholder {
+        color: #64748b !important;
     }
-    [data-bs-theme="dark"] .nav-pills .nav-link.active {
-        background-color: #0d6efd !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .form-select:focus,
+    [data-bs-theme="dark"] #scv-cover-letter-page .form-control:focus {
+        background-color: #0f172a !important;
+        border-color: #38bdf8 !important;
+        color: #f8fafc !important;
+        box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.22);
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .tone-card {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .tone-card.active {
+        background-color: rgba(37, 99, 235, 0.22) !important;
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 0 1px #38bdf8;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-toolbar-pill,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-action-btn,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-zoom-group {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #e2e8f0 !important;
+    }
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-action-btn:hover,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-zoom-btn:hover {
+        background-color: #334155 !important;
         color: #ffffff !important;
     }
-    [data-bs-theme="dark"] .form-select,
-    [data-bs-theme="dark"] .form-control {
-        background-color: #0f172a !important;
-        border-color: #334155 !important;
-        color: #f8fafc !important;
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-zoom-btn,
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-zoom-val {
+        color: #e2e8f0 !important;
     }
-    [data-bs-theme="dark"] .form-select:focus,
-    [data-bs-theme="dark"] .form-control:focus {
-        background-color: #0f172a !important;
-        border-color: #38bdf8 !important;
-        color: #f8fafc !important;
-        box-shadow: 0 0 0 0.25rem rgba(56, 189, 248, 0.25);
-    }
-    [data-bs-theme="dark"] .tone-card {
-        background-color: #0f172a !important;
-        border-color: #334155 !important;
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .tone-card .text-muted {
-        color: #94a3b8 !important;
-    }
-    [data-bs-theme="dark"] .tone-card.active {
-        background-color: rgba(13, 110, 253, 0.2) !important;
-        border-color: #38bdf8 !important;
-    }
-    [data-bs-theme="dark"] .cl-paper-container {
+    [data-bs-theme="dark"] #scv-cover-letter-page .cl-paper-container {
         background-color: #0b1120 !important;
+    }
+    [data-bs-theme="dark"] #savedLettersModal .modal-content {
+        background-color: #1e293b !important;
+        color: #f8fafc !important;
+        border: 1px solid #334155 !important;
+    }
+    [data-bs-theme="dark"] #savedLettersModal .modal-header {
+        border-bottom-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #savedLettersModal .card {
+        background-color: #0f172a !important;
+        border-color: #334155 !important;
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #savedLettersModal .btn-light {
+        background-color: #334155 !important;
+        border-color: #475569 !important;
+        color: #f8fafc !important;
     }
     /* Tờ giấy A4 Live Preview: Luôn giữ nền trắng tinh & chữ tối màu chuẩn tài liệu in ấn thực tế, độc lập 100% với Dark Mode */
     .cl-paper-sheet,
@@ -708,9 +967,11 @@
         #ai-chatbox, #chatbox-toggle, #chatbox-window, #chat-badge,
         .cl-card-input, .card-header, .toast-container, .modal,
         .btn, #clEmptyState, #savedLettersModal, .badge, .btn-generate-cl,
-        .cl-page-divider, .cl-page-footer,
-        .d-flex.flex-wrap.justify-content-between.align-items-center.mb-4.gap-3 {
+        .cl-page-divider, .cl-page-footer, .cl-top-header {
             display: none !important;
+        }
+        #clPagesContainer {
+            zoom: 1 !important;
         }
         /* Làm phẳng hoàn toàn khung bọc ngoài để tờ giấy A4 chiếm trọn luồng in */
         .cover-letter-workspace,
@@ -926,7 +1187,7 @@
                 // Cập nhật danh sách kỹ năng
                 const skillBadges = document.getElementById('cvSyncSkillBadges');
                 if (skillBadges) {
-                    skillBadges.innerHTML = (data.skills || []).map(s => `<span class="badge bg-light text-secondary border rounded-pill">${s}</span>`).join(' ');
+                    skillBadges.innerHTML = (data.skills || []).map(s => `<span class="badge cl-skill-chip rounded-pill">${escapeHtml(s)}</span>`).join(' ');
                 }
 
                 card.classList.remove('d-none');
@@ -977,6 +1238,16 @@
                 counter.classList.remove('text-danger');
             }
         }
+    }
+
+    /* Thu phóng Live Preview Cover Letter A4 trên màn hình (mặc định 100%, giữ nguyên A4 100% khi in) */
+    let clPreviewZoom = 1.0;
+    function adjustClPreviewZoom(delta) {
+        clPreviewZoom = Math.min(1.2, Math.max(0.6, +(clPreviewZoom + delta).toFixed(2)));
+        const root = document.getElementById('scv-cover-letter-page');
+        if (root) root.style.setProperty('--cl-preview-zoom', String(clPreviewZoom));
+        const lbl = document.getElementById('clPreviewZoomLabel');
+        if (lbl) lbl.textContent = `${Math.round(clPreviewZoom * 100)}%`;
     }
 
     // Đồng bộ trạng thái active cho các pill chọn ngôn ngữ xuất Cover Letter
@@ -1040,8 +1311,8 @@
         const companyName = document.getElementById('inputCompanyName').value.trim();
         const jobDescription = document.getElementById('inputJobDescription').value.trim();
         const tone = document.getElementById('selectedTone').value;
-        const langEl = document.querySelector('input[name="coverLetterLang"]:checked');
-        const language = langEl ? langEl.value : 'vi';
+        const langSelect = document.getElementById('selectCoverLetterLang');
+        const language = langSelect ? langSelect.value : 'vi';
 
         if (!jobTitle) {
             showToast('Vui lòng nhập Vị trí ứng tuyển.', 'warning');
@@ -1517,8 +1788,8 @@
         const companyName = document.getElementById('inputCompanyName').value.trim();
         const jobDescription = document.getElementById('inputJobDescription').value.trim();
         const tone = document.getElementById('selectedTone').value;
-        const langEl = document.querySelector('input[name="coverLetterLang"]:checked');
-        const language = langEl ? langEl.value : 'vi';
+        const langSelect = document.getElementById('selectCoverLetterLang');
+        const language = langSelect ? langSelect.value : 'vi';
 
         let resumeId = null;
         const selectResume = document.getElementById('selectResumeId');
