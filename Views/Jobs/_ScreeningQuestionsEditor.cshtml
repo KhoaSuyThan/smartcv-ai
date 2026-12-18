@@ -1,0 +1,170 @@
+@model string
+@{
+    var initialJson = string.IsNullOrWhiteSpace(Model) ? "[]" : Model;
+}
+
+<div class="mb-4 p-3 rounded-3 border" id="screeningQuestionsBuilder" style="background: var(--scv-surface-muted, #f8fafc); border-color: var(--scv-border, #e2e8f0) !important;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-bold small">
+                <i class="fas fa-clipboard-question text-primary me-1"></i>Câu hỏi sàng lọc (tối đa 5)
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 js-preset-sq"
+                    data-q="Bạn đã làm việc với công nghệ nào?" data-type="checkbox" data-opts="C# / .NET, Java, React / Vue, SQL, Docker" data-req="true">
+                + Tech Stack (Checkbox)
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 js-preset-sq"
+                    data-q="Bạn có thể làm việc tối thiểu 4 buổi/tuần?" data-type="yesno" data-opts="" data-req="true">
+                + Lịch làm việc
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 js-preset-sq"
+                    data-q="Link GitHub / Portfolio của bạn?" data-type="text" data-opts="" data-req="false">
+                + GitHub
+            </button>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold py-0 px-3" id="btnAddScreeningQ">
+            <i class="fas fa-plus me-1"></i>Thêm
+        </button>
+    </div>
+
+    <div id="screeningQuestionsList" class="d-flex flex-column gap-2"></div>
+    <input type="hidden" name="ScreeningQuestionsJson" id="ScreeningQuestionsJson" value="@initialJson" />
+</div>
+
+<script>
+    (function () {
+        document.addEventListener('DOMContentLoaded', function () {
+            const hiddenInput = document.getElementById('ScreeningQuestionsJson');
+            const listEl = document.getElementById('screeningQuestionsList');
+            const btnAdd = document.getElementById('btnAddScreeningQ');
+            if (!hiddenInput || !listEl || !btnAdd) return;
+
+            const MAX_Q = 5;
+            let questions = [];
+            try {
+                const parsed = JSON.parse(hiddenInput.value || '[]');
+                if (Array.isArray(parsed)) {
+                    questions = parsed.slice(0, MAX_Q).map((q, idx) => ({
+                        id: q.id || ('q' + (idx + 1)),
+                        question: q.question || '',
+                        type: ['text', 'yesno', 'checkbox', 'radio'].includes(q.type) ? q.type : 'text',
+                        required: q.required !== false,
+                        optionsText: Array.isArray(q.options) ? q.options.join(', ') : ''
+                    }));
+                }
+            } catch (e) { questions = []; }
+
+            function parseOpts(text) {
+                return (text || '').split(',').map(s => s.trim()).filter(s => s.length > 0).slice(0, 8);
+            }
+
+            function syncHidden() {
+                const cleaned = questions
+                    .filter(q => (q.question || '').trim().length > 0)
+                    .slice(0, MAX_Q)
+                    .map((q, idx) => {
+                        const isChoice = q.type === 'checkbox' || q.type === 'radio';
+                        return {
+                            id: q.id || ('q' + (idx + 1)),
+                            question: q.question.trim(),
+                            type: q.type,
+                            required: !!q.required,
+                            options: isChoice ? parseOpts(q.optionsText) : []
+                        };
+                    });
+                hiddenInput.value = cleaned.length > 0 ? JSON.stringify(cleaned) : '';
+            }
+
+            function render() {
+                listEl.innerHTML = '';
+                btnAdd.disabled = questions.length >= MAX_Q;
+
+                questions.forEach((item, idx) => {
+                    const isChoice = item.type === 'checkbox' || item.type === 'radio';
+                    const row = document.createElement('div');
+                    row.className = 'p-2 rounded-3 border bg-body';
+                    row.innerHTML = `
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-5">
+                                <input type="text" class="form-control form-control-sm js-sq-text" maxlength="300"
+                                       placeholder="Câu hỏi #${idx + 1}..." />
+                            </div>
+                            <div class="col-6 col-md-4">
+                                <select class="form-select form-select-sm js-sq-type">
+                                    <option value="text">Văn bản ngắn</option>
+                                    <option value="yesno">Có / Không</option>
+                                    <option value="checkbox">Chọn nhiều (Checkbox)</option>
+                                    <option value="radio">Chọn 1 (Radio)</option>
+                                </select>
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input js-sq-req" type="checkbox" id="sqReq_${idx}" />
+                                    <label class="form-check-label small" for="sqReq_${idx}">Bắt buộc</label>
+                                </div>
+                            </div>
+                            <div class="col-2 col-md-1 text-end">
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 js-sq-del" title="Xóa">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                            <div class="col-12 js-sq-opts-wrap ${isChoice ? '' : 'd-none'}">
+                                <input type="text" class="form-control form-control-sm js-sq-opts"
+                                       placeholder="Nhập các lựa chọn, cách nhau bằng dấu phẩy (VD: C#/.NET, React, SQL, Docker)" />
+                            </div>
+                        </div>`;
+
+                    const textInp = row.querySelector('.js-sq-text');
+                    const typeSel = row.querySelector('.js-sq-type');
+                    const reqChk = row.querySelector('.js-sq-req');
+                    const delBtn = row.querySelector('.js-sq-del');
+                    const optsWrap = row.querySelector('.js-sq-opts-wrap');
+                    const optsInp = row.querySelector('.js-sq-opts');
+
+                    textInp.value = item.question;
+                    typeSel.value = item.type;
+                    reqChk.checked = !!item.required;
+                    optsInp.value = item.optionsText || '';
+
+                    textInp.addEventListener('input', () => { item.question = textInp.value; syncHidden(); });
+                    typeSel.addEventListener('change', () => {
+                        item.type = typeSel.value;
+                        const showOpts = item.type === 'checkbox' || item.type === 'radio';
+                        optsWrap.classList.toggle('d-none', !showOpts);
+                        syncHidden();
+                    });
+                    reqChk.addEventListener('change', () => { item.required = reqChk.checked; syncHidden(); });
+                    optsInp.addEventListener('input', () => { item.optionsText = optsInp.value; syncHidden(); });
+                    delBtn.addEventListener('click', () => { questions.splice(idx, 1); syncHidden(); render(); });
+
+                    listEl.appendChild(row);
+                });
+                syncHidden();
+            }
+
+            btnAdd.addEventListener('click', () => {
+                if (questions.length >= MAX_Q) return;
+                questions.push({ id: 'q' + Date.now() + '_' + (questions.length + 1), question: '', type: 'text', required: true, optionsText: '' });
+                render();
+            });
+
+            document.querySelectorAll('.js-preset-sq').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (questions.length >= MAX_Q) return;
+                    const qText = btn.getAttribute('data-q') || '';
+                    if (questions.some(q => q.question.trim().toLowerCase() === qText.trim().toLowerCase())) return;
+                    questions.push({
+                        id: 'q' + Date.now() + '_' + (questions.length + 1),
+                        question: qText,
+                        type: btn.getAttribute('data-type') || 'text',
+                        required: btn.getAttribute('data-req') === 'true',
+                        optionsText: btn.getAttribute('data-opts') || ''
+                    });
+                    render();
+                });
+            });
+
+            render();
+        });
+    })();
+</script>

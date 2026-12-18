@@ -67,6 +67,7 @@ builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăn
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
+builder.Services.AddScoped<ICareerInsightsService, CareerInsightsService>(); // Thống kê lương IT (Hybrid) & Trắc nghiệm định hướng 6 trục
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
@@ -424,6 +425,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception analyticsDbEx)
     {
         Log.Warning(analyticsDbEx, "[CV View Analytics DB Warning] Lỗi đồng bộ CSDL Analytics lượt xem CV");
+    }
+
+    try
+    {
+        await ItPlatformDatabaseInitializer.EnsureSchemaAndSeedAsync(context);
+        Log.Information("[IT Platform DB] Schema CompanyReviews & Screening Questions đã đồng bộ thành công.");
+    }
+    catch (Exception itPlatformEx)
+    {
+        Log.Warning(itPlatformEx, "[IT Platform DB Warning] Lỗi đồng bộ CSDL IT-First Platform");
     }
 }
 

@@ -34,5 +34,10 @@ namespace DoAnCS.Models
         public ICollection<Application> Applications { get; set; } = new List<Application>();
 
         public int Status { get; set; } = 0;
+
+        /// <summary>
+        /// Danh sách câu hỏi sàng lọc nhanh khi ứng tuyển dạng JSON (tối đa 5 câu, Nullable)
+        /// </summary>
+        public string? ScreeningQuestionsJson { get; set; }
     }
 }

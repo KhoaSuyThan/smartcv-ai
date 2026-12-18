@@ -95,6 +95,10 @@
                             <textarea asp-for="Requirements" class="form-control" rows="6" placeholder="Yêu cầu về kỹ năng, kinh nghiệm..."></textarea>
                             <span asp-validation-for="Requirements" class="text-danger small"></span>
                         </div>
+
+                        <div class="col-12">
+                            @await Html.PartialAsync("_ScreeningQuestionsEditor", Model?.ScreeningQuestionsJson ?? "")
+                        </div>
                     </div>
 
                     <div class="mt-5 pt-3 border-top d-flex justify-content-end gap-2">

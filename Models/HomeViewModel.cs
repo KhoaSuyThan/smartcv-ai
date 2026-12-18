@@ -26,6 +26,8 @@ namespace DoAnCS.Models
         public string? SelectedProvince { get; set; }
         public string? SelectedDistrict { get; set; }
         public string SortBy { get; set; } = string.Empty;
+        public List<string> SelectedTechs { get; set; } = new List<string>();
+        public List<string> SelectedLevels { get; set; } = new List<string>();
         public List<Company> PartnerCompanies { get; set; } = new List<Company>();
     }
 }

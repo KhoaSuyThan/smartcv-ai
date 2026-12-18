@@ -62,23 +62,23 @@
             <div class="row align-items-center g-5">
                 <div class="col-lg-6">
                     <span class="scv-hero-pill">
-                        <i class="fas fa-sparkles" aria-hidden="true"></i>
-                        <span>Ứng dụng AI vào sự nghiệp của bạn</span>
+                        <i class="fas fa-laptop-code" aria-hidden="true"></i>
+                        <span>Nền tảng CV &amp; Tuyển dụng AI chuyên biệt cho ngành IT</span>
                     </span>
                     <h1 class="scv-heading-xl mb-3">
-                        Tạo CV chuyên nghiệp<br />
+                        Tạo CV chuẩn IT &amp; ATS<br />
                         <span class="scv-typing-line" id="scv-typing-target">Chỉ trong vài phút.</span>
                     </h1>
                     <p class="scv-lead mb-4 pe-lg-4">
-                        Nâng tầm hồ sơ của bạn với sự hỗ trợ từ trí tuệ nhân tạo. Chúng tôi giúp bạn vượt qua các hệ thống lọc hồ sơ (ATS) và gây ấn tượng mạnh với nhà tuyển dụng ngay từ cái nhìn đầu tiên.
+                        Nâng tầm hồ sơ kỹ sư phần mềm, AI/Data, BA và thực tập sinh CNTT với trí tuệ nhân tạo. So khớp JD thông minh, luyện phỏng vấn kỹ thuật 4 chế độ và tra cứu mặt bằng lương IT minh bạch.
                     </p>
                     <div class="d-flex flex-wrap gap-3">
                         <a asp-controller="Resume" asp-action="CanvasTemplates" class="scv-hero-btn-primary">
                             <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
-                            <span>Bắt đầu ngay miễn phí</span>
+                            <span>Tạo CV IT miễn phí</span>
                         </a>
                         <a asp-controller="Home" asp-action="Jobs" class="scv-hero-btn-outline">
-                            <span>Khám phá việc làm</span>
+                            <span>Khám phá việc làm IT</span>
                         </a>
                     </div>
                     <div class="scv-trust-row">
@@ -722,13 +722,55 @@
     <!-- 8. BLOG CAROUSEL SECTION -->
     <section id="blog-section" class="scv-section-surface scv-section-pad scv-border-b scv-reveal">
         <div class="container position-relative">
-            <div class="text-center mb-5 mx-auto" style="max-width: 620px;">
+            <div class="text-center mb-4 mx-auto" style="max-width: 620px;">
                 <div class="scv-eyebrow">
                     <i class="fas fa-graduation-cap" aria-hidden="true"></i>
                     <span>Kiến thức chuyên gia</span>
                 </div>
                 <h2 class="scv-heading-lg mb-2">Cẩm nang nghề nghiệp</h2>
                 <p class="scv-lead mb-0">Những kinh nghiệm thực tế giúp bạn chuẩn bị hồ sơ và tự tin chinh phục phỏng vấn.</p>
+            </div>
+
+            <!-- 2 công cụ hướng nghiệp IT tích hợp trực tiếp trong Cẩm nang nghề nghiệp -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <a asp-controller="Career" asp-action="Orientation"
+                       class="d-flex align-items-center justify-content-between gap-3 p-3 p-lg-4 rounded-4 text-decoration-none h-100"
+                       style="background: var(--scv-surface); border: 1px solid var(--scv-border); box-shadow: var(--scv-shadow-sm); transition: transform 0.2s ease, border-color 0.2s ease;">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 50px; height: 50px; background: rgba(37, 99, 235, 0.14); color: #2563eb; font-size: 1.35rem;">
+                                <i class="fas fa-compass" aria-hidden="true"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="fw-bold scv-text-main mb-1">Trắc nghiệm Định hướng Nghề nghiệp IT</div>
+                                <div class="small scv-muted">18 câu đánh giá 6 trục năng lực IT · Vẽ biểu đồ Radar &amp; gợi ý Top 3 lộ trình phù hợp.</div>
+                            </div>
+                        </div>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold flex-shrink-0">
+                            Làm bài ngay <i class="fas fa-arrow-right ms-1"></i>
+                        </span>
+                    </a>
+                </div>
+                <div class="col-md-6">
+                    <a asp-controller="Career" asp-action="SalaryInsights"
+                       class="d-flex align-items-center justify-content-between gap-3 p-3 p-lg-4 rounded-4 text-decoration-none h-100"
+                       style="background: var(--scv-surface); border: 1px solid var(--scv-border); box-shadow: var(--scv-shadow-sm); transition: transform 0.2s ease, border-color 0.2s ease;">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+                                 style="width: 50px; height: 50px; background: rgba(16, 185, 129, 0.14); color: #10b981; font-size: 1.35rem;">
+                                <i class="fas fa-chart-column" aria-hidden="true"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="fw-bold scv-text-main mb-1">Thống kê Mức lương &amp; Thị trường IT</div>
+                                <div class="small scv-muted">Tra cứu mặt bằng lương Intern → Senior và nhu cầu Tech Stack thực tế trước khi deal Offer.</div>
+                            </div>
+                        </div>
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold flex-shrink-0">
+                            Xem thống kê <i class="fas fa-arrow-right ms-1"></i>
+                        </span>
+                    </a>
+                </div>
             </div>
 
             <div class="blog-carousel-container">

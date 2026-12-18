@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using DoAnCS.Data;
 using DoAnCS.Models;
+using DoAnCS.Models.Dtos;
 using DoAnCS.Hubs;
 using DoAnCS.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -347,6 +348,9 @@ namespace DoAnCS.Controllers
                 }
                 else
                 {
+                    // Chuẩn hóa danh sách câu hỏi sàng lọc ứng viên (tối đa 5 câu, cho phép null)
+                    job.ScreeningQuestionsJson = ScreeningQuestionHelper.NormalizeQuestionsJson(job.ScreeningQuestionsJson);
+
                     _context.Add(job);
                     await _context.SaveChangesAsync();
                     TempData["Success"] = "Đăng tin tuyển dụng thành công!";
@@ -411,6 +415,7 @@ namespace DoAnCS.Controllers
                     jobInDb.Salary = job.Salary;
                     jobInDb.Deadline = job.Deadline;
                     jobInDb.Location = job.Location;
+                    jobInDb.ScreeningQuestionsJson = ScreeningQuestionHelper.NormalizeQuestionsJson(job.ScreeningQuestionsJson);
 
                     // Xử lý trạng thái theo Role
                     if (User.IsInRole("Admin"))
@@ -1049,13 +1054,23 @@ namespace DoAnCS.Controllers
                     if (alreadyApplied)
                         return Json(new { success = false, message = "Bạn đã nộp đơn cho vị trí này rồi. Vui lòng chờ nhà tuyển dụng phản hồi." });
 
+                    // Kiểm tra & chuẩn hóa câu trả lời sàng lọc nếu tin tuyển dụng có câu hỏi sàng lọc
+                    var screeningValidation = ScreeningQuestionHelper.ValidateAndNormalizeAnswers(
+                        job.ScreeningQuestionsJson,
+                        request.ScreeningAnswersJson);
+                    if (!screeningValidation.IsValid)
+                    {
+                        return Json(new { success = false, message = screeningValidation.ErrorMessage });
+                    }
+
                     // Register Application
                     var application = new Application
                     {
                         JobID = request.JobId,
                         ResumeID = request.ResumeId,
                         AppliedAt = DateTime.Now,
-                        Status = "Pending"
+                        Status = "Pending",
+                        ScreeningAnswersJson = screeningValidation.NormalizedJson
                     };
 
                     _context.Applications.Add(application);
@@ -1287,6 +1302,7 @@ namespace DoAnCS.Controllers
     {
         public int JobId { get; set; }
         public int ResumeId { get; set; }
+        public string? ScreeningAnswersJson { get; set; }
     }
 
     public class SkillStat

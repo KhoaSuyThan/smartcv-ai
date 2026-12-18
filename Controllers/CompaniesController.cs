@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using DoAnCS.Data;
 using DoAnCS.Models;
 using X.PagedList;
+using System.Security.Claims;
 using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Text;
@@ -66,6 +68,13 @@ namespace DoAnCS.Controllers
             {
                 query = query.OrderByDescending(c => c.Jobs!.Count(j => j.Status == 1)).ThenBy(c => c.Name);
             }
+            else if (sortBy == "rating_desc")
+            {
+                query = query
+                    .OrderByDescending(c => c.Reviews!.Any() ? c.Reviews!.Average(r => r.OverallRating) : 0)
+                    .ThenByDescending(c => c.Reviews!.Count)
+                    .ThenBy(c => c.Name);
+            }
             else if (sortBy == "newest")
             {
                 query = query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Name);
@@ -100,6 +109,34 @@ namespace DoAnCS.Controllers
                     ActiveJobsCount = c.Jobs!.Count(j => j.Status == 1)
                 })
                 .ToListAsync();
+
+            // Nạp thống kê đánh giá theo batch cho đúng 12 công ty trên trang hiện tại (tránh N+1)
+            var pageCompanyIds = companies.Select(c => c.CompanyID).ToList();
+            if (pageCompanyIds.Count > 0)
+            {
+                var reviewAggs = await _context.CompanyReviews
+                    .AsNoTracking()
+                    .Where(r => pageCompanyIds.Contains(r.CompanyID))
+                    .GroupBy(r => r.CompanyID)
+                    .Select(g => new
+                    {
+                        CompanyID = g.Key,
+                        Count = g.Count(),
+                        Avg = g.Average(x => x.OverallRating),
+                        RecommendCount = g.Count(x => x.RecommendToFriend)
+                    })
+                    .ToDictionaryAsync(x => x.CompanyID);
+
+                foreach (var comp in companies)
+                {
+                    if (reviewAggs.TryGetValue(comp.CompanyID, out var stat) && stat.Count > 0)
+                    {
+                        comp.ReviewCount = stat.Count;
+                        comp.AverageRating = Math.Round(stat.Avg, 1);
+                        comp.RecommendPercent = (int)Math.Round(stat.RecommendCount * 100.0 / stat.Count);
+                    }
+                }
+            }
 
             var pagedList = new StaticPagedList<CompanyListItemViewModel>(companies, pageNumber, pageSize, totalCount);
 
@@ -190,10 +227,173 @@ namespace DoAnCS.Controllers
                 .OrderByDescending(j => j.CreatedAt)
                 .ToListAsync();
 
+            int currentUserId = GetCurrentUserId();
+            var reviewSummary = await BuildReviewSummaryAsync(id, currentUserId);
+
             ViewBag.Jobs = jobs;
             ViewBag.SafeDescription = GetSafeDescription(company.Description, company.Name, company.Industry);
+            ViewBag.ReviewSummary = reviewSummary;
 
             return View(company);
+        }
+
+        /// <summary>
+        /// Gửi hoặc cập nhật đánh giá Công ty IT ẩn danh theo 5 tiêu chí (mỗi User tối đa 1 đánh giá / công ty)
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SubmitReview(CompanyReviewInputModel input)
+        {
+            int userId = GetCurrentUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized();
+            }
+
+            bool companyExists = await _context.Companies.AsNoTracking().AnyAsync(c => c.CompanyID == input.CompanyID);
+            if (!companyExists)
+            {
+                return NotFound();
+            }
+
+            string cleanTitle = SanitizeText(input.Title);
+            if (string.IsNullOrWhiteSpace(cleanTitle) || cleanTitle.Length < 5)
+            {
+                TempData["ReviewError"] = "Tiêu đề đánh giá cần tối thiểu 5 ký tự.";
+                return Redirect($"/Companies/Details/{input.CompanyID}#company-reviews");
+            }
+            if (cleanTitle.Length > 200) cleanTitle = cleanTitle.Substring(0, 200);
+
+            string cleanRole = SanitizeText(input.JobTitleRole);
+            if (string.IsNullOrWhiteSpace(cleanRole)) cleanRole = "Nhân sự IT";
+            if (cleanRole.Length > 120) cleanRole = cleanRole.Substring(0, 120);
+
+            string? cleanPros = string.IsNullOrWhiteSpace(input.Pros) ? null : SanitizeText(input.Pros);
+            string? cleanCons = string.IsNullOrWhiteSpace(input.Cons) ? null : SanitizeText(input.Cons);
+            if (cleanPros?.Length > 2000) cleanPros = cleanPros.Substring(0, 2000);
+            if (cleanCons?.Length > 2000) cleanCons = cleanCons.Substring(0, 2000);
+
+            // Chuẩn hóa điểm lẻ theo bước 0.5 trong khoảng 1.0..5.0
+            static double NormalizeHalfStar(double val) => Math.Round(Math.Clamp(val, 1.0, 5.0) * 2.0, MidpointRounding.AwayFromZero) / 2.0;
+
+            double salary = NormalizeHalfStar(input.SalaryRating);
+            double culture = NormalizeHalfStar(input.CultureRating);
+            double ot = NormalizeHalfStar(input.OvertimeRating);
+            double training = NormalizeHalfStar(input.TrainingRating);
+            double mgmt = NormalizeHalfStar(input.ManagementRating);
+            double overall = Math.Round((salary + culture + ot + training + mgmt) / 5.0, 1);
+
+            var existing = await _context.CompanyReviews
+                .FirstOrDefaultAsync(r => r.CompanyID == input.CompanyID && r.UserID == userId);
+
+            if (existing == null)
+            {
+                _context.CompanyReviews.Add(new CompanyReview
+                {
+                    CompanyID = input.CompanyID,
+                    UserID = userId,
+                    JobTitleRole = cleanRole,
+                    SalaryRating = salary,
+                    CultureRating = culture,
+                    OvertimeRating = ot,
+                    TrainingRating = training,
+                    ManagementRating = mgmt,
+                    OverallRating = overall,
+                    RecommendToFriend = input.RecommendToFriend,
+                    Title = cleanTitle,
+                    Pros = cleanPros,
+                    Cons = cleanCons,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                });
+                TempData["ReviewSuccess"] = "Đã gửi đánh giá ẩn danh thành công! Cảm ơn bạn đã chia sẻ với cộng đồng IT.";
+            }
+            else
+            {
+                existing.JobTitleRole = cleanRole;
+                existing.SalaryRating = salary;
+                existing.CultureRating = culture;
+                existing.OvertimeRating = ot;
+                existing.TrainingRating = training;
+                existing.ManagementRating = mgmt;
+                existing.OverallRating = overall;
+                existing.RecommendToFriend = input.RecommendToFriend;
+                existing.Title = cleanTitle;
+                existing.Pros = cleanPros;
+                existing.Cons = cleanCons;
+                existing.UpdatedAt = DateTime.Now;
+                TempData["ReviewSuccess"] = "Đã cập nhật đánh giá công ty của bạn thành công.";
+            }
+
+            await _context.SaveChangesAsync();
+            return Redirect($"/Companies/Details/{input.CompanyID}#company-reviews");
+        }
+
+        /// <summary>
+        /// Xóa đánh giá công ty (chỉ chủ sở hữu đánh giá hoặc Admin mới được phép - chống IDOR)
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteReview(int reviewId)
+        {
+            int userId = GetCurrentUserId();
+            bool isAdmin = User.IsInRole("Admin");
+
+            var review = await _context.CompanyReviews.FirstOrDefaultAsync(r => r.ReviewID == reviewId);
+            if (review == null)
+            {
+                return NotFound();
+            }
+
+            if (review.UserID != userId && !isAdmin)
+            {
+                return Forbid();
+            }
+
+            int companyId = review.CompanyID;
+            _context.CompanyReviews.Remove(review);
+            await _context.SaveChangesAsync();
+
+            TempData["ReviewSuccess"] = "Đã xóa đánh giá công ty.";
+            return Redirect($"/Companies/Details/{companyId}#company-reviews");
+        }
+
+        private int GetCurrentUserId()
+        {
+            var claim = User.FindFirstValue("UserID") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(claim, out int id) ? id : 0;
+        }
+
+        private async Task<CompanyReviewSummaryViewModel> BuildReviewSummaryAsync(int companyId, int currentUserId)
+        {
+            var reviews = await _context.CompanyReviews
+                .AsNoTracking()
+                .Where(r => r.CompanyID == companyId)
+                .OrderByDescending(r => r.UpdatedAt)
+                .ToListAsync();
+
+            var summary = new CompanyReviewSummaryViewModel
+            {
+                CompanyID = companyId,
+                ReviewCount = reviews.Count,
+                Reviews = reviews,
+                CurrentUserReview = currentUserId > 0 ? reviews.FirstOrDefault(r => r.UserID == currentUserId) : null
+            };
+
+            if (reviews.Count > 0)
+            {
+                summary.OverallAvg = Math.Round(reviews.Average(r => r.OverallRating), 1);
+                summary.SalaryAvg = Math.Round(reviews.Average(r => r.SalaryRating), 1);
+                summary.CultureAvg = Math.Round(reviews.Average(r => r.CultureRating), 1);
+                summary.OvertimeAvg = Math.Round(reviews.Average(r => r.OvertimeRating), 1);
+                summary.TrainingAvg = Math.Round(reviews.Average(r => r.TrainingRating), 1);
+                summary.ManagementAvg = Math.Round(reviews.Average(r => r.ManagementRating), 1);
+                summary.RecommendPercent = (int)Math.Round(reviews.Count(r => r.RecommendToFriend) * 100.0 / reviews.Count);
+            }
+
+            return summary;
         }
 
         /// <summary>

@@ -17,4 +17,5 @@ public class Company
     public virtual ICollection<User>? Users { get; set; }
     public virtual ICollection<Job>? Jobs { get; set; }
     public virtual ICollection<CompanyJoinRequest>? JoinRequests { get; set; }
+    public virtual ICollection<CompanyReview>? Reviews { get; set; }
 }

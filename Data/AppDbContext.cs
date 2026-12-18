@@ -48,6 +48,7 @@ namespace DoAnCS.Data
         public DbSet<CompanyJoinRequest> CompanyJoinRequests { get; set; } // Yêu cầu HR gia nhập doanh nghiệp (SEC-02)
         public DbSet<ResumeViewDailyStat> ResumeViewDailyStats { get; set; } // Thống kê lượt xem CV tổng hợp theo ngày
         public DbSet<ResumeViewDedupKey> ResumeViewDedupKeys { get; set; } // Khóa băm ẩn danh chống trùng lặp lượt xem theo ngày
+        public DbSet<CompanyReview> CompanyReviews { get; set; } // Đánh giá Công ty IT ẩn danh theo 5 tiêu chí
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -443,6 +444,27 @@ namespace DoAnCS.Data
                       .WithMany(r => r.ViewDedupKeys)
                       .HasForeignKey(k => k.ResumeID)
                       .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Cấu hình bảng Đánh giá Công ty IT 5 tiêu chí (mỗi User tối đa 1 đánh giá / công ty)
+            modelBuilder.Entity<CompanyReview>(entity =>
+            {
+                entity.HasIndex(r => new { r.CompanyID, r.UserID })
+                      .IsUnique()
+                      .HasDatabaseName("UX_CompanyReviews_Company_User");
+
+                entity.HasIndex(r => r.CompanyID)
+                      .HasDatabaseName("IX_CompanyReviews_CompanyID");
+
+                entity.HasOne(r => r.Company)
+                      .WithMany(c => c.Reviews)
+                      .HasForeignKey(r => r.CompanyID)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(r => r.User)
+                      .WithMany()
+                      .HasForeignKey(r => r.UserID)
+                      .OnDelete(DeleteBehavior.Restrict);
             });
         }
     }

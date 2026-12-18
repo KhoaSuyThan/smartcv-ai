@@ -844,6 +844,80 @@
         max-height: clamp(260px, calc(125vh - 515px), 560px);
         overflow-y: auto;
     }
+
+    /* Thẻ chữ nhật bo góc to rõ cho bộ lọc Tech phổ biến (chọn nhiều) & Dropdown Cấp bậc */
+    .scv-tech-filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.48rem;
+    }
+    .scv-tech-rect-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.44rem 0.88rem;
+        border-radius: 10px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.16s ease;
+    }
+    .scv-tech-rect-chip:hover {
+        border-color: #6366f1;
+        color: #4f46e5;
+        background: #eef2ff;
+    }
+    .scv-tech-rect-chip.is-active {
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        border-color: #4f46e5;
+        color: #ffffff;
+        box-shadow: 0 4px 10px rgba(79, 70, 229, 0.28);
+    }
+    .scv-level-dropdown-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.44rem 0.9rem;
+        border-radius: 10px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #1e293b;
+        font-size: 0.84rem;
+        font-weight: 600;
+        transition: all 0.16s ease;
+    }
+    .scv-level-dropdown-btn:hover,
+    .scv-level-dropdown-btn.has-selection {
+        border-color: #10b981;
+        color: #047857;
+        background: rgba(16, 185, 129, 0.08);
+    }
+    [data-bs-theme="dark"] .scv-tech-rect-chip,
+    [data-bs-theme="dark"] .scv-level-dropdown-btn {
+        background: #161b26;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] .scv-tech-rect-chip:hover {
+        border-color: #818cf8;
+        color: #c7d2fe;
+        background: rgba(99, 102, 241, 0.18);
+    }
+    [data-bs-theme="dark"] .scv-tech-rect-chip.is-active {
+        background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+        border-color: #818cf8;
+        color: #ffffff;
+    }
+    [data-bs-theme="dark"] .scv-level-dropdown-btn.has-selection {
+        border-color: #34d399;
+        color: #34d399;
+        background: rgba(16, 185, 129, 0.16);
+    }
 </style>
 
 @{
@@ -971,13 +1045,13 @@
             </div>
 
             <!-- Thanh tìm kiếm từ khóa 1 khối thống nhất nằm ngay giữa bên dưới tổng số việc làm -->
-            <div class="mb-3">
+            <div class="mb-2">
                 <div class="scv-jobs-searchbar">
                     <span class="scv-search-icon" aria-hidden="true">
                         <i class='bx bx-search'></i>
                     </span>
                     <input type="text" id="jobSearchQuery" name="searchQuery" class="scv-jobs-search-input"
-                           placeholder="Tìm theo tên công việc, kỹ năng (C#, AI, React, BA...)" value="@Model.SearchQuery"
+                           placeholder="Tìm theo vị trí IT, Tech Stack (C#/.NET, Java, React, Python, AI, QA, BA...)" value="@Model.SearchQuery"
                            aria-label="Tìm kiếm việc làm theo từ khóa">
                     <button type="submit" class="scv-jobs-search-btn">
                         <i class='bx bx-search-alt'></i>
@@ -985,6 +1059,134 @@
                     </button>
                 </div>
             </div>
+
+            <!-- Thanh lọc nhanh IT-First: 7 thẻ chữ nhật Tech phổ biến (click tự điền lên thanh tìm kiếm, cách nhau dấu ,) + Dropdown Cấp bậc (checkbox) -->
+            <div class="mb-3 scv-tech-filter-row" id="itQuickFilterRail">
+                @{
+                    var searchTokensSet = new HashSet<string>(
+                        (Model.SearchQuery ?? string.Empty)
+                            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                            .Select(s => s.Trim()),
+                        StringComparer.OrdinalIgnoreCase);
+                    foreach (var st in Model.SelectedTechs ?? new List<string>())
+                    {
+                        if (!string.IsNullOrWhiteSpace(st)) searchTokensSet.Add(st.Trim());
+                    }
+                    var selectedLevelSet = new HashSet<string>(Model.SelectedLevels ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+                    var popularTechs = new[] { ".NET / C#", "Java", "React / Vue", "Python / AI", "Mobile", "SQL / Data", "DevOps" };
+                    var levelOptions = new[] { "Intern", "Fresher", "Junior", "Middle", "Senior" };
+                }
+
+                @foreach (var tech in popularTechs)
+                {
+                    bool isSel = searchTokensSet.Contains(tech);
+                    <button type="button"
+                            class="scv-tech-rect-chip js-tech-search-chip @(isSel ? "is-active" : "")"
+                            data-tech="@tech"
+                            aria-pressed="@(isSel ? "true" : "false")">
+                        <i class="fas @(isSel ? "fa-check" : "fa-code") small js-tech-icon" aria-hidden="true"></i>
+                        <span>@tech</span>
+                    </button>
+                }
+
+                <!-- Dropdown Cấp bậc có checkbox chọn nhiều -->
+                <div class="dropdown ms-auto">
+                    <button type="button"
+                            id="levelDropdownBtn"
+                            class="scv-level-dropdown-btn dropdown-toggle @(selectedLevelSet.Count > 0 ? "has-selection" : "")"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <i class="fas fa-layer-group text-success" aria-hidden="true"></i>
+                        <span id="levelDropdownLabel">@(selectedLevelSet.Count > 0 ? $"Cấp bậc ({selectedLevelSet.Count})" : "Cấp bậc")</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end shadow border p-3" style="min-width: 220px; border-radius: 12px; z-index: 1060;">
+                        <div class="small fw-bold text-uppercase text-muted mb-2">Chọn cấp bậc IT</div>
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            @foreach (var lv in levelOptions)
+                            {
+                                bool isLvSel = selectedLevelSet.Contains(lv);
+                                string lvId = "lvChk_" + lv;
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input js-level-multi-chk" type="checkbox" name="selectedLevels" value="@lv" id="@lvId" @(isLvSel ? "checked" : "") />
+                                    <label class="form-check-label fw-medium" for="@lvId">@lv</label>
+                                </div>
+                            }
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top">
+                            <button type="button" class="btn btn-sm btn-link text-decoration-none text-muted p-0" id="btnClearLevels">Bỏ chọn</button>
+                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">Áp dụng</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <script>
+                (function () {
+                    var searchInput = document.getElementById('jobSearchQuery');
+                    var techButtons = Array.from(document.querySelectorAll('.js-tech-search-chip'));
+
+                    function getSearchTokens() {
+                        if (!searchInput) return [];
+                        return searchInput.value
+                            .split(',')
+                            .map(function (s) { return s.trim(); })
+                            .filter(function (s) { return s.length > 0; });
+                    }
+
+                    function syncChipStates() {
+                        var tokensLower = getSearchTokens().map(function (t) { return t.toLowerCase(); });
+                        techButtons.forEach(function (btn) {
+                            var tech = (btn.getAttribute('data-tech') || '').trim();
+                            var active = tokensLower.indexOf(tech.toLowerCase()) >= 0;
+                            btn.classList.toggle('is-active', active);
+                            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                            var icon = btn.querySelector('.js-tech-icon');
+                            if (icon) {
+                                icon.classList.toggle('fa-check', active);
+                                icon.classList.toggle('fa-code', !active);
+                            }
+                        });
+                    }
+
+                    // Click thẻ Tech -> tự động thêm/gỡ trên thanh tìm kiếm, phân cách bằng ", "
+                    techButtons.forEach(function (btn) {
+                        btn.addEventListener('click', function () {
+                            if (!searchInput) return;
+                            var tech = (this.getAttribute('data-tech') || '').trim();
+                            var tokens = getSearchTokens();
+                            var idx = tokens.findIndex(function (t) { return t.toLowerCase() === tech.toLowerCase(); });
+                            if (idx >= 0) {
+                                tokens.splice(idx, 1);
+                            } else {
+                                tokens.push(tech);
+                            }
+                            searchInput.value = tokens.join(', ');
+                            syncChipStates();
+                        });
+                    });
+
+                    // Đồng bộ ngược khi người dùng tự sửa trực tiếp trên ô tìm kiếm
+                    if (searchInput) {
+                        searchInput.addEventListener('input', syncChipStates);
+                    }
+
+                    // Cập nhật nhãn số lượng đang chọn trên nút Dropdown Cấp bậc
+                    function syncLevelLabel() {
+                        var checkedCount = document.querySelectorAll('.js-level-multi-chk:checked').length;
+                        var labelEl = document.getElementById('levelDropdownLabel');
+                        var btnEl = document.getElementById('levelDropdownBtn');
+                        if (labelEl) labelEl.textContent = checkedCount > 0 ? ('Cấp bậc (' + checkedCount + ')') : 'Cấp bậc';
+                        if (btnEl) btnEl.classList.toggle('has-selection', checkedCount > 0);
+                    }
+                    document.querySelectorAll('.js-level-multi-chk').forEach(function (chk) {
+                        chk.addEventListener('change', syncLevelLabel);
+                    });
+                    document.getElementById('btnClearLevels')?.addEventListener('click', function () {
+                        document.querySelectorAll('.js-level-multi-chk').forEach(function (c) { c.checked = false; });
+                        syncLevelLabel();
+                    });
+                })();
+            </script>
 
             <!-- Bộ lọc nằm ngang 4 cột: Vị trí, Tỉnh/Thành, Quận/Huyện và Sắp xếp -->
             <div class="mb-3 p-3 horizontal-filter-card">
@@ -1376,7 +1578,9 @@
                         selectedProvince = Model.SelectedProvince,
                         selectedDistrict = Model.SelectedDistrict,
                         sortBy = Model.SortBy,
-                        selectedResumeId = ViewBag.SelectedResumeId
+                        selectedResumeId = ViewBag.SelectedResumeId,
+                        selectedTechs = Model.SelectedTechs,
+                        selectedLevels = Model.SelectedLevels
                     })?.Replace("-99999", "{page}") ?? "?page={page}",
                     GenerateUrl = p => Url.Action("Jobs", new { 
                         page = p, 
@@ -1386,7 +1590,9 @@
                         selectedProvince = Model.SelectedProvince,
                         selectedDistrict = Model.SelectedDistrict,
                         sortBy = Model.SortBy,
-                        selectedResumeId = ViewBag.SelectedResumeId
+                        selectedResumeId = ViewBag.SelectedResumeId,
+                        selectedTechs = Model.SelectedTechs,
+                        selectedLevels = Model.SelectedLevels
                     }) ?? $"?page={p}"
                 };
 

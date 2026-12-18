@@ -1,0 +1,386 @@
+@model DoAnCS.Services.ItOrientationQuizData
+@{
+    ViewData["Title"] = "Trắc nghiệm Định hướng Nghề nghiệp IT";
+}
+
+@section Styles {
+    <style>
+        #scv-orient-page {
+            max-width: 1240px;
+            margin: 0 auto;
+        }
+        #scv-orient-page .scv-ori-header {
+            background: var(--scv-surface);
+            border: 1px solid var(--scv-border);
+            border-top: 5px solid #2563eb;
+            border-radius: 16px;
+            padding: 1.25rem 1.5rem;
+            box-shadow: var(--scv-shadow-sm);
+        }
+        #scv-orient-page .scv-ori-sheet {
+            background: var(--scv-surface);
+            border: 1px solid var(--scv-border);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: var(--scv-shadow-sm);
+        }
+        #scv-orient-page .scv-ori-sheet-head {
+            display: grid;
+            grid-template-columns: 1fr 290px;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.85rem 1.4rem;
+            background: var(--scv-surface-muted);
+            border-bottom: 1px solid var(--scv-border);
+            position: sticky;
+            top: 0;
+            z-index: 5;
+        }
+        #scv-orient-page .scv-scale-legend {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            text-align: center;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--scv-text-muted);
+            line-height: 1.2;
+        }
+        #scv-orient-page .scv-q-row {
+            display: grid;
+            grid-template-columns: 1fr 290px;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.82rem 1.4rem;
+            border-bottom: 1px solid var(--scv-border);
+            transition: background-color 0.14s ease;
+        }
+        #scv-orient-page .scv-q-row:last-child {
+            border-bottom: none;
+        }
+        #scv-orient-page .scv-q-row:hover {
+            background: var(--scv-surface-muted);
+        }
+        #scv-orient-page .scv-q-row.is-answered {
+            background: rgba(37, 99, 235, 0.035);
+        }
+        #scv-orient-page .scv-q-row.is-missing {
+            background: rgba(239, 68, 68, 0.08);
+            box-shadow: inset 4px 0 0 #ef4444;
+        }
+        #scv-orient-page .scv-scale-group {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            justify-items: center;
+        }
+        #scv-orient-page .scv-scale-btn {
+            width: 44px;
+            height: 36px;
+            border-radius: 10px;
+            border: 1.5px solid var(--scv-border);
+            background: var(--scv-surface);
+            color: var(--scv-text);
+            font-weight: 700;
+            font-size: 0.88rem;
+            transition: all 0.14s ease;
+        }
+        #scv-orient-page .scv-scale-btn:hover {
+            border-color: #2563eb;
+            color: #2563eb;
+            transform: translateY(-1px);
+        }
+        #scv-orient-page .scv-scale-btn.selected {
+            background: linear-gradient(135deg, #2563eb, #0ea5e9);
+            border-color: transparent;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+        }
+        #scv-orient-page .scv-ori-footer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            padding: 1rem 1.4rem;
+            background: var(--scv-surface-muted);
+            border-top: 1px solid var(--scv-border);
+        }
+        #scv-orient-page .scv-result-card {
+            background: var(--scv-surface);
+            border: 1px solid var(--scv-border);
+            border-top: 5px solid #10b981;
+            border-radius: 16px;
+            padding: 1.5rem 1.75rem;
+            box-shadow: var(--scv-shadow-md);
+        }
+        #scv-orient-page .scv-top1-box {
+            background: var(--scv-surface-muted);
+            border: 1.5px solid rgba(37, 99, 235, 0.5);
+            border-radius: 14px;
+            padding: 1.2rem 1.35rem;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+        }
+        #scv-orient-page .scv-sub-rec {
+            background: var(--scv-surface-muted);
+            border: 1px solid var(--scv-border);
+            border-radius: 12px;
+            padding: 0.85rem 1.1rem;
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.12s ease;
+        }
+        #scv-orient-page .scv-sub-rec:hover {
+            border-color: rgba(37, 99, 235, 0.45);
+            transform: translateY(-1px);
+        }
+        @@media (max-width: 767.98px) {
+            #scv-orient-page .scv-ori-sheet-head {
+                display: none;
+            }
+            #scv-orient-page .scv-q-row {
+                grid-template-columns: 1fr;
+                gap: 0.6rem;
+                padding: 0.9rem 1rem;
+            }
+            #scv-orient-page .scv-scale-btn {
+                width: 100%;
+            }
+        }
+    </style>
+}
+
+<div id="scv-orient-page" class="container-fluid px-3 py-4">
+    <!-- Thanh tiêu đề & tiến độ gọn -->
+    <section class="scv-ori-header mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+                <h1 class="h4 fw-bold mb-1" style="color: var(--scv-text);">@Model.Title</h1>
+                <p class="small mb-0" style="color: var(--scv-text-muted);">
+                    Đọc từng câu và chọn nhanh mức độ phù hợp từ <strong>1 (Không phù hợp)</strong> đến <strong>5 (Rất đúng)</strong>, sau đó bấm <strong>Nộp bài</strong> để nhận gợi ý vị trí IT.
+                </p>
+            </div>
+            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-bold">
+                <span id="oriAnsweredCount">0</span> / @Model.Questions.Count câu
+            </span>
+        </div>
+        <div class="progress" style="height: 6px; border-radius: 999px;">
+            <div id="oriProgressBar" class="progress-bar bg-primary" style="width: 0%; transition: width 0.2s ease;"></div>
+        </div>
+    </section>
+
+    <!-- Bảng khảo sát 1 dòng / câu chuẩn Likert (ẩn sau khi nộp xong) -->
+    <form id="orientationQuizForm" class="scv-ori-sheet">
+        @Html.AntiForgeryToken()
+
+        <div class="scv-ori-sheet-head">
+            <span class="small fw-bold text-uppercase" style="color: var(--scv-text-muted);">Nội dung câu hỏi (@Model.Questions.Count câu)</span>
+            <div class="scv-scale-legend">
+                <span>1<br/><small class="fw-normal">Không hợp</small></span>
+                <span>2<br/><small class="fw-normal">Ít hợp</small></span>
+                <span>3<br/><small class="fw-normal">Bình thường</small></span>
+                <span>4<br/><small class="fw-normal">Khá hợp</small></span>
+                <span>5<br/><small class="fw-normal">Rất đúng</small></span>
+            </div>
+        </div>
+
+        <div id="oriQuestionList">
+            @for (int i = 0; i < Model.Questions.Count; i++)
+            {
+                var q = Model.Questions[i];
+                <div class="scv-q-row" data-qid="@q.Id">
+                    <div class="fw-medium" style="font-size: 0.94rem; color: var(--scv-text); line-height: 1.45;">
+                        <span class="fw-bold text-primary me-1">@(i + 1).</span>@q.Text <span class="text-danger">*</span>
+                    </div>
+                    <div class="scv-scale-group">
+                        @for (int v = 1; v <= 5; v++)
+                        {
+                            <button type="button" class="scv-scale-btn js-ori-choice" data-qid="@q.Id" data-val="@v" aria-label="Câu @(i + 1) mức @v">@v</button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="scv-ori-footer">
+            <button type="button" id="btnResetOri" class="btn btn-outline-secondary rounded-pill px-4 fw-semibold">
+                <i class="fas fa-rotate-left me-1"></i>Xóa lựa chọn
+            </button>
+            <button type="button" id="btnEvaluateOri" class="btn btn-primary btn-lg rounded-pill px-5 fw-bold shadow-sm">
+                <i class="fas fa-paper-plane me-2"></i>Nộp bài &amp; Xem kết quả
+            </button>
+        </div>
+    </form>
+
+    <!-- Khối Kết quả ngắn gọn (chỉ hiện sau khi nộp bài, không dùng biểu đồ) -->
+    <section id="oriResultPanel" class="scv-result-card d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle mb-1">
+                    <i class="fas fa-check-circle me-1"></i>Hoàn thành đánh giá
+                </span>
+                <h2 class="h5 fw-bold mb-0" style="color: var(--scv-text);">Gợi ý lộ trình IT phù hợp nhất với bạn</h2>
+            </div>
+            <button type="button" id="btnRetakeOri" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
+                <i class="fas fa-rotate-left me-1"></i>Làm lại
+            </button>
+        </div>
+
+        <div id="oriRecommendations" class="d-flex flex-column gap-3"></div>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const answers = {};
+            const totalQ = @Model.Questions.Count;
+            const formEl = document.getElementById('orientationQuizForm');
+            const resultPanel = document.getElementById('oriResultPanel');
+            const recWrap = document.getElementById('oriRecommendations');
+            const countEl = document.getElementById('oriAnsweredCount');
+            const progressBar = document.getElementById('oriProgressBar');
+
+            function updateProgress() {
+                const answered = Object.keys(answers).length;
+                if (countEl) countEl.textContent = answered;
+                if (progressBar) progressBar.style.width = Math.round((answered / totalQ) * 100) + '%';
+            }
+
+            document.querySelectorAll('.js-ori-choice').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const qid = parseInt(this.getAttribute('data-qid'));
+                    const val = parseInt(this.getAttribute('data-val'));
+                    answers[qid] = val;
+
+                    const row = this.closest('.scv-q-row');
+                    row.classList.remove('is-missing');
+                    row.classList.add('is-answered');
+                    row.querySelectorAll('.js-ori-choice').forEach(b => b.classList.remove('selected'));
+                    this.classList.add('selected');
+                    updateProgress();
+                });
+            });
+
+            function resetQuiz() {
+                Object.keys(answers).forEach(k => delete answers[k]);
+                document.querySelectorAll('.js-ori-choice').forEach(b => b.classList.remove('selected'));
+                document.querySelectorAll('.scv-q-row').forEach(r => r.classList.remove('is-answered', 'is-missing'));
+                updateProgress();
+                resultPanel.classList.add('d-none');
+                formEl.classList.remove('d-none');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            document.getElementById('btnResetOri')?.addEventListener('click', resetQuiz);
+            document.getElementById('btnRetakeOri')?.addEventListener('click', resetQuiz);
+
+            let lastTopRecommendations = [];
+            let activeRecIndex = 0;
+
+            function renderRecommendations() {
+                if (!lastTopRecommendations.length) return;
+
+                recWrap.innerHTML = lastTopRecommendations.map((r, idx) => {
+                    const isExpanded = idx === activeRecIndex;
+                    const jobUrl = '/Home/Jobs?searchQuery=' + encodeURIComponent(r.searchKeyword || '');
+                    if (isExpanded) {
+                        const stackHtml = (r.techStack || []).slice(0, 5)
+                            .map(s => `<span class="badge bg-secondary-subtle text-body border me-1 mb-1">${s}</span>`)
+                            .join('');
+                        return `
+                            <div class="scv-top1-box" data-rec-idx="${idx}">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="fw-bold fs-5" style="color: var(--scv-text);">
+                                        <span class="text-primary me-1">#${idx + 1}</span>${r.roleTitle}
+                                    </span>
+                                    <span class="badge rounded-pill bg-primary px-3 py-2 fs-6">${r.scorePercent}% phù hợp</span>
+                                </div>
+                                <p class="small mb-2" style="color: var(--scv-text-muted);">${r.description}</p>
+                                <div class="mb-2">${stackHtml}</div>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top" style="border-color: var(--scv-border) !important;">
+                                    <span class="small fw-semibold text-success"><i class="fas fa-money-bill-wave me-1"></i>Lương tham khảo: ${r.salaryHint}</span>
+                                    <div class="d-flex gap-2">
+                                        <a href="${jobUrl}" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">Xem việc làm IT</a>
+                                        <a href="/Interview/Practice" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">Luyện phỏng vấn</a>
+                                    </div>
+                                </div>
+                            </div>`;
+                    }
+
+                    return `
+                        <div class="scv-sub-rec d-flex flex-wrap justify-content-between align-items-center gap-2 js-expand-rec"
+                             data-rec-idx="${idx}" role="button" tabindex="0" title="Bấm để xem chi tiết lộ trình #${idx + 1}">
+                            <div>
+                                <div class="fw-bold small" style="color: var(--scv-text);">
+                                    #${idx + 1} ${r.roleTitle}
+                                    <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1">${r.scorePercent}%</span>
+                                </div>
+                                <div class="small" style="color: var(--scv-text-muted);">${r.salaryHint} · ${(r.techStack || []).slice(0, 3).join(', ')}</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="${jobUrl}" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="event.stopPropagation();">Tìm việc →</a>
+                                <i class="fas fa-chevron-down small opacity-50" aria-hidden="true"></i>
+                            </div>
+                        </div>`;
+                }).join('');
+
+                recWrap.querySelectorAll('.js-expand-rec').forEach(el => {
+                    const activate = () => {
+                        activeRecIndex = parseInt(el.getAttribute('data-rec-idx') || '0', 10);
+                        renderRecommendations();
+                    };
+                    el.addEventListener('click', activate);
+                    el.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            activate();
+                        }
+                    });
+                });
+            }
+
+            document.getElementById('btnEvaluateOri')?.addEventListener('click', async function () {
+                let firstMissingRow = null;
+                document.querySelectorAll('.scv-q-row').forEach(row => {
+                    const qid = parseInt(row.getAttribute('data-qid'));
+                    if (!answers[qid]) {
+                        row.classList.add('is-missing');
+                        if (!firstMissingRow) firstMissingRow = row;
+                    } else {
+                        row.classList.remove('is-missing');
+                    }
+                });
+
+                if (firstMissingRow) {
+                    firstMissingRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+
+                const btn = this;
+                btn.disabled = true;
+                try {
+                    const res = await fetch('/Career/EvaluateOrientation', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(answers)
+                    });
+                    const json = await res.json();
+                    if (!json.success || !json.data) return;
+
+                    const top = json.data.topRecommendations || [];
+                    if (top.length === 0) return;
+
+                    lastTopRecommendations = top;
+                    activeRecIndex = 0;
+                    renderRecommendations();
+                    formEl.classList.add('d-none');
+                    resultPanel.classList.remove('d-none');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                } catch (e) {
+                    alert('Không thể phân tích kết quả lúc này, vui lòng thử lại.');
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        })();
+    </script>
+}
