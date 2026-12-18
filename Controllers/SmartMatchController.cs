@@ -945,7 +945,7 @@ QUY TẮC BẮT BUỘC:
                 {
                     string jsonStr = await System.IO.File.ReadAllTextAsync(cachePath);
                     var cachedData = JsonConvert.DeserializeObject<dynamic>(jsonStr);
-                    if (cachedData != null && cachedData.candidates != null)
+                    if (cachedData is not null && cachedData.candidates is not null)
                     {
                         foreach (var c in cachedData.candidates)
                         {
@@ -1237,7 +1237,7 @@ QUY TẮC BẮT BUỘC:
             {
                 try
                 {
-                    dynamic json = JsonConvert.DeserializeObject(resume.JsonContent);
+                    dynamic? json = JsonConvert.DeserializeObject(resume.JsonContent);
                     if (json != null)
                     {
                         // 1. Kiểm tra nếu là CV tải lên từ file PDF đã được bóc tách và che PII
@@ -1365,10 +1365,10 @@ QUY TẮC BẮT BUỘC:
                                 foreach (var w in workArr)
                                 {
                                     var parts = new List<string>();
-                                    if (w["company"] != null) parts.Add(w["company"].ToString());
-                                    if (w["position"] != null) parts.Add(w["position"].ToString());
-                                    if (w["period"] != null) parts.Add($"({w["period"]})");
-                                    if (w["description"] != null) parts.Add(StripHTML(w["description"].ToString()));
+                                    if (w["company"] is not null) parts.Add(w["company"]!.ToString());
+                                    if (w["position"] is not null) parts.Add(w["position"]!.ToString());
+                                    if (w["period"] is not null) parts.Add($"({w["period"]})");
+                                    if (w["description"] is not null) parts.Add(StripHTML(w["description"]!.ToString()));
                                     if (parts.Any()) sb.AppendLine("- " + string.Join(" | ", parts));
                                 }
                             }
@@ -1455,7 +1455,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         }
 
         /// <summary>Parse JSON từ kết quả AI trả về</summary>
-        private MatchResultDto ParseMatchResult(string aiResult)
+        private MatchResultDto? ParseMatchResult(string aiResult)
         {
             try
             {
@@ -1471,7 +1471,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
 
                 string cleaned = aiResult.Substring(startIndex, endIndex - startIndex + 1);
 
-                dynamic json = JsonConvert.DeserializeObject(cleaned);
+                dynamic? json = JsonConvert.DeserializeObject(cleaned);
                 if (json == null) return null;
 
                 return new MatchResultDto
@@ -1493,7 +1493,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         }
 
         /// <summary>An toàn parse JSON array string</summary>
-        private List<string> SafeParseJsonArray(string jsonArrayStr)
+        private List<string> SafeParseJsonArray(string? jsonArrayStr)
         {
             if (string.IsNullOrWhiteSpace(jsonArrayStr)) return new List<string>();
             try
@@ -2034,17 +2034,17 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         private class MatchResultDto
         {
             public int MatchScore { get; set; }
-            public string MatchedSkills { get; set; }
-            public string MissingSkills { get; set; }
-            public string Suggestions { get; set; }
-            public string Strengths { get; set; }
-            public string Summary { get; set; }
-            public string Recommendation { get; set; }
+            public string MatchedSkills { get; set; } = string.Empty;
+            public string MissingSkills { get; set; } = string.Empty;
+            public string Suggestions { get; set; } = string.Empty;
+            public string Strengths { get; set; } = string.Empty;
+            public string Summary { get; set; } = string.Empty;
+            public string Recommendation { get; set; } = string.Empty;
         }
 
         public class PythonFilterResponse
         {
-            public List<PythonTopCV> top_cvs { get; set; }
+            public List<PythonTopCV> top_cvs { get; set; } = new List<PythonTopCV>();
         }
 
         public class PythonTopCV
@@ -2056,7 +2056,7 @@ Output JSON thuần (KHÔNG markdown, KHÔNG text phụ):
         /// <summary>Response từ endpoint /api/embed-cv của Python</summary>
         public class EmbedCVResponse
         {
-            public List<float> vector { get; set; }
+            public List<float> vector { get; set; } = new List<float>();
         }
 
         // ===========================

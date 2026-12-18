@@ -58,13 +58,13 @@ namespace DoAnCS.Controllers
             // 3. Lọc chỉ lấy công ty đang có việc làm mở (Dịch sang EXISTS tại database, không tải Job entity)
             if (hasJobs == true)
             {
-                query = query.Where(c => c.Jobs.Any(j => j.Status == 1));
+                query = query.Where(c => c.Jobs!.Any(j => j.Status == 1));
             }
 
             // 4. Sắp xếp trực tiếp trên Database
             if (sortBy == "jobs_desc")
             {
-                query = query.OrderByDescending(c => c.Jobs.Count(j => j.Status == 1)).ThenBy(c => c.Name);
+                query = query.OrderByDescending(c => c.Jobs!.Count(j => j.Status == 1)).ThenBy(c => c.Name);
             }
             else if (sortBy == "newest")
             {
@@ -97,7 +97,7 @@ namespace DoAnCS.Controllers
                     Industry = c.Industry,
                     Description = c.Description,
                     CreatedAt = c.CreatedAt,
-                    ActiveJobsCount = c.Jobs.Count(j => j.Status == 1)
+                    ActiveJobsCount = c.Jobs!.Count(j => j.Status == 1)
                 })
                 .ToListAsync();
 
@@ -162,7 +162,7 @@ namespace DoAnCS.Controllers
                     logoUrl = SanitizeUrl(c.LogoUrl),
                     industry = c.Industry,
                     address = c.Address,
-                    activeJobsCount = c.Jobs.Count(j => j.Status == 1)
+                    activeJobsCount = c.Jobs!.Count(j => j.Status == 1)
                 })
                 .ToListAsync();
 

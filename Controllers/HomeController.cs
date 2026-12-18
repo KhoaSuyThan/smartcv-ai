@@ -53,10 +53,10 @@ namespace DoAnCS.Controllers
             {
                 job_id = j.JobID.ToString(),
                 job_title = j.Title,
-                employer_name = j.Company?.Name,
-                employer_logo = j.Company?.LogoUrl,
-                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company != null ? j.Company.Address : "Toàn quốc"),
-                job_description = j.Description,
+                employer_name = j.Company?.Name ?? string.Empty,
+                employer_logo = j.Company?.LogoUrl ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company?.Address ?? "Toàn quốc"),
+                job_description = j.Description ?? string.Empty,
                 job_apply_link = j.Company?.Website ?? "#"
             }).ToList();
 
@@ -81,7 +81,7 @@ namespace DoAnCS.Controllers
         }
 
         // SỬA: Thêm tham số int? page
-        public async Task<IActionResult> Jobs(int? page, string searchQuery, List<string> specialties, List<string> selectedCompanies, string selectedProvince, string selectedDistrict, string sortBy, int? selectedResumeId)
+        public async Task<IActionResult> Jobs(int? page, string? searchQuery, List<string>? specialties, List<string>? selectedCompanies, string? selectedProvince, string? selectedDistrict, string? sortBy, int? selectedResumeId)
         {
             // 1. Khởi tạo Query lấy từ Database
             IQueryable<Job> query = _context.Jobs.Include(j => j.Company)
@@ -105,14 +105,14 @@ namespace DoAnCS.Controllers
             // 2. Bộ lọc tìm kiếm theo từ khóa (Tiêu đề hoặc Mô tả)
             if (!string.IsNullOrEmpty(searchQuery))
             {
-                query = query.Where(j => j.Title.Contains(searchQuery) || j.Description.Contains(searchQuery));
+                query = query.Where(j => j.Title.Contains(searchQuery) || (j.Description != null && j.Description.Contains(searchQuery)));
             }
 
             // 3. Bộ lọc theo Chuyên môn (Checkboxes / Combobox)
             if (specialties.Any())
             {
                 // Lọc những Job mà Tiêu đề hoặc Mô tả có chứa các từ khóa chuyên môn hợp lệ
-                query = query.Where(j => specialties.Any(s => j.Title.Contains(s) || j.Description.Contains(s)));
+                query = query.Where(j => specialties.Any(s => j.Title.Contains(s) || (j.Description != null && j.Description.Contains(s))));
             }
             // 4. Bộ lọc theo Công ty (Checkboxes)
             if (selectedCompanies.Any())
@@ -149,9 +149,9 @@ namespace DoAnCS.Controllers
             var matchScores = new Dictionary<string, int>(); // job_id (string) -> MatchScore %
             var matchDetails = new Dictionary<string, JobMatchDetail>(); // job_id (string) -> Chi tiết giải thích
             var userIdClaim = User.FindFirst("UserID")?.Value;
-            List<Resume> userResumes = null;
-            Resume selectedResume = null;
-            List<string> userSkills = null;
+            List<Resume>? userResumes = null;
+            Resume? selectedResume = null;
+            List<string>? userSkills = null;
 
             if (userIdClaim != null && int.TryParse(userIdClaim, out int userId))
             {
@@ -359,9 +359,9 @@ namespace DoAnCS.Controllers
                 var validBatchJobIds = jobsRaw.Select(j => j.JobID.ToString()).ToHashSet();
                 var aiResultMap = new Dictionary<string, JobMatchResultDto>();
 
-                if (hasAiResults)
+                if (hasAiResults && aiMatchResult?.Results != null)
                 {
-                    foreach (var r in aiMatchResult!.Results)
+                    foreach (var r in aiMatchResult.Results)
                     {
                         // Kiểm tra tính hợp lệ: JobId không rỗng, thuộc batch gửi đi và không bị lặp khóa
                         if (!string.IsNullOrEmpty(r.JobId) && validBatchJobIds.Contains(r.JobId) && !aiResultMap.ContainsKey(r.JobId))
@@ -468,11 +468,11 @@ namespace DoAnCS.Controllers
                 job_id = j.JobID.ToString(),
                 job_title = j.Title,
                 employer_name = j.Company != null ? j.Company.Name : "N/A",
-                employer_logo = j.Company != null ? j.Company.LogoUrl : null,
-                job_salary = j.Salary,
-                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company != null ? j.Company.Address : "Toàn quốc"),
-                job_description = j.Description,
-                job_apply_link = j.Company != null ? j.Company.Website : "#"
+                employer_logo = j.Company?.LogoUrl ?? string.Empty,
+                job_salary = j.Salary ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(j.Location) ? j.Location : (j.Company?.Address ?? "Toàn quốc"),
+                job_description = j.Description ?? string.Empty,
+                job_apply_link = j.Company?.Website ?? "#"
             }).ToList();
 
             var pagedList = new StaticPagedList<JobDto>(jobDtos, pageNumber, pageSize, totalItemCount);
@@ -559,7 +559,7 @@ namespace DoAnCS.Controllers
             var viewModel = new HomeViewModel
             {
                 RealJobs = pagedList,
-                SearchQuery = searchQuery,
+                SearchQuery = searchQuery ?? string.Empty,
                 SelectedSpecialties = specialties ?? new List<string>(), // Lưu lại các checkbox đã chọn
                 SelectedCompanies = selectedCompanies ?? new List<string>(),
                 AllSpecialties = allSpecs.OrderBy(s => s).ToList(),
@@ -590,12 +590,12 @@ namespace DoAnCS.Controllers
             {
                 job_id = jobDb.JobID.ToString(), // Chắc chắn map JobID để gửi đơn ứng tuyển
                 job_title = jobDb.Title,
-                employer_name = jobDb.Company?.Name,
-                employer_logo = jobDb.Company?.LogoUrl,
-                job_city = !string.IsNullOrEmpty(jobDb.Location) ? jobDb.Location : (jobDb.Company != null ? jobDb.Company.Address : "Toàn quốc"),
-                job_description = jobDb.Description,
-                job_requirements = jobDb.Requirements,
-                job_salary = jobDb.Salary,
+                employer_name = jobDb.Company?.Name ?? string.Empty,
+                employer_logo = jobDb.Company?.LogoUrl ?? string.Empty,
+                job_city = !string.IsNullOrEmpty(jobDb.Location) ? jobDb.Location : (jobDb.Company?.Address ?? "Toàn quốc"),
+                job_description = jobDb.Description ?? string.Empty,
+                job_requirements = jobDb.Requirements ?? string.Empty,
+                job_salary = jobDb.Salary ?? string.Empty,
                 job_deadline = jobDb.Deadline,
                 job_created_at = jobDb.CreatedAt,
                 job_apply_link = jobDb.Company?.Website ?? "#"
@@ -745,7 +745,7 @@ namespace DoAnCS.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleSaveJob(int jobId)
         {
-            if (!User.Identity.IsAuthenticated)
+            if (User.Identity?.IsAuthenticated != true)
             {
                 return Json(new { success = false, requireLogin = true, message = "Vui lòng đăng nhập để lưu việc làm yêu thích!" });
             }
@@ -864,7 +864,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         public async Task<IActionResult> SubmitFeedback(double rating, string comment)
         {
-            if (!User.Identity.IsAuthenticated)
+            if (User.Identity?.IsAuthenticated != true)
             {
                 return Json(new { success = false, message = "Bạn cần đăng nhập để đánh giá." });
             }
@@ -920,7 +920,7 @@ namespace DoAnCS.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyFeedback()
         {
-            if (!User.Identity.IsAuthenticated) return Json(new { success = false });
+            if (User.Identity?.IsAuthenticated != true) return Json(new { success = false });
 
             var userIdClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             if (!int.TryParse(userIdClaim, out int userId)) return Json(new { success = false });
@@ -957,7 +957,7 @@ namespace DoAnCS.Controllers
                     {
                         if (general.TryGetProperty("jobTitle", out var jt))
                         {
-                            var jobTitle = StripHtml(jt.GetString());
+                            var jobTitle = StripHtml(jt.GetString() ?? string.Empty);
                             if (!string.IsNullOrEmpty(jobTitle)) skills.Add(jobTitle.Trim());
                         }
                     }
@@ -979,7 +979,7 @@ namespace DoAnCS.Controllers
                                 {
                                     if (item.TryGetProperty("name", out var name))
                                     {
-                                        var skillName = StripHtml(name.GetString())?.Trim();
+                                        var skillName = StripHtml(name.GetString() ?? string.Empty).Trim();
                                         if (!string.IsNullOrEmpty(skillName)) skills.Add(skillName);
                                     }
                                 }
@@ -992,7 +992,7 @@ namespace DoAnCS.Controllers
                                 {
                                     if (item.TryGetProperty("desc", out var desc))
                                     {
-                                        var text = StripHtml(desc.GetString());
+                                        var text = StripHtml(desc.GetString() ?? string.Empty);
                                         if (!string.IsNullOrEmpty(text))
                                         {
                                             // Trích xuất các từ khóa kỹ thuật phổ biến
@@ -1001,7 +1001,7 @@ namespace DoAnCS.Controllers
                                     }
                                     if (item.TryGetProperty("role", out var role))
                                     {
-                                        var roleText = StripHtml(role.GetString())?.Trim();
+                                        var roleText = StripHtml(role.GetString() ?? string.Empty).Trim();
                                         if (!string.IsNullOrEmpty(roleText)) skills.Add(roleText);
                                     }
                                 }

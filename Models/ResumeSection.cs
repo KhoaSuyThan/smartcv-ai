@@ -4,9 +4,9 @@ namespace DoAnCS.Models {
         [Key]
         public int SectionID { get; set; }
         public int ResumeID { get; set; }
-        public Resume Resume { get; set; }
-        public string SectionType { get; set; }
-        public string ContentJSON { get; set; }
+        public Resume Resume { get; set; } = null!;
+        public string SectionType { get; set; } = string.Empty;
+        public string ContentJSON { get; set; } = string.Empty;
         public int SortOrder { get; set; }
     }
 }

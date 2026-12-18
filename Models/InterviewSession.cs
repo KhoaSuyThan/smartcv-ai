@@ -16,20 +16,20 @@ namespace DoAnCS.Models
         public int UserID { get; set; }
 
         [ForeignKey("UserID")]
-        public User User { get; set; }
+        public User User { get; set; } = null!;
 
         // ID của tin tuyển dụng liên quan (có thể null nếu phỏng vấn tự do)
         public int? JobID { get; set; }
 
         [ForeignKey("JobID")]
-        public Job Job { get; set; }
+        public Job Job { get; set; } = null!;
 
         // ID của CV ứng viên sử dụng để phỏng vấn
         [Required]
         public int ResumeID { get; set; }
 
         [ForeignKey("ResumeID")]
-        public Resume Resume { get; set; }
+        public Resume Resume { get; set; } = null!;
 
         // Trạng thái phiên: 0 - Đang diễn ra, 1 - Đã hoàn thành
         public int Status { get; set; } = 0;
@@ -44,7 +44,7 @@ namespace DoAnCS.Models
         public int? AssignedByRecruiterID { get; set; }
 
         [ForeignKey("AssignedByRecruiterID")]
-        public User Recruiter { get; set; }
+        public User Recruiter { get; set; } = null!;
 
         // Loại phỏng vấn: 0 - Tự luận chat 1-1, 1 - Trắc nghiệm, 2 - Bài thi do Recruiter giao
         public int InterviewType { get; set; } = 0;

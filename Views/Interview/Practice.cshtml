@@ -182,7 +182,7 @@
                                                 {
                                                     foreach (var j in ViewBag.TargetJobs)
                                                     {
-                                                        if (isJdMode && j.JobID == selectedJobId.Value)
+                                                        if (isJdMode && selectedJobId.HasValue && j.JobID == selectedJobId.Value)
                                                         {
                                                             <option value="@j.JobID" selected>@j.Title - @j.CompanyName</option>
                                                         }

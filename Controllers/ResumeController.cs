@@ -294,23 +294,8 @@ namespace DoAnCS.Controllers
                 _context.Applications.RemoveRange(applications);
             }
 
-            var resumeTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
-            foreach (var t in resumeTrackers) t.ResumeID = null;
-
-            // 3. EF Core sẽ tự động cascade xóa ResumeSections nếu cấu hình chuẩn,
-            // nhưng để an toàn ta xóa thủ công luôn nếu có (chỉ cho CV builder)
-            var sections = await _context.ResumeSections.Where(s => s.ResumeID == id).ToListAsync();
-            if (sections.Any())
-            {
-                _context.ResumeSections.RemoveRange(sections);
-            }
-
-            // Nếu CV đang là Portfolio chính của user thì gỡ tham chiếu để tránh trỏ tới CV đã xóa
-            var ownerUser = await _context.Users.FindAsync(userId);
-            if (ownerUser != null && ownerUser.PrimaryPortfolioResumeId == id)
-            {
-                ownerUser.PrimaryPortfolioResumeId = null;
-            }
+            // Gỡ toàn bộ liên kết nullable và xóa các bản ghi phụ thuộc có FK Restrict/NoAction trước khi xóa CV
+            await CleanupResumeDependenciesAsync(new[] { id }, userId);
 
             _context.Resumes.Remove(resume);
             await _context.SaveChangesAsync();
@@ -577,16 +562,6 @@ namespace DoAnCS.Controllers
 
             try
             {
-                // SMARTCV-7: Nếu xóa CV gốc, ngắt liên kết các phiên bản con thành CV độc lập an toàn
-                var childVersions = await _context.Resumes.Where(r => r.ParentResumeID == id).ToListAsync();
-                if (childVersions.Any())
-                {
-                    foreach (var child in childVersions)
-                    {
-                        child.ParentResumeID = null; // Biến các bản sao thành CV độc lập
-                    }
-                }
-
                 // Xóa file PDF đính kèm nếu có
                 if (!string.IsNullOrEmpty(resume.FileUploadUrl))
                 {
@@ -605,19 +580,8 @@ namespace DoAnCS.Controllers
                     try { Directory.Delete(canvasAssetDir, recursive: true); } catch { }
                 }
 
-                // Gỡ liên kết ResumeID khỏi các thẻ Kanban trước khi xóa CV (FK NO ACTION)
-                var linkedTrackers = await _context.ApplicationTrackers.Where(t => t.ResumeID == id).ToListAsync();
-                foreach (var tracker in linkedTrackers)
-                {
-                    tracker.ResumeID = null;
-                }
-
-                // Xóa vector cache liên quan
-                var oldCache = await _context.CVEmbeddings.Where(e => e.ResumeID == id).ToListAsync();
-                if (oldCache.Any())
-                {
-                    _context.CVEmbeddings.RemoveRange(oldCache);
-                }
+                // Dọn toàn bộ khóa ngoại Restrict/NoAction (InterviewSessions, CoverLetters, RecruiterInterviewPreps, Kanban, Portfolio chính...)
+                await CleanupResumeDependenciesAsync(new[] { id }, userId);
 
                 _context.Resumes.Remove(resume);
                 await _context.SaveChangesAsync();
@@ -669,12 +633,7 @@ namespace DoAnCS.Controllers
                     });
                 }
 
-                // Ngắt liên kết ParentResumeID cho bất kỳ bản sao nào trỏ vào CV sắp bị xóa nếu bản sao đó không bị xóa
-                var deletableIds = deletableResumes.Select(r => r.ResumeID).ToHashSet();
-                foreach (var r in myResumes.Where(r => !deletableIds.Contains(r.ResumeID) && r.ParentResumeID.HasValue && deletableIds.Contains(r.ParentResumeID.Value)))
-                {
-                    r.ParentResumeID = null;
-                }
+                var deletableIds = deletableResumes.Select(r => r.ResumeID).ToList();
 
                 // Xóa file vật lý của các CV tải lên và tài nguyên ảnh Canvas nếu có
                 var baseUploadsFolder = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
@@ -696,14 +655,8 @@ namespace DoAnCS.Controllers
                     }
                 }
 
-                // Gỡ liên kết ResumeID khỏi các thẻ Kanban của các CV sắp xóa (FK NO ACTION)
-                var linkedTrackers = await _context.ApplicationTrackers
-                    .Where(t => t.ResumeID.HasValue && deletableIds.Contains(t.ResumeID.Value))
-                    .ToListAsync();
-                foreach (var tracker in linkedTrackers)
-                {
-                    tracker.ResumeID = null;
-                }
+                // Dọn toàn bộ khóa ngoại Restrict/NoAction trước khi xóa hàng loạt CV
+                await CleanupResumeDependenciesAsync(deletableIds, userId);
 
                 _context.Resumes.RemoveRange(deletableResumes);
                 await _context.SaveChangesAsync();
@@ -719,6 +672,78 @@ namespace DoAnCS.Controllers
                 Console.WriteLine("Lỗi DeleteAll CV: " + ex.Message);
                 return Json(new { success = false, message = "Lỗi hệ thống khi xóa tất cả CV." });
             }
+        }
+
+        /// <summary>
+        /// Gỡ toàn bộ tham chiếu nullable và dọn các bảng phụ thuộc có khóa ngoại Restrict/NoAction
+        /// (InterviewSessions, CoverLetters, RecruiterInterviewPreps, ApplicationTrackers, CVEmbeddings,
+        /// CVMatchResults, ResumeExports, ResumeSections, ResumeSkills, Users.PrimaryPortfolioResumeId)
+        /// trước khi xóa bản ghi trong Resumes.
+        /// </summary>
+        private async Task CleanupResumeDependenciesAsync(IReadOnlyCollection<int> resumeIds, int userId)
+        {
+            if (resumeIds == null || resumeIds.Count == 0) return;
+            var idList = resumeIds.Distinct().ToList();
+
+            // 1. Biến các phiên bản con (nếu không bị xóa cùng) thành CV độc lập
+            var childVersions = await _context.Resumes
+                .Where(r => r.ParentResumeID.HasValue && idList.Contains(r.ParentResumeID.Value) && !idList.Contains(r.ResumeID))
+                .ToListAsync();
+            foreach (var child in childVersions) child.ParentResumeID = null;
+
+            // 2. Gỡ tham chiếu Portfolio chính của user nếu đang trỏ vào CV sắp xóa
+            var ownerUser = await _context.Users.FindAsync(userId);
+            if (ownerUser != null && ownerUser.PrimaryPortfolioResumeId.HasValue && idList.Contains(ownerUser.PrimaryPortfolioResumeId.Value))
+            {
+                ownerUser.PrimaryPortfolioResumeId = null;
+            }
+
+            // 3. Gỡ liên kết ResumeID khỏi thẻ Kanban và CoverLetter (giữ lại thư đã lưu của user)
+            var linkedTrackers = await _context.ApplicationTrackers
+                .Where(t => t.ResumeID.HasValue && idList.Contains(t.ResumeID.Value))
+                .ToListAsync();
+            foreach (var tracker in linkedTrackers) tracker.ResumeID = null;
+
+            var linkedCoverLetters = await _context.CoverLetters
+                .Where(cl => cl.ResumeId.HasValue && idList.Contains(cl.ResumeId.Value))
+                .ToListAsync();
+            foreach (var cl in linkedCoverLetters) cl.ResumeId = null;
+
+            // 4. Xóa các bản ghi phụ thuộc gắn cứng ResumeID (FK Restrict / NoAction trên SQL Server)
+            var interviewSessions = await _context.InterviewSessions
+                .Where(s => idList.Contains(s.ResumeID))
+                .ToListAsync();
+            if (interviewSessions.Any()) _context.InterviewSessions.RemoveRange(interviewSessions);
+
+            var recruiterPreps = await _context.RecruiterInterviewPreps
+                .Where(p => idList.Contains(p.ResumeID))
+                .ToListAsync();
+            if (recruiterPreps.Any()) _context.RecruiterInterviewPreps.RemoveRange(recruiterPreps);
+
+            var embeddings = await _context.CVEmbeddings
+                .Where(e => idList.Contains(e.ResumeID))
+                .ToListAsync();
+            if (embeddings.Any()) _context.CVEmbeddings.RemoveRange(embeddings);
+
+            var matchResults = await _context.CVMatchResults
+                .Where(m => idList.Contains(m.ResumeID))
+                .ToListAsync();
+            if (matchResults.Any()) _context.CVMatchResults.RemoveRange(matchResults);
+
+            var exports = await _context.ResumeExports
+                .Where(e => idList.Contains(e.ResumeID))
+                .ToListAsync();
+            if (exports.Any()) _context.ResumeExports.RemoveRange(exports);
+
+            var sections = await _context.ResumeSections
+                .Where(s => idList.Contains(s.ResumeID))
+                .ToListAsync();
+            if (sections.Any()) _context.ResumeSections.RemoveRange(sections);
+
+            var skills = await _context.ResumeSkills
+                .Where(s => idList.Contains(s.ResumeID))
+                .ToListAsync();
+            if (skills.Any()) _context.ResumeSkills.RemoveRange(skills);
         }
 
         // ==========================================
@@ -1057,8 +1082,8 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
-            Newtonsoft.Json.Linq.JObject parsedOld = null;
-            string overrideTemplate = null;
+            Newtonsoft.Json.Linq.JObject? parsedOld = null;
+            string? overrideTemplate = null;
             if (!string.IsNullOrWhiteSpace(oldCv.JsonContent))
             {
                 try
@@ -1073,24 +1098,24 @@ namespace DoAnCS.Controllers
             string initialTemplateKey = isModernBlue ? "professional-two-column" : "modern-minimalist";
 
             var oldGeneral = parsedOld?["general"] as Newtonsoft.Json.Linq.JObject;
-            string resolvedFullName = oldGeneral?["fullName"]?.ToString();
+            string? resolvedFullName = oldGeneral?["fullName"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = oldCv.FullName;
             if (string.IsNullOrWhiteSpace(resolvedFullName)) resolvedFullName = "Họ và tên";
 
-            string resolvedJobTitle = oldGeneral?["jobTitle"]?.ToString();
+            string? resolvedJobTitle = oldGeneral?["jobTitle"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = oldCv.JobTitle;
             if (string.IsNullOrWhiteSpace(resolvedJobTitle)) resolvedJobTitle = "Vị trí ứng tuyển";
 
-            string resolvedEmail = oldGeneral?["email"]?.ToString();
+            string? resolvedEmail = oldGeneral?["email"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedEmail)) resolvedEmail = oldCv.Email ?? "";
 
-            string resolvedPhone = oldGeneral?["phone"]?.ToString();
+            string? resolvedPhone = oldGeneral?["phone"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedPhone)) resolvedPhone = oldCv.Phone ?? "";
 
-            string resolvedAddress = oldGeneral?["address"]?.ToString();
+            string? resolvedAddress = oldGeneral?["address"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedAddress)) resolvedAddress = oldCv.Address ?? "";
 
-            string resolvedSummary = oldGeneral?["summary"]?.ToString();
+            string? resolvedSummary = oldGeneral?["summary"]?.ToString();
             if (string.IsNullOrWhiteSpace(resolvedSummary)) resolvedSummary = oldCv.Summary ?? "";
 
             var newEnvelope = new Newtonsoft.Json.Linq.JObject
@@ -1233,7 +1258,7 @@ namespace DoAnCS.Controllers
                         sectionsToClone.Add(new ResumeSection
                         {
                             SectionType = sec.SectionType,
-                            ContentJSON = sec.ContentJSON,
+                            ContentJSON = sec.ContentJSON ?? string.Empty,
                             SortOrder = sec.SortOrder
                         });
                     }

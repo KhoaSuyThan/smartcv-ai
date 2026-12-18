@@ -10,19 +10,19 @@ namespace DoAnCS.Models
 
         // Khóa ngoại liên kết với lượt chạy TestRun
         public int TestRunID { get; set; }
-        public TestRun TestRun { get; set; }
+        public TestRun TestRun { get; set; } = null!;
 
         // Tên ca kiểm thử (ví dụ: 'Đăng nhập sai mật khẩu')
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
 
         // Cách thức thực hiện (ví dụ: GET, POST, Playwright)
-        public string Method { get; set; }
+        public string Method { get; set; } = string.Empty;
 
         // Đường dẫn URL của API hoặc trang được gọi
         public string? Url { get; set; }
 
         // Trạng thái: 'Success' hoặc 'Failed'
-        public string Status { get; set; }
+        public string Status { get; set; } = string.Empty;
 
         // Thời gian phản hồi thực tế (mili giây)
         public long ResponseTimeMs { get; set; }

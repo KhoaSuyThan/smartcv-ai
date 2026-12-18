@@ -446,8 +446,8 @@ namespace DoAnCS.Services
             var utcNow = DateTime.UtcNow;
             var interviewCounts = await _context.CandidateInterviewEvents
                 .AsNoTracking()
-                .Where(e => e.UserID == userId && e.Status == "Scheduled" && e.ScheduledAtUtc >= utcNow.AddHours(-2))
-                .GroupBy(e => e.TrackerID)
+                .Where(e => e.UserID == userId && e.Status == "Scheduled" && e.ScheduledAtUtc >= utcNow.AddHours(-2) && e.TrackerID.HasValue)
+                .GroupBy(e => e.TrackerID!.Value)
                 .Select(g => new { TrackerId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.TrackerId, x => x.Count);
 

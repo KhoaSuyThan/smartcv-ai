@@ -108,10 +108,11 @@ Quy tắc:
 
                 if (response.IsSuccessStatusCode)
                 {
-                    dynamic result = JsonConvert.DeserializeObject(responseString);
-                    if (result?.choices != null && result.choices.Count > 0)
+                    var resultObj = Newtonsoft.Json.Linq.JObject.Parse(responseString);
+                    var firstChoice = resultObj["choices"]?[0]?["message"]?["content"]?.ToString();
+                    if (!string.IsNullOrEmpty(firstChoice))
                     {
-                        string reply = result.choices[0].message.content;
+                        string reply = firstChoice;
                         
                         // --- GHI LOG SỬ DỤNG VÀO DATABASE ---
                         try {
@@ -197,16 +198,16 @@ Quy tắc:
                 _ => request.TargetLanguage
             };
 
-            string originalAvatarUrl = null;
+            string? originalAvatarUrl = null;
             string payloadJson = request.JsonContent;
 
             try
             {
                 var cvObj = Newtonsoft.Json.Linq.JObject.Parse(request.JsonContent);
-                if (cvObj["general"] != null && cvObj["general"]["avatarUrl"] != null)
+                if (cvObj["general"] is Newtonsoft.Json.Linq.JObject generalObj && generalObj["avatarUrl"] != null)
                 {
-                    originalAvatarUrl = cvObj["general"]["avatarUrl"]?.ToString();
-                    cvObj["general"]["avatarUrl"] = ""; // Tạm xóa để tiết kiệm token và tránh bị tràn/cắt cụt dữ liệu
+                    originalAvatarUrl = generalObj["avatarUrl"]?.ToString();
+                    generalObj["avatarUrl"] = ""; // Tạm xóa để tiết kiệm token và tránh bị tràn/cắt cụt dữ liệu
                     payloadJson = cvObj.ToString(Newtonsoft.Json.Formatting.None);
                 }
             }
@@ -241,9 +242,9 @@ Dưới đây là dữ liệu JSON CV cần dịch:
                     var parsed = Newtonsoft.Json.Linq.JToken.Parse(translatedJson);
                     
                     // Khôi phục lại ảnh đại diện ban đầu nếu có
-                    if (parsed is Newtonsoft.Json.Linq.JObject parsedObj && originalAvatarUrl != null && parsedObj["general"] != null)
+                    if (parsed is Newtonsoft.Json.Linq.JObject parsedObj && originalAvatarUrl != null && parsedObj["general"] is Newtonsoft.Json.Linq.JObject parsedGeneral)
                     {
-                        parsedObj["general"]["avatarUrl"] = originalAvatarUrl;
+                        parsedGeneral["avatarUrl"] = originalAvatarUrl;
                     }
 
                     // Ghi log sử dụng AI vào DB

@@ -24,17 +24,24 @@ namespace DoAnCS.Services
         private readonly HttpClient _httpClient;
         private readonly IEncryptionService _encryptionService;
         private readonly IConfiguration? _configuration;
+        private readonly IOllamaConcurrencyGate? _ollamaConcurrencyGate;
 
         private string OllamaBaseUrl => AppRuntimeHelper.GetOllamaBaseUrl(_configuration);
         private string GetFastApiBaseUrl() => AppRuntimeHelper.GetPythonAiBaseUrl(_configuration);
 
-        public GeminiService(AppDbContext context, IHttpClientFactory httpClientFactory, IEncryptionService encryptionService, IConfiguration? configuration = null)
+        public GeminiService(
+            AppDbContext context,
+            IHttpClientFactory httpClientFactory,
+            IEncryptionService encryptionService,
+            IConfiguration? configuration = null,
+            IOllamaConcurrencyGate? ollamaConcurrencyGate = null)
         {
             _context = context;
             _httpClient = httpClientFactory.CreateClient();
             _httpClient.Timeout = TimeSpan.FromSeconds(120);
             _encryptionService = encryptionService;
             _configuration = configuration;
+            _ollamaConcurrencyGate = ollamaConcurrencyGate;
         }
 
         /// <summary>
@@ -380,7 +387,7 @@ namespace DoAnCS.Services
                 };
             }
 
-            string endpoint = _configuration?["VoiceStt:ServiceUrl"];
+            string endpoint = _configuration?["VoiceStt:ServiceUrl"] ?? string.Empty;
             if (string.IsNullOrWhiteSpace(endpoint) || endpoint.Contains("127.0.0.1:8000", StringComparison.OrdinalIgnoreCase) || endpoint.Contains("localhost:8000", StringComparison.OrdinalIgnoreCase))
             {
                 endpoint = "https://api.groq.com/openai/v1/audio/transcriptions";
@@ -1063,8 +1070,18 @@ namespace DoAnCS.Services
 
         private async Task<(bool Success, string Content)> CallOllamaLocalAsync(string modelId, string systemInstruction, string prompt, double temperature, int maxTokens, bool responseJson)
         {
+            IDisposable? slotLease = null;
             try
             {
+                if (_ollamaConcurrencyGate != null)
+                {
+                    slotLease = await _ollamaConcurrencyGate.TryAcquireAsync();
+                    if (slotLease == null)
+                    {
+                        return (false, $"Ollama Local ({modelId}) đang bận (đạt giới hạn {_ollamaConcurrencyGate.MaxConcurrentRequests} luồng song song).");
+                    }
+                }
+
                 var payload = new Dictionary<string, object>
                 {
                     ["model"] = modelId,
@@ -1109,6 +1126,10 @@ namespace DoAnCS.Services
             {
                 Console.WriteLine($"[Ollama Local Exception]: {ex.Message}");
                 return (false, $"Không kết nối được Ollama Local ({OllamaBaseUrl}): {ex.Message}");
+            }
+            finally
+            {
+                slotLease?.Dispose();
             }
         }
 

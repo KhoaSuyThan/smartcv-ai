@@ -8,10 +8,10 @@ namespace DoAnCS.Models
     {
         public int JobID { get; set; }
         public int RecruiterID { get; set; }
-        public User Recruiter { get; set; } // Liên kết với bảng Users
+        public User Recruiter { get; set; } = null!; // Liên kết với bảng Users
 
         [Required(ErrorMessage = "Tiêu đề là bắt buộc")]
-        public string Title { get; set; }
+        public string Title { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Mô tả công việc là bắt buộc")]
         public string? Description { get; set; }
@@ -30,8 +30,8 @@ namespace DoAnCS.Models
         
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public int CompanyID { get; set; }
-        public virtual Company Company { get; set; } // Liên kết với bảng Companies
-        public ICollection<Application> Applications { get; set; }
+        public virtual Company Company { get; set; } = null!; // Liên kết với bảng Companies
+        public ICollection<Application> Applications { get; set; } = new List<Application>();
 
         public int Status { get; set; } = 0;
     }

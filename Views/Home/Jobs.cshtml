@@ -872,7 +872,7 @@
                 <div class="collapse d-lg-block" id="jobsFilterCollapse">
                 <div class="job-filter-sidebar">
                     @* === DROPDOWN CHỌN CV ĐỂ SO KHỚP (CHỈ LẤY CV ĐÃ ĐẨY LÊN PROFILE ?t=cv) === *@
-                    @if (User.Identity.IsAuthenticated && !User.IsInRole("Recruiter"))
+                    @if (User.Identity?.IsAuthenticated == true && !User.IsInRole("Recruiter"))
                     {
                         var userResumes = ViewBag.UserResumes as List<DoAnCS.Models.Resume> ?? new List<DoAnCS.Models.Resume>();
                         var selectedId = ViewBag.SelectedResumeId != null ? (int)ViewBag.SelectedResumeId : 0;
@@ -1033,7 +1033,7 @@
                             <i class='bx bx-sort-down text-primary me-2 fs-5'></i> Sắp xếp
                         </label>
                         <select id="sortBySelector" class="form-select" style="cursor: pointer;">
-                            @if (User.Identity.IsAuthenticated && ViewBag.SelectedResumeId != null)
+                            @if (User.Identity?.IsAuthenticated == true && ViewBag.SelectedResumeId != null)
                             {
                                 <option value="match" selected="@(Model.SortBy == "match")">Phù hợp nhất (AI)</option>
                             }
@@ -1089,7 +1089,7 @@
                     @foreach (var job in Model.RealJobs)
                     {
                         var ms2 = ViewBag.MatchScores as Dictionary<string, int>;
-                        var isHighMatch = User.Identity.IsAuthenticated && ms2 != null && ms2.ContainsKey(job.job_id) && ms2[job.job_id] >= 70;
+                        var isHighMatch = User.Identity?.IsAuthenticated == true && ms2 != null && ms2.ContainsKey(job.job_id) && ms2[job.job_id] >= 70;
                         var hasEmployerLogo = !string.IsNullOrEmpty(job.employer_logo);
                         <div class="job-item-row d-md-flex align-items-center @(isHighMatch ? "match-highlight" : "")">
                             <div class="me-3 mb-2 mb-md-0 company-logo-container @(hasEmployerLogo ? "has-logo-img" : "")">
@@ -1118,13 +1118,13 @@
                                     @{
                                         var matchDetails2 = ViewBag.MatchDetails as Dictionary<string, DoAnCS.Models.JobMatchDetail>;
                                         var matchScores2 = ViewBag.MatchScores as Dictionary<string, int>;
-                                        DoAnCS.Models.JobMatchDetail detail2 = null;
+                                        DoAnCS.Models.JobMatchDetail? detail2 = null;
                                         if (matchDetails2 != null && matchDetails2.ContainsKey(job.job_id))
                                         {
                                             detail2 = matchDetails2[job.job_id];
                                         }
 
-                                        if (User.Identity.IsAuthenticated && (detail2 != null || (matchScores2 != null && matchScores2.ContainsKey(job.job_id))))
+                                        if (User.Identity?.IsAuthenticated == true && (detail2 != null || (matchScores2 != null && matchScores2.ContainsKey(job.job_id))))
                                         {
                                             var score2 = detail2?.Score ?? (matchScores2 != null && matchScores2.ContainsKey(job.job_id) ? matchScores2[job.job_id] : 0);
                                             var status2 = detail2?.Status ?? (score2 > 0 ? DoAnCS.Models.JobMatchStatus.Matched : DoAnCS.Models.JobMatchStatus.NoMatch);
@@ -1140,7 +1140,7 @@
                                                 emoji2 = "📋";
                                                 badgeText2 = "Chưa đủ dữ liệu CV";
                                             }
-                                            else if (isAi)
+                                            else if (isAi && detail2 != null)
                                             {
                                                 // Đưa số điểm ra ngoài badge trực tiếp để quan sát nhanh không cần mở chi tiết
                                                 if (detail2.MatchLevel == "Phù hợp cao")
@@ -1198,7 +1198,7 @@
                                                                 <i class='bx bx-brain text-primary fs-5'></i>
                                                                 @(isAi ? "Đối soát AI Ngữ nghĩa" : "Đối soát Từ khóa")
                                                             </span>
-                                                            @if (isAi)
+                                                            @if (isAi && detail2 != null)
                                                             {
                                                                 <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5" style="font-size: 0.72rem;">
                                                                     Điểm ước lượng: @score2/100
@@ -1212,7 +1212,7 @@
                                                             }
                                                         </div>
 
-                                                        @if (isAi)
+                                                        @if (isAi && detail2 != null)
                                                         {
                                                             <!-- Thước đo đa chiều: Ngữ nghĩa & Bằng chứng đặt song song 2 cột -->
                                                             <div class="mb-2.5 p-2 rounded-3 bg-light border">
@@ -1407,7 +1407,7 @@
                     </span>
                 </div>
 
-                @if (!User.Identity.IsAuthenticated)
+                @if (User.Identity?.IsAuthenticated != true)
                 {
                     <div class="card border-0 rounded-4 p-4 text-center saved-jobs-guest-card">
                         <div class="guest-icon-circle mx-auto mb-3">

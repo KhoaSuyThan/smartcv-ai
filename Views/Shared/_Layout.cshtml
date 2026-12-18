@@ -802,7 +802,7 @@
                                     int daysRemaining = 0;
 
                                     // Chỉ hiển thị thông báo ở Trang chủ (Path == "/" hoặc "/Home/Index")
-                                    bool isHomePage = Context.Request.Path == "/" || Context.Request.Path.Value.Equals("/Home/Index", StringComparison.OrdinalIgnoreCase);
+                                    bool isHomePage = Context.Request.Path == "/" || string.Equals(Context.Request.Path.Value, "/Home/Index", StringComparison.OrdinalIgnoreCase);
 
                                     if (User.HasClaim("IsPro", "True") && isHomePage)
                                     {
@@ -1012,7 +1012,7 @@
                         <li><a asp-controller="Resume" asp-action="CanvasTemplates" class="footer-link">Kho mẫu CV</a></li>
                         <li><a asp-controller="Home" asp-action="Jobs" class="footer-link">Tìm việc làm</a></li>
                         <li>
-                            @if (User.Identity.IsAuthenticated)
+                            @if (User.Identity?.IsAuthenticated == true)
                             {
                                 <a href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#feedbackModal" onclick="loadFeedbackData()" class="footer-link d-inline-flex align-items-center text-nowrap">
                                     Đánh giá trang web

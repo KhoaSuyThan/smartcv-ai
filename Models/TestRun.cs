@@ -14,7 +14,7 @@ namespace DoAnCS.Models
         public DateTime ExecutionTime { get; set; } = DateTime.Now;
 
         // Tên bộ kiểm thử: 'System Health Check' hoặc 'E2E Flow Testing'
-        public string SuiteName { get; set; }
+        public string SuiteName { get; set; } = string.Empty;
 
         // Tổng số lượng ca kiểm thử đã chạy
         public int TotalCases { get; set; }

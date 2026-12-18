@@ -341,7 +341,7 @@ namespace DoAnCS.Controllers
                 // Nếu là Admin thì job.CompanyID đã được lấy từ Dropdown qua Model Binding
 
                 // 4. Kiểm tra ID công ty lần cuối trước khi lưu
-                if (job.CompanyID == null || job.CompanyID == 0)
+                if (job.CompanyID <= 0)
                 {
                     ModelState.AddModelError("", "Lỗi: Không xác định được công ty. Vui lòng kiểm tra lại thông tin tài khoản.");
                 }
@@ -364,7 +364,7 @@ namespace DoAnCS.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Recruiter,Admin")]
-        public async Task<IActionResult> Edit(int id, string returnUrl = null)
+        public async Task<IActionResult> Edit(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job == null) return NotFound();
@@ -381,7 +381,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Recruiter,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(int id, Job job, string returnUrl = null)
+        public async Task<IActionResult> Edit(int id, Job job, string? returnUrl = null)
         {
             if (id != job.JobID) return NotFound();
 
@@ -498,7 +498,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Approve(int id, string returnUrl = null)
+        public async Task<IActionResult> Approve(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job != null)
@@ -517,7 +517,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [Authorize(Roles = "Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Reject(int id, string returnUrl = null)
+        public async Task<IActionResult> Reject(int id, string? returnUrl = null)
         {
             var job = await _context.Jobs.FindAsync(id);
             if (job != null)
@@ -903,9 +903,10 @@ namespace DoAnCS.Controllers
 
             // Gửi thông báo cho Nhà tuyển dụng
             var recruiterId = offer.Application.Job.RecruiterID;
+            var candidateName = User.Identity?.Name ?? "Ứng viên";
             string feedbackMsg = response == "Accepted" 
-                ? $"Ứng viên \"{User.Identity.Name}\" đã ĐỒNG Ý nhận thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\" 🎉."
-                : $"Ứng viên \"{User.Identity.Name}\" đã TỪ CHỐI thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\".";
+                ? $"Ứng viên \"{candidateName}\" đã ĐỒNG Ý nhận thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\" 🎉."
+                : $"Ứng viên \"{candidateName}\" đã TỪ CHỐI thư mời làm việc cho vị trí \"{offer.Application.Job.Title}\".";
 
             await NotificationController.CreateNotification(
                 _context, _hubContext, recruiterId, "Application",
@@ -1290,7 +1291,7 @@ namespace DoAnCS.Controllers
 
     public class SkillStat
     {
-        public string Skill { get; set; }
+        public string Skill { get; set; } = string.Empty;
         public int Count { get; set; }
         public int Percentage { get; set; }
     }

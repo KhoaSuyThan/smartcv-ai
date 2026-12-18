@@ -15,15 +15,15 @@ namespace DoAnCS.Models
         public int SessionID { get; set; }
 
         [ForeignKey("SessionID")]
-        public InterviewSession Session { get; set; }
+        public InterviewSession Session { get; set; } = null!;
 
         // Vai trò của người gửi: 'interviewer' hoặc 'candidate'
         [Required]
-        public string Role { get; set; }
+        public string Role { get; set; } = string.Empty;
 
         // Nội dung tin nhắn hoặc câu hỏi/câu trả lời
         [Required]
-        public string Content { get; set; }
+        public string Content { get; set; } = string.Empty;
 
         // Các tùy chọn trắc nghiệm A, B, C, D dưới dạng JSON (nếu là câu trắc nghiệm)
         public string? ChoicesJson { get; set; }

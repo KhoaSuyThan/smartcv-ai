@@ -5,7 +5,7 @@ namespace DoAnCS.Models
         public int ResumeID { get; set; }
         public int UserID { get; set; }
         public int? TemplateID { get; set; }
-        public string Title { get; set; }
+        public string Title { get; set; } = string.Empty;
         
         // Các trường thông tin cá nhân mới
         public string? FullName { get; set; }
@@ -51,8 +51,8 @@ namespace DoAnCS.Models
         public string EditorType { get; set; } = "vue";
         public int? CanvasTemplateId { get; set; }
 
-        public virtual User User { get; set; } 
-        public virtual Template Template { get; set; }
+        public virtual User User { get; set; } = null!; 
+        public virtual Template Template { get; set; } = null!;
         public virtual CanvasTemplate? CanvasTemplate { get; set; }
         public virtual ResumeCanvasDocument? CanvasDocument { get; set; }
         public virtual ICollection<ResumeCanvasAsset> CanvasAssets { get; set; } = new List<ResumeCanvasAsset>();

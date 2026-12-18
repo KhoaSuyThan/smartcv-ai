@@ -6,10 +6,10 @@ namespace DoAnCS.Models
     {
         public int ApplicationID { get; set; }
         public int JobID { get; set; }
-        public Job Job { get; set; }
+        public Job Job { get; set; } = null!;
 
         public int ResumeID { get; set; }
-        public Resume Resume { get; set; }
+        public Resume Resume { get; set; } = null!;
 
         public DateTime AppliedAt { get; set; } = DateTime.Now;
         public string Status { get; set; } = "Pending";
