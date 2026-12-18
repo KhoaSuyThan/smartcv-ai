@@ -97,6 +97,7 @@ namespace DoAnCS.Controllers
                 decimal amount = (req.Notes != null && req.Notes.Contains("RecruiterPro")) ? 100000 : 20000;
                 totalRevenue += amount;
                 
+                if (!req.DecisionDate.HasValue) continue;
                 var date = req.DecisionDate.Value;
                 
                 // Doanh thu theo năm hiện tại (Từng tháng)
@@ -337,7 +338,7 @@ namespace DoAnCS.Controllers
         public class JobJsonModel
         {
             public int job_id { get; set; }
-            public string company_name { get; set; }
+            public string company_name { get; set; } = string.Empty;
         }
 
 
@@ -668,7 +669,7 @@ namespace DoAnCS.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> EditVueCV(int id, string returnUrl = null)
+        public async Task<IActionResult> EditVueCV(int id, string? returnUrl = null)
         {
             var template = await _context.VueTemplates.FindAsync(id);
             if (template == null) return NotFound();
@@ -678,7 +679,7 @@ namespace DoAnCS.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditVueCV(int id, VueTemplate template, IFormFile? uploadImage, string[] selectedCategories, string returnUrl = null)
+        public async Task<IActionResult> EditVueCV(int id, VueTemplate template, IFormFile? uploadImage, string[] selectedCategories, string? returnUrl = null)
         {
             if (id != template.Id) return NotFound();
 
@@ -948,12 +949,12 @@ namespace DoAnCS.Controllers
             var displayConfig = new GeminiConfig
             {
                 Id = config.Id,
-                ApiKey = _encryptionService.Decrypt(config.ApiKey),
-                GroqApiKey = _encryptionService.Decrypt(config.GroqApiKey),
-                DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey),
-                GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey),
-                ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey),
-                ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey),
+                ApiKey = _encryptionService.Decrypt(config.ApiKey ?? string.Empty),
+                GroqApiKey = _encryptionService.Decrypt(config.GroqApiKey ?? string.Empty),
+                DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey ?? string.Empty),
+                GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey ?? string.Empty),
+                ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey ?? string.Empty),
+                ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey ?? string.Empty),
                 ModelName = AiProviderCatalog.NormalizeForTier(config.ModelName, isPro: false),
                 Temperature = config.Temperature,
                 MaxOutputTokens = config.MaxOutputTokens,
@@ -1010,12 +1011,12 @@ namespace DoAnCS.Controllers
             if (config != null)
             {
                 // Cập nhật giá trị và mã hóa AES toàn bộ API Keys nhạy cảm trước khi lưu
-                config.ApiKey = _encryptionService.Encrypt(model.ApiKey);
-                config.GroqApiKey = _encryptionService.Encrypt(model.GroqApiKey);
-                config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey);
-                config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey);
-                config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey);
-                config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey); // Key riêng cho chatbox
+                config.ApiKey = _encryptionService.Encrypt(model.ApiKey ?? string.Empty);
+                config.GroqApiKey = _encryptionService.Encrypt(model.GroqApiKey ?? string.Empty);
+                config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey ?? string.Empty);
+                config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey ?? string.Empty);
+                config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey ?? string.Empty);
+                config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey ?? string.Empty); // Key riêng cho chatbox
 
                 // Khóa cứng Tier FREE chỉ chấp nhận nhóm nhà cung cấp miễn phí (Local Ollama, Groq, Gemini)
                 var rawFreeSpec = AiProviderCatalog.ParseModelSpec(model.ModelName, isPro: false);

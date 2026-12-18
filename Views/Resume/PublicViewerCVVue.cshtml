@@ -135,7 +135,7 @@
                 <span>#OpenToWork: Sẵn sàng cơ hội mới</span>
             </span>
         }
-        @if (Model != null && !string.IsNullOrWhiteSpace(Model.SharePasscodeHash))
+        @if (Model is not null && !string.IsNullOrWhiteSpace(Model.SharePasscodeHash))
         {
             <span class="badge bg-dark-subtle text-dark border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
                 <i class="bi bi-shield-lock-fill me-1"></i>Bảo vệ bằng Passcode
@@ -143,9 +143,10 @@
         }
     </div>
     <div class="d-flex align-items-center gap-2 ms-auto">
-        @if (!string.IsNullOrEmpty(Model?.Slug))
+        @{ var publicSlug = Model?.Slug; }
+        @if (!string.IsNullOrEmpty(publicSlug))
         {
-            <a href="/p/@Model.Slug" class="btn btn-sm btn-light border rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1 fw-semibold">
+            <a href="/p/@publicSlug" class="btn btn-sm btn-light border rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1 fw-semibold">
                 <i class="bi bi-person-workspace text-primary"></i>
                 <span>Xem Portfolio</span>
             </a>
@@ -153,11 +154,12 @@
     </div>
 </div>
 
-@if (Model != null && !string.IsNullOrEmpty(Model.FileUploadUrl))
+@{ var pdfUploadUrl = Model?.FileUploadUrl; }
+@if (!string.IsNullOrEmpty(pdfUploadUrl))
 {
     @* Nếu đây là CV được người dùng upload dưới dạng PDF *@
     <div style="width: 100%; height: 100%; background: #333; margin: 0; padding: 0;">
-        <iframe src="@Model.FileUploadUrl" width="100%" height="100%" style="border: none;"></iframe>
+        <iframe src="@pdfUploadUrl" width="100%" height="100%" style="border: none;"></iframe>
     </div>
 }
 else

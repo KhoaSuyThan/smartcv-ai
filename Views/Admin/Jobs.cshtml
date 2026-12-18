@@ -221,9 +221,9 @@
                             <label class="form-label fw-bold small text-uppercase">Đơn vị tuyển dụng</label>
                             <select name="CompanyID" class="form-select border-2 py-2 px-3 rounded-3" required>
                                 <option value="">-- Chọn công ty --</option>
-                                @if (ViewBag.Companies != null)
+                                @if (ViewBag.Companies is List<DoAnCS.Models.Company> adminCompanies)
                                 {
-                                    foreach (var c in ViewBag.Companies as List<DoAnCS.Models.Company>)
+                                    foreach (var c in adminCompanies)
                                     {
                                         <option value="@c.CompanyID">@c.Name</option>
                                     }

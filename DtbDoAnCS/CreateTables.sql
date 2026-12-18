@@ -739,6 +739,39 @@ CREATE TABLE ResumeViewDedupKeys (
 CREATE UNIQUE INDEX UX_ResumeViewDedupKeys_Resume_Date_Hash ON ResumeViewDedupKeys(ResumeID, ViewDateUtc, VisitorHash);
 CREATE INDEX IX_ResumeViewDedupKeys_Date ON ResumeViewDedupKeys(ViewDateUtc);
 
+-- 43. Bảng Đánh giá Công ty IT 5 tiêu chí & Câu hỏi sàng lọc khi Ứng tuyển (IT-First Platform)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'CompanyReviews')
+BEGIN
+    CREATE TABLE CompanyReviews (
+        ReviewID INT PRIMARY KEY IDENTITY(1,1),
+        CompanyID INT NOT NULL,
+        UserID INT NOT NULL,
+        JobTitleRole NVARCHAR(120) NOT NULL DEFAULT N'Nhân sự IT',
+        SalaryRating FLOAT NOT NULL DEFAULT 4.0,
+        CultureRating FLOAT NOT NULL DEFAULT 4.0,
+        OvertimeRating FLOAT NOT NULL DEFAULT 4.0,
+        TrainingRating FLOAT NOT NULL DEFAULT 4.0,
+        ManagementRating FLOAT NOT NULL DEFAULT 4.0,
+        OverallRating FLOAT NOT NULL DEFAULT 4.0,
+        RecommendToFriend BIT NOT NULL DEFAULT 1,
+        Title NVARCHAR(200) NOT NULL,
+        Pros NVARCHAR(2000) NULL,
+        Cons NVARCHAR(2000) NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
+        UpdatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT FK_CompanyReviews_Companies FOREIGN KEY (CompanyID) REFERENCES Companies(CompanyID) ON DELETE CASCADE,
+        CONSTRAINT FK_CompanyReviews_Users FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE NO ACTION
+    );
+    CREATE UNIQUE INDEX UX_CompanyReviews_Company_User ON CompanyReviews(CompanyID, UserID);
+    CREATE INDEX IX_CompanyReviews_CompanyID ON CompanyReviews(CompanyID);
+END;
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Jobs') AND name = 'ScreeningQuestionsJson')
+    ALTER TABLE Jobs ADD ScreeningQuestionsJson NVARCHAR(MAX) NULL;
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Applications') AND name = 'ScreeningAnswersJson')
+    ALTER TABLE Applications ADD ScreeningAnswersJson NVARCHAR(MAX) NULL;
+
 
 
 

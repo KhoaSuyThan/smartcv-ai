@@ -76,7 +76,7 @@
 
         @* Grid hiển thị 5 mẫu / 1 trang đồng bộ với Quản lý mẫu Vue CV *@
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3">
-            @foreach (var item in Model)
+            @foreach (var item in Model ?? Enumerable.Empty<DoAnCS.Models.CanvasTemplate>())
             {
                 <div class="col">
                     <div class="card h-100 shadow-sm admin-tpl-card rounded-4 overflow-hidden mx-auto" style="max-width: 96%;">

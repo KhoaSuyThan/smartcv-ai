@@ -334,7 +334,7 @@ namespace DoAnCS.Controllers
                 string cacheKey = $"LoginFail_{email}";
 
                 // 1. Kiểm tra trạng thái khóa Brute Force
-                if (_cache.TryGetValue(cacheKey, out LoginAttempt? attempt) && attempt.IsLocked)
+                if (_cache.TryGetValue(cacheKey, out LoginAttempt? attempt) && attempt != null && attempt.IsLocked)
                 {
                     var timeRemaining = attempt.LockoutEnd!.Value - DateTime.UtcNow;
                     ViewBag.Error = $"Tài khoản bị tạm khóa do nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau {Math.Ceiling(timeRemaining.TotalMinutes)} phút.";
@@ -342,9 +342,9 @@ namespace DoAnCS.Controllers
                 }
 
                 var user = await _context.Users
-                    .FirstOrDefaultAsync(u => u.Email == model.Login.Email);
+                    .FirstOrDefaultAsync(u => u.Email == model.Login!.Email);
 
-                if (user != null && BCrypt.Net.BCrypt.Verify(model.Login.Password, user.PasswordHash))
+                if (user != null && BCrypt.Net.BCrypt.Verify(model.Login!.Password, user.PasswordHash))
                 {
                     // Đăng nhập thành công -> Reset bộ đếm cache khóa
                     _cache.Remove(cacheKey);
@@ -354,7 +354,7 @@ namespace DoAnCS.Controllers
                     {
                         new Claim(ClaimTypes.Name, user.FullName),
                         new Claim(ClaimTypes.Email, user.Email),
-                        new Claim(ClaimTypes.Role, user.Role),
+                        new Claim(ClaimTypes.Role, user.Role ?? "User"),
                         new Claim("UserID", user.UserID.ToString()),
                         new Claim("IsPro", user.IsPro.ToString()),
                         new Claim("CompanyID", user.CompanyID.ToString()?? ""),
@@ -377,7 +377,7 @@ namespace DoAnCS.Controllers
 
                     // Lấy thông tin IP và thiết bị hiện tại (PERF-05: không gọi API ip-api.com đồng bộ trong luồng đăng nhập)
                     string currentIP = GetClientIPAddress();
-                    string currentDevice = ParseUserAgent(Request.Headers["User-Agent"]);
+                    string currentDevice = ParseUserAgent(Request.Headers["User-Agent"].ToString());
                     string quickLocation = (string.IsNullOrWhiteSpace(currentIP) || currentIP == "::1" || currentIP == "127.0.0.1" || currentIP.StartsWith("192.168.") || currentIP.StartsWith("10."))
                         ? "Mạng cục bộ (Localhost)"
                         : $"IP {currentIP}";
@@ -476,7 +476,7 @@ namespace DoAnCS.Controllers
         [HttpPost]
         [AllowAnonymous]
         [ValidateAntiForgeryToken]
-        public IActionResult ExternalLogin(string provider, string returnUrl = null)
+        public IActionResult ExternalLogin(string provider, string? returnUrl = null)
         {
             // Yêu cầu chuyển hướng đến trang đăng nhập của bên thứ 3 (Google, Facebook...)
             var redirectUrl = Url.Action("ExternalLoginCallback", "Account", new { returnUrl });
@@ -485,7 +485,7 @@ namespace DoAnCS.Controllers
         }
 
         [AllowAnonymous]
-        public async Task<IActionResult> ExternalLoginCallback(string returnUrl = null, string remoteError = null)
+        public async Task<IActionResult> ExternalLoginCallback(string? returnUrl = null, string? remoteError = null)
         {
             returnUrl = returnUrl ?? Url.Content("~/");
 
@@ -524,7 +524,7 @@ namespace DoAnCS.Controllers
             {
                 new Claim(ClaimTypes.Name, user.FullName),
                 new Claim(ClaimTypes.Email, user.Email),
-                new Claim(ClaimTypes.Role, user.Role), // Quan trọng: Gán quyền từ DB
+                new Claim(ClaimTypes.Role, user.Role ?? "User"), // Quan trọng: Gán quyền từ DB
                 new Claim("UserID", user.UserID.ToString()),
                 new Claim("IsPro", user.IsPro.ToString()),
                 new Claim("CompanyID", user.CompanyID?.ToString() ?? ""),
@@ -540,7 +540,7 @@ namespace DoAnCS.Controllers
 
             // Lấy thông tin IP và thiết bị hiện tại (PERF-05: không chặn đăng nhập bằng API tra cứu IP ngoài)
             string currentIP = GetClientIPAddress();
-            string currentDevice = ParseUserAgent(Request.Headers["User-Agent"]);
+            string currentDevice = ParseUserAgent(Request.Headers["User-Agent"].ToString());
             string quickLocation = (string.IsNullOrWhiteSpace(currentIP) || currentIP == "::1" || currentIP == "127.0.0.1" || currentIP.StartsWith("192.168.") || currentIP.StartsWith("10."))
                 ? "Mạng cục bộ (Localhost)"
                 : $"IP {currentIP}";
@@ -974,7 +974,7 @@ namespace DoAnCS.Controllers
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.PasswordChangeToken == token);
 
-            if (user == null || user.PasswordChangeTokenExpires < DateTime.Now)
+            if (user == null || user.PasswordChangeTokenExpires < DateTime.Now || string.IsNullOrEmpty(user.PendingPasswordHash))
             {
                 ViewBag.Error = "Liên kết xác nhận không hợp lệ hoặc đã hết hạn.";
                 return View();
@@ -1279,7 +1279,7 @@ namespace DoAnCS.Controllers
                 new Claim("UserID", user.UserID.ToString()),
                 new Claim("AvatarUrl", user.AvatarUrl ?? "/images/default-avatar.png"),
                 new Claim("IsPro", user.IsPro.ToString()),
-                new Claim(ClaimTypes.Role, user.Role),
+                new Claim(ClaimTypes.Role, user.Role ?? "User"),
                 new Claim("CompanyID", user.CompanyID?.ToString() ?? ""),
                 new Claim("SessionId", sessionId),
                 new Claim("LoginTime", loginTimeTicks.ToString())
@@ -1387,7 +1387,7 @@ namespace DoAnCS.Controllers
             var currentUser = await _context.Users.FirstOrDefaultAsync(u => u.UserID == userId);
             if (currentUser == null) return RedirectToAction("Login");
 
-            var (resolvedPackage, expectedAmount) = ResolvePayOSPackage(packageType, currentUser.Role);
+            var (resolvedPackage, expectedAmount) = ResolvePayOSPackage(packageType, currentUser.Role ?? "User");
 
             var existingRequest = await _context.UpgradeRequests.FirstOrDefaultAsync(r => r.UserID == userId && r.Status == 0);
             if (existingRequest != null)
@@ -1852,10 +1852,10 @@ namespace DoAnCS.Controllers
 
         private class IpApiResponse
         {
-            public string status { get; set; }
-            public string country { get; set; }
-            public string regionName { get; set; }
-            public string city { get; set; }
+            public string status { get; set; } = string.Empty;
+            public string country { get; set; } = string.Empty;
+            public string regionName { get; set; } = string.Empty;
+            public string city { get; set; } = string.Empty;
         }
 
         private class LoginAttempt

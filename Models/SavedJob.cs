@@ -15,12 +15,12 @@ namespace DoAnCS.Models
         public int UserId { get; set; }
 
         [ForeignKey("UserId")]
-        public virtual User User { get; set; }
+        public virtual User User { get; set; } = null!;
 
         public int JobId { get; set; }
 
         [ForeignKey("JobId")]
-        public virtual Job Job { get; set; }
+        public virtual Job Job { get; set; } = null!;
 
         public DateTime SavedAt { get; set; } = DateTime.Now;
     }

@@ -6,9 +6,9 @@ namespace DoAnCS.Models.ViewModels
     {
         [Required(ErrorMessage = "Vui lòng nhập Email")]
         [EmailAddress]
-        public string Email { get; set; }
+        public string Email { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu")]
-        public string Password { get; set; }
+        public string Password { get; set; } = string.Empty;
     }
 }

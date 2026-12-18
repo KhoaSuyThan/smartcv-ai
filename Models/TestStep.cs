@@ -11,7 +11,7 @@ namespace DoAnCS.Models
         // Tên kịch bản (ví dụ: 'Auth E2E' hoặc 'Jobs E2E')
         [Required]
         [MaxLength(50)]
-        public string ScenarioName { get; set; }
+        public string ScenarioName { get; set; } = string.Empty;
 
         // Thứ tự thực hiện của bước
         public int StepOrder { get; set; }
@@ -19,7 +19,7 @@ namespace DoAnCS.Models
         // Loại hành động: Navigate, Fill, Click, Select, AssertUrl, AssertText
         [Required]
         [MaxLength(20)]
-        public string ActionType { get; set; }
+        public string ActionType { get; set; } = string.Empty;
 
         // CSS Selector để thao tác với phần tử
         [MaxLength(250)]

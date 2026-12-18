@@ -12,7 +12,7 @@
     string roleIcon = isAdmin ? "bi-shield-lock-fill" : (isRecruiter ? "bi-building" : "bi-person-fill");
 
     var defaultAvt = "https://cdn2.fptshop.com.vn/small/avatar_trang_1_cd729c335b.jpg";
-    string tParam = Context.Request.Query["t"];
+    string tParam = Context.Request.Query["t"].ToString();
     string activeTab = "info";
     if (tParam == "password") activeTab = "password";
     else if (tParam == "employer" && !isAdmin && !isRecruiter) activeTab = "employer";

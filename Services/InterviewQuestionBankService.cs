@@ -240,7 +240,6 @@ namespace DoAnCS.Services
             double bugRatio = 0.40;
             double pyRatio = 0.20;
             double jsRatio = 0.20;
-            double sqlRatio = 0.20;
 
             if (isPythonAiBias && !isFrontendBias)
             {
@@ -248,7 +247,6 @@ namespace DoAnCS.Services
                 bugRatio = 0.30;
                 pyRatio = 0.50;
                 jsRatio = 0.00;
-                sqlRatio = 0.20;
             }
             else if (isFrontendBias && !isPythonAiBias && !isSystemLangBias)
             {
@@ -256,7 +254,6 @@ namespace DoAnCS.Services
                 bugRatio = 0.40;
                 pyRatio = 0.00;
                 jsRatio = 0.55;
-                sqlRatio = 0.05;
             }
             else if (isSystemLangBias && !isFrontendBias && !isPythonAiBias)
             {
@@ -264,7 +261,6 @@ namespace DoAnCS.Services
                 bugRatio = 0.65;
                 pyRatio = 0.10;
                 jsRatio = 0.00;
-                sqlRatio = 0.25;
             }
             else if (isDataSqlBias && !isFrontendBias)
             {
@@ -272,7 +268,6 @@ namespace DoAnCS.Services
                 bugRatio = 0.20;
                 pyRatio = 0.25;
                 jsRatio = 0.00;
-                sqlRatio = 0.55;
             }
 
             int wantBug = Math.Min(_bugHuntBank.Count, (int)Math.Round(targetCount * bugRatio));

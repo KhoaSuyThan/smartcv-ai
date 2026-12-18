@@ -103,7 +103,7 @@ namespace DoAnCS.Controllers
                         // Đồng bộ TemplateID trong database nếu người dùng đổi sang mẫu CV mới
                         if (doc.RootElement.TryGetProperty("overrideTemplate", out JsonElement overrideTpl))
                         {
-                            string compName = overrideTpl.GetString();
+                            string? compName = overrideTpl.GetString();
                             if (!string.IsNullOrEmpty(compName))
                             {
                                 var vt = await _context.VueTemplates.FirstOrDefaultAsync(t => t.ComponentName == compName);
@@ -262,6 +262,6 @@ namespace DoAnCS.Controllers
 
     public class SaveDataRequest
     {
-        public string JsonContent { get; set; }
+        public string JsonContent { get; set; } = string.Empty;
     }
 }

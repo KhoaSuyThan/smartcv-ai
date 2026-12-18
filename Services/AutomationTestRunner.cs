@@ -395,9 +395,10 @@ namespace DoAnCS.Services
                         }
                         
                         // Chờ selector hiển thị trước khi click
-                        await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
+                        string clickSelector = step.TargetSelector ?? string.Empty;
+                        await page.WaitForSelectorAsync(clickSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
                         
-                        await page.ClickAsync(step.TargetSelector);
+                        await page.ClickAsync(clickSelector);
                         
                         if (int.TryParse(step.Value, out int timeoutClickMs))
                         {
@@ -430,25 +431,27 @@ namespace DoAnCS.Services
                                 fillValue = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
                             }
                             // Chờ element xuất hiện trong DOM (attached), sau đó thử fill
+                            string fillSelector = step.TargetSelector ?? string.Empty;
                             try
                             {
-                                await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
-                                await page.FillAsync(step.TargetSelector, fillValue);
+                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+                                await page.FillAsync(fillSelector, fillValue);
                             }
                             catch (TimeoutException)
                             {
                                 // Fallback: element tồn tại nhưng bị ẩn (off-screen/hidden input) → fill bằng JS
-                                Console.WriteLine($"[Playwright E2E] Selector '{step.TargetSelector}' không visible, thử fill bằng JavaScript...");
-                                await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 10000 });
-                                await page.EvalOnSelectorAsync(step.TargetSelector, $"(el, val) => {{ el.value = val; el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}})); }}", fillValue);
+                                Console.WriteLine($"[Playwright E2E] Selector '{fillSelector}' không visible, thử fill bằng JavaScript...");
+                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 10000 });
+                                await page.EvalOnSelectorAsync(fillSelector, $"(el, val) => {{ el.value = val; el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}})); }}", fillValue);
                             }
                         }
                         break;
 
                     case "Select":
-                        await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        await page.SelectOptionAsync(step.TargetSelector, new[] { step.Value });
-                        if (step.TargetSelector == "#roleSelect")
+                        string selectSelector = step.TargetSelector ?? string.Empty;
+                        await page.WaitForSelectorAsync(selectSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
+                        await page.SelectOptionAsync(selectSelector, new[] { step.Value ?? string.Empty });
+                        if (selectSelector == "#roleSelect")
                         {
                             await page.WaitForTimeoutAsync(500);
                         }
@@ -480,21 +483,23 @@ namespace DoAnCS.Services
                         break;
 
                     case "AssertText":
-                        await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        var element = page.Locator(step.TargetSelector);
+                        string assertSelector = step.TargetSelector ?? string.Empty;
+                        await page.WaitForSelectorAsync(assertSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
+                        var element = page.Locator(assertSelector);
                         var text = await element.InnerTextAsync();
                         if (!text.Contains(step.Value ?? ""))
                         {
-                            throw new Exception($"Kiểm tra nội dung thất bại ở selector '{step.TargetSelector}'. Mong đợi chứa: '{step.Value}', Thực tế: '{text}'");
+                            throw new Exception($"Kiểm tra nội dung thất bại ở selector '{assertSelector}'. Mong đợi chứa: '{step.Value}', Thực tế: '{text}'");
                         }
                         break;
 
                     case "AssertTextNot":
-                        await page.WaitForSelectorAsync(step.TargetSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        var textContent = await page.Locator(step.TargetSelector).InnerTextAsync();
+                        string assertNotSelector = step.TargetSelector ?? string.Empty;
+                        await page.WaitForSelectorAsync(assertNotSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
+                        var textContent = await page.Locator(assertNotSelector).InnerTextAsync();
                         if (textContent.Contains(step.Value ?? ""))
                         {
-                            throw new Exception($"Kiểm tra phủ định thất bại ở selector '{step.TargetSelector}'. Mong đợi KHÔNG chứa: '{step.Value}', nhưng nội dung thực tế vẫn chứa.");
+                            throw new Exception($"Kiểm tra phủ định thất bại ở selector '{assertNotSelector}'. Mong đợi KHÔNG chứa: '{step.Value}', nhưng nội dung thực tế vẫn chứa.");
                         }
                         break;
 

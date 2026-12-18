@@ -14,11 +14,11 @@ namespace DoAnCS.Models
         public int ApplicationID { get; set; }
 
         [ForeignKey("ApplicationID")]
-        public Application Application { get; set; }
+        public Application Application { get; set; } = null!;
 
         [Required]
         [MaxLength(100)]
-        public string Salary { get; set; } // Mức lương đề nghị (ví dụ: "15,000,000 VND" hoặc "Thỏa thuận")
+        public string Salary { get; set; } = string.Empty; // Mức lương đề nghị (ví dụ: "15,000,000 VND" hoặc "Thỏa thuận")
 
         [Required]
         public DateTime StartDate { get; set; } // Ngày bắt đầu làm việc chính thức

@@ -105,6 +105,7 @@
                             <i class="fas fa-sort-amount-down scv-field-icon text-success" aria-hidden="true"></i>
                             <select name="sortBy" id="companySortSelect" class="form-select scv-select">
                                 <option value="" selected="@(string.IsNullOrEmpty(sortBy))">Sắp xếp: Tên A - Z</option>
+                                <option value="rating_desc" selected="@(sortBy == "rating_desc")">Đánh giá cao nhất</option>
                                 <option value="jobs_desc" selected="@(sortBy == "jobs_desc")">Nhiều việc làm nhất</option>
                                 <option value="newest" selected="@(sortBy == "newest")">Mới tham gia</option>
                             </select>
@@ -188,6 +189,16 @@
                                 else
                                 {
                                     <span class="scv-job-badge scv-job-badge--idle">Chưa mở tuyển</span>
+                                }
+                                @if (item.ReviewCount > 0)
+                                {
+                                    <a asp-action="Details" asp-route-id="@item.CompanyID" asp-fragment="company-reviews"
+                                       class="scv-rating-chip"
+                                       title="Điểm trung bình @item.AverageRating.ToString("0.0")/5 từ @item.ReviewCount đánh giá (@item.RecommendPercent% khuyến nghị)">
+                                        <i class="fas fa-star" aria-hidden="true"></i>
+                                        <span>@item.AverageRating.ToString("0.0")</span>
+                                        <span class="scv-rating-chip-sub">(@item.ReviewCount · @item.RecommendPercent% khuyên)</span>
+                                    </a>
                                 }
                             </div>
                         </div>

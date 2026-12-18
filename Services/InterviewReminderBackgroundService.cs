@@ -86,7 +86,7 @@ namespace DoAnCS.Services
             var candidates = await context.CandidateInterviewEvents
                 .AsNoTracking()
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .Include(e => e.User)
                 .Where(e => e.Status == "Scheduled"

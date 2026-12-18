@@ -235,10 +235,10 @@ namespace DoAnCS.Services
             var events = await _context.CandidateInterviewEvents
                 .AsNoTracking()
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Resume)
+                    .ThenInclude(t => t!.Resume)
                 .Where(e => e.UserID == userId)
                 .OrderBy(e => e.ScheduledAtUtc)
                 .ToListAsync();
@@ -319,10 +319,10 @@ namespace DoAnCS.Services
             var events = await _context.CandidateInterviewEvents
                 .AsNoTracking()
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Resume)
+                    .ThenInclude(t => t!.Resume)
                 .Where(e => e.UserID == userId && e.TrackerID == trackerId)
                 .OrderBy(e => e.RoundNumber)
                 .ThenBy(e => e.ScheduledAtUtc)
@@ -432,10 +432,10 @@ namespace DoAnCS.Services
         {
             var entity = await _context.CandidateInterviewEvents
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Resume)
+                    .ThenInclude(t => t!.Resume)
                 .FirstOrDefaultAsync(e => e.EventID == eventId);
 
             if (entity == null)
@@ -570,10 +570,10 @@ namespace DoAnCS.Services
         {
             var entity = await _context.CandidateInterviewEvents
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Resume)
+                    .ThenInclude(t => t!.Resume)
                 .FirstOrDefaultAsync(e => e.EventID == eventId);
 
             if (entity == null)
@@ -643,7 +643,7 @@ namespace DoAnCS.Services
             var ev = await _context.CandidateInterviewEvents
                 .AsNoTracking()
                 .Include(e => e.Tracker)
-                    .ThenInclude(t => t.Job)
+                    .ThenInclude(t => t!.Job)
                         .ThenInclude(j => j.Company)
                 .FirstOrDefaultAsync(e => e.EventID == eventId);
 

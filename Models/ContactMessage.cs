@@ -8,16 +8,16 @@ namespace DoAnCS.Models
         public int Id { get; set; } // Khớp với [Id]
 
         [Required]
-        public string Name { get; set; } // Khớp với [Name]
+        public string Name { get; set; } = string.Empty; // Khớp với [Name]
 
         [Required]
         [EmailAddress]
-        public string Email { get; set; } // Khớp với [Email]
+        public string Email { get; set; } = string.Empty; // Khớp với [Email]
 
         public string? Subject { get; set; } // Khớp với [Subject]
 
         [Required]
-        public string Message { get; set; } // Khớp với [Message]
+        public string Message { get; set; } = string.Empty; // Khớp với [Message]
 
         public DateTime SentAt { get; set; } = DateTime.Now; // Khớp với [SentAt]
         public string? AttachmentUrl { get; set; }

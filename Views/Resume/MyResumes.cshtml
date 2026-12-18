@@ -160,7 +160,7 @@
         else
         {
             <div class="row g-3 g-lg-4">
-                @foreach (var cv in Model)
+                @foreach (var cv in Model ?? Enumerable.Empty<DoAnCS.Models.Resume>())
                 {
                     bool isCanvasCV = string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase)
                         || DoAnCS.Services.CVEditorDiscriminator.GetEditorKind(cv.JsonContent, cv.Title) == DoAnCS.Services.CVEditorKind.Canvas;
@@ -556,7 +556,7 @@
 
         $(document).ready(function() {
             const pdfCVs = [];
-            @foreach (var cv in Model)
+            @foreach (var cv in Model ?? Enumerable.Empty<DoAnCS.Models.Resume>())
             {
                 if (!string.IsNullOrEmpty(cv.FileUploadUrl))
                 {

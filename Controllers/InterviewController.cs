@@ -2402,8 +2402,8 @@ Tóm tắt CV của Ứng viên:
                     int index = 1;
                     foreach (var item in doc.RootElement.EnumerateArray())
                     {
-                        string qText = item.GetProperty("question").GetString();
-                        string expAns = item.TryGetProperty("expectedAnswer", out var ea) ? ea.GetString() : "";
+                        string qText = item.GetProperty("question").GetString() ?? string.Empty;
+                        string expAns = item.TryGetProperty("expectedAnswer", out var ea) ? (ea.GetString() ?? string.Empty) : string.Empty;
 
                         var msg = new InterviewMessage
                         {
@@ -2579,7 +2579,7 @@ Tóm tắt CV của Ứng viên:
                 .FirstOrDefaultAsync(m => m.SessionID == candidateMsg.SessionID && m.Role == "interviewer" && m.Content == candidateMsg.ChoicesJson);
 
             string question = questionMsg != null ? questionMsg.Content : "Câu hỏi phỏng vấn";
-            string expectedCriteria = questionMsg != null ? questionMsg.Feedback : "Không có tiêu chí cụ thể";
+            string expectedCriteria = questionMsg?.Feedback ?? "Không có tiêu chí cụ thể";
 
             string prompt = $@"Bạn là một nhà tuyển dụng và chuyên gia đánh giá phỏng vấn cực kỳ nghiêm khắc và chuyên nghiệp.
 Nhiệm vụ của bạn là đánh giá câu trả lời tự luận của ứng viên dựa trên câu hỏi và tiêu chí đánh giá được cung cấp.
@@ -2637,7 +2637,7 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                         int.TryParse(scoreProp.GetString(), out score);
                     }
 
-                    string feedback = root.GetProperty("feedback").GetString();
+                    string feedback = root.GetProperty("feedback").GetString() ?? string.Empty;
 
                     return Json(new { success = true, score = score, feedback = feedback });
                 }
@@ -2736,8 +2736,8 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                 {
                     UserID = userId > 0 ? userId : (int?)null,
                     RequestType = requestType,
-                    InputText = inputText,
-                    OutputText = outputText,
+                    InputText = inputText ?? string.Empty,
+                    OutputText = outputText ?? string.Empty,
                     UsedTokens = tokens,
                     ApiProvider = provider,
                     CreatedAt = DateTime.Now

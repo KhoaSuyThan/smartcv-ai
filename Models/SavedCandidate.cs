@@ -12,12 +12,12 @@ namespace DoAnCS.Models
         public int RecruiterId { get; set; }
         
         [ForeignKey("RecruiterId")]
-        public virtual User Recruiter { get; set; }
+        public virtual User Recruiter { get; set; } = null!;
 
         public int ResumeId { get; set; }
         
         [ForeignKey("ResumeId")]
-        public virtual Resume Resume { get; set; }
+        public virtual Resume Resume { get; set; } = null!;
 
         public DateTime SavedAt { get; set; } = DateTime.Now;
     }

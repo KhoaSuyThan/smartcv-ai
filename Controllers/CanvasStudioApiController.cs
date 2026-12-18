@@ -593,7 +593,18 @@ namespace DoAnCS.Controllers
                           Summary = {8}, 
                           UpdatedAt = {9} 
                       WHERE ResumeID = {10} AND Version = {11}",
-                    resolvedTemplateId, updatedTitle, sanitizedLightJson, fullName, jobTitle, email, phone, address, summary, DateTime.UtcNow, id, request.ClientVersion);
+                    resolvedTemplateId ?? (object)DBNull.Value,
+                    updatedTitle,
+                    sanitizedLightJson,
+                    fullName ?? (object)DBNull.Value,
+                    jobTitle ?? (object)DBNull.Value,
+                    email ?? (object)DBNull.Value,
+                    phone ?? (object)DBNull.Value,
+                    address ?? (object)DBNull.Value,
+                    summary ?? (object)DBNull.Value,
+                    DateTime.UtcNow,
+                    id,
+                    request.ClientVersion);
 
                 if (rows == 0)
                 {
@@ -1348,7 +1359,7 @@ namespace DoAnCS.Controllers
             string? jobTitle = envelope["general"]?["jobTitle"]?.ToString() ?? resume.JobTitle;
             string? summary = envelope["general"]?["summary"]?.ToString() ?? resume.Summary;
 
-            int newVersion = request.ClientVersion + 1;
+            int newVersion = (request?.ClientVersion ?? resume.Version) + 1;
             using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
@@ -1361,7 +1372,12 @@ namespace DoAnCS.Controllers
                           Summary = {2},
                           UpdatedAt = {3}
                       WHERE ResumeID = {4} AND Version = {5}",
-                    translatedLightJson, jobTitle, summary, DateTime.UtcNow, id, request.ClientVersion);
+                    translatedLightJson,
+                    jobTitle ?? (object)DBNull.Value,
+                    summary ?? (object)DBNull.Value,
+                    DateTime.UtcNow,
+                    id,
+                    request?.ClientVersion ?? resume.Version);
 
                 if (rows == 0)
                 {

@@ -15,7 +15,7 @@ namespace DoAnCS.Models
         public int ResumeID { get; set; }
 
         [ForeignKey("ResumeID")]
-        public virtual Resume Resume { get; set; }
+        public virtual Resume Resume { get; set; } = null!;
 
         /// <summary>Chuỗi JSON chứa mảng float[] biểu diễn vector (ví dụ: [0.12, -0.04, ...])</summary>
         public string VectorJson { get; set; } = "[]";

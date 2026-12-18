@@ -576,6 +576,7 @@
                             var applyAct = ViewContext.RouteData.Values["action"]?.ToString();
                             var isApplyActive = (applyCtrl == "Home" && (applyAct == "Jobs" || applyAct == "Details"))
                                 || applyCtrl == "Interview"
+                                || applyCtrl == "Career"
                                 || applyCtrl == "ApplicationTracker"
                                 || (applyCtrl == "Account" && applyAct == "Applications");
                             <li class="nav-item dropdown dropdown-hover">
@@ -586,7 +587,7 @@
                                 <ul class="dropdown-menu dropdown-menu-hover shadow border-0 mt-0" aria-labelledby="applyDropdown">
                                     <li>
                                         <a class="dropdown-item py-2 px-3 fw-bold @(applyCtrl == "Home" && applyAct == "Jobs" ? "active-item" : "")" asp-controller="Home" asp-action="Jobs">
-                                            <i class="fas fa-briefcase me-2"></i> Việc làm tuyển dụng
+                                            <i class="fas fa-briefcase me-2"></i> Việc làm IT tuyển dụng
                                         </a>
                                     </li>
                                     <li>
@@ -802,7 +803,7 @@
                                     int daysRemaining = 0;
 
                                     // Chỉ hiển thị thông báo ở Trang chủ (Path == "/" hoặc "/Home/Index")
-                                    bool isHomePage = Context.Request.Path == "/" || Context.Request.Path.Value.Equals("/Home/Index", StringComparison.OrdinalIgnoreCase);
+                                    bool isHomePage = Context.Request.Path == "/" || string.Equals(Context.Request.Path.Value, "/Home/Index", StringComparison.OrdinalIgnoreCase);
 
                                     if (User.HasClaim("IsPro", "True") && isHomePage)
                                     {
@@ -1012,7 +1013,7 @@
                         <li><a asp-controller="Resume" asp-action="CanvasTemplates" class="footer-link">Kho mẫu CV</a></li>
                         <li><a asp-controller="Home" asp-action="Jobs" class="footer-link">Tìm việc làm</a></li>
                         <li>
-                            @if (User.Identity.IsAuthenticated)
+                            @if (User.Identity?.IsAuthenticated == true)
                             {
                                 <a href="javascript:void(0)" data-bs-toggle="modal" data-bs-target="#feedbackModal" onclick="loadFeedbackData()" class="footer-link d-inline-flex align-items-center text-nowrap">
                                     Đánh giá trang web

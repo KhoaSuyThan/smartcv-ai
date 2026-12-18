@@ -1,4 +1,5 @@
 @model DoAnCS.Models.Company
+@using System.Globalization
 
 @{
     ViewData["Title"] = Model.Name;
@@ -8,9 +9,27 @@
     var initialChar = !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name.Trim().Substring(0, 1).ToUpper() : "C";
     var safeLogoUrl = DoAnCS.Controllers.CompaniesController.SanitizeUrl(Model.LogoUrl);
     var safeDesc = (ViewBag.SafeDescription as string ?? DoAnCS.Controllers.CompaniesController.GetSafeDescription(Model.Description, Model.Name, Model.Industry)).Trim();
+    var reviewSummary = ViewBag.ReviewSummary as DoAnCS.Models.CompanyReviewSummaryViewModel ?? new DoAnCS.Models.CompanyReviewSummaryViewModel { CompanyID = Model.CompanyID };
+    var myReview = reviewSummary.CurrentUserReview;
+    int currentUserId = 0;
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        var uidClaim = User.FindFirst("UserID")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        int.TryParse(uidClaim, out currentUserId);
+    }
+    bool isAdminUser = User.IsInRole("Admin");
+    bool hasReviewFlash = TempData["ReviewSuccess"] != null || TempData["ReviewError"] != null;
     var companyJobsUrl = jobs.Any()
         ? $"/Home/Jobs?selectedCompanies={Uri.EscapeDataString(safeName)}"
         : "/Home/Jobs";
+
+    // Helper render dãy 5 sao hỗ trợ nửa sao (.5)
+    string StarIconClass(double score, int index)
+    {
+        if (score >= index - 0.15) return "fas fa-star text-warning";
+        if (score >= index - 0.65) return "fas fa-star-half-alt text-warning";
+        return "far fa-star opacity-50";
+    }
 }
 
 @section Styles {
@@ -69,13 +88,21 @@
                             <i class="fas fa-briefcase" aria-hidden="true"></i>
                             <span>@jobs.Count Vị trí đang tuyển</span>
                         </span>
+                        <button type="button"
+                                class="scv-hero-pill border-0"
+                                data-bs-toggle="modal"
+                                data-bs-target="#companyReviewsModal"
+                                style="background: rgba(251, 191, 36, 0.22); cursor: pointer;">
+                            <i class="fas fa-star text-warning" aria-hidden="true"></i>
+                            <span>@(reviewSummary.ReviewCount > 0 ? $"{reviewSummary.OverallAvg:0.0} / 5 ({reviewSummary.ReviewCount} đánh giá)" : "Đánh giá công ty")</span>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- Nội dung chính & Sidebar liên hệ -->
+    <!-- Nội dung chính & Sidebar liên hệ + Đánh giá gọn -->
     <div class="container scv-detail-body">
         <div class="row g-4">
             <!-- Cột trái: Giới thiệu & Danh sách việc làm -->
@@ -154,10 +181,10 @@
                 </section>
             </div>
 
-            <!-- Cột phải: Sidebar liên hệ & hành động -->
+            <!-- Cột phải: Sidebar liên hệ + Khối Đánh giá Công ty IT gọn (click mở Modal) -->
             <div class="col-lg-4">
-                <aside class="scv-detail-sidebar-sticky">
-                    <div class="scv-detail-panel">
+                <aside class="scv-detail-sidebar-sticky d-flex flex-column gap-3">
+                    <div class="scv-detail-panel mb-0">
                         <div class="scv-panel-head">
                             <div class="scv-panel-icon">
                                 <i class="fas fa-address-card" aria-hidden="true"></i>
@@ -199,8 +226,390 @@
                             </button>
                         </div>
                     </div>
+
+                    <!-- Thẻ Đánh giá Công ty IT nhỏ gọn (5 ngôi sao to nổi bật bên trái, số trung bình bên phải -> click mở Modal) -->
+                    <button type="button"
+                            id="company-reviews"
+                            class="scv-review-compact-card text-start w-100"
+                            data-bs-toggle="modal"
+                            data-bs-target="#companyReviewsModal"
+                            title="Bấm để xem chi tiết 5 tiêu chí và đánh giá ẩn danh">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <span class="fw-bold small" style="color: var(--scv-text);">Đánh giá Công ty IT</span>
+                            <span class="small fw-semibold text-success">
+                                @(myReview != null ? "Sửa đánh giá →" : "Đánh giá →")
+                            </span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between gap-3 py-1">
+                            <div class="scv-compact-stars-big" aria-label="Điểm đánh giá @(reviewSummary.ReviewCount > 0 ? reviewSummary.OverallAvg.ToString("0.0") : "0.0") trên 5 sao">
+                                @for (int s = 1; s <= 5; s++)
+                                {
+                                    <i class="@(reviewSummary.ReviewCount > 0 ? StarIconClass(reviewSummary.OverallAvg, s) : "far fa-star scv-star-empty")"></i>
+                                }
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <span class="scv-compact-avg-num">@(reviewSummary.ReviewCount > 0 ? reviewSummary.OverallAvg.ToString("0.0") : "0.0")</span><span class="scv-compact-avg-den">/5</span>
+                            </div>
+                        </div>
+                        <div class="mt-1" style="font-size: 0.78rem; color: var(--scv-text-muted);">
+                            @(reviewSummary.ReviewCount > 0
+                                ? $"{reviewSummary.ReviewCount} lượt đánh giá · {reviewSummary.RecommendPercent}% khuyến nghị làm việc"
+                                : "Chưa có đánh giá · Bấm vào sao để đánh giá ngay")
+                        </div>
+                    </button>
                 </aside>
             </div>
         </div>
     </div>
+
+    <!-- MODAL ĐÁNH GIÁ CÔNG TY IT 5 TIÊU CHÍ (HỖ TRỢ CHẤM LẺ 0.5 SAO) -->
+    <div class="modal fade" id="companyReviewsModal" tabindex="-1" aria-labelledby="companyReviewsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content" style="background: var(--scv-surface); color: var(--scv-text); border: 1px solid var(--scv-border); border-radius: 18px;">
+                <div class="modal-header border-bottom" style="border-color: var(--scv-border) !important;">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="companyReviewsModalLabel">
+                            <i class="fas fa-star text-warning me-2"></i>Đánh giá @safeName (5 tiêu chí)
+                        </h5>
+                        <div class="small" style="color: var(--scv-text-muted);">Hiển thị ẩn danh theo vai trò — chấm điểm lẻ đến 0.5 sao</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    @if (TempData["ReviewSuccess"] != null)
+                    {
+                        <div class="alert alert-success py-2 px-3 small rounded-3 mb-3">
+                            <i class="fas fa-check-circle me-1"></i> @TempData["ReviewSuccess"]
+                        </div>
+                    }
+                    @if (TempData["ReviewError"] != null)
+                    {
+                        <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">
+                            <i class="fas fa-exclamation-triangle me-1"></i> @TempData["ReviewError"]
+                        </div>
+                    }
+
+                    <!-- Tổng quan 5 tiêu chí -->
+                    <div class="scv-review-overview mb-3">
+                        <div class="row g-3 align-items-center">
+                            <div class="col-md-4 text-center">
+                                <div class="scv-review-big-score">@(reviewSummary.ReviewCount > 0 ? reviewSummary.OverallAvg.ToString("0.0") : "—")</div>
+                                <div class="my-1">
+                                    @for (int s = 1; s <= 5; s++)
+                                    {
+                                        <i class="@(reviewSummary.ReviewCount > 0 ? StarIconClass(reviewSummary.OverallAvg, s) : "far fa-star opacity-25")"></i>
+                                    }
+                                </div>
+                                <div class="small fw-semibold" style="color: var(--scv-text-muted);">@reviewSummary.ReviewCount lượt đánh giá</div>
+                                @if (reviewSummary.ReviewCount > 0)
+                                {
+                                    <div class="scv-recommend-pill mt-2">
+                                        <i class="fas fa-thumbs-up me-1"></i><strong>@reviewSummary.RecommendPercent%</strong> khuyến nghị
+                                    </div>
+                                }
+                            </div>
+                            <div class="col-md-8">
+                                @{
+                                    var criteria = new[]
+                                    {
+                                        ("Lương & phúc lợi", reviewSummary.SalaryAvg, "fa-money-bill-wave"),
+                                        ("Văn hóa & môi trường", reviewSummary.CultureAvg, "fa-people-group"),
+                                        ("Chính sách OT", reviewSummary.OvertimeAvg, "fa-clock"),
+                                        ("Đào tạo & phát triển", reviewSummary.TrainingAvg, "fa-graduation-cap"),
+                                        ("Quản lý & quy trình", reviewSummary.ManagementAvg, "fa-sitemap")
+                                    };
+                                }
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach (var c in criteria)
+                                    {
+                                        var pct = reviewSummary.ReviewCount > 0 ? Math.Clamp((int)Math.Round(c.Item2 * 20), 0, 100) : 0;
+                                        <div class="scv-criteria-row">
+                                            <span class="scv-criteria-label"><i class="fas @c.Item3 me-1 opacity-75"></i>@c.Item1</span>
+                                            <div class="scv-criteria-bar">
+                                                <div class="scv-criteria-fill" style="width: @pct%;"></div>
+                                            </div>
+                                            <span class="scv-criteria-val">@(reviewSummary.ReviewCount > 0 ? c.Item2.ToString("0.0") : "—")</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Nút bật form đánh giá -->
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="fw-bold small text-uppercase" style="color: var(--scv-text-muted);">Đánh giá từ cộng đồng</span>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <button type="button" class="scv-btn-emerald py-1 px-3 small" data-bs-toggle="collapse" data-bs-target="#modalReviewFormCollapse">
+                                <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+                                <span>@(myReview != null ? "Sửa đánh giá của tôi" : "Viết đánh giá ẩn danh")</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <a href="/Account/Login?returnUrl=/Companies/Details/@Model.CompanyID#company-reviews" class="scv-btn-emerald-outline py-1 px-3 small">
+                                <i class="fas fa-sign-in-alt"></i> Đăng nhập để đánh giá
+                            </a>
+                        }
+                    </div>
+
+                    <!-- Form chấm điểm lẻ 0.5 bằng Range Slider + Ô số nhập tay -->
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        var initSalary = (myReview?.SalaryRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+                        var initCulture = (myReview?.CultureRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+                        var initOt = (myReview?.OvertimeRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+                        var initTraining = (myReview?.TrainingRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+                        var initMgmt = (myReview?.ManagementRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+                        var initOverall = (myReview?.OverallRating ?? 4.0).ToString("0.0", CultureInfo.InvariantCulture);
+
+                        <div class="collapse @(reviewSummary.ReviewCount == 0 || TempData["ReviewError"] != null ? "show" : "") mb-4" id="modalReviewFormCollapse">
+                            <form asp-action="SubmitReview" method="post" class="scv-review-form">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="CompanyID" value="@Model.CompanyID" />
+
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                    <span class="fw-bold small"><i class="fas fa-user-secret text-success me-1"></i>@(myReview != null ? "Cập nhật đánh giá ẩn danh" : "Bấm chọn sao cho 5 tiêu chí (hỗ trợ nửa sao 0.5)")</span>
+                                    <span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-3 py-1">
+                                        Trung bình: <strong id="liveOverallPreview">@initOverall</strong> ★
+                                    </span>
+                                </div>
+
+                                <!-- 5 hàng chọn sao trực tiếp (hỗ trợ click nửa trái = .5, nửa phải = .0, không nhập tay) -->
+                                <div class="d-flex flex-column gap-2 mb-3">
+                                    @{
+                                        var starInputs = new[]
+                                        {
+                                            ("SalaryRating", "Lương thưởng", initSalary),
+                                            ("CultureRating", "Văn hóa", initCulture),
+                                            ("OvertimeRating", "Chính sách OT", initOt),
+                                            ("TrainingRating", "Đào tạo", initTraining),
+                                            ("ManagementRating", "Quản lý", initMgmt)
+                                        };
+                                    }
+                                    @foreach (var si in starInputs)
+                                    {
+                                        <div class="scv-star-picker-row">
+                                            <span class="small fw-semibold">@si.Item2</span>
+                                            <div class="scv-star-picker" data-field="@si.Item1" data-value="@si.Item3" role="radiogroup" aria-label="Chấm sao @si.Item2">
+                                                @for (int s = 1; s <= 5; s++)
+                                                {
+                                                    <span class="scv-star-slot" data-star="@s" title="@((s - 0.5).ToString("0.0")) – @(s.ToString("0.0")) sao">
+                                                        <i class="fas fa-star js-star-glyph"></i>
+                                                    </span>
+                                                }
+                                            </div>
+                                            <span class="scv-star-val-badge js-star-val-text">@si.Item3 ★</span>
+                                            <input type="hidden" name="@si.Item1" class="js-star-hidden" value="@si.Item3" />
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold mb-1">Vai trò ẩn danh</label>
+                                        <input type="text" name="JobTitleRole" class="form-control form-control-sm"
+                                               value="@(myReview?.JobTitleRole ?? "")"
+                                               placeholder="VD: Backend .NET, Intern FE, QA..." maxlength="120" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold mb-1">Khuyến nghị làm việc?</label>
+                                        <div class="d-flex gap-3 pt-1">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="RecommendToFriend" id="recYes" value="true" checked="@(myReview == null || myReview.RecommendToFriend)" />
+                                                <label class="form-check-label small" for="recYes"><i class="fas fa-thumbs-up text-success me-1"></i>Có</label>
+                                            </div>
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="RecommendToFriend" id="recNo" value="false" checked="@(myReview != null && !myReview.RecommendToFriend)" />
+                                                <label class="form-check-label small" for="recNo"><i class="fas fa-thumbs-down text-danger me-1"></i>Không</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Tiêu đề <span class="text-danger">*</span></label>
+                                    <input type="text" name="Title" class="form-control form-control-sm" required minlength="5" maxlength="200"
+                                           value="@(myReview?.Title ?? "")"
+                                           placeholder="VD: Team kỹ thuật giỏi, ít OT, hỗ trợ học chứng chỉ..." />
+                                </div>
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <textarea name="Pros" rows="2" class="form-control form-control-sm" maxlength="2000"
+                                                  placeholder="Điểm cộng (môi trường, đãi ngộ, mentor)...">@(myReview?.Pros ?? "")</textarea>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <textarea name="Cons" rows="2" class="form-control form-control-sm" maxlength="2000"
+                                                  placeholder="Điểm cần cải thiện...">@(myReview?.Cons ?? "")</textarea>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="scv-btn-muted py-1 px-3 small" data-bs-toggle="collapse" data-bs-target="#modalReviewFormCollapse">Ẩn form</button>
+                                    <button type="submit" class="scv-btn-emerald py-1 px-3 small">
+                                        <i class="fas fa-paper-plane"></i>
+                                        <span>@(myReview != null ? "Lưu cập nhật" : "Gửi đánh giá")</span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    }
+
+                    <!-- Danh sách đánh giá ẩn danh -->
+                    @if (reviewSummary.Reviews.Any())
+                    {
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var rev in reviewSummary.Reviews)
+                            {
+                                <article class="scv-review-card">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+                                        <div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                <span class="scv-rating-chip mt-0">
+                                                    <i class="fas fa-star"></i> @rev.OverallRating.ToString("0.0")
+                                                </span>
+                                                <span class="badge rounded-pill @(rev.RecommendToFriend ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle")">
+                                                    @(rev.RecommendToFriend ? "Khuyến nghị" : "Không khuyến nghị")
+                                                </span>
+                                                <span class="small fw-semibold" style="color: var(--scv-text-muted);">
+                                                    <i class="fas fa-user-secret me-1"></i>@rev.JobTitleRole
+                                                </span>
+                                            </div>
+                                            <h6 class="fw-bold mb-0">@rev.Title</h6>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="small" style="color: var(--scv-text-muted);">@rev.UpdatedAt.ToString("dd/MM/yyyy")</span>
+                                            @if (rev.UserID == currentUserId || isAdminUser)
+                                            {
+                                                <form asp-action="DeleteReview" method="post" class="d-inline" onsubmit="return confirm('Xóa đánh giá này?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="reviewId" value="@rev.ReviewID" />
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa đánh giá">
+                                                        <i class="fas fa-trash-alt"></i>
+                                                    </button>
+                                                </form>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex flex-wrap gap-2 small mb-2" style="color: var(--scv-text-muted);">
+                                        <span>Lương: <strong>@rev.SalaryRating.ToString("0.#")★</strong></span> ·
+                                        <span>Văn hóa: <strong>@rev.CultureRating.ToString("0.#")★</strong></span> ·
+                                        <span>OT: <strong>@rev.OvertimeRating.ToString("0.#")★</strong></span> ·
+                                        <span>Đào tạo: <strong>@rev.TrainingRating.ToString("0.#")★</strong></span> ·
+                                        <span>Quản lý: <strong>@rev.ManagementRating.ToString("0.#")★</strong></span>
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(rev.Pros))
+                                    {
+                                        <p class="small mb-1"><strong class="text-success">+</strong> @rev.Pros</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(rev.Cons))
+                                    {
+                                        <p class="small mb-0"><strong class="text-warning">−</strong> @rev.Cons</p>
+                                    }
+                                </article>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-2 small" style="color: var(--scv-text-muted);">
+                            Chưa có đánh giá nào cho @safeName. Hãy là người đầu tiên chia sẻ!
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // Chọn 5 ngôi sao tương tác trực tiếp hỗ trợ nửa sao (.5): click nửa trái = i - 0.5, nửa phải = i.0
+            const pickers = Array.from(document.querySelectorAll('.scv-star-picker'));
+            const overallEl = document.getElementById('liveOverallPreview');
+
+            function renderPickerStars(picker, val) {
+                const slots = picker.querySelectorAll('.scv-star-slot');
+                slots.forEach((slot, idx) => {
+                    const starNum = idx + 1;
+                    const glyph = slot.querySelector('.js-star-glyph');
+                    if (!glyph) return;
+                    if (val >= starNum) {
+                        glyph.className = 'fas fa-star text-warning js-star-glyph';
+                    } else if (val >= starNum - 0.5) {
+                        glyph.className = 'fas fa-star-half-alt text-warning js-star-glyph';
+                    } else {
+                        glyph.className = 'far fa-star scv-star-empty js-star-glyph';
+                    }
+                });
+            }
+
+            function updateOverall() {
+                if (!overallEl || pickers.length === 0) return;
+                let sum = 0;
+                pickers.forEach(p => {
+                    const row = p.closest('.scv-star-picker-row');
+                    const hidden = row?.querySelector('.js-star-hidden');
+                    const v = parseFloat(hidden?.value || '4');
+                    sum += isNaN(v) ? 4 : v;
+                });
+                overallEl.textContent = (sum / pickers.length).toFixed(1);
+            }
+
+            function calcHalfValue(slot, clientX) {
+                const starNum = parseInt(slot.getAttribute('data-star') || '1', 10);
+                const rect = slot.getBoundingClientRect();
+                const isLeftHalf = (clientX - rect.left) < (rect.width / 2);
+                const raw = isLeftHalf ? (starNum - 0.5) : starNum;
+                return Math.max(1.0, Math.min(5.0, raw));
+            }
+
+            pickers.forEach(picker => {
+                const row = picker.closest('.scv-star-picker-row');
+                const hidden = row?.querySelector('.js-star-hidden');
+                const valBadge = row?.querySelector('.js-star-val-text');
+                let currentVal = parseFloat(picker.getAttribute('data-value') || '4.0');
+                if (isNaN(currentVal)) currentVal = 4.0;
+                renderPickerStars(picker, currentVal);
+
+                picker.querySelectorAll('.scv-star-slot').forEach(slot => {
+                    slot.addEventListener('mousemove', (e) => {
+                        const previewVal = calcHalfValue(slot, e.clientX);
+                        renderPickerStars(picker, previewVal);
+                        if (valBadge) valBadge.textContent = previewVal.toFixed(1) + ' ★';
+                    });
+                    slot.addEventListener('click', (e) => {
+                        currentVal = calcHalfValue(slot, e.clientX);
+                        picker.setAttribute('data-value', currentVal.toFixed(1));
+                        if (hidden) hidden.value = currentVal.toFixed(1);
+                        if (valBadge) valBadge.textContent = currentVal.toFixed(1) + ' ★';
+                        renderPickerStars(picker, currentVal);
+                        updateOverall();
+                    });
+                });
+
+                picker.addEventListener('mouseleave', () => {
+                    renderPickerStars(picker, currentVal);
+                    if (valBadge) valBadge.textContent = currentVal.toFixed(1) + ' ★';
+                });
+            });
+
+            updateOverall();
+
+            // Tự mở Modal nếu vừa gửi đánh giá xong hoặc mở từ link #company-reviews
+            const shouldAutoOpen = @(hasReviewFlash ? "true" : "false") || window.location.hash === '#company-reviews';
+            if (shouldAutoOpen) {
+                const modalEl = document.getElementById('companyReviewsModal');
+                if (modalEl && window.bootstrap) {
+                    new bootstrap.Modal(modalEl).show();
+                }
+            }
+        });
+    </script>
+}

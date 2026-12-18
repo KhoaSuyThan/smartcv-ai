@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace DoAnCS.Models {
     public class User {
         public int UserID { get; set; }
-        public string FullName { get; set; }
-        public string Email { get; set; }
-        public string PasswordHash { get; set; }
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string PasswordHash { get; set; } = string.Empty;
         public string? Phone { get; set; }
         public int? CompanyID { get; set; }
         public virtual Company? Company { get; set; }
@@ -48,6 +48,6 @@ namespace DoAnCS.Models {
         // CV được người dùng khóa chọn làm Portfolio chính trên /Account/Profile
         public int? PrimaryPortfolioResumeId { get; set; } = null;
 
-        public virtual ICollection<Resume> Resumes { get; set; }   
+        public virtual ICollection<Resume> Resumes { get; set; } = new List<Resume>();   
     }
 }
