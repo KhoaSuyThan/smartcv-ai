@@ -59,16 +59,16 @@
             <button type="button" class="scv-stage-pill" data-filter-stage="offer">Offer / Nhận việc <span class="scv-stage-cnt" data-cnt-stage="offer">@offerCount</span></button>
             <button type="button" class="scv-stage-pill" data-filter-stage="rejected">Từ chối <span class="scv-stage-cnt" data-cnt-stage="rejected">@rejectedCount</span></button>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+        <div class="d-flex align-items-center gap-2 flex-sm-nowrap flex-wrap ms-auto">
             <div class="scv-ats-search-wrap">
                 <i class="fas fa-search"></i>
                 <input type="text" id="atsCandidateSearch" class="form-control form-control-sm" placeholder="Tìm theo tên ứng viên, CV hoặc email..." />
             </div>
-            <div class="btn-group btn-group-sm scv-view-toggle" role="group" aria-label="Chế độ hiển thị ứng viên">
-                <button type="button" class="btn btn-primary fw-semibold" id="btnViewKanban" data-view-mode="kanban">
+            <div class="btn-group btn-group-sm scv-view-toggle flex-shrink-0" role="group" aria-label="Chế độ hiển thị ứng viên">
+                <button type="button" class="btn btn-primary fw-semibold text-nowrap" id="btnViewKanban" data-view-mode="kanban">
                     <i class="fas fa-columns me-1"></i>Kanban
                 </button>
-                <button type="button" class="btn btn-outline-secondary fw-semibold" id="btnViewTable" data-view-mode="table">
+                <button type="button" class="btn btn-outline-secondary fw-semibold text-nowrap" id="btnViewTable" data-view-mode="table">
                     <i class="fas fa-table me-1"></i>Bảng
                 </button>
             </div>
@@ -2263,8 +2263,9 @@
     }
     .scv-ats-search-wrap {
         position: relative;
-        min-width: 260px;
-        flex: 0 1 320px;
+        width: 280px;
+        min-width: 210px;
+        flex: 0 1 280px;
     }
     .scv-ats-search-wrap i {
         position: absolute;
@@ -2277,6 +2278,14 @@
     .scv-ats-search-wrap input {
         padding-left: 34px;
         border-radius: 10px;
+        height: 34px;
+    }
+    .scv-view-toggle .btn {
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        padding-left: 12px;
+        padding-right: 12px;
     }
     .scv-cand-jobtitle, .scv-cand-name { color: var(--scv-text, #0f172a); }
 
