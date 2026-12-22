@@ -279,6 +279,8 @@
         if (el.fillRole) runtimeEl.fillRole = el.fillRole;
         if (el.strokeRole) runtimeEl.strokeRole = el.strokeRole;
         if (el.fontRole) runtimeEl.fontRole = el.fontRole;
+        if (el.sourceBlockId !== undefined && el.sourceBlockId !== null) runtimeEl.sourceBlockId = el.sourceBlockId;
+        if (el.sourceBlockRole) runtimeEl.sourceBlockRole = el.sourceBlockRole;
 
         // Làm phẳng thuộc tính style lồng nhau nếu có
         if (el.style && typeof el.style === 'object') {
@@ -448,6 +450,8 @@
         if (el.fillRole) persistedEl.fillRole = el.fillRole;
         if (el.strokeRole) persistedEl.strokeRole = el.strokeRole;
         if (el.fontRole) persistedEl.fontRole = el.fontRole;
+        if (el.sourceBlockId !== undefined && el.sourceBlockId !== null) persistedEl.sourceBlockId = el.sourceBlockId;
+        if (el.sourceBlockRole) persistedEl.sourceBlockRole = el.sourceBlockRole;
         if (el.binding) persistedEl.binding = JSON.parse(JSON.stringify(el.binding));
 
         return persistedEl;

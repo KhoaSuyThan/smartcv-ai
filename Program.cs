@@ -455,6 +455,16 @@ using (var scope = app.Services.CreateScope())
     {
         Log.Warning(gitDbEx, "[Git Evaluation DB Warning] Lỗi đồng bộ CSDL GitEvaluations");
     }
+
+    try
+    {
+        await ProfileBlocksDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Profile Vault DB] Schema UserProfileBlocks (SMARTCV-72) đã đồng bộ thành công.");
+    }
+    catch (Exception vaultDbEx)
+    {
+        Log.Warning(vaultDbEx, "[Profile Vault DB Warning] Lỗi đồng bộ CSDL UserProfileBlocks");
+    }
 }
 
 // SEC-06: Chỉ tin cậy Forwarded Headers từ Reverse Proxy được khai báo (mặc định loopback)

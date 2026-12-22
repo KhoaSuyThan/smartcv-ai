@@ -1793,15 +1793,29 @@ CHỈ trả về đúng 1 JSON object hợp lệ (không markdown fence, không 
                     }
                 }
 
-                // Fallback sang trường PortfolioLinks trong hồ sơ tài khoản User nếu CV không đính kèm link
+                // Fallback sang trường PortfolioLinks trong hồ sơ tài khoản User và Kho cá nhân (Profile Vault) nếu CV không đính kèm link
                 if (!GitUrlRegex.IsMatch(sb.ToString()) && !string.IsNullOrWhiteSpace(resume.User?.PortfolioLinks))
                 {
                     sb.AppendLine(resume.User.PortfolioLinks);
+                }
+
+                if (!GitUrlRegex.IsMatch(sb.ToString()) && resume.UserID > 0)
+                {
+                    string vaultGithub = await GetSavedGithubLinkFromProfileAsync(resume.UserID, ct);
+                    if (!string.IsNullOrWhiteSpace(vaultGithub))
+                    {
+                        sb.AppendLine(vaultGithub);
+                    }
                 }
             }
 
             string fullText = sb.ToString();
             return (ExtractGitUrlsFromText(fullText), fullText);
+        }
+
+        private async Task<string> GetSavedGithubLinkFromProfileAsync(int userId, CancellationToken ct)
+        {
+            return await ProfileContactLinksHelper.GetSavedGithubLinkFromVaultAsync(_db, userId, ct);
         }
 
         private string? ResolveUploadedPdfSafePath(string? dbFilePath)

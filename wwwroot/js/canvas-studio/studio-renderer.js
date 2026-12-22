@@ -856,6 +856,11 @@
         Studio.ungroupSelectedElements();
       }
     });
+    const btnSaveVault = mkFloatBtn('bb-float-vault', '<i class="fa-solid fa-bookmark"></i>', 'Lưu nhanh nội dung khung này vào Kho cá nhân', 'Lưu Kho', () => {
+      if (typeof Studio.openSaveSelectedToVaultModal === 'function') {
+        Studio.openSaveSelectedToVaultModal();
+      }
+    });
     const btnDup = mkFloatBtn('bb-float-dup', '<i class="fa-regular fa-clone"></i>', 'Nhân bản phần tử (Ctrl+D)', '', () => {
       if (typeof Studio.duplicateSelectedElement === 'function') {
         Studio.duplicateSelectedElement();
@@ -876,6 +881,7 @@
     floatBar.appendChild(btnReplaceImg);
     floatBar.appendChild(btnGroup);
     floatBar.appendChild(btnUngroup);
+    floatBar.appendChild(btnSaveVault);
     floatBar.appendChild(btnDup);
     floatBar.appendChild(btnLock);
     floatBar.appendChild(btnDel);
@@ -1332,6 +1338,7 @@
           const btnImg = multiFloatBar.querySelector('.bb-float-img');
           const btnGrp = multiFloatBar.querySelector('.bb-float-group');
           const btnUngrp = multiFloatBar.querySelector('.bb-float-ungroup');
+          const btnVault = multiFloatBar.querySelector('.bb-float-vault');
           const btnLock = multiFloatBar.querySelector('.bb-float-lock');
           const btnDup = multiFloatBar.querySelector('.bb-float-dup');
           const btnDel = multiFloatBar.querySelector('.bb-float-del');
@@ -1339,6 +1346,7 @@
           if (btnImg) btnImg.style.display = 'none';
           if (btnGrp) btnGrp.style.display = 'inline-flex';
           if (btnUngrp) btnUngrp.style.display = hasAnyGroup ? 'inline-flex' : 'none';
+          if (btnVault) btnVault.style.display = selectedEls.some(e => e.type === 'text') ? 'inline-flex' : 'none';
           if (btnLock) btnLock.style.display = 'none';
           if (btnDup) btnDup.style.display = 'inline-flex';
           if (btnDel) btnDel.style.display = 'inline-flex';
@@ -1387,6 +1395,7 @@
       const btnImg = floatBar.querySelector('.bb-float-img');
       const btnGrp = floatBar.querySelector('.bb-float-group');
       const btnUngrp = floatBar.querySelector('.bb-float-ungroup');
+      const btnVault = floatBar.querySelector('.bb-float-vault');
       const btnDup = floatBar.querySelector('.bb-float-dup');
       const btnLock = floatBar.querySelector('.bb-float-lock');
       const btnDel = floatBar.querySelector('.bb-float-del');
@@ -1394,6 +1403,7 @@
       floatBar.classList.toggle('lock-only-pill', isElLocked);
       if (btnAi) btnAi.style.display = (el.type === 'text' && !isElLocked) ? 'inline-flex' : 'none';
       if (btnImg) btnImg.style.display = (el.type === 'image' && !isElLocked) ? 'inline-flex' : 'none';
+      if (btnVault) btnVault.style.display = (el.type === 'text' && !isElLocked) ? 'inline-flex' : 'none';
       if (btnGrp) btnGrp.style.display = 'none';
       if (btnUngrp) btnUngrp.style.display = (!isElLocked && !!el.groupId) ? 'inline-flex' : 'none';
       if (btnDup) btnDup.style.display = isElLocked ? 'none' : 'inline-flex';

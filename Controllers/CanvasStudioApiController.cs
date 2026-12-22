@@ -581,33 +581,21 @@ namespace DoAnCS.Controllers
             using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                int rows = await _context.Database.ExecuteSqlRawAsync(
-                    @"UPDATE Resumes 
+                int rows = await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $@"UPDATE Resumes 
                       SET Version = Version + 1, 
                           EditorType = 'canvas',
-                          CanvasTemplateId = {0},
-                          Title = {1},
-                          JsonContent = {2}, 
-                          FullName = {3}, 
-                          JobTitle = {4}, 
-                          Email = {5}, 
-                          Phone = {6}, 
-                          Address = {7}, 
-                          Summary = {8}, 
-                          UpdatedAt = {9} 
-                      WHERE ResumeID = {10} AND Version = {11}",
-                    resolvedTemplateId ?? (object)DBNull.Value,
-                    updatedTitle,
-                    sanitizedLightJson,
-                    fullName ?? (object)DBNull.Value,
-                    jobTitle ?? (object)DBNull.Value,
-                    email ?? (object)DBNull.Value,
-                    phone ?? (object)DBNull.Value,
-                    address ?? (object)DBNull.Value,
-                    summary ?? (object)DBNull.Value,
-                    DateTime.UtcNow,
-                    id,
-                    request.ClientVersion);
+                          CanvasTemplateId = {resolvedTemplateId},
+                          Title = {updatedTitle},
+                          JsonContent = {sanitizedLightJson}, 
+                          FullName = {fullName}, 
+                          JobTitle = {jobTitle}, 
+                          Email = {email}, 
+                          Phone = {phone}, 
+                          Address = {address}, 
+                          Summary = {summary}, 
+                          UpdatedAt = {DateTime.UtcNow} 
+                      WHERE ResumeID = {id} AND Version = {request.ClientVersion}");
 
                 if (rows == 0)
                 {
@@ -783,23 +771,14 @@ namespace DoAnCS.Controllers
 
             int currentUserId = GetCurrentUserId();
 
-            string ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            string[] allowedExts = { ".png", ".jpg", ".jpeg", ".webp" };
-            if (!allowedExts.Contains(ext))
+            var imgValidation = FileSecurityHelper.ValidateImage(file, maxBytes: 3 * 1024 * 1024);
+            if (!imgValidation.IsValid)
             {
-                return BadRequest(new { success = false, message = "Chỉ chấp nhận định dạng ảnh tĩnh PNG, JPEG hoặc WebP (không hỗ trợ SVG)." });
+                return BadRequest(new { success = false, message = imgValidation.ErrorMessage ?? "Tệp ảnh không hợp lệ." });
             }
+            string ext = imgValidation.SafeExtension;
 
             using var stream = file.OpenReadStream();
-            byte[] header = new byte[12];
-            int read = await stream.ReadAsync(header, 0, header.Length);
-            stream.Position = 0;
-
-            if (read < 12 || !ValidateRasterMagicBytes(header, ext))
-            {
-                return BadRequest(new { success = false, message = "Tệp không đúng định dạng ảnh hợp lệ hoặc chữ ký tệp bị giả mạo." });
-            }
-
             if (TryGetImageDimensions(stream, ext, out int imgWidth, out int imgHeight))
             {
                 if (imgWidth > 4096 || imgHeight > 4096)
@@ -821,8 +800,11 @@ namespace DoAnCS.Controllers
             string mimeType = ext switch
             {
                 ".png" => "image/png",
-                ".jpg" or ".jpeg" => "image/jpeg",
+                ".jpg" or ".jpeg" or ".jfif" => "image/jpeg",
                 ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                ".avif" => "image/avif",
                 _ => "application/octet-stream"
             };
 
@@ -919,8 +901,11 @@ namespace DoAnCS.Controllers
             string contentType = ext switch
             {
                 ".png" => "image/png",
-                ".jpg" or ".jpeg" => "image/jpeg",
+                ".jpg" or ".jpeg" or ".jfif" => "image/jpeg",
                 ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                ".avif" => "image/avif",
                 _ => "application/octet-stream"
             };
 
@@ -1004,7 +989,7 @@ namespace DoAnCS.Controllers
                         }
                     }
                 }
-                else if (ext == ".jpg" || ext == ".jpeg")
+                else if (ext == ".jpg" || ext == ".jpeg" || ext == ".jfif")
                 {
                     int b;
                     while ((b = stream.ReadByte()) != -1)
@@ -1366,21 +1351,16 @@ namespace DoAnCS.Controllers
             using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                int rows = await _context.Database.ExecuteSqlRawAsync(
-                    @"UPDATE Resumes
+                int targetClientVersion = request?.ClientVersion ?? resume.Version;
+                int rows = await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $@"UPDATE Resumes
                       SET Version = Version + 1,
                           EditorType = 'canvas',
-                          JsonContent = {0},
-                          JobTitle = {1},
-                          Summary = {2},
-                          UpdatedAt = {3}
-                      WHERE ResumeID = {4} AND Version = {5}",
-                    translatedLightJson,
-                    jobTitle ?? (object)DBNull.Value,
-                    summary ?? (object)DBNull.Value,
-                    DateTime.UtcNow,
-                    id,
-                    request?.ClientVersion ?? resume.Version);
+                          JsonContent = {translatedLightJson},
+                          JobTitle = {jobTitle},
+                          Summary = {summary},
+                          UpdatedAt = {DateTime.UtcNow}
+                      WHERE ResumeID = {id} AND Version = {targetClientVersion}");
 
                 if (rows == 0)
                 {

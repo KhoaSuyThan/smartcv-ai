@@ -803,6 +803,28 @@ IF EXISTS (SELECT * FROM sys.tables WHERE name = 'GeminiConfigs')
    AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'GitHubApiKey')
     ALTER TABLE GeminiConfigs ADD GitHubApiKey NVARCHAR(MAX) NULL;
 
+-- 45. Bảng Kho thông tin cá nhân tái sử dụng Profile Vault (SMARTCV-72)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'UserProfileBlocks')
+BEGIN
+    CREATE TABLE [UserProfileBlocks] (
+        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [UserID] INT NOT NULL,
+        [Category] NVARCHAR(32) NOT NULL,
+        [Title] NVARCHAR(180) NOT NULL CONSTRAINT [DF_UserProfileBlocks_Title] DEFAULT (N''),
+        [Organization] NVARCHAR(180) NULL,
+        [TimeRange] NVARCHAR(80) NULL,
+        [DescriptionHtml] NVARCHAR(MAX) NULL,
+        [ContentJson] NVARCHAR(MAX) NULL,
+        [IsDefault] BIT NOT NULL CONSTRAINT [DF_UserProfileBlocks_IsDefault] DEFAULT (0),
+        [DisplayOrder] INT NOT NULL CONSTRAINT [DF_UserProfileBlocks_DisplayOrder] DEFAULT (0),
+        [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_UserProfileBlocks_CreatedAt] DEFAULT (GETUTCDATE()),
+        [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_UserProfileBlocks_UpdatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [FK_UserProfileBlocks_Users] FOREIGN KEY ([UserID]) REFERENCES [Users]([UserID]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_UserProfileBlocks_User_Category_Order]
+        ON [UserProfileBlocks]([UserID], [Category], [DisplayOrder]);
+END;
+
 
 
 
