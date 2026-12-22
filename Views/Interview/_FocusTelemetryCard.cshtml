@@ -1,0 +1,103 @@
+@model DoAnCS.Models.FocusTelemetryPayload?
+@if (Model != null)
+{
+    <div class="scv-focus-result-card rounded-4 border p-3 mb-3 text-start">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="fw-bold small d-flex align-items-center gap-2 scv-focus-title">
+                <i class="fas fa-bullseye text-primary"></i>
+                <span>Thống kê mức độ tập trung</span>
+            </div>
+            <span class="badge border rounded-pill px-2.5 py-1 small fw-semibold @Model.FocusBadgeClass">
+                @Model.FocusLevelLabel
+            </span>
+        </div>
+        <div class="row g-2 text-center">
+            <div class="col-6 col-md-3">
+                <div class="scv-focus-tile rounded-3 border p-2 h-100">
+                    <div class="scv-focus-val fw-bold">@Model.ActualDurationFormatted</div>
+                    <div class="scv-focus-lbl">Thời gian thực tế</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-focus-tile rounded-3 border p-2 h-100">
+                    <div class="scv-focus-val fw-bold">@Model.FullscreenExitCount lần</div>
+                    <div class="scv-focus-lbl">Thoát Toàn màn hình</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-focus-tile rounded-3 border p-2 h-100">
+                    <div class="scv-focus-val fw-bold">@Model.TotalAwaySwitchCount lần</div>
+                    <div class="scv-focus-lbl">Rời tab / cửa sổ</div>
+                    <div class="scv-focus-sub">@Model.TabSwitchCount tab · @Model.WindowBlurCount cửa sổ</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="scv-focus-tile rounded-3 border p-2 h-100">
+                    <div class="scv-focus-val fw-bold">@Model.TotalAwayFormatted</div>
+                    <div class="scv-focus-lbl">Thời gian vắng</div>
+                </div>
+            </div>
+        </div>
+        <div class="scv-focus-note mt-2">
+            <i class="fas fa-info-circle me-1 text-primary"></i>
+            Chỉ số chỉ dùng để tự đánh giá mức độ tập trung khi luyện tập — tuyệt đối không trừ điểm và không khóa bài thi.
+        </div>
+    </div>
+    <style>
+        .scv-focus-result-card {
+            background: var(--scv-surface-muted, #f8fafc);
+            border-color: var(--scv-card-border, #e2e8f0) !important;
+            color: var(--scv-text-main, #0f172a);
+        }
+        .scv-focus-tile {
+            background: var(--scv-card-bg, #ffffff);
+            border-color: var(--scv-card-border, #e2e8f0) !important;
+        }
+        .scv-focus-val {
+            font-size: 0.96rem;
+            color: var(--scv-text-main, #0f172a);
+            font-variant-numeric: tabular-nums;
+        }
+        .scv-focus-lbl {
+            font-size: 0.72rem;
+            color: var(--scv-text-sub, #64748b);
+        }
+        .scv-focus-sub {
+            font-size: 0.65rem;
+            color: var(--scv-text-sub, #94a3b8);
+        }
+        .scv-focus-note {
+            font-size: 0.72rem;
+            color: var(--scv-text-sub, #64748b);
+        }
+        [data-bs-theme="dark"] .scv-focus-result-card,
+        [data-theme="dark"] .scv-focus-result-card,
+        .dark-theme .scv-focus-result-card {
+            background: #0f172a;
+            border-color: #334155 !important;
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] .scv-focus-tile,
+        [data-theme="dark"] .scv-focus-tile,
+        .dark-theme .scv-focus-tile {
+            background: #1e293b;
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] .scv-focus-val,
+        [data-theme="dark"] .scv-focus-val,
+        .dark-theme .scv-focus-val,
+        [data-bs-theme="dark"] .scv-focus-title,
+        [data-theme="dark"] .scv-focus-title,
+        .dark-theme .scv-focus-title {
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] .scv-focus-lbl,
+        [data-theme="dark"] .scv-focus-lbl,
+        .dark-theme .scv-focus-lbl,
+        [data-bs-theme="dark"] .scv-focus-note,
+        [data-theme="dark"] .scv-focus-note,
+        .dark-theme .scv-focus-note {
+            color: #94a3b8;
+        }
+    </style>
+}
