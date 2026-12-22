@@ -564,12 +564,33 @@ namespace DoAnCS.Controllers
                 .Where(s => s.JobID == id && s.InterviewType == 2)
                 .ToListAsync();
 
+            // Nạp điểm đánh giá Git gần nhất (nếu có cache) cho từng ứng viên trong 1 truy vấn nhẹ
+            var appIds = applications.Select(a => a.ApplicationID).ToList();
+            var gitScoresByApp = new Dictionary<int, int>();
+            if (appIds.Count > 0)
+            {
+                var recentGitRows = await _context.GitEvaluations
+                    .AsNoTracking()
+                    .Where(g => g.ApplicationId.HasValue && appIds.Contains(g.ApplicationId.Value))
+                    .OrderByDescending(g => g.EvaluatedAt)
+                    .ThenByDescending(g => g.Id)
+                    .Select(g => new { ApplicationId = g.ApplicationId!.Value, g.OverallScore })
+                    .ToListAsync();
+
+                foreach (var row in recentGitRows)
+                {
+                    if (!gitScoresByApp.ContainsKey(row.ApplicationId))
+                        gitScoresByApp[row.ApplicationId] = row.OverallScore;
+                }
+            }
+
             var currentUser = await _context.Users.FindAsync(CurrentUserId);
             ViewBag.IsPro = currentUser?.IsPro ?? false;
 
             ViewBag.JobTitle = job.Title;
             ViewBag.JobId = job.JobID;
             ViewBag.InterviewSessions = interviewSessions;
+            ViewBag.GitScoresByApp = gitScoresByApp;
             return View(applications);
         }
 

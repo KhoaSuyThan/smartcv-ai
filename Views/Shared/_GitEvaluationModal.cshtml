@@ -1,0 +1,56 @@
+@* =========================================================================
+   Modal Đánh giá GitHub / GitLab dùng chung (SMARTCV-77 & SMARTCV-78)
+   - Ngữ cảnh 1: Ứng viên tự kiểm tra trong Canvas Studio (/Resume/Studio)
+   - Ngữ cảnh 2: Nhà tuyển dụng chấm ứng viên trên /Jobs/Candidates
+   ========================================================================= *@
+<div id="modalGitEvaluationShared" class="scv-git-backdrop" role="dialog" aria-modal="true" aria-labelledby="gitEvalModalTitle">
+    <div class="scv-git-dialog">
+        <div class="d-none" id="gitEvalCsrfHolder">@Html.AntiForgeryToken()</div>
+
+        <div class="scv-git-header">
+            <div style="min-width: 0;">
+                <div class="scv-git-kicker" id="gitEvalModalKicker">
+                    <i class="fa-brands fa-github me-1"></i> Đánh giá GitHub / GitLab
+                </div>
+                <div class="scv-git-title text-truncate" id="gitEvalModalTitle">
+                    4 trụ cột · 12 tiêu chí (chuẩn Doanh nghiệp)
+                </div>
+            </div>
+            <button type="button" id="btnCloseGitEvalModal" class="scv-git-close" aria-label="Đóng">&times;</button>
+        </div>
+
+        <div class="scv-git-body">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <input type="url" id="gitEvalUrlInput" class="form-control form-control-sm flex-grow-1" style="min-width: 220px;"
+                       placeholder="Tự bóc từ CV hoặc dán https://github.com/username (tổng thể), .../repo hoặc gitlab.com/..." />
+                <button type="button" id="btnGitEvalRule" class="btn btn-sm btn-dark fw-semibold px-3">
+                    <i class="fa-solid fa-bolt me-1"></i> Chấm nhanh
+                </button>
+                <button type="button" id="btnGitEvalDeep" class="btn btn-sm text-white fw-semibold px-3" style="background: #4f46e5; border: none;">
+                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i> AI phân tích sâu
+                </button>
+                <button type="button" id="btnGitEvalRefresh" class="btn btn-sm btn-outline-secondary px-2 fw-semibold" title="Bỏ qua bộ nhớ đệm 24h và quét lại dữ liệu mới">
+                    <i class="fa-solid fa-rotate-right me-1"></i>Quét mới
+                </button>
+            </div>
+            <div id="gitEvalUrlLockHint" class="small text-secondary mb-3" style="display: none; font-size: 11.5px;">
+                <i class="fa-solid fa-lock text-primary me-1"></i>Liên kết được khóa theo đúng tài khoản GitHub/GitLab trong CV của ứng viên (tránh ghi đè nhầm).
+            </div>
+
+            <div id="gitEvalLoading" style="display: none; text-align: center; padding: 28px 12px;">
+                <i class="fa-solid fa-circle-notch fa-spin fa-2x text-primary mb-2"></i>
+                <div id="gitEvalLoadingText" class="fw-semibold text-dark" style="font-size: 13.5px;">Đang quét repo &amp; tính điểm 12 tiêu chí...</div>
+            </div>
+
+            <div id="gitEvalError" class="alert alert-warning py-2 px-3 mb-3" style="display: none; font-size: 12.5px;"></div>
+            <div id="gitEvalResult"></div>
+        </div>
+
+        <div class="scv-git-footer">
+            <span class="text-secondary" id="gitEvalFooterHint" style="font-size: 11.5px;">
+                <i class="fa-solid fa-lightbulb text-warning me-1"></i> Mẹo: Hoàn thiện README, .gitignore, nhánh feat/fix và commit rõ nghĩa để tăng điểm kỹ thuật.
+            </span>
+            <button type="button" id="btnCancelGitEvalModal" class="btn btn-sm btn-outline-secondary px-3">Đóng</button>
+        </div>
+    </div>
+</div>

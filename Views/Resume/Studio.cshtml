@@ -24,6 +24,7 @@
     <!-- SmartCV Canvas Studio CSS -->
     <link rel="stylesheet" href="~/css/canvas-studio.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/studio-ai-match.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/git-evaluation-modal.css" asp-append-version="true" />
 
     <style>
         /* Bảo toàn 100% Navbar hệ thống theo đúng chuẩn _Layout (chống bị đè font hay padding) */
@@ -3108,6 +3109,16 @@
                                     <div class="ai-tool-desc">Quét CV hiện tại &amp; chấm ATS nội tuyến trong Studio</div>
                                 </div>
                             </button>
+
+                            <button type="button" class="btn-ai-tool-card mt-2" id="btnSbGitSelfCheck">
+                                <div class="ai-tool-icon" style="background: rgba(15, 23, 42, 0.10); color: #0f172a;">
+                                    <i class="fa-brands fa-github"></i>
+                                </div>
+                                <div class="ai-tool-info">
+                                    <div class="ai-tool-name">Kiểm tra Git trong CV</div>
+                                    <div class="ai-tool-desc">Tự chấm GitHub/GitLab 4 trụ cột · 12 tiêu chí</div>
+                                </div>
+                            </button>
                         </div>
                     </div>
 
@@ -4251,6 +4262,7 @@
 
 
     @await Html.PartialAsync("_StudioAiMatchModals")
+    @await Html.PartialAsync("_GitEvaluationModal")
 
     <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
     <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
@@ -4277,6 +4289,7 @@
     <script src="~/js/canvas-studio/studio-io.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-ai.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-ai-match.js" asp-append-version="true"></script>
+    <script src="~/js/git-evaluation-modal.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-renderer.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-interactions.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-ui-panels.js" asp-append-version="true"></script>
