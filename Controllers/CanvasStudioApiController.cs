@@ -39,6 +39,7 @@ namespace DoAnCS.Controllers
         private readonly IAIService? _aiService;
         private readonly IOllamaService? _ollamaService;
         private readonly IAiQuotaService? _aiQuotaService;
+        private readonly IPdfExportSyncService? _pdfExportSyncService;
 
         public CanvasStudioApiController(
             AppDbContext context,
@@ -47,7 +48,8 @@ namespace DoAnCS.Controllers
             IConfiguration config,
             IAIService? aiService = null,
             IOllamaService? ollamaService = null,
-            IAiQuotaService? aiQuotaService = null)
+            IAiQuotaService? aiQuotaService = null,
+            IPdfExportSyncService? pdfExportSyncService = null)
         {
             _context = context;
             _cache = cache;
@@ -56,6 +58,7 @@ namespace DoAnCS.Controllers
             _aiService = aiService;
             _ollamaService = ollamaService;
             _aiQuotaService = aiQuotaService;
+            _pdfExportSyncService = pdfExportSyncService;
         }
 
         private static readonly System.Threading.SemaphoreSlim PlaywrightPdfGate = new(2, 2);
@@ -2103,6 +2106,415 @@ QUY TẮC NGHIÊM NGẶT (STRICT GROUNDING & OUTPUT FORMAT):
             });
         }
 
+        // ========================================================
+        // 9. POST: /api/canvas-studio/ai/cover-letter/{id}
+        // Tạo nhanh Cover Letter AI 5 ngôn ngữ (VI/EN/JP/KR/CN) từ nội dung CV hiện tại
+        // ========================================================
+        [HttpPost("ai/cover-letter/{id:int}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
+        public async Task<IActionResult> GenerateCoverLetter(int id, [FromBody] CanvasCoverLetterRequest? request)
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            var resume = await _context.Resumes
+                .AsNoTracking()
+                .Include(r => r.CanvasDocument)
+                .FirstOrDefaultAsync(r => r.ResumeID == id);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV." });
+            }
+
+            int currentUserId = GetCurrentUserId();
+            if (!CanvasStudioAccessHelper.CanAccessResume(_config, User, resume))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền truy cập hồ sơ này." });
+            }
+
+            // Kiểm tra hạn mức sử dụng AI theo ngày qua IAiQuotaService (không khóa cứng Pro)
+            bool isProUser = false;
+            if (_aiQuotaService != null)
+            {
+                var quota = await _aiQuotaService.CheckQuotaAsync(currentUserId, User);
+                if (!quota.Allowed)
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new { success = false, message = quota.Message });
+                }
+                isProUser = quota.IsPro;
+            }
+
+            if (_aiService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Dịch vụ AI chưa được khởi tạo." });
+            }
+
+            if (request == null)
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu yêu cầu tạo thư xin việc không hợp lệ." });
+            }
+
+            // 1. Trích xuất ngữ cảnh CV theo phạm vi trang được chọn và ẩn danh PII trước khi gửi AI
+            string rawCvContext = ResolveCoverLetterCvContext(resume, request.EffectiveLiveText, request.PageIndices);
+            string sanitizedCvContext = PiiRedactionGuard.SanitizeForCloud(rawCvContext);
+            if (sanitizedCvContext.Length > 3200)
+                sanitizedCvContext = sanitizedCvContext[..3200];
+
+            if (sanitizedCvContext.Length < 20)
+            {
+                return BadRequest(new { success = false, message = "Nội dung CV đang quá ngắn. Vui lòng nhập thêm thông tin kỹ năng, kinh nghiệm hoặc dự án trước khi tạo thư." });
+            }
+
+            // 2. Giải quyết JD mục tiêu (chọn việc làm hệ thống hoặc dán JD tự do)
+            string? resolvedJobTitle = string.IsNullOrWhiteSpace(request.CustomJdTitle) ? null : request.CustomJdTitle.Trim();
+            string? resolvedCompanyName = string.IsNullOrWhiteSpace(request.CompanyName) ? null : request.CompanyName.Trim();
+            string jdText;
+
+            if (request.JobId.HasValue && request.JobId.Value > 0)
+            {
+                var job = await _context.Jobs
+                    .AsNoTracking()
+                    .Include(j => j.Company)
+                    .FirstOrDefaultAsync(j => j.JobID == request.JobId.Value && j.Status == 1);
+
+                if (job == null)
+                {
+                    return NotFound(new { success = false, message = "Không tìm thấy tin tuyển dụng đã chọn hoặc tin đã đóng." });
+                }
+
+                resolvedJobTitle = job.Title;
+                resolvedCompanyName = job.Company?.Name;
+                string cleanDesc = StripHtmlTagsSimple(job.Description);
+                string cleanReq = StripHtmlTagsSimple(job.Requirements);
+                jdText = string.Join("\n", new[] { job.Title, job.Company?.Name, cleanDesc, cleanReq }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+            }
+            else
+            {
+                jdText = StripHtmlTagsSimple(request.CustomJdText);
+                if (jdText.Length < 15)
+                {
+                    return BadRequest(new { success = false, message = "Vui lòng chọn 1 việc làm đang tuyển hoặc dán mô tả công việc (JD) tối thiểu 15 ký tự." });
+                }
+            }
+
+            if (jdText.Length > 3500)
+                jdText = jdText[..3500];
+
+            string candidateName = !string.IsNullOrWhiteSpace(request.CandidateName)
+                ? request.CandidateName.Trim()
+                : (!string.IsNullOrWhiteSpace(resume.FullName)
+                    ? resume.FullName.Trim()
+                    : (User.Identity?.Name ?? "Ứng viên"));
+
+            // 3. Chuẩn hóa ngôn ngữ (5 ngôn ngữ VI/EN/JP/KR/CN) và văn phong
+            string lang = PdfExportSyncService.NormalizeLanguage(request.Language);
+            string tone = (request.Tone ?? "professional").Trim().ToLowerInvariant();
+            if (tone is not ("professional" or "concise" or "confident" or "creative"))
+                tone = "professional";
+
+            string toneDesc = tone switch
+            {
+                "concise" => "PHONG CÁCH SIÊU NGẮN GỌN & SÚC TÍCH: Độ dài khoảng 120 - 180 từ (hoặc tương đương 2 đoạn ngắn đối với CJK). Đi thẳng vào 1-2 năng lực cốt lõi khớp JD.",
+                "confident" => "PHONG CÁCH TỰ TIN & QUYẾT ĐOÁN: Độ dài khoảng 220 - 260 từ (2-3 đoạn mạch lạc). Nhấn mạnh thành tựu thực tế có trong CV và cam kết tạo giá trị.",
+                "creative" => "PHONG CÁCH SÁNG TẠO & NHIỆT HUYẾT: Độ dài khoảng 220 - 270 từ. Thể hiện năng lượng đổi mới và sự đồng điệu với vị trí mục tiêu.",
+                _ => "PHONG CÁCH CHUYÊN NGHIỆP: Độ dài tiêu chuẩn khoảng 230 - 280 từ (3 đoạn văn cân đối). Chuẩn mực, trang trọng và lịch thiệp."
+            };
+
+            string companyLabel = string.IsNullOrWhiteSpace(resolvedCompanyName) ? "Quý Công ty" : resolvedCompanyName;
+            string roleLabel = string.IsNullOrWhiteSpace(resolvedJobTitle) ? "Vị trí ứng tuyển" : resolvedJobTitle;
+
+            string langInstruction = lang switch
+            {
+                "en" => "TIẾNG ANH chuyên nghiệp (Professional English). Mở thư bằng lời chào tiếng Anh phù hợp (ví dụ: 'Dear Hiring Manager,') và kết thư chuyên nghiệp ('Sincerely,').",
+                "ja" => "TIẾNG NHẬT chuyên nghiệp (日本語) chuẩn văn phong thư ứng tuyển Nhật Bản (志望動機・送付状), dùng kính ngữ lịch sự (Keigo/です・ます調).",
+                "ko" => "TIẾNG HÀN chuyên nghiệp (한국어) chuẩn văn phong thư xin việc/tự giới thiệu (자기소개서), dùng thể kính trọng lịch sự (하십시오체).",
+                "zh" => "TIẾNG TRUNG GIẢN THỂ chuyên nghiệp (简体中文) chuẩn văn phong thư ứng tuyển (求职信), lịch sự và rõ ràng.",
+                _ => $"TIẾNG VIỆT sạch sẽ, chuyên nghiệp (bắt đầu thẳng bằng lời chào như 'Kính gửi Bộ phận Tuyển dụng {companyLabel},')."
+            };
+
+            string systemInstruction = $@"Bạn là chuyên gia tư vấn viết thư xin việc hàng đầu.
+Hãy viết một bức Thư Xin Việc (Cover Letter) hoàn chỉnh bằng {langInstruction}
+QUY TẮC BẮT BUỘC:
+1. BẮT ĐẦU THẲNG TỪ LỜI CHÀO phù hợp ngôn ngữ đã chọn. TUYỆT ĐỐI KHÔNG sinh tiêu đề đầu thư như '**Thư Xin Việc**', 'Cover Letter', '# Thư Xin Việc'.
+2. TUYỆT ĐỐI KHÔNG dùng ký tự phân cách như '---', '***', '___' và không bọc lời chào trong cặp dấu '**...**'.
+3. CHỈ DÙNG kinh nghiệm, kỹ năng và dự án có thật trong CV, tuyệt đối không bịa đặt số liệu hay thông tin chưa nêu.
+4. TUÂN THỦ NGHIÊM NGẶT độ dài theo phong cách đã chọn.
+5. Trả về trực tiếp nội dung thư dạng văn bản sạch, không bọc trong markdown codeblock.";
+
+            string userPrompt = $@"HỌ TÊN ỨNG VIÊN: {candidateName}
+CÔNG TY ỨNG TUYỂN: {companyLabel}
+VỊ TRÍ ỨNG TUYỂN: {roleLabel}
+YÊU CẦU PHONG CÁCH: {toneDesc}
+
+=== HỒ SƠ ỨNG VIÊN (CV ĐÃ ẨN DANH PII) ===
+{sanitizedCvContext}
+
+=== MÔ TẢ CÔNG VIỆC (JD) ===
+{jdText}";
+
+            try
+            {
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    prompt: userPrompt,
+                    isPro: isProUser,
+                    systemInstruction: systemInstruction,
+                    temperature: 0.35,
+                    responseJson: false);
+
+                if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
+                {
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                    {
+                        success = false,
+                        message = string.IsNullOrWhiteSpace(aiRes.Content)
+                            ? "Không thể sinh thư xin việc do dịch vụ AI tạm thời không phản hồi. Vui lòng thử lại sau."
+                            : aiRes.Content
+                    });
+                }
+
+                string cleanedContent = CleanCoverLetterMarkdown(aiRes.Content);
+                if (string.IsNullOrWhiteSpace(cleanedContent))
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new { success = false, message = "Dịch vụ AI trả về nội dung rỗng. Vui lòng thử lại." });
+                }
+
+                string providerLabel = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel;
+
+                // Ghi nhận lượt sử dụng quota ngày vào AILogs
+                if (_aiQuotaService != null)
+                {
+                    int estTokens = (sanitizedCvContext.Length + jdText.Length + cleanedContent.Length) / 4 + 120;
+                    await _aiQuotaService.RecordUsageAsync(
+                        currentUserId,
+                        "canvas_studio_cover_letter",
+                        $"CanvasCoverLetter ({lang}/{tone}) | Resume #{id} | Job: {roleLabel}",
+                        cleanedContent,
+                        estTokens,
+                        providerLabel);
+                }
+
+                return Ok(new
+                {
+                    success = true,
+                    content = cleanedContent,
+                    coverLetter = cleanedContent,
+                    language = lang,
+                    tone,
+                    provider = providerLabel,
+                    modelUsed = aiRes.ModelId,
+                    latencyMs = aiRes.LatencyMs,
+                    jobTitle = resolvedJobTitle ?? roleLabel,
+                    companyName = resolvedCompanyName,
+                    candidateName
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+                {
+                    success = false,
+                    message = AppRuntimeHelper.FormatClientError("Không thể sinh thư xin việc bằng AI lúc này.", ex, "Canvas.CoverLetter")
+                });
+            }
+        }
+
+        // ========================================================
+        // 10. POST: /api/canvas-studio/ai/cover-letter/export-pdf
+        // Xuất PDF A4 từ nội dung Cover Letter (Playwright Chromium, hỗ trợ font VI/EN/JP/KR/CN)
+        // ========================================================
+        [HttpPost("ai/cover-letter/export-pdf")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(1 * 1024 * 1024)]
+        public async Task<IActionResult> ExportCoverLetterPdf([FromBody] CanvasCoverLetterExportPdfRequest? request)
+        {
+            if (!CanvasStudioAccessHelper.IsEnabled(_config))
+                return CanvasDisabledResult();
+
+            if (request == null || string.IsNullOrWhiteSpace(request.Content))
+            {
+                return BadRequest(new { success = false, message = "Nội dung thư xin việc không được để trống." });
+            }
+
+            string trimmedContent = request.Content.Trim();
+            if (trimmedContent.Length > 20000)
+            {
+                return BadRequest(new { success = false, message = "Nội dung thư xin việc vượt quá giới hạn tối đa 20.000 ký tự." });
+            }
+
+            string lang = PdfExportSyncService.NormalizeLanguage(request.Language);
+            string html = PdfExportSyncService.BuildCoverLetterA4Html(new CoverLetterPdfModel
+            {
+                Content = trimmedContent,
+                Language = lang,
+                CandidateName = request.CandidateName,
+                CandidateTitle = request.CandidateTitle,
+                CandidateEmail = request.CandidateEmail,
+                CandidatePhone = request.CandidatePhone,
+                CandidateAddress = request.CandidateAddress,
+                JobTitle = request.JobTitle,
+                CompanyName = request.CompanyName
+            });
+
+            var pdfService = _pdfExportSyncService ?? new PdfExportSyncService();
+            try
+            {
+                byte[] pdfBytes = await pdfService.RenderHtmlToPdfBytesAsync(html, HttpContext.RequestAborted);
+                if (!PdfExportSyncService.HasPdfSignature(pdfBytes))
+                    throw new InvalidOperationException("Dữ liệu PDF xuất ra không chứa chữ ký %PDF- hợp lệ.");
+
+                string baseName = !string.IsNullOrWhiteSpace(request.FileName)
+                    ? request.FileName.Trim()
+                    : (!string.IsNullOrWhiteSpace(request.JobTitle)
+                        ? $"CoverLetter_{request.JobTitle.Trim()}_{lang.ToUpperInvariant()}"
+                        : $"CoverLetter_{lang.ToUpperInvariant()}");
+
+                string safeName = System.Text.RegularExpressions.Regex.Replace(baseName, @"[^a-zA-Z0-9_\-\.\u00C0-\u1EF9 ]+", "_").Trim('_', ' ');
+                if (safeName.Length > 90) safeName = safeName[..90].Trim('_', ' ');
+                if (string.IsNullOrWhiteSpace(safeName)) safeName = $"CoverLetter_{lang.ToUpperInvariant()}";
+                if (!safeName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) safeName += ".pdf";
+
+                return File(pdfBytes, "application/pdf", safeName);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[CanvasCoverLetterPdf] Lỗi Playwright: {ex.Message}");
+                return StatusCode(StatusCodes.Status500InternalServerError, new
+                {
+                    success = false,
+                    message = "Không thể xuất PDF thư xin việc lúc này. Vui lòng kiểm tra trình duyệt Chromium Playwright trên máy chủ."
+                });
+            }
+        }
+
+        private static string ResolveCoverLetterCvContext(Resume resume, string? liveText, int[]? pageIndices)
+        {
+            if (!string.IsNullOrWhiteSpace(liveText))
+                return liveText.Trim();
+
+            var sb = new System.Text.StringBuilder();
+            if (!string.IsNullOrWhiteSpace(resume.JobTitle)) sb.AppendLine(resume.JobTitle.Trim());
+            if (!string.IsNullOrWhiteSpace(resume.Summary)) sb.AppendLine(resume.Summary.Trim());
+
+            if (resume.CanvasDocument != null && !string.IsNullOrWhiteSpace(resume.CanvasDocument.PagesJson))
+            {
+                try
+                {
+                    var doc = JObject.Parse(resume.CanvasDocument.PagesJson);
+                    if (doc["pages"] is JArray pages && pages.Count > 0)
+                    {
+                        var allowed = (pageIndices != null && pageIndices.Length > 0)
+                            ? pageIndices.Where(i => i >= 0 && i < pages.Count).ToHashSet()
+                            : null;
+                        if (allowed != null && allowed.Count == 0) allowed = null;
+
+                        for (int idx = 0; idx < pages.Count; idx++)
+                        {
+                            if (allowed != null && !allowed.Contains(idx)) continue;
+                            if (pages[idx] is not JObject pg || pg["elements"] is not JArray els) continue;
+                            foreach (var el in els.OfType<JObject>())
+                            {
+                                if (!string.Equals(el["type"]?.ToString(), "text", StringComparison.OrdinalIgnoreCase)) continue;
+                                if (el["isHidden"]?.Value<bool>() == true || el["isPlaceholder"]?.Value<bool>() == true) continue;
+                                string t = (el["text"]?.ToString() ?? string.Empty).Trim();
+                                if (t.Length >= 2) sb.AppendLine(t);
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (sb.Length < 25 && !string.IsNullOrWhiteSpace(resume.JsonContent))
+            {
+                try
+                {
+                    var root = JObject.Parse(resume.JsonContent);
+                    if (root["sections"] is JArray secs)
+                    {
+                        foreach (var sec in secs.OfType<JObject>())
+                        {
+                            if (sec["items"] is not JArray items) continue;
+                            foreach (var it in items.OfType<JObject>())
+                            {
+                                foreach (var prop in it.Properties())
+                                {
+                                    if (prop.Value.Type == JTokenType.String)
+                                    {
+                                        string val = prop.Value.ToString().Trim();
+                                        if (val.Length >= 3) sb.AppendLine(val);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return sb.ToString().Trim();
+        }
+
+        private static string StripHtmlTagsSimple(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string noTags = System.Text.RegularExpressions.Regex.Replace(raw, "<[^>]*>", " ");
+            return System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(noTags), @"\s+", " ").Trim();
+        }
+
+        private static string CleanCoverLetterMarkdown(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string cleaned = raw.Trim();
+
+            if (cleaned.StartsWith("```markdown", StringComparison.OrdinalIgnoreCase))
+                cleaned = cleaned.Substring(11).Trim();
+            else if (cleaned.StartsWith("```"))
+                cleaned = cleaned.Substring(3).Trim();
+
+            if (cleaned.EndsWith("```"))
+                cleaned = cleaned.Substring(0, cleaned.Length - 3).Trim();
+
+            var lines = cleaned.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None).ToList();
+            while (lines.Count > 0)
+            {
+                string firstLine = lines[0].Trim();
+                if (string.IsNullOrWhiteSpace(firstLine))
+                {
+                    lines.RemoveAt(0);
+                    continue;
+                }
+
+                if (System.Text.RegularExpressions.Regex.IsMatch(firstLine, @"^(\*\*|#|\*)*\s*(Thư Xin Việc|Cover Letter|Thu Xin Viec).*", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+                    System.Text.RegularExpressions.Regex.IsMatch(firstLine, @"^[-*_]{3,}$"))
+                {
+                    lines.RemoveAt(0);
+                    continue;
+                }
+
+                break;
+            }
+
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string trimmed = lines[i].Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[-*_]{3,}$"))
+                {
+                    lines[i] = string.Empty;
+                }
+                else if (trimmed.StartsWith("**") && trimmed.EndsWith("**") && trimmed.Length >= 4)
+                {
+                    lines[i] = trimmed.Substring(2, trimmed.Length - 4).Trim();
+                }
+            }
+
+            string result = string.Join("\n", lines).Trim();
+            return System.Text.RegularExpressions.Regex.Replace(result, @"\n{3,}", "\n\n");
+        }
+
         private static void UpdateBoundDataValue(JObject general, JToken sections, string bindingTarget, string newValue)
         {
             if (string.IsNullOrWhiteSpace(bindingTarget)) return;
@@ -2245,5 +2657,36 @@ QUY TẮC NGHIÊM NGẶT (STRICT GROUNDING & OUTPUT FORMAT):
         public string? ThemeJson { get; set; }
         public string? SampleDataJson { get; set; }
         public string BlueprintJson { get; set; } = string.Empty;
+    }
+
+    public class CanvasCoverLetterRequest
+    {
+        public int? JobId { get; set; }
+        public string? CustomJdTitle { get; set; }
+        public string? CompanyName { get; set; }
+        public string? CustomJdText { get; set; }
+        public string? Language { get; set; } = "vi";
+        public string? Tone { get; set; } = "professional";
+        public int[]? PageIndices { get; set; }
+        public string? LivePlainText { get; set; }
+        public string? LiveCvText { get; set; }
+        public string? CandidateName { get; set; }
+
+        public string? EffectiveLiveText =>
+            !string.IsNullOrWhiteSpace(LivePlainText) ? LivePlainText : LiveCvText;
+    }
+
+    public class CanvasCoverLetterExportPdfRequest
+    {
+        public string Content { get; set; } = string.Empty;
+        public string? Language { get; set; } = "vi";
+        public string? CandidateName { get; set; }
+        public string? CandidateTitle { get; set; }
+        public string? CandidateEmail { get; set; }
+        public string? CandidatePhone { get; set; }
+        public string? CandidateAddress { get; set; }
+        public string? JobTitle { get; set; }
+        public string? CompanyName { get; set; }
+        public string? FileName { get; set; }
     }
 }

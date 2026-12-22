@@ -52,6 +52,7 @@ builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddSingleton<IAtsGroundingService, AtsGroundingService>(); // Hậu kiểm Grounding chống ảo giác cho QLoRA ATS
+builder.Services.AddSingleton<IPdfExportSyncService, PdfExportSyncService>(); // Xuất PDF HTML -> A4 hỗ trợ VI/EN/JP/KR/CN qua Playwright
 builder.Services.AddSingleton<IAiBenchmarkSnapshotService, AiBenchmarkSnapshotService>(); // Đọc số liệu benchmark RQ1–RQ4 cho trang AI Showcase
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
 builder.Services.AddScoped<IEmailService, EmailService>();

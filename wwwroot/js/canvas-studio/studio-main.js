@@ -63,6 +63,9 @@
     bindUnplacedItemsControls();
     bindAiTranslationControls();
     bindAiBulletRewriteControls();
+    if (typeof Studio.bindCoverLetterControls === 'function') {
+      Studio.bindCoverLetterControls();
+    }
     if (typeof Studio.bindAtsScanControls === 'function') {
       Studio.bindAtsScanControls();
     }

@@ -1101,12 +1101,532 @@
     return res;
   }
 
+  // ========================================================
+  // 2.4. TẠO NHANH COVER LETTER AI 5 NGÔN NGỮ & XUẤT PDF A4
+  // ========================================================
+  let clPageIndices = [0];
+  let clMode = 'system';
+  let clJobsCache = null;
+  let clSelectedJob = null;
+  let clElapsedTimer = null;
+  let clLastLanguage = 'vi';
+  let clLastJobTitle = '';
+  let clLastCompanyName = '';
+  let clLastCandidateName = '';
+
+  function getCsrfTokenSafe() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+           document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+  }
+
+  function startClTimer(el, baseText) {
+    stopClTimer();
+    let sec = 0;
+    if (el) el.textContent = baseText;
+    clElapsedTimer = setInterval(() => {
+      sec += 1;
+      if (el) el.textContent = `${baseText} (${sec}s)`;
+    }, 1000);
+  }
+
+  function stopClTimer() {
+    if (clElapsedTimer) {
+      clearInterval(clElapsedTimer);
+      clElapsedTimer = null;
+    }
+  }
+
+  // Đọc văn bản sống trên Canvas đúng theo phạm vi trang được chọn
+  function collectCoverLetterLiveText(pageIndices = null) {
+    const parts = [];
+    const pages = appState.documentData?.pages || [];
+    const hasFilter = Array.isArray(pageIndices) && pageIndices.length > 0 && pages.length > 0;
+    const cleanIdx = hasFilter ? normalizePageIndices(pageIndices) : null;
+    const targetPages = cleanIdx
+      ? cleanIdx.map(i => pages[i]).filter(Boolean)
+      : pages;
+
+    // Chỉ bổ sung generalData khi không lọc trang hoặc phạm vi chọn có chứa Trang 1
+    if (!cleanIdx || pages.length <= 1 || cleanIdx.includes(0)) {
+      const g = appState.generalData || {};
+      [g.jobTitle, g.summary].forEach(v => {
+        if (typeof v === 'string' && v.trim()) parts.push(v.trim());
+      });
+    }
+
+    targetPages.forEach(pg => {
+      if (!pg) return;
+      (pg.elements || []).forEach(el => {
+        if (el.type === 'text' && !el.isHidden && !el.isPlaceholder) {
+          const txt = String(el.text || '')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .trim();
+          if (txt.length >= 2) parts.push(txt);
+        }
+      });
+    });
+
+    return [...new Set(parts)].join('\n');
+  }
+
+  function syncCoverLetterFullEditorLink() {
+    const linkEl = document.getElementById('linkCoverLetterFullEditor');
+    if (!linkEl) return;
+    const resumeId = appState.documentId || appState.resumeId || 0;
+    let url = `/CoverLetter?resumeId=${encodeURIComponent(resumeId)}`;
+    if (clMode === 'system' && clSelectedJob && clSelectedJob.jobId) {
+      url += `&jobId=${encodeURIComponent(clSelectedJob.jobId)}`;
+    }
+    linkEl.href = url;
+  }
+
+  function updateCoverLetterWordCount() {
+    const textarea = document.getElementById('clOutputTextarea');
+    const badge = document.getElementById('clWordCountBadge');
+    const btnCopy = document.getElementById('btnCopyCoverLetter');
+    const btnPdf = document.getElementById('btnExportCoverLetterPdf');
+    const text = (textarea?.value || '').trim();
+    const hasText = text.length > 0;
+
+    if (badge) {
+      if (!hasText) {
+        badge.textContent = '0 ký tự';
+      } else {
+        const lang = document.querySelector('input[name="radioClLang"]:checked')?.value || clLastLanguage || 'vi';
+        if (lang === 'ja' || lang === 'zh') {
+          badge.textContent = `${text.length} ký tự`;
+        } else {
+          const words = text.split(/\s+/).filter(Boolean).length;
+          badge.textContent = `${words} từ · ${text.length} ký tự`;
+        }
+      }
+    }
+
+    if (btnCopy) btnCopy.disabled = !hasText;
+    if (btnPdf) btnPdf.disabled = !hasText;
+  }
+
+  function renderClSelectedJobBanner() {
+    const pickerWrap = document.getElementById('clJobPickerWrap');
+    const banner = document.getElementById('clSelectedJobBanner');
+    const titleEl = document.getElementById('clSelectedJobTitle');
+    const compEl = document.getElementById('clSelectedJobCompany');
+    const linkEl = document.getElementById('clSelectedJobSourceLink');
+
+    if (clSelectedJob) {
+      if (pickerWrap) pickerWrap.style.display = 'none';
+      if (banner) banner.style.setProperty('display', 'flex', 'important');
+      if (titleEl) titleEl.textContent = clSelectedJob.jobTitle || 'Vị trí tuyển dụng';
+      if (compEl) compEl.textContent = clSelectedJob.companyName || 'Doanh nghiệp';
+      if (linkEl) {
+        const detailUrl = clSelectedJob.detailUrl || `/Home/Details/${encodeURIComponent(clSelectedJob.jobId || '')}`;
+        linkEl.href = detailUrl;
+        linkEl.style.display = clSelectedJob.jobId ? 'inline-flex' : 'none';
+      }
+    } else {
+      if (pickerWrap) pickerWrap.style.display = 'block';
+      if (banner) banner.style.setProperty('display', 'none', 'important');
+    }
+
+    syncCoverLetterFullEditorLink();
+  }
+
+  function renderClJobPickerList(filterText = '') {
+    const listEl = document.getElementById('clJobPickerList');
+    if (!listEl) return;
+
+    if (!Array.isArray(clJobsCache)) {
+      listEl.innerHTML = '<div class="p-3 text-center text-muted small">Đang tải danh sách việc làm đang tuyển...</div>';
+      return;
+    }
+
+    const q = filterText.trim().toLowerCase();
+    const filtered = q
+      ? clJobsCache.filter(j =>
+          (j.jobTitle || '').toLowerCase().includes(q) ||
+          (j.companyName || '').toLowerCase().includes(q) ||
+          (j.workLocation || '').toLowerCase().includes(q))
+      : clJobsCache;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="p-3 text-center text-muted small">Không tìm thấy vị trí phù hợp. Bạn có thể chuyển sang tab "Dán JD tự do".</div>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    filtered.forEach(j => {
+      const row = document.createElement('div');
+      const isSelected = clSelectedJob && Number(clSelectedJob.jobId) === Number(j.jobId);
+      row.className = `ats-job-row${isSelected ? ' selected' : ''}`;
+      row.innerHTML = `
+        <div style="min-width: 0; flex: 1;">
+          <div class="ats-job-row-title text-truncate">${escapeHtmlSafe(j.jobTitle)}</div>
+          <div class="ats-job-row-sub text-truncate">${escapeHtmlSafe(j.companyName)} · ${escapeHtmlSafe(j.workLocation || 'Việt Nam')}</div>
+        </div>
+        <span class="ats-job-row-tag">${isSelected ? 'Đã chọn' : 'Chọn'}</span>
+      `;
+      row.addEventListener('click', () => {
+        clSelectedJob = j;
+        renderClSelectedJobBanner();
+      });
+      listEl.appendChild(row);
+    });
+  }
+
+  async function ensureClJobsLoaded() {
+    if (Array.isArray(clJobsCache)) {
+      renderClJobPickerList(document.getElementById('clJobSearchInput')?.value || '');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/canvas-studio/ai/jobs?limit=220');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && Array.isArray(data.jobs)) {
+        clJobsCache = data.jobs;
+        renderClJobPickerList(document.getElementById('clJobSearchInput')?.value || '');
+      } else {
+        throw new Error(data.message || 'Không thể tải danh sách việc làm.');
+      }
+    } catch (err) {
+      const listEl = document.getElementById('clJobPickerList');
+      if (listEl) {
+        listEl.innerHTML = `<div class="p-3 text-center text-danger small">${escapeHtmlSafe(err.message)}</div>`;
+      }
+    }
+  }
+
+  function switchClMode(mode) {
+    clMode = mode === 'custom' ? 'custom' : 'system';
+    document.querySelectorAll('#modalCoverLetterStudio .ats-mode-tab[data-cl-mode]').forEach(tab => {
+      tab.classList.toggle('active', tab.getAttribute('data-cl-mode') === clMode);
+    });
+    const paneSys = document.getElementById('clPaneSystem');
+    const paneCustom = document.getElementById('clPaneCustom');
+    if (paneSys) paneSys.style.display = clMode === 'system' ? 'block' : 'none';
+    if (paneCustom) paneCustom.style.display = clMode === 'custom' ? 'block' : 'none';
+    syncCoverLetterFullEditorLink();
+  }
+
+  function renderClPageScope() {
+    renderAiPageScopeBar('clPageScopeBar', clPageIndices, (nextIndices) => {
+      clPageIndices = nextIndices;
+      renderClPageScope();
+    }, { label: 'Phạm vi CV:' });
+  }
+
+  // Hook công khai cho studio-ai-match.js mở thẳng Modal Cover Letter gắn sẵn JD
+  function openCoverLetterModalForJob(job = null, pageIndices = null) {
+    const modal = document.getElementById('modalCoverLetterStudio');
+    if (!modal) return;
+
+    const errBox = document.getElementById('clErrorBox');
+    if (errBox) errBox.style.display = 'none';
+
+    clPageIndices = Array.isArray(pageIndices) && pageIndices.length > 0
+      ? normalizePageIndices(pageIndices)
+      : [getActivePageIndex()];
+    renderClPageScope();
+
+    if (job && job.jobId) {
+      clSelectedJob = job;
+      switchClMode('system');
+      renderClSelectedJobBanner();
+    } else {
+      renderClSelectedJobBanner();
+      syncCoverLetterFullEditorLink();
+    }
+
+    updateCoverLetterWordCount();
+    modal.style.display = 'flex';
+    ensureClJobsLoaded();
+  }
+
+  function bindCoverLetterControls() {
+    const btnOpen = document.getElementById('btnSbAiCoverLetter');
+    const modal = document.getElementById('modalCoverLetterStudio');
+    const btnClose = document.getElementById('btnCloseCoverLetterModal');
+    const btnCancel = document.getElementById('btnCancelCoverLetter');
+    const btnChangeJob = document.getElementById('btnClChangeJob');
+    const searchInput = document.getElementById('clJobSearchInput');
+    const btnGenerate = document.getElementById('btnGenerateCoverLetter');
+    const btnCopy = document.getElementById('btnCopyCoverLetter');
+    const btnExportPdf = document.getElementById('btnExportCoverLetterPdf');
+    const loadingBox = document.getElementById('clLoadingBox');
+    const loadingText = document.getElementById('clLoadingText');
+    const errBox = document.getElementById('clErrorBox');
+    const resultSection = document.getElementById('clResultSection');
+    const outputTextarea = document.getElementById('clOutputTextarea');
+    const providerBadge = document.getElementById('clProviderBadge');
+
+    if (!modal) return;
+
+    function closeClModal() {
+      stopClTimer();
+      modal.style.display = 'none';
+      if (loadingBox) loadingBox.style.display = 'none';
+      if (btnGenerate) btnGenerate.disabled = false;
+    }
+
+    if (btnOpen) {
+      btnOpen.addEventListener('click', () => openCoverLetterModalForJob(clSelectedJob, null));
+    }
+    if (btnClose) btnClose.addEventListener('click', closeClModal);
+    if (btnCancel) btnCancel.addEventListener('click', closeClModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeClModal();
+    });
+
+    document.querySelectorAll('#modalCoverLetterStudio .ats-mode-tab[data-cl-mode]').forEach(tab => {
+      tab.addEventListener('click', () => switchClMode(tab.getAttribute('data-cl-mode')));
+    });
+
+    if (btnChangeJob) {
+      btnChangeJob.addEventListener('click', () => {
+        clSelectedJob = null;
+        renderClSelectedJobBanner();
+        renderClJobPickerList(searchInput?.value || '');
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => renderClJobPickerList(searchInput.value));
+    }
+
+    document.querySelectorAll('input[name="radioClLang"]').forEach(radio => {
+      radio.addEventListener('change', updateCoverLetterWordCount);
+    });
+
+    if (outputTextarea) {
+      outputTextarea.addEventListener('input', updateCoverLetterWordCount);
+    }
+
+    // Tạo thư xin việc bằng AI
+    if (btnGenerate) {
+      btnGenerate.addEventListener('click', async () => {
+        if (errBox) errBox.style.display = 'none';
+
+        const lang = document.querySelector('input[name="radioClLang"]:checked')?.value || 'vi';
+        const tone = document.getElementById('clToneSelect')?.value || 'professional';
+        const customTitle = (document.getElementById('clCustomTitleInput')?.value || '').trim();
+        const customCompany = (document.getElementById('clCustomCompanyInput')?.value || '').trim();
+        const customJd = (document.getElementById('clCustomJdInput')?.value || '').trim();
+
+        if (clMode === 'system' && !(clSelectedJob && clSelectedJob.jobId)) {
+          if (errBox) {
+            errBox.textContent = 'Vui lòng chọn 1 tin tuyển dụng trong danh sách hoặc chuyển sang tab "Dán JD tự do".';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
+        if (clMode === 'custom' && customJd.length < 15) {
+          if (errBox) {
+            errBox.textContent = 'Vui lòng dán nội dung mô tả công việc (JD) tối thiểu 15 ký tự.';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
+
+        const totalPages = (appState.documentData?.pages || []).length;
+        const cleanIndices = normalizePageIndices(clPageIndices);
+        const livePlainText = collectCoverLetterLiveText(cleanIndices);
+        const g = appState.generalData || {};
+        const targetDocId = appState.documentId || appState.resumeId;
+
+        if (loadingBox) loadingBox.style.display = 'block';
+        startClTimer(loadingText, 'Đang sinh thư xin việc bằng AI...');
+        btnGenerate.disabled = true;
+
+        try {
+          const res = await fetch(`/api/canvas-studio/ai/cover-letter/${targetDocId}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': getCsrfTokenSafe()
+            },
+            body: JSON.stringify({
+              jobId: clMode === 'system' ? Number(clSelectedJob.jobId) : null,
+              customJdTitle: clMode === 'custom' ? (customTitle || null) : null,
+              companyName: clMode === 'custom' ? (customCompany || null) : null,
+              customJdText: clMode === 'custom' ? customJd : null,
+              language: lang,
+              tone: tone,
+              pageIndices: (totalPages > 1 && cleanIndices.length < totalPages) ? cleanIndices : null,
+              livePlainText: livePlainText || null,
+              candidateName: (g.fullName || '').trim() || null
+            })
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Không thể sinh thư xin việc bằng AI. Vui lòng thử lại.');
+          }
+
+          clLastLanguage = data.language || lang;
+          clLastJobTitle = data.jobTitle || (clMode === 'system' ? (clSelectedJob?.jobTitle || '') : customTitle);
+          clLastCompanyName = data.companyName || (clMode === 'system' ? (clSelectedJob?.companyName || '') : customCompany);
+          clLastCandidateName = data.candidateName || (g.fullName || '').trim();
+
+          if (outputTextarea) outputTextarea.value = data.content || data.coverLetter || '';
+          if (resultSection) resultSection.style.display = 'block';
+          if (providerBadge) {
+            if (data.provider) {
+              providerBadge.textContent = data.provider;
+              providerBadge.style.display = 'inline-flex';
+            } else {
+              providerBadge.style.display = 'none';
+            }
+          }
+
+          const genBtnSpan = btnGenerate.querySelector('span');
+          if (genBtnSpan) genBtnSpan.textContent = 'Tạo lại thư';
+
+          updateCoverLetterWordCount();
+          resultSection?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = err.message || 'Đã xảy ra lỗi khi tạo thư xin việc.';
+            errBox.style.display = 'block';
+          }
+        } finally {
+          stopClTimer();
+          if (loadingBox) loadingBox.style.display = 'none';
+          btnGenerate.disabled = false;
+        }
+      });
+    }
+
+    // Sao chép nội dung thư hiện tại (kể cả phần đã sửa tay)
+    if (btnCopy) {
+      btnCopy.addEventListener('click', async () => {
+        const text = (outputTextarea?.value || '').trim();
+        if (!text) return;
+
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          }
+        } catch {
+          copied = false;
+        }
+
+        if (!copied && outputTextarea) {
+          outputTextarea.select();
+          try {
+            copied = document.execCommand('copy');
+          } catch {
+            copied = false;
+          }
+        }
+
+        if (copied) {
+          const span = btnCopy.querySelector('span');
+          const oldText = span ? span.textContent : 'Sao chép';
+          if (span) span.textContent = 'Đã sao chép';
+          btnCopy.classList.add('btn-success', 'text-white');
+          btnCopy.classList.remove('btn-outline-secondary');
+          setTimeout(() => {
+            if (span) span.textContent = oldText;
+            btnCopy.classList.remove('btn-success', 'text-white');
+            btnCopy.classList.add('btn-outline-secondary');
+          }, 1800);
+        }
+      });
+    }
+
+    // Xuất PDF A4 qua Playwright Chromium (hỗ trợ font VI/EN/JP/KR/CN)
+    if (btnExportPdf) {
+      btnExportPdf.addEventListener('click', async () => {
+        const content = (outputTextarea?.value || '').trim();
+        if (!content) return;
+        if (errBox) errBox.style.display = 'none';
+
+        const activeLang = document.querySelector('input[name="radioClLang"]:checked')?.value || clLastLanguage || 'vi';
+        const g = appState.generalData || {};
+        const jobTitle = clMode === 'system'
+          ? (clSelectedJob?.jobTitle || clLastJobTitle || '')
+          : ((document.getElementById('clCustomTitleInput')?.value || '').trim() || clLastJobTitle || '');
+        const companyName = clMode === 'system'
+          ? (clSelectedJob?.companyName || clLastCompanyName || '')
+          : ((document.getElementById('clCustomCompanyInput')?.value || '').trim() || clLastCompanyName || '');
+
+        const span = btnExportPdf.querySelector('span');
+        const oldLabel = span ? span.textContent : 'Xuất PDF A4';
+        if (span) span.textContent = 'Đang xuất PDF...';
+        btnExportPdf.disabled = true;
+
+        try {
+          const res = await fetch('/api/canvas-studio/ai/cover-letter/export-pdf', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': getCsrfTokenSafe()
+            },
+            body: JSON.stringify({
+              content: content,
+              language: activeLang,
+              candidateName: (g.fullName || clLastCandidateName || '').trim() || null,
+              candidateTitle: (g.jobTitle || '').trim() || null,
+              candidateEmail: (g.email || '').trim() || null,
+              candidatePhone: (g.phone || '').trim() || null,
+              candidateAddress: (g.address || '').trim() || null,
+              jobTitle: jobTitle || null,
+              companyName: companyName || null
+            })
+          });
+
+          const contentType = res.headers.get('content-type') || '';
+          if (!res.ok || !contentType.includes('application/pdf')) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.message || 'Không thể xuất file PDF A4. Vui lòng thử lại.');
+          }
+
+          const blob = await res.blob();
+          let fileName = `CoverLetter_${activeLang.toUpperCase()}.pdf`;
+          const disposition = res.headers.get('content-disposition') || '';
+          const matchUtf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+          const matchPlain = disposition.match(/filename="?([^";]+)"?/i);
+          if (matchUtf8 && matchUtf8[1]) {
+            fileName = decodeURIComponent(matchUtf8[1]);
+          } else if (matchPlain && matchPlain[1]) {
+            fileName = matchPlain[1];
+          }
+
+          const objectUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = objectUrl;
+          anchor.download = fileName;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } catch (err) {
+          if (errBox) {
+            errBox.textContent = err.message || 'Lỗi khi xuất PDF thư xin việc.';
+            errBox.style.display = 'block';
+          }
+        } finally {
+          if (span) span.textContent = oldLabel;
+          updateCoverLetterWordCount();
+        }
+      });
+    }
+  }
+
   Object.assign(Studio, {
     getActivePageIndex,
     normalizePageIndices,
     renderAiPageScopeBar,
     bindAiTranslationControls,
     bindAiBulletRewriteControls,
+    bindCoverLetterControls,
+    openCoverLetterModalForJob,
     openAiRewriteModal,
     evaluateCvCompleteness,
     scheduleCompletenessRefresh,
