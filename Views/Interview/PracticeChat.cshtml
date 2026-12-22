@@ -1,6 +1,7 @@
 @model DoAnCS.Models.InterviewSession
 @using System.Text.Json
 @using System.Text.RegularExpressions
+@using Newtonsoft.Json
 @using DoAnCS.Models.Dtos
 @using DoAnCS.Services
 @functions {
@@ -72,10 +73,43 @@
     int maxQuestions = ViewBag.MaxQuestions is int mq && mq > 0 ? mq : 3;
     int chatTimeLimitSec = ViewBag.TimeLimitSeconds is int tl && tl > 0 ? tl : 0;
     int chatRemainingSec = ViewBag.RemainingSeconds is int rs && rs >= 0 ? rs : 0;
+    bool chatIsStarted = ViewBag.IsStarted is bool cis && cis;
+    string? chatStartedAtIso = ViewBag.StartedAtIso as string;
+    string? chatDeadlineAtIso = ViewBag.DeadlineAtIso as string;
+    var extractedChatEval = DoAnCS.Models.InterviewFocusHelper.ExtractTelemetry(Model.AiEvaluation);
+    string cleanChatAiEvaluation = ViewBag.CleanAiEvaluation as string ?? extractedChatEval.CleanEvaluation;
+    var chatFocusTelemetry = ViewBag.FocusTelemetry as DoAnCS.Models.FocusTelemetryPayload ?? extractedChatEval.Telemetry;
+    var chatFocusConfigJson = JsonConvert.SerializeObject(new
+    {
+        sessionId = Model.SessionID,
+        modeLabel = "Phỏng vấn Tự luận AI (STAR)",
+        subtitle = (Model.Resume?.Title ?? "Hồ sơ CV") + (Model.Job != null ? $" • {Model.Job.Title}" : string.Empty),
+        questionCountLabel = $"{maxQuestions} câu hỏi",
+        timeLimitSeconds = chatTimeLimitSec,
+        remainingSeconds = chatRemainingSec,
+        isStarted = chatIsStarted,
+        startedAtIso = chatStartedAtIso,
+        deadlineAtIso = chatDeadlineAtIso,
+        markStartedUrl = Url.Action("MarkStarted", "Interview", new { id = Model.SessionID }) ?? $"/Interview/MarkStarted/{Model.SessionID}",
+        exitUrl = Url.Action("Practice", "Interview") ?? "/Interview/Practice",
+        contentRootSelector = "#scvChatExamRoot",
+        labels = new
+        {
+            badgeTitle = "Phòng phỏng vấn AI",
+            startButton = "Sẵn sàng & Vào làm bài",
+            startingButton = "Đang mở phòng phỏng vấn...",
+            exitButton = "Quay lại",
+            resumeFullscreenButton = "Bật lại Toàn màn hình",
+            ruleStartOnce = "Nội dung câu hỏi đang được che. Đồng hồ & Webcam chỉ bắt đầu sau khi bạn bấm Sẵn sàng & Vào làm bài.",
+            ruleFullscreen = "Hệ thống tự động mở chế độ Toàn màn hình để tăng sự tập trung.",
+            ruleNoReset = "Bấm F5 tải lại trang sẽ giữ nguyên hạn chót đã chốt phía máy chủ và không cộng thêm giờ.",
+            ruleNoPenalty = "Thống kê rời tab / thoát Toàn màn hình chỉ để tự đánh giá, tuyệt đối không trừ điểm hay khóa bài."
+        }
+    });
     var sessionFillerSummary = ViewBag.SessionFillerSummary as SessionFillerSummaryDto
         ?? new SessionFillerSummaryDto { Disclaimer = FillerWordAnalysisService.DefaultRecognitionDisclaimer };
     var fillerByMsgId = sessionFillerSummary.Answers.ToDictionary(a => a.MessageId, a => a);
-    var sessionFillerJson = JsonSerializer.Serialize(sessionFillerSummary, new JsonSerializerOptions
+    var sessionFillerJson = System.Text.Json.JsonSerializer.Serialize(sessionFillerSummary, new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     });
@@ -83,12 +117,12 @@
     var sessionWpmSummary = ViewBag.SessionWpmSummary as SessionWpmSummaryDto
         ?? new SessionWpmSummaryDto { Disclaimer = SpeechWpmService.DefaultWpmDisclaimer };
     var wpmByMsgId = sessionWpmSummary.Answers.ToDictionary(a => a.MessageId, a => a.Metrics);
-    var sessionWpmJson = JsonSerializer.Serialize(sessionWpmSummary, new JsonSerializerOptions
+    var sessionWpmJson = System.Text.Json.JsonSerializer.Serialize(sessionWpmSummary, new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     });
     var voiceWpmConfig = ViewBag.VoiceWpmConfig as VoiceWpmOptions ?? new VoiceWpmOptions();
-    var voiceWpmConfigJson = JsonSerializer.Serialize(voiceWpmConfig, new JsonSerializerOptions
+    var voiceWpmConfigJson = System.Text.Json.JsonSerializer.Serialize(voiceWpmConfig, new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     });
@@ -173,7 +207,7 @@
     }
 }
 
-<div class="container-fluid px-lg-4 py-2">
+<div class="container-fluid px-lg-4 py-2" id="scvChatExamRoot">
     <div class="row g-3 position-relative" id="splitChatRow">
         <!-- Khung chính: Chatbox -->
         <div class="@(Model.Status == 1 ? "col-lg-7" : "col-lg-12") transition-all" id="chatMainCol">
@@ -618,6 +652,7 @@
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="speechMetricsJson" id="speechMetricsJsonInput" value="" />
                             <input type="hidden" name="emotionMetricsJson" id="emotionMetricsJsonInput" value="" />
+                            <input type="hidden" name="focusTelemetryJson" id="chatFocusTelemetryJson" value="" />
                             <!-- Thanh trạng thái Voice (STT), điều khiển Webcam & ngôn ngữ giọng nói (1 hàng chuẩn, cân 2 đầu) -->
                             <div id="voiceControlBar" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-1 mb-2 w-100">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -1054,6 +1089,8 @@
                             @await Html.PartialAsync("_EmotionRadarCard", emotionSessionSummary, sideRadarVd)
                         }
 
+                        @await Html.PartialAsync("_FocusTelemetryCard", chatFocusTelemetry)
+
                         <!-- Nhận xét chi tiết của AI (Cuộn bên trong nội dung) -->
                         <div class="text-start bg-light rounded-4 p-3 mb-3 shadow-inner border border-light flex-grow-1" style="overflow-y: auto;">
                             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
@@ -1065,8 +1102,8 @@
                                     <span>Sao chép toàn bộ đánh giá</span>
                                 </button>
                             </div>
-                            <div id="aiEvaluationContent" class="markdown-preview small text-dark" style="line-height: 1.6; white-space: pre-wrap;">@(Model.AiEvaluation ?? "Chưa có nhận xét tổng thể từ AI Mentor.")</div>
-                            <textarea id="rawAiEvaluation" style="display:none;">@Model.AiEvaluation</textarea>
+                            <div id="aiEvaluationContent" class="markdown-preview small text-dark" style="line-height: 1.6; white-space: pre-wrap;">@(!string.IsNullOrWhiteSpace(cleanChatAiEvaluation) ? cleanChatAiEvaluation : "Chưa có nhận xét tổng thể từ AI Mentor.")</div>
+                            <textarea id="rawAiEvaluation" style="display:none;">@cleanChatAiEvaluation</textarea>
                             <textarea id="overallReportRaw" style="display:none;">🎯 BÁO CÁO TỔNG KẾT PHỎNG VẤN (SMARTCV AI INTERVIEW)
 --------------------------------------------------
 🏆 ĐIỂM CHUNG CUỘC: @Model.OverallScore/100đ (@(Model.OverallScore >= 80 ? "XUẤT SẮC - SẴN SÀNG PHỎNG VẤN" : Model.OverallScore >= 60 ? "ĐẠT YÊU CẦU - CẦN TRAU DỒI THÊM" : "CẦN CẢI THIỆN KỸ NĂNG"))
@@ -1078,7 +1115,7 @@
 - Result (Kết quả đo lường): @(hasR ? $"{avgR!.Value:F1}/20đ" : "Chưa chấm")
 
 💡 NHẬN XÉT TỔNG THỂ TỪ TECH LEAD:
-@(Model.AiEvaluation ?? "Chưa có nhận xét tổng thể.")
+@(!string.IsNullOrWhiteSpace(cleanChatAiEvaluation) ? cleanChatAiEvaluation : "Chưa có nhận xét tổng thể.")
 --------------------------------------------------
 (Được đánh giá tự động bởi SmartCV Local AI - Qwen 2.5 3B)</textarea>
                         </div>
@@ -1394,7 +1431,7 @@
                             <i class="fas fa-clipboard-check text-primary me-2" style="margin-right: 10px;"></i>II. Nhận xét & Đánh giá Tổng thể từ Tech Lead
                         </h5>
                         @{
-                            var rawEvalText = Model.AiEvaluation ?? "Chưa có nội dung đánh giá tổng thể cho phiên này.";
+                            var rawEvalText = !string.IsNullOrWhiteSpace(cleanChatAiEvaluation) ? cleanChatAiEvaluation : "Chưa có nội dung đánh giá tổng thể cho phiên này.";
                             var evalBlocks = new List<string>();
                             var evalLines = rawEvalText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
                             var evalSb = new System.Text.StringBuilder();
@@ -2681,6 +2718,7 @@
 </style>
 
 @section Scripts {
+    <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     @if (Model.Status == 0 && enableEmotionTracking)
     {
         <script src="~/js/interview-emotion-coach.js" asp-append-version="true"></script>
@@ -3946,6 +3984,9 @@
                 if (errAlertEl) errAlertEl.classList.add('d-none');
 
                 function restoreDraftOnAiError(message) {
+                    if (window.__scvChatFocusGuard && typeof window.__scvChatFocusGuard.unmarkSubmitting === 'function') {
+                        window.__scvChatFocusGuard.unmarkSubmitting();
+                    }
                     clearInterval(timerInterval);
                     if (userBubble && userBubble.parentNode) userBubble.remove();
                     if (aiBubble && aiBubble.parentNode) aiBubble.remove();
@@ -3964,6 +4005,14 @@
                         alertText.textContent = message || 'Hệ thống AI đang gặp sự cố. Câu trả lời của bạn đã được giữ nguyên, hãy thử gửi lại.';
                         alertBox.classList.remove('d-none');
                     }
+                }
+
+                if (window.__scvChatFocusGuard && typeof window.__scvChatFocusGuard.getPayload === 'function') {
+                    window.__scvChatFocusGuard.markSubmitting();
+                    var ftJson = JSON.stringify(window.__scvChatFocusGuard.getPayload());
+                    formData.set('focusTelemetryJson', ftJson);
+                    var hiddenFocusInput = document.getElementById('chatFocusTelemetryJson');
+                    if (hiddenFocusInput) hiddenFocusInput.value = ftJson;
                 }
 
                 fetch(formElement.action, {
@@ -5555,40 +5604,75 @@
                 }
             }
 
-            // Đồng hồ đếm ngược thời gian dự kiến cho phòng Chat STAR (chỉ nhắc nhở, không xóa ngang câu đang gõ)
+            // Đồng hồ đếm ngược thời gian dự kiến & ExamGuard cho phòng Chat STAR (chỉ chạy giờ & bật Webcam sau khi bấm Bắt đầu)
             var chatTimerBadge = document.getElementById('chatTimerBadge');
             var chatTimerText = document.getElementById('chatTimerText');
-            if (!isFinished && chatTimerBadge && chatTimerText) {
-                var chatRemaining = @chatRemainingSec;
-                var chatTimerHandle = null;
-                function renderChatTimer() {
-                    if (chatRemaining <= 0) {
-                        chatTimerText.textContent = 'Hết giờ dự kiến';
-                        chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
-                        chatTimerBadge.classList.add('bg-danger', 'border-danger');
-                        if (chatTimerHandle) {
-                            clearInterval(chatTimerHandle);
-                            chatTimerHandle = null;
-                        }
-                        return false;
-                    }
-                    var mins = Math.floor(chatRemaining / 60);
-                    var secs = chatRemaining % 60;
-                    chatTimerText.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
-                    if (chatRemaining <= 120) {
-                        chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
-                        chatTimerBadge.classList.add('bg-danger', 'border-danger');
-                    }
-                    return true;
+            var chatRemaining = @chatRemainingSec;
+            var chatTimerHandle = null;
+            var isSessionCompleted = @(Model.Status == 1 ? "true" : "false");
+            var enableEmotionTracking = @(enableEmotionTracking ? "true" : "false");
+
+            function paintChatTimerText(sec) {
+                if (!chatTimerBadge || !chatTimerText) return;
+                if (sec <= 0) {
+                    chatTimerText.textContent = 'Hết giờ dự kiến';
+                    chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
+                    chatTimerBadge.classList.add('bg-danger', 'border-danger');
+                    return;
                 }
-                if (renderChatTimer()) {
-                    chatTimerHandle = setInterval(function () {
-                        chatRemaining--;
-                        if (!renderChatTimer() && chatTimerHandle) {
-                            clearInterval(chatTimerHandle);
-                            chatTimerHandle = null;
+                var mins = Math.floor(sec / 60);
+                var secs = sec % 60;
+                chatTimerText.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+                if (sec <= 120) {
+                    chatTimerBadge.classList.remove('bg-dark', 'border-secondary');
+                    chatTimerBadge.classList.add('bg-danger', 'border-danger');
+                }
+            }
+
+            function startChatTimerAndWebcam(serverRemaining) {
+                if (typeof serverRemaining === 'number' && !isNaN(serverRemaining)) {
+                    chatRemaining = Math.max(0, serverRemaining);
+                }
+                if (!isFinished && chatTimerBadge && chatTimerText) {
+                    paintChatTimerText(chatRemaining);
+                    if (chatTimerHandle) {
+                        clearInterval(chatTimerHandle);
+                        chatTimerHandle = null;
+                    }
+                    if (chatRemaining > 0) {
+                        chatTimerHandle = setInterval(function () {
+                            chatRemaining--;
+                            paintChatTimerText(chatRemaining);
+                            if (chatRemaining <= 0 && chatTimerHandle) {
+                                clearInterval(chatTimerHandle);
+                                chatTimerHandle = null;
+                            }
+                        }, 1000);
+                    }
+                }
+                if (!isSessionCompleted && enableEmotionTracking && window.InterviewWebcamManager && typeof window.InterviewWebcamManager.startAutoWebcam === 'function') {
+                    window.InterviewWebcamManager.startAutoWebcam({
+                        sessionId: @Model.SessionID,
+                        enableEmotionTracking: enableEmotionTracking
+                    });
+                }
+            }
+
+            if (isFinished) {
+                if (window.SmartCvFocusMode) {
+                    window.SmartCvFocusMode.clearSessionStorage(@Model.SessionID);
+                }
+            } else {
+                paintChatTimerText(chatRemaining);
+                var chatFocusConfig = @Html.Raw(chatFocusConfigJson);
+                if (window.SmartCvFocusMode) {
+                    window.__scvChatFocusGuard = window.SmartCvFocusMode.init(Object.assign({}, chatFocusConfig, {
+                        onStart: function (info) {
+                            startChatTimerAndWebcam(info && typeof info.remainingSeconds === 'number' ? info.remainingSeconds : chatRemaining);
                         }
-                    }, 1000);
+                    }));
+                } else {
+                    startChatTimerAndWebcam(chatRemaining);
                 }
             }
 
@@ -5609,16 +5693,6 @@
                     navigator.sendBeacon('/Interview/ReleaseInterviewAi');
                 }
             });
-
-            // Tự động bật Webcam Multimodal Coach khi vào bài Tự luận AI (tôn trọng công tắc Admin EnableEmotionTracking)
-            var isSessionCompleted = @(Model.Status == 1 ? "true" : "false");
-            var enableEmotionTracking = @(enableEmotionTracking ? "true" : "false");
-            if (!isSessionCompleted && enableEmotionTracking && window.InterviewWebcamManager && typeof window.InterviewWebcamManager.startAutoWebcam === 'function') {
-                window.InterviewWebcamManager.startAutoWebcam({
-                    sessionId: @Model.SessionID,
-                    enableEmotionTracking: enableEmotionTracking
-                });
-            }
 
             // Khi mở Modal Báo cáo STAR toàn màn hình -> vẽ lại biểu đồ Radar 5 trục đúng kích thước thực tế
             var starReportModalEl = document.getElementById('starReportFullModal');

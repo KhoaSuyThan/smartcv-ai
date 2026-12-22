@@ -1,10 +1,38 @@
 @model DoAnCS.Models.PracticeCodeViewModel
 @using System.Text.Json
+@using Newtonsoft.Json
 @{
     ViewData["Title"] = "Thực hành Code & Săn lỗi";
     bool isCompleted = Model.Status == 1;
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    string questionsJson = JsonSerializer.Serialize(Model.Questions, jsonOptions);
+    string questionsJson = System.Text.Json.JsonSerializer.Serialize(Model.Questions, jsonOptions);
+    var focusConfigJson = JsonConvert.SerializeObject(new
+    {
+        sessionId = Model.SessionId,
+        modeLabel = "Thực hành Code & Săn lỗi",
+        subtitle = Model.ResumeTitle + (!string.IsNullOrWhiteSpace(Model.JobTitle) ? $" • {Model.JobTitle}" : string.Empty),
+        questionCountLabel = $"{Model.Questions.Count} bài tập",
+        timeLimitSeconds = Model.TimeLimitSeconds,
+        remainingSeconds = Model.RemainingSeconds,
+        isStarted = Model.IsStarted,
+        startedAtIso = Model.StartedAt?.ToString("O"),
+        deadlineAtIso = Model.Deadline?.ToString("O"),
+        markStartedUrl = Url.Action("MarkStarted", "Interview", new { id = Model.SessionId }) ?? $"/Interview/MarkStarted/{Model.SessionId}",
+        exitUrl = Url.Action("Practice", "Interview") ?? "/Interview/Practice",
+        contentRootSelector = "#scvCodeExamRoot",
+        labels = new
+        {
+            badgeTitle = "Phòng thi Thực hành Code",
+            startButton = "Sẵn sàng & Vào làm bài",
+            startingButton = "Đang mở phòng thi...",
+            exitButton = "Quay lại",
+            resumeFullscreenButton = "Bật lại Toàn màn hình",
+            ruleStartOnce = "Đề bài đang được che. Đồng hồ chỉ bắt đầu chạy khi bạn bấm nút Sẵn sàng & Vào làm bài.",
+            ruleFullscreen = "Hệ thống tự động mở chế độ Toàn màn hình chuẩn IDE để tăng sự tập trung.",
+            ruleNoReset = "Bấm F5 tải lại trang sẽ giữ nguyên hạn chót đã chốt phía máy chủ và không cộng thêm giờ.",
+            ruleNoPenalty = "Thống kê thoát Toàn màn hình / rời tab chỉ để tự đánh giá, tuyệt đối không trừ điểm hay khóa bài."
+        }
+    });
 }
 
 @section Styles {
@@ -188,6 +216,56 @@
         .dark-theme .scv-q-pill.is-partial:not(.is-active) {
             color: #fbbf24;
         }
+
+        .scv-q-pill .scv-pill-tick {
+            font-size: 0.68rem;
+            margin-left: 3px;
+        }
+
+        /* Bảng danh sách X/N dạng lưới 3 màu trạng thái cho phòng Code */
+        .scv-list-drawer {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 14px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+        }
+        .scv-drawer-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 7px 10px;
+            border-radius: 10px;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-sub);
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-drawer-item.is-done {
+            background: rgba(16, 185, 129, 0.14);
+            border-color: #10b981;
+            color: #059669;
+        }
+        .scv-drawer-item.is-partial {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: #f59e0b;
+            color: #b45309;
+        }
+        .scv-drawer-item.is-active {
+            box-shadow: 0 0 0 2px #2563eb;
+            border-color: #2563eb;
+        }
+        [data-bs-theme="dark"] .scv-drawer-item.is-done,
+        [data-theme="dark"] .scv-drawer-item.is-done,
+        .dark-theme .scv-drawer-item.is-done { color: #34d399; }
+        [data-bs-theme="dark"] .scv-drawer-item.is-partial,
+        [data-theme="dark"] .scv-drawer-item.is-partial,
+        .dark-theme .scv-drawer-item.is-partial { color: #fbbf24; }
 
         /* Hộp thoại cảnh báo nổi bật khi còn câu chưa làm */
         .scv-warn-modal-content {
@@ -601,7 +679,7 @@
     }
 }
 
-<div class="container-fluid scv-code-shell @(isCompleted ? "px-lg-5 py-4" : "scv-exam-fullscreen")">
+<div id="scvCodeExamRoot" class="container-fluid scv-code-shell @(isCompleted ? "px-lg-5 py-4" : "scv-exam-fullscreen")">
     @Html.AntiForgeryToken()
 
     @if (isCompleted)
@@ -657,6 +735,8 @@
                         </div>
                     </div>
                 </div>
+
+                @await Html.PartialAsync("_FocusTelemetryCard", Model.FocusTelemetry)
 
                 <!-- Điểm theo nhóm kỹ năng gọn gàng -->
                 @if (Model.SkillBreakdown.Any())
@@ -847,6 +927,9 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" id="btnToggleCodeList" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" title="Mở bảng điều hướng toàn bộ bài tập">
+                    <i class="fas fa-th me-1"></i> <span id="codeListBtnText">Danh sách 0/@Model.Questions.Count</span>
+                </button>
                 <span class="small scv-subtext fw-semibold me-1" id="codeProgressSummary">0 / @Model.Questions.Count câu</span>
                 <div id="codeTimerBadge" class="badge bg-dark text-white border border-secondary px-3 py-2 rounded-pill" style="font-size: 0.85rem;">
                     <i class="fas fa-clock me-1 text-warning"></i> <span id="codeTimerText">--:--</span>
@@ -855,6 +938,19 @@
                     <i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm
                 </button>
             </div>
+        </div>
+
+        <!-- Bảng điều hướng Danh sách X/N dạng lưới 3 màu trạng thái -->
+        <div id="codeListDrawer" class="scv-list-drawer d-none scv-no-print">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-bold small"><i class="fas fa-list-check text-primary me-1"></i>Danh sách bài tập (@Model.Questions.Count bài)</div>
+                <div class="d-flex align-items-center flex-wrap gap-3 small scv-subtext">
+                    <span><span class="d-inline-block rounded-circle bg-secondary me-1" style="width:9px;height:9px;"></span>Chưa làm</span>
+                    <span><span class="d-inline-block rounded-circle bg-warning me-1" style="width:9px;height:9px;"></span>Làm dở</span>
+                    <span><span class="d-inline-block rounded-circle bg-success me-1" style="width:9px;height:9px;"></span>Hoàn thành <i class="fas fa-check text-success"></i></span>
+                </div>
+            </div>
+            <div class="row g-2" id="codeListGrid"></div>
         </div>
 
         <!-- Vùng làm bài chính 2 cột mở rộng toàn màn hình -->
@@ -981,6 +1077,7 @@
     <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/shell/shell.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/dockerfile/dockerfile.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/http/http.min.js"></script>
+    <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     @if (!isCompleted)
     {
         <script src="~/js/interview-code-runner.js" asp-append-version="true"></script>
@@ -1183,6 +1280,14 @@
             };
         })();
     </script>
+    @if (isCompleted)
+    {
+        <script>
+            if (window.SmartCvFocusMode) {
+                window.SmartCvFocusMode.clearSessionStorage(@Model.SessionId);
+            }
+        </script>
+    }
     @if (!isCompleted)
     {
         <script>
@@ -1201,11 +1306,13 @@
                 let cmEditor = null;
                 const sessionId = @Model.SessionId;
                 const questions = @Html.Raw(questionsJson);
+                const focusConfig = @Html.Raw(focusConfigJson);
                 let remainingSeconds = @Model.RemainingSeconds;
                 const storageKey = `scv_practice_code_${sessionId}`;
 
                 let currentIdx = 0;
                 let isSubmitting = false;
+                let focusGuard = null;
 
                 const state = {};
                 let savedDraft = {};
@@ -1244,13 +1351,23 @@
                     } catch { }
                 }
 
-                function isQuestionAnswered(q) {
+                // Phân loại 3 màu trạng thái: 'done' (xanh lá + tick), 'partial' (vàng), 'empty' (xám)
+                function getQuestionStatus(q) {
                     const st = state[q.messageId];
-                    if (!st) return false;
+                    if (!st) return 'empty';
                     if (q.kind === 'bughunt') {
-                        return st.selectedLine !== null && st.selectedOptionIndex !== null;
+                        if (st.selectedLine !== null && st.selectedOptionIndex !== null) return 'done';
+                        if (st.selectedLine !== null || st.selectedOptionIndex !== null) return 'partial';
+                        return 'empty';
                     }
-                    return st.hasRun || (st.submittedCode && st.submittedCode.trim() !== (q.starterCode || '').trim());
+                    const unchanged = !st.submittedCode || st.submittedCode.trim() === (q.starterCode || '').trim();
+                    if (st.hasRun && st.totalTests > 0 && st.passedTests === st.totalTests) return 'done';
+                    if (!unchanged || st.hasRun) return 'partial';
+                    return 'empty';
+                }
+
+                function isQuestionAnswered(q) {
+                    return getQuestionStatus(q) === 'done';
                 }
 
                 function ensureCodeMirror() {
@@ -1293,7 +1410,7 @@
                     box.innerHTML = '';
                     let doneCount = 0;
 
-                    questions.forEach((q) => { if (isQuestionAnswered(q)) doneCount++; });
+                    questions.forEach((q) => { if (getQuestionStatus(q) === 'done') doneCount++; });
 
                     const visibleItems = buildPagedIndices(questions.length, currentIdx);
                     visibleItems.forEach((entry) => {
@@ -1311,13 +1428,15 @@
                             });
                         } else {
                             const q = questions[entry];
-                            const st = state[q.messageId];
-                            const done = isQuestionAnswered(q);
-                            const isPartial = !done && q.kind === 'bughunt' && ((st.selectedLine !== null) !== (st.selectedOptionIndex !== null));
+                            const qStatus = getQuestionStatus(q);
+                            const done = qStatus === 'done';
+                            const isPartial = qStatus === 'partial';
                             const shortTag = q.kind === 'code_js' ? 'JS' : q.kind === 'code_python' ? 'Python' : q.kind === 'code_sql' ? 'SQL' : 'Săn lỗi';
                             btn.className = `scv-q-pill ${entry === currentIdx ? 'is-active' : ''} ${done ? 'is-done' : isPartial ? 'is-partial' : ''}`;
-                            btn.textContent = String(entry + 1);
-                            btn.title = `Câu ${entry + 1} • ${shortTag}`;
+                            btn.innerHTML = done
+                                ? `${entry + 1}<i class="fas fa-check scv-pill-tick" aria-hidden="true"></i>`
+                                : String(entry + 1);
+                            btn.title = `Câu ${entry + 1} • ${shortTag} (${done ? 'Hoàn thành' : isPartial ? 'Làm dở' : 'Chưa làm'})`;
                             btn.addEventListener('click', () => {
                                 currentIdx = entry;
                                 renderActiveQuestion();
@@ -1326,8 +1445,34 @@
                         box.appendChild(btn);
                     });
 
+                    const listBtnText = document.getElementById('codeListBtnText');
+                    if (listBtnText) listBtnText.textContent = `Danh sách ${doneCount}/${questions.length}`;
+
+                    const listGrid = document.getElementById('codeListGrid');
+                    if (listGrid) {
+                        listGrid.innerHTML = '';
+                        questions.forEach((q, idx) => {
+                            const qStatus = getQuestionStatus(q);
+                            const shortTag = q.kind === 'code_js' ? 'JS' : q.kind === 'code_python' ? 'PY' : q.kind === 'code_sql' ? 'SQL' : 'Bug';
+                            const col = document.createElement('div');
+                            col.className = 'col-6 col-sm-4 col-md-3 col-xl-2';
+                            const itemBtn = document.createElement('button');
+                            itemBtn.type = 'button';
+                            itemBtn.className = `scv-drawer-item w-100 ${qStatus === 'done' ? 'is-done' : qStatus === 'partial' ? 'is-partial' : ''} ${idx === currentIdx ? 'is-active' : ''}`;
+                            itemBtn.innerHTML = `<span>#${idx + 1} <small class="opacity-75">${shortTag}</small></span>` +
+                                (qStatus === 'done' ? '<i class="fas fa-check text-success"></i>' : (qStatus === 'partial' ? '<i class="fas fa-pen text-warning" style="font-size:0.7rem;"></i>' : '<i class="far fa-circle opacity-50" style="font-size:0.7rem;"></i>'));
+                            itemBtn.addEventListener('click', () => {
+                                currentIdx = idx;
+                                renderActiveQuestion();
+                                document.getElementById('codeListDrawer')?.classList.add('d-none');
+                            });
+                            col.appendChild(itemBtn);
+                            listGrid.appendChild(col);
+                        });
+                    }
+
                     const prog = document.getElementById('codeProgressSummary');
-                    if (prog) prog.textContent = `Đã hoàn thành: ${doneCount} / ${questions.length} câu`;
+                    if (prog) prog.textContent = `Hoàn thành: ${doneCount} / ${questions.length} câu`;
 
                     document.getElementById('btnPrevQ').disabled = currentIdx === 0;
                     document.getElementById('btnNextQ').disabled = currentIdx === questions.length - 1;
@@ -1716,6 +1861,7 @@
                     const payload = {
                         sessionId: sessionId,
                         isAutoSubmit: !!isAutoSubmit,
+                        focusTelemetry: focusGuard ? focusGuard.getPayload() : null,
                         answers: questions.map(q => {
                             const st = state[q.messageId];
                             return {
@@ -1730,6 +1876,7 @@
                         })
                     };
 
+                    if (focusGuard) focusGuard.markSubmitting();
                     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
                     try {
                         const resp = await fetch('@Url.Action("SubmitPracticeCode", "Interview")', {
@@ -1743,13 +1890,16 @@
                         const data = await resp.json();
                         if (data && data.success) {
                             try { localStorage.removeItem(storageKey); } catch { }
+                            if (focusGuard) focusGuard.clearStorage();
                             window.location.href = data.redirectUrl || window.location.href;
                         } else {
+                            if (focusGuard) focusGuard.unmarkSubmitting();
                             alert((data && data.message) || 'Có lỗi xảy ra khi nộp bài.');
                             isSubmitting = false;
                             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
                         }
                     } catch (err) {
+                        if (focusGuard) focusGuard.unmarkSubmitting();
                         alert('Không thể kết nối máy chủ để nộp bài. Vui lòng thử lại.');
                         isSubmitting = false;
                         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
@@ -1761,23 +1911,29 @@
                     else requestManualSubmit();
                 }
 
+                document.getElementById('btnToggleCodeList')?.addEventListener('click', () => {
+                    document.getElementById('codeListDrawer')?.classList.toggle('d-none');
+                });
                 document.getElementById('btnSubmitCodeSession').addEventListener('click', () => requestManualSubmit());
                 document.getElementById('btnConfirmSubmitCode')?.addEventListener('click', () => executeSubmit(false));
 
-                // Đồng hồ đếm ngược: khai báo timerHandle trước updateTimer() để tránh TDZ và tự động nộp bài ngay khi hết giờ (kể cả sau F5)
+                // Đồng hồ đếm ngược: chỉ bắt đầu chạy sau khi bấm Sẵn sàng & Vào làm bài (ExamGuard)
                 let timerHandle = null;
-                function updateTimer() {
-                    const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
-                    const secs = Math.max(0, remainingSeconds) % 60;
+                function paintTimerText(sec) {
+                    const mins = Math.floor(Math.max(0, sec) / 60);
+                    const secs = Math.max(0, sec) % 60;
                     const textEl = document.getElementById('codeTimerText');
                     const badgeEl = document.getElementById('codeTimerBadge');
-                    if (textEl) textEl.textContent = remainingSeconds > 0
+                    if (textEl) textEl.textContent = sec > 0
                         ? `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
                         : 'Hết giờ';
-                    if (badgeEl && remainingSeconds <= 120) {
+                    if (badgeEl && sec <= 120) {
                         badgeEl.classList.remove('bg-dark');
                         badgeEl.classList.add('bg-danger', 'scv-timer-warning');
                     }
+                }
+                function updateTimer() {
+                    paintTimerText(remainingSeconds);
                     if (remainingSeconds <= 0) {
                         if (timerHandle) {
                             clearInterval(timerHandle);
@@ -1788,11 +1944,35 @@
                     }
                     remainingSeconds--;
                 }
+                function startCountdown(serverRemaining) {
+                    if (typeof serverRemaining === 'number' && !Number.isNaN(serverRemaining)) {
+                        remainingSeconds = Math.max(0, serverRemaining);
+                    }
+                    if (timerHandle) {
+                        clearInterval(timerHandle);
+                        timerHandle = null;
+                    }
+                    updateTimer();
+                    if (remainingSeconds > 0) {
+                        timerHandle = setInterval(updateTimer, 1000);
+                    }
+                }
 
                 renderActiveQuestion();
-                updateTimer();
-                if (remainingSeconds > 0) {
-                    timerHandle = setInterval(updateTimer, 1000);
+                paintTimerText(remainingSeconds);
+
+                if (window.SmartCvFocusMode) {
+                    focusGuard = window.SmartCvFocusMode.init(Object.assign({}, focusConfig, {
+                        onStart: (info) => {
+                            startCountdown(info && typeof info.remainingSeconds === 'number' ? info.remainingSeconds : remainingSeconds);
+                            setTimeout(() => { if (cmEditor) cmEditor.refresh(); }, 60);
+                        },
+                        onFullscreenChange: () => {
+                            setTimeout(() => { if (cmEditor) cmEditor.refresh(); }, 60);
+                        }
+                    }));
+                } else {
+                    startCountdown(remainingSeconds);
                 }
             })();
         </script>
