@@ -941,6 +941,11 @@ namespace DoAnCS.Controllers
                     config.ClaudeApiKey = _encryptionService.Encrypt(config.ClaudeApiKey);
                     needsMigration = true;
                 }
+                if (!string.IsNullOrEmpty(config.GitHubApiKey) && !config.GitHubApiKey.StartsWith("ENC:"))
+                {
+                    config.GitHubApiKey = _encryptionService.Encrypt(config.GitHubApiKey);
+                    needsMigration = true;
+                }
                 
                 if (needsMigration)
                 {
@@ -957,6 +962,7 @@ namespace DoAnCS.Controllers
                 DeepSeekApiKey = _encryptionService.Decrypt(config.DeepSeekApiKey ?? string.Empty),
                 GrokApiKey = _encryptionService.Decrypt(config.GrokApiKey ?? string.Empty),
                 ClaudeApiKey = _encryptionService.Decrypt(config.ClaudeApiKey ?? string.Empty),
+                GitHubApiKey = _encryptionService.Decrypt(config.GitHubApiKey ?? string.Empty),
                 ChatbotApiKey = _encryptionService.Decrypt(config.ChatbotApiKey ?? string.Empty),
                 ModelName = AiProviderCatalog.NormalizeForTier(config.ModelName, isPro: false),
                 Temperature = config.Temperature,
@@ -1020,6 +1026,7 @@ namespace DoAnCS.Controllers
                 config.DeepSeekApiKey = _encryptionService.Encrypt(model.DeepSeekApiKey ?? string.Empty);
                 config.GrokApiKey = _encryptionService.Encrypt(model.GrokApiKey ?? string.Empty);
                 config.ClaudeApiKey = _encryptionService.Encrypt(model.ClaudeApiKey ?? string.Empty);
+                config.GitHubApiKey = _encryptionService.Encrypt(model.GitHubApiKey ?? string.Empty);
                 config.ChatbotApiKey = _encryptionService.Encrypt(model.ChatbotApiKey ?? string.Empty); // Key riêng cho chatbox
 
                 // Khóa cứng Tier FREE chỉ chấp nhận nhóm nhà cung cấp miễn phí (Local Ollama, Groq, Gemini)

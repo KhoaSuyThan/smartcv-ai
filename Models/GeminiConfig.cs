@@ -13,6 +13,7 @@ namespace DoAnCS.Models
         public string? DeepSeekApiKey { get; set; }
         public string? GrokApiKey { get; set; }
         public string? ClaudeApiKey { get; set; }
+        public string? GitHubApiKey { get; set; }   // GitHub Personal Access Token (mã hóa AES, nâng giới hạn lên 5.000 req/giờ)
         public string? ChatbotApiKey { get; set; }  // Key riêng cho Chatbox AI (tách quota)
         public string? ModelName { get; set; } = "gemini::gemini-3.5-flash-lite";
         public double Temperature { get; set; } = 0.7;
