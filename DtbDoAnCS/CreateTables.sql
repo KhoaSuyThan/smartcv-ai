@@ -772,6 +772,37 @@ IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Jobs') AND
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Applications') AND name = 'ScreeningAnswersJson')
     ALTER TABLE Applications ADD ScreeningAnswersJson NVARCHAR(MAX) NULL;
 
+-- 44. Bảng Cache Đánh giá GitHub/GitLab 4 trụ cột · 12 tiêu chí & cột GitHub PAT (SMARTCV-77 & SMARTCV-78)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'GitEvaluations')
+BEGIN
+    CREATE TABLE GitEvaluations (
+        Id INT PRIMARY KEY IDENTITY(1,1),
+        ApplicationId INT NULL,
+        ResumeId INT NULL,
+        UserId INT NULL,
+        CompanyId INT NULL,
+        GithubUrl NVARCHAR(500) NOT NULL,
+        NormalizedTarget NVARCHAR(255) NOT NULL,
+        EvalMode NVARCHAR(20) NOT NULL DEFAULT 'rule_basic',
+        OverallScore TINYINT NOT NULL DEFAULT 0,
+        CommitScore TINYINT NULL,
+        BranchScore TINYINT NULL,
+        ReadmeScore TINYINT NULL,
+        HygieneScore TINYINT NULL,
+        MetricsJson NVARCHAR(MAX) NULL,
+        AiReviewJson NVARCHAR(MAX) NULL,
+        EvaluatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CONSTRAINT FK_GitEvaluations_Users FOREIGN KEY (UserId) REFERENCES Users(UserID) ON DELETE SET NULL
+    );
+    CREATE INDEX IX_GitEvaluations_Target_Mode ON GitEvaluations(NormalizedTarget, EvalMode);
+    CREATE INDEX IX_GitEvaluations_ApplicationId ON GitEvaluations(ApplicationId);
+    CREATE INDEX IX_GitEvaluations_ResumeId ON GitEvaluations(ResumeId);
+END;
+
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'GeminiConfigs')
+   AND NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'GitHubApiKey')
+    ALTER TABLE GeminiConfigs ADD GitHubApiKey NVARCHAR(MAX) NULL;
+
 
 
 

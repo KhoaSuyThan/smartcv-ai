@@ -319,6 +319,57 @@ def api_anonymize_text(req: AnonymizeTextRequest):
     """Ẩn danh thông tin định danh cá nhân (PII) từ chuỗi văn bản."""
     return anonymize_text(req.text)
 
+GIT_PROFILE_OR_REPO_RE = re.compile(
+    r"(?<![A-Za-z0-9@._-])(?:https?://)?(?:www\.)?(github\.com|gitlab\.com)/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)(?:/([A-Za-z0-9_.-]+))?",
+    re.IGNORECASE,
+)
+GIT_RESERVED_PATHS = {
+    "features", "explore", "topics", "collections", "events", "sponsors", "pricing",
+    "login", "join", "settings", "notifications", "pulls", "issues", "marketplace", "orgs", "about", "users", "groups",
+}
+
+
+def extract_github_urls_from_pdf(raw_text: str, pdf_bytes: bytes) -> List[str]:
+    """Trích xuất liên kết GitHub & GitLab từ cả text Unicode (trước khi ẩn danh PII) và hyperlink nhúng page.get_links()."""
+    sources = [raw_text or ""]
+    try:
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            import fitz
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+            for page in doc:
+                for lnk in page.get_links() or []:
+                    uri = lnk.get("uri")
+                    if uri:
+                        sources.append(str(uri))
+    except Exception:
+        pass
+
+    repo_links: List[str] = []
+    profile_links: List[str] = []
+    seen = set()
+    for text in sources:
+        for m in GIT_PROFILE_OR_REPO_RE.finditer(text):
+            host = (m.group(1) or "github.com").strip().lower()
+            owner = (m.group(2) or "").strip()
+            repo = (m.group(3) or "").strip().rstrip(".,;)]")
+            if repo.lower().endswith(".git"):
+                repo = repo[:-4]
+            if not owner or owner.lower() in GIT_RESERVED_PATHS:
+                continue
+            url = f"https://{host}/{owner}/{repo}" if repo else f"https://{host}/{owner}"
+            key = url.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if repo:
+                repo_links.append(url)
+            else:
+                profile_links.append(url)
+    return repo_links + profile_links
+
+
 # --- Endpoint: Nhận file PDF, bóc tách 2 cột adaptive, che PII & sinh vector embedding ---
 @app.post("/api/pii/extract-and-anonymize-pdf")
 async def extract_and_anonymize_pdf(
@@ -327,28 +378,30 @@ async def extract_and_anonymize_pdf(
 ):
     """
     Bóc tách text từ file PDF (hỗ trợ layout 1 cột và 2 cột thích ứng),
-    che giấu thông tin định danh cá nhân (PII), phân loại ngôn ngữ,
-    và sinh vector embedding 384 chiều phục vụ tìm kiếm SmartMatch.
+    trích xuất sẵn liên kết GitHub/GitLab trước khi che giấu thông tin định danh cá nhân (PII),
+    phân loại ngôn ngữ, và sinh vector embedding 384 chiều phục vụ tìm kiếm SmartMatch.
     """
     try:
         pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
 
         def _process_pdf_pii():
             raw_text = extract_text_adaptive(pdf_bytes)
+            github_urls = extract_github_urls_from_pdf(raw_text, pdf_bytes)
             clean_result = anonymize_text(raw_text)
             vector = None
             if include_vector and clean_result["clean_text"]:
                 embedding = model.encode(clean_result["clean_text"], convert_to_tensor=False)
                 vector = embedding.tolist()
-            return clean_result, vector
+            return clean_result, vector, github_urls
 
         # PERF-02: Chạy xử lý PDF & embedding nặng CPU trên threadpool tránh block event loop
-        clean_result, vector = await run_in_threadpool(_process_pdf_pii)
+        clean_result, vector, github_urls = await run_in_threadpool(_process_pdf_pii)
 
         return {
             "success": True,
             "filename": file.filename,
             "clean_text": clean_result["clean_text"],
+            "github_urls": github_urls,
             "language": clean_result["language"],
             "word_count": clean_result["word_count"],
             "vector": vector
@@ -360,6 +413,7 @@ async def extract_and_anonymize_pdf(
             "success": False,
             "error": str(e),
             "clean_text": "",
+            "github_urls": [],
             "language": "unknown",
             "word_count": 0,
             "vector": None

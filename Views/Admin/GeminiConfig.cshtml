@@ -11,6 +11,7 @@
     bool hasDeepSeekKey = !string.IsNullOrWhiteSpace(Model.DeepSeekApiKey);
     bool hasGrokKey = !string.IsNullOrWhiteSpace(Model.GrokApiKey);
     bool hasClaudeKey = !string.IsNullOrWhiteSpace(Model.ClaudeApiKey);
+    bool hasGitHubKey = !string.IsNullOrWhiteSpace(Model.GitHubApiKey);
 }
 
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
@@ -106,6 +107,12 @@
                                     <button class="nav-link provider-pill-btn" id="pill-ollama" data-bs-toggle="pill" data-bs-target="#pane-ollama" type="button" role="tab" data-provider="ollama">
                                         <span class="status-dot dot-local"></span>
                                         Local Ollama
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link provider-pill-btn" id="pill-github" data-bs-toggle="pill" data-bs-target="#pane-github" type="button" role="tab" data-provider="github">
+                                        <span class="status-dot @(hasGitHubKey ? "dot-ready" : "dot-empty")" id="dot-github"></span>
+                                        GitHub PAT
                                     </button>
                                 </li>
                             </ul>
@@ -249,6 +256,31 @@
                                         </button>
                                     </div>
                                     <div class="test-key-result mt-2 d-none" id="test-result-ollama"></div>
+                                </div>
+
+                                @* Tab 7: GitHub Personal Access Token (nâng giới hạn chấm Git lên 5.000 req/giờ) *@
+                                <div class="tab-pane fade" id="pane-github" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label fw-bold text-dark mb-0" for="GitHubApiKey">GitHub Personal Access Token (Chấm Git 5.000 lượt/giờ)</label>
+                                        <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="small text-decoration-none">
+                                            Tạo Fine-grained / Classic PAT <i class='bx bx-link-external'></i>
+                                        </a>
+                                    </div>
+                                    <div class="input-group ai-key-group">
+                                        <input type="password" id="GitHubApiKey" name="GitHubApiKey" data-provider-key="github"
+                                               class="form-control ai-key-input"
+                                               value="@Model.GitHubApiKey" placeholder="Nhập GitHub PAT (ghp_... hoặc github_pat_...)">
+                                        <button class="btn ai-eye-btn" type="button" onclick="toggleKeyVisibility('GitHubApiKey', 'icon-GitHubApiKey')" title="Hiện/Ẩn khóa">
+                                            <i class='bx bx-show' id="icon-GitHubApiKey"></i>
+                                        </button>
+                                        <button class="btn ai-test-btn" type="button" onclick="testGitHubPat()">
+                                            <i class='bx bx-bolt-circle'></i><span>Test PAT</span>
+                                        </button>
+                                    </div>
+                                    <div class="small text-muted mt-2">
+                                        Chỉ cần quyền đọc public repos (không cần cấp quyền ghi). Có PAT sẽ mở quét song song Top 5 dự án &amp; đọc danh sách Pinned Repositories.
+                                    </div>
+                                    <div class="test-key-result mt-2 d-none" id="test-result-github"></div>
                                 </div>
                             </div>
                         </div>
@@ -1376,6 +1408,35 @@
             const ind = document.getElementById("typingIndicator");
             if (ind) ind.remove();
             appendMessage("❌ Mất kết nối tới máy chủ.", false);
+        });
+    }
+
+    function testGitHubPat() {
+        const inp = document.getElementById("GitHubApiKey");
+        const box = document.getElementById("test-result-github");
+        const dot = document.getElementById("dot-github");
+        if (!box) return;
+        box.className = "test-key-result mt-2 alert alert-info py-2 px-3 small mb-0";
+        box.textContent = "Đang kiểm tra kết nối và hạn mức GitHub API...";
+        fetch('/api/git-eval/test-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getCsrfToken() },
+            body: JSON.stringify({ token: inp ? inp.value.trim() : "" })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                box.className = "test-key-result mt-2 alert alert-success py-2 px-3 small mb-0";
+                box.textContent = data.message || "Kết nối GitHub PAT thành công!";
+                if (dot) { dot.classList.remove("dot-empty"); dot.classList.add("dot-ready"); }
+            } else {
+                box.className = "test-key-result mt-2 alert alert-warning py-2 px-3 small mb-0";
+                box.textContent = data.message || "Không thể xác thực GitHub PAT.";
+            }
+        })
+        .catch(() => {
+            box.className = "test-key-result mt-2 alert alert-danger py-2 px-3 small mb-0";
+            box.textContent = "Lỗi kết nối máy chủ khi kiểm tra GitHub PAT.";
         });
     }
 

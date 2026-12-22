@@ -26,6 +26,9 @@ BEGIN
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'ClaudeApiKey')
         ALTER TABLE [GeminiConfigs] ADD [ClaudeApiKey] NVARCHAR(MAX) NULL;
 
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'GitHubApiKey')
+        ALTER TABLE [GeminiConfigs] ADD [GitHubApiKey] NVARCHAR(MAX) NULL;
+
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('GeminiConfigs') AND name = 'EnableCloudFallback')
         ALTER TABLE [GeminiConfigs] ADD [EnableCloudFallback] BIT NOT NULL CONSTRAINT [DF_GeminiConfigs_EnableCloudFallback] DEFAULT 1;
 END";

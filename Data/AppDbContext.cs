@@ -49,6 +49,7 @@ namespace DoAnCS.Data
         public DbSet<ResumeViewDailyStat> ResumeViewDailyStats { get; set; } // Thống kê lượt xem CV tổng hợp theo ngày
         public DbSet<ResumeViewDedupKey> ResumeViewDedupKeys { get; set; } // Khóa băm ẩn danh chống trùng lặp lượt xem theo ngày
         public DbSet<CompanyReview> CompanyReviews { get; set; } // Đánh giá Công ty IT ẩn danh theo 5 tiêu chí
+        public DbSet<GitEvaluation> GitEvaluations { get; set; } // Cache 24h kết quả chấm điểm GitHub/GitLab (SMARTCV-77)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -465,6 +466,24 @@ namespace DoAnCS.Data
                       .WithMany()
                       .HasForeignKey(r => r.UserID)
                       .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // Cấu hình bảng Cache Đánh giá GitHub / GitLab (SMARTCV-77 & SMARTCV-78)
+            modelBuilder.Entity<GitEvaluation>(entity =>
+            {
+                entity.HasIndex(g => new { g.NormalizedTarget, g.EvalMode })
+                      .HasDatabaseName("IX_GitEvaluations_Target_Mode");
+
+                entity.HasIndex(g => g.ApplicationId)
+                      .HasDatabaseName("IX_GitEvaluations_ApplicationId");
+
+                entity.HasIndex(g => g.ResumeId)
+                      .HasDatabaseName("IX_GitEvaluations_ResumeId");
+
+                entity.HasOne(g => g.User)
+                      .WithMany()
+                      .HasForeignKey(g => g.UserId)
+                      .OnDelete(DeleteBehavior.SetNull);
             });
         }
     }

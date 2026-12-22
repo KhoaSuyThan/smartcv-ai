@@ -42,6 +42,11 @@ builder.Services.AddHttpClient("VoiceTtsClient", client =>
     var ttsTimeout = builder.Configuration.GetValue<int>("VoiceTts:TimeoutSeconds", 20);
     client.Timeout = TimeSpan.FromSeconds(ttsTimeout);
 });
+builder.Services.AddHttpClient("github", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCV-GitEvaluator/2.0");
+});
 builder.Services.AddSingleton<IOllamaConcurrencyGate, OllamaConcurrencyGate>(); // Giới hạn luồng đồng thời chống nghẽn Ollama Local
 builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
@@ -68,6 +73,7 @@ builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
 builder.Services.AddScoped<ICareerInsightsService, CareerInsightsService>(); // Thống kê lương IT (Hybrid) & Trắc nghiệm định hướng 6 trục
+builder.Services.AddScoped<IGitEvaluationService, GitEvaluationService>(); // Engine chấm GitHub/GitLab 4 trụ cột · 12 tiêu chí (SMARTCV-77)
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
@@ -435,6 +441,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception itPlatformEx)
     {
         Log.Warning(itPlatformEx, "[IT Platform DB Warning] Lỗi đồng bộ CSDL IT-First Platform");
+    }
+
+    try
+    {
+        await GitEvaluationDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Git Evaluation DB] Schema GitEvaluations (SMARTCV-77) đã đồng bộ thành công.");
+    }
+    catch (Exception gitDbEx)
+    {
+        Log.Warning(gitDbEx, "[Git Evaluation DB Warning] Lỗi đồng bộ CSDL GitEvaluations");
     }
 }
 
