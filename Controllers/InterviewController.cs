@@ -614,9 +614,9 @@ namespace DoAnCS.Controllers
                 };
                 int effectiveDurationMinutes = Math.Clamp(durationMinutes ?? suggestedMinutes, 1, 60);
                 int timeLimitSec = effectiveDurationMinutes * 60;
-                DateTime sessionDeadline = DateTime.Now.AddSeconds(timeLimitSec);
 
                 string diagJson = diagnostic != null ? JsonSerializer.Serialize(diagnostic) : "";
+                // Không ghi Deadline tại lúc khởi tạo — chỉ chốt StartedAt/Deadline 1 lần qua POST /Interview/MarkStarted/{id}
                 var session = new InterviewSession
                 {
                     UserID = userId,
@@ -626,8 +626,8 @@ namespace DoAnCS.Controllers
                     Status = 0, // Đang diễn ra
                     CreatedAt = DateTime.Now,
                     AiEvaluation = interviewType == 1 
-                        ? $"TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}|Diagnostic:{diagJson}"
-                        : $"MaxQuestions:{questionCount}|TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}"
+                        ? $"TimeLimit:{timeLimitSec}|Diagnostic:{diagJson}"
+                        : $"MaxQuestions:{questionCount}|TimeLimit:{timeLimitSec}"
                 };
 
                 _context.InterviewSessions.Add(session);
@@ -639,7 +639,7 @@ namespace DoAnCS.Controllers
                     string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
                     var selectedChallenges = _questionBankService.SelectCodeAndBugHuntItems(questionCount, bankContext, out var detectedTags);
 
-                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Tags:{string.Join(",", detectedTags)}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -668,7 +668,7 @@ namespace DoAnCS.Controllers
                     string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
                     var selectedScenarios = _questionBankService.SelectCaseStudyItems(questionCount, bankContext, out var detectedTags);
 
-                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Tags:{string.Join(",", detectedTags)}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -752,8 +752,8 @@ namespace DoAnCS.Controllers
                         targetSkillsList.Add("Kiến trúc ứng dụng và giải quyết bài toán kỹ thuật");
                     }
 
-                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|Deadline:ISO|CloudFallback:0/1
-                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|CloudFallback:{(effectiveCloudFallback ? 1 : 0)}";
+                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|CloudFallback:0/1
+                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|CloudFallback:{(effectiveCloudFallback ? 1 : 0)}";
                     await _context.SaveChangesAsync();
 
                     string primaryTarget = targetSkillsList.First();
@@ -818,6 +818,85 @@ Yêu cầu bắt buộc:
             }
         }
 
+        /// <summary>
+        /// Chốt thời điểm bắt đầu (StartedAt) và hạn chót (Deadline) đúng 1 lần phía server cho cả 4 phòng thi (chống F5 cộng thêm giờ).
+        /// </summary>
+        [HttpPost("/Interview/MarkStarted/{id:int}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkStarted(int id)
+        {
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == id && s.UserID == userId);
+
+            if (session == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy phiên làm bài hợp lệ." });
+            }
+
+            if (session.Status == 1)
+            {
+                return Ok(new
+                {
+                    success = true,
+                    alreadyStarted = true,
+                    alreadyCompleted = true,
+                    remainingSeconds = 0
+                });
+            }
+
+            int defaultLimitSec = 900;
+            if (session.InterviewType == 0)
+            {
+                int maxQ = 3;
+                if (!string.IsNullOrWhiteSpace(session.AiEvaluation))
+                {
+                    foreach (var seg in session.AiEvaluation.Split('|'))
+                    {
+                        if (seg.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
+                            int.TryParse(seg.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
+                        {
+                            maxQ = parsedMax;
+                            break;
+                        }
+                    }
+                }
+                defaultLimitSec = Math.Max(180, maxQ * 240);
+            }
+            else if (session.InterviewType == 1)
+            {
+                int qCount = session.Messages.Count(m => m.Role == "interviewer");
+                defaultLimitSec = Math.Max(60, qCount * 60);
+            }
+            else if (session.InterviewType == 3)
+            {
+                defaultLimitSec = Math.Max(300, session.Messages.Count * 180);
+            }
+            else if (session.InterviewType == 4)
+            {
+                defaultLimitSec = Math.Max(300, session.Messages.Count * 240);
+            }
+
+            var started = InterviewFocusHelper.EnsureStartedOnce(session, defaultLimitSec);
+            if (!started.AlreadyStarted)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new
+            {
+                success = true,
+                alreadyStarted = started.AlreadyStarted,
+                alreadyCompleted = false,
+                startedAt = started.StartedAt.ToString("O"),
+                deadlineAt = started.DeadlineAt.ToString("O"),
+                timeLimitSeconds = started.TimeLimitSeconds,
+                remainingSeconds = started.RemainingSeconds
+            });
+        }
+
         // Màn hình chat tự luận tương tác 1-1
         [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> PracticeChat(int sessionId)
@@ -839,33 +918,41 @@ Yêu cầu bắt buộc:
 
             // Đọc cấu hình số câu hỏi & giới hạn thời gian từ AiEvaluation (nếu phiên đang diễn ra)
             int maxQuestions = 3;
-            int chatTimeLimitSec = 0;
-            int chatRemainingSec = 0;
             if (session.Status == 0 && !string.IsNullOrWhiteSpace(session.AiEvaluation))
             {
-                var segments = session.AiEvaluation.Split('|');
-                foreach (var seg in segments)
+                foreach (var seg in session.AiEvaluation.Split('|'))
                 {
                     if (seg.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
                         int.TryParse(seg.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
                     {
                         maxQuestions = parsedMax;
-                    }
-                    else if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
-                             int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
-                    {
-                        chatTimeLimitSec = parsedLimit;
-                    }
-                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
-                             DateTime.TryParse(seg.Substring("Deadline:".Length), null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime parsedDl))
-                    {
-                        chatRemainingSec = Math.Max(0, (int)(parsedDl - DateTime.Now).TotalSeconds);
+                        break;
                     }
                 }
             }
+            var chatTiming = session.Status == 0
+                ? InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, maxQuestions * 240)
+                : new SessionTimingInfo(0, null, null, true);
+            int chatTimeLimitSec = session.Status == 0 ? chatTiming.TimeLimitSeconds : 0;
+            int chatRemainingSec = session.Status == 0
+                ? (chatTiming.IsStarted && chatTiming.DeadlineAt.HasValue
+                    ? Math.Max(0, (int)Math.Ceiling((chatTiming.DeadlineAt.Value - DateTime.Now).TotalSeconds))
+                    : chatTiming.TimeLimitSeconds)
+                : 0;
+
             ViewBag.MaxQuestions = maxQuestions;
             ViewBag.TimeLimitSeconds = chatTimeLimitSec;
             ViewBag.RemainingSeconds = chatRemainingSec;
+            ViewBag.IsStarted = chatTiming.IsStarted;
+            ViewBag.StartedAtIso = chatTiming.StartedAt?.ToString("O");
+            ViewBag.DeadlineAtIso = chatTiming.DeadlineAt?.ToString("O");
+
+            if (session.Status == 1)
+            {
+                var (cleanEval, focusTel) = InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation);
+                ViewBag.CleanAiEvaluation = cleanEval;
+                ViewBag.FocusTelemetry = focusTel;
+            }
 
             // Tổng hợp số liệu phân tích từ ngập ngừng & tốc độ nói WPM trên các câu trả lời đã lưu (SMARTCV-25, SMARTCV-24)
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
@@ -910,7 +997,7 @@ Yêu cầu bắt buộc:
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AiApiPolicy")]
-        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null, string? emotionMetricsJson = null)
+        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null, string? emotionMetricsJson = null, string? focusTelemetryJson = null)
         {
             int userId = CurrentUserId;
 
@@ -1249,7 +1336,13 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                     ? sumRes.Content.Trim()
                     : $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn{(session.Job != null ? $" cho vị trí {session.Job.Title}" : "")} với điểm trung bình {session.OverallScore}/100 (S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20). Lưu ý: Phần nhận xét tổng kết tự động từ AI tạm gián đoạn ({sumRes.Content}).";
 
-                session.AiEvaluation = finalEvaluation;
+                var chatSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, maxQuestions * 240);
+                var chatFocusTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                    InterviewFocusHelper.TryDeserialize(focusTelemetryJson),
+                    chatSubmitTiming.StartedAt ?? session.CreatedAt,
+                    session.CompletedAt,
+                    chatSubmitTiming.TimeLimitSeconds);
+                session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(finalEvaluation, chatFocusTelemetry);
                 await _context.SaveChangesAsync();
 
                 // PERF-03: Không xả VRAM Ollama toàn cục tại đây; Ollama tự quản lý keep_alive cho nhiều phiên đồng thời
@@ -1781,46 +1874,12 @@ Yêu cầu bắt buộc:
             var interviewerMsgs = session.Messages.Where(m => m.Role == "interviewer").OrderBy(m => m.CreatedAt).ToList();
             var candidateMsgs = session.Messages.Where(m => m.Role == "candidate").OrderBy(m => m.CreatedAt).ToList();
 
-            DateTime? parsedDeadline = null;
-            int parsedTimeLimitSec = 0;
-            if (!string.IsNullOrEmpty(session.AiEvaluation))
-            {
-                if (session.AiEvaluation.Contains("TimeLimit:"))
-                {
-                    try
-                    {
-                        int tlIdx = session.AiEvaluation.IndexOf("TimeLimit:") + "TimeLimit:".Length;
-                        string tlStr = session.AiEvaluation.Substring(tlIdx).Trim();
-                        int endIdx = tlStr.IndexOf("|");
-                        if (endIdx > 0) tlStr = tlStr.Substring(0, endIdx);
-                        if (int.TryParse(tlStr, out int parsedLimit) && parsedLimit > 0)
-                        {
-                            parsedTimeLimitSec = parsedLimit;
-                        }
-                    }
-                    catch { }
-                }
+            var quizTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(60, interviewerMsgs.Count * 60));
+            DateTime? parsedDeadline = quizTiming.DeadlineAt;
+            int parsedTimeLimitSec = quizTiming.TimeLimitSeconds;
 
-                if (session.AiEvaluation.Contains("Deadline:"))
-                {
-                    try
-                    {
-                        int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
-                        string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
-                        int endIdx = dlStr.IndexOf("|");
-                        if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
-
-                        if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dl))
-                        {
-                            parsedDeadline = dl;
-                        }
-                    }
-                    catch { }
-                }
-            }
-
-            // KIỂM SOÁT THỜI GIAN KHI TRUY CẬP: Tự động đóng phiên nếu người dùng rời trang và quay lại sau khi đã hết giờ
-            if (session.Status == 0 && parsedDeadline.HasValue && DateTime.Now > parsedDeadline.Value.AddSeconds(15))
+            // KIỂM SOÁT THỜI GIAN KHI TRUY CẬP: Chỉ tự động đóng phiên nếu ĐÃ BẮT ĐẦU và quá hạn chót
+            if (session.Status == 0 && quizTiming.IsStarted && parsedDeadline.HasValue && DateTime.Now > parsedDeadline.Value.AddSeconds(15))
             {
                 session.Status = 1; // Khóa phiên làm bài
                 session.CompletedAt = parsedDeadline.Value;
@@ -1848,6 +1907,10 @@ Yêu cầu bắt buộc:
                 catch { }
             }
 
+            var (cleanQuizEval, quizFocusTelemetry) = session.Status == 1
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (session.AiEvaluation ?? string.Empty, null);
+
             var vm = new PracticeQuizViewModel
             {
                 SessionID = session.SessionID,
@@ -1855,15 +1918,18 @@ Yêu cầu bắt buộc:
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = session.AiEvaluation,
+                AiEvaluation = session.Status == 1 ? cleanQuizEval : session.AiEvaluation,
                 AiProvider = interviewerMsgs.FirstOrDefault()?.AiProvider ?? "Local AI (Ollama)",
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
                 Deadline = parsedDeadline,
-                TotalTimeSeconds = parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60,
-                RemainingSeconds = parsedDeadline.HasValue 
-                    ? Math.Max(0, (int)(parsedDeadline.Value - DateTime.Now).TotalSeconds)
-                    : (parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60),
+                IsStarted = quizTiming.IsStarted,
+                StartedAt = quizTiming.StartedAt,
+                TotalTimeSeconds = parsedTimeLimitSec,
+                RemainingSeconds = quizTiming.IsStarted && parsedDeadline.HasValue
+                    ? Math.Max(0, (int)Math.Ceiling((parsedDeadline.Value - DateTime.Now).TotalSeconds))
+                    : parsedTimeLimitSec,
+                FocusTelemetry = quizFocusTelemetry,
                 SkillDiagnostic = skillDiagnostic
             };
 
@@ -1954,7 +2020,11 @@ Yêu cầu bắt buộc:
                 bool isAutoSubmittedOverdue = !string.IsNullOrEmpty(session.AiEvaluation) &&
                     (session.AiEvaluation.Contains("hết giờ") || session.AiEvaluation.Contains("quá thời gian"));
                 int durationSec = 0;
-                if (session.CompletedAt.HasValue && session.CompletedAt > session.CreatedAt)
+                if (quizFocusTelemetry != null && quizFocusTelemetry.ActualDurationSeconds > 0)
+                {
+                    durationSec = quizFocusTelemetry.ActualDurationSeconds;
+                }
+                else if (session.CompletedAt.HasValue && session.CompletedAt > session.CreatedAt)
                 {
                     durationSec = (int)(session.CompletedAt.Value - session.CreatedAt).TotalSeconds;
                 }
@@ -2003,7 +2073,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SubmitQuizAnswer(int sessionId, Dictionary<int, string> answers)
+        public async Task<IActionResult> SubmitQuizAnswer(int sessionId, Dictionary<int, string> answers, string? focusTelemetryJson = null)
         {
             int userId = CurrentUserId;
             var session = await _context.InterviewSessions
@@ -2030,26 +2100,15 @@ Yêu cầu bắt buộc:
             }
 
             // Kiểm tra giới hạn thời gian phía Server (Server-side Timer Deadline Check)
+            var quizSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(60, totalQuestions * 60));
             bool isOverdue = false;
-            if (!string.IsNullOrEmpty(session.AiEvaluation) && session.AiEvaluation.Contains("Deadline:"))
+            if (quizSubmitTiming.IsStarted && quizSubmitTiming.DeadlineAt.HasValue)
             {
-                try
+                // Cho phép thêm 15 giây đệm (Grace Buffer) để bù độ trễ mạng Internet
+                if (DateTime.Now > quizSubmitTiming.DeadlineAt.Value.AddSeconds(15))
                 {
-                    int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
-                    string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
-                    int endIdx = dlStr.IndexOf("|");
-                    if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
-
-                    if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var deadline))
-                    {
-                        // Cho phép thêm 15 giây đệm (Grace Buffer) để bù độ trễ mạng Internet
-                        if (DateTime.Now > deadline.AddSeconds(15))
-                        {
-                            isOverdue = true;
-                        }
-                    }
+                    isOverdue = true;
                 }
-                catch { }
             }
 
             var validLabels = new HashSet<string> { "A", "B", "C", "D" };
@@ -2107,16 +2166,25 @@ Yêu cầu bắt buộc:
                 session.CompletedAt = DateTime.Now;
                 session.OverallScore = (int)Math.Round((double)correctCount / totalQuestions * 100);
 
+                string quizEvalText;
                 if (isOverdue)
                 {
-                    session.AiEvaluation = $"Kết quả bài thi trắc nghiệm (Tự động nộp khi hết giờ): Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
+                    quizEvalText = $"Kết quả bài thi trắc nghiệm (Tự động nộp khi hết giờ): Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
                     TempData["WarningMessage"] = $"Thời gian làm bài đã kết thúc! Hệ thống đã tự động lưu và chấm điểm bài thi của bạn ({correctCount}/{totalQuestions} câu đúng - {session.OverallScore}%). Những câu chưa làm được tính 0 điểm.";
                 }
                 else
                 {
-                    session.AiEvaluation = $"Kết quả bài thi trắc nghiệm: Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
+                    quizEvalText = $"Kết quả bài thi trắc nghiệm: Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
                     TempData["SuccessMessage"] = $"Đã nộp bài trắc nghiệm thành công! Bạn đạt {correctCount}/{totalQuestions} câu ({session.OverallScore}%).";
                 }
+
+                // Lưu thống kê tập trung chỉ để tham khảo tự luyện (tuyệt đối không trừ điểm / không khóa bài)
+                var quizTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                    InterviewFocusHelper.TryDeserialize(focusTelemetryJson),
+                    quizSubmitTiming.StartedAt ?? session.CreatedAt,
+                    session.CompletedAt,
+                    quizSubmitTiming.TimeLimitSeconds);
+                session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(quizEvalText, quizTelemetry);
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
@@ -2556,7 +2624,7 @@ Tóm tắt CV của Ứng viên:
                 sessionId = session.SessionID,
                 candidateName = session.Resume.FullName,
                 overallScore = session.OverallScore,
-                aiEvaluation = session.AiEvaluation,
+                aiEvaluation = InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation).CleanEvaluation,
                 status = session.Status,
                 messages = messages.Select(m => new
                 {
@@ -3915,28 +3983,19 @@ THÔNG TIN ỨNG VIÊN:
             return string.Join(" ", parts);
         }
 
-        private static (int timeLimitSec, int remainingSec, List<string> tags) ParseBankSessionMetadata(InterviewSession session, int defaultSeconds)
+        private static (int timeLimitSec, int remainingSec, bool isStarted, DateTime? startedAt, DateTime? deadlineAt, List<string> tags) ParseBankSessionMetadata(InterviewSession session, int defaultSeconds)
         {
-            int timeLimit = defaultSeconds;
-            int remaining = defaultSeconds;
+            var timing = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, defaultSeconds);
+            int remaining = timing.IsStarted && timing.DeadlineAt.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((timing.DeadlineAt.Value - DateTime.Now).TotalSeconds))
+                : timing.TimeLimitSeconds;
             var tags = new List<string>();
 
             if (!string.IsNullOrWhiteSpace(session.AiEvaluation))
             {
-                var segments = session.AiEvaluation.Split('|');
-                foreach (var seg in segments)
+                foreach (var seg in session.AiEvaluation.Split('|'))
                 {
-                    if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
-                        int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
-                    {
-                        timeLimit = parsedLimit;
-                    }
-                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
-                             DateTime.TryParse(seg.Substring("Deadline:".Length), out DateTime deadline))
-                    {
-                        remaining = Math.Max(0, (int)(deadline - DateTime.Now).TotalSeconds);
-                    }
-                    else if (seg.StartsWith("Tags:", StringComparison.OrdinalIgnoreCase))
+                    if (seg.StartsWith("Tags:", StringComparison.OrdinalIgnoreCase))
                     {
                         var rawTags = seg.Substring("Tags:".Length);
                         if (!string.IsNullOrWhiteSpace(rawTags))
@@ -3947,7 +4006,7 @@ THÔNG TIN ỨNG VIÊN:
                 }
             }
 
-            return (timeLimit, remaining, tags);
+            return (timing.TimeLimitSeconds, remaining, timing.IsStarted, timing.StartedAt, timing.DeadlineAt, tags);
         }
 
         private static string FormatSessionDuration(DateTime start, DateTime? end)
@@ -3979,7 +4038,10 @@ THÔNG TIN ỨNG VIÊN:
 
             bool isCompleted = session.Status == 1;
             var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
-            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 180));
+            var (timeLimitSec, remainingSec, isStarted, startedAt, deadlineAt, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 180));
+            var (cleanCodeEval, codeFocusTelemetry) = isCompleted
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (string.Empty, null);
 
             var vm = new PracticeCodeViewModel
             {
@@ -3989,13 +4051,19 @@ THÔNG TIN ỨNG VIÊN:
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                AiEvaluation = isCompleted ? cleanCodeEval : null,
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
+                IsStarted = isStarted,
+                StartedAt = startedAt,
+                Deadline = deadlineAt,
                 TimeLimitSeconds = timeLimitSec,
                 RemainingSeconds = isCompleted ? 0 : remainingSec,
+                FocusTelemetry = codeFocusTelemetry,
                 DetectedTags = detectedTags,
-                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+                DurationFormatted = codeFocusTelemetry != null && codeFocusTelemetry.ActualDurationSeconds > 0
+                    ? codeFocusTelemetry.ActualDurationFormatted
+                    : FormatSessionDuration(session.CreatedAt, session.CompletedAt)
             };
 
             var skillBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -4200,11 +4268,12 @@ THÔNG TIN ỨNG VIÊN:
                 if (score >= 70) passedCount++;
             }
 
+            var codeSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(300, session.Messages.Count * 180));
             int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
             session.OverallScore = overall;
             session.Status = 1;
             session.CompletedAt = DateTime.Now;
-            session.AiEvaluation = overall >= 80
+            string codeEvalText = overall >= 80
                 ? $"Năng lực thực chiến xuất sắc! Đạt yêu cầu {passedCount}/{scores.Count} bài Code & Săn lỗi (Điểm tổng: {overall}/100)."
                 : overall >= 55
                     ? $"Nắm được nền tảng lập trình & gỡ lỗi ({passedCount}/{scores.Count} bài đạt). Cần luyện thêm trường hợp biên và tối ưu truy vấn."
@@ -4212,8 +4281,15 @@ THÔNG TIN ỨNG VIÊN:
 
             if (request.IsAutoSubmit)
             {
-                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+                codeEvalText = "[Tự động nộp khi hết giờ] " + codeEvalText;
             }
+
+            var codeTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                request.FocusTelemetry,
+                codeSubmitTiming.StartedAt ?? session.CreatedAt,
+                session.CompletedAt,
+                codeSubmitTiming.TimeLimitSeconds);
+            session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(codeEvalText, codeTelemetry);
 
             await _context.SaveChangesAsync();
             return Ok(new { success = true, overallScore = overall, redirectUrl });
@@ -4241,7 +4317,10 @@ THÔNG TIN ỨNG VIÊN:
 
             bool isCompleted = session.Status == 1;
             var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
-            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 240));
+            var (timeLimitSec, remainingSec, isStarted, startedAt, deadlineAt, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 240));
+            var (cleanCaseEval, caseFocusTelemetry) = isCompleted
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (string.Empty, null);
 
             var vm = new PracticeCaseStudyViewModel
             {
@@ -4251,13 +4330,19 @@ THÔNG TIN ỨNG VIÊN:
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                AiEvaluation = isCompleted ? cleanCaseEval : null,
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
+                IsStarted = isStarted,
+                StartedAt = startedAt,
+                Deadline = deadlineAt,
                 TimeLimitSeconds = timeLimitSec,
                 RemainingSeconds = isCompleted ? 0 : remainingSec,
+                FocusTelemetry = caseFocusTelemetry,
                 DetectedTags = detectedTags,
-                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+                DurationFormatted = caseFocusTelemetry != null && caseFocusTelemetry.ActualDurationSeconds > 0
+                    ? caseFocusTelemetry.ActualDurationFormatted
+                    : FormatSessionDuration(session.CreatedAt, session.CompletedAt)
             };
 
             var domainBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -4451,11 +4536,12 @@ THÔNG TIN ỨNG VIÊN:
                 if (score >= 75) strongCount++;
             }
 
+            var caseSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(300, session.Messages.Count * 240));
             int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
             session.OverallScore = overall;
             session.Status = 1;
             session.CompletedAt = DateTime.Now;
-            session.AiEvaluation = overall >= 80
+            string caseEvalText = overall >= 80
                 ? $"Tư duy giải quyết vấn đề & ra quyết định rất vững ({strongCount}/{scores.Count} tình huống đạt mức tốt, tổng {overall}/100)."
                 : overall >= 55
                     ? $"Quyết định ở mức hợp lý ({overall}/100). Hãy chú ý cân bằng hơn giữa tính khả thi ngắn hạn và quản trị rủi ro dài hạn."
@@ -4463,8 +4549,15 @@ THÔNG TIN ỨNG VIÊN:
 
             if (request.IsAutoSubmit)
             {
-                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+                caseEvalText = "[Tự động nộp khi hết giờ] " + caseEvalText;
             }
+
+            var caseTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                request.FocusTelemetry,
+                caseSubmitTiming.StartedAt ?? session.CreatedAt,
+                session.CompletedAt,
+                caseSubmitTiming.TimeLimitSeconds);
+            session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(caseEvalText, caseTelemetry);
 
             await _context.SaveChangesAsync();
             return Ok(new { success = true, overallScore = overall, redirectUrl });

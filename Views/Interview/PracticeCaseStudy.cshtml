@@ -1,11 +1,39 @@
 @model DoAnCS.Models.PracticeCaseStudyViewModel
 @using System.Text.Json
 @using System.Globalization
+@using Newtonsoft.Json
 @{
     ViewData["Title"] = "Tình huống Thực tế";
     bool isCompleted = Model.Status == 1;
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    string scenariosJson = JsonSerializer.Serialize(Model.Scenarios, jsonOptions);
+    string scenariosJson = System.Text.Json.JsonSerializer.Serialize(Model.Scenarios, jsonOptions);
+    var caseFocusConfigJson = JsonConvert.SerializeObject(new
+    {
+        sessionId = Model.SessionId,
+        modeLabel = "Tình huống Thực tế (Case Study)",
+        subtitle = Model.ResumeTitle + (!string.IsNullOrWhiteSpace(Model.JobTitle) ? $" • {Model.JobTitle}" : string.Empty),
+        questionCountLabel = $"{Model.Scenarios.Count} tình huống",
+        timeLimitSeconds = Model.TimeLimitSeconds,
+        remainingSeconds = Model.RemainingSeconds,
+        isStarted = Model.IsStarted,
+        startedAtIso = Model.StartedAt?.ToString("O"),
+        deadlineAtIso = Model.Deadline?.ToString("O"),
+        markStartedUrl = Url.Action("MarkStarted", "Interview", new { id = Model.SessionId }) ?? $"/Interview/MarkStarted/{Model.SessionId}",
+        exitUrl = Url.Action("Practice", "Interview") ?? "/Interview/Practice",
+        contentRootSelector = "#scvCaseExamRoot",
+        labels = new
+        {
+            badgeTitle = "Phòng thi Case Study",
+            startButton = "Sẵn sàng & Vào làm bài",
+            startingButton = "Đang mở phòng thi...",
+            exitButton = "Quay lại",
+            resumeFullscreenButton = "Bật lại Toàn màn hình",
+            ruleStartOnce = "Đề tình huống đang được che. Đồng hồ chỉ bắt đầu chạy khi bạn bấm Sẵn sàng & Vào làm bài.",
+            ruleFullscreen = "Hệ thống tự động mở chế độ Toàn màn hình để tăng sự tập trung.",
+            ruleNoReset = "Bấm F5 tải lại trang sẽ giữ nguyên hạn chót đã chốt phía máy chủ và không cộng thêm giờ.",
+            ruleNoPenalty = "Thống kê rời tab / thoát Toàn màn hình chỉ để tự đánh giá, tuyệt đối không trừ điểm hay khóa bài."
+        }
+    });
 
     // Tính toán hình học SVG Radar 4 trụ cột sắc nét (viewBox 460x350, tâm 230,175, bán kính 116)
     double cx = 230, cy = 175, maxR = 116;
@@ -319,6 +347,50 @@
         .dark-theme .scv-sc-pill.is-partial:not(.is-active) {
             color: #fbbf24;
         }
+        .scv-sc-pill .scv-pill-tick { font-size: 0.68rem; margin-left: 3px; }
+        .scv-list-drawer {
+            background: var(--scv-card-bg);
+            border: 1px solid var(--scv-card-border);
+            border-radius: 14px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+        }
+        .scv-drawer-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid var(--scv-card-border);
+            background: var(--scv-surface-muted);
+            color: var(--scv-text-sub);
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .scv-drawer-item.is-done {
+            background: rgba(16, 185, 129, 0.14);
+            border-color: #10b981;
+            color: #059669;
+        }
+        .scv-drawer-item.is-partial {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: #f59e0b;
+            color: #b45309;
+        }
+        .scv-drawer-item.is-active {
+            box-shadow: 0 0 0 2px #2563eb;
+            border-color: #2563eb;
+        }
+        [data-bs-theme="dark"] .scv-drawer-item.is-done,
+        [data-theme="dark"] .scv-drawer-item.is-done,
+        .dark-theme .scv-drawer-item.is-done { color: #34d399; }
+        [data-bs-theme="dark"] .scv-drawer-item.is-partial,
+        [data-theme="dark"] .scv-drawer-item.is-partial,
+        .dark-theme .scv-drawer-item.is-partial { color: #fbbf24; }
 
         /* Hộp thoại cảnh báo nổi bật khi còn câu chưa làm */
         .scv-warn-modal-content {
@@ -526,7 +598,7 @@
     }
 }
 
-<div class="container-fluid scv-case-shell @(isCompleted ? "px-lg-4 py-3" : "scv-exam-fullscreen")">
+<div id="scvCaseExamRoot" class="container-fluid scv-case-shell @(isCompleted ? "px-lg-4 py-3" : "scv-exam-fullscreen")">
     @Html.AntiForgeryToken()
 
     @if (isCompleted)
@@ -580,6 +652,8 @@
                         </div>
                     </div>
                 </div>
+
+                @await Html.PartialAsync("_FocusTelemetryCard", Model.FocusTelemetry)
 
                 <!-- Phân tích 4 trụ cột gọn đẹp (SVG Radar + 4 thanh điểm, giữ 2 cột khi in A4) -->
                 <div class="row g-3 align-items-center py-3 border-top border-bottom mb-3 scv-print-two-col" style="border-color: var(--scv-card-border) !important;">
@@ -800,6 +874,9 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" id="btnToggleCaseList" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" title="Mở bảng điều hướng tình huống 3 màu">
+                    <i class="fas fa-th me-1"></i> <span id="caseListBtnText">Danh sách 0/@Model.Scenarios.Count</span>
+                </button>
                 <span class="small scv-subtext fw-semibold me-1" id="caseProgressSummary">0 / @(Model.Scenarios.Count * 3) bước</span>
                 <div id="caseTimerBadge" class="badge bg-dark text-white border border-secondary px-3 py-2 rounded-pill" style="font-size: 0.85rem;">
                     <i class="fas fa-clock me-1 text-warning"></i> <span id="caseTimerText">--:--</span>
@@ -808,6 +885,19 @@
                     <i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm
                 </button>
             </div>
+        </div>
+
+        <!-- Bảng điều hướng 3 màu trạng thái (0/3 xám, 1-2/3 vàng, 3/3 xanh lá + tick) -->
+        <div id="caseListDrawer" class="scv-list-drawer d-none scv-no-print">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-bold small"><i class="fas fa-list-check text-primary me-1"></i>Bảng điều hướng tình huống (@Model.Scenarios.Count tình huống)</div>
+                <div class="d-flex align-items-center flex-wrap gap-3 small scv-subtext">
+                    <span><span class="d-inline-block rounded-circle bg-secondary me-1" style="width:9px;height:9px;"></span>Chưa làm (0/3)</span>
+                    <span><span class="d-inline-block rounded-circle bg-warning me-1" style="width:9px;height:9px;"></span>Làm dở (1-2/3)</span>
+                    <span><span class="d-inline-block rounded-circle bg-success me-1" style="width:9px;height:9px;"></span>Hoàn thành (3/3) <i class="fas fa-check text-success"></i></span>
+                </div>
+            </div>
+            <div class="row g-2" id="caseListGrid"></div>
         </div>
 
         <!-- Khung bối cảnh + 3 bước quyết định -->
@@ -890,6 +980,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     <script>
         (function () {
             function escapeHtml(str) {
@@ -998,6 +1089,14 @@
             window.__ScvCaseHelpers = { escapeHtml, formatRichCaseText };
         })();
     </script>
+    @if (isCompleted)
+    {
+        <script>
+            if (window.SmartCvFocusMode) {
+                window.SmartCvFocusMode.clearSessionStorage(@Model.SessionId);
+            }
+        </script>
+    }
     @if (!isCompleted)
     {
         <script>
@@ -1005,11 +1104,13 @@
                 const { escapeHtml, formatRichCaseText } = window.__ScvCaseHelpers;
                 const sessionId = @Model.SessionId;
                 const scenarios = @Html.Raw(scenariosJson);
+                const caseFocusConfig = @Html.Raw(caseFocusConfigJson);
                 let remainingSeconds = @Model.RemainingSeconds;
                 const storageKey = `scv_practice_case_${sessionId}`;
 
                 let currentIdx = 0;
                 let isSubmitting = false;
+                let caseFocusGuard = null;
 
                 const answers = {};
                 let saved = {};
@@ -1044,11 +1145,14 @@
                     box.innerHTML = '';
                     let totalPicked = 0;
                     let totalSteps = 0;
+                    let doneScenarios = 0;
 
                     scenarios.forEach((sc) => {
                         const arr = answers[sc.messageId] || [];
-                        totalPicked += arr.filter(x => x >= 0).length;
+                        const pickedCnt = arr.filter(x => x >= 0).length;
+                        totalPicked += pickedCnt;
                         totalSteps += arr.length;
+                        if (arr.length > 0 && pickedCnt === arr.length) doneScenarios++;
                     });
 
                     const visibleItems = buildPagedIndices(scenarios.length, currentIdx);
@@ -1072,7 +1176,9 @@
                             const isDone = picked === arr.length && arr.length > 0;
                             const isPartial = picked > 0 && picked < arr.length;
                             btn.className = `scv-sc-pill ${entry === currentIdx ? 'is-active' : ''} ${isDone ? 'is-done' : isPartial ? 'is-partial' : ''}`;
-                            btn.textContent = String(entry + 1);
+                            btn.innerHTML = isDone
+                                ? `${entry + 1}<i class="fas fa-check scv-pill-tick" aria-hidden="true"></i>`
+                                : String(entry + 1);
                             btn.title = `Tình huống ${entry + 1} (${picked}/${arr.length} bước)`;
                             btn.addEventListener('click', () => {
                                 currentIdx = entry;
@@ -1081,6 +1187,34 @@
                         }
                         box.appendChild(btn);
                     });
+
+                    const listBtnText = document.getElementById('caseListBtnText');
+                    if (listBtnText) listBtnText.textContent = `Danh sách ${doneScenarios}/${scenarios.length}`;
+
+                    const listGrid = document.getElementById('caseListGrid');
+                    if (listGrid) {
+                        listGrid.innerHTML = '';
+                        scenarios.forEach((sc, idx) => {
+                            const arr = answers[sc.messageId] || [];
+                            const picked = arr.filter(x => x >= 0).length;
+                            const isDone = picked === arr.length && arr.length > 0;
+                            const isPartial = picked > 0 && picked < arr.length;
+                            const col = document.createElement('div');
+                            col.className = 'col-6 col-sm-4 col-md-3 col-xl-2';
+                            const itemBtn = document.createElement('button');
+                            itemBtn.type = 'button';
+                            itemBtn.className = `scv-drawer-item w-100 ${isDone ? 'is-done' : isPartial ? 'is-partial' : ''} ${idx === currentIdx ? 'is-active' : ''}`;
+                            itemBtn.innerHTML = `<span>#${idx + 1} <small class="opacity-75">${picked}/${arr.length}</small></span>` +
+                                (isDone ? '<i class="fas fa-check text-success"></i>' : (isPartial ? '<i class="fas fa-adjust text-warning" style="font-size:0.72rem;"></i>' : '<i class="far fa-circle opacity-50" style="font-size:0.72rem;"></i>'));
+                            itemBtn.addEventListener('click', () => {
+                                currentIdx = idx;
+                                renderActiveScenario();
+                                document.getElementById('caseListDrawer')?.classList.add('d-none');
+                            });
+                            col.appendChild(itemBtn);
+                            listGrid.appendChild(col);
+                        });
+                    }
 
                     const prog = document.getElementById('caseProgressSummary');
                     if (prog) prog.textContent = `${totalPicked} / ${totalSteps} bước`;
@@ -1268,12 +1402,14 @@
                     const payload = {
                         sessionId: sessionId,
                         isAutoSubmit: !!isAutoSubmit,
+                        focusTelemetry: caseFocusGuard ? caseFocusGuard.getPayload() : null,
                         answers: scenarios.map(sc => ({
                             messageId: sc.messageId,
                             selectedOptions: answers[sc.messageId] || []
                         }))
                     };
 
+                    if (caseFocusGuard) caseFocusGuard.markSubmitting();
                     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
                     try {
                         const resp = await fetch('@Url.Action("SubmitPracticeCaseStudy", "Interview")', {
@@ -1287,13 +1423,16 @@
                         const data = await resp.json();
                         if (data && data.success) {
                             try { localStorage.removeItem(storageKey); } catch { }
+                            if (caseFocusGuard) caseFocusGuard.clearStorage();
                             window.location.href = data.redirectUrl || window.location.href;
                         } else {
+                            if (caseFocusGuard) caseFocusGuard.unmarkSubmitting();
                             alert((data && data.message) || 'Có lỗi xảy ra khi nộp bài.');
                             isSubmitting = false;
                             if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
                         }
                     } catch {
+                        if (caseFocusGuard) caseFocusGuard.unmarkSubmitting();
                         alert('Không thể kết nối máy chủ để nộp bài. Vui lòng thử lại.');
                         isSubmitting = false;
                         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Nộp bài &amp; Chấm điểm'; }
@@ -1305,23 +1444,29 @@
                     else requestManualSubmit();
                 }
 
+                document.getElementById('btnToggleCaseList')?.addEventListener('click', () => {
+                    document.getElementById('caseListDrawer')?.classList.toggle('d-none');
+                });
                 document.getElementById('btnSubmitCaseSession').addEventListener('click', () => requestManualSubmit());
                 document.getElementById('btnConfirmSubmitCase')?.addEventListener('click', () => executeSubmit(false));
 
-                // Khai báo timerHandle trước updateTimer() để tránh TDZ và tự nộp bài ngay khi hết giờ (kể cả sau F5)
+                // Đồng hồ đếm ngược chỉ bắt đầu chạy sau khi bấm Sẵn sàng & Vào làm bài (ExamGuard)
                 let timerHandle = null;
-                function updateTimer() {
-                    const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
-                    const secs = Math.max(0, remainingSeconds) % 60;
+                function paintTimerText(sec) {
+                    const mins = Math.floor(Math.max(0, sec) / 60);
+                    const secs = Math.max(0, sec) % 60;
                     const textEl = document.getElementById('caseTimerText');
                     const badgeEl = document.getElementById('caseTimerBadge');
-                    if (textEl) textEl.textContent = remainingSeconds > 0
+                    if (textEl) textEl.textContent = sec > 0
                         ? `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
                         : 'Hết giờ';
-                    if (badgeEl && remainingSeconds <= 120) {
+                    if (badgeEl && sec <= 120) {
                         badgeEl.classList.remove('bg-dark');
                         badgeEl.classList.add('bg-danger', 'scv-timer-warning');
                     }
+                }
+                function updateTimer() {
+                    paintTimerText(remainingSeconds);
                     if (remainingSeconds <= 0) {
                         if (timerHandle) {
                             clearInterval(timerHandle);
@@ -1332,11 +1477,31 @@
                     }
                     remainingSeconds--;
                 }
+                function startCaseCountdown(serverRemaining) {
+                    if (typeof serverRemaining === 'number' && !Number.isNaN(serverRemaining)) {
+                        remainingSeconds = Math.max(0, serverRemaining);
+                    }
+                    if (timerHandle) {
+                        clearInterval(timerHandle);
+                        timerHandle = null;
+                    }
+                    updateTimer();
+                    if (remainingSeconds > 0) {
+                        timerHandle = setInterval(updateTimer, 1000);
+                    }
+                }
 
                 renderActiveScenario();
-                updateTimer();
-                if (remainingSeconds > 0) {
-                    timerHandle = setInterval(updateTimer, 1000);
+                paintTimerText(remainingSeconds);
+
+                if (window.SmartCvFocusMode) {
+                    caseFocusGuard = window.SmartCvFocusMode.init(Object.assign({}, caseFocusConfig, {
+                        onStart: (info) => {
+                            startCaseCountdown(info && typeof info.remainingSeconds === 'number' ? info.remainingSeconds : remainingSeconds);
+                        }
+                    }));
+                } else {
+                    startCaseCountdown(remainingSeconds);
                 }
             })();
         </script>

@@ -271,6 +271,7 @@ namespace DoAnCS.Models
         public int SessionId { get; set; }
         public bool IsAutoSubmit { get; set; }
         public List<CodeSubmissionItemDto> Answers { get; set; } = new();
+        public FocusTelemetryPayload? FocusTelemetry { get; set; }
     }
 
     public class CaseStudyAnswerItemDto
@@ -284,6 +285,7 @@ namespace DoAnCS.Models
         public int SessionId { get; set; }
         public bool IsAutoSubmit { get; set; }
         public List<CaseStudyAnswerItemDto> Answers { get; set; } = new();
+        public FocusTelemetryPayload? FocusTelemetry { get; set; }
     }
 
     // =========================================================================
@@ -350,8 +352,12 @@ namespace DoAnCS.Models
         public string? AiEvaluation { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
+        public bool IsStarted { get; set; }
+        public DateTime? StartedAt { get; set; }
+        public DateTime? Deadline { get; set; }
         public int TimeLimitSeconds { get; set; }
         public int RemainingSeconds { get; set; }
+        public FocusTelemetryPayload? FocusTelemetry { get; set; }
         public List<string> DetectedTags { get; set; } = new();
         public List<PracticeCodeQuestionViewModel> Questions { get; set; } = new();
         public List<BankSkillBreakdownItem> SkillBreakdown { get; set; } = new();
@@ -409,8 +415,12 @@ namespace DoAnCS.Models
         public string? AiEvaluation { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
+        public bool IsStarted { get; set; }
+        public DateTime? StartedAt { get; set; }
+        public DateTime? Deadline { get; set; }
         public int TimeLimitSeconds { get; set; }
         public int RemainingSeconds { get; set; }
+        public FocusTelemetryPayload? FocusTelemetry { get; set; }
         public List<string> DetectedTags { get; set; } = new();
         public List<PracticeCaseStudyScenarioViewModel> Scenarios { get; set; } = new();
         public List<BankSkillBreakdownItem> DomainBreakdown { get; set; } = new();

@@ -42,8 +42,11 @@ namespace DoAnCS.Models
         public DateTime CreatedAt { get; set; }
         public DateTime? CompletedAt { get; set; }
         public DateTime? Deadline { get; set; } // Hạn chót nộp bài từ server
+        public bool IsStarted { get; set; } // Đã bấm Sẵn sàng & chốt giờ 1 lần chưa
+        public DateTime? StartedAt { get; set; } // Thời điểm thực sự bắt đầu làm bài
         public int TotalTimeSeconds { get; set; } // Đề xuất: 90s/câu
         public int RemainingSeconds { get; set; } // Số giây còn lại thực tế tính từ server
+        public FocusTelemetryPayload? FocusTelemetry { get; set; } // Thống kê tập trung (chỉ tham khảo, không trừ điểm)
         public SkillDiagnosticDto? SkillDiagnostic { get; set; } // Chẩn đoán kỹ năng CV vs JD
         public QuizResultSummaryDto? ResultSummary { get; set; } // Thống kê chi tiết & tư vấn nhóm lỗi Giai đoạn 4
         public List<PracticeQuizItemViewModel> Questions { get; set; } = new List<PracticeQuizItemViewModel>();
