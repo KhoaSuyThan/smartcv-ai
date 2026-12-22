@@ -25,6 +25,8 @@ namespace DoAnCS.Controllers
         private readonly IOllamaService _ollamaService;
         private readonly IFillerWordAnalysisService _fillerAnalysisService;
         private readonly ISpeechWpmService _speechWpmService;
+        private readonly IEmotionDeliveryService _emotionDeliveryService;
+        private readonly IInterviewEmotionConfigService _emotionConfigService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IInterviewQuestionBankService _questionBankService;
         private readonly IHubContext<UserSessionHub> _hubContext;
@@ -39,6 +41,8 @@ namespace DoAnCS.Controllers
             IOllamaService ollamaService,
             IFillerWordAnalysisService fillerAnalysisService,
             ISpeechWpmService speechWpmService,
+            IEmotionDeliveryService emotionDeliveryService,
+            IInterviewEmotionConfigService emotionConfigService,
             IAiQuotaService aiQuotaService,
             IInterviewQuestionBankService questionBankService,
             IHubContext<UserSessionHub> hubContext,
@@ -52,6 +56,8 @@ namespace DoAnCS.Controllers
             _ollamaService = ollamaService;
             _fillerAnalysisService = fillerAnalysisService;
             _speechWpmService = speechWpmService;
+            _emotionDeliveryService = emotionDeliveryService;
+            _emotionConfigService = emotionConfigService;
             _aiQuotaService = aiQuotaService;
             _questionBankService = questionBankService;
             _hubContext = hubContext;
@@ -386,6 +392,7 @@ namespace DoAnCS.Controllers
             ViewBag.SelectedResumeId = selectedResumeId;
             // Đồng bộ trạng thái mặc định công tắc Dự phòng Cloud AI (Groq) từ /Admin/GeminiConfig
             ViewBag.DefaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
+            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
             return View();
         }
 
@@ -864,6 +871,9 @@ Yêu cầu bắt buộc:
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
             ViewBag.SessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
             ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
+            // Tổng hợp phong thái đa phương thức & đọc công tắc Admin (SMARTCV-83)
+            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
+            ViewBag.EmotionSessionSummary = _emotionDeliveryService.BuildSessionSummary(session.Messages);
 
             // Cơ chế Pre-warm / Pre-load Model:
             // Chỉ preload VRAM khi Admin đang cấu hình Local Ollama (bỏ qua hoàn toàn nếu đang dùng Cloud API).
@@ -900,7 +910,7 @@ Yêu cầu bắt buộc:
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AiApiPolicy")]
-        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null)
+        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null, string? emotionMetricsJson = null)
         {
             int userId = CurrentUserId;
 
@@ -949,12 +959,26 @@ Yêu cầu bắt buộc:
 
             // 1. Chuẩn bị bản ghi câu trả lời ứng viên (chưa lưu DB trước khi AI chấm thành công để tránh chấm giả 70 điểm khi AI lỗi)
             string trimmedAnswer = answer.Trim();
+            string? normalizedSpeechJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson);
+            var normalizedSpeechDto = _speechWpmService.ParseStoredMetrics(normalizedSpeechJson);
+            int nextQuestionIndex = session.Messages.Count(m => m.Role == "candidate") + 1;
+            int? detectedFillerCount = null;
+            if (normalizedSpeechDto != null && normalizedSpeechDto.Status == "ok")
+            {
+                var ansFiller = _fillerAnalysisService.AnalyzeText(trimmedAnswer);
+                detectedFillerCount = ansFiller.FillerCount;
+            }
+            var sanitizedEmotion = _emotionConfigService.IsEmotionTrackingEnabled()
+                ? _emotionDeliveryService.SanitizeClientMetrics(emotionMetricsJson, nextQuestionIndex, normalizedSpeechDto, detectedFillerCount)
+                : null;
+            string? mergedMetricsJson = _emotionDeliveryService.MergeIntoSpeechMetricsJson(normalizedSpeechJson, sanitizedEmotion, trimmedAnswer);
+
             var candidateMsg = new InterviewMessage
             {
                 SessionID = sessionId,
                 Role = "candidate",
                 Content = trimmedAnswer,
-                SpeechMetricsJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson),
+                SpeechMetricsJson = mergedMetricsJson,
                 CreatedAt = DateTime.Now
             };
 

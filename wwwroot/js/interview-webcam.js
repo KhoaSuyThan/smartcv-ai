@@ -37,6 +37,9 @@
         previewHidden: false,
         overlayEnabled: true,
         expandedSize: false,
+        sessionId: null,
+        emotionCoach: null,
+        emotionTrackingEnabled: false,
         // Dữ liệu phiên chỉ lưu tạm trong RAM (in-memory), xóa sạch khi bấm Dừng & Xóa
         sessionStats: {
             totalSamples: 0,
@@ -87,6 +90,9 @@
         els.ratioText = document.getElementById('webcamSignalCenterRatio');
         els.noticeBox = document.getElementById('webcamSessionNotice');
         els.noticeText = document.getElementById('webcamSessionNoticeText');
+        els.emotionBar = document.getElementById('webcamEmotionBar');
+        els.emotionLabel = document.getElementById('webcamEmotionLabel');
+        els.emotionScore = document.getElementById('webcamEmotionScore');
 
         els.canvas = document.createElement('canvas');
         els.canvas.width = CANVAS_W;
@@ -115,9 +121,72 @@
         }
     }
 
+    function getOptOutKey() {
+        return state.sessionId ? ('scv_webcam_optout_' + state.sessionId) : null;
+    }
+
+    function setSessionOptOut(flag) {
+        const key = getOptOutKey();
+        if (!key) return;
+        try {
+            if (flag) sessionStorage.setItem(key, '1');
+            else sessionStorage.removeItem(key);
+        } catch (e) { /* ignore storage restrictions */ }
+    }
+
+    function isSessionOptedOut() {
+        const key = getOptOutKey();
+        if (!key) return false;
+        try {
+            return sessionStorage.getItem(key) === '1';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function updateEmotionBarUi(info) {
+        if (!els.emotionBar || !els.emotionLabel || !els.emotionScore) return;
+        if (!state.emotionTrackingEnabled || state.status !== 'active') {
+            els.emotionBar.classList.add('d-none');
+            return;
+        }
+        els.emotionBar.classList.remove('d-none');
+        if (!info) return;
+        const iconCls = info.tone === 'success'
+            ? 'fa-face-smile-beam text-success'
+            : (info.tone === 'warning' ? 'fa-face-meh text-warning' : 'fa-face-smile text-info');
+        const speakPrefix = info.isSpeaking ? '<span class="text-danger fw-bold me-1">●</span>' : '';
+        const safeLabel = String(info.label || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        els.emotionLabel.innerHTML = speakPrefix + '<i class="far ' + iconCls + ' me-1"></i>' + safeLabel;
+        if (info.faceDetected) {
+            els.emotionScore.textContent = info.confidence + 'đ';
+            els.emotionScore.className = 'badge flex-shrink-0 ' + (info.confidence >= 75 ? 'bg-success' : (info.confidence >= 55 ? 'bg-primary' : 'bg-warning text-dark'));
+        } else {
+            els.emotionScore.textContent = '--';
+            els.emotionScore.className = 'badge bg-secondary flex-shrink-0';
+        }
+    }
+
+    function ensureEmotionCoachInstance() {
+        if (state.emotionCoach) return state.emotionCoach;
+        if (typeof window === 'undefined' || !window.SmartCvEmotionCoach || !window.SmartCvEmotionCoach.InterviewEmotionCoach) {
+            return null;
+        }
+        // Dùng chung instance FaceLandmarker từ interview-webcam.js để không nạp lặp WASM 3.6MB
+        state.emotionCoach = new window.SmartCvEmotionCoach.InterviewEmotionCoach({
+            videoEl: els.video,
+            externalDriver: true,
+            onUpdate: updateEmotionBarUi
+        });
+        return state.emotionCoach;
+    }
+
     function getEngineLabel(mode) {
-        if (mode === 'mediapipe_gpu') return 'MediaPipe 478-Mesh (WebGL GPU)';
-        if (mode === 'mediapipe_cpu') return 'MediaPipe 478-Mesh (WASM CPU)';
+        if (mode === 'mediapipe_gpu') return 'MediaPipe 478-Mesh + FACS 52 (GPU)';
+        if (mode === 'mediapipe_cpu') return 'MediaPipe 478-Mesh + FACS 52 (CPU)';
         if (mode === 'facedetector') return 'Browser FaceDetector';
         if (mode === 'heuristic') return 'Framing Fallback';
         return '';
@@ -220,10 +289,10 @@
                 els.panel.style.zIndex = '9';
                 els.panel.style.boxShadow = '';
 
-                els.panelBody.style.maxHeight = '48vh';
-                els.videoCol.className = 'col-md-5';
-                els.infoCol.className = 'col-md-7';
-                els.videoBox.style.height = '230px';
+                els.panelBody.style.maxHeight = '';
+                els.videoCol.className = 'col-12';
+                els.infoCol.className = 'col-12';
+                els.videoBox.style.height = 'auto';
                 els.videoBox.style.maxWidth = '100%';
             }
         }
@@ -232,6 +301,14 @@
             els.expandSizeBtn.innerHTML = state.expandedSize
                 ? '<i class="fas fa-compress-alt me-1"></i>Thu gọn'
                 : '<i class="fas fa-expand-alt me-1"></i>Phóng to';
+        }
+
+        if (els.emotionBar && (!isActive || !state.emotionTrackingEnabled)) {
+            els.emotionBar.classList.add('d-none');
+        }
+
+        if (typeof window !== 'undefined' && typeof window.syncWebcamSideLayout === 'function') {
+            window.syncWebcamSideLayout();
         }
 
         renderSignals();
@@ -277,6 +354,7 @@
         stopCameraTracksOnly();
         state.status = 'declined';
         state.consentChecked = false;
+        setSessionOptOut(true);
         closeConsentModal();
         if (els.panel) els.panel.classList.remove('d-none');
         showNotice(
@@ -354,10 +432,13 @@
         state.engineMode = 'heuristic';
     }
 
-    async function startCameraAfterConsent() {
+    async function startCameraAfterConsent(isAuto) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            handleDeclineCamera('Trình duyệt hiện tại không hỗ trợ API Webcam (getUserMedia). Bạn vẫn có thể luyện tập đầy đủ bằng văn bản và giọng nói.');
-            return;
+            const msg = isAuto
+                ? 'Thiết bị hoặc trình duyệt không hỗ trợ WebCam — bạn vẫn có thể phỏng vấn bằng Micro hoặc gõ phím bình thường.'
+                : 'Trình duyệt hiện tại không hỗ trợ API Webcam (getUserMedia). Bạn vẫn có thể luyện tập đầy đủ bằng văn bản và giọng nói.';
+            handleDeclineCamera(msg);
+            return false;
         }
 
         state.status = 'requesting';
@@ -373,6 +454,7 @@
                 audio: false
             });
 
+            setSessionOptOut(false);
             state.stream = stream;
             state.status = 'active';
             state.consentChecked = true;
@@ -387,26 +469,52 @@
             }
 
             closeConsentModal();
-            showNotice('Đang khởi tạo mô hình MediaPipe Face Landmarker (100% cục bộ trên thiết bị)...', 'info');
+            showNotice('Đang khởi tạo Webcam...', 'info');
             updateUi();
 
             await ensureVisionEngineReady();
 
+            if (state.emotionTrackingEnabled) {
+                const coach = ensureEmotionCoachInstance();
+                if (coach) {
+                    coach.start();
+                    updateEmotionBarUi({ ready: true, label: 'Sẵn sàng theo dõi phong thái', tone: 'info' });
+                }
+            }
+
             startAnalysisLoop();
-            const engineDesc = state.engineMode.indexOf('mediapipe') === 0
-                ? 'MediaPipe 478-Mesh + Iris đã sẵn sàng (100% cục bộ, không lưu/gửi video).'
-                : 'Camera đã bật ở chế độ xử lý trên thiết bị (fallback nhẹ). Không có video nào được lưu hoặc gửi đi.';
+            const engineDesc = 'Camera đã bật và sẵn sàng theo dõi phong thái.';
             showNotice(engineDesc, 'success');
             updateUi();
+            return true;
         } catch (err) {
-            let msg = 'Không thể truy cập Camera. Bạn vẫn có thể tiếp tục luyện tập đầy đủ bằng văn bản và giọng nói.';
-            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            let msg = isAuto
+                ? 'Không thể tự bật WebCam (thiết bị chưa có camera hoặc bạn chưa cấp quyền). Bạn vẫn có thể phỏng vấn bình thường và bật lại nút Webcam bất cứ lúc nào.'
+                : 'Không thể truy cập Camera. Bạn vẫn có thể tiếp tục luyện tập đầy đủ bằng văn bản và giọng nói.';
+            if (!isAuto && err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
                 msg = 'Bạn đã từ chối quyền Camera trên trình duyệt. Luồng luyện tập không camera vẫn hoạt động đầy đủ.';
-            } else if (err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
+            } else if (!isAuto && err && (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError')) {
                 msg = 'Không tìm thấy thiết bị Camera. Bạn có thể tiếp tục luyện tập bình thường bằng văn bản và giọng nói.';
             }
             handleDeclineCamera(msg);
+            return false;
         }
+    }
+
+    /**
+     * Tự động kích hoạt Webcam Coach khi vào bài Tự luận AI (tôn trọng công tắc Admin EnableEmotionTracking
+     * và ghi nhớ nếu người dùng đã từ chối/tắt camera trong cùng phiên).
+     */
+    async function startAutoWebcam(options) {
+        const opts = options || {};
+        if (opts.sessionId != null) {
+            state.sessionId = opts.sessionId;
+        }
+        state.emotionTrackingEnabled = Boolean(opts.enableEmotionTracking);
+        if (!state.emotionTrackingEnabled) return false;
+        if (state.status === 'active' || state.status === 'requesting') return true;
+        if (isSessionOptedOut()) return false;
+        return await startCameraAfterConsent(true);
     }
 
     function stopAnalysisLoop() {
@@ -419,6 +527,9 @@
     function stopCameraTracksOnly() {
         stopAnalysisLoop();
         clearOverlayCanvas();
+        if (state.emotionCoach) {
+            state.emotionCoach.stop();
+        }
         if (state.stream) {
             state.stream.getTracks().forEach(function (track) {
                 try { track.stop(); } catch (e) { /* noop */ }
@@ -433,6 +544,7 @@
     function stopCameraOnly() {
         stopCameraTracksOnly();
         state.status = 'off';
+        setSessionOptOut(true);
         state.sessionStats.lastPresenceLabel = 'Camera đã tạm tắt';
         state.sessionStats.lastGazeLabel = 'Tạm dừng đo';
         showNotice('Camera đã tắt (đèn thiết bị đã ngắt). Dữ liệu tín hiệu phiên tạm giữ trong bộ nhớ cho đến khi bạn xóa.', 'info');
@@ -444,6 +556,10 @@
         state.status = 'off';
         state.consentChecked = false;
         state.previewHidden = false;
+        setSessionOptOut(true);
+        if (state.emotionCoach && typeof state.emotionCoach.clearSamples === 'function') {
+            state.emotionCoach.clearSamples();
+        }
         state.sessionStats = {
             totalSamples: 0,
             centeredSamples: 0,
@@ -558,6 +674,26 @@
     }
 
     /**
+     * Chiếu tọa độ chuẩn hóa (0..1) của MediaPipe sang pixel hiển thị khớp chính xác
+     * với video dùng `object-fit: cover` (không bị nén/kéo dãn khi khung khác tỉ lệ gốc webcam).
+     */
+    function projectLandmarkForCover(pt, videoWidth, videoHeight, boxWidth, boxHeight) {
+        const vw = Math.max(1, Number(videoWidth) || 640);
+        const vh = Math.max(1, Number(videoHeight) || 480);
+        const bw = Math.max(1, Number(boxWidth) || vw);
+        const bh = Math.max(1, Number(boxHeight) || vh);
+        const scale = Math.max(bw / vw, bh / vh);
+        const drawW = vw * scale;
+        const drawH = vh * scale;
+        const offsetX = (bw - drawW) / 2;
+        const offsetY = (bh - drawH) / 2;
+        return {
+            x: offsetX + pt.x * drawW,
+            y: offsetY + pt.y * drawH
+        };
+    }
+
+    /**
      * Vẽ lưới mốc khuôn mặt & tâm mống mắt MediaPipe trực tiếp lên #webcamOverlayCanvas (chỉ khi bật Lưới AI).
      */
     function drawMediaPipeOverlay(landmarks, isEyeContact) {
@@ -569,13 +705,22 @@
 
         const vw = els.video.videoWidth || 640;
         const vh = els.video.videoHeight || 480;
-        if (els.overlayCanvas.width !== vw || els.overlayCanvas.height !== vh) {
-            els.overlayCanvas.width = vw;
-            els.overlayCanvas.height = vh;
+        const boxW = els.video.clientWidth || vw;
+        const boxH = els.video.clientHeight || vh;
+        const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+        const targetW = Math.max(1, Math.round(boxW * dpr));
+        const targetH = Math.max(1, Math.round(boxH * dpr));
+
+        if (els.overlayCanvas.width !== targetW || els.overlayCanvas.height !== targetH) {
+            els.overlayCanvas.width = targetW;
+            els.overlayCanvas.height = targetH;
         }
 
         const ctx = els.overlayCtx;
-        ctx.clearRect(0, 0, vw, vh);
+        if (typeof ctx.setTransform === 'function') {
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        ctx.clearRect(0, 0, boxW, boxH);
         if (!landmarks || landmarks.length === 0) return;
 
         const accentColor = isEyeContact ? '#10b981' : '#f59e0b';
@@ -585,10 +730,9 @@
             for (let i = 0; i < indices.length; i++) {
                 const pt = landmarks[indices[i]];
                 if (!pt) continue;
-                const x = pt.x * vw;
-                const y = pt.y * vh;
-                if (i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
+                const mapped = projectLandmarkForCover(pt, vw, vh, boxW, boxH);
+                if (i === 0) ctx.moveTo(mapped.x, mapped.y);
+                else ctx.lineTo(mapped.x, mapped.y);
             }
             ctx.strokeStyle = strokeStyle;
             ctx.lineWidth = lineWidth;
@@ -606,8 +750,9 @@
         [468, 473].forEach(function (idx) {
             const iris = landmarks[idx];
             if (!iris) return;
+            const mapped = projectLandmarkForCover(iris, vw, vh, boxW, boxH);
             ctx.beginPath();
-            ctx.arc(iris.x * vw, iris.y * vh, 4, 0, Math.PI * 2);
+            ctx.arc(mapped.x, mapped.y, 4, 0, Math.PI * 2);
             ctx.fillStyle = accentColor;
             ctx.fill();
             ctx.strokeStyle = '#ffffff';
@@ -658,6 +803,11 @@
                     const blendshapes = mpResult && mpResult.faceBlendshapes && mpResult.faceBlendshapes[0]
                         ? mpResult.faceBlendshapes[0].categories
                         : null;
+
+                    // Đẩy khung hình vào Multimodal Delivery Coach (tự tiết chế ~800ms & tự dừng khi ẩn tab)
+                    if (state.emotionTrackingEnabled && state.emotionCoach && typeof state.emotionCoach.ingestResult === 'function') {
+                        state.emotionCoach.ingestResult(mpResult);
+                    }
 
                     state.sessionStats.totalSamples += 1;
                     if (landmarks && landmarks.length > 0) {
@@ -770,6 +920,9 @@
             els.toggleBtn.addEventListener('click', function () {
                 if (state.status === 'active') {
                     if (els.panel) els.panel.classList.toggle('d-none');
+                    if (typeof window !== 'undefined' && typeof window.syncWebcamSideLayout === 'function') {
+                        window.syncWebcamSideLayout();
+                    }
                 } else {
                     openConsentModal();
                 }
@@ -831,6 +984,9 @@
         if (els.closePanelBtn) {
             els.closePanelBtn.addEventListener('click', function () {
                 if (els.panel) els.panel.classList.add('d-none');
+                if (typeof window !== 'undefined' && typeof window.syncWebcamSideLayout === 'function') {
+                    window.syncWebcamSideLayout();
+                }
             });
         }
 
@@ -851,15 +1007,29 @@
 
     window.InterviewWebcamManager = {
         init: init,
+        startAutoWebcam: startAutoWebcam,
+        setSpeaking: function (speaking) {
+            if (state.emotionCoach && typeof state.emotionCoach.setSpeaking === 'function') {
+                state.emotionCoach.setSpeaking(speaking);
+            }
+        },
+        consumeQuestionSummary: function (voiceMetrics, questionIndex) {
+            if (!state.emotionCoach || typeof state.emotionCoach.consumeQuestionSummary !== 'function') {
+                return null;
+            }
+            return state.emotionCoach.consumeQuestionSummary(voiceMetrics, questionIndex);
+        },
         stopCameraOnly: stopCameraOnly,
         stopAndClearSessionData: stopAndClearSessionData,
         extractPoseFromMatrix: extractPoseFromMatrix,
         evaluateMediaPipeEyeContact: evaluateMediaPipeEyeContact,
+        projectLandmarkForCover: projectLandmarkForCover,
         getState: function () {
             return {
                 status: state.status,
                 engineMode: state.engineMode,
                 overlayEnabled: state.overlayEnabled,
+                emotionTrackingEnabled: state.emotionTrackingEnabled,
                 totalSamples: state.sessionStats.totalSamples,
                 centeredSamples: state.sessionStats.centeredSamples,
                 lastYawDeg: state.sessionStats.lastYawDeg,

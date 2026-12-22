@@ -1,0 +1,71 @@
+{
+  "version": "1.1.0",
+  "method": "FACS-52-Blendshapes-Multimodal",
+  "description": "Bảng trọng số phân tích phong thái & cảm xúc tự luyện phỏng vấn (siết nhẹ đa chiều: bắt đọc giấy/màn hình phụ, tỷ lệ hiện diện khuôn mặt, độ ổn định đầu và biểu cảm tự nhiên).",
+  "sampling": {
+    "intervalMs": 800,
+    "speakingSampleWeight": 0.85,
+    "typingSampleWeight": 0.15,
+    "typingEyeBonus": 8
+  },
+  "headPose": {
+    "idealYawDeg": 12,
+    "maxYawDeg": 32,
+    "idealPitchDeg": 10,
+    "maxPitchDeg": 26,
+    "readingDownPitchDeg": 10.5
+  },
+  "blendshapeWeights": {
+    "tension": {
+      "browDownLeft": 0.30,
+      "browDownRight": 0.30,
+      "mouthPressLeft": 0.15,
+      "mouthPressRight": 0.15,
+      "mouthFrownLeft": 0.05,
+      "mouthFrownRight": 0.05
+    },
+    "positivity": {
+      "mouthSmileLeft": 0.42,
+      "mouthSmileRight": 0.42,
+      "cheekSquintLeft": 0.08,
+      "cheekSquintRight": 0.08
+    },
+    "eyeDeviation": {
+      "eyeLookOutLeft": 0.18,
+      "eyeLookOutRight": 0.18,
+      "eyeLookInLeft": 0.14,
+      "eyeLookInRight": 0.14,
+      "eyeLookDownLeft": 0.18,
+      "eyeLookDownRight": 0.18
+    },
+    "eyeDown": {
+      "eyeLookDownLeft": 0.50,
+      "eyeLookDownRight": 0.50
+    },
+    "eyeSide": {
+      "eyeLookOutLeft": 0.30,
+      "eyeLookOutRight": 0.30,
+      "eyeLookInLeft": 0.20,
+      "eyeLookInRight": 0.20
+    }
+  },
+  "multimodalFusion": {
+    "facialSubWeights": {
+      "eyeContact": 0.38,
+      "confidence": 0.34,
+      "positivity": 0.16,
+      "framing": 0.12
+    },
+    "withVoice": {
+      "facialWeight": 0.68,
+      "voiceWeight": 0.32
+    },
+    "voiceIdealWpmMin": 100,
+    "voiceIdealWpmMax": 165,
+    "fillerPenaltyPerWord": 6,
+    "confidenceBase": 86,
+    "positivityBase": 48,
+    "minFaceVisibleRatio": 0.85,
+    "readingCueThreshold": 0.25
+  }
+}

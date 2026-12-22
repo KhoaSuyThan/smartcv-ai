@@ -92,6 +92,8 @@
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     });
+    bool enableEmotionTracking = ViewBag.EnableEmotionTracking is bool eet ? eet : true;
+    var emotionSessionSummary = ViewBag.EmotionSessionSummary as EmotionSessionSummary;
 
     // Tính điểm trung bình các trụ cột STAR cho cột Đánh giá chung cuộc & Biểu đồ Radar
     var candidateMsgs = interviewMsgs.Where(m => m.Role == "candidate").ToList();
@@ -612,10 +614,10 @@
                     </div>
                     @if (Model.Status == 0)
                     {
-                        @await Html.PartialAsync("_WebcamInterviewWidget")
                         <form asp-controller="Interview" asp-action="SubmitChatAnswer" asp-route-sessionId="@Model.SessionID" method="post" id="chatForm" class="w-100 m-0">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="speechMetricsJson" id="speechMetricsJsonInput" value="" />
+                            <input type="hidden" name="emotionMetricsJson" id="emotionMetricsJsonInput" value="" />
                             <!-- Thanh trạng thái Voice (STT), điều khiển Webcam & ngôn ngữ giọng nói (1 hàng chuẩn, cân 2 đầu) -->
                             <div id="voiceControlBar" class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-1 mb-2 w-100">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -740,6 +742,11 @@
 
         @if (Model.Status == 0)
         {
+            <!-- Cột Bên Phải khi đang phỏng vấn: Webcam tự luyện (không đè lên khung chat) -->
+            <div class="col-lg-4 d-none" id="webcamSideCol">
+                @await Html.PartialAsync("_WebcamInterviewWidget")
+            </div>
+
             <!-- Cột Bên Phải khi đang phỏng vấn: Panel Chi tiết Đánh giá STAR (Chia đôi không gian, không che ô nhập liệu) -->
             <div class="col-lg-5 animate-fade-in d-none" id="starSidePanelCol">
                 <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white w-100 practice-chat-card" style="height: calc(125vh - 105px); display: flex; flex-direction: column;">
@@ -1034,6 +1041,18 @@
                                 <i class="fas fa-exclamation-circle text-warning me-1"></i>Chỉ số WPM & Từ đệm chỉ mang tính gợi ý luyện tập (không phải đánh giá năng lực tuyệt đối); sai số STT có thể ảnh hưởng kết quả.
                             </div>
                         </div>
+
+                        @* Báo cáo Phong thái & Biểu cảm tự luyện (Radar 5 trục FACS 52 chiều + Giọng nói — SMARTCV-83) *@
+                        @if (emotionSessionSummary != null && emotionSessionSummary.TotalSamples > 0)
+                        {
+                            var sideRadarVd = new ViewDataDictionary(ViewData)
+                            {
+                                ["ChartId"] = "emotionTimelineChart",
+                                ["Compact"] = true,
+                                ["FallbackAvgWpm"] = sessionWpmSummary.AverageWpm
+                            };
+                            @await Html.PartialAsync("_EmotionRadarCard", emotionSessionSummary, sideRadarVd)
+                        }
 
                         <!-- Nhận xét chi tiết của AI (Cuộn bên trong nội dung) -->
                         <div class="text-start bg-light rounded-4 p-3 mb-3 shadow-inner border border-light flex-grow-1" style="overflow-y: auto;">
@@ -1360,6 +1379,16 @@
                     </div>
 
                     <!-- 3. Nhận xét Tổng Thể từ Tech Lead / AI Mentor (Phần II: Viền trên & dưới, mỗi mục có viền phân cách) -->
+                    @if (emotionSessionSummary != null && emotionSessionSummary.TotalSamples > 0)
+                    {
+                        var modalRadarVd = new ViewDataDictionary(ViewData)
+                        {
+                            ["ChartId"] = "modalEmotionRadarChart",
+                            ["Compact"] = false,
+                            ["FallbackAvgWpm"] = sessionWpmSummary.AverageWpm
+                        };
+                        @await Html.PartialAsync("_EmotionRadarCard", emotionSessionSummary, modalRadarVd)
+                    }
                     <div class="report-section-box mb-4 py-2 border-top border-bottom report-evaluation-box">
                         <h5 class="fw-bold text-dark mb-3 star-report-section-title">
                             <i class="fas fa-clipboard-check text-primary me-2" style="margin-right: 10px;"></i>II. Nhận xét & Đánh giá Tổng thể từ Tech Lead
@@ -2652,9 +2681,18 @@
 </style>
 
 @section Scripts {
+    @if (Model.Status == 0 && enableEmotionTracking)
+    {
+        <script src="~/js/interview-emotion-coach.js" asp-append-version="true"></script>
+    }
     <script src="~/js/interview-webcam.js" asp-append-version="true"></script>
     <script src="~/js/filler-word-analyzer.js" asp-append-version="true"></script>
     <script src="~/js/speech-wpm-analyzer.js" asp-append-version="true"></script>
+    @if (Model.Status == 1 && emotionSessionSummary != null && emotionSessionSummary.TotalSamples > 0)
+    {
+        <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+        <script src="~/js/interview-emotion-radar.js" asp-append-version="true"></script>
+    }
     <script>
         // Cờ khóa chống gửi đúp (Double Submission)
         // Cờ khóa chống gửi đúp (Double Submission)
@@ -3022,6 +3060,10 @@
                     scriptNode.connect(audioContext.destination);
 
                     isRecording = true;
+                    // Thông báo cho Multimodal Delivery Coach ưu tiên trọng số 85% khi đang nói (SMARTCV-83)
+                    if (window.InterviewWebcamManager && window.InterviewWebcamManager.setSpeaking) {
+                        window.InterviewWebcamManager.setSpeaking(true);
+                    }
                     updateMicUI('recording', 'Đang nghe... 00:00 (Bản nháp trực tiếp)');
 
                     // Khởi chạy Web Speech API song song để hiển thị bản nháp tức thì (Client-side Preview)
@@ -3135,6 +3177,9 @@
             function stopRecordingAndTranscribe() {
                 if (!isRecording) return;
                 isRecording = false;
+                if (window.InterviewWebcamManager && window.InterviewWebcamManager.setSpeaking) {
+                    window.InterviewWebcamManager.setSpeaking(false);
+                }
 
                 if (recordingTimer) {
                     clearInterval(recordingTimer);
@@ -3459,6 +3504,9 @@
                     }
                     isRecording = false;
                     isProcessing = false;
+                    if (window.InterviewWebcamManager && window.InterviewWebcamManager.setSpeaking) {
+                        window.InterviewWebcamManager.setSpeaking(false);
+                    }
 
                     var sendBtn = document.getElementById('sendBtn');
                     var textarea = document.getElementById('answerInput');
@@ -3859,12 +3907,36 @@
             if (formElement) {
                 var hiddenMetricsInput = document.getElementById('speechMetricsJsonInput');
                 var submittedSpeechMetrics = hiddenMetricsInput ? hiddenMetricsInput.value : '';
+                var hiddenEmotionInput = document.getElementById('emotionMetricsJsonInput');
                 var formData = new FormData(formElement);
                 formData.set('answer', text);
                 if (submittedSpeechMetrics) {
                     formData.set('speechMetricsJson', submittedSpeechMetrics);
                 }
+                // Đóng gói chỉ số phong thái FACS 52 chiều + kênh giọng nói của câu hỏi hiện tại (SMARTCV-83)
+                if (window.InterviewWebcamManager && typeof window.InterviewWebcamManager.consumeQuestionSummary === 'function') {
+                    var voiceForEmotion = null;
+                    if (submittedSpeechMetrics) {
+                        try {
+                            var smObj = JSON.parse(submittedSpeechMetrics);
+                            if (smObj && smObj.status === 'ok' && smObj.wpm > 0) {
+                                var fCount = 0;
+                                if (window.SmartCvFillerAnalyzer && typeof window.SmartCvFillerAnalyzer.analyzeText === 'function') {
+                                    fCount = window.SmartCvFillerAnalyzer.analyzeText(text).fillerCount || 0;
+                                }
+                                voiceForEmotion = { wpm: Math.round(Number(smObj.wpm)), fillerCount: fCount };
+                            }
+                        } catch (e) {}
+                    }
+                    var emotionSummaryPayload = window.InterviewWebcamManager.consumeQuestionSummary(voiceForEmotion, @(currentAnswerCount + 1));
+                    if (emotionSummaryPayload) {
+                        var emJson = JSON.stringify(emotionSummaryPayload);
+                        formData.set('emotionMetricsJson', emJson);
+                        if (hiddenEmotionInput) hiddenEmotionInput.value = emJson;
+                    }
+                }
                 if (hiddenMetricsInput) hiddenMetricsInput.value = '';
+                if (hiddenEmotionInput) hiddenEmotionInput.value = '';
                 if (window.FillerReviewUI && window.FillerReviewUI.clearDraftVoiceState) {
                     window.FillerReviewUI.clearDraftVoiceState();
                 }
@@ -4020,6 +4092,41 @@
             });
         }
 
+        // Đồng bộ chia cột Trái (Chat) / Phải (Webcam) khi đang phỏng vấn để Webcam không che khung chat
+        window.syncWebcamSideLayout = function () {
+            var isFinished = @(Model.Status == 1 ? "true" : "false");
+            if (isFinished) return;
+            var chatCol = document.getElementById('chatMainCol');
+            var webcamCol = document.getElementById('webcamSideCol');
+            var webcamPanel = document.getElementById('webcamMonitorPanel');
+            var starCol = document.getElementById('starSidePanelCol');
+            if (!chatCol || !webcamCol || !webcamPanel) return;
+
+            // Nếu đang mở Panel Chi tiết STAR -> ưu tiên Panel STAR, tạm ẩn cột Webcam
+            if (starCol && !starCol.classList.contains('d-none')) {
+                webcamCol.classList.add('d-none');
+                return;
+            }
+
+            var isFloating = webcamPanel.classList.contains('wc-floating');
+            var isPanelVisible = !webcamPanel.classList.contains('d-none') && !isFloating;
+            if (isPanelVisible) {
+                webcamCol.classList.remove('d-none');
+                chatCol.style.flex = '';
+                chatCol.style.maxWidth = '';
+                chatCol.style.width = '';
+                chatCol.classList.remove('col-lg-12', 'col-lg-7');
+                chatCol.classList.add('col-lg-8');
+            } else {
+                webcamCol.classList.add('d-none');
+                chatCol.style.flex = '';
+                chatCol.style.maxWidth = '';
+                chatCol.style.width = '';
+                chatCol.classList.remove('col-lg-8', 'col-lg-7');
+                chatCol.classList.add('col-lg-12');
+            }
+        };
+
         // Hiển thị chi tiết Đánh giá STAR & English Polishing chia đôi không gian (Split view Side Panel)
         function showStarDetailDrawer(msgId) {
             var tpl = document.getElementById('starDetailTpl-' + msgId);
@@ -4030,10 +4137,12 @@
             if (!isFinished) {
                 var chatCol = document.getElementById('chatMainCol');
                 var sideCol = document.getElementById('starSidePanelCol');
+                var webcamCol = document.getElementById('webcamSideCol');
                 var sideBody = document.getElementById('starSidePanelBody');
                 var splitter = document.getElementById('chatSplitterBar');
 
                 if (chatCol && sideCol && sideBody) {
+                    if (webcamCol) webcamCol.classList.add('d-none');
                     sideBody.innerHTML = tpl.innerHTML;
                     sideCol.classList.remove('d-none');
                     if (splitter) splitter.classList.remove('d-none');
@@ -4077,12 +4186,16 @@
                 sideCol.classList.add('d-none');
                 if (splitter) splitter.classList.add('d-none');
 
-                // Reset inline styles để chatCol chiếm lại 100%
+                // Reset inline styles để chatCol chiếm lại 100% hoặc nhường cột phải cho Webcam nếu đang mở
                 chatCol.style.flex = '';
                 chatCol.style.maxWidth = '';
                 chatCol.style.width = '';
                 chatCol.classList.remove('col-lg-7');
-                chatCol.classList.add('col-lg-12');
+                if (typeof window.syncWebcamSideLayout === 'function') {
+                    window.syncWebcamSideLayout();
+                } else {
+                    chatCol.classList.add('col-lg-12');
+                }
                 setTimeout(scrollToBottom, 60);
             }
         }
@@ -5382,7 +5495,18 @@
             var rawEvaluation = document.getElementById("rawAiEvaluation");
             var evaluationContent = document.getElementById("aiEvaluationContent");
             if (rawEvaluation && evaluationContent && rawEvaluation.value && rawEvaluation.value.trim() !== '') {
-                evaluationContent.innerHTML = parseMarkdownToHtml(rawEvaluation.value);
+                if (typeof parseMarkdownToHtml === 'function') {
+                    evaluationContent.innerHTML = parseMarkdownToHtml(rawEvaluation.value);
+                } else {
+                    // Format markdown cơ bản an toàn (tránh crash ReferenceError khi hàm chưa được nạp)
+                    var escMd = rawEvaluation.value
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/\n/g, '<br/>');
+                    evaluationContent.innerHTML = escMd;
+                }
             }
 
             // Bắt sự kiện submit của form
@@ -5485,6 +5609,26 @@
                     navigator.sendBeacon('/Interview/ReleaseInterviewAi');
                 }
             });
+
+            // Tự động bật Webcam Multimodal Coach khi vào bài Tự luận AI (tôn trọng công tắc Admin EnableEmotionTracking)
+            var isSessionCompleted = @(Model.Status == 1 ? "true" : "false");
+            var enableEmotionTracking = @(enableEmotionTracking ? "true" : "false");
+            if (!isSessionCompleted && enableEmotionTracking && window.InterviewWebcamManager && typeof window.InterviewWebcamManager.startAutoWebcam === 'function') {
+                window.InterviewWebcamManager.startAutoWebcam({
+                    sessionId: @Model.SessionID,
+                    enableEmotionTracking: enableEmotionTracking
+                });
+            }
+
+            // Khi mở Modal Báo cáo STAR toàn màn hình -> vẽ lại biểu đồ Radar 5 trục đúng kích thước thực tế
+            var starReportModalEl = document.getElementById('starReportFullModal');
+            if (starReportModalEl) {
+                starReportModalEl.addEventListener('shown.bs.modal', function () {
+                    if (window.SmartCvEmotionRadar && typeof window.SmartCvEmotionRadar.initEmotionRadarContainer === 'function') {
+                        window.SmartCvEmotionRadar.initEmotionRadarContainer(starReportModalEl);
+                    }
+                });
+            }
         });
     </script>
 }
