@@ -1,0 +1,498 @@
+/* =========================================================================
+   SmartCV Canvas Studio — Gói B (SMARTCV-73 & SMARTCV-74)
+   Styles cho Modal Chấm điểm ATS & Keyword Gap và Modal So khớp Việc làm AI
+   Hỗ trợ đồng bộ Light Mode và Dark Mode ([data-bs-theme="dark"])
+   ========================================================================= */
+
+.scv-modal-footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.scv-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+}
+
+.ats-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+}
+
+.ats-mode-tab {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ats-mode-tab.active {
+    background: #ffffff;
+    color: #1d4ed8;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.ats-job-picker-list {
+    max-height: 196px;
+    overflow-y: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.ats-job-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.ats-job-row:last-child {
+    border-bottom: none;
+}
+
+.ats-job-row:hover {
+    background: #f8fafc;
+}
+
+.ats-job-row.selected {
+    background: #eff6ff;
+    box-shadow: inset 3px 0 0 #2563eb;
+}
+
+.ats-job-row-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.ats-job-row-sub {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.ats-job-row-tag {
+    font-size: 10.5px;
+    color: #1d4ed8;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ats-selected-banner {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    font-size: 12px;
+    border-radius: 9px;
+}
+
+.ats-selected-banner-title {
+    color: #1e3a8a;
+}
+
+.ats-selected-banner-company {
+    color: #334155;
+}
+
+.ats-loading-box {
+    margin-top: 12px;
+    padding: 14px;
+    text-align: center;
+    background: #f8fafc;
+    border-radius: 10px;
+    border: 1px dashed #93c5fd;
+    color: #1e3a8a;
+}
+
+.ats-result-card {
+    margin-top: 14px;
+    border: 1px solid #dbeafe;
+    background: #f8fafc;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+.ats-score-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.ats-metric-box {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.ats-metric-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.ats-metric-sub {
+    font-size: 12px;
+    color: #334155;
+    margin-top: 2px;
+}
+
+.ats-metric-val {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.ats-chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+}
+
+.ats-skill-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.ats-skill-chip.proven {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.ats-skill-chip.unverified {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.ats-skill-chip.missing {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.ats-deep-header {
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+.ats-deep-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    color: #5b21b6;
+    text-transform: uppercase;
+}
+
+.ats-deep-rec {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.ats-deep-meta {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.ats-rubric-tile {
+    padding: 8px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    text-align: center;
+}
+
+.ats-rubric-label {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.ats-evidence-item {
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    font-size: 12px;
+}
+
+.ats-evidence-item.is-warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.ats-evidence-skill {
+    color: #166534;
+    font-weight: 700;
+}
+
+.ats-evidence-item.is-warn .ats-evidence-skill {
+    color: #92400e;
+}
+
+.ats-evidence-quote {
+    color: #334155;
+    font-style: italic;
+    font-size: 11.5px;
+    margin-top: 2px;
+}
+
+.scv-grounding-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    margin-left: 6px;
+}
+
+.scv-grounding-badge.ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.scv-grounding-badge.warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.scv-grounding-banner {
+    font-size: 11.5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    border: 1px solid #bbf7d0;
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.scv-grounding-banner.has-warn {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+}
+
+.ats-body-copy {
+    font-size: 12.5px;
+    color: #334155;
+}
+
+.jm-job-card {
+    padding: 12px 14px;
+    border-radius: 11px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+.jm-job-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.jm-job-metrics {
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.jm-job-exp {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.btn-ai-ats-card {
+    border-color: #bfdbfe !important;
+    background: #f0f7ff !important;
+}
+
+/* =========================================================================
+   DARK MODE OVERRIDES ([data-bs-theme="dark"])
+   ========================================================================= */
+[data-bs-theme="dark"] .scv-modal-footer-bar {
+    border-top-color: #334155;
+}
+
+[data-bs-theme="dark"] .btn-ai-ats-card {
+    border-color: rgba(59, 130, 246, 0.45) !important;
+    background: rgba(30, 58, 138, 0.22) !important;
+}
+
+[data-bs-theme="dark"] .ats-mode-tabs {
+    background: #0f172a;
+    border: 1px solid #334155;
+}
+
+[data-bs-theme="dark"] .ats-mode-tab {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .ats-mode-tab.active {
+    background: #1e293b;
+    color: #60a5fa;
+}
+
+[data-bs-theme="dark"] .ats-job-picker-list {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .ats-job-row {
+    border-bottom-color: #1e293b;
+}
+
+[data-bs-theme="dark"] .ats-job-row:hover {
+    background: #1e293b;
+}
+
+[data-bs-theme="dark"] .ats-job-row.selected {
+    background: rgba(37, 99, 235, 0.22);
+    box-shadow: inset 3px 0 0 #60a5fa;
+}
+
+[data-bs-theme="dark"] .ats-job-row-title,
+[data-bs-theme="dark"] .jm-job-title,
+[data-bs-theme="dark"] .ats-deep-rec {
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .ats-job-row-sub,
+[data-bs-theme="dark"] .ats-metric-label,
+[data-bs-theme="dark"] .ats-rubric-label,
+[data-bs-theme="dark"] .ats-deep-meta,
+[data-bs-theme="dark"] .jm-job-exp {
+    color: #94a3b8;
+}
+
+[data-bs-theme="dark"] .ats-job-row-tag {
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .ats-selected-banner {
+    background: rgba(30, 58, 138, 0.28);
+    border-color: rgba(96, 165, 250, 0.45);
+}
+
+[data-bs-theme="dark"] .ats-selected-banner-title {
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .ats-selected-banner-company,
+[data-bs-theme="dark"] .ats-metric-sub,
+[data-bs-theme="dark"] .ats-body-copy,
+[data-bs-theme="dark"] .jm-job-metrics {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .ats-loading-box {
+    background: rgba(15, 23, 42, 0.85);
+    border-color: #3b82f6;
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .ats-result-card {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .ats-metric-box,
+[data-bs-theme="dark"] .ats-rubric-tile,
+[data-bs-theme="dark"] .jm-job-card {
+    background: #1e293b;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .ats-deep-header {
+    background: rgba(76, 29, 149, 0.25);
+    border-color: rgba(139, 92, 246, 0.45);
+}
+
+[data-bs-theme="dark"] .ats-deep-kicker {
+    color: #c4b5fd;
+}
+
+[data-bs-theme="dark"] .ats-evidence-item {
+    background: rgba(20, 83, 45, 0.28);
+    border-color: rgba(34, 197, 94, 0.4);
+}
+
+[data-bs-theme="dark"] .ats-evidence-item.is-warn {
+    background: rgba(120, 53, 15, 0.28);
+    border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-bs-theme="dark"] .ats-evidence-skill {
+    color: #86efac;
+}
+
+[data-bs-theme="dark"] .ats-evidence-item.is-warn .ats-evidence-skill {
+    color: #fde68a;
+}
+
+[data-bs-theme="dark"] .ats-evidence-quote {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .ats-skill-chip.proven,
+[data-bs-theme="dark"] .scv-grounding-badge.ok {
+    background: rgba(22, 101, 52, 0.45);
+    color: #86efac;
+}
+
+[data-bs-theme="dark"] .ats-skill-chip.unverified,
+[data-bs-theme="dark"] .scv-grounding-badge.warn {
+    background: rgba(146, 64, 14, 0.45);
+    color: #fde68a;
+}
+
+[data-bs-theme="dark"] .ats-skill-chip.missing {
+    background: rgba(153, 27, 27, 0.45);
+    color: #fca5a5;
+}
+
+[data-bs-theme="dark"] .scv-grounding-banner {
+    background: rgba(20, 83, 45, 0.28);
+    border-color: rgba(34, 197, 94, 0.4);
+    color: #86efac;
+}
+
+[data-bs-theme="dark"] .scv-grounding-banner.has-warn {
+    background: rgba(120, 53, 15, 0.28);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+}

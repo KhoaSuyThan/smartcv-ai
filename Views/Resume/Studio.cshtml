@@ -23,6 +23,7 @@
 
     <!-- SmartCV Canvas Studio CSS -->
     <link rel="stylesheet" href="~/css/canvas-studio.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/studio-ai-match.css" asp-append-version="true" />
 
     <style>
         /* Bảo toàn 100% Navbar hệ thống theo đúng chuẩn _Layout (chống bị đè font hay padding) */
@@ -3035,6 +3036,16 @@
                                                 <!-- Các công cụ AI cốt lõi & Mở rộng ứng tuyển (Hoạt động thật trên DoAnWeb) -->
                         <div class="sb-group mt-3">
                             <span class="sb-label">Công cụ AI &amp; Ứng tuyển</span>
+                            <button type="button" class="btn-ai-tool-card btn-ai-ats-card mb-2" id="btnSbAiAtsScan">
+                                <div class="ai-tool-icon" style="background: rgba(37, 99, 235, 0.16); color: #1d4ed8;">
+                                    <i class="fa-solid fa-bullseye"></i>
+                                </div>
+                                <div class="ai-tool-info">
+                                    <div class="ai-tool-name">Chấm ATS &amp; Keyword Gap</div>
+                                    <div class="ai-tool-desc">So khớp CV với JD hệ thống hoặc JD tự dán</div>
+                                </div>
+                            </button>
+
                             <button type="button" class="btn-ai-tool-card" id="btnSbAiRewriteBullet">
                                 <div class="ai-tool-icon" style="background: rgba(37, 99, 235, 0.12); color: #2563eb;">
                                     <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -3088,15 +3099,15 @@
                                 </div>
                             </a>
 
-                            <a href="/Home/Jobs" target="_blank" class="btn-ai-tool-card mt-2" style="text-decoration: none;">
+                            <button type="button" class="btn-ai-tool-card mt-2" id="btnSbAiJobMatch">
                                 <div class="ai-tool-icon" style="background: rgba(14, 165, 233, 0.12); color: #0284c7;">
                                     <i class="fa-solid fa-crosshairs"></i>
                                 </div>
                                 <div class="ai-tool-info">
                                     <div class="ai-tool-name">So khớp Việc làm AI</div>
-                                    <div class="ai-tool-desc">Tìm việc làm phù hợp nhất với hồ sơ của bạn</div>
+                                    <div class="ai-tool-desc">Quét CV hiện tại &amp; chấm ATS nội tuyến trong Studio</div>
                                 </div>
-                            </a>
+                            </button>
                         </div>
                     </div>
 
@@ -4239,6 +4250,8 @@
     </div>
 
 
+    @await Html.PartialAsync("_StudioAiMatchModals")
+
     <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
     <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
 
@@ -4263,6 +4276,7 @@
     <script src="~/js/canvas-studio/studio-state.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-io.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-ai.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-ai-match.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-renderer.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-interactions.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-ui-panels.js" asp-append-version="true"></script>

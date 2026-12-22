@@ -1,0 +1,170 @@
+@* =========================================================================
+   Partial View tách riêng cho Gói B (SMARTCV-73 & SMARTCV-74):
+   - Modal So khớp Việc làm AI nội tuyến kèm khung Chấm ATS trong cùng hộp thoại
+   - Modal Chấm điểm ATS & Keyword Gap 2 chế độ (Chấm nhanh ONNX & Chấm chuyên sâu Rubric + Grounding)
+   ========================================================================= *@
+
+<!-- MODAL SO KHỚP VIỆC LÀM & CHẤM ATS TRỰC TIẾP TRONG CÙNG HỘP THOẠI (SMARTCV-74) -->
+<div id="modalJobMatchStudio" class="canva-export-backdrop" style="z-index: 1075;">
+    <div class="studio-light-modal" style="width: 780px; max-width: 95vw; max-height: 92vh; overflow-y: auto; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+            <h3 class="scv-modal-title-sky" style="margin: 0;">
+                <i class="fa-solid fa-crosshairs"></i> So khớp Việc làm AI nội tuyến
+            </h3>
+            <button type="button" id="btnCloseJobMatchModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+        </div>
+
+        <!-- KHUNG 1: DANH SÁCH TOP 20 VIỆC LÀM PHÙ HỢP NHẤT -->
+        <div id="studioJobMatchListView">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <p class="scv-modal-subtext mb-0">
+                    Đối chiếu trực tiếp CV đang thiết kế với toàn bộ vị trí tuyển dụng đang mở trên hệ thống.
+                </p>
+                <button type="button" id="btnRunStudioJobMatch" class="btn btn-sm btn-primary fw-semibold px-3">
+                    <i class="fa-solid fa-rotate me-1"></i> Quét lại ngay
+                </button>
+            </div>
+
+            <!-- Bộ chọn trang CV cần so khớp (tự hiện khi CV có từ 2 trang trở lên) -->
+            <div id="jmPageScopeBar" class="scv-page-scope-bar"></div>
+
+            <div id="studioJobMatchLoading" class="ats-loading-box mb-2" style="display: none;">
+                <i class="fa-solid fa-spinner fa-spin me-2"></i>
+                <span style="font-size: 13px; font-weight: 600;">Đang quét &amp; xếp hạng việc làm phù hợp nhất...</span>
+            </div>
+            <div id="studioJobMatchError" class="alert alert-danger py-2 px-3 small mb-2" style="display: none;"></div>
+            <div id="studioJobMatchMeta" class="small text-muted mb-2" style="display: none;"></div>
+
+            <div id="studioJobMatchList" class="d-flex flex-column gap-2"></div>
+        </div>
+
+        <!-- KHUNG 2: CHẤM ATS TRỰC TIẾP NGAY TRONG HỘP THOẠI SO KHỚP -->
+        <div id="studioJobMatchAtsView" style="display: none;">
+            <div class="ats-selected-banner p-2 mb-3 d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2" style="min-width: 0; flex: 1;">
+                    <button type="button" id="btnJmBackToList" class="btn btn-xs btn-outline-secondary scv-icon-btn flex-shrink-0">
+                        <i class="fa-solid fa-arrow-left"></i><span>Quay lại</span>
+                    </button>
+                    <div class="text-truncate" style="font-size: 12.5px; min-width: 0; flex: 1;">
+                        <strong id="jmAtsJobTitle" class="ats-selected-banner-title"></strong>
+                        <span class="text-muted"> · </span>
+                        <span id="jmAtsCompanyName" class="ats-selected-banner-company"></span>
+                    </div>
+                </div>
+                <a id="jmAtsDetailLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary scv-icon-btn flex-shrink-0">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Xem chi tiết</span>
+                </a>
+            </div>
+
+            <div id="jmAtsLoading" class="ats-loading-box mb-2" style="display: none;">
+                <i class="fa-solid fa-spinner fa-spin text-primary me-2"></i>
+                <span id="jmAtsLoadingText" style="font-size: 13px; font-weight: 600;">Đang chấm điểm ATS...</span>
+            </div>
+            <div id="jmAtsError" class="alert alert-danger py-2 px-3 small mb-2" style="display: none;"></div>
+            <div id="jmAtsResultBody"></div>
+
+            <div class="scv-modal-footer-bar">
+                <button type="button" id="btnJmToCoverLetter" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-envelope-open-text me-1"></i>Cover Letter
+                </button>
+                <button type="button" id="btnJmRunFastAts" class="btn btn-sm btn-primary fw-semibold px-3">
+                    <i class="fa-solid fa-bolt me-1"></i>Chấm nhanh
+                </button>
+                <button type="button" id="btnJmRunDeepAts" class="btn btn-sm text-white fw-semibold px-3" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); border: none;">
+                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Chấm chuyên sâu
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CHẤM ĐIỂM ATS & KEYWORD GAP 2 CHẾ ĐỘ (SMARTCV-73) -->
+<div id="modalAtsScanStudio" class="canva-export-backdrop" style="z-index: 1075;">
+    <div class="studio-light-modal" style="width: 720px; max-width: 94vw; max-height: 90vh; overflow-y: auto; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <h3 class="scv-modal-title-sky" style="margin: 0;">
+                <i class="fa-solid fa-bullseye text-primary"></i> Chấm điểm ATS &amp; Soi Keyword Gap
+            </h3>
+            <button type="button" id="btnCloseAtsModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+        </div>
+        <p class="scv-modal-subtext">
+            Đánh giá mức độ phù hợp và phân tách kỹ năng <strong>Đã chứng minh</strong>, <strong>Liệt kê chay</strong> &amp; <strong>Còn thiếu</strong> trực tiếp trên CV đang thiết kế.
+        </p>
+
+        <div class="ats-mode-tabs">
+            <button type="button" class="ats-mode-tab active" data-ats-mode="system">
+                <i class="fa-solid fa-briefcase me-1"></i> Chọn việc làm đang tuyển
+            </button>
+            <button type="button" class="ats-mode-tab" data-ats-mode="custom">
+                <i class="fa-solid fa-paste me-1"></i> Dán nội dung JD tự do
+            </button>
+        </div>
+
+        <!-- Bộ chọn trang CV cần chấm ATS (tự hiện khi CV có từ 2 trang trở lên) -->
+        <div id="atsPageScopeBar" class="scv-page-scope-bar"></div>
+
+        <!-- Chế độ 1: Chọn vị trí đang tuyển trong hệ thống -->
+        <div id="atsPaneSystem">
+            <div id="atsJobPickerWrap">
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                    <input type="text" id="atsJobSearchInput" class="form-control" placeholder="Tìm theo tên công ty, vị trí hoặc địa điểm (VD: Backend, .NET, React, AI, QA...)" />
+                </div>
+                <div id="atsJobPickerList" class="ats-job-picker-list">
+                    <div class="p-3 text-center text-muted small">Đang tải danh sách việc làm đang tuyển...</div>
+                </div>
+            </div>
+            <div id="atsSelectedJobBanner" class="ats-selected-banner mt-2 p-2 d-flex align-items-center justify-content-between gap-2" style="display: none !important;">
+                <div class="d-flex align-items-center gap-2" style="min-width: 0; flex: 1;">
+                    <button type="button" id="btnAtsChangeJob" class="btn btn-xs btn-outline-secondary scv-icon-btn flex-shrink-0" style="display: none !important;">
+                        <i class="fa-solid fa-arrow-left"></i><span>Đổi JD</span>
+                    </button>
+                    <div class="text-truncate" style="min-width: 0; flex: 1;">
+                        <strong id="atsSelectedJobTitle" class="ats-selected-banner-title"></strong>
+                        <span class="text-muted"> · </span>
+                        <span id="atsSelectedJobCompany" class="ats-selected-banner-company"></span>
+                    </div>
+                </div>
+                <a id="atsSelectedJobSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary scv-icon-btn flex-shrink-0">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Xem chi tiết</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Chế độ 2: Dán nội dung JD bất kỳ -->
+        <div id="atsPaneCustom" style="display: none;">
+            <div class="mb-2">
+                <label for="atsCustomTitleInput" class="canva-field-label">Tên vị trí ứng tuyển</label>
+                <input type="text" id="atsCustomTitleInput" class="form-control form-control-sm" placeholder="VD: Thực tập sinh .NET / Frontend ReactJS" />
+            </div>
+            <div>
+                <label for="atsCustomTextInput" class="canva-field-label">Nội dung mô tả công việc (JD)</label>
+                <textarea id="atsCustomTextInput" rows="5" class="form-control form-control-sm" placeholder="Dán mô tả công việc và yêu cầu kỹ năng cần đối chiếu..."></textarea>
+            </div>
+        </div>
+
+        <div id="atsScanLoading" class="ats-loading-box" style="display: none;">
+            <i class="fa-solid fa-spinner fa-spin text-primary me-2"></i>
+            <span id="atsScanLoadingText" style="font-size: 13px; font-weight: 600;">Đang chấm điểm ATS...</span>
+        </div>
+
+        <div id="atsScanError" class="alert alert-danger py-2 px-3 small mt-3 mb-0" style="display: none;"></div>
+
+        <!-- Khu vực hiển thị kết quả Chấm nhanh (ONNX) -->
+        <div id="atsResultContainer" style="display: none;"></div>
+
+        <!-- Khu vực hiển thị kết quả Chấm chuyên sâu (Rubric 4 tiêu chí + Grounding) -->
+        <div id="atsDeepResultContainer" style="display: none;"></div>
+
+        <!-- Thanh 3 nút hành động nằm gọn dưới cùng modal Chấm điểm ATS -->
+        <div class="scv-modal-footer-bar">
+            <button type="button" id="btnCancelAtsModal" class="btn btn-sm btn-outline-secondary">Đóng</button>
+            <button type="button" id="btnRunAtsScan" class="btn btn-sm btn-primary fw-semibold px-3">
+                <i class="fa-solid fa-bolt me-1"></i>Chấm nhanh
+            </button>
+            <button type="button" id="btnRunAtsDeepScan" class="btn btn-sm fw-semibold px-3 text-white" style="background: linear-gradient(135deg, #4f46e5, #7c3aed); border: none;">
+                <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Chấm chuyên sâu
+            </button>
+        </div>
+    </div>
+</div>

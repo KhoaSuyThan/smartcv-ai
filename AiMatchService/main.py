@@ -24,6 +24,7 @@ from candidate_job_matcher import (
     CandidateJobMatchResponse,
     JobIndexSyncRequest,
     JobRankRequest,
+    extract_keywords_from_text,
     job_vector_index,
     match_candidate_with_jobs
 )
@@ -786,6 +787,79 @@ def api_rank_job_ids(req: JobRankRequest):
         cv_skills=req.cv_skills,
         cv_experience=req.cv_experience,
     )
+
+
+# =========================================================================
+# ENDPOINT MỚI: CHẤM ĐIỂM ATS & KEYWORD GAP ĐƠN LẺ CHO CANVAS STUDIO (0 TOKEN)
+# =========================================================================
+class AtsEvaluateRequest(BaseModel):
+    cv_text: str
+    jd_title: str = "Software Engineer"
+    jd_text: str
+    hard_skills: Optional[List[str]] = None
+    required_skills: Optional[List[str]] = None
+    preferred_skills: Optional[List[str]] = None
+    min_experience_years: float = 0.0
+    level: str = "Fresher"
+
+
+@app.post("/api/ats/evaluate")
+def api_ats_evaluate(req: AtsEvaluateRequest):
+    """
+    Chấm điểm nhanh 1 cặp CV - JD cho Canvas Studio (Semantic ONNX + Proven/Unverified/Keyword Gap).
+    Chạy 100% cục bộ bằng mô hình ONNX, không tốn token LLM.
+    """
+    t0 = time.time()
+    cv_text = (req.cv_text or "").strip()
+    jd_text = (req.jd_text or "").strip()
+    if len(cv_text) < 20:
+        raise HTTPException(status_code=400, detail="Nội dung CV quá ngắn để phân tích ATS.")
+    if len(jd_text) < 15:
+        raise HTTPException(status_code=400, detail="Nội dung JD quá ngắn để so khớp.")
+
+    # Mã hóa vector chuẩn hóa L2 cho CV và JD để tính độ tương đồng ngữ nghĩa
+    vecs = model.encode([cv_text[:7000], jd_text[:7000]], normalize_embeddings=True)
+    semantic_sim = float(np.clip(np.dot(vecs[0], vecs[1]), 0.0, 1.0))
+
+    # Ưu tiên danh sách kỹ năng truyền vào (hỗ trợ cả hard_skills và required_skills); nếu trống tự trích bằng Longest-Match N-gram
+    raw_skills = list(req.hard_skills or []) + list(req.required_skills or [])
+    hard_skills = list(dict.fromkeys(s.strip() for s in raw_skills if s and s.strip()))
+    preferred_skills = [s.strip() for s in (req.preferred_skills or []) if s and s.strip()]
+    if not hard_skills:
+        hard_skills = extract_keywords_from_text(f"{req.jd_title}\n{jd_text}")[:14]
+    if not hard_skills and preferred_skills:
+        hard_skills = preferred_skills[:6]
+
+    title_lower = (req.jd_title or "").lower()
+    effective_level = req.level or ("Intern" if ("intern" in title_lower or "thực tập" in title_lower) else "Fresher")
+    jd_dict = {
+        "title": req.jd_title or "IT Position",
+        "hard_skills": hard_skills,
+        "experience_years_required": max(0.0, float(req.min_experience_years or 0.0)),
+        "level": effective_level,
+    }
+
+    ats_eval = score_ats_candidate(cv_text, jd_dict, semantic_sim)
+    latency_ms = round((time.time() - t0) * 1000, 1)
+
+    return {
+        "success": True,
+        "latency_ms": latency_ms,
+        "ats_score": round(float(ats_eval["match_score"]), 1),
+        "semantic_score": round(semantic_sim * 100.0, 1),
+        "matched_skills": ats_eval["matched_skills"],
+        "missing_skills": ats_eval["missing_skills"],
+        "proven_skills": ats_eval["proven_skills"],
+        "unverified_skills": ats_eval["unverified_skills"],
+        "knockout_passed": bool(ats_eval["knockout_passed"]),
+        "experience_eval": ats_eval["experience_eval"],
+        "seniority_fit": ats_eval["seniority_fit"],
+        "strengths": ats_eval["strengths"],
+        "suggestions": ats_eval["suggestions"],
+        "summary": ats_eval["summary"],
+        "recommendation": ats_eval["recommendation"],
+        "evaluated_skills_count": len(hard_skills),
+    }
 
 # =========================================================================
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)
