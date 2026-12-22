@@ -630,7 +630,7 @@
           Studio.togglePreviewMode(false);
           return;
         }
-        const openModals = ['modalPdfFullPreview', 'changeTemplateModal', 'modalTranslateStudio', 'modalRewriteBulletStudio', 'modalAdminSaveTemplate', 'modalShortcutsStudio', 'modalTailorJdStudio', 'modalExportPdfStudio'];
+        const openModals = ['modalPdfFullPreview', 'changeTemplateModal', 'modalTranslateStudio', 'modalCoverLetterStudio', 'modalAtsScanStudio', 'modalJobMatchStudio', 'modalRewriteBulletStudio', 'modalAdminSaveTemplate', 'modalShortcutsStudio', 'modalTailorJdStudio', 'modalExportPdfStudio'];
         let closedAny = false;
         openModals.forEach(mid => {
           const m = document.getElementById(mid);
