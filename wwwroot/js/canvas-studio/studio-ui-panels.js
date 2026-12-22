@@ -2031,6 +2031,9 @@
       });
     });
 
+    // Đồng bộ trạng thái ẩn/hiện tab Thuộc tính ngay khi khởi tạo thanh bên
+    togglePropertiesTabVisibility(Boolean(getSelectedElement()));
+
     // 2. Nút Thu gọn / Mở rộng panel (đồng bộ hoàn toàn giữa <, > và Rail tabs chuẩn Canva)
     const btnToggle = document.getElementById('btnCollapseSidebar');
     const btnExpandRail = document.getElementById('btnExpandSidebarRail');
@@ -3123,7 +3126,7 @@
   function detectUsedBlockKeys() {
     const used = new Set();
     const pages = appState.documentData?.pages || [];
-    const allTexts = [];
+    const headingTexts = [];
     pages.forEach(p => {
       (p.elements || []).forEach(el => {
         if (el.isHidden) return;
@@ -3139,11 +3142,26 @@
         if (target.includes('activit')) used.add('activities');
         if (target.includes('lang')) used.add('languages');
         if (target.includes('ref')) used.add('references');
-        if (el.type === 'text' && el.text) allTexts.push(el.text.toLowerCase());
+        if (target.includes('hobb') || target.includes('interest')) used.add('hobbies');
+
+        // Chỉ quét fallback trên các phần tử tiêu đề mục (ngắn 1 dòng, không phải nội dung thân bài)
+        // để tránh báo nhầm "Dự Án Nổi Bật: Đã có" khi thân bài Kinh nghiệm/Mục tiêu có chữ "dự án".
+        if (el.type === 'text' && el.text && !target) {
+          const clean = String(el.text).trim();
+          const isShortSingleLine = clean.length >= 3 && clean.length <= 48 && !clean.includes('\n');
+          const looksLikeHeading = el.fontRole === 'heading'
+            || el.themeRole === 'primary'
+            || String(el.fontWeight || '').toLowerCase() === 'bold'
+            || Number(el.fontWeight) >= 600
+            || clean === clean.toUpperCase();
+          if (isShortSingleLine && looksLikeHeading) {
+            headingTexts.push(clean.toLowerCase());
+          }
+        }
       });
     });
 
-    const blob = allTexts.join(' | ');
+    const blob = headingTexts.join(' | ');
     if (/(mục tiêu|giới thiệu|tóm tắt|summary|objective)/i.test(blob)) used.add('summary');
     if (/(kinh nghiệm|experience|work history)/i.test(blob)) used.add('experience');
     if (/(học vấn|bằng cấp|education)/i.test(blob)) used.add('education');
@@ -3154,6 +3172,7 @@
     if (/(hoạt động|activities|volunteer)/i.test(blob)) used.add('activities');
     if (/(ngoại ngữ|languages)/i.test(blob)) used.add('languages');
     if (/(người tham chiếu|references)/i.test(blob)) used.add('references');
+    if (/(sở thích|hobbies|interests)/i.test(blob)) used.add('hobbies');
     return used;
   }
 
@@ -4015,12 +4034,28 @@
   // Hai chiều (2-way data binding): X, Y, W, H, Rotation, zIndex, Opacity, Bo góc, Viền
   // Batching: Sự kiện 'input' cập nhật live, 'change'/'blur' mới đẩy Undo snapshot
   // ========================================================
+  // Ẩn nút tab "Thuộc tính" trên rail trái khi không chọn khung nào; tự quay về tab Thiết kế nếu đang mở
+  function togglePropertiesTabVisibility(hasSelection) {
+    const layersBtn = document.querySelector('.sidebar-rail .rail-btn[data-sidebar-tab="layers"]');
+    if (!layersBtn) return;
+
+    layersBtn.classList.toggle('d-none', !hasSelection);
+    if (!hasSelection && layersBtn.classList.contains('active')) {
+      const fallbackBtn = document.querySelector('.sidebar-rail .rail-btn[data-sidebar-tab="design"]');
+      if (fallbackBtn) {
+        fallbackBtn.click();
+      }
+    }
+  }
+
   function syncInspectorWithSelectedElement() {
+    const el = getSelectedElement();
+    togglePropertiesTabVisibility(Boolean(el));
+
     const emptyState = document.getElementById('inspectorEmptyState');
     const content = document.getElementById('inspectorContent');
     if (!emptyState || !content) return;
 
-    const el = getSelectedElement();
     if (!el) {
       emptyState.style.display = 'block';
       content.style.display = 'none';
@@ -5315,6 +5350,7 @@
     renderLayersTree,
     moveLayer,
     highlightLayerItem,
+    togglePropertiesTabVisibility,
     syncInspectorWithSelectedElement,
     bindInspectorEvents,
     bindAdminTemplateControls,

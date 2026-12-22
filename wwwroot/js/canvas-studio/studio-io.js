@@ -198,6 +198,66 @@
     }
   }
 
+  // Tự tạo node ảnh đại diện (el-avatar) lồng khít bên trong khung viền nếu CV bị thiếu node ảnh
+  function ensureAvatarNodeInRing(page, avatarUrl) {
+    if (!page || !Array.isArray(page.elements)) return null;
+    const existingImg = page.elements.find(el =>
+      el && el.type === 'image' && (
+        String(el.id || '').toLowerCase().includes('avatar') ||
+        String(el.groupId || '').toLowerCase().includes('avatar') ||
+        el.binding?.target === 'general.avatar'
+      )
+    );
+    if (existingImg) {
+      if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.trim()) {
+        existingImg.src = avatarUrl;
+      }
+      return existingImg;
+    }
+
+    const ring = page.elements.find(el =>
+      el && el.type === 'shape' &&
+      (String(el.id || '').toLowerCase().includes('avatar') || String(el.groupId || '').toLowerCase().includes('avatar'))
+    );
+    if (!ring) return null;
+
+    // Tránh trùng ID DOM nếu template cũ đặt id của khung tròn là 'el-avatar'
+    let newAvatarId = 'el-avatar';
+    if (page.elements.some(e => e && e.id === 'el-avatar')) {
+      if (ring.id === 'el-avatar') {
+        ring.id = 'el-avatar-ring';
+      } else {
+        newAvatarId = 'el-avatar-img';
+      }
+    }
+
+    const pad = 4;
+    const ringW = Number(ring.width || 136);
+    const ringH = Number(ring.height || 136);
+    const ringRadius = Number(ring.style?.borderRadius ?? ring.borderRadius ?? Math.min(ringW, ringH) / 2);
+    const avatarNode = {
+      id: newAvatarId,
+      type: 'image',
+      x: Number(ring.x || 0) + pad,
+      y: Number(ring.y || 0) + pad,
+      width: Math.max(40, ringW - pad * 2),
+      height: Math.max(40, ringH - pad * 2),
+      zIndex: Number(ring.zIndex || 2) + 2,
+      rotation: 0,
+      isLocked: false,
+      isHidden: false,
+      opacity: 100,
+      groupId: ring.groupId || 'grp-avatar',
+      autoFlow: true,
+      src: avatarUrl || '',
+      objectFit: 'cover',
+      borderRadius: Math.max(0, ringRadius - pad),
+      binding: { target: 'general.avatar', mode: 'two-way' }
+    };
+    page.elements.push(avatarNode);
+    return avatarNode;
+  }
+
   // ========================================================
   // 2.2. LUỒNG TẢI ẢNH ASSET AN TOÀN (SMARTCV-50)
   // ========================================================
@@ -288,6 +348,36 @@
           }
 
           if (!replacedExisting) {
+            // Nếu trang chỉ có khung el-avatar-ring (thiếu node el-avatar) -> tự tạo ảnh lồng khít bên trong
+            const targetIsAvatarRing = !!(replaceTargetId && (activePage.elements || []).some(item =>
+              item && item.id === replaceTargetId && item.type === 'shape' &&
+              (String(item.id || '').toLowerCase().includes('avatar') || String(item.groupId || '').toLowerCase().includes('avatar'))
+            ));
+            const hasRingWithoutImg = (activePage.elements || []).some(item =>
+              item && item.type === 'shape' &&
+              (String(item.id || '').toLowerCase().includes('avatar') || String(item.groupId || '').toLowerCase().includes('avatar'))
+            ) && !(activePage.elements || []).some(item =>
+              item && item.type === 'image' && (
+                String(item.id || '').toLowerCase().includes('avatar') ||
+                String(item.groupId || '').toLowerCase().includes('avatar') ||
+                item.binding?.target === 'general.avatar'
+              )
+            );
+
+            if (targetIsAvatarRing || hasRingWithoutImg) {
+              const createdAvatar = ensureAvatarNodeInRing(activePage, data.fileUrl);
+              if (createdAvatar) {
+                if (beforeSnap && pushUndoSnapshot) pushUndoSnapshot(beforeSnap);
+                renderA4Pages();
+                if (typeof selectElement === 'function') {
+                  selectElement(createdAvatar.id, activePage.id, { singleChild: true });
+                }
+                setSaveStatus('dirty', 'Đã cập nhật ảnh đại diện');
+                scheduleAutoSave(1000);
+                return;
+              }
+            }
+
             const newImgEl = {
               id: 'img-' + Date.now(),
               type: 'image',
@@ -431,6 +521,12 @@
                 if (titleInput) titleInput.value = result.title;
               }
 
+              // Nếu CV chỉ còn khung viền avatar nhưng bị thiếu node ảnh el-avatar -> tự tạo lồng khít bên trong
+              const firstDocPage = appState.documentData?.pages?.[0];
+              if (firstDocPage) {
+                ensureAvatarNodeInRing(firstDocPage, appState.generalData?.avatar || '');
+              }
+
               renderA4Pages();
               if (typeof Studio.measureAndReflowAllPages === 'function') {
                 Studio.measureAndReflowAllPages();
@@ -492,6 +588,7 @@
     setSaveStatus,
     scheduleAutoSave,
     saveDocumentToServer,
+    ensureAvatarNodeInRing,
     initImageUploadControls,
     loadDocumentFromApi
   });

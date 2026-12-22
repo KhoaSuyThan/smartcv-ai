@@ -491,7 +491,36 @@
         if (normalizedShape === 'circle') {
           node.style.borderRadius = '50%';
         } else if (el.borderRadius) {
-          node.style.borderRadius = `${el.borderRadius}px`;
+          const idL = String(el.id || '').toLowerCase();
+          const grpL = String(el.groupId || '').toLowerCase();
+          const isAvatarRing = idL.includes('avatar') || grpL.includes('avatar');
+          const minSide = Math.min(Number(el.width || 0), Number(el.height || 0));
+          const isFullRound = el.borderRadius >= 500 || (isAvatarRing && minSide >= 40 && el.borderRadius >= minSide / 2 - 2);
+          node.style.borderRadius = isFullRound ? '50%' : `${el.borderRadius}px`;
+        }
+        // Cho phép nhấp đúp tải ảnh trực tiếp khi CV chỉ còn khung viền avatar (thiếu node el-avatar)
+        const shapeIdL = String(el.id || '').toLowerCase();
+        const shapeGrpL = String(el.groupId || '').toLowerCase();
+        if ((shapeIdL.includes('avatar') || shapeGrpL.includes('avatar')) && !el.isLocked) {
+          node.addEventListener('dblclick', (e) => {
+            if (el.isLocked || isPageLocked(pageId)) return;
+            const pg = appState.documentData?.pages?.find(p => p.id === pageId);
+            const hasAvatarImg = pg && Array.isArray(pg.elements) && pg.elements.some(other =>
+              other && other.type === 'image' && (
+                String(other.id || '').toLowerCase().includes('avatar') ||
+                String(other.groupId || '').toLowerCase().includes('avatar') ||
+                other.binding?.target === 'general.avatar'
+              )
+            );
+            if (hasAvatarImg) return;
+            e.stopPropagation();
+            const fileInput = document.getElementById('assetImageUploadInput');
+            if (fileInput) {
+              appState.pendingReplaceImageId = el.id;
+              fileInput.value = '';
+              fileInput.click();
+            }
+          });
         }
       } else if (normalizedShape === 'line') {
         const lineStyle = (el.strokeStyle || 'solid').toLowerCase();
@@ -632,7 +661,11 @@
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
       const hasSrc = typeof el.src === 'string' && el.src.trim().length > 0;
-      const borderRad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const minSide = Math.min(Number(el.width || 0), Number(el.height || 0));
+      const isRoundImg = Number(el.borderRadius || 0) >= 500 || (minSide >= 40 && Number(el.borderRadius || 0) >= minSide / 2 - 2);
+      const borderRad = isRoundImg ? '50%' : (el.borderRadius ? `${el.borderRadius}px` : '0px');
+      node.style.borderRadius = borderRad;
+      node.style.overflow = 'hidden';
       const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
         ? `${el.strokeWidth || 1}px solid ${el.stroke}`
         : 'none';
@@ -667,7 +700,7 @@
         const img = document.createElement('img');
         img.src = el.src;
         img.alt = '';
-        img.loading = 'lazy';
+        img.loading = 'eager';
         img.draggable = false;
         img.style.width = '100%';
         img.style.height = '100%';

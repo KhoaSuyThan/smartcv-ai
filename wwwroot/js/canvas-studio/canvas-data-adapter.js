@@ -23,6 +23,9 @@
     'general.email': 'email@example.com',
     'general.phone': '0912 345 678',
     'general.address': 'Hà Nội, Việt Nam',
+    'general.github': 'github.com/username',
+    'general.portfolio': 'portfolio.dev',
+    'general.linkedin': 'linkedin.com/in/username',
     'general.summary': 'Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn và định hướng phát triển bản thân.'
   };
 

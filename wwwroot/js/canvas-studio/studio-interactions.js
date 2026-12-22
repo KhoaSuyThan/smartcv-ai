@@ -892,6 +892,49 @@
     const node = document.getElementById(`node_${el.id}`);
     const bBox = document.getElementById(`bBox_${pageId}`);
 
+    // Đồng bộ co giãn theo cặp Ảnh đại diện (el-avatar) và Khung viền tròn/chữ nhật (el-avatar-ring / el-avatar-frame)
+    const isAvatarLikeEl = (item) => {
+      if (!item) return false;
+      const idL = String(item.id || '').toLowerCase();
+      const grpL = String(item.groupId || '').toLowerCase();
+      return idL.includes('avatar') || grpL.includes('avatar');
+    };
+    const isCircularElement = (item) => {
+      if (!item) return false;
+      if (item.shapeType === 'circle') return true;
+      const br = Number(item.borderRadius || 0);
+      if (br >= 500) return true;
+      const minS = Math.min(Number(item.width || 0), Number(item.height || 0));
+      return minS >= 40 && br >= minS / 2 - 2;
+    };
+
+    const pageObj = appState.documentData?.pages?.find(p => p.id === pageId);
+    let avatarPartner = null;
+    let avatarPartnerNode = null;
+    let partnerPads = null;
+    const elIsCircular = isAvatarLikeEl(el) && isCircularElement(el);
+    let partnerIsCircular = false;
+
+    if (pageObj && isAvatarLikeEl(el) && (el.type === 'image' || el.type === 'shape')) {
+      const targetType = el.type === 'image' ? 'shape' : 'image';
+      avatarPartner = (pageObj.elements || []).find(other =>
+        other && other.id !== el.id && other.type === targetType && !other.isLocked &&
+        ((el.groupId && other.groupId === el.groupId) || isAvatarLikeEl(other)) &&
+        Math.abs((other.x + other.width / 2) - (el.x + el.width / 2)) <= 24 &&
+        Math.abs((other.y + other.height / 2) - (el.y + el.height / 2)) <= 24
+      ) || null;
+      if (avatarPartner) {
+        avatarPartnerNode = document.getElementById(`node_${avatarPartner.id}`);
+        partnerIsCircular = isCircularElement(avatarPartner);
+        partnerPads = {
+          l: avatarPartner.x - initialX,
+          t: avatarPartner.y - initialY,
+          r: (initialX + initialW) - (avatarPartner.x + avatarPartner.width),
+          b: (initialY + initialH) - (avatarPartner.y + avatarPartner.height)
+        };
+      }
+    }
+
     const beforeSnapshot = takeSnapshot();
     let hasResized = false;
 
@@ -938,6 +981,11 @@
           node.style.top = `${newY}px`;
           node.style.width = `${newW}px`;
           node.style.height = `${newH}px`;
+          if (elIsCircular) {
+            node.style.borderRadius = '50%';
+            const imgChild = node.querySelector('img');
+            if (imgChild) imgChild.style.borderRadius = '50%';
+          }
         }
         if (bBox) {
           bBox.style.left = `${newX}px`;
@@ -950,6 +998,31 @@
         el.y = newY;
         el.width = newW;
         el.height = newH;
+        if (elIsCircular) el.borderRadius = 999;
+
+        // Kéo giãn đồng bộ khung viền / ảnh đại diện đi kèm khi người dùng kéo ngang hoặc dọc
+        if (avatarPartner && partnerPads) {
+          const pX = Math.round(newX + partnerPads.l);
+          const pY = Math.round(newY + partnerPads.t);
+          const pW = Math.max(20, Math.round(newW - partnerPads.l - partnerPads.r));
+          const pH = Math.max(20, Math.round(newH - partnerPads.t - partnerPads.b));
+          avatarPartner.x = pX;
+          avatarPartner.y = pY;
+          avatarPartner.width = pW;
+          avatarPartner.height = pH;
+          if (partnerIsCircular) avatarPartner.borderRadius = 999;
+          if (avatarPartnerNode) {
+            avatarPartnerNode.style.left = `${pX}px`;
+            avatarPartnerNode.style.top = `${pY}px`;
+            avatarPartnerNode.style.width = `${pW}px`;
+            avatarPartnerNode.style.height = `${pH}px`;
+            if (partnerIsCircular) {
+              avatarPartnerNode.style.borderRadius = '50%';
+              const pImg = avatarPartnerNode.querySelector('img');
+              if (pImg) pImg.style.borderRadius = '50%';
+            }
+          }
+        }
 
         const t1 = performance.now();
         recordActiveFrame(t1 - t0);
