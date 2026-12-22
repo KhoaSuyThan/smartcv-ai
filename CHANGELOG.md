@@ -5,7 +5,20 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-22]
+
+- **Triển khai Gói B (`SMARTCV-73` & `SMARTCV-74`) — Chấm điểm ATS 2 chế độ & So khớp Việc làm AI nội tuyến trong Canvas Studio (`AiMatchService/main.py`, `Controllers/CanvasStudioAiMatchController.cs`, `Views/Resume/{_StudioAiMatchModals,Studio}.cshtml`, `wwwroot/js/canvas-studio/{studio-ai-match,studio-main}.js`, `wwwroot/css/studio-ai-match.css`, `tests/DoAnCS.Tests/CanvasStudioAiMatchTests.cs`, 0 thay đổi schema DB):**
+  - **Python `AiMatchService`:** Bổ sung `POST /api/ats/evaluate` tái dùng `model.encode`, `extract_keywords_from_text` và `score_ats_candidate` (chấm nhanh ONNX 0 token LLM, tách kỹ năng `Proven` / `Unverified` / `Keyword Gap`).
+  - **Backend C# tách riêng (`CanvasStudioAiMatchController`):** Cung cấp 4 endpoint (`GET /api/canvas-studio/ai/jobs`, `POST ats-scan/{id}`, `POST ats-deep-scan/{id}`, `POST match-jobs/{id}`); miễn phí không trừ quota ngày cho 2 luồng ONNX (`ats-scan`, `match-jobs`), chỉ trừ `IAiQuotaService` cho `ats-deep-scan` kèm ẩn danh PII (`PiiRedactionGuard` + `/api/pii/anonymize-text`), ưu tiên `smartcv-ats-3b` → `qwen2.5:3b` → dự phòng Groq và hậu kiểm chống ảo giác `IAtsGroundingService`.
+  - **Frontend tách file & chống conflict:** Tách riêng `_StudioAiMatchModals.cshtml`, `studio-ai-match.js`, `studio-ai-match.css` (hỗ trợ Light/Dark Mode, loại bỏ thuật ngữ kỹ thuật `ONNX`/`3B`/`LLM` khỏi UI, chuẩn hóa nút `Xem chi tiết` và bộ chọn trang `scv-page-scope-bar`); nút Cover Letter dùng hook linh hoạt (`Studio.openCoverLetterModalForJob` nếu có `SMARTCV-75`, fallback `/CoverLetter?resumeId=&jobId=`); hỗ trợ alias `required_skills` (Python) & `livePlainText` (C#); bổ sung 4 bài kiểm thử xUnit mới (`16/16` PASS, `0 Warning(s), 0 Error(s)`).
+
+## [2026-12-19]
+
+- **Cấu hình Git bỏ qua toàn bộ tệp PowerPoint (`.gitignore`):** Thêm quy tắc `*.pptx` vào `.gitignore` để ẩn `Báo cáo DACS.pptx`, `Báo cáo DACN - SmartCV AI.pptx` và các tệp trình chiếu khác khi đẩy mã nguồn lên GitHub.
+
 ## [2026-12-18]
+
+- **Xây dựng bộ slide báo cáo Đồ án Chuyên ngành (`Báo cáo DACN - SmartCV AI.pptx`):** Tạo tệp PowerPoint native **16 slide khổ `20 × 11.25 in`** khớp 100% kích thước & đồ họa `Báo cáo DACS.pptx` (chữ nội dung vắn tắt cỡ `20–24 pt`, tiêu đề `44 pt` `Barlow Condensed`, bảng màu `#085DA0` / `#45D0FC` / `#4833A3`); trình bày cô đọng cả nền tảng kế thừa ĐACS lẫn đột phá ĐACN (PII v2, QLoRA `smartcv-ats-3b`, So khớp 3 vòng + Grounding, 4 phòng phỏng vấn + Voice/Webcam, CV Canvas Studio, IT-First/Kanban/ATS, 6 biểu đồ 300 DPI `RQ1–RQ4`, kiểm thử tự động & kịch bản Live Demo); đã hậu kiểm trực quan `16/16` slide qua PowerPoint COM đạt `0` tràn khung.
 
 - **Nâng cấp Live Preview từng trang Xuất PDF (Canvas Studio) & Sửa Dark Mode + Thu gọn 1 trang cho Cover Letter (`Views/Resume/Studio.cshtml`, `wwwroot/js/canvas-studio/studio-ui-panels.js`, `Views/CoverLetter/Index.cshtml`):**
   - **Modal "Tải xuống CV":** Thay wireframe giả bằng **Live Preview thu nhỏ thật** (`106×150px` chuẩn tỷ lệ A4) clone trực tiếp từ từng trang CV; tách riêng checkbox chọn trang với thao tác **click vào ảnh thu nhỏ để mở xem toàn bộ trang đó** cỡ lớn (mở rộng hộp thoại `#modalPdfFullPreview` phủ trọn chiều cao màn hình `1360px × 100%` không bị co dưới `zoom: 80%`, hỗ trợ chuyển `←`/`→`, `Xem tất cả`, zoom tới `150%` và khớp 100% file PDF).

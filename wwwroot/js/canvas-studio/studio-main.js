@@ -63,6 +63,12 @@
     bindUnplacedItemsControls();
     bindAiTranslationControls();
     bindAiBulletRewriteControls();
+    if (typeof Studio.bindAtsScanControls === 'function') {
+      Studio.bindAtsScanControls();
+    }
+    if (typeof Studio.bindJobMatchStudioControls === 'function') {
+      Studio.bindJobMatchStudioControls();
+    }
     if (typeof Studio.bindDataModeSwitch === 'function') {
       Studio.bindDataModeSwitch();
     }
