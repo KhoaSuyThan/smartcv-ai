@@ -25,6 +25,7 @@ namespace DoAnCS.Controllers
         private readonly IMemoryCache _cache;
         private readonly IAutomationTestRunner _testRunner;
         private readonly IEncryptionService _encryptionService; // Thêm dịch vụ mã hóa
+        private readonly IInterviewEmotionConfigService _emotionConfigService;
 
         public AdminController(
             AppDbContext context, 
@@ -33,7 +34,8 @@ namespace DoAnCS.Controllers
             IConfiguration config, 
             IMemoryCache cache,
             IAutomationTestRunner testRunner,
-            IEncryptionService encryptionService) // Inject dịch vụ mã hóa
+            IEncryptionService encryptionService,
+            IInterviewEmotionConfigService emotionConfigService) // Inject dịch vụ mã hóa & cấu hình Emotion Tracking
         {
             _context = context;
             _webHost = webHost;
@@ -42,6 +44,7 @@ namespace DoAnCS.Controllers
             _cache = cache;
             _testRunner = testRunner;
             _encryptionService = encryptionService;
+            _emotionConfigService = emotionConfigService;
         }
 
         // 1. Trang Dashboard của Admin
@@ -999,13 +1002,14 @@ namespace DoAnCS.Controllers
             // Tổng token tích lũy toàn thời gian (lấy từ AILogs cho chính xác)
             var totalTokensAll = await _context.AILogs.SumAsync(l => (long?)l.UsedTokens) ?? 0L;
             ViewBag.TotalTokensAll = totalTokensAll;
+            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
 
             return View(displayConfig);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateConfig(GeminiConfig model)
+        public async Task<IActionResult> UpdateConfig(GeminiConfig model, bool enableEmotionTracking = true)
         {
             var config = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
             if (config != null)
@@ -1049,6 +1053,7 @@ namespace DoAnCS.Controllers
                 }
 
                 await _context.SaveChangesAsync();
+                _emotionConfigService.SetEmotionTrackingEnabled(enableEmotionTracking);
                 TempData["Success"] = "Đã lưu cài đặt AI đa nhà cung cấp và mã hóa API Key thành công!";
             }
             return RedirectToAction(nameof(GeminiConfig));

@@ -290,6 +290,39 @@
                         </div>
                     </div>
 
+                    @* Công tắc Admin: Bật/tắt tự động Webcam Multimodal Delivery Coach (FACS 52 chiều) trong phòng Tự luận AI *@
+                    @{
+                        bool enableEmotionTrackingCfg = ViewBag.EnableEmotionTracking is bool eet ? eet : true;
+                    }
+                    <div class="card border-0 shadow-sm rounded-4 mb-4 fallback-policy-card overflow-hidden">
+                        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                            <div style="flex: 1; min-width: 240px;">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <h6 class="fw-bold text-dark mb-0">
+                                        <i class='bx bx-video text-primary me-1'></i>Phân tích Phong thái Webcam (FACS 52 chiều)
+                                    </h6>
+                                    <span class="badge-blue-soft">Tự luận AI</span>
+                                </div>
+                                <p class="text-muted small mb-0">
+                                    Tự động bật Webcam Coach khi vào bài Tự luận AI (100% offline trên trình duyệt, không lưu video, fallback an toàn nếu thiết bị không có camera).
+                                </p>
+                            </div>
+                            <div class="form-check form-switch m-0">
+                                <input class="form-check-input fallback-switch-input"
+                                       type="checkbox"
+                                       role="switch"
+                                       id="EnableEmotionTracking"
+                                       name="enableEmotionTracking"
+                                       value="true"
+                                       @(enableEmotionTrackingCfg ? "checked" : "") />
+                                <input type="hidden" name="enableEmotionTracking" value="false" />
+                                <label class="form-check-label fw-semibold small text-dark ms-1" for="EnableEmotionTracking" id="emotionTrackingStateLabel" style="cursor: pointer;">
+                                    @(enableEmotionTrackingCfg ? "Đang bật" : "Đang tắt")
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
                     @* =====================================================================
                        CARD 2: CẤU HÌNH 2 TIER FREE & PRO ĐẶT CẠNH NHAU (50% - 50%)
                        ===================================================================== *@
@@ -1236,6 +1269,14 @@
         const fallbackSwitch = document.getElementById("EnableCloudFallback");
         if (fallbackSwitch) {
             fallbackSwitch.addEventListener("change", updateGroqFallbackWarning);
+        }
+
+        const emotionSwitch = document.getElementById("EnableEmotionTracking");
+        const emotionStateLabel = document.getElementById("emotionTrackingStateLabel");
+        if (emotionSwitch && emotionStateLabel) {
+            emotionSwitch.addEventListener("change", () => {
+                emotionStateLabel.textContent = emotionSwitch.checked ? "Đang bật" : "Đang tắt";
+            });
         }
 
         // Kích hoạt mặc định tab key khớp với provider của FREE

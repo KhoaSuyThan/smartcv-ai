@@ -83,23 +83,22 @@
     }
 </style>
 
-<!-- Khung theo dõi Webcam Mini (mặc định ẩn; hỗ trợ kéo thả di chuyển trong khung nhìn) -->
-<div id="webcamMonitorPanel" class="card shadow-sm rounded-4 mb-2 wc-panel-card d-none overflow-hidden" style="z-index: 9;">
-    <div id="webcamPanelDragHeader" class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between" title="Kéo thả để di chuyển khung WebCam">
+<!-- Khung theo dõi Webcam đặt ở cột bên phải (mặc định ẩn; hỗ trợ kéo thả tự do khi cần) -->
+<div id="webcamMonitorPanel" class="card shadow-sm rounded-4 wc-panel-card d-none overflow-hidden w-100" style="height: calc(125vh - 105px); display: flex; flex-direction: column; z-index: 9;">
+    <div id="webcamPanelDragHeader" class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between flex-shrink-0" title="Kéo thả để di chuyển khung WebCam">
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="fw-bold small" style="color: var(--wc-text);">
                 <i class="fas fa-grip-vertical text-muted me-1"></i>
-                <i class="fas fa-video text-primary me-1"></i> WebCam (On-Device)
+                <i class="fas fa-video text-primary me-1"></i> WebCam tự luyện
             </span>
             <span id="webcamStatusBadge" class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
                 Camera đang tắt
             </span>
             <span id="webcamEngineBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 d-none" style="font-size: 0.68rem;">
-                MediaPipe 478-Mesh
             </span>
         </div>
         <div class="d-flex align-items-center gap-1">
-            <button type="button" id="webcamResetPosBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-none align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Đưa WebCam về vị trí ban đầu">
+            <button type="button" id="webcamResetPosBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-none align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Đưa WebCam về cột bên phải">
                 <i class="fas fa-undo" style="font-size: 0.7rem;"></i>
             </button>
             <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
@@ -108,59 +107,58 @@
         </div>
     </div>
 
-    <div class="card-body p-3" id="webcamMonitorBody" style="max-height: 48vh; overflow-y: auto;">
+    <div class="card-body p-3" id="webcamMonitorBody" style="flex: 1 1 auto; overflow-y: auto;">
         <!-- Thông báo trạng thái phiên (khi từ chối / dừng / xóa dữ liệu) -->
         <div id="webcamSessionNotice" class="alert alert-info py-2 px-3 mb-2 small rounded-3 d-none" role="status">
             <i class="fas fa-shield-alt flex-shrink-0"></i>
             <span id="webcamSessionNoticeText"></span>
         </div>
 
-        <div class="row g-3 align-items-center">
-            <!-- Khung xem trước Video + Lớp phủ Lưới mốc MediaPipe (100% trên thiết bị, lật gương) -->
-            <div class="col-md-5" id="webcamVideoCol">
-                <div id="webcamVideoBox" class="position-relative rounded-3 overflow-hidden bg-dark d-flex align-items-center justify-content-center border mx-auto" style="aspect-ratio: 4 / 3; height: 230px; max-width: 100%; width: 100%;">
+        <div class="row g-3 align-items-start">
+            <!-- Khung xem trước Video 4:3 + Lớp phủ Lưới mốc (lật gương) -->
+            <div class="col-12" id="webcamVideoCol">
+                <div id="webcamVideoBox" class="position-relative rounded-3 overflow-hidden bg-dark d-flex align-items-center justify-content-center border mx-auto" style="aspect-ratio: 4 / 3; width: 100%; max-width: 100%;">
                     <video id="webcamPreviewVideo" autoplay playsinline muted class="w-100 h-100 object-fit-cover d-none" style="transform: scaleX(-1);"></video>
                     <canvas id="webcamOverlayCanvas" class="d-none"></canvas>
                     <div id="webcamVideoPlaceholder" class="text-center text-light p-2">
                         <i class="fas fa-video-slash fs-4 text-secondary mb-1 d-block"></i>
                         <span class="small text-secondary d-block" style="font-size: 0.72rem;">Camera đang tắt hoặc ẩn hình</span>
                     </div>
+                    <!-- Thanh trạng thái phong thái realtime -->
+                    <div id="webcamEmotionBar" class="position-absolute bottom-0 start-0 end-0 px-2 py-1 d-flex justify-content-between align-items-center gap-1 d-none" style="background: rgba(15, 23, 42, 0.84); color: #f8fafc; font-size: 0.68rem; z-index: 3; border-top: 1px solid rgba(255,255,255,0.14);">
+                        <span id="webcamEmotionLabel" class="text-truncate"><i class="far fa-face-smile me-1 text-info"></i>Đang khởi tạo...</span>
+                        <span id="webcamEmotionScore" class="badge bg-secondary-subtle text-secondary flex-shrink-0" style="font-size: 0.64rem;">--</span>
+                    </div>
                 </div>
             </div>
 
-            <!-- Tín hiệu MediaPipe Face Landmarker & Nút điều khiển -->
-            <div class="col-md-7" id="webcamInfoCol">
-                <div class="row g-2 mb-2">
-                    <div class="col-sm-6">
+            <!-- Chỉ số theo dõi & Nút điều khiển -->
+            <div class="col-12" id="webcamInfoCol">
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
                         <div class="p-2 rounded-3 wc-signal-box h-100">
-                            <div class="wc-signal-label">Góc xoay đầu (Head Pose Yaw / Pitch)</div>
+                            <div class="wc-signal-label">Góc xoay đầu</div>
                             <div id="webcamSignalPresence" class="fw-semibold wc-signal-val small text-truncate">Chưa bật</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
+                    <div class="col-6">
                         <div class="p-2 rounded-3 wc-signal-box h-100">
-                            <div class="wc-signal-label">Hướng nhìn mống mắt (Iris Gaze)</div>
+                            <div class="wc-signal-label">Hướng nhìn mắt</div>
                             <div id="webcamSignalGaze" class="fw-semibold wc-signal-val small text-truncate">Chưa bật</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
+                    <div class="col-6">
                         <div class="p-2 rounded-3 wc-signal-box h-100">
                             <div class="wc-signal-label">Ánh sáng khung hình</div>
                             <div id="webcamSignalLighting" class="fw-semibold wc-signal-val small text-truncate">Chưa đo</div>
                         </div>
                     </div>
-                    <div class="col-sm-6">
+                    <div class="col-6">
                         <div class="p-2 rounded-3 wc-signal-box h-100">
-                            <div class="wc-signal-label">Tỷ lệ giao tiếp mắt (Eye Contact)</div>
+                            <div class="wc-signal-label">Giao tiếp mắt</div>
                             <div id="webcamSignalCenterRatio" class="fw-semibold text-primary small text-truncate">Chưa có dữ liệu</div>
                         </div>
                     </div>
-                </div>
-
-                <!-- Ghi chú minh bạch: Không suy luận tính cách / trung thực -->
-                <div class="wc-muted-note mb-2" style="font-size: 0.71rem; line-height: 1.38;">
-                    <i class="fas fa-info-circle text-primary me-1"></i>
-                    <strong>Minh bạch AI:</strong> Sử dụng <strong>MediaPipe Face Landmarker (478 mốc + mống mắt Iris)</strong> chạy 100% cục bộ trên trình duyệt để ước lượng góc đầu &amp; Eye Contact phục vụ tự luyện; hệ thống <strong>không</strong> lưu/gửi video và <strong>không</strong> suy luận tính cách hay sự trung thực.
                 </div>
 
                 <!-- Nút điều khiển Camera, Lưới AI & Dữ liệu phiên -->
@@ -212,8 +210,10 @@
                 panel.style.width = Math.min(rect.width / z, Math.max(360, viewW - 32)) + 'px';
                 panel.style.left = (rect.left / z) + 'px';
                 panel.style.top = (rect.top / z) + 'px';
+                panel.style.height = 'auto';
                 panel.classList.add('wc-floating');
                 if (resetBtn) { resetBtn.classList.remove('d-none'); resetBtn.classList.add('d-flex'); }
+                if (typeof window.syncWebcamSideLayout === 'function') window.syncWebcamSideLayout();
             }
             var currentRect = panel.getBoundingClientRect();
             dragging = true;
@@ -243,8 +243,10 @@
                 panel.style.width = '';
                 panel.style.left = '';
                 panel.style.top = '';
+                panel.style.height = 'calc(125vh - 105px)';
                 resetBtn.classList.add('d-none');
                 resetBtn.classList.remove('d-flex');
+                if (typeof window.syncWebcamSideLayout === 'function') window.syncWebcamSideLayout();
             });
         }
     })();

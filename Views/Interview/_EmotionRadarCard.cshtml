@@ -1,0 +1,217 @@
+@*
+    Partial View: Báo cáo Phong thái & Biểu cảm tự luyện (SMARTCV-83 — FACS 52 chiều + Giọng nói)
+    - Vẽ biểu đồ Radar 5 trục (Giao tiếp mắt, Tự tin, Thân thiện, Khung hình, Nhịp nói) so với mốc chuẩn 80đ nét đứt.
+    - Chạy 100% offline bằng Chart.js 4.4.3 self-hosted (/lib/chartjs/chart.umd.min.js) + interview-emotion-radar.js.
+    - Hỗ trợ đầy đủ Light Mode, Dark Mode ([data-bs-theme="dark"]), html { zoom: 80% } và in ấn A4.
+*@
+@model DoAnCS.Models.Dtos.EmotionSessionSummary
+@using System.Text.Json
+@{
+    string chartId = ViewData["ChartId"] as string ?? "emotionTimelineChart";
+    bool isCompact = ViewData["Compact"] is bool c && c;
+    double? fallbackAvgWpm = ViewData["FallbackAvgWpm"] as double?;
+
+    var paceScoreVal = Model.VoicePaceScore ?? Model.ComputeVoicePaceScore(fallbackAvgWpm);
+    bool hasVoicePace = paceScoreVal.HasValue;
+    int paceScore = paceScoreVal ?? 0;
+
+    var radarPayload = new
+    {
+        labels = new[] { "Giao tiếp mắt", "Tự tin", "Thân thiện", "Khung hình", "Nhịp nói" },
+        actual = new[]
+        {
+            Model.AvgEyeContactPct,
+            Model.AvgConfidenceScore,
+            Model.AvgPositivityScore,
+            Model.AvgFramingPct,
+            paceScore
+        },
+        target = new[] { 80, 80, 80, 80, 80 },
+        hasVoicePace
+    };
+    string radarJson = JsonSerializer.Serialize(radarPayload, new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    });
+}
+
+<style>
+    .scv-em-card {
+        background: var(--bs-body-bg, #ffffff);
+        border: 1px solid #c7d2fe;
+        color: var(--bs-body-color, #0f172a);
+    }
+    .scv-em-subbox {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #0f172a;
+    }
+    .scv-em-label {
+        color: #475569;
+    }
+    .scv-em-muted {
+        color: #64748b;
+    }
+    .scv-em-value {
+        color: #0f172a;
+    }
+    .scv-em-chart-wrap {
+        position: relative;
+        width: 100%;
+        height: 290px;
+    }
+    .scv-em-card.is-compact .scv-em-chart-wrap {
+        height: 235px;
+    }
+    [data-bs-theme="dark"] .scv-em-card {
+        background: #1e293b !important;
+        border-color: rgba(96, 165, 250, 0.35) !important;
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] .scv-em-subbox {
+        background: #0f172a !important;
+        border-color: rgba(148, 163, 184, 0.22) !important;
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] .scv-em-label {
+        color: #cbd5e1 !important;
+    }
+    [data-bs-theme="dark"] .scv-em-muted {
+        color: #94a3b8 !important;
+    }
+    [data-bs-theme="dark"] .scv-em-value {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .scv-em-timeline-badge {
+        background: #1e293b !important;
+        color: #e2e8f0 !important;
+        border-color: rgba(148, 163, 184, 0.28) !important;
+    }
+    @@media print {
+        .scv-em-card {
+            background: #ffffff !important;
+            border-color: #cbd5e1 !important;
+            color: #0f172a !important;
+            break-inside: avoid;
+        }
+        .scv-em-subbox {
+            background: #f8fafc !important;
+            border-color: #cbd5e1 !important;
+            color: #0f172a !important;
+        }
+    }
+</style>
+
+<div class="scv-em-card rounded-4 p-3 @(isCompact ? "mb-3 is-compact" : "p-md-4 mb-4") shadow-sm">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <div class="text-uppercase fw-bold text-primary" style="font-size: 0.7rem; letter-spacing: 0.04em;">
+                <i class="fas fa-face-smile me-1"></i>Phong thái &amp; Biểu cảm tự luyện @(Model.VoiceQuestionsCount > 0 || hasVoicePace ? "(Webcam + Giọng nói)" : "(Webcam)")
+            </div>
+            <div class="fw-bold scv-em-value @(isCompact ? "small" : "fs-6")">@Model.OverallLabel</div>
+            <div class="scv-em-muted mt-1" style="font-size: 0.74rem;">
+                Hiện diện khuôn mặt: <b class="scv-em-value">@Model.AvgFaceVisiblePct%</b>
+                @if (Model.AvgReadingCuePct > 0)
+                {
+                    <span> · Nhìn xuống / liếc ghi chú: <b class="@(Model.AvgReadingCuePct >= 30 ? "text-warning" : "scv-em-value")">@Model.AvgReadingCuePct%</b></span>
+                }
+            </div>
+        </div>
+        <span class="badge bg-primary @(isCompact ? "fs-7" : "fs-6") px-3 py-2 rounded-pill">
+            @Model.AvgDeliveryScore / 100 điểm
+        </span>
+    </div>
+
+    <div class="row g-3 align-items-stretch mb-2">
+        <!-- Cột biểu đồ Radar 5 trục -->
+        <div class="@(isCompact ? "col-12" : "col-lg-7")">
+            <div class="p-2 p-md-3 rounded-3 scv-em-subbox h-100 d-flex flex-column">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                    <span class="small fw-bold scv-em-label">Biểu đồ năng lực phong thái (5 trục)</span>
+                    <span class="scv-em-muted" style="font-size: 0.7rem;">So với mốc chuẩn 80đ</span>
+                </div>
+                <div class="scv-em-chart-wrap">
+                    <canvas id="@chartId" data-emotion-radar="true" data-chart-data-id="@(chartId)Data"></canvas>
+                </div>
+                <script type="application/json" id="@(chartId)Data">@Html.Raw(radarJson)</script>
+                @if (!hasVoicePace)
+                {
+                    <div class="scv-em-muted text-center mt-1" style="font-size: 0.68rem;">
+                        * Trục <em>Nhịp nói</em> chưa có dữ liệu vì phiên này không bật Micro.
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Cột 4 thẻ thông số + Gợi ý cải thiện -->
+        <div class="@(isCompact ? "col-12" : "col-lg-5") d-flex flex-column gap-2">
+            <div class="p-2 px-3 rounded-3 scv-em-subbox">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="scv-em-label fw-semibold"><i class="far fa-eye text-primary me-1"></i>Giao tiếp mắt</span>
+                    <b class="scv-em-value">@Model.AvgEyeContactPct%</b>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-primary" style="width: @Model.AvgEyeContactPct%"></div>
+                </div>
+            </div>
+            <div class="p-2 px-3 rounded-3 scv-em-subbox">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="scv-em-label fw-semibold"><i class="fas fa-user-check text-success me-1"></i>Tự tin / Bình tĩnh</span>
+                    <b class="scv-em-value">@Model.AvgConfidenceScore/100</b>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-success" style="width: @Model.AvgConfidenceScore%"></div>
+                </div>
+            </div>
+            <div class="p-2 px-3 rounded-3 scv-em-subbox">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="scv-em-label fw-semibold"><i class="far fa-face-smile text-info me-1"></i>Thân thiện</span>
+                    <b class="scv-em-value">@Model.AvgPositivityScore/100</b>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-info" style="width: @Model.AvgPositivityScore%"></div>
+                </div>
+            </div>
+            <div class="p-2 px-3 rounded-3 scv-em-subbox">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="scv-em-label fw-semibold"><i class="fas fa-crop-simple text-warning me-1"></i>Khung hình</span>
+                    <b class="scv-em-value">@Model.AvgFramingPct%</b>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-warning" style="width: @Model.AvgFramingPct%"></div>
+                </div>
+            </div>
+
+            @if (Model.Tips.Count > 0)
+            {
+                <div class="small scv-em-subbox rounded-3 p-2 px-3 flex-grow-1 d-flex flex-column justify-content-center">
+                    <div class="fw-bold scv-em-value mb-1" style="font-size: 0.78rem;">
+                        <i class="fas fa-lightbulb text-warning me-1"></i>Gợi ý cải thiện
+                    </div>
+                    <ul class="mb-0 ps-3 scv-em-label" style="font-size: 0.76rem; line-height: 1.45;">
+                        @foreach (var tip in Model.Tips)
+                        {
+                            <li>@tip</li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (Model.Timeline.Count > 0)
+    {
+        <div class="d-flex flex-column gap-1 mt-2 pt-2 border-top border-secondary border-opacity-25">
+            @foreach (var item in Model.Timeline)
+            {
+                <div class="d-flex flex-wrap align-items-center gap-2 small">
+                    <span class="badge border scv-em-timeline-badge" style="min-width: 58px; background: #f8fafc; color: #0f172a;">Câu @item.QuestionIndex</span>
+                    <span class="fw-bold scv-em-value" style="min-width: 44px;">@item.DeliveryScore đ</span>
+                    <span class="scv-em-muted" style="font-size: 0.74rem;">
+                        @item.DominantLabel · Mắt @item.EyeContactPct% · Hiện diện @item.FaceVisiblePct%@(item.VoiceIncluded && item.Wpm.HasValue ? $" · {item.Wpm} từ/phút" : "")
+                    </span>
+                </div>
+            }
+        </div>
+    }
+</div>
