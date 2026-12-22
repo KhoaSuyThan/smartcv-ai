@@ -302,7 +302,7 @@ test('P2-14b: Đo thoát Fullscreen, chuyển tab và blur cửa sổ chính xá
   guard.destroy();
 });
 
-test('P2-14c: F5 khi đã chốt giờ (isStarted = true) giữ nguyên bộ đếm từ sessionStorage và không dựng lại màn che đề', () => {
+test('P2-14c: F5 khi đã chốt giờ (isStarted = true) dựng modal Tiếp tục toàn màn hình, không gọi lại MarkStarted và không cộng thêm giờ', async () => {
   const existing = {
     startedAtMs: 1_700_000_000_000 - 30_000,
     enteredFullscreen: true,
@@ -311,8 +311,14 @@ test('P2-14c: F5 khi đã chốt giờ (isStarted = true) giữ nguyên bộ đ�
     windowBlurCount: 1,
     totalAwayMs: 15_000
   };
+  let fetchCalls = 0;
+  const deadlineIso = new Date(1_700_000_000_000 + 570_000).toISOString();
   const env = createFakeEnvironment({
-    initialStorage: { scv_focus_telemetry_77: JSON.stringify(existing) }
+    initialStorage: { scv_focus_telemetry_77: JSON.stringify(existing) },
+    fetchHandler: async () => {
+      fetchCalls++;
+      return { ok: true, json: async () => ({ success: true }) };
+    }
   });
 
   let startPayload = null;
@@ -321,12 +327,26 @@ test('P2-14c: F5 khi đã chốt giờ (isStarted = true) giữ nguyên bộ đ�
     timeLimitSeconds: 600,
     remainingSeconds: 570,
     isStarted: true,
+    deadlineAtIso: deadlineIso,
     contentRootSelector: '#scvExamRoot',
     onStart: (info) => { startPayload = info; }
   });
 
-  assert.equal(env.doc.getElementById('scvExamCoverOverlay'), null, 'Không được hiện lại màn che đề sau F5');
-  assert.equal(startPayload.remainingSeconds, 570, 'Phải chạy tiếp đúng thời gian còn lại từ server');
+  const overlay = env.doc.getElementById('scvExamCoverOverlay');
+  assert.ok(overlay, 'Phải dựng lại modal Tiếp tục làm bài (Toàn màn hình) sau F5');
+  assert.ok(overlay.innerHTML.includes('Tiếp tục làm bài (Toàn màn hình)'), 'Nút hành động phải hiển thị đúng nhãn Tiếp tục');
+  assert.equal(env.rootEl.classList.contains('scv-exam-locked'), true, 'Nội dung đề phải tạm che cho tới khi bấm Tiếp tục');
+  assert.equal(startPayload, null, 'Chưa được gọi onStart trước khi bấm Tiếp tục');
+
+  // Giả lập người dùng đứng chờ 10s trên modal Resume -> đồng hồ không được đóng băng
+  env.advanceMs(10_000);
+  await env.doc.getElementById('scvExamStartBtn').dispatchClick();
+
+  assert.equal(fetchCalls, 0, 'Không được gọi lại POST /Interview/MarkStarted khi resume');
+  assert.equal(env.getFullscreenCalls(), 1, 'Phải gọi requestFullscreen() ngay trong cú click Tiếp tục');
+  assert.equal(env.doc.getElementById('scvExamCoverOverlay'), null, 'Phải gỡ overlay sau khi bấm Tiếp tục');
+  assert.equal(env.rootEl.classList.contains('scv-exam-locked'), false, 'Phải mở khóa nội dung đề sau khi bấm Tiếp tục');
+  assert.equal(startPayload.remainingSeconds, 560, 'Phải trừ đúng 10s chờ trên modal, không cộng thêm giờ');
   assert.equal(startPayload.alreadyStarted, true);
   const p = guard.getPayload();
   assert.equal(p.fullscreenExitCount, 2);
@@ -334,6 +354,38 @@ test('P2-14c: F5 khi đã chốt giờ (isStarted = true) giữ nguyên bộ đ�
   assert.equal(p.windowBlurCount, 1);
   assert.equal(p.totalAwaySeconds, 15);
   guard.destroy();
+});
+
+test('P2-14e: markSkipNextResumeGate bỏ qua modal Resume đúng 1 lần (cho luồng reload chuyển câu ở Chat)', () => {
+  const env = createFakeEnvironment();
+  env.api.markSkipNextResumeGate(88);
+
+  let startPayload1 = null;
+  const g1 = env.api.init({
+    sessionId: 88,
+    timeLimitSeconds: 600,
+    remainingSeconds: 500,
+    isStarted: true,
+    contentRootSelector: '#scvExamRoot',
+    onStart: (info) => { startPayload1 = info; }
+  });
+  assert.equal(env.doc.getElementById('scvExamCoverOverlay'), null, 'Lần reload có cờ skip phải vào thẳng bài');
+  assert.equal(startPayload1.remainingSeconds, 500);
+  g1.destroy();
+
+  // Lần tải tiếp theo (người dùng tự bấm F5) phải dựng lại modal Resume bình thường
+  let startPayload2 = null;
+  const g2 = env.api.init({
+    sessionId: 88,
+    timeLimitSeconds: 600,
+    remainingSeconds: 490,
+    isStarted: true,
+    contentRootSelector: '#scvExamRoot',
+    onStart: (info) => { startPayload2 = info; }
+  });
+  assert.ok(env.doc.getElementById('scvExamCoverOverlay'), 'Cờ skip phải tự xóa sau 1 lần, F5 kế tiếp phải hiện modal Resume');
+  assert.equal(startPayload2, null);
+  g2.destroy();
 });
 
 test('P2-14d: Kiểm định tích hợp 4 phòng thi (Code, Quiz, CaseStudy, Chat), CodeMirror 5 modes & điều hướng 3 màu', () => {
@@ -360,4 +412,12 @@ test('P2-14d: Kiểm định tích hợp 4 phòng thi (Code, Quiz, CaseStudy, Ch
   assert.ok(quizView.includes('scv-palette-current-pending'), 'PracticeQuiz.cshtml thiếu trạng thái màu vàng đang làm/xem');
   assert.ok(quizView.includes('scv-palette-tick'), 'PracticeQuiz.cshtml thiếu dấu tick hoàn thành');
   assert.ok(quizView.includes('focusTelemetryJson'), 'PracticeQuiz.cshtml phải gửi focusTelemetryJson');
+  const focusCardRefs = (quizView.match(/_FocusTelemetryCard/g) || []).length;
+  assert.ok(focusCardRefs >= 2, `PracticeQuiz.cshtml phải nhúng _FocusTelemetryCard ở cả trang kết quả lẫn #quizReportModal (thấy ${focusCardRefs})`);
+  for (const cls of ['qcode-fn', 'qcode-const', 'qcode-lit', 'qcode-err', 'qcode-ident']) {
+    assert.ok(quizView.includes(cls), `PracticeQuiz.cshtml thiếu phân màu inline code ${cls}`);
+  }
+
+  const chatView = fs.readFileSync(path.join(VIEWS_DIR, 'PracticeChat.cshtml'), 'utf8');
+  assert.ok(chatView.includes('markSkipNextResumeGate'), 'PracticeChat.cshtml phải gọi markSkipNextResumeGate khi reload chuyển câu');
 });

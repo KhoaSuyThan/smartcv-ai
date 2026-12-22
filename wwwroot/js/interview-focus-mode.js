@@ -17,12 +17,15 @@
     'use strict';
 
     const STORAGE_PREFIX = 'scv_focus_telemetry_';
+    const SKIP_RESUME_PREFIX = 'scv_focus_skip_resume_';
     const STYLE_ID = 'scv-focus-mode-styles';
 
     const DEFAULT_LABELS = {
         badgeTitle: 'Phòng thi nghiêm túc',
         startButton: 'Sẵn sàng & Vào làm bài',
         startingButton: 'Đang mở phòng thi...',
+        resumeButton: 'Tiếp tục làm bài (Toàn màn hình)',
+        resumeNotice: 'Bài làm của bạn đang chạy dở — đồng hồ phía máy chủ vẫn đang tiếp tục đếm theo hạn chót đã chốt. Bấm nút bên dưới để mở lại chế độ Toàn màn hình và tiếp tục.',
         exitButton: 'Quay lại',
         resumeFullscreenButton: 'Bật lại Toàn màn hình',
         ruleStartOnce: 'Đề bài đang được che. Đồng hồ chỉ bắt đầu chạy khi bạn bấm nút bắt đầu.',
@@ -64,7 +67,31 @@
         try {
             if (typeof sessionStorage === 'undefined') return;
             sessionStorage.removeItem(getStorageKey(sessionId));
+            sessionStorage.removeItem(SKIP_RESUME_PREFIX + String(sessionId));
         } catch { }
+    }
+
+    // Đánh dấu bỏ qua màn Resume đúng 1 lần cho luồng tự reload khi chuyển câu (ví dụ: PracticeChat)
+    function markSkipNextResumeGate(sessionId) {
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            sessionStorage.setItem(SKIP_RESUME_PREFIX + String(sessionId), '1');
+        } catch { }
+    }
+
+    function consumeSkipResumeFlag(sessionId) {
+        try {
+            if (typeof sessionStorage === 'undefined') return false;
+            const key = SKIP_RESUME_PREFIX + String(sessionId);
+            const flag = sessionStorage.getItem(key);
+            if (flag === '1') {
+                sessionStorage.removeItem(key);
+                return true;
+            }
+            return false;
+        } catch {
+            return false;
+        }
     }
 
     function formatMinutesLabel(seconds) {
@@ -209,6 +236,17 @@
                 flex-shrink: 0;
                 color: #2563eb;
             }
+            .scv-exam-resume-notice {
+                text-align: left;
+                background: #eff6ff;
+                color: #1e3a8a;
+                border: 1px solid #bfdbfe;
+                border-radius: 12px;
+                padding: 10px 14px;
+                margin-bottom: 16px;
+                font-size: 0.85rem;
+                line-height: 1.45;
+            }
             .scv-focus-fs-bar {
                 position: fixed;
                 left: 16px;
@@ -273,6 +311,13 @@
             .dark-theme .scv-exam-cover-rules i {
                 color: #38bdf8;
             }
+            [data-bs-theme="dark"] .scv-exam-resume-notice,
+            [data-theme="dark"] .scv-exam-resume-notice,
+            .dark-theme .scv-exam-resume-notice {
+                background: rgba(30, 58, 138, 0.32);
+                color: #bfdbfe;
+                border-color: rgba(56, 189, 248, 0.35);
+            }
             [data-bs-theme="dark"] .scv-focus-fs-bar,
             [data-theme="dark"] .scv-focus-fs-bar,
             .dark-theme .scv-focus-fs-bar {
@@ -305,6 +350,7 @@
         ensureStylesInjected(doc);
 
         const existing = safeGetStorage(sessionId) || {};
+        const initAtMs = Date.now();
         const parsedServerStart = config.startedAtIso ? Date.parse(config.startedAtIso) : NaN;
         const state = {
             started: !!config.isStarted,
@@ -518,7 +564,17 @@
             notifyStart(startInfo);
         }
 
-        function mountCoverOverlay() {
+        function computeLiveRemainingSeconds() {
+            const parsedDeadline = state.deadlineAtIso ? Date.parse(state.deadlineAtIso) : NaN;
+            if (!Number.isNaN(parsedDeadline)) {
+                return Math.max(0, Math.ceil((parsedDeadline - Date.now()) / 1000));
+            }
+            const baseRem = Math.max(0, Number(config.remainingSeconds) || 0);
+            const waitedSec = Math.max(0, Math.floor((Date.now() - initAtMs) / 1000));
+            return Math.max(0, baseRem - waitedSec);
+        }
+
+        function mountCoverOverlay(isResume) {
             if (contentRoot) {
                 contentRoot.classList.add('scv-exam-locked');
             }
@@ -537,6 +593,11 @@
                 ? '<span class="scv-exam-cover-chip"><i class="fas fa-list-ol text-primary"></i>' +
                   escapeHtml(config.questionCountLabel) + '</span>'
                 : '';
+            const resumeNoticeHtml = isResume
+                ? '<div class="scv-exam-resume-notice"><i class="fas fa-info-circle me-1"></i>' +
+                  escapeHtml(labels.resumeNotice) + '</div>'
+                : '';
+            const actionButtonText = isResume ? labels.resumeButton : labels.startButton;
 
             overlayEl.innerHTML =
                 '<div class="scv-exam-cover-card">' +
@@ -547,6 +608,7 @@
                     '<h3 class="fw-bold mb-1">' + escapeHtml(config.modeLabel || '') + '</h3>' +
                     (config.subtitle ? '<div class="small opacity-75">' + escapeHtml(config.subtitle) + '</div>' : '') +
                     '<div class="scv-exam-cover-meta">' + countChip + durationChip + '</div>' +
+                    resumeNoticeHtml +
                     '<ul class="scv-exam-cover-rules">' +
                         '<li><i class="fas fa-eye-slash"></i><span>' + escapeHtml(labels.ruleStartOnce) + '</span></li>' +
                         '<li><i class="fas fa-expand"></i><span>' + escapeHtml(labels.ruleFullscreen) + '</span></li>' +
@@ -556,7 +618,7 @@
                     '<div id="scvExamStartError" class="alert alert-danger py-2 px-3 small mb-3 d-none"></div>' +
                     '<div class="d-flex flex-column gap-2">' +
                         '<button type="button" id="scvExamStartBtn" class="btn btn-primary btn-lg rounded-pill fw-bold py-2 shadow-sm">' +
-                            '<i class="fas fa-play-circle me-2"></i>' + escapeHtml(labels.startButton) +
+                            '<i class="fas fa-play-circle me-2"></i>' + escapeHtml(actionButtonText) +
                         '</button>' +
                         '<a href="' + escapeHtml(exitUrl) + '" class="btn btn-outline-secondary rounded-pill py-2 fw-semibold">' +
                             '<i class="fas fa-arrow-left me-1"></i>' + escapeHtml(labels.exitButton) +
@@ -578,6 +640,22 @@
 
                     // Mo Fullscreen ngay trong user gesture click (khong chan neu trinh duyet tu choi)
                     const fsPromise = requestFullscreenSafe(doc);
+
+                    // Neu phien da chot gio (sau khi F5): KHONG goi lai MarkStarted, chi mo Fullscreen & tiep tuc dong ho thuc te
+                    if (isResume) {
+                        const fsEntered = await fsPromise;
+                        state.enteredFullscreen = !!(state.enteredFullscreen || fsEntered || isCurrentlyFullscreen(doc));
+                        state.inFullscreen = isCurrentlyFullscreen(doc);
+                        persist();
+
+                        unlockAndActivate({
+                            remainingSeconds: computeLiveRemainingSeconds(),
+                            deadlineAt: state.deadlineAtIso,
+                            startedAt: state.startedAtIso,
+                            alreadyStarted: true
+                        });
+                        return;
+                    }
 
                     try {
                         const token = getAntiForgeryToken();
@@ -617,7 +695,7 @@
                     } catch (err) {
                         await fsPromise;
                         startBtn.disabled = false;
-                        startBtn.innerHTML = '<i class="fas fa-play-circle me-2"></i>' + escapeHtml(labels.startButton);
+                        startBtn.innerHTML = '<i class="fas fa-play-circle me-2"></i>' + escapeHtml(actionButtonText);
                         if (errBox) {
                             errBox.textContent = (err && err.message) || labels.errorStartPrefix;
                             errBox.classList.remove('d-none');
@@ -686,15 +764,20 @@
                 state.startedAtMs = Date.now();
                 persist();
             }
-            attachTelemetryListeners();
-            notifyStart({
-                remainingSeconds: Math.max(0, Number(config.remainingSeconds) || 0),
-                deadlineAt: state.deadlineAtIso,
-                startedAt: state.startedAtIso,
-                alreadyStarted: true
-            });
+            const skipResume = consumeSkipResumeFlag(sessionId) || config.showResumeGateOnReload === false;
+            if (skipResume) {
+                attachTelemetryListeners();
+                notifyStart({
+                    remainingSeconds: Math.max(0, Number(config.remainingSeconds) || 0),
+                    deadlineAt: state.deadlineAtIso,
+                    startedAt: state.startedAtIso,
+                    alreadyStarted: true
+                });
+            } else {
+                mountCoverOverlay(true);
+            }
         } else {
-            mountCoverOverlay();
+            mountCoverOverlay(false);
         }
 
         return {
@@ -710,6 +793,7 @@
     return {
         init,
         clearSessionStorage,
+        markSkipNextResumeGate,
         formatMinutesLabel
     };
 });
