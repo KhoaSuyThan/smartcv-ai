@@ -159,9 +159,12 @@
           node.style.border = `${el.strokeWidth || 1}px solid ${el.stroke}`;
         }
         if (el.shapeType === 'circle') {
-          node.style.borderRadius = '9999px';
+          node.style.borderRadius = '50%';
         } else if (el.borderRadius) {
-          node.style.borderRadius = `${el.borderRadius}px`;
+          const isAvRing = String(el.id || '').toLowerCase().includes('avatar') || String(el.groupId || '').toLowerCase().includes('avatar');
+          const minS = Math.min(Number(el.width || 0), Number(el.height || 0));
+          const fullRound = el.borderRadius >= 500 || (isAvRing && minS >= 40 && el.borderRadius >= minS / 2 - 2);
+          node.style.borderRadius = fullRound ? '50%' : `${el.borderRadius}px`;
         }
       }
     } else if (el.type === 'text') {
@@ -191,7 +194,11 @@
       node.style.alignItems = 'center';
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
-      const rad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const minS = Math.min(Number(el.width || 0), Number(el.height || 0));
+      const fullRound = Number(el.borderRadius || 0) >= 500 || (minS >= 40 && Number(el.borderRadius || 0) >= minS / 2 - 2);
+      const rad = fullRound ? '50%' : (el.borderRadius ? `${el.borderRadius}px` : '0px');
+      node.style.borderRadius = rad;
+      node.style.overflow = 'hidden';
       const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
         ? `${el.strokeWidth || 1}px solid ${el.stroke}`
         : 'none';

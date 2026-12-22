@@ -517,6 +517,18 @@
         { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
         { type: 'text', x: 48, y: 36, width: 694, height: 38, text: 'Ông Trần Minh Quân — Trưởng phòng Kỹ thuật, Công ty SmartTech\nEmail: quan.tm@smarttech.vn • SĐT: 0909 888 777', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
       ]
+    },
+    {
+      key: 'hobbies',
+      name: 'Sở Thích',
+      category: 'Hobbies',
+      description: 'Các sở thích cá nhân tích cực giúp nhà tuyển dụng hiểu thêm về bạn.',
+      icon: 'fa-heart',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'SỞ THÍCH', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#2563eb', strokeWidth: 1.5, strokeRole: 'primary', zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 34, text: '• Đọc sách công nghệ & tìm hiểu sản phẩm mới\n• Chạy bộ, cầu lông và tham gia hoạt động cộng đồng', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.6, zIndex: 3 }
+      ]
     }
   ];
 

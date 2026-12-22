@@ -259,6 +259,240 @@
     return resolveElementTokens(cloned, themeObj);
   }
 
+  function formatCleanItLink(raw) {
+    return String(raw || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
+  }
+
+  /**
+   * Tự động chèn các dòng Liên kết IT (GitHub, Portfolio, LinkedIn) vào đúng khối Liên hệ Trang 1
+   * cho cả 20 mẫu CV (nhận diện bố cục Ngang 6 mẫu & Dọc 14 mẫu), tự ẩn trường bỏ trống và tự dời
+   * phần tử/flow bên dưới để chống chồng chữ 100%.
+   */
+  function injectItContactLinksOnPage1(page1, bp, general, themeObj) {
+    const emptyShift = () => 0;
+    if (!page1 || !Array.isArray(page1.elements)) return emptyShift;
+
+    const alreadyHasIt = page1.elements.some(e =>
+      e.type === 'text' && ['general.github', 'general.portfolio', 'general.linkedin'].includes(e.binding?.target)
+    );
+    if (alreadyHasIt) return emptyShift;
+
+    const contactTargets = ['general.phone', 'general.email', 'general.address'];
+    const contactEls = page1.elements.filter(e => e.type === 'text' && contactTargets.includes(e.binding?.target));
+    if (contactEls.length === 0) return emptyShift;
+
+    const g = general || {};
+    const gh = formatCleanItLink(g.github);
+    const pf = formatCleanItLink(g.portfolio);
+    const li = formatCleanItLink(g.linkedin);
+
+    const linksToPlace = [];
+    if (gh) linksToPlace.push({ id: 'el-contact-github', target: 'general.github', text: gh, placeholder: 'github.com/username', iconClass: 'fa-brands fa-github' });
+    if (pf) linksToPlace.push({ id: 'el-contact-portfolio', target: 'general.portfolio', text: pf, placeholder: 'portfolio.dev', iconClass: 'fa-solid fa-globe' });
+    if (li) linksToPlace.push({ id: 'el-contact-linkedin', target: 'general.linkedin', text: li, placeholder: 'linkedin.com/in/username', iconClass: 'fa-brands fa-linkedin' });
+
+    // Nếu là dữ liệu mẫu mới (chưa điền link riêng) -> hiện sẵn 1 dòng mẫu GitHub cho sinh viên IT dễ thấy
+    const isSampleEmail = !g.email || /example\.com$/i.test(String(g.email || ''));
+    if (linksToPlace.length === 0 && isSampleEmail) {
+      linksToPlace.push({ id: 'el-contact-github', target: 'general.github', text: 'github.com/nguyenvana', placeholder: 'github.com/username', iconClass: 'fa-brands fa-github' });
+    }
+    if (linksToPlace.length === 0) return emptyShift;
+
+    const sortedByY = [...contactEls].sort((a, b) => (a.y || 0) - (b.y || 0));
+    const minY = sortedByY[0].y || 0;
+    const maxY = sortedByY[sortedByY.length - 1].y || 0;
+    const isHorizontal = (maxY - minY) <= 12 && contactEls.length >= 2;
+
+    // Nhận diện phần tử ảnh đại diện / khung avatar để không bao giờ bị nới méo thành hình elip
+    const isAvatarLike = (el) => {
+      if (!el) return false;
+      if (el.type === 'image') return true;
+      const idL = String(el.id || '').toLowerCase();
+      const grpL = String(el.groupId || '').toLowerCase();
+      return idL.includes('avatar') || grpL.includes('avatar') || idL.includes('photo');
+    };
+    // Nhận diện phần tử trang trí cố định / sát mép trang A4 để không bị đẩy vượt mép in (> 1123px)
+    const isFixedPageDecor = (el) => {
+      if (!el) return true;
+      if (el.isLocked === true || el.autoFlow === false) return true;
+      if (el.type === 'shape') {
+        const ey = el.y || 0;
+        const eh = el.height || 0;
+        const idL = String(el.id || '').toLowerCase();
+        if (eh > 400 || (ey + eh) >= A4_HEIGHT - 20) return true;
+        if (/(accent|decor|corner|footer|sidebar|bg|border-page)/i.test(idL)) return true;
+      }
+      return false;
+    };
+
+    if (isHorizontal) {
+      // Kiểu Ngang (6 mẫu): đặt hàng liên kết IT ngay dưới hàng liên hệ chính
+      const sortedByX = [...contactEls].sort((a, b) => (a.x || 0) - (b.x || 0));
+      const leftX = sortedByX[0].x || 50;
+      const rightEdge = Math.max(...sortedByX.map(e => (e.x || 0) + (e.width || 160)));
+      const totalSpan = Math.max(220, rightEdge - leftX);
+      const refEl = sortedByX[0];
+      const rowY = maxY + 20;
+      const deltaY = 20;
+
+      // Chỉ nới chiều cao thanh nền banner header tràn ngang (>= 400px), tuyệt đối không đụng khung avatar
+      page1.elements.forEach(el => {
+        if (
+          el.type === 'shape' && el.shapeType === 'rectangle' &&
+          !isAvatarLike(el) && (el.width || 0) >= 400 && (el.borderRadius || 0) < 30 &&
+          (el.y || 0) <= minY && ((el.y || 0) + (el.height || 0)) >= maxY && (el.height || 0) <= 220
+        ) {
+          if ((el.y || 0) + (el.height || 0) < rowY + 24) {
+            el.height = (el.height || 0) + deltaY;
+          }
+        }
+      });
+
+      // Dời phần tử tĩnh nằm phía dưới hàng liên hệ xuống +20px (bỏ qua phần tử khóa / viền góc mép in)
+      page1.elements.forEach(el => {
+        if ((el.y || 0) > maxY + 8 && !isFixedPageDecor(el)) {
+          el.y = (el.y || 0) + deltaY;
+        }
+      });
+
+      const slotW = Math.floor((totalSpan - (linksToPlace.length - 1) * 12) / linksToPlace.length);
+      linksToPlace.forEach((lk, idx) => {
+        page1.elements.push(resolveElementTokens({
+          id: lk.id,
+          type: 'text',
+          x: leftX + idx * (slotW + 12),
+          y: rowY,
+          width: Math.max(150, slotW),
+          height: 20,
+          zIndex: refEl.zIndex || 3,
+          rotation: 0,
+          isLocked: false,
+          isHidden: false,
+          opacity: 100,
+          groupId: refEl.groupId || 'grp-header',
+          autoFlow: true,
+          fontFamily: refEl.fontFamily || '$theme.bodyFont',
+          fontRole: refEl.fontRole || 'body',
+          fontSize: refEl.fontSize || 10.5,
+          fontWeight: 'normal',
+          textAlign: linksToPlace.length === 1 ? 'left' : (idx === linksToPlace.length - 1 ? 'right' : 'left'),
+          color: refEl.color || '$theme.mutedColor',
+          themeRole: refEl.themeRole || 'muted',
+          text: lk.text,
+          placeholder: lk.placeholder,
+          binding: { target: lk.target, mode: 'two-way' }
+        }, themeObj));
+      });
+
+      return () => deltaY;
+    }
+
+    // Kiểu Dọc (14 mẫu): nối tiếp ngay dưới mục liên hệ cuối cùng trong đúng cột
+    const anchor = sortedByY[sortedByY.length - 1];
+    const diffs = [];
+    for (let i = 1; i < sortedByY.length; i++) {
+      const d = (sortedByY[i].y || 0) - (sortedByY[i - 1].y || 0);
+      if (d >= 16 && d <= 48) diffs.push(d);
+    }
+    const stepY = diffs.length > 0 ? Math.min(28, Math.max(20, Math.round(diffs.reduce((a, b) => a + b, 0) / diffs.length))) : 23;
+    const anchorLeft = anchor.x || 24;
+    const anchorW = Math.max(170, anchor.width || 200);
+    const anchorRight = anchorLeft + anchorW;
+    const anchorY = anchor.y || 260;
+    const addedH = linksToPlace.length * stepY;
+
+    // Kiểm tra xem mẫu có dùng phần tử icon đứng sát bên trái dòng liên hệ không
+    const refIcon = page1.elements.find(e =>
+      e.type === 'icon' && Math.abs((e.y || 0) - anchorY) <= 10 && (e.x || 0) < anchorLeft && (anchorLeft - (e.x || 0)) <= 40
+    );
+    const colLeftBound = refIcon ? Math.min(anchorLeft, refIcon.x || 0) - 8 : anchorLeft - 12;
+    const colRightBound = anchorRight + 12;
+
+    // Chỉ nới chiều cao banner nền header tràn ngang (>= 400px) ôm khối liên hệ dọc, không đụng khung avatar
+    page1.elements.forEach(el => {
+      if (
+        el.type === 'shape' && el.shapeType === 'rectangle' &&
+        !isAvatarLike(el) && (el.width || 0) >= 400 && (el.borderRadius || 0) < 30 &&
+        (el.y || 0) <= minY && ((el.y || 0) + (el.height || 0)) >= anchorY && (el.height || 0) <= 230
+      ) {
+        if ((el.y || 0) + (el.height || 0) < anchorY + addedH + 22) {
+          el.height = (el.height || 0) + addedH;
+        }
+      }
+    });
+
+    // Dời các phần tử tĩnh cùng cột bên dưới xuống +addedH (tuyệt đối bỏ qua phần tử khóa / viền góc mép in)
+    page1.elements.forEach(el => {
+      if (isFixedPageDecor(el)) return;
+      const ex = el.x || 0;
+      const ew = el.width || 0;
+      const ey = el.y || 0;
+      const isTopBannerShape = el.type === 'shape' && ew > 500 && ey <= minY;
+      const overlapsCol = ex < colRightBound && (ex + ew) > colLeftBound;
+      if (!isTopBannerShape && overlapsCol && ey > anchorY + 8) {
+        el.y = ey + addedH;
+      }
+    });
+
+    linksToPlace.forEach((lk, idx) => {
+      const itemY = anchorY + stepY * (idx + 1);
+      if (refIcon) {
+        page1.elements.push(resolveElementTokens({
+          id: `${lk.id}-icon`,
+          type: 'icon',
+          x: refIcon.x,
+          y: itemY + ((refIcon.y || 0) - anchorY),
+          width: refIcon.width || 14,
+          height: refIcon.height || 14,
+          zIndex: refIcon.zIndex || 3,
+          iconClass: lk.iconClass,
+          color: refIcon.color || anchor.color || '$theme.primaryColor',
+          themeRole: refIcon.themeRole || 'primary',
+          groupId: anchor.groupId || null,
+          autoFlow: true
+        }, themeObj));
+      }
+      page1.elements.push(resolveElementTokens({
+        id: lk.id,
+        type: 'text',
+        x: anchorLeft,
+        y: itemY,
+        width: anchorW,
+        height: Math.max(18, anchor.height || 20),
+        zIndex: anchor.zIndex || 3,
+        rotation: 0,
+        isLocked: false,
+        isHidden: false,
+        opacity: 100,
+        groupId: anchor.groupId || null,
+        autoFlow: true,
+        fontFamily: anchor.fontFamily || '$theme.bodyFont',
+        fontRole: anchor.fontRole || 'body',
+        fontSize: anchor.fontSize || 10.5,
+        fontWeight: 'normal',
+        textAlign: anchor.textAlign || 'left',
+        color: anchor.color || '$theme.textColor',
+        themeRole: anchor.themeRole || 'body',
+        text: lk.text,
+        placeholder: lk.placeholder,
+        binding: { target: lk.target, mode: 'two-way' }
+      }, themeObj));
+    });
+
+    // Dời startY cho các flow nằm cùng cột phía dưới khối liên hệ
+    return (flow) => {
+      const fStartY = flow.startY || 0;
+      if (fStartY <= anchorY) return 0;
+      const firstHeaderX = flow.sections?.[0]?.headerElements?.[0]?.x;
+      const firstItemX = flow.sections?.[0]?.itemElements?.[0]?.x;
+      const flowX = (typeof firstHeaderX === 'number') ? firstHeaderX : ((typeof firstItemX === 'number') ? firstItemX : 0);
+      const flowW = flow.sections?.[0]?.headerElements?.[0]?.width || flow.sections?.[0]?.itemElements?.[0]?.width || 220;
+      const overlaps = flowX < colRightBound && (flowX + flowW) > colLeftBound;
+      // Nếu khối liên hệ nằm trong header tràn ngang (y <= 180) thì đẩy cả các flow phía dưới
+      return (overlaps || anchorY <= 180) ? addedH : 0;
+    };
+  }
+
   /**
    * Biên dịch Declarative JSON Blueprint + dữ liệu ứng viên thành danh sách trang A4 và unplacedItems
    */
@@ -314,12 +548,15 @@
       page1.elements.push(instantiateElementSpec(st, { x: st.x || 0, y: st.y || 0 }, 0, 1, st.groupId || null, themeObj));
     });
 
+    // Tự động chèn Liên kết IT (GitHub / Portfolio / LinkedIn) đúng bố cục ngang/dọc & dời phần tử tránh đè chữ
+    const getFlowShiftY = injectItContactLinksOnPage1(page1, bp, general, themeObj);
+
     // Theo dõi số lượng mục đã đặt thành công của từng section
     const placedCountsBySection = {};
 
     (bp.flows || []).forEach(flow => {
       let currentPage = 1;
-      let currY = flow.startY || 250;
+      let currY = (flow.startY || 250) + getFlowShiftY(flow);
       const contStartY = flow.continuationStartY || 50;
       const maxY = flow.maxY || 1045;
       const canPaginate = flow.allowPagination !== false;
