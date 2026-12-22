@@ -1986,6 +1986,7 @@
       layout: 'Bố cục & Quản lý Trang',
       templates: 'Đổi mẫu giao diện',
       ai: 'Trợ lý AI & Độ hoàn thiện CV',
+      vault: 'Kho cá nhân',
       layers: 'Thuộc tính phần tử'
     };
 
@@ -2027,6 +2028,8 @@
           syncInspectorWithSelectedElement();
         } else if (tabTarget === 'templates') {
           renderSidebarTemplates();
+        } else if (tabTarget === 'vault' && typeof Studio.refreshVaultTab === 'function') {
+          Studio.refreshVaultTab();
         }
       });
     });
@@ -2864,11 +2867,13 @@
       if (headingMenu && !headingMenu.contains(e.target) && (!btnHeadingDropdown || !btnHeadingDropdown.contains(e.target))) {
         headingMenu.style.display = 'none';
       }
-      if (shapesMenu && !shapesMenu.contains(e.target) && (!btnShapesDropdown || !btnShapesDropdown.contains(e.target))) {
-        shapesMenu.style.display = 'none';
+      const shapesMenuEl = document.getElementById('canvaShapesMenu');
+      const linesMenuEl = document.getElementById('canvaLinesMenu');
+      if (shapesMenuEl && !shapesMenuEl.contains(e.target) && (!btnShapesDropdown || !btnShapesDropdown.contains(e.target))) {
+        shapesMenuEl.style.display = 'none';
       }
-      if (linesMenu && !linesMenu.contains(e.target) && (!btnLinesDropdown || !btnLinesDropdown.contains(e.target))) {
-        linesMenu.style.display = 'none';
+      if (linesMenuEl && !linesMenuEl.contains(e.target) && (!btnLinesDropdown || !btnLinesDropdown.contains(e.target))) {
+        linesMenuEl.style.display = 'none';
       }
       if (spacingPop && !spacingPop.contains(e.target) && (!btnSpacingPop || !btnSpacingPop.contains(e.target))) {
         spacingPop.style.display = 'none';

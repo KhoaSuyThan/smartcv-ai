@@ -399,7 +399,10 @@
     const anchorW = Math.max(170, anchor.width || 200);
     const anchorRight = anchorLeft + anchorW;
     const anchorY = anchor.y || 260;
-    const addedH = linksToPlace.length * stepY;
+    // Bù khoảng hở nếu dòng liên hệ cuối (vd: Địa chỉ 2 dòng) cao hơn stepY để tránh chồng khung hộp
+    const linkItemH = Math.min(stepY, Math.max(18, Math.min(22, anchor.height || 20)));
+    const firstGapOffset = Math.max(0, (anchor.height || 0) - stepY);
+    const addedH = firstGapOffset + linksToPlace.length * stepY;
 
     // Kiểm tra xem mẫu có dùng phần tử icon đứng sát bên trái dòng liên hệ không
     const refIcon = page1.elements.find(e =>
@@ -435,7 +438,7 @@
     });
 
     linksToPlace.forEach((lk, idx) => {
-      const itemY = anchorY + stepY * (idx + 1);
+      const itemY = anchorY + firstGapOffset + stepY * (idx + 1);
       if (refIcon) {
         page1.elements.push(resolveElementTokens({
           id: `${lk.id}-icon`,
@@ -458,7 +461,7 @@
         x: anchorLeft,
         y: itemY,
         width: anchorW,
-        height: Math.max(18, anchor.height || 20),
+        height: linkItemH,
         zIndex: anchor.zIndex || 3,
         rotation: 0,
         isLocked: false,

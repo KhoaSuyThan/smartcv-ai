@@ -50,6 +50,7 @@ namespace DoAnCS.Data
         public DbSet<ResumeViewDedupKey> ResumeViewDedupKeys { get; set; } // Khóa băm ẩn danh chống trùng lặp lượt xem theo ngày
         public DbSet<CompanyReview> CompanyReviews { get; set; } // Đánh giá Công ty IT ẩn danh theo 5 tiêu chí
         public DbSet<GitEvaluation> GitEvaluations { get; set; } // Cache 24h kết quả chấm điểm GitHub/GitLab (SMARTCV-77)
+        public DbSet<UserProfileBlock> UserProfileBlocks { get; set; } // Kho thông tin cá nhân tái sử dụng Profile Vault (SMARTCV-72)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -484,6 +485,18 @@ namespace DoAnCS.Data
                       .WithMany()
                       .HasForeignKey(g => g.UserId)
                       .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // Cấu hình bảng Kho cá nhân Profile Vault (SMARTCV-72)
+            modelBuilder.Entity<UserProfileBlock>(entity =>
+            {
+                entity.HasIndex(b => new { b.UserID, b.Category, b.DisplayOrder })
+                      .HasDatabaseName("IX_UserProfileBlocks_User_Category_Order");
+
+                entity.HasOne(b => b.User)
+                      .WithMany()
+                      .HasForeignKey(b => b.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

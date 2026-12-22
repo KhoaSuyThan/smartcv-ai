@@ -555,6 +555,9 @@
               });
               setActivePage(appState.activePageId);
               updatePageCounter();
+              if (typeof Studio.onDocumentLoaded === 'function') {
+                Studio.onDocumentLoaded();
+              }
 
               if (initialLayoutGenerated) {
                 setSaveStatus('dirty', 'Đang lưu bố cục mới...');

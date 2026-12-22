@@ -2749,6 +2749,802 @@
         [data-bs-theme="dark"] .tb-stroke-ring-dot {
             background: #1e293b;
         }
+
+        /* =========================================================
+           TAB KHO CÁ NHÂN (PROFILE VAULT - SMARTCV-72) — LIGHT & DARK MODE
+           ========================================================= */
+        .pb-vault-profile-card {
+            border: 1px solid #e2e8f0;
+            background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+            border-radius: 14px;
+            padding: 13px;
+            margin-bottom: 14px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        }
+        .pb-avatar-caption {
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #64748b;
+            margin-top: 11px;
+            padding-top: 10px;
+            border-top: 1px dashed #e2e8f0;
+            margin-bottom: 7px;
+        }
+        .pb-avatar-slots {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 0 12px 0;
+        }
+        .pb-avatar-slot {
+            position: relative;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: 1.5px dashed #cbd5e1;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+        }
+        .pb-avatar-slot:hover {
+            border-color: #2563eb;
+            color: #2563eb;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.12);
+        }
+        .pb-section-eyebrow {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #64748b;
+            margin: 4px 2px 8px 2px;
+        }
+        .pb-save-selected-btn {
+            border: 1.5px dashed #93c5fd;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border-radius: 9px;
+            padding: 7px 10px;
+            font-size: 11.5px;
+            font-weight: 700;
+            transition: all 0.14s ease;
+        }
+        .pb-save-selected-btn:hover {
+            background: #2563eb;
+            border-style: solid;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        .pb-sync-btn {
+            border-radius: 9px !important;
+            padding: 6px 8px !important;
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+        }
+        .pb-profile-icon-btn {
+            width: 26px !important;
+            height: 26px !important;
+            border-radius: 8px !important;
+            border: 1px solid #e2e8f0 !important;
+            background: #ffffff !important;
+        }
+        .pb-profile-icon-btn:hover {
+            border-color: #93c5fd !important;
+            background: #eff6ff !important;
+            color: #1d4ed8 !important;
+        }
+        .pb-avatar-slot.has-img {
+            border-style: solid;
+            border-color: #cbd5e1;
+            overflow: visible;
+        }
+        .pb-avatar-slot.is-default {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+        }
+        .pb-avatar-slot img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            display: block;
+        }
+        .pb-avatar-star {
+            position: absolute;
+            left: -3px;
+            top: -3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #2563eb;
+            color: #fde047;
+            font-size: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1.5px solid #ffffff;
+        }
+        .pb-avatar-del {
+            position: absolute;
+            right: -4px;
+            top: -4px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1.5px solid #ffffff;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 9px;
+            line-height: 1;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+        }
+        .pb-avatar-slot.has-img:hover .pb-avatar-del {
+            display: inline-flex;
+        }
+        .pb-role-filter-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        .pb-role-filter-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #475569;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .pb-role-select {
+            font-size: 11.5px !important;
+            font-weight: 600;
+            color: #1e293b;
+            height: 32px;
+            line-height: 22px;
+            padding: 4px 26px 4px 9px !important;
+            border-radius: 8px !important;
+            border-color: #cbd5e1;
+            background-color: #ffffff;
+            background-position: right 8px center !important;
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            appearance: none !important;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
+        .pb-role-select:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+        }
+        .pb-item-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 3px;
+            margin-top: 4px;
+        }
+        .pb-item-tag {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #dbeafe;
+            font-size: 9.5px;
+            font-weight: 600;
+            line-height: 1.35;
+        }
+        .spb-role-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.12s ease;
+        }
+        .spb-role-chip:has(input:checked) {
+            border-color: #2563eb;
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        .spb-role-chip input {
+            accent-color: #2563eb;
+            margin: 0;
+            cursor: pointer;
+        }
+        .spb-role-del {
+            border: none;
+            background: transparent;
+            color: #64748b;
+            font-size: 13px;
+            line-height: 1;
+            padding: 0 0 0 2px;
+            cursor: pointer;
+        }
+        .spb-role-del:hover {
+            color: #dc2626;
+        }
+        .pb-add-role-btn {
+            height: 32px;
+            width: 32px;
+            flex-shrink: 0;
+            border-radius: 8px;
+            border: 1px solid #bfdbfe;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 11.5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.12s ease;
+        }
+        .pb-add-role-btn:hover {
+            background: #1d4ed8;
+            color: #ffffff;
+            border-color: #1d4ed8;
+        }
+        .pb-add-role-box {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 8px;
+            padding: 6px;
+            border-radius: 8px;
+            border: 1px solid #bfdbfe;
+            background: #eff6ff;
+        }
+        /* Toast thông báo độc lập cho Kho cá nhân */
+        .pb-vault-toast-host {
+            position: fixed;
+            right: 20px;
+            bottom: 48px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 360px;
+            pointer-events: none;
+        }
+        .pb-vault-toast {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 10px 13px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.4;
+            color: #0f172a;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.22);
+            opacity: 0;
+            transform: translateY(8px);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+        .pb-vault-toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .pb-vault-toast.is-success { border-color: #86efac; background: #f0fdf4; color: #166534; }
+        .pb-vault-toast.is-warning { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+        .pb-vault-toast.is-error { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+        .pb-vault-toast.is-info { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
+        .pb-vault-toast i { margin-top: 2px; flex-shrink: 0; }
+        [data-bs-theme="dark"] .pb-add-role-btn {
+            background: rgba(37, 99, 235, 0.2);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .pb-add-role-box {
+            background: #0f172a;
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .pb-add-role-box .form-control {
+            background: #1e293b;
+            border-color: #475569;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .spb-role-del {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .spb-role-del:hover {
+            color: #f87171;
+        }
+        [data-bs-theme="dark"] .pb-vault-toast {
+            background: #1e293b;
+            border-color: #475569;
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] .pb-vault-toast.is-success { background: rgba(22, 101, 52, 0.92); border-color: #4ade80; color: #ecfdf5; }
+        [data-bs-theme="dark"] .pb-vault-toast.is-warning { background: rgba(120, 53, 15, 0.94); border-color: #fbbf24; color: #fef3c7; }
+        [data-bs-theme="dark"] .pb-vault-toast.is-error { background: rgba(127, 29, 29, 0.94); border-color: #f87171; color: #fee2e2; }
+        [data-bs-theme="dark"] .pb-vault-toast.is-info { background: rgba(30, 58, 138, 0.94); border-color: #60a5fa; color: #dbeafe; }
+        .pb-cat-group {
+            border: 1px solid #e2e8f0;
+            border-radius: 11px;
+            background: #ffffff;
+            overflow: hidden;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .pb-cat-group:hover {
+            border-color: #cbd5e1;
+        }
+        .pb-cat-group.open {
+            border-color: #93c5fd;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.06);
+        }
+        .pb-cat-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 10px;
+            cursor: pointer;
+            background: #ffffff;
+            transition: background 0.12s ease;
+        }
+        .pb-cat-row:hover {
+            background: #f8fafc;
+        }
+        .pb-cat-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #2563eb;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12.5px;
+            flex-shrink: 0;
+        }
+        /* Màu sắc riêng biệt giúp phân biệt nhanh 7 nhóm CV */
+        .pb-cat-group[data-group-key="education"] .pb-cat-icon { background: #eff6ff; color: #2563eb; }
+        .pb-cat-group[data-group-key="experience"] .pb-cat-icon { background: #eef2ff; color: #4f46e5; }
+        .pb-cat-group[data-group-key="project"] .pb-cat-icon { background: #f5f3ff; color: #7c3aed; }
+        .pb-cat-group[data-group-key="certificate"] .pb-cat-icon { background: #f0fdfa; color: #0d9488; }
+        .pb-cat-group[data-group-key="award"] .pb-cat-icon { background: #fffbeb; color: #d97706; }
+        .pb-cat-group[data-group-key="skill"] .pb-cat-icon { background: #ecfdf5; color: #059669; }
+        .pb-cat-group[data-group-key="hobby"] .pb-cat-icon { background: #fff1f2; color: #e11d48; }
+        .pb-cat-chevron {
+            font-size: 10px;
+            color: #94a3b8;
+            transition: transform 0.16s ease, color 0.16s ease;
+            flex-shrink: 0;
+        }
+        .pb-cat-group.open .pb-cat-chevron {
+            transform: rotate(90deg);
+            color: #2563eb;
+        }
+        .pb-cat-name {
+            flex: 1 1 auto;
+            min-width: 0;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pb-cat-count {
+            font-size: 10.5px;
+            font-weight: 700;
+            min-width: 22px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            color: #475569;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .pb-cat-count.has-items {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .pb-cat-add {
+            width: 25px;
+            height: 25px;
+            border-radius: 7px;
+            border: 1px solid #bfdbfe;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 11px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.12s ease;
+        }
+        .pb-cat-add:hover {
+            background: #1d4ed8;
+            color: #ffffff;
+            border-color: #1d4ed8;
+        }
+        .pb-cat-body {
+            display: none;
+            border-top: 1px solid #f1f5f9;
+            padding: 8px;
+            background: #f8fafc;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .pb-cat-group.open .pb-cat-body {
+            display: flex;
+        }
+        .pb-compact-item {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 9px;
+            padding: 9px 10px;
+            transition: border-color 0.12s ease, box-shadow 0.12s ease;
+        }
+        .pb-compact-item:hover {
+            border-color: #cbd5e1;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        }
+        .pb-compact-item.is-priority {
+            border-left: 3px solid #2563eb;
+            background: linear-gradient(90deg, rgba(239, 246, 255, 0.55) 0%, #ffffff 32%);
+        }
+        .pb-compact-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.32;
+        }
+        .pb-compact-meta {
+            font-size: 10.5px;
+            color: #64748b;
+            margin-top: 3px;
+            line-height: 1.3;
+        }
+        .pb-compact-desc {
+            font-size: 10.8px;
+            color: #334155;
+            margin-top: 4px;
+            line-height: 1.38;
+            white-space: pre-line;
+        }
+        .pb-compact-tools {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            flex-shrink: 0;
+        }
+        .pb-mini-btn {
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            border-radius: 5px;
+            height: 21px;
+            min-width: 21px;
+            padding: 0 5px;
+            font-size: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .pb-mini-btn.insert {
+            border-color: #bfdbfe;
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-weight: 700;
+            height: 24px;
+            padding: 0 8px;
+            border-radius: 6px;
+            gap: 4px;
+            font-size: 10.5px;
+        }
+        .pb-mini-btn.insert:hover {
+            background: #1d4ed8;
+            color: #ffffff;
+        }
+        .pb-mini-btn.edit:hover {
+            border-color: #2563eb;
+            color: #1d4ed8;
+        }
+        .pb-mini-btn.del:hover {
+            border-color: #dc2626;
+            color: #dc2626;
+            background: #fef2f2;
+        }
+        .pb-priority-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 6px;
+            padding-top: 5px;
+            border-top: 1px dashed #e2e8f0;
+            font-size: 10.5px;
+            color: #64748b;
+        }
+        .pb-priority-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            margin: 0;
+        }
+        .pb-priority-toggle input {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 30px;
+            height: 16px;
+            border-radius: 999px;
+            background: #cbd5e1;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.16s ease;
+            flex-shrink: 0;
+            border: none;
+            margin: 0;
+        }
+        .pb-priority-toggle input::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ffffff;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.16s ease;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+        }
+        .pb-priority-toggle input:checked {
+            background: #2563eb;
+        }
+        .pb-priority-toggle input:checked::after {
+            transform: translateX(14px);
+        }
+
+        /* Dark Mode cho Kho cá nhân (Profile Vault) & Modal Liên kết IT */
+        [data-bs-theme="dark"] .pb-vault-profile-card {
+            background: linear-gradient(145deg, #131f35 0%, #0f172a 100%);
+            border-color: #334155;
+            box-shadow: 0 4px 14px rgba(2, 6, 23, 0.35);
+        }
+        [data-bs-theme="dark"] .pb-avatar-caption {
+            color: #94a3b8;
+            border-top-color: #334155;
+        }
+        [data-bs-theme="dark"] .pb-section-eyebrow {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .pb-save-selected-btn {
+            background: rgba(37, 99, 235, 0.16);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .pb-save-selected-btn:hover {
+            background: #2563eb;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .pb-profile-icon-btn {
+            background: #1e293b !important;
+            border-color: #475569 !important;
+            color: #cbd5e1 !important;
+        }
+        [data-bs-theme="dark"] .pb-profile-icon-btn:hover {
+            background: rgba(37, 99, 235, 0.25) !important;
+            border-color: #3b82f6 !important;
+            color: #93c5fd !important;
+        }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="education"] .pb-cat-icon { background: rgba(37, 99, 235, 0.22); color: #60a5fa; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="experience"] .pb-cat-icon { background: rgba(79, 70, 229, 0.22); color: #a5b4fc; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="project"] .pb-cat-icon { background: rgba(124, 58, 237, 0.22); color: #c4b5fd; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="certificate"] .pb-cat-icon { background: rgba(13, 148, 136, 0.22); color: #5eead4; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="award"] .pb-cat-icon { background: rgba(217, 119, 6, 0.22); color: #fcd34d; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="skill"] .pb-cat-icon { background: rgba(5, 150, 105, 0.22); color: #6ee7b7; }
+        [data-bs-theme="dark"] .pb-cat-group[data-group-key="hobby"] .pb-cat-icon { background: rgba(225, 29, 72, 0.22); color: #fda4af; }
+        [data-bs-theme="dark"] .pb-compact-item.is-priority {
+            border-left: 3px solid #60a5fa;
+            background: linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, #1e293b 40%);
+        }
+        [data-bs-theme="dark"] .pb-cat-group.open .pb-cat-chevron {
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] #vaultProfileName {
+            color: #f1f5f9 !important;
+        }
+        [data-bs-theme="dark"] #vaultProfileEmail,
+        [data-bs-theme="dark"] #vaultProfilePhone {
+            color: #94a3b8 !important;
+        }
+        [data-bs-theme="dark"] #vaultProfileLinks {
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] #vaultProfileLinks .text-dark {
+            color: #e2e8f0 !important;
+        }
+        [data-bs-theme="dark"] #vaultProfileLinks .text-primary {
+            color: #93c5fd !important;
+        }
+        [data-bs-theme="dark"] #vaultProfileLinks .text-secondary,
+        [data-bs-theme="dark"] #vaultProfileLinks .text-muted {
+            color: #94a3b8 !important;
+        }
+        [data-bs-theme="dark"] .pb-avatar-slots {
+            border-top-color: #334155;
+        }
+        [data-bs-theme="dark"] .pb-avatar-slot {
+            background: #1e293b;
+            border-color: #475569;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pb-avatar-slot.is-default {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+        }
+        [data-bs-theme="dark"] #btnMatchAllResumes {
+            background: #1e293b !important;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] #btnMatchAllResumes:hover {
+            background: #2563eb !important;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .pb-role-filter-label {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pb-role-select {
+            background-color: #0f172a;
+            border-color: #334155;
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] .pb-cat-group {
+            background: #1e293b;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .pb-cat-group.open {
+            border-color: #3b82f6;
+        }
+        [data-bs-theme="dark"] .pb-cat-row {
+            background: #1e293b;
+        }
+        [data-bs-theme="dark"] .pb-cat-row:hover {
+            background: #273549;
+        }
+        [data-bs-theme="dark"] .pb-cat-name {
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] .pb-cat-icon {
+            background: rgba(37, 99, 235, 0.2);
+            color: #60a5fa;
+        }
+        [data-bs-theme="dark"] .pb-cat-count {
+            background: #0f172a;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pb-cat-count.has-items {
+            background: rgba(22, 163, 74, 0.24);
+            color: #86efac;
+        }
+        [data-bs-theme="dark"] .pb-cat-add {
+            background: rgba(37, 99, 235, 0.2);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .pb-cat-body {
+            background: #0f172a;
+            border-top-color: #334155;
+        }
+        [data-bs-theme="dark"] .pb-compact-item {
+            background: #1e293b;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .pb-compact-title {
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .pb-compact-meta {
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .pb-compact-desc {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pb-mini-btn {
+            background: #0f172a;
+            border-color: #475569;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .pb-mini-btn.insert {
+            background: rgba(37, 99, 235, 0.22);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .pb-priority-row {
+            border-top-color: #334155;
+            color: #94a3b8;
+        }
+        [data-bs-theme="dark"] .pb-priority-toggle input {
+            background: #475569;
+        }
+        [data-bs-theme="dark"] .pb-item-tag {
+            background: rgba(37, 99, 235, 0.22);
+            border-color: #1d4ed8;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .spb-role-chip {
+            background: #0f172a;
+            border-color: #475569;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .spb-role-chip:has(input:checked) {
+            background: rgba(37, 99, 235, 0.25);
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .modal-content {
+            background: #1e293b;
+            color: #f1f5f9;
+            border: 1px solid #334155;
+        }
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .modal-header,
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .modal-footer,
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .border-top {
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .form-control,
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .form-select {
+            background: #0f172a;
+            border-color: #475569;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] #modalSaveToProfileBlock .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%);
+        }
+        [data-bs-theme="dark"] #modalEditItLinks .studio-light-modal {
+            background: #1e293b;
+            border-color: #334155;
+            color: #f1f5f9;
+        }
+        [data-bs-theme="dark"] #modalEditItLinks h3,
+        [data-bs-theme="dark"] #modalEditItLinks .text-dark {
+            color: #f1f5f9 !important;
+        }
+        [data-bs-theme="dark"] #modalEditItLinks .bg-light {
+            background: #0f172a !important;
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] #modalEditItLinks .form-control {
+            background: #0f172a;
+            border-color: #475569;
+            color: #f8fafc;
+        }
+        [data-bs-theme="dark"] .bb-float-vault {
+            color: #e2e8f0;
+        }
     </style>
 }
 
@@ -2783,6 +3579,10 @@
                 <button type="button" class="rail-btn" data-sidebar-tab="ai" title="Trợ lý AI & Độ hoàn thiện CV">
                     <i class="fa-solid fa-wand-magic-sparkles"></i>
                     <span>Smart AI</span>
+                </button>
+                <button type="button" class="rail-btn" data-sidebar-tab="vault" title="Kho cá nhân (cố định trên mọi CV)">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Kho cá nhân</span>
                 </button>
                 <button type="button" class="rail-btn d-none" data-sidebar-tab="layers" title="Thuộc tính phần tử đang chọn">
                     <i class="fa-solid fa-sliders"></i>
@@ -3265,7 +4065,75 @@
                         </div>
                     </div>
 
-                    <!-- TAB 6: THUỘC TÍNH PHẦN TỬ (Bỏ cây Lớp rối mắt; click ô nào hiện thuộc tính ô đó) -->
+                    <!-- TAB 6: KHO CÁ NHÂN ĐỘC LẬP (Profile Vault - SMARTCV-72: 3 ảnh đại diện, 4 liên kết IT, 7 nhóm accordion) -->
+                    <div id="sidebarPane_vault" class="sidebar-pane">
+                        <div class="pb-vault-profile-card">
+                            <div class="d-flex align-items-start justify-content-between gap-2">
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: 13.5px; line-height: 1.35;" id="vaultProfileName">Đang tải...</div>
+                                    <div class="text-secondary text-truncate" style="font-size: 11px; line-height: 1.4;" id="vaultProfileEmail"></div>
+                                    <div class="text-secondary text-truncate" style="font-size: 11px; line-height: 1.4;" id="vaultProfilePhone"></div>
+                                </div>
+                                <div class="d-flex gap-1 flex-shrink-0">
+                                    <button type="button" id="btnEditItLinks" class="pb-mini-btn edit pb-profile-icon-btn" title="Sửa liên kết IT (GitHub, Portfolio, LinkedIn, Địa chỉ)">
+                                        <i class="fa-solid fa-link"></i>
+                                    </button>
+                                    <a href="/Account/Profile" target="_blank" rel="noopener noreferrer" class="pb-mini-btn pb-profile-icon-btn" title="Mở trang Thông tin tài khoản">
+                                        <i class="fa-solid fa-user-pen"></i>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Liên kết IT & địa chỉ tách thoáng phía dưới thông tin cơ bản -->
+                            <div id="vaultProfileLinks" class="mt-2 pt-2 border-top d-flex flex-column" style="gap: 5px; font-size: 11.2px; line-height: 1.45; border-color: #e2e8f0 !important;"></div>
+
+                            <!-- Tối đa 3 ảnh đại diện CV, bấm chọn ảnh ưu tiên -->
+                            <input type="file" id="vaultAvatarFileInput" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.avif,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" class="d-none" />
+                            <div class="pb-avatar-caption"><i class="fa-regular fa-image me-1"></i>Ảnh đại diện CV (tối đa 3 · chọn ảnh ưu tiên)</div>
+                            <div class="pb-avatar-slots" id="vaultAvatarSlots" title="Tối đa 3 ảnh · Bấm chọn ảnh ưu tiên"></div>
+
+                            <div class="d-flex gap-2">
+                                <button type="button" id="btnMatchBasicProfile" class="btn btn-sm btn-primary flex-grow-1 pb-sync-btn">
+                                    <i class="fa-solid fa-file-arrow-up me-1"></i>CV hiện tại
+                                </button>
+                                <button type="button" id="btnMatchAllResumes" class="btn btn-sm btn-outline-primary bg-white flex-grow-1 pb-sync-btn">
+                                    <i class="fa-solid fa-layer-group me-1"></i>Tất cả CV
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="pb-section-eyebrow">
+                            <span><i class="fa-solid fa-cubes me-1"></i>Mục CV tái sử dụng</span>
+                            <span id="vaultTotalBlocksBadge" class="badge rounded-pill bg-primary-subtle text-primary" style="font-size: 10px; font-weight: 700;">0</span>
+                        </div>
+
+                        <div class="mb-2">
+                            <button type="button" id="btnSaveSelectedToVault" class="btn btn-sm w-100 pb-save-selected-btn" title="Chọn 1 khung chữ trên trang CV A4 rồi bấm để trích lưu vào Kho cá nhân">
+                                <i class="fa-solid fa-bookmark me-1"></i>Lưu khung đang chọn
+                            </button>
+                        </div>
+
+                        <!-- Dropdown lọc nhanh theo Ngành + nút Thêm ngành mới (0 đổi schema DB) -->
+                        <div id="vaultRoleFilterBar" class="pb-role-filter-bar">
+                            <label for="vaultRoleFilterSelect" class="pb-role-filter-label" title="Lọc khối CV theo ngành">
+                                <i class="fa-solid fa-filter text-primary" style="font-size: 10px;"></i>Ngành:
+                            </label>
+                            <select id="vaultRoleFilterSelect" class="form-select form-select-sm pb-role-select flex-grow-1" aria-label="Lọc khối CV theo ngành"></select>
+                            <button type="button" id="btnToggleAddRoleTag" class="pb-add-role-btn" title="Thêm ngành mới">
+                                <i class="fa-solid fa-plus"></i>
+                            </button>
+                        </div>
+                        <div id="vaultAddRoleTagBox" class="pb-add-role-box d-none">
+                            <input type="text" id="vaultNewRoleTagInput" class="form-control form-control-sm py-1 px-2" maxlength="40" placeholder="VD: Marketing, UI/UX, Bảo mật..." style="font-size: 11.5px;" />
+                            <button type="button" id="btnSaveNewRoleTag" class="btn btn-sm btn-primary py-1 px-2 fw-semibold flex-shrink-0" style="font-size: 11px;">Thêm</button>
+                            <button type="button" id="btnCancelNewRoleTag" class="btn btn-sm btn-outline-secondary py-1 px-2 flex-shrink-0" style="font-size: 11px;" title="Hủy">&times;</button>
+                        </div>
+
+                        <!-- Danh sách 7 nhóm accordion đóng gọn mặc định -->
+                        <div id="profileBlocksDrawerList" class="d-flex flex-column gap-2"></div>
+                    </div>
+
+                    <!-- TAB 7: THUỘC TÍNH PHẦN TỬ (Bỏ cây Lớp rối mắt; click ô nào hiện thuộc tính ô đó) -->
                     <div id="sidebarPane_layers" class="sidebar-pane">
                         <!-- Container ẩn tương thích ngược cho các hàm renderLayersTree nội bộ -->
                         <div id="layersTreeList" style="display: none;" aria-hidden="true"></div>
@@ -4588,7 +5456,7 @@
     @await Html.PartialAsync("_GitEvaluationModal")
 
     <!-- Thẻ input file ẩn phục vụ luồng tải ảnh asset an toàn -->
-    <input type="file" id="assetImageUploadInput" accept="image/png,image/jpeg,image/webp" style="display: none;" />
+    <input type="file" id="assetImageUploadInput" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.avif,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" style="display: none;" />
 
     <!-- Truyền cấu hình Model sang JavaScript một cách an toàn -->
     <script>
@@ -4615,7 +5483,176 @@
     <script src="~/js/git-evaluation-modal.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-renderer.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-interactions.js" asp-append-version="true"></script>
+    <!-- Modal Thêm / Sửa mục trong Kho thông tin cá nhân (SMARTCV-72) -->
+    <div class="modal fade" id="modalSaveToProfileBlock" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold fs-6" id="spbModalTitle"><i class="fa-solid fa-layer-group text-primary me-2"></i>Lưu vào Kho cá nhân</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="spbEditId" value="0" />
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold" for="spbCategory">Nhóm thông tin</label>
+                        <select id="spbCategory" class="form-select form-select-sm">
+                            <option value="education">Học vấn</option>
+                            <option value="experience" selected>Kinh nghiệm</option>
+                            <option value="project">Dự án</option>
+                            <option value="certificate">Bằng cấp</option>
+                            <option value="award">Giải thưởng</option>
+                            <option value="hobby">Sở thích</option>
+                            <option value="skill">Kỹ năng</option>
+                        </select>
+                    </div>
+                    <div class="btn-group btn-group-sm w-100 mb-2" id="spbModeSwitch" role="group" aria-label="Chế độ nhập">
+                        <button type="button" class="btn btn-primary active fw-semibold" data-spb-mode="single">1 mục</button>
+                        <button type="button" class="btn btn-outline-primary fw-semibold" data-spb-mode="batch">Nhiều mục cùng lúc</button>
+                    </div>
+                    <div id="spbSingleFields">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="spbTitle"><span id="spbLabelTitle">Trường học</span> <span class="text-danger">*</span></label>
+                            <input type="text" id="spbTitle" class="form-control form-control-sm" maxlength="180" />
+                        </div>
+                        <div class="row g-2 mb-2" id="spbMetaRow">
+                            <div class="col-7" id="spbOrgWrap">
+                                <label class="form-label small fw-semibold" for="spbOrg" id="spbLabelOrg">Chuyên ngành</label>
+                                <input type="text" id="spbOrg" class="form-control form-control-sm" maxlength="180" />
+                            </div>
+                            <div class="col-5" id="spbTimeWrap">
+                                <label class="form-label small fw-semibold" for="spbTime" id="spbLabelTime">Thời gian</label>
+                                <input type="text" id="spbTime" class="form-control form-control-sm" maxlength="80" />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold" for="spbDesc" id="spbLabelDesc">GPA / Thành tích</label>
+                            <textarea id="spbDesc" class="form-control form-control-sm" rows="4"></textarea>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="spbDefault" />
+                            <label class="form-check-label small" for="spbDefault">Đánh dấu ưu tiên</label>
+                        </div>
+                    </div>
+                    <div id="spbBatchFields" class="d-none">
+                        <label class="form-label small fw-semibold mb-1" for="spbBatchText">Mỗi dòng là 1 mục</label>
+                        <div class="text-muted mb-1" style="font-size: 11px;" id="spbBatchHint"></div>
+                        <textarea id="spbBatchText" class="form-control form-control-sm font-monospace" rows="6" style="font-size: 12px;"></textarea>
+                        <div class="small text-primary fw-semibold mt-1" id="spbBatchPreviewCount">Sẵn sàng lưu: 0 mục</div>
+                    </div>
+                    <!-- Gắn thẻ ngành (tùy chọn, hỗ trợ thêm ngành mới trực tiếp) -->
+                    <div class="mt-2 pt-2 border-top" id="spbRoleTagsWrap">
+                        <div class="small fw-semibold text-secondary mb-1">
+                            <i class="fa-solid fa-tags text-primary me-1"></i>Thẻ ngành (tùy chọn · bỏ trống = Chung):
+                        </div>
+                        <div class="d-flex flex-wrap gap-1" id="spbRoleTagsList">
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Backend" /><span>Backend</span></label>
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Frontend" /><span>Frontend</span></label>
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Full-Stack" /><span>Full-Stack</span></label>
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="AI / Data" /><span>AI / Data</span></label>
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Mobile" /><span>Mobile</span></label>
+                            <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="QA / DevOps" /><span>QA / DevOps</span></label>
+                        </div>
+                        <div class="input-group input-group-sm mt-2">
+                            <input type="text" id="spbQuickNewRoleInput" class="form-control" maxlength="40" placeholder="Thêm ngành mới (VD: UI/UX, Marketing, Security...)" />
+                            <button type="button" id="btnSpbQuickAddRole" class="btn btn-outline-primary fw-semibold">
+                                <i class="fa-solid fa-plus me-1"></i>Thêm ngành
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mt-2 pt-2 border-top" id="spbSyncScopeWrap">
+                        <div class="small fw-semibold text-secondary mb-1">Sau khi lưu, đồng thời cập nhật cho:</div>
+                        <div class="d-flex flex-wrap gap-3 small">
+                            <label class="form-check-label d-flex align-items-center gap-1">
+                                <input type="radio" name="spbSyncScope" value="none" class="form-check-input mt-0" checked /> Chỉ lưu vào Kho
+                            </label>
+                            <label class="form-check-label d-flex align-items-center gap-1">
+                                <input type="radio" name="spbSyncScope" value="current" class="form-check-input mt-0" /> CV hiện tại
+                            </label>
+                            <label class="form-check-label d-flex align-items-center gap-1">
+                                <input type="radio" name="spbSyncScope" value="all" class="form-check-input mt-0" /> Tất cả CV đã chèn mục này
+                            </label>
+                        </div>
+                    </div>
+                    <div id="spbError" class="alert alert-danger small py-2 mt-2 mb-0 d-none"></div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" id="btnSubmitSaveToProfileBlock">
+                        <i class="fa-solid fa-floppy-disk me-1"></i>Lưu
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SỬA NHANH LIÊN KẾT & LIÊN HỆ IT (ĐỒNG BỘ 2 CHIỀU VỚI /Account/Profile) -->
+    <div id="modalEditItLinks" class="canva-export-backdrop" style="z-index: 1069;">
+        <div class="studio-light-modal" style="width: 480px; max-width: 94vw; padding: 18px 20px;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <h3 style="font-size: 15.5px; font-weight: 700; margin: 0; color: #0f172a;">
+                    <i class="fa-solid fa-link text-primary me-1"></i> Liên kết &amp; Liên hệ IT
+                </h3>
+                <button type="button" id="btnCloseItLinksModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+            </div>
+            <p class="text-secondary mb-3" style="font-size: 12px;">
+                Tất cả các trường đều <strong>tùy chọn</strong>; mục để trống sẽ tự ẩn trên CV. Dữ liệu đồng bộ tự động 2 chiều với trang Thông tin tài khoản.
+            </p>
+            <div class="d-flex justify-content-end mb-2">
+                <button type="button" id="btnExtractLinksFromCanvas" class="btn btn-xs btn-outline-primary py-1 px-2 fw-semibold" style="font-size: 11px;">
+                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Tự điền từ CV đang mở
+                </button>
+            </div>
+            <div class="d-flex flex-column gap-2 mb-3">
+                <div>
+                    <label for="itLinkGithub" class="form-label mb-1 fw-semibold" style="font-size: 12px;">
+                        <i class="fa-brands fa-github me-1"></i>GitHub / GitLab
+                    </label>
+                    <input type="text" id="itLinkGithub" class="form-control form-control-sm" placeholder="https://github.com/username" />
+                </div>
+                <div>
+                    <label for="itLinkPortfolio" class="form-label mb-1 fw-semibold" style="font-size: 12px;">
+                        <i class="fa-solid fa-globe text-primary me-1"></i>Portfolio / Website cá nhân
+                    </label>
+                    <input type="text" id="itLinkPortfolio" class="form-control form-control-sm" placeholder="https://your-portfolio.dev" />
+                </div>
+                <div>
+                    <label for="itLinkLinkedin" class="form-label mb-1 fw-semibold" style="font-size: 12px;">
+                        <i class="fa-brands fa-linkedin text-primary me-1"></i>LinkedIn
+                    </label>
+                    <input type="text" id="itLinkLinkedin" class="form-control form-control-sm" placeholder="https://linkedin.com/in/username" />
+                </div>
+                <div>
+                    <label for="itLinkAddress" class="form-label mb-1 fw-semibold" style="font-size: 12px;">
+                        <i class="fa-solid fa-location-dot text-danger me-1"></i>Địa chỉ / Thành phố
+                    </label>
+                    <input type="text" id="itLinkAddress" class="form-control form-control-sm" maxlength="160" placeholder="TP. Hồ Chí Minh" />
+                </div>
+            </div>
+            <div class="p-2 rounded-2 bg-light border mb-3" style="font-size: 11.5px;">
+                <div class="fw-semibold text-dark mb-1">Sau khi lưu:</div>
+                <div class="d-flex flex-wrap gap-3">
+                    <label class="d-inline-flex align-items-center gap-1" style="cursor:pointer;">
+                        <input type="radio" name="itLinksSyncScope" value="current" checked /> <span>Cập nhật CV hiện tại</span>
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-1" style="cursor:pointer;">
+                        <input type="radio" name="itLinksSyncScope" value="all" /> <span>Tất cả CV</span>
+                    </label>
+                    <label class="d-inline-flex align-items-center gap-1" style="cursor:pointer;">
+                        <input type="radio" name="itLinksSyncScope" value="none" /> <span>Chỉ lưu Kho</span>
+                    </label>
+                </div>
+            </div>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" id="btnCancelItLinksModal" class="btn btn-sm btn-outline-secondary">Hủy</button>
+                <button type="button" id="btnSaveItLinks" class="btn btn-sm btn-primary fw-semibold px-3">
+                    <i class="fa-solid fa-check me-1"></i>Lưu liên kết
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script src="~/js/canvas-studio/studio-ui-panels.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-profile-blocks.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/studio-main.js" asp-append-version="true"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
