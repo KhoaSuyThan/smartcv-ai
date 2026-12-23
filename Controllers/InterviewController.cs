@@ -4230,6 +4230,8 @@ THÔNG TIN ỨNG VIÊN:
                     qvm.OrderSensitive = stored.CodeSql.OrderSensitive;
                     qvm.ExpectedColumns = stored.CodeSql.ExpectedColumns;
                     qvm.ExpectedRows = stored.CodeSql.ExpectedRows;
+                    qvm.HiddenSetupSql = stored.CodeSql.HiddenSetupSql;
+                    qvm.HiddenExpectedRows = stored.CodeSql.HiddenExpectedRows;
                     if (isCompleted)
                     {
                         qvm.SolutionCode = stored.CodeSql.SolutionSql;

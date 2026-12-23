@@ -280,32 +280,19 @@
         return (rows || []).map((r) => (r || []).map(normalizeSqlCell));
     }
 
-    /**
-     * Chạy câu truy vấn SQL trên SQLite in-memory (WASM) và đối chiếu kết quả kỳ vọng.
-     */
-    async function runSqlTest(userSql, setupSql, expectedColumns, expectedRows, orderSensitive) {
-        if (!userSql || !userSql.trim()) {
-            return {
-                passed: 0,
-                total: 1,
-                error: 'Vui lòng nhập câu truy vấn SQL (SELECT...).',
-                actualColumns: [],
-                actualRows: []
-            };
-        }
-
-        const SQL = await ensureSqlJsLoaded();
+    function evaluateSqlAgainstDataset(SQL, userSql, setupSql, expectedColumns, expectedRows, orderSensitive) {
         const db = new SQL.Database();
         try {
             db.run(setupSql || '');
             const execResult = db.exec(userSql);
             if (!execResult || execResult.length === 0) {
                 return {
-                    passed: 0,
-                    total: 1,
+                    isPass: false,
                     error: 'Câu truy vấn không trả về tập kết quả nào (0 dòng hoặc không có lệnh SELECT).',
                     actualColumns: [],
-                    actualRows: []
+                    actualRows: [],
+                    expectedColumns: expectedColumns || [],
+                    expectedRows: normalizeSqlRows(expectedRows || [])
                 };
             }
 
@@ -345,8 +332,7 @@
             }
 
             return {
-                passed: isPass ? 1 : 0,
-                total: 1,
+                isPass,
                 error: note,
                 actualColumns,
                 actualRows,
@@ -355,15 +341,65 @@
             };
         } catch (sqlErr) {
             return {
-                passed: 0,
-                total: 1,
+                isPass: false,
                 error: 'Lỗi SQLite: ' + String(sqlErr && sqlErr.message ? sqlErr.message : sqlErr),
                 actualColumns: [],
-                actualRows: []
+                actualRows: [],
+                expectedColumns: expectedColumns || [],
+                expectedRows: normalizeSqlRows(expectedRows || [])
             };
         } finally {
             try { db.close(); } catch { }
         }
+    }
+
+    /**
+     * Chạy câu truy vấn SQL trên SQLite in-memory (WASM) và đối chiếu bộ dữ liệu công khai (+ bộ dữ liệu ẩn nếu có).
+     */
+    async function runSqlTest(userSql, setupSql, expectedColumns, expectedRows, orderSensitive, hiddenSetupSql, hiddenExpectedRows) {
+        const hasHidden = !!(hiddenSetupSql && String(hiddenSetupSql).trim() && Array.isArray(hiddenExpectedRows));
+        const total = hasHidden ? 2 : 1;
+
+        if (!userSql || !userSql.trim()) {
+            return {
+                passed: 0,
+                total,
+                error: 'Vui lòng nhập câu truy vấn SQL (SELECT...).',
+                actualColumns: [],
+                actualRows: [],
+                results: []
+            };
+        }
+
+        const SQL = await ensureSqlJsLoaded();
+        const pubRes = evaluateSqlAgainstDataset(SQL, userSql, setupSql, expectedColumns, expectedRows, orderSensitive);
+        let passed = pubRes.isPass ? 1 : 0;
+        const results = [
+            { index: 1, hidden: false, passed: pubRes.isPass, label: 'Dữ liệu công khai' }
+        ];
+
+        let combinedError = pubRes.error;
+        if (hasHidden) {
+            // Không trả dữ liệu thực tế/kỳ vọng của bộ ẩn về giao diện để chống lộ đáp án
+            const hidRes = evaluateSqlAgainstDataset(SQL, userSql, hiddenSetupSql, expectedColumns, hiddenExpectedRows, orderSensitive);
+            if (hidRes.isPass) {
+                passed++;
+            } else if (!combinedError) {
+                combinedError = 'Đạt dữ liệu công khai nhưng chưa khớp bộ dữ liệu ẩn. Kiểm tra điều kiện lọc/JOIN/GROUP BY hoặc trường hợp biên.';
+            }
+            results.push({ index: 2, hidden: true, passed: hidRes.isPass, label: 'Bộ dữ liệu ẩn' });
+        }
+
+        return {
+            passed,
+            total,
+            error: combinedError,
+            actualColumns: pubRes.actualColumns,
+            actualRows: pubRes.actualRows,
+            expectedColumns: pubRes.expectedColumns,
+            expectedRows: pubRes.expectedRows,
+            results
+        };
     }
 
     // Nạp lười Pyodide (CPython WebAssembly) một lần duy nhất khi có bài Python cần chạy

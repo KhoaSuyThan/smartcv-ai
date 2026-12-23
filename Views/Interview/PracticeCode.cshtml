@@ -1340,7 +1340,9 @@
                         kind: q.kind,
                         submittedCode: typeof prev.submittedCode === 'string' ? prev.submittedCode : (q.starterCode || ''),
                         passedTests: typeof prev.passedTests === 'number' ? prev.passedTests : 0,
-                        totalTests: (q.kind === 'code_js' || q.kind === 'code_python') ? (q.testCases ? q.testCases.length : 0) : (q.kind === 'code_sql' ? 1 : 0),
+                        totalTests: (q.kind === 'code_js' || q.kind === 'code_python')
+                            ? (q.testCases ? q.testCases.length : 0)
+                            : (q.kind === 'code_sql' ? (q.hiddenSetupSql ? 2 : 1) : 0),
                         hasRun: !!prev.hasRun,
                         lastRunReport: null,
                         selectedLine: typeof prev.selectedLine === 'number' ? prev.selectedLine : null,
@@ -1551,11 +1553,22 @@
                         }
                         panel.innerHTML = html;
                     } else if (q.kind === 'code_sql') {
-                        const isPass = rep.passed === 1;
-                        let html = `<div class="mb-2"><strong class="${isPass ? 'text-success' : 'text-danger'}">
-                            <i class="fas ${isPass ? 'fa-check-circle' : 'fa-times-circle'} me-1"></i>
-                            ${isPass ? 'Truy vấn chính xác 100%!' : 'Kết quả chưa khớp kỳ vọng'}
+                        const isPass = rep.total > 0 && rep.passed === rep.total;
+                        let html = `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2"><strong class="${isPass ? 'text-success' : (rep.passed > 0 ? 'text-warning' : 'text-danger')}">
+                            <i class="fas ${isPass ? 'fa-check-circle' : (rep.passed > 0 ? 'fa-exclamation-circle' : 'fa-times-circle')} me-1"></i>
+                            ${isPass ? `Truy vấn chính xác! Đạt ${rep.passed}/${rep.total} bộ kiểm thử` : `Kết quả: ${rep.passed}/${rep.total} bộ kiểm thử đạt`}
                         </strong></div>`;
+                        if (rep.results && rep.results.length) {
+                            html += '<div class="d-flex flex-wrap gap-2 mb-2">';
+                            for (const r of rep.results) {
+                                const badge = r.passed ? '<span class="badge bg-success">PASS</span>' : '<span class="badge bg-danger">FAIL</span>';
+                                const icon = r.hidden ? '<i class="fas fa-lock me-1 scv-subtext"></i>' : '<i class="fas fa-table me-1 scv-subtext"></i>';
+                                html += `<span class="small px-2 py-1 rounded border d-inline-flex align-items-center gap-2" style="border-color: var(--scv-card-border) !important;">
+                                    <span>${icon}${escapeHtml(r.label || (r.hidden ? `Test ẩn #${r.index}` : `Test #${r.index}`))}</span>${badge}
+                                </span>`;
+                            }
+                            html += '</div>';
+                        }
                         if (rep.error) {
                             html += `<div class="alert alert-warning py-2 px-3 small mb-2">${escapeHtml(rep.error)}</div>`;
                         }
@@ -1676,6 +1689,7 @@
                                     ${(q.expectedColumns || []).map(c => `<code class="scv-inline-code">${escapeHtml(c)}</code>`).join('')}
                                     <span class="scv-subtext ms-1">(${(q.expectedRows || []).length} dòng${q.orderSensitive ? ' • Có yêu cầu thứ tự ORDER BY' : ''})</span>
                                 </div>
+                                ${q.hiddenSetupSql ? '<div class="scv-subtext mt-2"><i class="fas fa-lock me-1"></i>+ 1 bộ dữ liệu ẩn chấm tự động khi chạy &amp; nộp bài (chống hardcode).</div>' : ''}
                             </div>
                             <details open class="scv-muted-box p-3 small">
                                 <summary class="fw-bold" style="cursor:pointer;"><i class="fas fa-database text-success me-1"></i>Cấu trúc bảng &amp; dữ liệu mẫu (SQLite)</summary>
@@ -1724,10 +1738,12 @@
                             q.setupSql,
                             q.expectedColumns || [],
                             q.expectedRows || [],
-                            !!q.orderSensitive
+                            !!q.orderSensitive,
+                            q.hiddenSetupSql,
+                            q.hiddenExpectedRows
                         );
                         st.passedTests = res.passed || 0;
-                        st.totalTests = 1;
+                        st.totalTests = res.total || (q.hiddenSetupSql ? 2 : 1);
                         st.hasRun = true;
                         st.lastRunReport = res;
                         saveDraft();
