@@ -16,6 +16,9 @@ public class AiGenerationMetadataResult
     public string ModelId { get; set; } = string.Empty;
     public string ProviderLabel { get; set; } = string.Empty;
     public long LatencyMs { get; set; }
+    public int PromptTokens { get; set; }
+    public int CompletionTokens { get; set; }
+    public decimal EstimatedCostUsd { get; set; }
     public bool IsError { get; set; }
 }
 

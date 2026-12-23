@@ -9,10 +9,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using DoAnCS.Data;
 using DoAnCS.Hubs;
 using DoAnCS.Models;
 using DoAnCS.Models.Dtos;
+using DoAnCS.Models.ViewModels;
 using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
@@ -27,6 +29,7 @@ namespace DoAnCS.Controllers
         private readonly ISpeechWpmService _speechWpmService;
         private readonly IEmotionDeliveryService _emotionDeliveryService;
         private readonly IInterviewEmotionConfigService _emotionConfigService;
+        private readonly IInterviewConfigService? _interviewConfigService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IInterviewQuestionBankService _questionBankService;
         private readonly IHubContext<UserSessionHub> _hubContext;
@@ -34,6 +37,7 @@ namespace DoAnCS.Controllers
         private readonly ICvParsingService _cvParsingService;
         private readonly IWebHostEnvironment _env;
         private readonly IConfiguration _config;
+        private readonly IMemoryCache? _cache;
 
         public InterviewController(
             AppDbContext context,
@@ -49,7 +53,9 @@ namespace DoAnCS.Controllers
             IResumeDataExtractor resumeDataExtractor,
             ICvParsingService cvParsingService,
             IWebHostEnvironment env,
-            IConfiguration config)
+            IConfiguration config,
+            IInterviewConfigService? interviewConfigService = null,
+            IMemoryCache? cache = null)
         {
             _context = context;
             _aiService = aiService;
@@ -58,6 +64,7 @@ namespace DoAnCS.Controllers
             _speechWpmService = speechWpmService;
             _emotionDeliveryService = emotionDeliveryService;
             _emotionConfigService = emotionConfigService;
+            _interviewConfigService = interviewConfigService;
             _aiQuotaService = aiQuotaService;
             _questionBankService = questionBankService;
             _hubContext = hubContext;
@@ -65,6 +72,20 @@ namespace DoAnCS.Controllers
             _cvParsingService = cvParsingService;
             _env = env;
             _config = config;
+            _cache = cache;
+        }
+
+        private async Task<InterviewConfig> GetInterviewConfigAsync()
+        {
+            if (_interviewConfigService != null)
+            {
+                return await _interviewConfigService.GetAsync();
+            }
+            return new InterviewConfig
+            {
+                Id = 1,
+                EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled()
+            };
         }
 
         /// <summary>
@@ -316,10 +337,11 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Lấy thông tin user để kiểm tra Pro
+            // Lấy thông tin user để kiểm tra Pro & cấu hình phỏng vấn động từ Admin Tab 3
             var user = await _context.Users.FindAsync(userId);
             bool isPro = user != null && user.IsPro;
-            int maxDailySessions = isPro ? 5 : 3;
+            var ivCfg = await GetInterviewConfigAsync();
+            int maxDailySessions = ivCfg.DailySessionLimit;
 
             // Đếm số lượt phỏng vấn tự do đã thực hiện trong ngày hôm nay (tổng cả 2 loại Tự luận và Trắc nghiệm)
             var today = DateTime.Today;
@@ -392,7 +414,27 @@ namespace DoAnCS.Controllers
             ViewBag.SelectedResumeId = selectedResumeId;
             // Đồng bộ trạng thái mặc định công tắc Dự phòng Cloud AI (Groq) từ /Admin/GeminiConfig
             ViewBag.DefaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
-            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
+            ViewBag.InterviewConfig = ivCfg;
+            ViewBag.EnableEmotionTracking = ivCfg.EnableEmotionTracking;
+            ViewBag.PassThresholdPercent = ivCfg.PassThresholdPercent;
+
+            // Nạp lịch sử & bộ đếm Phiên phỏng vấn 2 vòng hôm nay (Multi-Round)
+            var recentRuns = new List<InterviewRun>();
+            int todayRunsCount = 0;
+            try
+            {
+                recentRuns = await _context.InterviewRuns
+                    .AsNoTracking()
+                    .Where(r => r.UserID == userId)
+                    .OrderByDescending(r => r.StartedAt)
+                    .Take(10)
+                    .ToListAsync();
+                todayRunsCount = await _context.InterviewRuns
+                    .CountAsync(r => r.UserID == userId && r.StartedAt >= today);
+            }
+            catch { }
+            ViewBag.RecentRuns = recentRuns;
+            ViewBag.TodayRunsCount = todayRunsCount;
             return View();
         }
 
@@ -417,7 +459,8 @@ namespace DoAnCS.Controllers
                 return RedirectToAction(nameof(Practice));
             }
 
-            // 1. Chỉ áp dụng hạn mức gọi AI & giới hạn lượt/ngày cho chế độ dùng AI (Type 0: STAR, Type 1: Quiz)
+            // 1. Đọc cấu hình phỏng vấn động từ Admin Tab 3 (có hiệu lực tức thì)
+            var ivCfg = await GetInterviewConfigAsync();
             var user = await _context.Users.FindAsync(userId);
             bool isPro = user != null && user.IsPro;
 
@@ -430,7 +473,7 @@ namespace DoAnCS.Controllers
                     return RedirectToAction(nameof(Practice));
                 }
 
-                int maxDailySessions = isPro ? 5 : 3;
+                int maxDailySessions = ivCfg.DailySessionLimit;
                 var today = DateTime.Today;
                 var todaySessionsCount = await _context.InterviewSessions
                     .CountAsync(s => s.UserID == userId &&
@@ -498,30 +541,27 @@ namespace DoAnCS.Controllers
 
             }
 
-            // 4. Giới hạn số câu hỏi hợp lệ (phòng ngừa Client gửi sai lệch)
+            // 4. Giới hạn số câu hỏi hợp lệ theo cấu hình động Admin Tab 3 (phòng ngừa Client gửi sai lệch)
             if (interviewType == 0) // STAR
             {
-                int minQ = 3;
-                int maxQ = isPro ? 10 : 5;
-                if (questionCount < minQ || questionCount > maxQ)
-                {
-                    questionCount = minQ;
-                }
+                int minQ = 1;
+                int maxQ = Math.Max(1, ivCfg.StarMaxQuestionCount);
+                questionCount = Math.Clamp(questionCount, minQ, maxQ);
             }
             else if (interviewType == 1) // Trắc nghiệm
             {
                 int minQ = 1;
-                int maxQ = isPro ? 50 : 20;
+                int maxQ = Math.Max(1, ivCfg.QuizMaxQuestionCount);
                 questionCount = Math.Clamp(questionCount, minQ, maxQ);
             }
             else if (interviewType == 3) // Thực chiến Code & Săn lỗi (Zero-AI Bank)
             {
-                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
+                int maxPool = Math.Min(Math.Max(1, ivCfg.CodeMaxQuestionCount), Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
                 questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
             else if (interviewType == 4) // Tình huống Thực tế / Case Study (Zero-AI Bank)
             {
-                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CaseStudyPoolCount));
+                int maxPool = Math.Min(Math.Max(1, ivCfg.CaseMaxQuestionCount), Math.Max(1, _questionBankService.CaseStudyPoolCount));
                 questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
 
@@ -603,16 +643,17 @@ namespace DoAnCS.Controllers
                     diagnostic = DiagnoseSkillGaps(extractedSkills, targetMode == "jd" ? jobInfo : null);
                 }
 
-                // Tính thời gian làm bài (1 - 60 phút): ưu tiên giá trị người dùng chọn, mặc định theo gợi ý từng hình thức
-                int suggestedMinutes = interviewType switch
+                // Tính thời gian làm bài (1 - 180 phút) theo cấu hình phút/câu động từ Admin Tab 3
+                decimal minPerQ = interviewType switch
                 {
-                    0 => questionCount * 4,
-                    1 => questionCount * 1,
-                    3 => Math.Max(5, questionCount * 3),
-                    4 => Math.Max(5, questionCount * 4),
-                    _ => 15
+                    0 => ivCfg.StarMinutesPerQuestion,
+                    1 => ivCfg.QuizMinutesPerQuestion,
+                    3 => ivCfg.CodeMinutesPerQuestion,
+                    4 => ivCfg.CaseMinutesPerQuestion,
+                    _ => 3.0m
                 };
-                int effectiveDurationMinutes = Math.Clamp(durationMinutes ?? suggestedMinutes, 1, 60);
+                int suggestedMinutes = Math.Max(1, (int)Math.Ceiling(questionCount * minPerQ));
+                int effectiveDurationMinutes = Math.Clamp(durationMinutes ?? suggestedMinutes, 1, 180);
                 int timeLimitSec = effectiveDurationMinutes * 60;
 
                 string diagJson = diagnostic != null ? JsonSerializer.Serialize(diagnostic) : "";
@@ -958,8 +999,8 @@ Yêu cầu bắt buộc:
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
             ViewBag.SessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
             ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
-            // Tổng hợp phong thái đa phương thức & đọc công tắc Admin (SMARTCV-83)
-            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
+            // Tổng hợp phong thái đa phương thức & đọc công tắc Admin (SMARTCV-83 / SMARTCV-84)
+            ViewBag.EnableEmotionTracking = (await GetInterviewConfigAsync()).EnableEmotionTracking;
             ViewBag.EmotionSessionSummary = _emotionDeliveryService.BuildSessionSummary(session.Messages);
 
             // Cơ chế Pre-warm / Pre-load Model:
@@ -1344,6 +1385,10 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                     chatSubmitTiming.TimeLimitSeconds);
                 session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(finalEvaluation, chatFocusTelemetry);
                 await _context.SaveChangesAsync();
+                if (session.RunId.HasValue)
+                {
+                    await UpdateRunProgressAsync(session.RunId.Value);
+                }
 
                 // PERF-03: Không xả VRAM Ollama toàn cục tại đây; Ollama tự quản lý keep_alive cho nhiều phiên đồng thời
 
@@ -2066,6 +2111,7 @@ Yêu cầu bắt buộc:
                 };
             }
 
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -2188,6 +2234,10 @@ Yêu cầu bắt buộc:
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                if (session.RunId.HasValue)
+                {
+                    await UpdateRunProgressAsync(session.RunId.Value);
+                }
 
                 // Cờ một lần (Flash flag): Kích hoạt tự động mở Modal Báo cáo Tổng kết khi redirect về trang kết quả
                 TempData["OpenQuizReportAfterSubmit"] = true;
@@ -2815,15 +2865,46 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             try
             {
                 int userId = CurrentUserId;
-                int tokens = (inputText?.Length ?? 0) / 4 + (outputText?.Length ?? 0) / 4 + 120;
-
+                var snap = LlmTelemetryContext.TakeLastUsage();
                 var config = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
-                string provider = "Gemini";
-                if (config != null && !string.IsNullOrEmpty(config.ModelName) && config.ModelName.Contains("Groq", StringComparison.OrdinalIgnoreCase))
+
+                string provider;
+                string? modelName;
+                int promptTok;
+                int compTok;
+                int? latencyMs;
+                decimal? estCost;
+                bool isSuccess = true;
+                string? errorMsg = null;
+
+                if (snap != null)
                 {
-                    provider = "Groq";
+                    provider = snap.Provider;
+                    modelName = snap.ModelName;
+                    promptTok = snap.PromptTokens;
+                    compTok = snap.CompletionTokens;
+                    latencyMs = snap.LatencyMs > 0 ? snap.LatencyMs : null;
+                    estCost = snap.EstimatedCostUsd;
+                    isSuccess = snap.IsSuccess;
+                    errorMsg = snap.ErrorMessage;
+                }
+                else
+                {
+                    provider = "Gemini";
+                    modelName = null;
+                    if (config != null && !string.IsNullOrEmpty(config.ModelName))
+                    {
+                        var sel = AiProviderCatalog.ParseModelSpec(config.ModelName, false);
+                        provider = sel.Provider;
+                        modelName = sel.ModelId;
+                    }
+                    promptTok = (inputText?.Length ?? 0) / 4;
+                    compTok = (outputText?.Length ?? 0) / 4;
+                    latencyMs = null;
+                    estCost = LlmTelemetryContext.EstimateCostUsd(provider, modelName ?? string.Empty, promptTok, compTok);
                 }
 
+                int tokens = promptTok + compTok;
                 var log = new AILog
                 {
                     UserID = userId > 0 ? userId : (int?)null,
@@ -2832,11 +2913,18 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                     OutputText = outputText ?? string.Empty,
                     UsedTokens = tokens,
                     ApiProvider = provider,
+                    ModelName = modelName,
+                    PromptTokens = promptTok,
+                    CompletionTokens = compTok,
+                    LatencyMs = latencyMs,
+                    EstimatedCostUsd = estCost,
+                    IsSuccess = isSuccess,
+                    ErrorMessage = errorMsg,
                     CreatedAt = DateTime.Now
                 };
 
                 _context.AILogs.Add(log);
-                if (config != null)
+                if (config != null && tokens > 0)
                 {
                     config.TotalTokensUsed += tokens;
                 }
@@ -4166,9 +4254,10 @@ THÔNG TIN ỨNG VIÊN:
 
                 if (isCompleted)
                 {
+                    var ivCfgCode = await GetInterviewConfigAsync();
                     qvm.Score = msg.Score ?? 0;
                     qvm.Feedback = msg.Feedback;
-                    if (qvm.Score >= 70) vm.PassedCount++;
+                    if (qvm.Score >= ivCfgCode.PassThresholdPercent) vm.PassedCount++;
 
                     string bucketName = stored.Kind switch
                     {
@@ -4186,15 +4275,18 @@ THÔNG TIN ỨNG VIÊN:
 
             if (isCompleted)
             {
+                var ivCfgCodeSum = await GetInterviewConfigAsync();
+                ViewBag.PassThresholdPercent = ivCfgCodeSum.PassThresholdPercent;
                 vm.SkillBreakdown = skillBuckets.Select(kv => new BankSkillBreakdownItem
                 {
                     SkillName = kv.Key,
                     TotalItems = kv.Value.Count,
                     AverageScore = (int)Math.Round(kv.Value.Average()),
-                    PassedItems = kv.Value.Count(s => s >= 70)
+                    PassedItems = kv.Value.Count(s => s >= ivCfgCodeSum.PassThresholdPercent)
                 }).OrderByDescending(x => x.AverageScore).ToList();
             }
 
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -4265,7 +4357,8 @@ THÔNG TIN ỨNG VIÊN:
                 msg.Score = score;
                 msg.Feedback = feedback;
                 scores.Add(score);
-                if (score >= 70) passedCount++;
+                var passPct = (await GetInterviewConfigAsync()).PassThresholdPercent;
+                if (score >= passPct) passedCount++;
             }
 
             var codeSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(300, session.Messages.Count * 180));
@@ -4292,6 +4385,10 @@ THÔNG TIN ỨNG VIÊN:
             session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(codeEvalText, codeTelemetry);
 
             await _context.SaveChangesAsync();
+            if (session.RunId.HasValue)
+            {
+                await UpdateRunProgressAsync(session.RunId.Value);
+            }
             return Ok(new { success = true, overallScore = overall, redirectUrl });
         }
 
@@ -4458,6 +4555,8 @@ THÔNG TIN ỨNG VIÊN:
 
             if (isCompleted)
             {
+                var ivCfgCase = await GetInterviewConfigAsync();
+                ViewBag.PassThresholdPercent = ivCfgCase.PassThresholdPercent;
                 vm.PillarAnalysis = pillarA.Count > 0 ? (int)Math.Round(pillarA.Average()) : 0;
                 vm.PillarFeasibility = pillarF.Count > 0 ? (int)Math.Round(pillarF.Average()) : 0;
                 vm.PillarRisk = pillarR.Count > 0 ? (int)Math.Round(pillarR.Average()) : 0;
@@ -4468,10 +4567,11 @@ THÔNG TIN ỨNG VIÊN:
                     SkillName = kv.Key,
                     TotalItems = kv.Value.Count,
                     AverageScore = (int)Math.Round(kv.Value.Average()),
-                    PassedItems = kv.Value.Count(s => s >= 70)
+                    PassedItems = kv.Value.Count(s => s >= ivCfgCase.PassThresholdPercent)
                 }).OrderByDescending(x => x.AverageScore).ToList();
             }
 
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -4560,7 +4660,521 @@ THÔNG TIN ỨNG VIÊN:
             session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(caseEvalText, caseTelemetry);
 
             await _context.SaveChangesAsync();
+            if (session.RunId.HasValue)
+            {
+                await UpdateRunProgressAsync(session.RunId.Value);
+            }
             return Ok(new { success = true, overallScore = overall, redirectUrl });
+        }
+
+        #endregion
+
+        #region Phiên Phỏng vấn 2 Vòng (Multi-Round — đồng bộ hutech-it-open-day)
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartMultiRound([FromBody] StartMultiRoundRequest? req)
+        {
+            if (req == null || req.ResumeId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Vui lòng chọn hồ sơ CV hợp lệ." });
+            }
+
+            int userId = CurrentUserId;
+            var ivCfg = await GetInterviewConfigAsync();
+            var today = DateTime.Today;
+            int todayRuns = await _context.InterviewRuns.CountAsync(r => r.UserID == userId && r.StartedAt >= today);
+            if (!User.IsInRole("Admin") && todayRuns >= ivCfg.DailySessionLimit)
+            {
+                return BadRequest(new { success = false, message = $"Bạn đã đạt giới hạn tối đa {ivCfg.DailySessionLimit} phiên phỏng vấn 2 vòng trong ngày hôm nay." });
+            }
+
+            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == req.ResumeId && r.UserID == userId);
+            if (resume == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV hợp lệ." });
+            }
+
+            Job? targetJob = null;
+            int? effectiveJobId = null;
+            string targetRole = !string.IsNullOrWhiteSpace(resume.JobTitle) ? resume.JobTitle.Trim() : resume.Title;
+            if (string.Equals(req.TargetMode, "jd", StringComparison.OrdinalIgnoreCase) && req.JobId.HasValue && req.JobId.Value > 0)
+            {
+                targetJob = await _context.Jobs.Include(j => j.Company).FirstOrDefaultAsync(j => j.JobID == req.JobId.Value);
+                if (targetJob != null)
+                {
+                    effectiveJobId = targetJob.JobID;
+                    targetRole = targetJob.Company != null ? $"{targetJob.Title} ({targetJob.Company.Name})" : targetJob.Title;
+                }
+            }
+
+            int quizCount = Math.Clamp(req.QuizCount, 0, Math.Max(1, ivCfg.QuizMaxQuestionCount));
+            int codeCount = Math.Clamp(req.CodeCount, 0, Math.Max(1, ivCfg.CodeMaxQuestionCount));
+            if (quizCount == 0 && codeCount == 0) quizCount = Math.Max(1, Math.Min(ivCfg.QuizQuestionCount, ivCfg.QuizMaxQuestionCount));
+            int caseCount = Math.Clamp(req.CaseCount, 1, Math.Max(1, ivCfg.CaseMaxQuestionCount));
+            int starCount = Math.Clamp(req.StarCount, 1, Math.Max(1, ivCfg.StarMaxQuestionCount));
+
+            var run = new InterviewRun
+            {
+                UserID = userId,
+                ResumeID = resume.ResumeID,
+                JobID = effectiveJobId,
+                SourceCvLabel = resume.Title.Length > 195 ? resume.Title[..195] : resume.Title,
+                TargetRole = targetRole.Length > 195 ? targetRole[..195] : targetRole,
+                CurrentRound = 1,
+                Status = InterviewRun.StatusInProgress,
+                RetriesUsed = 0,
+                MaxRetries = ivCfg.MaxRetriesPerRun,
+                PassThreshold = ivCfg.PassThresholdPercent,
+                StartedAt = DateTime.Now
+            };
+            _context.InterviewRuns.Add(run);
+            await _context.SaveChangesAsync();
+
+            _cache?.Set($"iv_run_v2_plan:{run.Id}", (caseCount, starCount), TimeSpan.FromHours(24));
+
+            var profile = _resumeDataExtractor.ExtractProfile(resume);
+            string bankCtx = BuildBankMatchingContext(resume, profile.Skills, targetJob != null ? BuildJobProfessionalContext(targetJob) : "", profile);
+            await CreateRound1SessionsForRunAsync(run, bankCtx, quizCount, codeCount, ivCfg);
+
+            return Ok(new { success = true, runId = run.Id, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> Run(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound();
+
+            var sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == run.Id && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var quiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var code = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var cs = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var star = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            var weakTopics = new List<string>();
+            if (!string.IsNullOrWhiteSpace(run.WeakTopicsJson))
+            {
+                try { weakTopics = JsonSerializer.Deserialize<List<string>>(run.WeakTopicsJson) ?? new List<string>(); } catch { }
+            }
+
+            EmotionSessionSummary? emotionSummary = null;
+            if (!string.IsNullOrWhiteSpace(run.EmotionSummaryJson))
+            {
+                try { emotionSummary = JsonSerializer.Deserialize<EmotionSessionSummary>(run.EmotionSummaryJson); } catch { }
+            }
+            if (emotionSummary == null && star != null && star.Status == 1)
+            {
+                emotionSummary = _emotionDeliveryService.BuildSessionSummary(star.Messages);
+            }
+
+            int focusTracked = 0, fsExits = 0, tabSwitches = 0, awaySecs = 0, elapsedSecs = 0;
+            foreach (var sess in new[] { quiz, code, cs, star })
+            {
+                if (sess == null || sess.Status != 1) continue;
+                var (_, tel) = InterviewFocusHelper.ExtractTelemetry(sess.AiEvaluation);
+                if (tel != null)
+                {
+                    focusTracked++;
+                    fsExits += tel.FullscreenExitCount;
+                    tabSwitches += tel.TabSwitchCount;
+                    awaySecs += tel.TotalAwaySeconds;
+                    elapsedSecs += tel.ActualDurationSeconds;
+                }
+            }
+
+            var vm = new InterviewRunDetailViewModel
+            {
+                Run = run,
+                QuizSession = quiz,
+                CodeSession = code,
+                CaseSession = cs,
+                StarSession = star,
+                WeakTopics = weakTopics,
+                EmotionSummary = emotionSummary,
+                AdminConfig = await GetInterviewConfigAsync(),
+                FocusTrackedSessions = focusTracked,
+                TotalFsExits = fsExits,
+                TotalTabSwitches = tabSwitches,
+                TotalAwaySecs = awaySecs,
+                TotalElapsedSecs = elapsedSecs
+            };
+            return View("RunDashboard", vm);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartRound2(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound(new { success = false, message = "Không tìm thấy phiên 2 vòng." });
+
+            var r1Sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Where(s => s.RunId == run.Id && s.RoundNumber == 1 && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+            var r1Quiz = r1Sessions.FirstOrDefault(s => s.InterviewType == 1);
+            var r1Code = r1Sessions.FirstOrDefault(s => s.InterviewType == 3);
+            bool r1Eliminated = (r1Quiz != null && (r1Quiz.OverallScore ?? 0) < 40)
+                || (r1Code != null && (r1Code.OverallScore ?? 0) < 40);
+
+            if (!run.Round1Score.HasValue || run.Round1Score.Value < run.PassThreshold || r1Eliminated)
+            {
+                return BadRequest(new { success = false, message = $"Cần đạt ≥ {run.PassThreshold}% ở Vòng 1 (không bài liệt < 40đ) để mở Vòng 2." });
+            }
+
+            bool hasActiveR2 = await _context.InterviewSessions
+                .AnyAsync(s => s.RunId == run.Id && s.RoundNumber == 2 && s.Status == 0);
+            if (hasActiveR2)
+            {
+                return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+            }
+
+            var ivCfg = await GetInterviewConfigAsync();
+            (int CaseCnt, int StarCnt) plan = (ivCfg.CaseQuestionCount, ivCfg.StarQuestionCount);
+            if (_cache != null && _cache.TryGetValue($"iv_run_v2_plan:{run.Id}", out (int CaseCnt, int StarCnt) cached))
+            {
+                plan = cached;
+            }
+            await CreateRound2SessionsForRunAsync(run, plan.CaseCnt, plan.StarCnt, ivCfg);
+            return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RetryRound(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound(new { success = false, message = "Không tìm thấy phiên 2 vòng." });
+            if (run.Status == InterviewRun.StatusPassed) return BadRequest(new { success = false, message = "Phiên phỏng vấn đã đạt." });
+            if (run.RetriesUsed >= run.MaxRetries) return BadRequest(new { success = false, message = $"Bạn đã dùng hết {run.MaxRetries} lượt làm lại." });
+
+            var ivCfg = await GetInterviewConfigAsync();
+            var resume = run.ResumeID.HasValue ? await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == run.ResumeID.Value && r.UserID == userId) : null;
+            string bankCtx = resume != null
+                ? BuildBankMatchingContext(resume, _resumeDataExtractor.ExtractProfile(resume).Skills, run.TargetRole, _resumeDataExtractor.ExtractProfile(resume))
+                : run.TargetRole;
+
+            run.RetriesUsed += 1;
+            run.Status = InterviewRun.StatusInProgress;
+            run.CompletedAt = null;
+
+            if (run.CurrentRound == 1)
+            {
+                run.Round1Score = null;
+                await _context.SaveChangesAsync();
+                await CreateRound1SessionsForRunAsync(run, bankCtx, ivCfg.QuizQuestionCount, ivCfg.CodeQuestionCount, ivCfg);
+            }
+            else
+            {
+                run.Round2Score = null;
+                run.FinalScore = null;
+                await _context.SaveChangesAsync();
+                await CreateRound2SessionsForRunAsync(run, ivCfg.CaseQuestionCount, ivCfg.StarQuestionCount, ivCfg);
+            }
+
+            return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        private async Task CreateRound1SessionsForRunAsync(InterviewRun run, string bankCtx, int quizCount, int codeCount, InterviewConfig ivCfg)
+        {
+            int resumeId = run.ResumeID ?? 0;
+            if (resumeId <= 0) return;
+
+            if (quizCount > 0)
+            {
+                int safeQuiz = Math.Clamp(quizCount, 1, Math.Max(1, _questionBankService.McqPoolCount));
+                int quizSecs = Math.Max(60, (int)Math.Ceiling(safeQuiz * ivCfg.QuizMinutesPerQuestion) * 60);
+                var picked = _questionBankService.SelectQuizQuestions(safeQuiz, bankCtx, out _);
+                var qSession = new InterviewSession
+                {
+                    UserID = run.UserID,
+                    JobID = run.JobID,
+                    ResumeID = resumeId,
+                    InterviewType = 1,
+                    RunId = run.Id,
+                    RoundNumber = 1,
+                    Status = 0,
+                    CreatedAt = DateTime.Now,
+                    AiEvaluation = $"TimeLimit:{quizSecs}|Diagnostic:"
+                };
+                _context.InterviewSessions.Add(qSession);
+                await _context.SaveChangesAsync();
+
+                int qIdx = 1;
+                foreach (var q in picked)
+                {
+                    string feedbackJson = JsonSerializer.Serialize(new QuizFeedbackMetadata
+                    {
+                        V = 1,
+                        Topic = !string.IsNullOrWhiteSpace(q.Topic) ? q.Topic.Trim() : "Kiến thức chuyên môn",
+                        Explanation = !string.IsNullOrWhiteSpace(q.Explanation) ? q.Explanation.Trim() : "Đáp án đúng theo chuẩn kỹ thuật chuyên ngành."
+                    });
+                    _context.InterviewMessages.Add(new InterviewMessage
+                    {
+                        SessionID = qSession.SessionID,
+                        Role = "interviewer",
+                        Content = q.Question.Trim(),
+                        ChoicesJson = JsonSerializer.Serialize(q.Options),
+                        SelectedAnswer = q.CorrectAnswer.Trim().ToUpperInvariant(),
+                        Feedback = feedbackJson,
+                        AiProvider = "IT MCQ Bank (300 câu)",
+                        CreatedAt = DateTime.Now.AddSeconds(qIdx)
+                    });
+                    qIdx++;
+                }
+                await _context.SaveChangesAsync();
+            }
+
+            if (codeCount > 0)
+            {
+                int safeCode = Math.Clamp(codeCount, 1, Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
+                int codeSecs = Math.Max(300, (int)Math.Ceiling(safeCode * ivCfg.CodeMinutesPerQuestion) * 60);
+                var items = _questionBankService.SelectCodeAndBugHuntItems(safeCode, bankCtx, out _);
+                var cSession = new InterviewSession
+                {
+                    UserID = run.UserID,
+                    JobID = run.JobID,
+                    ResumeID = resumeId,
+                    InterviewType = 3,
+                    RunId = run.Id,
+                    RoundNumber = 1,
+                    Status = 0,
+                    CreatedAt = DateTime.Now,
+                    AiEvaluation = $"MaxQuestions:{items.Count}|TimeLimit:{codeSecs}"
+                };
+                _context.InterviewSessions.Add(cSession);
+                await _context.SaveChangesAsync();
+
+                int cIdx = 1;
+                foreach (var item in items)
+                {
+                    _context.InterviewMessages.Add(new InterviewMessage
+                    {
+                        SessionID = cSession.SessionID,
+                        Role = "interviewer",
+                        Content = item.Title,
+                        ChoicesJson = JsonSerializer.Serialize(item),
+                        AiProvider = "offline_bank",
+                        CreatedAt = DateTime.Now.AddSeconds(cIdx)
+                    });
+                    cIdx++;
+                }
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        private async Task CreateRound2SessionsForRunAsync(InterviewRun run, int caseCount, int starCount, InterviewConfig ivCfg)
+        {
+            int resumeId = run.ResumeID ?? 0;
+            if (resumeId <= 0) return;
+
+            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == run.UserID);
+            string bankCtx = resume != null
+                ? BuildBankMatchingContext(resume, _resumeDataExtractor.ExtractProfile(resume).Skills, run.TargetRole, _resumeDataExtractor.ExtractProfile(resume))
+                : run.TargetRole;
+
+            int safeCase = Math.Clamp(caseCount, 1, Math.Max(1, _questionBankService.CaseStudyPoolCount));
+            int caseSecs = Math.Max(300, (int)Math.Ceiling(safeCase * ivCfg.CaseMinutesPerQuestion) * 60);
+            var scenarios = _questionBankService.SelectCaseStudyItems(safeCase, bankCtx, out _);
+            var csSession = new InterviewSession
+            {
+                UserID = run.UserID,
+                JobID = run.JobID,
+                ResumeID = resumeId,
+                InterviewType = 4,
+                RunId = run.Id,
+                RoundNumber = 2,
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                AiEvaluation = $"MaxQuestions:{scenarios.Count}|TimeLimit:{caseSecs}"
+            };
+            _context.InterviewSessions.Add(csSession);
+            await _context.SaveChangesAsync();
+
+            int csIdx = 1;
+            foreach (var sc in scenarios)
+            {
+                _context.InterviewMessages.Add(new InterviewMessage
+                {
+                    SessionID = csSession.SessionID,
+                    Role = "interviewer",
+                    Content = sc.Title,
+                    ChoicesJson = JsonSerializer.Serialize(sc),
+                    AiProvider = "offline_bank",
+                    CreatedAt = DateTime.Now.AddSeconds(csIdx)
+                });
+                csIdx++;
+            }
+            await _context.SaveChangesAsync();
+
+            int safeStar = Math.Clamp(starCount, 1, Math.Max(1, ivCfg.StarMaxQuestionCount));
+            int starSecs = Math.Max(300, (int)Math.Ceiling(safeStar * ivCfg.StarMinutesPerQuestion) * 60);
+            var starSession = new InterviewSession
+            {
+                UserID = run.UserID,
+                JobID = run.JobID,
+                ResumeID = resumeId,
+                InterviewType = 0,
+                RunId = run.Id,
+                RoundNumber = 2,
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                AiEvaluation = $"MaxQuestions:{safeStar}|TimeLimit:{starSecs}|Job:{run.TargetRole}"
+            };
+            _context.InterviewSessions.Add(starSession);
+            await _context.SaveChangesAsync();
+
+            string firstQ = $"Hãy kể về một tình huống kỹ thuật khó nhất bạn từng xử lý liên quan đến vai trò {run.TargetRole} theo cấu trúc STAR (Bối cảnh, Nhiệm vụ, Hành động, Kết quả).";
+            try
+            {
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync(
+                    $"Đặt đúng 1 câu hỏi phỏng vấn tình huống STAR mở đầu bằng tiếng Việt cho vị trí {run.TargetRole}. Chỉ trả về nội dung câu hỏi.",
+                    isPro: false);
+                if (!aiRes.IsError && !string.IsNullOrWhiteSpace(aiRes.Content))
+                {
+                    firstQ = CleanAiQuestionContent(aiRes.Content);
+                }
+            }
+            catch { }
+
+            _context.InterviewMessages.Add(new InterviewMessage
+            {
+                SessionID = starSession.SessionID,
+                Role = "interviewer",
+                Content = firstQ,
+                CreatedAt = DateTime.Now
+            });
+            run.CurrentRound = 2;
+            await _context.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Tổng hợp điểm Vòng 1 (40% Quiz + 60% Code), Vòng 2 (40% Case + 60% STAR) và FinalScore (40% V1 + 60% V2),
+        /// chống điểm liệt < 40, lưu WeakTopicsJson & EmotionSummaryJson.
+        /// </summary>
+        public async Task UpdateRunProgressAsync(int runId)
+        {
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == runId);
+            if (run == null) return;
+
+            var sessions = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == runId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var latestQuiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var latestCode = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var latestCase = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var latestStar = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            var weakTopics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void CollectWeak(InterviewSession? s)
+            {
+                if (s == null || s.Status != 1) return;
+                foreach (var m in s.Messages.Where(x => x.Score.HasValue && x.Score.Value < run.PassThreshold))
+                {
+                    if (s.InterviewType == 1 && !string.IsNullOrWhiteSpace(m.Feedback))
+                    {
+                        try
+                        {
+                            var meta = JsonSerializer.Deserialize<QuizFeedbackMetadata>(m.Feedback);
+                            if (!string.IsNullOrWhiteSpace(meta?.Topic) && meta.Topic.Length <= 60)
+                                weakTopics.Add(meta.Topic.Trim());
+                        }
+                        catch { }
+                    }
+                    else if ((s.InterviewType == 3 || s.InterviewType == 4) && !string.IsNullOrWhiteSpace(m.Content) && m.Content.Length <= 60)
+                    {
+                        weakTopics.Add(m.Content.Trim());
+                    }
+                }
+            }
+
+            bool quizDone = latestQuiz == null || latestQuiz.Status == 1;
+            bool codeDone = latestCode == null || latestCode.Status == 1;
+            if (quizDone && codeDone && (latestQuiz != null || latestCode != null))
+            {
+                int qScore = latestQuiz?.OverallScore ?? 0;
+                int cScore = latestCode?.OverallScore ?? 0;
+                int r1Score = (latestQuiz != null && latestCode != null)
+                    ? (int)Math.Round(qScore * 0.40 + cScore * 0.60)
+                    : (latestQuiz?.OverallScore ?? latestCode?.OverallScore ?? 0);
+                bool r1Eliminated = (latestQuiz != null && qScore < 40) || (latestCode != null && cScore < 40);
+                bool r1Passed = r1Score >= run.PassThreshold && !r1Eliminated;
+
+                run.Round1Score = r1Score;
+                CollectWeak(latestQuiz);
+                CollectWeak(latestCode);
+
+                if (r1Passed)
+                {
+                    if (run.CurrentRound < 2) run.CurrentRound = 2;
+                }
+                else if (run.RetriesUsed >= run.MaxRetries)
+                {
+                    run.Status = InterviewRun.StatusFailed;
+                    run.FinalScore = r1Score;
+                    run.CompletedAt = DateTime.Now;
+                }
+            }
+
+            bool caseDone = latestCase == null || latestCase.Status == 1;
+            bool starDone = latestStar == null || latestStar.Status == 1;
+            if (caseDone && starDone && (latestCase != null || latestStar != null))
+            {
+                int csScore = latestCase?.OverallScore ?? 0;
+                int stScore = latestStar?.OverallScore ?? 0;
+                int r2Score = (latestCase != null && latestStar != null)
+                    ? (int)Math.Round(csScore * 0.40 + stScore * 0.60)
+                    : (latestStar?.OverallScore ?? latestCase?.OverallScore ?? 0);
+                bool r2Eliminated = (latestCase != null && csScore < 40) || (latestStar != null && stScore < 40);
+                bool r2Passed = r2Score >= run.PassThreshold && !r2Eliminated;
+
+                run.Round2Score = r2Score;
+                if (latestStar != null && latestStar.Status == 1)
+                {
+                    var emSummary = _emotionDeliveryService.BuildSessionSummary(latestStar.Messages);
+                    if (emSummary != null && emSummary.TotalSamples > 0)
+                    {
+                        run.EmotionSummaryJson = JsonSerializer.Serialize(emSummary);
+                    }
+                }
+                CollectWeak(latestCase);
+                CollectWeak(latestStar);
+
+                int finalScore = (int)Math.Round((run.Round1Score ?? r2Score) * 0.40 + r2Score * 0.60);
+                if (r2Passed)
+                {
+                    run.Status = InterviewRun.StatusPassed;
+                    run.FinalScore = finalScore;
+                    run.CompletedAt = DateTime.Now;
+                }
+                else if (run.RetriesUsed >= run.MaxRetries)
+                {
+                    run.Status = InterviewRun.StatusFailed;
+                    run.FinalScore = finalScore;
+                    run.CompletedAt = DateTime.Now;
+                }
+            }
+
+            run.WeakTopicsJson = JsonSerializer.Serialize(weakTopics.Take(10).ToList());
+            await _context.SaveChangesAsync();
         }
 
         #endregion

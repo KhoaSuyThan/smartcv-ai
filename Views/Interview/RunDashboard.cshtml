@@ -1,0 +1,469 @@
+@using DoAnCS.Models
+@using DoAnCS.Models.Dtos
+@using Newtonsoft.Json
+@model DoAnCS.Models.ViewModels.InterviewRunDetailViewModel
+@{
+    ViewData["Title"] = $"Phiên Phỏng vấn 2 Vòng — {Model.Run.TargetRole}";
+    var run = Model.Run;
+    var quiz = Model.QuizSession;
+    var code = Model.CodeSession;
+    var cs = Model.CaseSession;
+    var star = Model.StarSession;
+    var emotionSummary = Model.EmotionSummary;
+
+    bool quizDone = quiz == null || quiz.Status == 1;
+    bool codeDone = code == null || code.Status == 1;
+    bool r1Finished = quizDone && codeDone && (quiz != null || code != null);
+    bool r1Eliminated = (quiz != null && quizDone && (quiz.OverallScore ?? 0) < 40)
+        || (code != null && codeDone && (code.OverallScore ?? 0) < 40);
+    bool r1Passed = r1Finished && run.Round1Score.HasValue && run.Round1Score.Value >= run.PassThreshold && !r1Eliminated;
+
+    bool csDone = cs == null || cs.Status == 1;
+    bool starDone = star == null || star.Status == 1;
+    bool r2Started = cs != null || star != null;
+    bool r2Finished = r2Started && csDone && starDone;
+    bool r2Eliminated = (cs != null && csDone && (cs.OverallScore ?? 0) < 40)
+        || (star != null && starDone && (star.OverallScore ?? 0) < 40);
+    bool r2Passed = r2Finished && run.Round2Score.HasValue && run.Round2Score.Value >= run.PassThreshold && !r2Eliminated;
+
+    bool canRetry = run.Status != InterviewRun.StatusPassed && run.RetriesUsed < run.MaxRetries
+        && ((r1Finished && !r1Passed && run.CurrentRound == 1) || (r2Finished && !r2Passed && run.CurrentRound == 2));
+}
+
+<style>
+    #scvRunDashboard .run-hero {
+        background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+        color: #ffffff;
+        border-radius: 16px;
+        padding: 1.4rem 1.75rem;
+    }
+    #scvRunDashboard .run-step-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 1.25rem;
+        height: 100%;
+    }
+    #scvRunDashboard .run-step-card.active {
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    #scvRunDashboard .run-step-card.passed {
+        border-color: #16a34a;
+        background: #f0fdf4;
+    }
+    #scvRunDashboard .run-step-card.locked {
+        opacity: 0.72;
+        background: #f8fafc;
+    }
+    #scvRunDashboard .run-item-row {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+    }
+    #scvRunDashboard .run-surface-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+    }
+    #scvRunDashboard .run-sub-tile {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+    }
+
+    /* Dark Mode đồng bộ chuẩn DoAnWeb */
+    [data-bs-theme="dark"] #scvRunDashboard .run-step-card,
+    [data-bs-theme="dark"] #scvRunDashboard .run-surface-card {
+        background: #111827 !important;
+        border-color: #1f2937 !important;
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] #scvRunDashboard .run-step-card.passed {
+        background: rgba(22, 163, 74, 0.12) !important;
+        border-color: #16a34a !important;
+    }
+    [data-bs-theme="dark"] #scvRunDashboard .run-step-card.locked {
+        background: #0f172a !important;
+    }
+    [data-bs-theme="dark"] #scvRunDashboard .run-item-row,
+    [data-bs-theme="dark"] #scvRunDashboard .run-sub-tile {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] #scvRunDashboard .text-dark {
+        color: #f1f5f9 !important;
+    }
+</style>
+
+<div class="container py-4" id="scvRunDashboard" style="max-width: 1140px;">
+    @Html.AntiForgeryToken()
+
+    <div class="run-hero mb-4 shadow-sm">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="small opacity-75 mb-1">
+                    <a href="@Url.Action("Practice", "Interview")" class="text-white text-decoration-none">
+                        <i class="fas fa-arrow-left me-1"></i>Quay lại Sảnh Phỏng vấn
+                    </a>
+                </div>
+                <h1 class="h4 fw-bold mb-1">Phiên Phỏng vấn 2 Vòng — @run.TargetRole</h1>
+                <div class="small opacity-90">
+                    @run.SourceCvLabel ·
+                    Điểm qua vòng: <strong>≥ @run.PassThreshold%</strong> ·
+                    Lượt làm lại còn: <strong>@(Math.Max(0, run.MaxRetries - run.RetriesUsed))/@run.MaxRetries</strong>
+                </div>
+            </div>
+            <div class="text-end">
+                @if (run.Status == InterviewRun.StatusPassed)
+                {
+                    <span class="badge bg-success fs-6 px-3 py-2"><i class="fas fa-trophy me-1"></i>ĐẠT (@run.FinalScore/100)</span>
+                }
+                else if (run.Status == InterviewRun.StatusFailed)
+                {
+                    <span class="badge bg-danger fs-6 px-3 py-2"><i class="fas fa-times-circle me-1"></i>CHƯA ĐẠT (@(run.FinalScore ?? run.Round1Score ?? 0)/100)</span>
+                }
+                else
+                {
+                    <span class="badge bg-warning text-dark fs-6 px-3 py-2">Đang ở Vòng @run.CurrentRound / 2</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div id="runErrBox" class="alert alert-danger d-none small py-2 mb-3"></div>
+
+    <!-- 2 Vòng thi liền mạch -->
+    <div class="row g-4 mb-4">
+        <!-- VÒNG 1: ĐÁNH GIÁ KỸ THUẬT (OA: TRẮC NGHIỆM 40% + CODE & SĂN LỖI 60%) -->
+        <div class="col-md-6">
+            <div class="run-step-card @(r1Passed ? "passed" : (run.CurrentRound == 1 ? "active" : ""))">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge bg-primary rounded-pill px-3 py-1">Vòng 1 · 40% tổng</span>
+                    @if (run.Round1Score.HasValue)
+                    {
+                        <span class="fw-bold @(r1Passed ? "text-success" : "text-danger")">
+                            @run.Round1Score/100 @(r1Passed ? "(Đạt)" : (r1Eliminated ? "(Điểm liệt < 40)" : "(Chưa đạt)"))
+                        </span>
+                    }
+                </div>
+                <h2 class="h5 fw-bold text-dark mb-3">Đánh giá Kỹ thuật (OA)</h2>
+
+                <div class="d-flex flex-column gap-2">
+                    @if (quiz != null)
+                    {
+                        bool qDone = quiz.Status == 1;
+                        <div class="p-3 run-item-row d-flex justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold small text-dark"><i class="fas fa-list-check text-primary me-1"></i>Trắc nghiệm IT <span class="text-muted fw-normal">(40%)</span></div>
+                                <div class="text-muted" style="font-size:0.78rem;">@quiz.Messages.Count câu @(qDone ? $"· {quiz.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
+                            </div>
+                            <a href="@Url.Action("PracticeQuiz", "Interview", new { sessionId = quiz.SessionID })" class="btn btn-sm @(qDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                @(qDone ? "Xem lại" : "Làm bài")
+                            </a>
+                        </div>
+                    }
+                    @if (code != null)
+                    {
+                        bool cDone = code.Status == 1;
+                        <div class="p-3 run-item-row d-flex justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-bold small text-dark"><i class="fas fa-code text-success me-1"></i>Code &amp; Săn lỗi <span class="text-muted fw-normal">(60%)</span></div>
+                                <div class="text-muted" style="font-size:0.78rem;">@code.Messages.Count bài @(cDone ? $"· {code.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
+                            </div>
+                            <a href="@Url.Action("PracticeCode", "Interview", new { sessionId = code.SessionID })" class="btn btn-sm @(cDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                @(cDone ? "Xem lại" : "Làm bài")
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- VÒNG 2: THỰC CHIẾN & PHỎNG VẤN (TÌNH HUỐNG IT 40% + TỰ LUẬN AI 1-1 60%) -->
+        <div class="col-md-6">
+            <div class="run-step-card @(r2Passed ? "passed" : (r1Passed ? "active" : "locked"))">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="badge @(r1Passed ? "bg-primary" : "bg-secondary") rounded-pill px-3 py-1">Vòng 2 · 60% tổng</span>
+                    @if (run.Round2Score.HasValue)
+                    {
+                        <span class="fw-bold @(r2Passed ? "text-success" : "text-danger")">
+                            @run.Round2Score/100 @(r2Passed ? "(Đạt)" : (r2Eliminated ? "(Điểm liệt < 40)" : "(Chưa đạt)"))
+                        </span>
+                    }
+                    else if (!r1Passed)
+                    {
+                        <span class="small text-muted"><i class="fas fa-lock me-1"></i>Cần đạt Vòng 1</span>
+                    }
+                </div>
+                <h2 class="h5 fw-bold text-dark mb-3">Thực chiến &amp; Phỏng vấn 1-1</h2>
+
+                @if (!r1Passed)
+                {
+                    <div class="p-3 run-sub-tile small text-muted mb-0">
+                        Đạt <strong>≥ @run.PassThreshold%</strong> ở Vòng 1 (không bài nào &lt; 40đ) để mở Vòng 2.
+                    </div>
+                }
+                else if (!r2Started)
+                {
+                    <button type="button" id="btnStartRound2" class="btn btn-primary fw-semibold px-4">
+                        <i class="fas fa-play me-1"></i>Mở Vòng 2
+                    </button>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @if (cs != null)
+                        {
+                            <div class="p-3 run-item-row d-flex justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="fw-bold small text-dark"><i class="fas fa-chess-knight text-warning me-1"></i>Tình huống IT <span class="text-muted fw-normal">(40%)</span></div>
+                                    <div class="text-muted" style="font-size:0.78rem;">@cs.Messages.Count tình huống @(csDone ? $"· {cs.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
+                                </div>
+                                <a href="@Url.Action("PracticeCaseStudy", "Interview", new { sessionId = cs.SessionID })" class="btn btn-sm @(csDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                    @(csDone ? "Xem lại" : "Làm bài")
+                                </a>
+                            </div>
+                        }
+                        @if (star != null)
+                        {
+                            <div class="p-3 run-item-row d-flex justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="fw-bold small text-dark"><i class="fas fa-comments text-primary me-1"></i>Tự luận AI 1-1 STAR <span class="text-muted fw-normal">(60%)</span></div>
+                                    <div class="text-muted" style="font-size:0.78rem;">@(starDone ? $"Hoàn tất · {star.OverallScore ?? 0}/100" : "Sẵn sàng phỏng vấn")</div>
+                                </div>
+                                <a href="@Url.Action("PracticeChat", "Interview", new { sessionId = star.SessionID })" class="btn btn-sm @(starDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                    @(starDone ? "Xem lại" : "Vào PV AI")
+                                </a>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Khối dùng lượt làm lại duy nhất -->
+    @if (canRetry)
+    {
+        <div class="alert alert-warning border d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 rounded-4">
+            <div class="small">
+                <strong><i class="fas fa-rotate-right me-1"></i>Chưa đạt ngưỡng @run.PassThreshold% ở Vòng @run.CurrentRound.</strong>
+                Bạn còn <strong>@(run.MaxRetries - run.RetriesUsed) lượt làm lại</strong> trong phiên này.
+            </div>
+            <button type="button" id="btnRetryRound" class="btn btn-warning fw-bold px-3">
+                <i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound
+            </button>
+        </div>
+    }
+
+    <!-- Thống kê tập trung tổng phiên (chỉ ghi nhận tự luyện, không trừ điểm) -->
+    @if (Model.FocusTrackedSessions > 0)
+    {
+        int elMins = Model.TotalElapsedSecs / 60;
+        int elSecs = Model.TotalElapsedSecs % 60;
+        <div class="run-surface-card p-3 px-4 shadow-sm mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small fw-bold text-dark">
+                    <i class="fas fa-shield-halved text-primary me-2"></i>Thống kê tập trung phiên làm bài
+                    <span class="text-muted fw-normal">(@Model.FocusTrackedSessions bài đã nộp · chỉ tham khảo, không trừ điểm)</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2 small">
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">Tổng thời gian: @(elMins)p @(elSecs.ToString("00"))s</span>
+                    <span class="badge @(Model.TotalFsExits == 0 ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning border border-warning-subtle")">Thoát toàn MH: @Model.TotalFsExits lần</span>
+                    <span class="badge @(Model.TotalTabSwitches == 0 ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning border border-warning-subtle")">Chuyển tab: @Model.TotalTabSwitches lần</span>
+                    <span class="badge bg-secondary-subtle text-secondary border">Vắng MH: @(Model.TotalAwaySecs)s</span>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Báo cáo Phong thái & Biểu cảm tự luyện Vòng 2 (Radar 5 trục 100% offline, bù zoom 80% + Dark Mode) -->
+    @if (emotionSummary != null && emotionSummary.TotalSamples > 0)
+    {
+        <div class="run-surface-card p-4 shadow-sm mb-4" style="border-color: #c7d2fe !important;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h3 class="h6 fw-bold text-dark mb-0">
+                        <i class="fas fa-smile text-primary me-2"></i>Phong thái &amp; Biểu cảm tự luyện (Vòng 2)
+                    </h3>
+                    <div class="small text-muted">@emotionSummary.OverallLabel @(emotionSummary.VoiceQuestionsCount > 0 ? "· Kết hợp Webcam + Giọng nói" : "· Webcam")</div>
+                </div>
+                <span class="badge bg-primary fs-6 px-3 py-2">@emotionSummary.AvgDeliveryScore / 100 điểm</span>
+            </div>
+            <div class="row g-3 align-items-stretch mb-2">
+                @if (emotionSummary.Timeline.Count > 0)
+                {
+                    var wpmVals = emotionSummary.Timeline.Where(t => t.VoiceIncluded && t.Wpm.HasValue && t.Wpm.Value > 0).Select(t => t.Wpm!.Value).ToList();
+                    int paceScore = 0;
+                    if (wpmVals.Count > 0)
+                    {
+                        double avgWpm = wpmVals.Average();
+                        double diff = avgWpm < 105 ? (105 - avgWpm) : (avgWpm > 155 ? (avgWpm - 155) : 0);
+                        paceScore = Math.Clamp((int)Math.Round(95 - diff * 0.9), 30, 100);
+                    }
+                    var radarData = new
+                    {
+                        labels = wpmVals.Count > 0
+                            ? new[] { "Giao tiếp mắt", "Tự tin", "Thân thiện", "Khung hình", "Nhịp nói" }
+                            : new[] { "Giao tiếp mắt", "Tự tin", "Thân thiện", "Khung hình" },
+                        actual = wpmVals.Count > 0
+                            ? new[] { emotionSummary.AvgEyeContactPct, emotionSummary.AvgConfidenceScore, emotionSummary.AvgPositivityScore, emotionSummary.AvgFramingPct, paceScore }
+                            : new[] { emotionSummary.AvgEyeContactPct, emotionSummary.AvgConfidenceScore, emotionSummary.AvgPositivityScore, emotionSummary.AvgFramingPct },
+                        target = wpmVals.Count > 0 ? new[] { 80, 80, 80, 80, 80 } : new[] { 80, 80, 80, 80 }
+                    };
+                    <div class="col-lg-7">
+                        <div class="p-3 run-sub-tile h-100 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small fw-bold text-secondary">Biểu đồ năng lực phong thái</span>
+                                <span class="text-muted" style="font-size:0.72rem;">So với mốc chuẩn 80đ</span>
+                            </div>
+                            <div style="height:335px; position:relative; width:100%;">
+                                <canvas id="runEmotionChart"></canvas>
+                            </div>
+                            <script type="application/json" id="runEmotionChartData">@Html.Raw(JsonConvert.SerializeObject(radarData))</script>
+                        </div>
+                    </div>
+                }
+
+                <div class="@(emotionSummary.Timeline.Count > 0 ? "col-lg-5" : "col-12") d-flex flex-column gap-2">
+                    <div class="p-2 px-3 run-sub-tile">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold"><i class="far fa-eye text-primary me-1"></i>Giao tiếp mắt</span>
+                            <b class="text-dark">@emotionSummary.AvgEyeContactPct%</b>
+                        </div>
+                        <div class="progress" style="height:6px;"><div class="progress-bar bg-primary" style="width:@emotionSummary.AvgEyeContactPct%"></div></div>
+                    </div>
+                    <div class="p-2 px-3 run-sub-tile">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold"><i class="fas fa-user-check text-success me-1"></i>Tự tin / Bình tĩnh</span>
+                            <b class="text-dark">@emotionSummary.AvgConfidenceScore/100</b>
+                        </div>
+                        <div class="progress" style="height:6px;"><div class="progress-bar bg-success" style="width:@emotionSummary.AvgConfidenceScore%"></div></div>
+                    </div>
+                    <div class="p-2 px-3 run-sub-tile">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold"><i class="far fa-smile text-info me-1"></i>Thân thiện</span>
+                            <b class="text-dark">@emotionSummary.AvgPositivityScore/100</b>
+                        </div>
+                        <div class="progress" style="height:6px;"><div class="progress-bar bg-info" style="width:@emotionSummary.AvgPositivityScore%"></div></div>
+                    </div>
+                    <div class="p-2 px-3 run-sub-tile">
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                            <span class="text-muted fw-semibold"><i class="fas fa-crop-simple text-warning me-1"></i>Khung hình</span>
+                            <b class="text-dark">@emotionSummary.AvgFramingPct%</b>
+                        </div>
+                        <div class="progress" style="height:6px;"><div class="progress-bar bg-warning" style="width:@emotionSummary.AvgFramingPct%"></div></div>
+                    </div>
+                    @if (emotionSummary.Tips.Count > 0)
+                    {
+                        <div class="small run-sub-tile p-2 px-3 flex-grow-1 d-flex flex-column justify-content-center">
+                            <div class="fw-bold text-dark mb-1" style="font-size:0.78rem;"><i class="fas fa-lightbulb text-warning me-1"></i>Gợi ý cải thiện</div>
+                            <ul class="text-muted mb-0 ps-3" style="font-size:0.78rem; line-height:1.45;">
+                                @foreach (var tip in emotionSummary.Tips)
+                                {
+                                    <li>@tip</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Chủ đề cần cải thiện -->
+    @if (Model.WeakTopics.Count > 0)
+    {
+        <div class="run-surface-card p-4 shadow-sm">
+            <h3 class="h6 fw-bold text-dark mb-2">
+                <i class="fas fa-book-open text-primary me-2"></i>Phần kiến thức cần cải thiện
+            </h3>
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var topic in Model.WeakTopics)
+                {
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">@topic</span>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+@if (emotionSummary != null && emotionSummary.Timeline.Count > 0)
+{
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/interview-emotion-radar.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const canvas = document.getElementById('runEmotionChart');
+            const rawEl = document.getElementById('runEmotionChartData');
+            if (!canvas || !rawEl) return;
+            let cfg = null;
+            try { cfg = JSON.parse(rawEl.textContent || 'null'); } catch { return; }
+            if (window.SmartCvEmotionRadar && typeof window.SmartCvEmotionRadar.createEmotionRadarChart === 'function') {
+                window.SmartCvEmotionRadar.createEmotionRadarChart(canvas, cfg);
+            }
+        })();
+    </script>
+}
+<script>
+(function () {
+    const csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value
+        || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const runId = @run.Id;
+    const errBox = document.getElementById('runErrBox');
+
+    function showErr(msg) {
+        if (!errBox) return;
+        errBox.textContent = msg;
+        errBox.classList.remove('d-none');
+    }
+
+    document.getElementById('btnStartRound2')?.addEventListener('click', async function () {
+        this.disabled = true;
+        this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang khởi tạo Vòng 2...';
+        try {
+            const resp = await fetch(`/Interview/StartRound2/${runId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+                body: JSON.stringify({})
+            });
+            const data = await resp.json();
+            if (resp.ok && data.success && data.redirectUrl) {
+                window.location.href = data.redirectUrl;
+                return;
+            }
+            showErr(data.message || 'Không khởi tạo được Vòng 2.');
+        } catch {
+            showErr('Lỗi kết nối khi mở Vòng 2.');
+        }
+        this.disabled = false;
+        this.innerHTML = '<i class="fas fa-play me-1"></i>Mở Vòng 2';
+    });
+
+    document.getElementById('btnRetryRound')?.addEventListener('click', async function () {
+        if (!confirm('Dùng lượt làm lại cho vòng này?')) return;
+        this.disabled = true;
+        this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo đề mới...';
+        try {
+            const resp = await fetch(`/Interview/RetryRound/${runId}`, {
+                method: 'POST',
+                headers: { 'RequestVerificationToken': csrf }
+            });
+            const data = await resp.json();
+            if (resp.ok && data.success && data.redirectUrl) {
+                window.location.href = data.redirectUrl;
+                return;
+            }
+            showErr(data.message || 'Không thể làm lại vòng này.');
+        } catch {
+            showErr('Lỗi kết nối máy chủ.');
+        }
+        this.disabled = false;
+        this.innerHTML = '<i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound';
+    });
+})();
+</script>
+}

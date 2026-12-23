@@ -1225,17 +1225,24 @@ namespace DoAnCS.Controllers
                 {
                     const int batchSize = 20;
                     var entries = toTranslate.ToList();
-                    int totalPromptChars = 0;
-                    int totalRespChars = 0;
+                    int totalPromptTokens = 0;
+                    int totalCompletionTokens = 0;
+                    int totalLatencyMs = 0;
+                    decimal totalCostUsd = 0m;
+                    string lastModelName = "";
                     string systemInstruction = "Bạn là dịch giả chuyên nghiệp cho CV CNTT quốc tế. Giữ nguyên key JSON, giữ tên riêng, email, SĐT, URL và tên công nghệ. Chỉ trả về JSON object thô hợp lệ.";
 
                     for (int i = 0; i < entries.Count; i += batchSize)
                     {
                         var chunk = entries.Skip(i).Take(batchSize).ToDictionary(k => k.Key, v => v.Value);
                         string prompt = CanvasTranslationService.BuildTranslationPrompt(chunk, targetLang);
-                        totalPromptChars += prompt.Length;
 
                         var aiMeta = await _aiService.GenerateContentWithMetadataAsync(prompt, isProTranslate, systemInstruction, 0.2, true);
+                        totalPromptTokens += aiMeta.PromptTokens;
+                        totalCompletionTokens += aiMeta.CompletionTokens;
+                        totalLatencyMs += (int)aiMeta.LatencyMs;
+                        totalCostUsd += aiMeta.EstimatedCostUsd;
+                        if (!string.IsNullOrWhiteSpace(aiMeta.ModelId)) lastModelName = aiMeta.ModelId;
                         if (aiMeta.IsError)
                         {
                             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = aiMeta.Content });
@@ -1247,7 +1254,6 @@ namespace DoAnCS.Controllers
                         }
 
                         string aiResponse = (aiMeta.Content ?? string.Empty).Trim();
-                        totalRespChars += aiResponse.Length;
                         if (aiResponse.StartsWith("```json", StringComparison.OrdinalIgnoreCase))
                         {
                             aiResponse = aiResponse.Substring(7);
@@ -1275,14 +1281,21 @@ namespace DoAnCS.Controllers
 
                     try
                     {
+                        int usedTok = totalPromptTokens + totalCompletionTokens;
                         var aiLog = new AILog
                         {
                             UserID = currentUserId,
                             RequestType = "canvas_studio_translate",
                             InputText = $"Translate {toTranslate.Count} fields to {targetLang}",
                             OutputText = "Successfully translated Canvas Studio text fields.",
-                            UsedTokens = (totalPromptChars / 4) + (totalRespChars / 4) + 100,
+                            UsedTokens = usedTok,
                             ApiProvider = apiProvider,
+                            ModelName = string.IsNullOrWhiteSpace(lastModelName) ? null : lastModelName,
+                            PromptTokens = totalPromptTokens,
+                            CompletionTokens = totalCompletionTokens,
+                            LatencyMs = totalLatencyMs,
+                            EstimatedCostUsd = totalCostUsd,
+                            IsSuccess = true,
                             CreatedAt = DateTime.Now
                         };
                         _context.AILogs.Add(aiLog);
@@ -1554,14 +1567,22 @@ QUY TẮC NGHIÊM NGẶT (STRICT GROUNDING & OUTPUT FORMAT):
 
                 try
                 {
+                    int pTok = aiRes.PromptTokens > 0 ? aiRes.PromptTokens : (prompt.Length / 4);
+                    int cTok = aiRes.CompletionTokens > 0 ? aiRes.CompletionTokens : (suggested.Length / 4);
                     var aiLog = new AILog
                     {
                         UserID = currentUserId,
                         RequestType = "canvas_studio_bullet_rewrite",
                         InputText = cleanBullet,
                         OutputText = suggested,
-                        UsedTokens = (prompt.Length / 4) + (suggested.Length / 4) + 80,
+                        UsedTokens = pTok + cTok,
                         ApiProvider = apiProvider,
+                        ModelName = string.IsNullOrWhiteSpace(aiRes.ModelId) ? null : aiRes.ModelId,
+                        PromptTokens = pTok,
+                        CompletionTokens = cTok,
+                        LatencyMs = (int)aiRes.LatencyMs,
+                        EstimatedCostUsd = aiRes.EstimatedCostUsd,
+                        IsSuccess = true,
                         CreatedAt = DateTime.Now
                     };
                     _context.AILogs.Add(aiLog);
@@ -1962,14 +1983,22 @@ QUY TẮC NGHIÊM NGẶT (STRICT GROUNDING & OUTPUT FORMAT):
 
                     try
                     {
+                        int pTok = aiMeta.PromptTokens > 0 ? aiMeta.PromptTokens : (userSb.Length / 4);
+                        int cTok = aiMeta.CompletionTokens > 0 ? aiMeta.CompletionTokens : (rawJson.Length / 4);
                         _context.AILogs.Add(new AILog
                         {
                             UserID = currentUserId,
                             RequestType = "canvas_studio_tailor_clone",
                             InputText = $"Tailor {editableMap.Count} nodes for {roleLabel}",
                             OutputText = "Successfully tailored CV version.",
-                            UsedTokens = (userSb.Length / 4) + (rawJson.Length / 4) + 80,
+                            UsedTokens = pTok + cTok,
                             ApiProvider = providerUsed,
+                            ModelName = string.IsNullOrWhiteSpace(aiMeta.ModelId) ? null : aiMeta.ModelId,
+                            PromptTokens = pTok,
+                            CompletionTokens = cTok,
+                            LatencyMs = (int)aiMeta.LatencyMs,
+                            EstimatedCostUsd = aiMeta.EstimatedCostUsd,
+                            IsSuccess = true,
                             CreatedAt = DateTime.Now
                         });
                         await _context.SaveChangesAsync();

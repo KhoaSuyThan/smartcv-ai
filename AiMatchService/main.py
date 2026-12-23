@@ -30,6 +30,10 @@ from candidate_job_matcher import (
 )
 
 app = FastAPI()
+SERVICE_STARTED_AT = time.time()
+_METRICS_LOCK = threading.Lock()
+_TOTAL_REQUESTS = 0
+_INFLIGHT_REQUESTS = 0
 
 # =========================================================================
 # AI-01: BẢO VỆ CỔNG FASTAPI NỘI BỘ (X-Internal-Api-Key) & CHỐNG OOM UPLOAD
@@ -48,20 +52,31 @@ UPLOAD_CHUNK_SIZE = 64 * 1024  # Đọc luồng từng khối 64KB tránh nạp 
 @app.middleware("http")
 async def verify_internal_api_key(request: Request, call_next):
     """Chỉ cho phép request nội bộ từ ASP.NET Core gọi các endpoint /api/* khi có đúng X-Internal-Api-Key."""
-    if request.url.path.startswith("/api/"):
-        if SMARTCV_ENV == "production" and not INTERNAL_API_KEY:
-            print("❌ [AI-01 SECURITY] Thiếu biến môi trường SMARTCV_INTERNAL_API_KEY ở môi trường Production!")
-            return JSONResponse(
-                status_code=503,
-                content={"success": False, "detail": "Internal API key is not configured on production."}
-            )
-        provided_key = (request.headers.get("X-Internal-Api-Key") or "").strip()
-        if not provided_key or not hmac.compare_digest(provided_key, INTERNAL_API_KEY):
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Unauthorized internal API key."}
-            )
-    return await call_next(request)
+    global _TOTAL_REQUESTS, _INFLIGHT_REQUESTS
+    is_mon_probe = request.url.path in ("/health", "/metrics")
+    if not is_mon_probe:
+        with _METRICS_LOCK:
+            _TOTAL_REQUESTS += 1
+            _INFLIGHT_REQUESTS += 1
+    try:
+        if request.url.path.startswith("/api/"):
+            if SMARTCV_ENV == "production" and not INTERNAL_API_KEY:
+                print("❌ [AI-01 SECURITY] Thiếu biến môi trường SMARTCV_INTERNAL_API_KEY ở môi trường Production!")
+                return JSONResponse(
+                    status_code=503,
+                    content={"success": False, "detail": "Internal API key is not configured on production."}
+                )
+            provided_key = (request.headers.get("X-Internal-Api-Key") or "").strip()
+            if not provided_key or not hmac.compare_digest(provided_key, INTERNAL_API_KEY):
+                return JSONResponse(
+                    status_code=401,
+                    content={"success": False, "detail": "Unauthorized internal API key."}
+                )
+        return await call_next(request)
+    finally:
+        if not is_mon_probe:
+            with _METRICS_LOCK:
+                _INFLIGHT_REQUESTS = max(0, _INFLIGHT_REQUESTS - 1)
 
 
 async def read_upload_limited(upload_file: UploadFile, max_bytes: int, label: str) -> bytes:
@@ -94,6 +109,75 @@ async def health_check():
         "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
         "jd_index_count": job_vector_index.count(),
         "onnx_config": model.get_runtime_config()
+    }
+
+
+def _read_process_ram_mb() -> float:
+    """Đọc RSS hiện tại của tiến trình Python (Linux /proc, Windows GetProcessMemoryInfo, fallback resource)."""
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    kb = float(line.split()[1])
+                    return round(kb / 1024.0, 1)
+    except Exception:
+        pass
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            pmc = PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(PROCESS_MEMORY_COUNTERS)
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            if ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                return round(pmc.WorkingSetSize / (1024.0 * 1024.0), 1)
+    except Exception:
+        pass
+    try:
+        import resource
+        rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return round(rss_kb / 1024.0, 1)
+    except Exception:
+        return 0.0
+
+
+@app.get("/metrics")
+async def service_metrics():
+    """Trả thông số tài nguyên thực tế (RAM, CPU, số luồng, hàng đợi, JD index) cho tab Giám sát Admin."""
+    uptime_s = max(0, int(time.time() - SERVICE_STARTED_AT))
+    try:
+        t = os.times()
+        cpu_s = round(float(t.user + t.system), 2)
+    except Exception:
+        cpu_s = 0.0
+    with _METRICS_LOCK:
+        total_req = _TOTAL_REQUESTS
+        inflight = _INFLIGHT_REQUESTS
+    return {
+        "status": "ok",
+        "ram_mb": _read_process_ram_mb(),
+        "cpu_seconds": cpu_s,
+        "threads": threading.active_count(),
+        "uptime_seconds": uptime_s,
+        "total_requests": total_req,
+        "inflight_requests": inflight,
+        "jd_index_count": job_vector_index.count(),
+        "embedding_model": model.model_name,
     }
 
 

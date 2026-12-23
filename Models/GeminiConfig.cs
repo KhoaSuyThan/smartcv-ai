@@ -28,6 +28,9 @@ namespace DoAnCS.Models
         /// <summary>Khi chọn Local Ollama mà dịch vụ bận/lỗi, tự động che PII và chuyển sang Groq API (mặc định: true)</summary>
         public bool EnableCloudFallback { get; set; } = true;
 
+        /// <summary>Thứ tự ưu tiên dự phòng giữa các nhà cung cấp AI (CSV lowercase, do Admin kéo-thả)</summary>
+        public string? FallbackOrderJson { get; set; } = "ollama,groq,gemini,deepseek,grok,claude";
+
         // 2. Prompt Management
         public string? SystemInstruction { get; set; }
         public string? ChatbotSystemInstruction { get; set; }

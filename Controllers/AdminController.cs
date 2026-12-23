@@ -26,6 +26,8 @@ namespace DoAnCS.Controllers
         private readonly IAutomationTestRunner _testRunner;
         private readonly IEncryptionService _encryptionService; // Thêm dịch vụ mã hóa
         private readonly IInterviewEmotionConfigService _emotionConfigService;
+        private readonly ISystemTelemetryService _telemetryService;
+        private readonly IInterviewConfigService _interviewConfigService;
 
         public AdminController(
             AppDbContext context, 
@@ -35,7 +37,9 @@ namespace DoAnCS.Controllers
             IMemoryCache cache,
             IAutomationTestRunner testRunner,
             IEncryptionService encryptionService,
-            IInterviewEmotionConfigService emotionConfigService) // Inject dịch vụ mã hóa & cấu hình Emotion Tracking
+            IInterviewEmotionConfigService emotionConfigService,
+            ISystemTelemetryService telemetryService,
+            IInterviewConfigService interviewConfigService) // Inject dịch vụ mã hóa, telemetry & cấu hình phỏng vấn động
         {
             _context = context;
             _webHost = webHost;
@@ -45,6 +49,8 @@ namespace DoAnCS.Controllers
             _testRunner = testRunner;
             _encryptionService = encryptionService;
             _emotionConfigService = emotionConfigService;
+            _telemetryService = telemetryService;
+            _interviewConfigService = interviewConfigService;
         }
 
         // 1. Trang Dashboard của Admin
@@ -979,7 +985,8 @@ namespace DoAnCS.Controllers
                 UserRateLimit = config.UserRateLimit,
                 ProUserRateLimit = config.ProUserRateLimit,
                 TotalTokensUsed = config.TotalTokensUsed,
-                TopCandidatesCount = config.TopCandidatesCount
+                TopCandidatesCount = config.TopCandidatesCount,
+                FallbackOrderJson = LlmTelemetryContext.NormalizeFallbackOrderCsv(config.FallbackOrderJson)
             };
 
             // Lấy thêm Usage Tracker cho View
@@ -1007,15 +1014,16 @@ namespace DoAnCS.Controllers
 
             // Tổng token tích lũy toàn thời gian (lấy từ AILogs cho chính xác)
             var totalTokensAll = await _context.AILogs.SumAsync(l => (long?)l.UsedTokens) ?? 0L;
+            var ivConfig = await _interviewConfigService.GetAsync();
             ViewBag.TotalTokensAll = totalTokensAll;
-            ViewBag.EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled();
+            ViewBag.InterviewConfig = ivConfig;
 
             return View(displayConfig);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> UpdateConfig(GeminiConfig model, bool enableEmotionTracking = true)
+        public async Task<IActionResult> UpdateConfig(GeminiConfig model)
         {
             var config = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
             if (config != null)
@@ -1047,6 +1055,7 @@ namespace DoAnCS.Controllers
                 config.ProMaxOutputTokens = model.ProMaxOutputTokens;
                 config.ProUserRateLimit = model.ProUserRateLimit;
                 config.EnableCloudFallback = model.EnableCloudFallback;
+                config.FallbackOrderJson = LlmTelemetryContext.NormalizeFallbackOrderCsv(model.FallbackOrderJson);
 
                 config.SystemInstruction = model.SystemInstruction;
                 config.ChatbotSystemInstruction = model.ChatbotSystemInstruction;
@@ -1060,10 +1069,64 @@ namespace DoAnCS.Controllers
                 }
 
                 await _context.SaveChangesAsync();
-                _emotionConfigService.SetEmotionTrackingEnabled(enableEmotionTracking);
                 TempData["Success"] = "Đã lưu cài đặt AI đa nhà cung cấp và mã hóa API Key thành công!";
             }
             return RedirectToAction(nameof(GeminiConfig));
+        }
+
+        /// <summary>
+        /// Quét danh sách model đã cài trên Ollama Local (/api/tags), bỏ qua model embedding nội bộ smartcv-ats*.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ScanOllamaModels()
+        {
+            string baseUrl = AppRuntimeHelper.GetOllamaBaseUrl(_config).TrimEnd('/');
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                using var resp = await http.GetAsync($"{baseUrl}/api/tags");
+                if (!resp.IsSuccessStatusCode)
+                {
+                    return Ok(new
+                    {
+                        success = true,
+                        online = false,
+                        models = Array.Empty<object>(),
+                        errorMessage = $"Ollama trả về HTTP {(int)resp.StatusCode} tại {baseUrl}."
+                    });
+                }
+
+                string raw = await resp.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(raw);
+                var list = new List<object>();
+                if (doc.RootElement.TryGetProperty("models", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var m in arr.EnumerateArray())
+                    {
+                        string name = m.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "").Trim() : "";
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+                        // Bỏ qua model nhúng/nội bộ chuyên cho ATS matching
+                        if (name.StartsWith("smartcv-ats", StringComparison.OrdinalIgnoreCase)) continue;
+                        long bytes = m.TryGetProperty("size", out var sEl) && sEl.TryGetInt64(out var sv) ? sv : 0;
+                        string sizeLabel = bytes > 0 ? $"{bytes / 1_073_741_824.0:0.0} GB" : "";
+                        list.Add(new { name, sizeLabel });
+                    }
+                }
+
+                return Ok(new { success = true, online = true, baseUrl, models = list, errorMessage = (string?)null });
+            }
+            catch (Exception ex)
+            {
+                return Ok(new
+                {
+                    success = true,
+                    online = false,
+                    baseUrl,
+                    models = Array.Empty<object>(),
+                    errorMessage = $"Không kết nối được Ollama tại {baseUrl}: {ex.Message}"
+                });
+            }
         }
 
         [HttpGet]
@@ -1111,14 +1174,50 @@ namespace DoAnCS.Controllers
                     return Json(new { success = false, answer = "Vui lòng nhập nội dung." });
 
                 var aiResult = await _aiService.GenerateContentWithMetadataAsync(prompt, isPro: isPro);
-                
+                var snap = LlmTelemetryContext.TakeLastUsage();
+
+                // Ghi nhận telemetry thật của lượt test Playground vào AILogs để phản ánh tức thì trên Tab 2 Giám sát
+                try
+                {
+                    int pTok = aiResult.PromptTokens > 0 ? aiResult.PromptTokens : (snap?.PromptTokens ?? 0);
+                    int cTok = aiResult.CompletionTokens > 0 ? aiResult.CompletionTokens : (snap?.CompletionTokens ?? 0);
+                    int totalTok = pTok + cTok;
+                    int? adminId = int.TryParse(User.FindFirst("UserID")?.Value, out int uid) && uid > 0 ? uid : null;
+                    _context.AILogs.Add(new AILog
+                    {
+                        UserID = adminId,
+                        RequestType = "admin_playground",
+                        InputText = prompt.Length > 1000 ? prompt[..1000] : prompt,
+                        OutputText = aiResult.IsError ? string.Empty : (aiResult.Content.Length > 2000 ? aiResult.Content[..2000] : aiResult.Content),
+                        UsedTokens = totalTok,
+                        ApiProvider = string.IsNullOrWhiteSpace(aiResult.Provider) ? (snap?.Provider ?? "AI") : aiResult.Provider,
+                        ModelName = string.IsNullOrWhiteSpace(aiResult.ModelId) ? snap?.ModelName : aiResult.ModelId,
+                        PromptTokens = pTok,
+                        CompletionTokens = cTok,
+                        LatencyMs = (int)aiResult.LatencyMs,
+                        EstimatedCostUsd = aiResult.EstimatedCostUsd > 0 ? aiResult.EstimatedCostUsd : (snap?.EstimatedCostUsd ?? 0m),
+                        IsSuccess = !aiResult.IsError,
+                        ErrorMessage = aiResult.IsError ? (aiResult.Content.Length > 500 ? aiResult.Content[..500] : aiResult.Content) : null,
+                        CreatedAt = DateTime.Now
+                    });
+                    if (!aiResult.IsError && totalTok > 0)
+                    {
+                        var cfgRow = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
+                        if (cfgRow != null) cfgRow.TotalTokensUsed += totalTok;
+                    }
+                    await _context.SaveChangesAsync();
+                }
+                catch { /* Không chặn kết quả Playground nếu lỗi ghi log */ }
+
                 return Json(new
                 {
                     success = !aiResult.IsError,
                     answer = aiResult.Content,
                     tier = isPro ? "PRO" : "FREE",
                     provider = aiResult.ProviderLabel,
-                    latencyMs = aiResult.LatencyMs
+                    latencyMs = aiResult.LatencyMs,
+                    promptTokens = aiResult.PromptTokens,
+                    completionTokens = aiResult.CompletionTokens
                 });
             }
             catch (Exception ex)
@@ -1154,6 +1253,57 @@ namespace DoAnCS.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi kiểm tra kết nối nhà cung cấp AI.", ex, "Admin.TestProvider") });
+            }
+        }
+
+        /// <summary>
+        /// Cung cấp số liệu giám sát Model AI & tài nguyên hệ thống (24h / 7d / 30d) cho Tab 2 trên /Admin/GeminiConfig.
+        /// </summary>
+        [HttpGet]
+        public async Task<IActionResult> AiMonitorData(string range = "24h")
+        {
+            try
+            {
+                var data = await _telemetryService.GetDashboardAsync(range, HttpContext.RequestAborted);
+                return Json(new { success = true, data });
+            }
+            catch (Exception ex)
+            {
+                return Json(new { success = false, message = AppRuntimeHelper.FormatClientError("Không thể tải số liệu giám sát AI.", ex, "Admin.AiMonitorData") });
+            }
+        }
+
+        /// <summary>
+        /// Lưu cấu hình phỏng vấn động từ Tab 3 trên /Admin/GeminiConfig (có hiệu lực tức thì ở /Interview/Practice).
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveInterviewConfig([FromBody] InterviewConfigUpdateRequest? request)
+        {
+            if (request == null)
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu cấu hình không hợp lệ." });
+            }
+
+            if (request.LevelDemoteThreshold >= request.LevelPromoteThreshold)
+            {
+                return BadRequest(new { success = false, message = "Điểm lùi bậc phải nhỏ hơn điểm thăng bậc." });
+            }
+
+            try
+            {
+                int? adminUserId = int.TryParse(User.FindFirst("UserID")?.Value, out int uid) && uid > 0 ? uid : null;
+                var saved = await _interviewConfigService.SaveAsync(request, adminUserId, HttpContext.RequestAborted);
+                return Json(new
+                {
+                    success = true,
+                    message = "Đã lưu cấu hình phỏng vấn động. Thay đổi có hiệu lực tức thì!",
+                    config = saved
+                });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { success = false, message = AppRuntimeHelper.FormatClientError("Lỗi khi lưu cấu hình phỏng vấn.", ex, "Admin.SaveInterviewConfig") });
             }
         }
 

@@ -135,7 +135,9 @@ test('P2-4. Đảm bảo giao diện & backend tuân thủ nguyên tắc tự lu
     assert.match(webcamJs, /ingestResult/);
     assert.match(ivCtrl, /EnableEmotionTracking/);
     assert.match(ivCtrl, /emotionMetricsJson/);
-    assert.match(adminCtrl, /EnableEmotionTracking/);
+    // Công tắc Webcam được gom duy nhất về Tab 3 (SaveInterviewConfig -> InterviewConfigService)
+    assert.match(adminCtrl, /SaveInterviewConfig/);
+    assert.match(readText('Services/InterviewConfigService.cs'), /EnableEmotionTracking/);
     assert.match(dtoCs, /class EmotionSessionSummary/);
     assert.ok(coachJs.includes('FaceLandmarker'));
 });

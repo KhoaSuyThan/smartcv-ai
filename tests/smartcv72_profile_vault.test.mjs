@@ -188,7 +188,9 @@ test('P2-24. Thẻ lọc ngành (Role Tags) và SQL Schema UserProfileBlocks đ�
     assert.match(pbCtrl, /ExtractRoleTags/);
     assert.match(pbCtrl, /\[FromQuery\] string\? roleTag = null/);
     assert.match(studioHtml, /id="vaultRoleFilterBar"/);
+    assert.match(studioHtml, /id="btnRefreshProfileBlocks"/);
     assert.match(studioHtml, /id="spbRoleTagsWrap"/);
+    assert.doesNotMatch(studioHtml, /id="btnToggleAddRoleTag"/);
     assert.match(pbJs, /renderVaultRoleFilterBar/);
     assert.match(pbJs, /getSelectedModalRoleTags/);
 });

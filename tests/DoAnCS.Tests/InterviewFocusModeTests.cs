@@ -7,6 +7,7 @@ using DoAnCS.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -310,5 +311,127 @@ public class InterviewFocusModeTests
         Assert.Equal(2, vm.FocusTelemetry!.FullscreenExitCount);
         Assert.Equal(3, vm.FocusTelemetry.TabSwitchCount);
         Assert.Equal(18, vm.FocusTelemetry.TotalAwaySeconds);
+    }
+
+    [Fact]
+    public async Task UpdateRunProgressAsync_Round1AntiEliminationAndPassAdvance()
+    {
+        using var db = TestHelpers.CreateInMemoryDb();
+        SeedUserAndResume(db, 101, 101);
+        var run = new InterviewRun
+        {
+            Id = 500,
+            UserID = 101,
+            ResumeID = 101,
+            TargetRole = "Backend .NET",
+            CurrentRound = 1,
+            Status = InterviewRun.StatusInProgress,
+            RetriesUsed = 2,
+            MaxRetries = 2,
+            PassThreshold = 70
+        };
+        db.InterviewRuns.Add(run);
+        // Quiz = 35 (< 40 liệt), Code = 100 -> Weighted = 0.4*35 + 0.6*100 = 74 >= 70 nhưng VẪN TRƯỢT do luật chống liệt < 40
+        db.InterviewSessions.AddRange(
+            new InterviewSession { SessionID = 501, UserID = 101, ResumeID = 101, RunId = 500, RoundNumber = 1, InterviewType = 1, Status = 1, OverallScore = 35 },
+            new InterviewSession { SessionID = 502, UserID = 101, ResumeID = 101, RunId = 500, RoundNumber = 1, InterviewType = 3, Status = 1, OverallScore = 100 }
+        );
+        await db.SaveChangesAsync();
+
+        var ctrl = CreateController(db, 101);
+        await ctrl.UpdateRunProgressAsync(500);
+        var failedRun = await db.InterviewRuns.FirstAsync(r => r.Id == 500);
+        Assert.Equal(74, failedRun.Round1Score);
+        Assert.Equal(1, failedRun.CurrentRound);
+        Assert.Equal(InterviewRun.StatusFailed, failedRun.Status);
+        Assert.NotNull(failedRun.CompletedAt);
+
+        // Trường hợp làm lại đạt: Quiz = 80, Code = 90 -> Weighted = 86 >= 70, không liệt -> mở Vòng 2
+        var run2 = new InterviewRun
+        {
+            Id = 510,
+            UserID = 101,
+            ResumeID = 101,
+            TargetRole = "Backend .NET",
+            CurrentRound = 1,
+            Status = InterviewRun.StatusInProgress,
+            RetriesUsed = 0,
+            MaxRetries = 2,
+            PassThreshold = 70
+        };
+        db.InterviewRuns.Add(run2);
+        db.InterviewSessions.AddRange(
+            new InterviewSession { SessionID = 511, UserID = 101, ResumeID = 101, RunId = 510, RoundNumber = 1, InterviewType = 1, Status = 1, OverallScore = 80 },
+            new InterviewSession { SessionID = 512, UserID = 101, ResumeID = 101, RunId = 510, RoundNumber = 1, InterviewType = 3, Status = 1, OverallScore = 90 }
+        );
+        await db.SaveChangesAsync();
+
+        await ctrl.UpdateRunProgressAsync(510);
+        var passedR1 = await db.InterviewRuns.FirstAsync(r => r.Id == 510);
+        Assert.Equal(86, passedR1.Round1Score);
+        Assert.Equal(2, passedR1.CurrentRound);
+        Assert.Equal(InterviewRun.StatusInProgress, passedR1.Status);
+    }
+
+    [Fact]
+    public async Task UpdateRunProgressAsync_Round2AndFinalWeighted40_60_SavesEmotionSummary()
+    {
+        using var db = TestHelpers.CreateInMemoryDb();
+        SeedUserAndResume(db, 102, 102);
+        db.InterviewRuns.Add(new InterviewRun
+        {
+            Id = 600,
+            UserID = 102,
+            ResumeID = 102,
+            TargetRole = "Fullstack Dev",
+            CurrentRound = 2,
+            Status = InterviewRun.StatusInProgress,
+            RetriesUsed = 0,
+            MaxRetries = 2,
+            PassThreshold = 70,
+            Round1Score = 80
+        });
+        db.InterviewSessions.AddRange(
+            new InterviewSession { SessionID = 601, UserID = 102, ResumeID = 102, RunId = 600, RoundNumber = 1, InterviewType = 1, Status = 1, OverallScore = 80 },
+            new InterviewSession { SessionID = 602, UserID = 102, ResumeID = 102, RunId = 600, RoundNumber = 1, InterviewType = 3, Status = 1, OverallScore = 80 },
+            new InterviewSession { SessionID = 603, UserID = 102, ResumeID = 102, RunId = 600, RoundNumber = 2, InterviewType = 4, Status = 1, OverallScore = 75 },
+            new InterviewSession { SessionID = 604, UserID = 102, ResumeID = 102, RunId = 600, RoundNumber = 2, InterviewType = 0, Status = 1, OverallScore = 95 }
+        );
+        var emotionSvc = new EmotionDeliveryService();
+        var mergedSpeechJson = emotionSvc.MergeIntoSpeechMetricsJson(
+            null,
+            new EmotionMetricsPayload
+            {
+                QuestionIndex = 1,
+                TotalSamples = 10,
+                EyeContactPct = 82,
+                ConfidenceScore = 85,
+                PositivityScore = 78,
+                FramingPct = 90,
+                DeliveryScore = 84,
+                FaceVisiblePct = 96,
+                ReadingCuePct = 8,
+                DominantLabel = "Tự tin"
+            },
+            "Câu trả lời STAR mẫu.");
+        db.InterviewMessages.Add(new InterviewMessage
+        {
+            SessionID = 604,
+            Role = "candidate",
+            Content = "Câu trả lời STAR mẫu.",
+            Score = 95,
+            SpeechMetricsJson = mergedSpeechJson
+        });
+        await db.SaveChangesAsync();
+
+        var ctrl = CreateController(db, 102);
+        await ctrl.UpdateRunProgressAsync(600);
+        var finished = await db.InterviewRuns.FirstAsync(r => r.Id == 600);
+        // R2 = 0.4*75 + 0.6*95 = 87; Final = 0.4*80 + 0.6*87 = 84.2 -> 84
+        Assert.Equal(87, finished.Round2Score);
+        Assert.Equal(84, finished.FinalScore);
+        Assert.Equal(InterviewRun.StatusPassed, finished.Status);
+        Assert.NotNull(finished.CompletedAt);
+        Assert.False(string.IsNullOrWhiteSpace(finished.EmotionSummaryJson));
     }
 }

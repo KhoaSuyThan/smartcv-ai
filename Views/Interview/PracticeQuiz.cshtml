@@ -84,9 +84,17 @@
 <div class="container-fluid px-lg-5 py-4" style="min-height: 85vh;">
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <a asp-action="Practice" class="btn btn-outline-secondary px-4 rounded-pill shadow-sm bg-white">
-            <i class="fas fa-arrow-left me-2"></i> Quay lại
-        </a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (ViewBag.RunId is int runIdQuiz && runIdQuiz > 0)
+            {
+                <a asp-action="Run" asp-route-id="@runIdQuiz" class="btn btn-outline-primary px-3 rounded-pill shadow-sm bg-white fw-semibold">
+                    <i class="fas fa-layer-group me-2"></i> Phiên 2 Vòng
+                </a>
+            }
+            <a asp-action="Practice" class="btn btn-outline-secondary px-4 rounded-pill shadow-sm bg-white">
+                <i class="fas fa-arrow-left me-2"></i> Quay lại
+            </a>
+        </div>
         <div class="text-end">
             <h5 class="fw-bold text-dark mb-0">Hồ sơ: <span class="text-primary">@Model.ResumeTitle</span></h5>
             <div class="d-flex align-items-center justify-content-end gap-2 mt-1">

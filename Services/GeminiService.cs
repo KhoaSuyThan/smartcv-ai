@@ -144,221 +144,288 @@ namespace DoAnCS.Services
             int selectedMaxTokens = config != null ? (isPro ? config.ProMaxOutputTokens : config.MaxOutputTokens) : (isPro ? 4096 : 2048);
             string finalSystemInstruction = systemInstruction ?? config?.SystemInstruction ?? "Bạn là trợ lý ảo hỗ trợ tạo CV chuyên nghiệp.";
 
-            bool isGroqFallback = false;
-            string? ollamaFailureReason = null;
+            // Xóa snapshot cũ để đảm bảo mỗi lượt gọi luôn phản ánh đúng telemetry của chính lượt đó
+            LlmTelemetryContext.Clear();
 
-            // Trường hợp caller chủ động yêu cầu gọi thẳng nhánh dự phòng Groq (sau khi tác vụ Local chuyên biệt như QLoRA đã thất bại)
+            bool isFallbackAttempt = false;
+            string? primaryFailureReason = null;
+            string attemptedProvidersLog = string.Empty;
+
+            // Xây dựng danh sách ứng viên theo đúng thứ tự kéo-thả Admin cấu hình (Tier FREE luôn khóa trong nhóm miễn phí)
+            var fallbackOrder = LlmTelemetryContext.ParseFallbackOrder(config?.FallbackOrderJson, isPro);
+            var candidateChain = new List<AiModelSelection>();
+
             if (preferGroqFallback)
             {
-                if (!effectiveCloudFallback)
+                // Khi caller chủ động gọi dự phòng sau tác vụ Local QLoRA: ưu tiên Groq trước rồi tới các hãng còn lại trong chuỗi
+                if (effectiveCloudFallback && !string.IsNullOrWhiteSpace(groqApiKey))
+                {
+                    candidateChain.Add(new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel));
+                    isFallbackAttempt = true;
+                }
+                if (effectiveCloudFallback)
+                {
+                    foreach (var p in fallbackOrder)
+                    {
+                        if (p == AiProviderCatalog.Groq || p == AiProviderCatalog.Ollama) continue;
+                        if (string.IsNullOrWhiteSpace(ResolveDecryptedApiKey(config, p))) continue;
+                        candidateChain.Add(new AiModelSelection(p, AiProviderCatalog.GetDefaultTestModel(p)));
+                    }
+                }
+                if (candidateChain.Count == 0)
                 {
                     sw.Stop();
+                    string errMsg = !effectiveCloudFallback
+                        ? "Lỗi: Ollama Local không khả dụng và công tắc Dự phòng Cloud AI đang tắt."
+                        : "Lỗi: Không thể dự phòng sang Cloud API vì chưa cấu hình API Key.";
+                    LlmTelemetryContext.RecordUsage(AiProviderCatalog.Groq, groqFallbackModel, 0, 0, (int)sw.ElapsedMilliseconds, false, errMsg);
                     return new AiGenerationMetadataResult
                     {
-                        Content = "Lỗi: Ollama Local không khả dụng và công tắc Dự phòng Cloud AI (Groq) đang tắt.",
-                        Provider = AiProviderCatalog.Ollama,
-                        ModelId = selection.ModelId,
-                        ProviderLabel = $"Ollama Local ({selection.ModelId})",
+                        Content = errMsg,
+                        Provider = !effectiveCloudFallback ? AiProviderCatalog.Ollama : AiProviderCatalog.Groq,
+                        ModelId = !effectiveCloudFallback ? selection.ModelId : groqFallbackModel,
+                        ProviderLabel = !effectiveCloudFallback
+                            ? $"Ollama Local ({selection.ModelId})"
+                            : $"Groq ({groqFallbackModel}) [Dự phòng Ollama]",
                         LatencyMs = sw.ElapsedMilliseconds,
                         IsError = true
                     };
                 }
-
-                if (string.IsNullOrWhiteSpace(groqApiKey))
-                {
-                    sw.Stop();
-                    return new AiGenerationMetadataResult
-                    {
-                        Content = "Lỗi: Không thể dự phòng sang Groq API vì chưa cấu hình Groq API Key.",
-                        Provider = AiProviderCatalog.Groq,
-                        ModelId = groqFallbackModel,
-                        ProviderLabel = $"Groq ({groqFallbackModel}) [Dự phòng Ollama]",
-                        LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = true
-                    };
-                }
-
-                selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                isGroqFallback = true;
             }
-            else if (selection.Provider == AiProviderCatalog.Ollama)
+            else
             {
-                // Nhánh chạy cục bộ qua Ollama Local theo đúng model Admin chọn
-                if (ollamaEnabled)
+                // Luôn thử nhà cung cấp chính Admin đã chọn cho Tier hiện tại trước
+                candidateChain.Add(selection);
+                if (effectiveCloudFallback)
                 {
-                    var (localSuccess, localReply) = await CallOllamaLocalAsync(
-                        selection.ModelId,
+                    foreach (var p in fallbackOrder)
+                    {
+                        if (p == selection.Provider) continue;
+                        if (p == AiProviderCatalog.Ollama)
+                        {
+                            if (ollamaEnabled)
+                                candidateChain.Add(new AiModelSelection(AiProviderCatalog.Ollama, "qwen2.5:3b"));
+                            continue;
+                        }
+                        if (string.IsNullOrWhiteSpace(ResolveDecryptedApiKey(config, p))) continue;
+                        string fbModel = p == AiProviderCatalog.Groq
+                            ? groqFallbackModel
+                            : AiProviderCatalog.GetDefaultTestModel(p);
+                        candidateChain.Add(new AiModelSelection(p, fbModel));
+                    }
+                }
+            }
+
+            string lastError = "Lỗi kết nối hệ thống AI!";
+            AiModelSelection lastSelection = candidateChain[0];
+            string primaryProviderName = preferGroqFallback
+                ? "Ollama"
+                : AiProviderCatalog.GetDisplayName(candidateChain[0].Provider).Replace("Local ", "");
+            string lastLabel = $"{AiProviderCatalog.GetDisplayName(lastSelection.Provider)} ({lastSelection.ModelId})";
+
+            for (int cIdx = 0; cIdx < candidateChain.Count; cIdx++)
+            {
+                var current = candidateChain[cIdx];
+                bool isCurrentFallback = isFallbackAttempt || cIdx > 0;
+                string providerDisplay = AiProviderCatalog.GetDisplayName(current.Provider);
+                string fallbackBadge = $"[Dự phòng {primaryProviderName}]";
+                string providerLabel = isCurrentFallback
+                    ? $"{providerDisplay} ({current.ModelId}) {fallbackBadge}"
+                    : $"{providerDisplay} ({current.ModelId})";
+
+                if (cIdx == 0)
+                {
+                    attemptedProvidersLog = current.Provider;
+                }
+                else
+                {
+                    attemptedProvidersLog += $" -> {current.Provider}";
+                }
+
+                // Nhánh chạy cục bộ qua Ollama Local
+                if (current.Provider == AiProviderCatalog.Ollama)
+                {
+                    if (!ollamaEnabled)
+                    {
+                        lastError = "Ollama Local đang tắt (Ollama:Enabled=false).";
+                        primaryFailureReason ??= lastError;
+                        lastSelection = current;
+                        lastLabel = $"Ollama Local ({current.ModelId})";
+                        continue;
+                    }
+
+                    var localCallSw = Stopwatch.StartNew();
+                    var (localSuccess, localReply, localPromptTok, localCompTok) = await CallOllamaLocalAsync(
+                        current.ModelId,
                         finalSystemInstruction,
                         prompt,
                         selectedTemp,
                         selectedMaxTokens,
                         responseJson);
+                    localCallSw.Stop();
 
                     if (localSuccess)
                     {
                         sw.Stop();
+                        LlmTelemetryContext.RecordUsage(
+                            AiProviderCatalog.Ollama,
+                            current.ModelId,
+                            localPromptTok,
+                            localCompTok,
+                            (int)sw.ElapsedMilliseconds,
+                            isSuccess: true);
                         return new AiGenerationMetadataResult
                         {
                             Content = localReply,
                             Provider = AiProviderCatalog.Ollama,
-                            ModelId = selection.ModelId,
-                            ProviderLabel = $"Ollama Local ({selection.ModelId})",
+                            ModelId = current.ModelId,
+                            ProviderLabel = isCurrentFallback
+                                ? $"Ollama Local ({current.ModelId}) [Dự phòng]"
+                                : $"Ollama Local ({current.ModelId})",
                             LatencyMs = sw.ElapsedMilliseconds,
+                            PromptTokens = localPromptTok,
+                            CompletionTokens = localCompTok,
+                            EstimatedCostUsd = 0m,
                             IsError = false
                         };
                     }
 
-                    ollamaFailureReason = localReply;
-                }
-                else
-                {
-                    ollamaFailureReason = "Ollama Local đang tắt (Ollama:Enabled=false).";
+                    lastError = localReply;
+                    primaryFailureReason ??= lastError;
+                    lastSelection = current;
+                    lastLabel = $"Ollama Local ({current.ModelId})";
+                    continue;
                 }
 
-                // Ollama thất bại → kiểm tra công tắc Dự phòng Cloud AI (Groq)
-                if (!effectiveCloudFallback)
+                // PII Privacy Gate: bắt buộc che Email, SĐT, DOB, CCCD, URL MXH trước khi gửi ra Cloud API
+                string cloudSafePrompt = PiiRedactionGuard.SanitizeForCloud(prompt);
+                string apiKey = ResolveDecryptedApiKey(config, current.Provider);
+                if (string.IsNullOrWhiteSpace(apiKey))
                 {
-                    sw.Stop();
-                    return new AiGenerationMetadataResult
+                    Console.WriteLine($"CRITICAL ERROR: {providerDisplay} API Key is NULL in Database!");
+                    lastError = $"Lỗi: Hệ thống chưa cấu hình {providerDisplay} API Key!";
+                    primaryFailureReason ??= lastError;
+                    lastSelection = current;
+                    lastLabel = providerLabel;
+                    continue;
+                }
+
+                int adjustedMaxTokens = AdjustMaxTokensForProvider(current.Provider, selectedMaxTokens);
+                // Khi là chặng đầu tiên giữ retry 3 lần; khi đã fallback sang hãng phụ giảm xuống 2 lần để phản hồi nhanh
+                int maxRetries = isCurrentFallback ? 2 : 3;
+                int delayMs = 1000;
+                string lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay})!";
+
+                for (int i = 0; i < maxRetries; i++)
+                {
+                    try
                     {
-                        Content = $"{ollamaFailureReason} (Công tắc Dự phòng Cloud AI đang tắt).",
-                        Provider = AiProviderCatalog.Ollama,
-                        ModelId = selection.ModelId,
-                        ProviderLabel = $"Ollama Local ({selection.ModelId})",
-                        LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = true
-                    };
-                }
+                        using var requestMsg = BuildProviderHttpRequest(
+                            current.Provider,
+                            current.ModelId,
+                            apiKey,
+                            finalSystemInstruction,
+                            cloudSafePrompt,
+                            selectedTemp,
+                            adjustedMaxTokens,
+                            responseJson);
 
-                if (string.IsNullOrWhiteSpace(groqApiKey))
-                {
-                    sw.Stop();
-                    return new AiGenerationMetadataResult
-                    {
-                        Content = $"{ollamaFailureReason} Không thể dự phòng sang Groq API vì chưa cấu hình Groq API Key.",
-                        Provider = AiProviderCatalog.Groq,
-                        ModelId = groqFallbackModel,
-                        ProviderLabel = $"Groq ({groqFallbackModel}) [Dự phòng Ollama]",
-                        LatencyMs = sw.ElapsedMilliseconds,
-                        IsError = true
-                    };
-                }
+                        using var response = await _httpClient.SendAsync(requestMsg);
+                        string responseString = await response.Content.ReadAsStringAsync();
 
-                // Tự động chuyển tiếp sang Groq API dự phòng
-                selection = new AiModelSelection(AiProviderCatalog.Groq, groqFallbackModel);
-                isGroqFallback = true;
-            }
-
-            string providerDisplay = AiProviderCatalog.GetDisplayName(selection.Provider);
-            string providerLabel = isGroqFallback
-                ? $"{providerDisplay} ({selection.ModelId}) [Dự phòng Ollama]"
-                : $"{providerDisplay} ({selection.ModelId})";
-
-            // PII Privacy Gate: bắt buộc che Email, SĐT, DOB, CCCD, URL MXH trước khi gửi ra Cloud API
-            string cloudSafePrompt = PiiRedactionGuard.SanitizeForCloud(prompt);
-
-            string apiKey = ResolveDecryptedApiKey(config, selection.Provider);
-            if (string.IsNullOrWhiteSpace(apiKey))
-            {
-                Console.WriteLine($"CRITICAL ERROR: {providerDisplay} API Key is NULL in Database!");
-                sw.Stop();
-                return new AiGenerationMetadataResult
-                {
-                    Content = $"Lỗi: Hệ thống chưa cấu hình {providerDisplay} API Key!",
-                    Provider = selection.Provider,
-                    ModelId = selection.ModelId,
-                    ProviderLabel = providerLabel,
-                    LatencyMs = sw.ElapsedMilliseconds,
-                    IsError = true
-                };
-            }
-
-            // Chuẩn hóa giới hạn maxTokens an toàn theo từng hãng
-            selectedMaxTokens = AdjustMaxTokensForProvider(selection.Provider, selectedMaxTokens);
-
-            // PERF-04: Giảm số lần retry & backoff ngắn (1s -> 2s, trần Retry-After <= 5s) tránh treo HTTP request 75-120s
-            int maxRetries = 3;
-            int delayMs = 1000;
-            string lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay})!";
-
-            for (int i = 0; i < maxRetries; i++)
-            {
-                try
-                {
-                    using var requestMsg = BuildProviderHttpRequest(
-                        selection.Provider,
-                        selection.ModelId,
-                        apiKey,
-                        finalSystemInstruction,
-                        cloudSafePrompt,
-                        selectedTemp,
-                        selectedMaxTokens,
-                        responseJson);
-
-                    using var response = await _httpClient.SendAsync(requestMsg);
-                    string responseString = await response.Content.ReadAsStringAsync();
-
-                    if (response.IsSuccessStatusCode)
-                    {
-                        sw.Stop();
-                        string? extracted = ExtractReplyText(selection.Provider, responseString);
-                        return new AiGenerationMetadataResult
+                        if (response.IsSuccessStatusCode)
                         {
-                            Content = string.IsNullOrWhiteSpace(extracted)
-                                ? "AI không thể tạo nội dung cho yêu cầu này."
-                                : extracted,
-                            Provider = selection.Provider,
-                            ModelId = selection.ModelId,
-                            ProviderLabel = providerLabel,
-                            LatencyMs = sw.ElapsedMilliseconds,
-                            IsError = string.IsNullOrWhiteSpace(extracted)
-                        };
-                    }
+                            sw.Stop();
+                            string? extracted = ExtractReplyText(current.Provider, responseString);
+                            var (promptTok, compTok) = ExtractTokenUsage(current.Provider, responseString, cloudSafePrompt, extracted ?? string.Empty);
+                            decimal estCost = LlmTelemetryContext.EstimateCostUsd(current.Provider, current.ModelId, promptTok, compTok);
+                            bool isEmpty = string.IsNullOrWhiteSpace(extracted);
+                            LlmTelemetryContext.RecordUsage(
+                                current.Provider,
+                                current.ModelId,
+                                promptTok,
+                                compTok,
+                                (int)sw.ElapsedMilliseconds,
+                                isSuccess: !isEmpty,
+                                errorMessage: isEmpty ? "AI trả về phản hồi rỗng." : null);
 
-                    // Xử lý Rate Limit (429) hoặc Dịch vụ quá tải (503 / 529 Anthropic Overloaded)
-                    if (response.StatusCode == HttpStatusCode.TooManyRequests ||
-                        response.StatusCode == HttpStatusCode.ServiceUnavailable ||
-                        (int)response.StatusCode == 529)
+                            return new AiGenerationMetadataResult
+                            {
+                                Content = isEmpty
+                                    ? "AI không thể tạo nội dung cho yêu cầu này."
+                                    : extracted!,
+                                Provider = current.Provider,
+                                ModelId = current.ModelId,
+                                ProviderLabel = isCurrentFallback
+                                    ? $"{providerDisplay} ({current.ModelId}) {fallbackBadge}"
+                                    : $"{providerDisplay} ({current.ModelId})",
+                                LatencyMs = sw.ElapsedMilliseconds,
+                                PromptTokens = promptTok,
+                                CompletionTokens = compTok,
+                                EstimatedCostUsd = estCost,
+                                IsError = isEmpty
+                            };
+                        }
+
+                        // Xử lý Rate Limit (429) hoặc Dịch vụ quá tải (503 / 529 Anthropic Overloaded)
+                        if (response.StatusCode == HttpStatusCode.TooManyRequests ||
+                            response.StatusCode == HttpStatusCode.ServiceUnavailable ||
+                            (int)response.StatusCode == 529)
+                        {
+                            int exactDelayMs = Math.Clamp(ExtractRetryDelayMs(response, responseString, delayMs), 500, 5000);
+                            Console.WriteLine($"[{providerDisplay} Error] {response.StatusCode}. Thử lại {i + 1}/{maxRetries} sau {exactDelayMs}ms...");
+                            if (i < maxRetries - 1)
+                            {
+                                await Task.Delay(exactDelayMs);
+                                delayMs = Math.Min(delayMs * 2, 5000);
+                                continue;
+                            }
+                        }
+
+                        Console.WriteLine($"[{providerDisplay} API Error] {response.StatusCode}: {responseString}");
+                        lastCloudError = $"Lỗi API ({providerDisplay} - {(int)response.StatusCode}): {ExtractErrorMessage(responseString)}";
+                        break;
+                    }
+                    catch (Exception ex)
                     {
-                        int exactDelayMs = Math.Clamp(ExtractRetryDelayMs(response, responseString, delayMs), 500, 5000);
-                        Console.WriteLine($"[{providerDisplay} Error] {response.StatusCode}. Thử lại {i + 1}/{maxRetries} sau {exactDelayMs}ms...");
+                        Console.WriteLine($"[{providerDisplay} Exception]: {ex.Message}");
+                        lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay}): {ex.Message}";
                         if (i < maxRetries - 1)
                         {
-                            await Task.Delay(exactDelayMs);
+                            await Task.Delay(Math.Min(delayMs, 5000));
                             delayMs = Math.Min(delayMs * 2, 5000);
                             continue;
                         }
+                        break;
                     }
+                }
 
-                    Console.WriteLine($"[{providerDisplay} API Error] {response.StatusCode}: {responseString}");
-                    lastCloudError = $"Lỗi API ({providerDisplay} - {(int)response.StatusCode}): {ExtractErrorMessage(responseString)}";
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"[{providerDisplay} Exception]: {ex.Message}");
-                    lastCloudError = $"Lỗi kết nối hệ thống AI ({providerDisplay}): {ex.Message}";
-                    if (i < maxRetries - 1)
-                    {
-                        await Task.Delay(Math.Min(delayMs, 5000));
-                        delayMs = Math.Min(delayMs * 2, 5000);
-                        continue;
-                    }
-                    break;
-                }
+                lastError = lastCloudError;
+                primaryFailureReason ??= lastCloudError;
+                lastSelection = current;
+                lastLabel = providerLabel;
             }
 
             sw.Stop();
-            string finalError = isGroqFallback && !string.IsNullOrWhiteSpace(ollamaFailureReason)
-                ? $"Ollama Local lỗi ({ollamaFailureReason}) và Groq API dự phòng cũng thất bại ({lastCloudError})."
-                : lastCloudError;
+            string finalError = candidateChain.Count > 1 && !string.IsNullOrWhiteSpace(primaryFailureReason) && primaryFailureReason != lastError
+                ? $"Lỗi chuỗi định tuyến ({attemptedProvidersLog}): {primaryFailureReason} | Cuối cùng: {lastError}"
+                : lastError;
+
+            LlmTelemetryContext.RecordUsage(
+                lastSelection.Provider,
+                lastSelection.ModelId,
+                0,
+                0,
+                (int)sw.ElapsedMilliseconds,
+                isSuccess: false,
+                errorMessage: finalError);
 
             return new AiGenerationMetadataResult
             {
                 Content = finalError,
-                Provider = selection.Provider,
-                ModelId = selection.ModelId,
-                ProviderLabel = providerLabel,
+                Provider = lastSelection.Provider,
+                ModelId = lastSelection.ModelId,
+                ProviderLabel = lastLabel,
                 LatencyMs = sw.ElapsedMilliseconds,
                 IsError = true
             };
@@ -1068,7 +1135,49 @@ namespace DoAnCS.Services
             return obj["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.ToString();
         }
 
-        private async Task<(bool Success, string Content)> CallOllamaLocalAsync(string modelId, string systemInstruction, string prompt, double temperature, int maxTokens, bool responseJson)
+        private static (int PromptTokens, int CompletionTokens) ExtractTokenUsage(
+            string provider,
+            string responseString,
+            string promptFallback,
+            string replyFallback)
+        {
+            try
+            {
+                var obj = JObject.Parse(responseString);
+                if (AiProviderCatalog.IsOpenAiCompatible(provider))
+                {
+                    int? p = obj["usage"]?["prompt_tokens"]?.Value<int?>();
+                    int? c = obj["usage"]?["completion_tokens"]?.Value<int?>();
+                    if (p.HasValue || c.HasValue)
+                        return (Math.Max(0, p ?? 0), Math.Max(0, c ?? 0));
+                }
+                else if (provider == AiProviderCatalog.Claude)
+                {
+                    int? p = obj["usage"]?["input_tokens"]?.Value<int?>();
+                    int? c = obj["usage"]?["output_tokens"]?.Value<int?>();
+                    if (p.HasValue || c.HasValue)
+                        return (Math.Max(0, p ?? 0), Math.Max(0, c ?? 0));
+                }
+                else
+                {
+                    // Google Gemini
+                    int? p = obj["usageMetadata"]?["promptTokenCount"]?.Value<int?>();
+                    int? c = obj["usageMetadata"]?["candidatesTokenCount"]?.Value<int?>();
+                    if (p.HasValue || c.HasValue)
+                        return (Math.Max(0, p ?? 0), Math.Max(0, c ?? 0));
+                }
+            }
+            catch
+            {
+                // Fallback ước lượng khi response không có trường usage
+            }
+
+            return (
+                Math.Max(1, (promptFallback?.Length ?? 0) / 4),
+                Math.Max(0, (replyFallback?.Length ?? 0) / 4));
+        }
+
+        private async Task<(bool Success, string Content, int PromptTokens, int CompletionTokens)> CallOllamaLocalAsync(string modelId, string systemInstruction, string prompt, double temperature, int maxTokens, bool responseJson)
         {
             IDisposable? slotLease = null;
             try
@@ -1078,7 +1187,7 @@ namespace DoAnCS.Services
                     slotLease = await _ollamaConcurrencyGate.TryAcquireAsync();
                     if (slotLease == null)
                     {
-                        return (false, $"Ollama Local ({modelId}) đang bận (đạt giới hạn {_ollamaConcurrencyGate.MaxConcurrentRequests} luồng song song).");
+                        return (false, $"Ollama Local ({modelId}) đang bận (đạt giới hạn {_ollamaConcurrencyGate.MaxConcurrentRequests} luồng song song).", 0, 0);
                     }
                 }
 
@@ -1112,20 +1221,22 @@ namespace DoAnCS.Services
                 {
                     var obj = JObject.Parse(responseString);
                     string? reply = obj["message"]?["content"]?.ToString();
+                    int promptTok = obj["prompt_eval_count"]?.Value<int?>() ?? Math.Max(1, (prompt?.Length ?? 0) / 4);
+                    int compTok = obj["eval_count"]?.Value<int?>() ?? Math.Max(0, (reply?.Length ?? 0) / 4);
                     if (string.IsNullOrWhiteSpace(reply))
                     {
-                        return (false, $"Ollama Local ({modelId}) trả về phản hồi rỗng.");
+                        return (false, $"Ollama Local ({modelId}) trả về phản hồi rỗng.", promptTok, compTok);
                     }
-                    return (true, reply);
+                    return (true, reply, promptTok, compTok);
                 }
 
                 Console.WriteLine($"[Ollama Local Error] {response.StatusCode}: {responseString}");
-                return (false, $"Ollama Local ({modelId}) lỗi HTTP {(int)response.StatusCode}: {ExtractErrorMessage(responseString)}");
+                return (false, $"Ollama Local ({modelId}) lỗi HTTP {(int)response.StatusCode}: {ExtractErrorMessage(responseString)}", 0, 0);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[Ollama Local Exception]: {ex.Message}");
-                return (false, $"Không kết nối được Ollama Local ({OllamaBaseUrl}): {ex.Message}");
+                return (false, $"Không kết nối được Ollama Local ({OllamaBaseUrl}): {ex.Message}", 0, 0);
             }
             finally
             {

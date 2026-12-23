@@ -51,6 +51,8 @@ namespace DoAnCS.Data
         public DbSet<CompanyReview> CompanyReviews { get; set; } // Đánh giá Công ty IT ẩn danh theo 5 tiêu chí
         public DbSet<GitEvaluation> GitEvaluations { get; set; } // Cache 24h kết quả chấm điểm GitHub/GitLab (SMARTCV-77)
         public DbSet<UserProfileBlock> UserProfileBlocks { get; set; } // Kho thông tin cá nhân tái sử dụng Profile Vault (SMARTCV-72)
+        public DbSet<InterviewConfig> InterviewConfigs { get; set; } // Cấu hình phòng luyện phỏng vấn động (SMARTCV-84)
+        public DbSet<InterviewRun> InterviewRuns { get; set; } // Phiên luyện phỏng vấn 2 vòng (SMARTCV-83 / SMARTCV-84)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -498,6 +500,39 @@ namespace DoAnCS.Data
                       .HasForeignKey(b => b.UserID)
                       .OnDelete(DeleteBehavior.Cascade);
             });
+
+            // Cấu hình telemetry token & chi phí trên AILogs (SMARTCV-84)
+            modelBuilder.Entity<AILog>(entity =>
+            {
+                entity.Property(a => a.EstimatedCostUsd).HasPrecision(10, 6);
+                entity.HasIndex(a => new { a.CreatedAt, a.ApiProvider })
+                      .HasDatabaseName("IX_AILogs_CreatedAt_ApiProvider");
+            });
+
+            // Cấu hình precision cho bảng InterviewConfigs (SMARTCV-84)
+            modelBuilder.Entity<InterviewConfig>(entity =>
+            {
+                entity.Property(c => c.QuizMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.CodeMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.CaseMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.StarMinutesPerQuestion).HasPrecision(4, 1);
+            });
+
+            // Cấu hình bảng Phiên phỏng vấn 2 vòng InterviewRuns (SMARTCV-83 / SMARTCV-84)
+            modelBuilder.Entity<InterviewRun>(entity =>
+            {
+                entity.HasIndex(r => new { r.UserID, r.StartedAt })
+                      .HasDatabaseName("IX_InterviewRuns_User_StartedAt");
+
+                entity.HasOne(r => r.User)
+                      .WithMany()
+                      .HasForeignKey(r => r.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<InterviewSession>()
+                .HasIndex(s => s.RunId)
+                .HasDatabaseName("IX_InterviewSessions_RunId");
         }
     }
 }

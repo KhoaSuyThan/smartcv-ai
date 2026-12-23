@@ -70,6 +70,8 @@ builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configura
 builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
 builder.Services.AddSingleton<IEmotionDeliveryService, EmotionDeliveryService>(); // Phân tích phong thái đa phương thức FACS 52 chiều (SMARTCV-83)
 builder.Services.AddSingleton<IInterviewEmotionConfigService, InterviewEmotionConfigService>(); // Công tắc Admin bật/tắt Emotion Tracking (SMARTCV-83)
+builder.Services.AddScoped<IInterviewConfigService, InterviewConfigService>(); // Cấu hình phòng phỏng vấn động (SMARTCV-84)
+builder.Services.AddScoped<ISystemTelemetryService, SystemTelemetryService>(); // Giám sát AI & tài nguyên hệ thống (SMARTCV-84)
 builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập Zero-AI (Code, Bug Hunt & Case Study)
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddDataProtection();
