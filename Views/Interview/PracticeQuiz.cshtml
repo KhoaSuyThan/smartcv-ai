@@ -56,7 +56,20 @@
         encoded = Regex.Replace(
             encoded,
             @"`([^`\r\n]+)`",
-            "<code class=\"scv-inline-code\">$1</code>");
+            m =>
+            {
+                string token = m.Groups[1].Value;
+                string cls = "qcode-ident";
+                if (token.Contains('(') && token.Contains(')'))
+                    cls = "qcode-fn";
+                else if (Regex.IsMatch(token, @"^[A-Z0-9_\s\-\.,]+$") && token.Length >= 2)
+                    cls = "qcode-const";
+                else if (token.StartsWith("[") || token.StartsWith("{") || token.StartsWith("&quot;") || token.StartsWith("&#39;") || Regex.IsMatch(token, @"^\d") || token.Contains("@"))
+                    cls = "qcode-lit";
+                else if (token.Contains("Error") || token.Contains("Exception"))
+                    cls = "qcode-err";
+                return $"<code class=\"scv-inline-code {cls}\">{token}</code>";
+            });
         encoded = encoded.Replace("\n", "<br />");
 
         for (int i = 0; i < codeBlocks.Count; i++)
@@ -803,6 +816,13 @@
                         </div>
                     </div>
 
+                    @if (Model.FocusTelemetry != null)
+                    {
+                        <div class="break-avoid mb-4">
+                            @await Html.PartialAsync("_FocusTelemetryCard", Model.FocusTelemetry)
+                        </div>
+                    }
+
                     <!-- KHỐI 3: PHÂN TÍCH CHUYÊN ĐỀ (RADAR ĐA GIÁC HOẶC BẢNG TIẾN ĐỘ) -->
                     <div class="card border rounded-4 p-4 mb-4 bg-light-subtle break-avoid">
                         <h6 class="fw-bold text-dark mb-3">
@@ -1247,14 +1267,21 @@
         color: #ffffff !important;
     }
     .scv-inline-code {
-        background: #e0f2fe;
-        color: #0369a1;
+        background: #eff6ff;
+        color: #1d4ed8;
         padding: 1px 6px;
-        border-radius: 5px;
+        border-radius: 6px;
+        border: 1px solid transparent;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.88em;
         font-weight: 600;
+        word-break: break-word;
     }
+    .scv-inline-code.qcode-ident { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .scv-inline-code.qcode-fn    { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .scv-inline-code.qcode-const { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .scv-inline-code.qcode-lit   { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .scv-inline-code.qcode-err   { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
     .scv-quiz-code {
         background: #0f172a;
         color: #e2e8f0;
@@ -1271,7 +1298,13 @@
     [data-bs-theme="dark"] .scv-inline-code {
         background: rgba(56, 189, 248, 0.16);
         color: #7dd3fc;
+        border-color: rgba(56, 189, 248, 0.35);
     }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-ident { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-fn    { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border-color: rgba(167, 139, 250, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-const { background: rgba(251, 146, 60, 0.18); color: #fdba74; border-color: rgba(251, 146, 60, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-lit   { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-err   { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border-color: rgba(248, 113, 113, 0.38); }
     [data-bs-theme="dark"] .diagnostic-card {
         background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(20, 184, 166, 0.15) 100%) !important;
         border: 1px solid #334155 !important;
@@ -1759,6 +1792,11 @@
             printDoc.write('.badge { display: inline-block; padding: 2px 7px; font-size: 7.5pt; font-weight: 600; border-radius: 4px; border: 1px solid #cbd5e1; }');
             printDoc.write('.progress { display: flex; height: 6px; overflow: hidden; font-size: .75rem; background-color: #e2e8f0; border-radius: .25rem; }');
             printDoc.write('.progress-bar { display: flex; flex-direction: column; justify-content: center; overflow: hidden; color: #fff; text-align: center; white-space: nowrap; background-color: #0284c7; }');
+            printDoc.write('.scv-focus-result-card { background: #f8fafc !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }');
+            printDoc.write('.scv-focus-tile { background: #ffffff !important; border: 1px solid #cbd5e1 !important; }');
+            printDoc.write('.scv-focus-title, .scv-focus-val { color: #0f172a !important; font-variant-numeric: tabular-nums; }');
+            printDoc.write('.scv-focus-lbl, .scv-focus-note { color: #475569 !important; font-size: 7.5pt !important; }');
+            printDoc.write('.scv-focus-sub { color: #64748b !important; font-size: 6.8pt !important; }');
             printDoc.write('.print-header { border-bottom: 2px solid #0284c7; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }');
             printDoc.write('.print-title { font-size: 13pt; font-weight: 800; color: #0284c7; margin: 0; }');
             printDoc.write('svg { max-width: 100% !important; height: auto !important; }');

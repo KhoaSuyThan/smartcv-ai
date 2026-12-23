@@ -4038,6 +4038,9 @@
                             return;
                         }
                         clearInterval(timerInterval);
+                        if (!(parsed && parsed.isCompleted) && window.SmartCvFocusMode && typeof window.SmartCvFocusMode.markSkipNextResumeGate === 'function') {
+                            window.SmartCvFocusMode.markSkipNextResumeGate(@Model.SessionID);
+                        }
                         window.location.reload();
                     });
                 })
