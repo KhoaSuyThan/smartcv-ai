@@ -863,8 +863,14 @@ QUY TẮC BẮT BUỘC:
                             RequestType = normalizedSource == "live" ? "hybrid_smart_match_live" : "hybrid_smart_match",
                             InputText = $"Job #{jobId} ({job.Title}) | Source: {normalizedSource} | Exp: {expYears}y | Level: {level}",
                             OutputText = $"Quét: {matchResponse.total_scanned} CVs | Top: {candidates.Count} | Total Latency: {matchResponse.latency?.total_latency_ms}ms",
-                            UsedTokens = 1500,
+                            UsedTokens = 0,
                             ApiProvider = "Local MiniLM + ATS Scorer",
+                            ModelName = "paraphrase-multilingual-MiniLM-L12-v2",
+                            PromptTokens = 0,
+                            CompletionTokens = 0,
+                            LatencyMs = (int)(matchResponse.latency?.total_latency_ms ?? 0),
+                            EstimatedCostUsd = 0m,
+                            IsSuccess = true,
                             CreatedAt = DateTime.Now
                         };
                         _context.AILogs.Add(log);

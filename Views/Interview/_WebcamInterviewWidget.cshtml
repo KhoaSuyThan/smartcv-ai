@@ -40,6 +40,84 @@
         z-index: 1060 !important;
         box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28) !important;
         margin: 0 !important;
+        width: 340px;
+        max-width: calc(100vw - 24px);
+    }
+    /* Chế độ thu gọn mặc định giống hệt HUTECH IT Open Day (mini 220px, header xanh, ẩn lưới & panel phụ) */
+    #webcamMonitorPanel.wc-floating.wc-compact {
+        width: 220px;
+        background: #0f172a !important;
+        border: 2px solid #1d4ed8 !important;
+        border-radius: 12px !important;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28) !important;
+    }
+    #webcamMonitorPanel.wc-compact .wc-panel-header {
+        background: #1e3a8a !important;
+        color: #ffffff !important;
+        border-bottom: 0 !important;
+        padding: 4px 8px !important;
+        font-size: 0.75rem;
+    }
+    #webcamMonitorPanel.wc-compact .wc-header-title {
+        color: #ffffff !important;
+    }
+    #webcamMonitorPanel.wc-compact .wc-header-title .wc-grip-icon,
+    #webcamMonitorPanel.wc-compact .wc-header-title .wc-cam-icon {
+        color: rgba(255, 255, 255, 0.9) !important;
+    }
+    #webcamMonitorPanel.wc-compact .wc-title-suffix,
+    #webcamMonitorPanel.wc-compact #webcamStatusBadge,
+    #webcamMonitorPanel.wc-compact #webcamEngineBadge,
+    #webcamMonitorPanel.wc-compact #webcamInfoCol,
+    #webcamMonitorPanel.wc-compact #webcamSessionNotice {
+        display: none !important;
+    }
+    #webcamMonitorPanel.wc-compact .wc-header-btn {
+        color: #ffffff !important;
+        border-color: transparent !important;
+        background: transparent !important;
+        width: 22px !important;
+        height: 22px !important;
+        padding: 0 !important;
+    }
+    #webcamMonitorPanel.wc-compact .wc-header-btn:hover {
+        background: rgba(255, 255, 255, 0.16) !important;
+    }
+    #webcamMonitorPanel.wc-compact #webcamMonitorBody {
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+    #webcamMonitorPanel.wc-compact #webcamVideoBox {
+        border: 0 !important;
+        border-radius: 0 !important;
+        aspect-ratio: auto !important;
+        height: auto !important;
+        flex-direction: column;
+    }
+    #webcamMonitorPanel.wc-compact #webcamPreviewVideo {
+        height: 150px !important;
+        width: 100% !important;
+    }
+    #webcamMonitorPanel.wc-compact #webcamVideoPlaceholder {
+        height: 150px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    #webcamMonitorPanel.wc-compact #webcamEmotionBar {
+        position: static !important;
+        background: #111827 !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+        padding: 4px 8px !important;
+        font-size: 0.7rem !important;
+        width: 100%;
+    }
+    .wc-header-btn {
+        width: 26px;
+        height: 26px;
+        padding: 0;
     }
     .wc-signal-box {
         background: var(--wc-surface) !important;
@@ -83,13 +161,13 @@
     }
 </style>
 
-<!-- Khung theo dõi Webcam đặt ở cột bên phải (mặc định ẩn; hỗ trợ kéo thả tự do khi cần) -->
-<div id="webcamMonitorPanel" class="card shadow-sm rounded-4 wc-panel-card d-none overflow-hidden w-100" style="height: calc(125vh - 105px); display: flex; flex-direction: column; z-index: 9;">
+<!-- Khung WebCam cục bộ nổi kéo-thả tự do (mặc định mini 220px giống HUTECH, có nút xổ rộng 340px đầy đủ tính năng) -->
+<div id="webcamMonitorPanel" class="card shadow-lg rounded-4 wc-panel-card wc-floating wc-compact d-none overflow-hidden" style="right: 20px; bottom: 90px; height: auto; display: flex; flex-direction: column;">
     <div id="webcamPanelDragHeader" class="card-header wc-panel-header py-2 px-3 d-flex align-items-center justify-content-between flex-shrink-0" title="Kéo thả để di chuyển khung WebCam">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="fw-bold small" style="color: var(--wc-text);">
-                <i class="fas fa-grip-vertical text-muted me-1"></i>
-                <i class="fas fa-video text-primary me-1"></i> WebCam tự luyện
+        <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+            <span class="fw-bold small wc-header-title text-truncate" style="color: var(--wc-text);">
+                <i class="fas fa-grip-vertical text-muted me-1 wc-grip-icon"></i>
+                <i class="fas fa-video text-primary me-1 wc-cam-icon"></i> WebCam<span class="wc-title-suffix"> (On-Device)</span>
             </span>
             <span id="webcamStatusBadge" class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;">
                 Camera đang tắt
@@ -97,11 +175,14 @@
             <span id="webcamEngineBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 d-none" style="font-size: 0.68rem;">
             </span>
         </div>
-        <div class="d-flex align-items-center gap-1">
-            <button type="button" id="webcamResetPosBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-none align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Đưa WebCam về cột bên phải">
-                <i class="fas fa-undo" style="font-size: 0.7rem;"></i>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            <button type="button" id="webcamResetPosBtn" class="btn btn-sm btn-outline-secondary rounded-circle wc-header-btn d-none align-items-center justify-content-center" title="Đưa WebCam về góc mặc định">
+                <i class="fas fa-undo" style="font-size: 0.65rem;"></i>
             </button>
-            <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle d-flex align-items-center justify-content-center" style="width: 26px; height: 26px;" title="Thu gọn bảng Webcam">
+            <button type="button" id="webcamToggleDetailsBtn" class="btn btn-sm btn-outline-secondary rounded-circle wc-header-btn d-flex align-items-center justify-content-center" aria-expanded="false" title="Mở rộng chi tiết &amp; điều khiển">
+                <i class="fas fa-chevron-down" style="font-size: 0.68rem;"></i>
+            </button>
+            <button type="button" id="webcamClosePanelBtn" class="btn btn-sm btn-outline-secondary rounded-circle wc-header-btn d-flex align-items-center justify-content-center" title="Thu gọn bảng Webcam">
                 <i class="fas fa-times" style="font-size: 0.75rem;"></i>
             </button>
         </div>
@@ -164,7 +245,7 @@
                 <!-- Nút điều khiển Camera, Lưới AI & Dữ liệu phiên -->
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" id="webcamToggleOverlayBtn" class="btn btn-sm btn-outline-info rounded-pill px-3" disabled title="Bật hoặc tắt lớp phủ lưới 478 mốc khuôn mặt & mống mắt">
-                        <i class="fas fa-project-diagram me-1"></i>Lưới AI: Bật
+                        <i class="fas fa-project-diagram me-1"></i>Lưới AI: Tắt
                     </button>
                     <button type="button" id="webcamExpandSizeBtn" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Phóng to hoặc thu gọn khung hình camera">
                         <i class="fas fa-expand-alt me-1"></i>Phóng to
@@ -190,6 +271,7 @@
         var panel = document.getElementById('webcamMonitorPanel');
         var header = document.getElementById('webcamPanelDragHeader');
         var resetBtn = document.getElementById('webcamResetPosBtn');
+        var toggleDetailsBtn = document.getElementById('webcamToggleDetailsBtn');
         if (!panel || !header) return;
 
         var dragging = false;
@@ -201,20 +283,50 @@
             return (!isNaN(z) && z > 0) ? z : 1;
         }
 
+        // Căn lại vị trí khung để không bị tràn mép phải/đáy màn hình khi xổ chi tiết 220px -> 340px
+        function clampPanelToViewport() {
+            if (!panel.style.left && !panel.style.top) return;
+            var z = getPageZoom();
+            var rect = panel.getBoundingClientRect();
+            var maxLeft = Math.max(8, (window.innerWidth / z) - panel.offsetWidth - 8);
+            var maxTop = Math.max(8, (window.innerHeight / z) - Math.min(panel.offsetHeight, (window.innerHeight / z) - 16) - 8);
+            var curLeft = rect.left / z;
+            var curTop = rect.top / z;
+            panel.style.left = Math.min(Math.max(8, curLeft), maxLeft) + 'px';
+            panel.style.top = Math.min(Math.max(8, curTop), maxTop) + 'px';
+        }
+
+        function syncToggleDetailsButton() {
+            if (!toggleDetailsBtn) return;
+            var isCompact = panel.classList.contains('wc-compact');
+            toggleDetailsBtn.setAttribute('aria-expanded', isCompact ? 'false' : 'true');
+            toggleDetailsBtn.title = isCompact ? 'Mở rộng chi tiết & điều khiển' : 'Thu gọn về WebCam mini';
+            toggleDetailsBtn.innerHTML = isCompact
+                ? '<i class="fas fa-chevron-down" style="font-size: 0.68rem;"></i>'
+                : '<i class="fas fa-chevron-up" style="font-size: 0.68rem;"></i>';
+        }
+        window.syncWebcamToggleDetailsButton = syncToggleDetailsButton;
+
+        if (toggleDetailsBtn) {
+            toggleDetailsBtn.addEventListener('click', function () {
+                panel.classList.toggle('wc-compact');
+                syncToggleDetailsButton();
+                if (!panel.classList.contains('wc-compact')) {
+                    requestAnimationFrame(clampPanelToViewport);
+                }
+            });
+            syncToggleDetailsButton();
+        }
+
         header.addEventListener('pointerdown', function (e) {
             if (e.target.closest('button')) return;
             var z = getPageZoom();
             var rect = panel.getBoundingClientRect();
-            if (!panel.classList.contains('wc-floating')) {
-                var viewW = window.innerWidth / z;
-                panel.style.width = Math.min(rect.width / z, Math.max(360, viewW - 32)) + 'px';
-                panel.style.left = (rect.left / z) + 'px';
-                panel.style.top = (rect.top / z) + 'px';
-                panel.style.height = 'auto';
-                panel.classList.add('wc-floating');
-                if (resetBtn) { resetBtn.classList.remove('d-none'); resetBtn.classList.add('d-flex'); }
-                if (typeof window.syncWebcamSideLayout === 'function') window.syncWebcamSideLayout();
-            }
+            panel.style.right = 'auto';
+            panel.style.bottom = 'auto';
+            panel.style.left = (rect.left / z) + 'px';
+            panel.style.top = (rect.top / z) + 'px';
+            if (resetBtn) { resetBtn.classList.remove('d-none'); resetBtn.classList.add('d-flex'); }
             var currentRect = panel.getBoundingClientRect();
             dragging = true;
             offsetX = (e.clientX - currentRect.left) / z;
@@ -239,14 +351,12 @@
 
         if (resetBtn) {
             resetBtn.addEventListener('click', function () {
-                panel.classList.remove('wc-floating');
-                panel.style.width = '';
                 panel.style.left = '';
                 panel.style.top = '';
-                panel.style.height = 'calc(125vh - 105px)';
+                panel.style.right = '20px';
+                panel.style.bottom = '90px';
                 resetBtn.classList.add('d-none');
                 resetBtn.classList.remove('d-flex');
-                if (typeof window.syncWebcamSideLayout === 'function') window.syncWebcamSideLayout();
             });
         }
     })();

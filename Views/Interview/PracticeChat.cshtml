@@ -215,10 +215,19 @@
                 <!-- Header của Chatbox: Tích hợp nút Quay lại và Thông tin Hồ sơ vào một thanh duy nhất -->
                 <div class="p-2 p-md-3 bg-light border-bottom d-flex align-items-center justify-content-between flex-shrink-0 w-100">
                     <div class="d-flex align-items-center gap-2 gap-md-3">
-                        <!-- Nút Quay lại tích hợp gọn gàng -->
-                        <a asp-action="Practice" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 shadow-2xs bg-white text-nowrap" title="Quay lại danh sách">
-                            <i class="fas fa-arrow-left me-1"></i> <span class="d-none d-sm-inline">Quay lại</span>
-                        </a>
+                        <!-- Nút Quay lại tích hợp gọn gàng (trỏ về Phiên 2 Vòng nếu thuộc Multi-Round) -->
+                        @if (Model.RunId.HasValue && Model.RunId.Value > 0)
+                        {
+                            <a asp-action="Run" asp-route-id="@Model.RunId.Value" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 shadow-2xs bg-white text-nowrap" title="Quay lại Bảng điều khiển Phiên 2 Vòng">
+                                <i class="fas fa-arrow-left me-1"></i> <span class="d-none d-sm-inline">Phiên 2 Vòng</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-action="Practice" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 shadow-2xs bg-white text-nowrap" title="Quay lại danh sách">
+                                <i class="fas fa-arrow-left me-1"></i> <span class="d-none d-sm-inline">Quay lại</span>
+                            </a>
+                        }
 
                         <div class="bg-primary text-white rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px; font-size: 1.15rem;">
                             <i class="fas fa-robot animate-pulse"></i>
@@ -777,10 +786,8 @@
 
         @if (Model.Status == 0)
         {
-            <!-- Cột Bên Phải khi đang phỏng vấn: Webcam tự luyện (không đè lên khung chat) -->
-            <div class="col-lg-4 d-none" id="webcamSideCol">
-                @await Html.PartialAsync("_WebcamInterviewWidget")
-            </div>
+            <!-- Khung Webcam nổi kéo-thả tự do (chuẩn hutech-it-open-day, không chia cột) -->
+            @await Html.PartialAsync("_WebcamInterviewWidget")
 
             <!-- Cột Bên Phải khi đang phỏng vấn: Panel Chi tiết Đánh giá STAR (Chia đôi không gian, không che ô nhập liệu) -->
             <div class="col-lg-5 animate-fade-in d-none" id="starSidePanelCol">
@@ -4141,40 +4148,8 @@
             });
         }
 
-        // Đồng bộ chia cột Trái (Chat) / Phải (Webcam) khi đang phỏng vấn để Webcam không che khung chat
-        window.syncWebcamSideLayout = function () {
-            var isFinished = @(Model.Status == 1 ? "true" : "false");
-            if (isFinished) return;
-            var chatCol = document.getElementById('chatMainCol');
-            var webcamCol = document.getElementById('webcamSideCol');
-            var webcamPanel = document.getElementById('webcamMonitorPanel');
-            var starCol = document.getElementById('starSidePanelCol');
-            if (!chatCol || !webcamCol || !webcamPanel) return;
-
-            // Nếu đang mở Panel Chi tiết STAR -> ưu tiên Panel STAR, tạm ẩn cột Webcam
-            if (starCol && !starCol.classList.contains('d-none')) {
-                webcamCol.classList.add('d-none');
-                return;
-            }
-
-            var isFloating = webcamPanel.classList.contains('wc-floating');
-            var isPanelVisible = !webcamPanel.classList.contains('d-none') && !isFloating;
-            if (isPanelVisible) {
-                webcamCol.classList.remove('d-none');
-                chatCol.style.flex = '';
-                chatCol.style.maxWidth = '';
-                chatCol.style.width = '';
-                chatCol.classList.remove('col-lg-12', 'col-lg-7');
-                chatCol.classList.add('col-lg-8');
-            } else {
-                webcamCol.classList.add('d-none');
-                chatCol.style.flex = '';
-                chatCol.style.maxWidth = '';
-                chatCol.style.width = '';
-                chatCol.classList.remove('col-lg-8', 'col-lg-7');
-                chatCol.classList.add('col-lg-12');
-            }
-        };
+        // Webcam chạy dạng hộp nổi kéo-thả giống hutech-it-open-day — giữ hàm no-op tương thích ngược
+        window.syncWebcamSideLayout = function () {};
 
         // Hiển thị chi tiết Đánh giá STAR & English Polishing chia đôi không gian (Split view Side Panel)
         function showStarDetailDrawer(msgId) {

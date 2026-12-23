@@ -12,6 +12,8 @@
     bool hasGrokKey = !string.IsNullOrWhiteSpace(Model.GrokApiKey);
     bool hasClaudeKey = !string.IsNullOrWhiteSpace(Model.ClaudeApiKey);
     bool hasGitHubKey = !string.IsNullOrWhiteSpace(Model.GitHubApiKey);
+    var iv = ViewBag.InterviewConfig as DoAnCS.Models.InterviewConfig ?? new DoAnCS.Models.InterviewConfig();
+    string initialFallbackOrderCsv = LlmTelemetryContext.NormalizeFallbackOrderCsv(Model.FallbackOrderJson);
 }
 
 <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
@@ -20,13 +22,13 @@
     <div class="container-fluid px-4">
 
         @* Header *@
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <div>
                 <h3 class="fw-bold text-dark m-0">
                     <i class='bx bx-brain text-primary me-2'></i>Cấu Hình AI Đa Nhà Cung Cấp
                 </h3>
                 <p class="text-muted small mb-0">
-                    Quản lý song song Local Ollama và 5 Cloud API (Gemini Free, Groq Free, DeepSeek, xAI Grok, Claude) cho cả Tier FREE &amp; PRO.
+                    Định tuyến dự phòng kéo-thả, giám sát token thật / chi phí USD / tài nguyên máy chủ và cấu hình phỏng vấn động.
                 </p>
             </div>
             <div class="d-flex flex-wrap gap-2">
@@ -45,6 +47,31 @@
             </div>
         </div>
 
+        @* Thanh thông báo Toast tự chứa cho thao tác AJAX trên Tab 2 & Tab 3 *@
+        <div id="adminAiToastBox" class="position-fixed top-0 end-0 p-3" style="z-index: 1080; pointer-events: none;"></div>
+
+        @* 3 Tab quản trị chính theo chuẩn hutech-it-open-day *@
+        <ul class="nav nav-pills ai-main-tabs mb-4" id="aiMainTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-routing-btn" data-bs-toggle="pill" data-bs-target="#tab-routing" type="button" role="tab">
+                    <i class='bx bx-git-branch me-1'></i>Định tuyến &amp; API Keys
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-monitor-btn" data-bs-toggle="pill" data-bs-target="#tab-monitor" type="button" role="tab">
+                    <i class='bx bx-line-chart me-1'></i>Giám sát Model &amp; Tài nguyên
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-ivcfg-btn" data-bs-toggle="pill" data-bs-target="#tab-ivcfg" type="button" role="tab">
+                    <i class='bx bx-microphone me-1'></i>Cấu hình Phỏng vấn
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="aiMainTabsContent">
+        <div class="tab-pane fade show active" id="tab-routing" role="tabpanel">
+
         <div class="row g-4 align-items-start">
             @* Cột Trái: Form Cấu hình *@
             <div class="col-lg-8">
@@ -53,6 +80,7 @@
                     <input type="hidden" name="TopCandidatesCount" value="@Model.TopCandidatesCount" />
                     <input type="hidden" id="ModelNameHidden" name="ModelName" value="@freeSelection.ToStorageValue()" />
                     <input type="hidden" id="ProModelNameHidden" name="ProModelName" value="@proSelection.ToStorageValue()" />
+                    <input type="hidden" id="FallbackOrderJson" name="FallbackOrderJson" value="@initialFallbackOrderCsv" />
 
                     @* =====================================================================
                        CARD 1: KHO API KEY — PROVIDER PILLS + 1 KHUNG NHẬP DUY NHẤT
@@ -248,13 +276,22 @@
                                 <div class="tab-pane fade" id="pane-ollama" role="tabpanel">
                                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                         <div>
-                                            <div class="fw-bold text-dark">Ollama Local Engine (<code>http://127.0.0.1:11434</code>)</div>
+                                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                                <span>Ollama Local Engine (<code>http://127.0.0.1:11434</code>)</span>
+                                                <span class="badge text-bg-secondary d-none" id="ollamaScanBadge">...</span>
+                                            </div>
                                             <div class="small text-muted">Không cần API Key, chi phí $0, bảo toàn 100% dữ liệu PII cục bộ trên máy chủ.</div>
                                         </div>
-                                        <button class="btn btn-outline-success btn-sm shadow-sm" type="button" onclick="testProviderKey('ollama', null)">
-                                            <i class='bx bx-pulse me-1'></i>Kiểm tra Ollama Local
-                                        </button>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <button class="btn btn-outline-primary btn-sm shadow-sm" type="button" id="btnScanOllamaModels">
+                                                <i class='bx bx-refresh me-1'></i>Quét model
+                                            </button>
+                                            <button class="btn btn-outline-success btn-sm shadow-sm" type="button" onclick="testProviderKey('ollama', null)">
+                                                <i class='bx bx-pulse me-1'></i>Kiểm tra Ollama Local
+                                            </button>
+                                        </div>
                                     </div>
+                                    <div class="small text-muted mt-2 d-none" id="ollamaScanSummary"></div>
                                     <div class="test-key-result mt-2 d-none" id="test-result-ollama"></div>
                                 </div>
 
@@ -287,72 +324,54 @@
                     </div>
 
                     @* =====================================================================
-                       CARD 1.5: CÔNG TẮC TỔNG DỰ PHÒNG CLOUD AI (GROQ) CHO TOÀN HỆ THỐNG
+                       CARD 1.5: CÔNG TẮC TỔNG DỰ PHÒNG CLOUD AI & KÉO THẢ THỨ TỰ ƯU TIÊN
                        ===================================================================== *@
                     <div class="card border-0 shadow-sm rounded-4 mb-4 fallback-policy-card overflow-hidden">
-                        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                            <div style="flex: 1; min-width: 240px;">
-                                <div class="d-flex align-items-center gap-2 mb-1">
-                                    <h6 class="fw-bold text-dark mb-0">
-                                        <i class='bx bx-shield-alt-2 text-primary me-1'></i>Dự phòng Cloud AI (Groq)
-                                    </h6>
-                                    <span class="badge-blue-soft">Toàn hệ thống</span>
+                        <div class="card-body py-3 px-4">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                                <div style="flex: 1; min-width: 240px;">
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <h6 class="fw-bold text-dark mb-0">
+                                            <i class='bx bx-shield-alt-2 text-primary me-1'></i>Dự phòng Cloud AI &amp; Thứ tự ưu tiên
+                                        </h6>
+                                        <span class="badge-blue-soft">Toàn hệ thống</span>
+                                    </div>
+                                    <p class="text-muted small mb-0">
+                                        Kéo-thả các thẻ bên dưới để sắp xếp thứ tự dự phòng khi hãng chính tắt hoặc lỗi (luôn che PII trước khi gửi Cloud).
+                                        Tier <strong>FREE</strong> chỉ chuyển đổi trong nhóm miễn phí (Ollama, Groq, Gemini).
+                                    </p>
+                                    <div id="groqFallbackKeyWarning" class="small text-warning mt-1 d-none">
+                                        <i class='bx bx-error-circle me-1'></i>Chưa nhập Groq API Key.
+                                        <a href="javascript:void(0)" class="fw-bold text-decoration-underline ms-1" onclick="jumpToProviderTab('groq')">Nhập ngay</a>
+                                    </div>
                                 </div>
-                                <p class="text-muted small mb-0">
-                                    Tự động che PII và chuyển sang Groq API khi Local Ollama tắt hoặc lỗi.
-                                </p>
-                                <div id="groqFallbackKeyWarning" class="small text-warning mt-1 d-none">
-                                    <i class='bx bx-error-circle me-1'></i>Chưa nhập Groq API Key.
-                                    <a href="javascript:void(0)" class="fw-bold text-decoration-underline ms-1" onclick="jumpToProviderTab('groq')">Nhập ngay</a>
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input fallback-switch-input"
+                                           type="checkbox"
+                                           role="switch"
+                                           id="EnableCloudFallback"
+                                           name="EnableCloudFallback"
+                                           value="true"
+                                           @(Model.EnableCloudFallback ? "checked" : "") />
+                                    <input type="hidden" name="EnableCloudFallback" value="false" />
+                                    <label class="form-check-label fw-semibold small text-dark ms-1" for="EnableCloudFallback" id="cloudFallbackStateLabel" style="cursor: pointer;">
+                                        @(Model.EnableCloudFallback ? "Đang bật" : "Đang tắt")
+                                    </label>
                                 </div>
                             </div>
-                            <div class="form-check form-switch m-0">
-                                <input class="form-check-input fallback-switch-input"
-                                       type="checkbox"
-                                       role="switch"
-                                       id="EnableCloudFallback"
-                                       name="EnableCloudFallback"
-                                       value="true"
-                                       @(Model.EnableCloudFallback ? "checked" : "") />
-                                <input type="hidden" name="EnableCloudFallback" value="false" />
-                                <label class="form-check-label fw-semibold small text-dark ms-1" for="EnableCloudFallback" id="cloudFallbackStateLabel" style="cursor: pointer;">
-                                    @(Model.EnableCloudFallback ? "Đang bật" : "Đang tắt")
-                                </label>
+                            <div class="mt-3">
+                                <div class="small fw-semibold text-muted mb-1">
+                                    Thứ tự ưu tiên dự phòng <span class="fw-normal">(kéo-thả thẻ để đổi vị trí 1 → 6, nhấp đúp để mở khóa API)</span>:
+                                </div>
+                                <div class="ai-route-chain" id="routePreviewChain"></div>
                             </div>
                         </div>
                     </div>
 
-                    @* Công tắc Admin: Bật/tắt tự động Webcam Multimodal Delivery Coach (FACS 52 chiều) trong phòng Tự luận AI *@
-                    @{
-                        bool enableEmotionTrackingCfg = ViewBag.EnableEmotionTracking is bool eet ? eet : true;
-                    }
-                    <div class="card border-0 shadow-sm rounded-4 mb-4 fallback-policy-card overflow-hidden">
-                        <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                            <div style="flex: 1; min-width: 240px;">
-                                <div class="d-flex align-items-center gap-2 mb-1">
-                                    <h6 class="fw-bold text-dark mb-0">
-                                        <i class='bx bx-video text-primary me-1'></i>Phân tích Phong thái Webcam (FACS 52 chiều)
-                                    </h6>
-                                    <span class="badge-blue-soft">Tự luận AI</span>
-                                </div>
-                                <p class="text-muted small mb-0">
-                                    Tự động bật Webcam Coach khi vào bài Tự luận AI (100% offline trên trình duyệt, không lưu video, fallback an toàn nếu thiết bị không có camera).
-                                </p>
-                            </div>
-                            <div class="form-check form-switch m-0">
-                                <input class="form-check-input fallback-switch-input"
-                                       type="checkbox"
-                                       role="switch"
-                                       id="EnableEmotionTracking"
-                                       name="enableEmotionTracking"
-                                       value="true"
-                                       @(enableEmotionTrackingCfg ? "checked" : "") />
-                                <input type="hidden" name="enableEmotionTracking" value="false" />
-                                <label class="form-check-label fw-semibold small text-dark ms-1" for="EnableEmotionTracking" id="emotionTrackingStateLabel" style="cursor: pointer;">
-                                    @(enableEmotionTrackingCfg ? "Đang bật" : "Đang tắt")
-                                </label>
-                            </div>
-                        </div>
+                    @* Công tắc Webcam FACS 52 chiều đã được gom duy nhất về Tab 3 (Cấu hình Phỏng vấn) để tránh trùng lặp *@
+                    <div class="small text-muted mb-3 px-1">
+                        <i class='bx bx-info-circle text-primary me-1'></i>
+                        Cấu hình bật/tắt <strong>Webcam Phong thái (FACS 52 chiều)</strong> nằm tại tab <strong>Cấu hình Phỏng vấn</strong>.
                     </div>
 
                     @* =====================================================================
@@ -605,6 +624,286 @@
 
             </div>
         </div>
+        </div>@* /tab-routing *@
+
+        @* =====================================================================
+           TAB 2: GIÁM SÁT MODEL AI & TÀI NGUYÊN HỆ THỐNG (24h / 7d / 30d)
+           ===================================================================== *@
+        <div class="tab-pane fade" id="tab-monitor" role="tabpanel">
+            <div id="monAlertBanner" class="d-none mb-3"></div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div class="btn-group btn-group-sm" id="monRangeGroup" role="group">
+                    <button type="button" class="btn btn-primary active" data-range="24h">24 giờ</button>
+                    <button type="button" class="btn btn-outline-primary" data-range="7d">7 ngày</button>
+                    <button type="button" class="btn btn-outline-primary" data-range="30d">30 ngày</button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="small text-muted" id="monLastUpdated"></span>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="monAutoRefreshSwitch" checked />
+                        <label class="form-check-label small fw-semibold text-muted" for="monAutoRefreshSwitch">Tự làm mới (15s)</label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" id="btnRefreshMonitor">
+                        <i class='bx bx-refresh me-1'></i>Làm mới số liệu
+                    </button>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl-3">
+                    <div class="mon-kpi-card shadow-sm">
+                        <div class="mon-kpi-label">Tổng lượt gọi AI</div>
+                        <div class="mon-kpi-val" id="monTotalCalls">--</div>
+                        <div class="small text-muted" id="monRangeLabel">24 giờ gần nhất</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="mon-kpi-card shadow-sm">
+                        <div class="mon-kpi-label">Token thật vào / ra</div>
+                        <div class="mon-kpi-val text-primary" id="monTotalTokens">--</div>
+                        <div class="small text-muted" id="monTokenSplit">Vào: -- · Ra: --</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="mon-kpi-card shadow-sm">
+                        <div class="mon-kpi-label">Độ trễ TB (P50 / P95)</div>
+                        <div class="mon-kpi-val" id="monAvgLatency">--</div>
+                        <div class="small text-muted" id="monLatencyPercentiles">P50: -- · P95: --</div>
+                        <div class="small text-muted" id="monEstCost">Ước tính: $0</div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="mon-kpi-card shadow-sm">
+                        <div class="mon-kpi-label">Tỷ lệ lỗi</div>
+                        <div class="mon-kpi-val" id="monErrorRate">--</div>
+                        <div class="small text-muted" id="monFailedCount">0 lượt lỗi</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm rounded-4 h-100">
+                        <div class="card-header bg-white border-bottom py-2 px-3">
+                            <strong class="small text-dark"><i class='bx bx-bar-chart-alt-2 text-primary me-1'></i>Lưu lượng Token vào / ra theo thời gian</strong>
+                        </div>
+                        <div class="card-body p-3" style="height: 250px; position: relative;">
+                            <canvas id="monTokenChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm rounded-4 h-100">
+                        <div class="card-header bg-white border-bottom py-2 px-3">
+                            <strong class="small text-dark"><i class='bx bx-tachometer text-success me-1'></i>Độ trễ P50 / P95 (ms) &amp; Lượt lỗi</strong>
+                        </div>
+                        <div class="card-body p-3" style="height: 250px; position: relative;">
+                            <canvas id="monLatencyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="small text-dark"><i class='bx bx-server text-primary me-1'></i>Web .NET Process</strong>
+                            <span class="badge text-bg-success">Online</span>
+                        </div>
+                        <div class="small text-muted" id="monDotnetStats">RAM: -- · CPU: -- · Uptime: --</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="small text-dark"><i class='bx bx-chip text-info me-1'></i>Python AiMatchService</strong>
+                            <span class="badge text-bg-secondary" id="monPythonBadge">...</span>
+                        </div>
+                        <div class="small text-muted" id="monPythonStats">Latency: --</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="small text-dark"><i class='bx bx-cube text-dark me-1'></i>Ollama Local (RAM/VRAM)</strong>
+                            <span class="badge text-bg-secondary" id="monOllamaBadge">...</span>
+                        </div>
+                        <div class="small text-muted" id="monOllamaStats">Số model: --</div>
+                        <div class="small mt-1" id="monOllamaRunningBox"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-3" id="monCloudStatusRow"></div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-lg-7">
+                    <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden">
+                        <div class="card-header bg-white border-bottom py-2 px-3">
+                            <strong class="small text-dark">Thống kê theo Model / Nhà cung cấp</strong>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0 small align-middle mon-table">
+                                <thead class="table-light">
+                                    <tr><th>Provider</th><th>Model</th><th class="text-end">Lượt</th><th class="text-end">Lỗi</th><th class="text-end">Token (Vào/Ra)</th><th class="text-end">Độ trễ</th><th class="text-end">Chi phí</th></tr>
+                                </thead>
+                                <tbody id="monByProviderBody"><tr><td colspan="7" class="text-center text-muted py-3">Mở tab để tải dữ liệu...</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm rounded-4 h-100 overflow-hidden">
+                        <div class="card-header bg-white border-bottom py-2 px-3">
+                            <strong class="small text-dark">Thống kê theo Tính năng</strong>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0 small align-middle mon-table">
+                                <thead class="table-light">
+                                    <tr><th>Feature</th><th class="text-end">Lượt</th><th class="text-end">Lỗi</th><th class="text-end">Token</th><th class="text-end">TB (ms)</th></tr>
+                                </thead>
+                                <tbody id="monByFeatureBody"><tr><td colspan="5" class="text-center text-muted py-3">Mở tab để tải dữ liệu...</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header bg-white border-bottom py-2 px-3">
+                    <strong class="small text-dark">20 lượt gọi AI gần nhất</strong>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0 small align-middle mon-table">
+                        <thead class="table-light">
+                            <tr><th>Thời gian</th><th>Tính năng</th><th>Provider</th><th>Model</th><th class="text-end">Token</th><th class="text-end">ms</th><th>Trạng thái</th></tr>
+                        </thead>
+                        <tbody id="monRecentBody"><tr><td colspan="7" class="text-center text-muted py-3">Chưa tải dữ liệu...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>@* /tab-monitor *@
+
+        @* =====================================================================
+           TAB 3: CẤU HÌNH PHỎNG VẤN ĐỘNG (4 PHẦN + LUẬT PHIÊN + WEBCAM FACS)
+           ===================================================================== *@
+        <div class="tab-pane fade" id="tab-ivcfg" role="tabpanel">
+            <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
+                <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">Số câu mặc định, giới hạn tối đa &amp; Thời gian / 1 câu (4 phần thi)</h5>
+                        <div class="text-muted small">Áp dụng tức thì tại <code>/Interview/Practice</code>. Thời lượng gợi ý tự nhân theo công thức <code>số câu × phút/câu</code>.</div>
+                    </div>
+                    <button type="button" class="btn btn-primary fw-semibold px-4 rounded-pill shadow-sm" id="btnSaveInterviewConfig">
+                        <i class='bx bx-save me-1'></i>Lưu cấu hình PV
+                    </button>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6 col-xl-3">
+                            <div class="iv-cfg-part">
+                                <div class="fw-bold small mb-2 text-dark"><i class='bx bx-list-check text-primary me-1'></i>Trắc nghiệm IT</div>
+                                <label class="form-label small text-muted mb-1">Số câu mặc định</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivQuizCount" min="0" max="50" value="@iv.QuizQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Số câu tối đa được chọn</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivQuizMax" min="1" max="50" value="@iv.QuizMaxQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Thời gian / 1 câu (phút)</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm mb-2 iv-calc-input" id="ivQuizMinPerQ" min="0.5" max="10" value="@iv.QuizMinutesPerQuestion.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <div class="small text-primary fw-semibold" id="ivQuizPreview"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-xl-3">
+                            <div class="iv-cfg-part">
+                                <div class="fw-bold small mb-2 text-dark"><i class='bx bx-code-alt text-success me-1'></i>Code &amp; Săn lỗi</div>
+                                <label class="form-label small text-muted mb-1">Số bài mặc định</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCodeCount" min="0" max="30" value="@iv.CodeQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Số bài tối đa được chọn</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCodeMax" min="1" max="30" value="@iv.CodeMaxQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Thời gian / 1 bài (phút)</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCodeMinPerQ" min="1" max="30" value="@iv.CodeMinutesPerQuestion.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <div class="small text-success fw-semibold" id="ivCodePreview"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-xl-3">
+                            <div class="iv-cfg-part">
+                                <div class="fw-bold small mb-2 text-dark"><i class='bx bx-bulb text-warning me-1'></i>Tình huống IT</div>
+                                <label class="form-label small text-muted mb-1">Số tình huống mặc định</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCaseCount" min="0" max="30" value="@iv.CaseQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Số tình huống tối đa</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCaseMax" min="1" max="30" value="@iv.CaseMaxQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Thời gian / 1 tình huống (phút)</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm mb-2 iv-calc-input" id="ivCaseMinPerQ" min="1" max="30" value="@iv.CaseMinutesPerQuestion.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <div class="small text-warning fw-semibold" id="ivCasePreview"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-xl-3">
+                            <div class="iv-cfg-part">
+                                <div class="fw-bold small mb-2 text-dark"><i class='bx bx-conversation text-info me-1'></i>Tự luận 1-1 STAR</div>
+                                <label class="form-label small text-muted mb-1">Số câu mặc định</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivStarCount" min="1" max="15" value="@iv.StarQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Số câu tối đa được chọn</label>
+                                <input type="number" class="form-control form-control-sm mb-2 iv-calc-input" id="ivStarMax" min="1" max="15" value="@iv.StarMaxQuestionCount" />
+                                <label class="form-label small text-muted mb-1">Thời gian / 1 câu (phút)</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm mb-2 iv-calc-input" id="ivStarMinPerQ" min="1" max="15" value="@iv.StarMinutesPerQuestion.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <div class="small text-info fw-semibold" id="ivStarPreview"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header bg-white border-bottom py-3 px-4">
+                    <h5 class="fw-bold text-dark mb-0">Luật phiên phỏng vấn, Quota &amp; Thích ứng độ khó</h5>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivPassPct">Điểm qua vòng (%)</label>
+                            <input type="number" class="form-control ai-field" id="ivPassPct" min="30" max="100" value="@iv.PassThresholdPercent" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivMaxRetry">Số lần làm lại tối đa / phiên</label>
+                            <input type="number" class="form-control ai-field" id="ivMaxRetry" min="0" max="5" value="@iv.MaxRetriesPerRun" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivDailyLimit">Số phiên AI tối đa / ngày</label>
+                            <input type="number" class="form-control ai-field" id="ivDailyLimit" min="1" max="20" value="@iv.DailySessionLimit" />
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3 pt-3 border-top">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivLevelPromote">Điểm thăng bậc Khá / Giỏi (%)</label>
+                            <input type="number" class="form-control ai-field" id="ivLevelPromote" min="50" max="95" value="@iv.LevelPromoteThreshold" />
+                            <div class="form-text">Đạt từ mức này trở lên mới tính chuỗi lên bậc.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivLevelDemote">Điểm lùi bậc củng cố (%)</label>
+                            <input type="number" class="form-control ai-field" id="ivLevelDemote" min="20" max="65" value="@iv.LevelDemoteThreshold" />
+                            <div class="form-text">Phải nhỏ hơn điểm thăng bậc.</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-dark" for="ivLevelStreak">Số phiên liên tiếp đổi bậc</label>
+                            <input type="number" class="form-control ai-field" id="ivLevelStreak" min="1" max="5" value="@iv.LevelStreakRequired" />
+                            <div class="form-text">Đủ số phiên liên tiếp sẽ tự động thăng hoặc lùi bậc.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-column gap-2 pt-2 border-top">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="ivRequireMulti" @(iv.RequireMultiRound ? "checked" : "") />
+                            <label class="form-check-label small fw-medium text-dark" for="ivRequireMulti">Bắt buộc luyện theo chuỗi 2 vòng</label>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="ivEnableEmotion" @(iv.EnableEmotionTracking ? "checked" : "") />
+                            <label class="form-check-label small fw-medium text-dark" for="ivEnableEmotion">Bật theo dõi phong thái khuôn mặt (FACS 52 chiều) trên Webcam khi vào bài Tự luận AI</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>@* /tab-ivcfg *@
+        </div>@* /tab-content *@
 
     </div>
 </div>
@@ -976,7 +1275,122 @@
         background-color: transparent !important;
         color: #f8fafc !important;
     }
+
+    /* =========================================================================
+       3 TAB CHÍNH, KÉO THẢ THỨ TỰ HÃNG, TAB GIÁM SÁT & CẤU HÌNH PV (SMARTCV-84)
+       ========================================================================= */
+    #adminAiPage .ai-main-tabs {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 6px;
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    #adminAiPage .ai-main-tabs .nav-link {
+        border-radius: 8px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #475569;
+        padding: 0.48rem 1.05rem;
+    }
+    #adminAiPage .ai-main-tabs .nav-link.active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+
+    #adminAiPage .ai-route-chain {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.65rem 0.85rem;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        border-radius: 10px;
+    }
+    #adminAiPage .ai-route-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.38rem 0.72rem;
+        border-radius: 10px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        background: #ffffff;
+        border: 1.5px solid #cbd5e1;
+        color: #1e293b;
+        cursor: grab;
+        user-select: none;
+        transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    #adminAiPage .ai-route-item:hover { border-color: #60a5fa; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.12); }
+    #adminAiPage .ai-route-item:active { cursor: grabbing; }
+    #adminAiPage .ai-route-item.primary { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+    #adminAiPage .ai-route-item.inactive { opacity: 0.58; }
+    #adminAiPage .ai-route-item.dragging { opacity: 0.4; transform: scale(0.96); }
+    #adminAiPage .ai-route-item.drag-over { border-color: #2563eb; background: #dbeafe; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18); }
+    #adminAiPage .ai-route-rank {
+        width: 20px; height: 20px; border-radius: 999px;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 0.72rem; font-weight: 700; background: #e2e8f0; color: #334155;
+    }
+    #adminAiPage .ai-route-item.primary .ai-route-rank { background: #2563eb; color: #ffffff; }
+
+    #adminAiPage .mon-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 0.95rem 1.15rem;
+        height: 100%;
+    }
+    #adminAiPage .mon-kpi-label {
+        font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+        color: #64748b; letter-spacing: 0.03em;
+    }
+    #adminAiPage .mon-kpi-val {
+        font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1.25;
+    }
+    #adminAiPage .iv-cfg-part {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 0.95rem 1rem;
+        height: 100%;
+    }
+    #adminAiPage .cloud-status-chip {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 0.65rem 0.85rem;
+    }
+
+    /* Dark mode cho 3 tab mới */
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs { background: #111827; border-color: #1f2937; }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link { color: #cbd5e1; }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active { background: #2563eb; color: #ffffff; }
+    [data-bs-theme="dark"] #adminAiPage .ai-route-chain { background: #0f172a; border-color: #334155; }
+    [data-bs-theme="dark"] #adminAiPage .ai-route-item { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+    [data-bs-theme="dark"] #adminAiPage .ai-route-item.primary { background: rgba(37, 99, 235, 0.2); border-color: #3b82f6; color: #93c5fd; }
+    [data-bs-theme="dark"] #adminAiPage .ai-route-rank { background: #334155; color: #e2e8f0; }
+    [data-bs-theme="dark"] #adminAiPage .mon-kpi-card,
+    [data-bs-theme="dark"] #adminAiPage .cloud-status-chip { background: #111827; border-color: #1f2937; }
+    [data-bs-theme="dark"] #adminAiPage .mon-kpi-val { color: #f8fafc; }
+    [data-bs-theme="dark"] #adminAiPage .mon-kpi-label { color: #94a3b8; }
+    [data-bs-theme="dark"] #adminAiPage .iv-cfg-part { background: #0f172a; border-color: #1f2937; }
+    [data-bs-theme="dark"] #adminAiPage .mon-table { color: #e2e8f0; border-color: #1f2937; }
+    [data-bs-theme="dark"] #adminAiPage .mon-table thead.table-light th {
+        background-color: #1e293b !important; color: #cbd5e1 !important; border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .mon-table td {
+        background-color: #111827 !important; color: #e2e8f0 !important; border-color: #1f2937 !important;
+    }
+    [data-bs-theme="dark"] #adminAiPage .mon-table tbody tr:hover td { background-color: #1e293b !important; }
 </style>
+
+@* Chart.js tự host 100% offline phục vụ 2 biểu đồ Tab Giám sát *@
+<script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
 
 <script>
     // =========================================================================
@@ -1303,11 +1717,52 @@
             fallbackSwitch.addEventListener("change", updateGroqFallbackWarning);
         }
 
-        const emotionSwitch = document.getElementById("EnableEmotionTracking");
-        const emotionStateLabel = document.getElementById("emotionTrackingStateLabel");
-        if (emotionSwitch && emotionStateLabel) {
-            emotionSwitch.addEventListener("change", () => {
-                emotionStateLabel.textContent = emotionSwitch.checked ? "Đang bật" : "Đang tắt";
+        // Nút Quét model Ollama (/api/tags) và tự nạp vào dropdown FREE/PRO (bỏ smartcv-ats*)
+        const btnScanOllama = document.getElementById("btnScanOllamaModels");
+        if (btnScanOllama) {
+            btnScanOllama.addEventListener("click", async () => {
+                const badge = document.getElementById("ollamaScanBadge");
+                const summary = document.getElementById("ollamaScanSummary");
+                const csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
+                const origHtml = btnScanOllama.innerHTML;
+                btnScanOllama.disabled = true;
+                btnScanOllama.innerHTML = "<span class='spinner-border spinner-border-sm me-1'></span>Đang quét...";
+                try {
+                    const res = await fetch("/Admin/ScanOllamaModels", {
+                        method: "POST",
+                        headers: { "RequestVerificationToken": csrf }
+                    });
+                    const data = await res.json();
+                    if (badge) badge.classList.remove("d-none");
+                    if (summary) summary.classList.remove("d-none");
+                    if (data && data.online) {
+                        const models = Array.isArray(data.models) ? data.models : [];
+                        if (badge) { badge.className = "badge text-bg-success"; badge.textContent = "Online"; }
+                        if (summary) summary.innerHTML = `Tìm thấy <strong>${models.length}</strong> model khả dụng tại <code>${data.baseUrl || "http://127.0.0.1:11434"}</code>` + (models.length ? `: ${models.map(m => `<code>${m.name}${m.sizeLabel ? " (" + m.sizeLabel + ")" : ""}</code>`).join(", ")}` : "");
+                        if (models.length > 0 && AI_PROVIDER_CATALOG?.ollama) {
+                            const mapped = models.map(m => ({ id: m.name, name: m.sizeLabel ? `${m.name} (${m.sizeLabel})` : m.name }));
+                            AI_PROVIDER_CATALOG.ollama.freeModels = mapped.slice();
+                            AI_PROVIDER_CATALOG.ollama.proModels = mapped.slice();
+                            ["free", "pro"].forEach(tier => {
+                                const pSel = document.getElementById(tier + "ProviderSelect");
+                                const mSel = document.getElementById(tier + "ModelSelect");
+                                if (pSel && pSel.value === "ollama") {
+                                    const prev = mSel?.value || null;
+                                    populateModelDropdown(tier, "ollama", prev);
+                                }
+                            });
+                        }
+                    } else {
+                        if (badge) { badge.className = "badge text-bg-warning"; badge.textContent = "Offline"; }
+                        if (summary) summary.textContent = data?.errorMessage || "Không kết nối được Ollama Local.";
+                    }
+                } catch {
+                    if (badge) { badge.classList.remove("d-none"); badge.className = "badge text-bg-danger"; badge.textContent = "Lỗi"; }
+                    if (summary) { summary.classList.remove("d-none"); summary.textContent = "Lỗi kết nối máy chủ khi quét Ollama."; }
+                } finally {
+                    btnScanOllama.disabled = false;
+                    btnScanOllama.innerHTML = origHtml;
+                }
             });
         }
 
@@ -1482,4 +1937,479 @@
     }
 
     setInterval(refreshUsageStats, 30000);
+
+    // =========================================================================
+    // SMARTCV-84: TOAST TỰ CHỨA, KÉO THẢ THỨ TỰ HÃNG, TAB GIÁM SÁT & CẤU HÌNH PV
+    // =========================================================================
+    function showAdminAiToast(message, variant) {
+        const host = document.getElementById("adminAiToastBox");
+        if (!host) return;
+        const type = variant === "danger" ? "danger" : (variant === "warning" ? "warning" : "success");
+        const el = document.createElement("div");
+        el.className = `alert alert-${type} shadow-sm border-0 py-2 px-3 mb-2 small fw-semibold`;
+        el.style.pointerEvents = "auto";
+        el.textContent = message;
+        host.appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+    }
+
+    // 1. Kéo-thả thứ tự ưu tiên dự phòng 1 -> 6
+    (function initFallbackOrderDragDrop() {
+        const ALL_PROVIDERS = ["ollama", "groq", "gemini", "deepseek", "grok", "claude"];
+        const PROVIDER_META = {
+            ollama:   { label: "Ollama Local", icon: "bx-server", free: true },
+            groq:     { label: "Groq",         icon: "bx-bolt-circle", free: true },
+            gemini:   { label: "Gemini",       icon: "bx-diamond", free: true },
+            deepseek: { label: "DeepSeek",     icon: "bx-brain", free: false },
+            grok:     { label: "xAI Grok",     icon: "bx-planet", free: false },
+            claude:   { label: "Claude",       icon: "bx-message-square-dots", free: false }
+        };
+
+        const hiddenOrder = document.getElementById("FallbackOrderJson");
+        const chainEl = document.getElementById("routePreviewChain");
+        const fallbackSwitch = document.getElementById("EnableCloudFallback");
+        if (!hiddenOrder || !chainEl) return;
+
+        let order = (hiddenOrder.value || "")
+            .split(",")
+            .map(s => s.trim().toLowerCase())
+            .filter(p => ALL_PROVIDERS.includes(p));
+        ALL_PROVIDERS.forEach(p => { if (!order.includes(p)) order.push(p); });
+        let draggedKey = null;
+
+        function syncHidden() {
+            hiddenOrder.value = order.join(",");
+        }
+
+        function renderChain() {
+            syncHidden();
+            const enabled = fallbackSwitch ? fallbackSwitch.checked : true;
+            chainEl.innerHTML = "";
+            order.forEach((key, idx) => {
+                const meta = PROVIDER_META[key];
+                const ready = hasKeyForProvider(key);
+                const card = document.createElement("div");
+                card.className = `ai-route-item${idx === 0 ? " primary" : ""}${ready ? "" : " inactive"}`;
+                card.setAttribute("draggable", enabled ? "true" : "false");
+                card.dataset.provider = key;
+                card.title = `${meta.label}${meta.free ? " (Free/Pro)" : " (Chỉ Pro)"} — Kéo-thả để đổi thứ tự, nhấp đúp để nhập Key`;
+                const dotClass = ready ? "dot-ready" : "dot-empty";
+                card.innerHTML = `
+                    <span class="status-dot ${dotClass}"></span>
+                    <span class="ai-route-rank">${idx + 1}</span>
+                    <i class="bx ${meta.icon}"></i>
+                    <span>${escapeHtml(meta.label)}</span>
+                `;
+
+                if (enabled) {
+                    card.addEventListener("dragstart", (e) => {
+                        draggedKey = key;
+                        card.classList.add("dragging");
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", key);
+                    });
+                    card.addEventListener("dragend", () => {
+                        draggedKey = null;
+                        chainEl.querySelectorAll(".ai-route-item").forEach(el => el.classList.remove("dragging", "drag-over"));
+                    });
+                    card.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        if (draggedKey && draggedKey !== key) card.classList.add("drag-over");
+                    });
+                    card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+                    card.addEventListener("drop", (e) => {
+                        e.preventDefault();
+                        card.classList.remove("drag-over");
+                        const fromKey = draggedKey || e.dataTransfer.getData("text/plain");
+                        if (!fromKey || fromKey === key) return;
+                        const fromIdx = order.indexOf(fromKey);
+                        const toIdx = order.indexOf(key);
+                        if (fromIdx < 0 || toIdx < 0) return;
+                        order.splice(fromIdx, 1);
+                        order.splice(toIdx, 0, fromKey);
+                        renderChain();
+                    });
+                }
+
+                card.addEventListener("dblclick", () => jumpToProviderTab(key));
+                chainEl.appendChild(card);
+
+                if (idx < order.length - 1) {
+                    const arrow = document.createElement("i");
+                    arrow.className = "bx bx-right-arrow-alt text-muted";
+                    chainEl.appendChild(arrow);
+                }
+            });
+        }
+
+        if (fallbackSwitch) fallbackSwitch.addEventListener("change", renderChain);
+        document.querySelectorAll("input[data-provider-key]").forEach(inp => inp.addEventListener("input", renderChain));
+        renderChain();
+    })();
+
+    // 2. Tab 2: Giám sát Model & Tài nguyên (Chart.js offline + auto-refresh 15s)
+    (function initMonitorTab() {
+        let currentMonRange = "24h";
+        let monTokenChart = null;
+        let monLatencyChart = null;
+        let monTimer = null;
+        let isMonActive = false;
+
+        // Plugin chuẩn hóa tọa độ con trỏ Chart.js dưới CSS `html { zoom: 80% }` (đồng bộ interview-emotion-radar.js)
+        const smartcvAdminZoomCoordFixPlugin = {
+            id: "smartcvAdminZoomCoordFix",
+            beforeEvent(chart, args) {
+                const ev = args && args.event;
+                if (!ev || !ev.native || ev.type === "mouseout") return;
+                const canvas = chart.canvas;
+                if (!canvas || typeof canvas.getBoundingClientRect !== "function") return;
+                const rect = canvas.getBoundingClientRect();
+                if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                const pt = (ev.native.touches && ev.native.touches[0]) || (ev.native.changedTouches && ev.native.changedTouches[0]) || ev.native;
+                const cx = Number(pt.clientX), cy = Number(pt.clientY);
+                if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
+                const w = Number(chart.width) > 0 ? Number(chart.width) : rect.width;
+                const h = Number(chart.height) > 0 ? Number(chart.height) : rect.height;
+                ev.x = ((cx - rect.left) / rect.width) * w;
+                ev.y = ((cy - rect.top) / rect.height) * h;
+                if (typeof chart.isPointInArea === "function") {
+                    args.inChartArea = chart.isPointInArea(ev);
+                }
+            }
+        };
+
+        function getChartPalette() {
+            const isDark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+            return {
+                text: isDark ? "#cbd5e1" : "#475569",
+                grid: isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(15, 23, 42, 0.08)"
+            };
+        }
+
+        function applyChartThemeLive() {
+            const pal = getChartPalette();
+            [monTokenChart, monLatencyChart].forEach(ch => {
+                if (!ch) return;
+                if (ch.options?.plugins?.legend?.labels) ch.options.plugins.legend.labels.color = pal.text;
+                if (ch.options?.scales) {
+                    Object.values(ch.options.scales).forEach(sc => {
+                        if (sc.ticks) sc.ticks.color = pal.text;
+                        if (sc.title) sc.title.color = pal.text;
+                        if (sc.grid && sc.grid.display !== false && sc.grid.drawOnChartArea !== false) {
+                            sc.grid.color = pal.grid;
+                        }
+                    });
+                }
+                ch.update("none");
+            });
+        }
+
+        if (typeof MutationObserver !== "undefined" && document.documentElement) {
+            new MutationObserver(muts => {
+                if (muts.some(m => m.attributeName === "data-bs-theme")) applyChartThemeLive();
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
+        }
+
+        function renderCharts(timeline) {
+            if (typeof Chart === "undefined" || !Array.isArray(timeline)) return;
+            const pal = getChartPalette();
+            const labels = timeline.map(p => p.label);
+
+            const tokCanvas = document.getElementById("monTokenChart");
+            if (tokCanvas) {
+                if (monTokenChart) monTokenChart.destroy();
+                monTokenChart = new Chart(tokCanvas, {
+                    type: "bar",
+                    plugins: [smartcvAdminZoomCoordFixPlugin],
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: "Token vào (Prompt)", data: timeline.map(p => p.promptTokens || 0), backgroundColor: "rgba(37, 99, 235, 0.8)", borderRadius: 3 },
+                            { label: "Token ra (Completion)", data: timeline.map(p => p.completionTokens || 0), backgroundColor: "rgba(14, 165, 233, 0.72)", borderRadius: 3 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: "bottom", labels: { color: pal.text, boxWidth: 10, font: { size: 11 } } } },
+                        scales: {
+                            x: { stacked: true, ticks: { color: pal.text, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
+                            y: { stacked: true, beginAtZero: true, ticks: { color: pal.text, font: { size: 10 } }, grid: { color: pal.grid } }
+                        }
+                    }
+                });
+            }
+
+            const latCanvas = document.getElementById("monLatencyChart");
+            if (latCanvas) {
+                if (monLatencyChart) monLatencyChart.destroy();
+                monLatencyChart = new Chart(latCanvas, {
+                    type: "line",
+                    plugins: [smartcvAdminZoomCoordFixPlugin],
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: "P50 (ms)", data: timeline.map(p => p.p50Ms || 0), borderColor: "#16a34a", backgroundColor: "rgba(22, 163, 74, 0.14)", tension: 0.25, borderWidth: 2, pointRadius: 2, yAxisID: "y" },
+                            { label: "P95 (ms)", data: timeline.map(p => p.p95Ms || 0), borderColor: "#f59e0b", backgroundColor: "rgba(245, 158, 11, 0.12)", tension: 0.25, borderWidth: 2, borderDash: [4, 3], pointRadius: 2, yAxisID: "y" },
+                            { label: "Lượt lỗi", data: timeline.map(p => p.failed || 0), type: "bar", backgroundColor: "rgba(220, 38, 38, 0.6)", borderRadius: 3, yAxisID: "y1" }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: "bottom", labels: { color: pal.text, boxWidth: 10, font: { size: 11 } } } },
+                        scales: {
+                            x: { ticks: { color: pal.text, maxTicksLimit: 8, font: { size: 10 } }, grid: { display: false } },
+                            y: { beginAtZero: true, position: "left", ticks: { color: pal.text, font: { size: 10 } }, grid: { color: pal.grid }, title: { display: true, text: "ms", color: pal.text, font: { size: 10 } } },
+                            y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, ticks: { color: pal.text, stepSize: 1, font: { size: 10 } }, title: { display: true, text: "Lỗi", color: pal.text, font: { size: 10 } } }
+                        }
+                    }
+                });
+            }
+        }
+
+        async function loadMonitor(range) {
+            currentMonRange = range || currentMonRange;
+            try {
+                const res = await fetch(`/Admin/AiMonitorData?range=${encodeURIComponent(currentMonRange)}`);
+                const json = await res.json();
+                if (!res.ok || !json.success || !json.data) return;
+                const d = json.data;
+                const s = d.summary;
+                const inf = d.infra;
+
+                const alertBox = document.getElementById("monAlertBanner");
+                if (alertBox) {
+                    const alerts = Array.isArray(d.alerts) ? d.alerts : [];
+                    if (alerts.length > 0) {
+                        alertBox.className = "mb-3 d-flex flex-column gap-2";
+                        alertBox.innerHTML = alerts.map(a => `
+                            <div class="alert alert-${a.level === "danger" ? "danger" : "warning"} py-2 px-3 mb-0 small">
+                                <strong>${escapeHtml(a.title)}:</strong> ${escapeHtml(a.detail)}
+                            </div>`).join("");
+                    } else {
+                        alertBox.className = "d-none mb-3";
+                        alertBox.innerHTML = "";
+                    }
+                }
+
+                const upd = document.getElementById("monLastUpdated");
+                if (upd && d.generatedAt) upd.textContent = `Cập nhật: ${d.generatedAt}`;
+
+                document.getElementById("monTotalCalls").textContent = (s.totalCalls || 0).toLocaleString("vi-VN");
+                document.getElementById("monRangeLabel").textContent = d.range || "";
+                document.getElementById("monTotalTokens").textContent = (s.totalTokens || 0).toLocaleString("vi-VN");
+                document.getElementById("monTokenSplit").textContent = `Vào: ${(s.totalPromptTokens || 0).toLocaleString("vi-VN")} · Ra: ${(s.totalCompletionTokens || 0).toLocaleString("vi-VN")}`;
+                document.getElementById("monAvgLatency").textContent = `${s.avgLatencyMs || 0} ms`;
+                document.getElementById("monLatencyPercentiles").textContent = `P50: ${s.p50LatencyMs || 0} ms · P95: ${s.p95LatencyMs || 0} ms`;
+                document.getElementById("monEstCost").textContent = `Ước tính: $${Number(s.totalCostUsd || 0).toFixed(6)}`;
+
+                const errEl = document.getElementById("monErrorRate");
+                errEl.textContent = `${s.errorRate || 0}%`;
+                errEl.className = "mon-kpi-val " + ((s.errorRate || 0) > 10 ? "text-danger" : ((s.errorRate || 0) > 0 ? "text-warning" : "text-success"));
+                document.getElementById("monFailedCount").textContent = `${s.failedCalls || 0} lượt lỗi`;
+
+                renderCharts(d.timeline);
+
+                document.getElementById("monDotnetStats").textContent = `RAM: ${inf.dotnetRamMb} MB (GC: ${inf.dotnetGcHeapMb} MB) · CPU: ${inf.dotnetCpuPercent}% · Uptime: ${inf.dotnetUptime}`;
+                const pyBadge = document.getElementById("monPythonBadge");
+                pyBadge.className = "badge " + (inf.pythonOnline ? "text-bg-success" : "text-bg-danger");
+                pyBadge.textContent = inf.pythonOnline ? "Online" : "Offline";
+                document.getElementById("monPythonStats").textContent = inf.pythonRamMb > 0
+                    ? `RAM: ${inf.pythonRamMb} MB · JD Index: ${inf.pythonIndexedJobs} · Luồng: ${inf.pythonThreads} · ${inf.pythonLatencyMs} ms`
+                    : (inf.pythonOnline ? `JD Index: ${inf.pythonIndexedJobs} · Health: ${inf.pythonLatencyMs} ms` : "Không kết nối được Python AI Service");
+
+                const olBadge = document.getElementById("monOllamaBadge");
+                olBadge.className = "badge " + (inf.ollamaOnline ? "text-bg-success" : "text-bg-warning");
+                olBadge.textContent = inf.ollamaOnline ? "Online" : "Chưa kết nối";
+                document.getElementById("monOllamaStats").textContent = `Model chính: ${inf.ollamaModel || "-"} · Đã cài: ${inf.ollamaModelCount}`;
+                const olRun = document.getElementById("monOllamaRunningBox");
+                if (olRun) {
+                    const running = Array.isArray(inf.ollamaRunningModels) ? inf.ollamaRunningModels : [];
+                    olRun.innerHTML = running.length > 0
+                        ? running.map(m => `<span class="badge bg-primary bg-opacity-10 text-primary me-1 mb-1">${escapeHtml(m.name)} · ${m.sizeMb}MB${m.sizeVramMb > 0 ? ` / VRAM ${m.sizeVramMb}MB` : ""} · ${escapeHtml(m.keepAlive)}</span>`).join("")
+                        : (inf.ollamaOnline ? '<span class="text-muted">Chưa có model nạp trong RAM/VRAM.</span>' : "");
+                }
+
+                const cloudRow = document.getElementById("monCloudStatusRow");
+                if (cloudRow && Array.isArray(inf.cloudProviders)) {
+                    cloudRow.innerHTML = inf.cloudProviders.map(c => `
+                        <div class="col-6 col-md-4 col-xl">
+                            <div class="cloud-status-chip h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="small fw-bold text-dark">${escapeHtml(c.label)}</span>
+                                    <span class="badge ${c.hasKey ? "text-bg-success" : "text-bg-secondary"}">${c.hasKey ? "Sẵn sàng" : "Thiếu key"}</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(c.activeModel)}</div>
+                            </div>
+                        </div>`).join("");
+                }
+
+                const pBody = document.getElementById("monByProviderBody");
+                pBody.innerHTML = d.byProvider.length
+                    ? d.byProvider.map(r => `<tr>
+                        <td class="fw-semibold">${escapeHtml(r.provider)}</td>
+                        <td><code>${escapeHtml(r.model)}</code></td>
+                        <td class="text-end">${r.calls}</td>
+                        <td class="text-end ${r.failed > 0 ? "text-danger fw-bold" : ""}">${r.failed}</td>
+                        <td class="text-end">${Number(r.promptTokens || 0).toLocaleString("vi-VN")} / ${Number(r.completionTokens || 0).toLocaleString("vi-VN")}</td>
+                        <td class="text-end">${r.avgLatencyMs} ms</td>
+                        <td class="text-end">$${Number(r.costUsd || 0).toFixed(6)}</td>
+                    </tr>`).join("")
+                    : '<tr><td colspan="7" class="text-center text-muted py-3">Chưa có lượt gọi AI trong khoảng thời gian này.</td></tr>';
+
+                const fBody = document.getElementById("monByFeatureBody");
+                fBody.innerHTML = d.byFeature.length
+                    ? d.byFeature.map(r => `<tr>
+                        <td><code>${escapeHtml(r.feature)}</code></td>
+                        <td class="text-end">${r.calls}</td>
+                        <td class="text-end ${r.failed > 0 ? "text-danger fw-bold" : ""}">${r.failed}</td>
+                        <td class="text-end">${Number(r.totalTokens || 0).toLocaleString("vi-VN")}</td>
+                        <td class="text-end">${r.avgLatencyMs}</td>
+                    </tr>`).join("")
+                    : '<tr><td colspan="5" class="text-center text-muted py-3">Chưa có dữ liệu.</td></tr>';
+
+                const rBody = document.getElementById("monRecentBody");
+                rBody.innerHTML = d.recentLogs.length
+                    ? d.recentLogs.map(r => `<tr>
+                        <td class="text-nowrap">${escapeHtml(r.createdAt)}</td>
+                        <td><code>${escapeHtml(r.feature)}</code></td>
+                        <td>${escapeHtml(r.provider)}</td>
+                        <td><code>${escapeHtml(r.model)}</code></td>
+                        <td class="text-end">${Number(r.totalTokens || 0).toLocaleString("vi-VN")}</td>
+                        <td class="text-end">${r.latencyMs}</td>
+                        <td>${r.isSuccess
+                            ? '<span class="badge text-bg-success">OK</span>'
+                            : `<span class="badge text-bg-danger" title="${escapeHtml(r.errorSummary || "")}">Lỗi</span>`}</td>
+                    </tr>`).join("")
+                    : '<tr><td colspan="7" class="text-center text-muted py-3">Chưa có bản ghi log nào.</td></tr>';
+            } catch {
+                showAdminAiToast("Không tải được số liệu giám sát AI.", "danger");
+            }
+        }
+
+        function syncTimer() {
+            if (monTimer) { clearInterval(monTimer); monTimer = null; }
+            const sw = document.getElementById("monAutoRefreshSwitch");
+            if (isMonActive && sw && sw.checked) {
+                monTimer = setInterval(() => {
+                    if (isMonActive && !document.hidden) loadMonitor(currentMonRange);
+                }, 15000);
+            }
+        }
+
+        document.getElementById("monAutoRefreshSwitch")?.addEventListener("change", syncTimer);
+        document.getElementById("btnRefreshMonitor")?.addEventListener("click", () => loadMonitor(currentMonRange));
+        document.querySelectorAll("#monRangeGroup button").forEach(btn => {
+            btn.addEventListener("click", () => {
+                document.querySelectorAll("#monRangeGroup button").forEach(b => {
+                    const active = b === btn;
+                    b.classList.toggle("btn-primary", active);
+                    b.classList.toggle("active", active);
+                    b.classList.toggle("btn-outline-primary", !active);
+                });
+                loadMonitor(btn.dataset.range);
+            });
+        });
+
+        document.querySelectorAll('#aiMainTabs button[data-bs-toggle="pill"]').forEach(tabBtn => {
+            tabBtn.addEventListener("shown.bs.tab", () => {
+                isMonActive = tabBtn.id === "tab-monitor-btn";
+                if (isMonActive) loadMonitor(currentMonRange);
+                syncTimer();
+            });
+        });
+    })();
+
+    // 3. Tab 3: Preview thời lượng & Lưu cấu hình phỏng vấn động
+    (function initInterviewConfigTab() {
+        function updatePreviews() {
+            const pairs = [
+                ["ivQuizCount", "ivQuizMax", "ivQuizMinPerQ", "ivQuizPreview"],
+                ["ivCodeCount", "ivCodeMax", "ivCodeMinPerQ", "ivCodePreview"],
+                ["ivCaseCount", "ivCaseMax", "ivCaseMinPerQ", "ivCasePreview"],
+                ["ivStarCount", "ivStarMax", "ivStarMinPerQ", "ivStarPreview"]
+            ];
+            pairs.forEach(([cId, mId, pId, outId]) => {
+                const c = Math.max(0, Number(document.getElementById(cId)?.value || 0));
+                const m = Math.max(1, Number(document.getElementById(mId)?.value || 1));
+                const p = Math.max(0.5, Number(document.getElementById(pId)?.value || 1));
+                const defMin = c > 0 ? Math.ceil(Math.min(c, m) * p) : 0;
+                const maxMin = Math.ceil(m * p);
+                const out = document.getElementById(outId);
+                if (out) out.textContent = `Mặc định: ${defMin}p · Tối đa: ${maxMin}p`;
+            });
+        }
+
+        document.querySelectorAll(".iv-calc-input").forEach(inp => inp.addEventListener("input", updatePreviews));
+        updatePreviews();
+
+        document.getElementById("btnSaveInterviewConfig")?.addEventListener("click", async function () {
+            const btn = this;
+            const oldHtml = btn.innerHTML;
+            const payload = {
+                quizQuestionCount: Number(document.getElementById("ivQuizCount").value || 0),
+                quizMaxQuestionCount: Number(document.getElementById("ivQuizMax").value || 30),
+                quizMinutesPerQuestion: Number(document.getElementById("ivQuizMinPerQ").value || 1),
+                codeQuestionCount: Number(document.getElementById("ivCodeCount").value || 0),
+                codeMaxQuestionCount: Number(document.getElementById("ivCodeMax").value || 10),
+                codeMinutesPerQuestion: Number(document.getElementById("ivCodeMinPerQ").value || 5),
+                caseQuestionCount: Number(document.getElementById("ivCaseCount").value || 0),
+                caseMaxQuestionCount: Number(document.getElementById("ivCaseMax").value || 5),
+                caseMinutesPerQuestion: Number(document.getElementById("ivCaseMinPerQ").value || 5),
+                starQuestionCount: Number(document.getElementById("ivStarCount").value || 3),
+                starMaxQuestionCount: Number(document.getElementById("ivStarMax").value || 6),
+                starMinutesPerQuestion: Number(document.getElementById("ivStarMinPerQ").value || 4),
+                passThresholdPercent: Number(document.getElementById("ivPassPct").value || 70),
+                maxRetriesPerRun: Number(document.getElementById("ivMaxRetry").value || 1),
+                dailySessionLimit: Number(document.getElementById("ivDailyLimit").value || 3),
+                levelPromoteThreshold: Number(document.getElementById("ivLevelPromote").value || 70),
+                levelDemoteThreshold: Number(document.getElementById("ivLevelDemote").value || 55),
+                levelStreakRequired: Number(document.getElementById("ivLevelStreak").value || 2),
+                requireMultiRound: document.getElementById("ivRequireMulti").checked,
+                enableEmotionTracking: document.getElementById("ivEnableEmotion").checked
+            };
+
+            if (payload.levelDemoteThreshold >= payload.levelPromoteThreshold) {
+                showAdminAiToast("Điểm lùi bậc phải nhỏ hơn điểm thăng bậc.", "danger");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = "<i class='bx bx-loader-alt bx-spin me-1'></i>Đang lưu...";
+            try {
+                const res = await fetch("/Admin/SaveInterviewConfig", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "RequestVerificationToken": getCsrfToken() },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    const c = data.config;
+                    if (c) {
+                        document.getElementById("ivQuizCount").value = c.quizQuestionCount;
+                        document.getElementById("ivQuizMax").value = c.quizMaxQuestionCount;
+                        document.getElementById("ivCodeCount").value = c.codeQuestionCount;
+                        document.getElementById("ivCodeMax").value = c.codeMaxQuestionCount;
+                        document.getElementById("ivCaseCount").value = c.caseQuestionCount;
+                        document.getElementById("ivCaseMax").value = c.caseMaxQuestionCount;
+                        document.getElementById("ivStarCount").value = c.starQuestionCount;
+                        document.getElementById("ivStarMax").value = c.starMaxQuestionCount;
+                        document.getElementById("ivLevelPromote").value = c.levelPromoteThreshold;
+                        document.getElementById("ivLevelDemote").value = c.levelDemoteThreshold;
+                        document.getElementById("ivLevelStreak").value = c.levelStreakRequired;
+                        updatePreviews();
+                    }
+                    showAdminAiToast(data.message || "Đã lưu cấu hình phỏng vấn động.", "success");
+                } else {
+                    showAdminAiToast(data.message || "Không lưu được cấu hình phỏng vấn.", "danger");
+                }
+            } catch {
+                showAdminAiToast("Lỗi kết nối máy chủ khi lưu cấu hình phỏng vấn.", "danger");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = oldHtml;
+            }
+        });
+    })();
 </script>

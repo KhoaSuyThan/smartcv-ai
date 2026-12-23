@@ -212,6 +212,7 @@ namespace DoAnCS.Services
                 }
             };
 
+            var sw = Stopwatch.StartNew();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
             using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
@@ -220,8 +221,12 @@ namespace DoAnCS.Services
             res.EnsureSuccessStatusCode();
 
             string raw = await res.Content.ReadAsStringAsync();
+            sw.Stop();
             var parsed = JObject.Parse(raw);
             string responseText = parsed["response"]?.ToString() ?? string.Empty;
+            int promptTok = parsed["prompt_eval_count"]?.Value<int?>() ?? Math.Max(1, (prompt?.Length ?? 0) / 4);
+            int compTok = parsed["eval_count"]?.Value<int?>() ?? Math.Max(0, responseText.Length / 4);
+            LlmTelemetryContext.RecordUsage("ollama", model, promptTok, compTok, (int)sw.ElapsedMilliseconds, true);
 
             return responseText.Trim();
         }
@@ -303,17 +308,24 @@ namespace DoAnCS.Services
             string responseText = (parsed["message"]?["content"]?.ToString()
                 ?? parsed["response"]?.ToString()
                 ?? string.Empty).Trim();
+            int promptTok = parsed["prompt_eval_count"]?.Value<int?>() ?? Math.Max(1, (prompt?.Length ?? 0) / 4);
+            int compTok = parsed["eval_count"]?.Value<int?>() ?? Math.Max(0, responseText.Length / 4);
+            LlmTelemetryContext.RecordUsage("ollama", chosenModel, promptTok, compTok, (int)sw.ElapsedMilliseconds, true);
 
             _logger.LogInformation(
-                "[OllamaService] Deep JSON ChatML inference hoàn tất với model {Model} trong {LatencyMs}ms",
+                "[OllamaService] Deep JSON ChatML inference hoàn tất với model {Model} trong {LatencyMs}ms ({PromptTok}/{CompTok} tokens)",
                 chosenModel,
-                sw.ElapsedMilliseconds);
+                sw.ElapsedMilliseconds,
+                promptTok,
+                compTok);
 
             return new OllamaGenerationResult
             {
                 RawResponse = responseText,
                 ModelUsed = chosenModel,
-                LatencyMs = sw.ElapsedMilliseconds
+                LatencyMs = sw.ElapsedMilliseconds,
+                PromptTokens = promptTok,
+                CompletionTokens = compTok
             };
         }
 
@@ -341,6 +353,7 @@ namespace DoAnCS.Services
                 }
             };
 
+            var sw = Stopwatch.StartNew();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
             using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
@@ -349,8 +362,13 @@ namespace DoAnCS.Services
             res.EnsureSuccessStatusCode();
 
             string raw = await res.Content.ReadAsStringAsync();
+            sw.Stop();
             var parsed = JObject.Parse(raw);
-            return (parsed["response"]?.ToString() ?? string.Empty).Trim();
+            string responseText = (parsed["response"]?.ToString() ?? string.Empty).Trim();
+            int promptTok = parsed["prompt_eval_count"]?.Value<int?>() ?? Math.Max(1, (prompt?.Length ?? 0) / 4);
+            int compTok = parsed["eval_count"]?.Value<int?>() ?? Math.Max(0, responseText.Length / 4);
+            LlmTelemetryContext.RecordUsage("ollama", model, promptTok, compTok, (int)sw.ElapsedMilliseconds, true);
+            return responseText;
         }
 
         /// <summary>
@@ -426,6 +444,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
             };
 
             _logger.LogInformation("[OllamaService] Bắt đầu gửi yêu cầu sinh Cover Letter tới model: {Model}", model);
+            var sw = Stopwatch.StartNew();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120)); // Cho phép tối đa 2 phút, chống ngắt giữa chừng
             using var slotLease = await AcquireSlotOrThrowAsync(cts.Token);
             var content = new StringContent(JsonConvert.SerializeObject(requestBody), Encoding.UTF8, "application/json");
@@ -434,9 +453,13 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
             res.EnsureSuccessStatusCode();
 
             string raw = await res.Content.ReadAsStringAsync();
+            sw.Stop();
             var parsed = JObject.Parse(raw);
             string responseText = (parsed["response"]?.ToString() ?? string.Empty).Trim();
-            _logger.LogInformation("[OllamaService] Đã sinh xong thư Cover Letter ({Length} ký tự)", responseText.Length);
+            int promptTok = parsed["prompt_eval_count"]?.Value<int?>() ?? Math.Max(1, promptBuilder.Length / 4);
+            int compTok = parsed["eval_count"]?.Value<int?>() ?? Math.Max(0, responseText.Length / 4);
+            LlmTelemetryContext.RecordUsage("ollama", model, promptTok, compTok, (int)sw.ElapsedMilliseconds, true);
+            _logger.LogInformation("[OllamaService] Đã sinh xong thư Cover Letter ({Length} ký tự, {PromptTok}/{CompTok} tokens)", responseText.Length, promptTok, compTok);
             return responseText;
         }
 

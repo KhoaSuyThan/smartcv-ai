@@ -70,6 +70,7 @@ CREATE TABLE [GeminiConfigs] (
 	ChatbotApiKey nvarchar(max) NULL,
 	TopCandidatesCount INT NOT NULL DEFAULT 10, -- Số ứng viên tối đa Smart Match lọc và xếp hạng
     [EnableCloudFallback] BIT NOT NULL DEFAULT 1, -- Tự động dự phòng sang Groq API khi Local Ollama lỗi/bận
+    [FallbackOrderJson] NVARCHAR(200) NULL, -- Thứ tự ưu tiên dự phòng giữa các nhà cung cấp AI (SMARTCV-84)
     CONSTRAINT [PK_GeminiConfigs] PRIMARY KEY ([Id])
 );
 
@@ -255,6 +256,14 @@ CREATE TABLE AILogs (
     InputText NVARCHAR(MAX),
     OutputText NVARCHAR(MAX),
     UsedTokens INT,
+    ApiProvider NVARCHAR(100) NULL,
+    ModelName NVARCHAR(120) NULL,
+    PromptTokens INT NULL,
+    CompletionTokens INT NULL,
+    LatencyMs INT NULL,
+    EstimatedCostUsd DECIMAL(10, 6) NULL,
+    IsSuccess BIT NOT NULL DEFAULT 1,
+    ErrorMessage NVARCHAR(500) NULL,
     CreatedAt DATETIME DEFAULT GETDATE(),
     FOREIGN KEY (UserID) REFERENCES Users(UserID) ON DELETE CASCADE
 );
@@ -823,6 +832,84 @@ BEGIN
     );
     CREATE INDEX [IX_UserProfileBlocks_User_Category_Order]
         ON [UserProfileBlocks]([UserID], [Category], [DisplayOrder]);
+END;
+
+-- 46. Mở rộng Telemetry trên AILogs, FallbackOrderJson trên GeminiConfigs & bảng InterviewConfigs (SMARTCV-84)
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'AILogs')
+   AND NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('AILogs') AND name = 'IX_AILogs_CreatedAt_ApiProvider')
+    CREATE INDEX [IX_AILogs_CreatedAt_ApiProvider] ON [AILogs]([CreatedAt] DESC, [ApiProvider]);
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'InterviewConfigs')
+BEGIN
+    CREATE TABLE [InterviewConfigs] (
+        [Id] INT NOT NULL PRIMARY KEY,
+        [QuizQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_QuizCount] DEFAULT (10),
+        [QuizMaxQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_QuizMax] DEFAULT (30),
+        [QuizMinutesPerQuestion] DECIMAL(4, 1) NOT NULL CONSTRAINT [DF_InterviewConfigs_QuizMinPerQ] DEFAULT (1.0),
+        [QuizDurationMinutes] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_QuizDuration] DEFAULT (10),
+        [CodeQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CodeCount] DEFAULT (3),
+        [CodeMaxQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CodeMax] DEFAULT (10),
+        [CodeMinutesPerQuestion] DECIMAL(4, 1) NOT NULL CONSTRAINT [DF_InterviewConfigs_CodeMinPerQ] DEFAULT (5.0),
+        [CodeDurationMinutes] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CodeDuration] DEFAULT (15),
+        [CaseQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CaseCount] DEFAULT (2),
+        [CaseMaxQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CaseMax] DEFAULT (5),
+        [CaseMinutesPerQuestion] DECIMAL(4, 1) NOT NULL CONSTRAINT [DF_InterviewConfigs_CaseMinPerQ] DEFAULT (5.0),
+        [CaseDurationMinutes] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_CaseDuration] DEFAULT (10),
+        [StarQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_StarCount] DEFAULT (3),
+        [StarMaxQuestionCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_StarMax] DEFAULT (6),
+        [StarMinutesPerQuestion] DECIMAL(4, 1) NOT NULL CONSTRAINT [DF_InterviewConfigs_StarMinPerQ] DEFAULT (4.0),
+        [StarDurationMinutes] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_StarDuration] DEFAULT (12),
+        [PassThresholdPercent] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_PassPct] DEFAULT (70),
+        [MaxRetriesPerRun] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_MaxRetries] DEFAULT (1),
+        [DailySessionLimit] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_DailyLimit] DEFAULT (3),
+        [LevelPromoteThreshold] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_Promote] DEFAULT (70),
+        [LevelDemoteThreshold] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_Demote] DEFAULT (55),
+        [LevelStreakRequired] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_Streak] DEFAULT (2),
+        [RequireMultiRound] BIT NOT NULL CONSTRAINT [DF_InterviewConfigs_MultiRound] DEFAULT (0),
+        [EnableEmotionTracking] BIT NOT NULL CONSTRAINT [DF_InterviewConfigs_Emotion] DEFAULT (1),
+        [UpdatedBy] INT NULL,
+        [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_InterviewConfigs_UpdatedAt] DEFAULT (GETUTCDATE())
+    );
+    INSERT INTO [InterviewConfigs] ([Id]) VALUES (1);
+END;
+
+-- 47. Bảng phiên phỏng vấn 2 vòng InterviewRuns & cột liên kết trên InterviewSessions (SMARTCV-83 / SMARTCV-84)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'InterviewRuns')
+BEGIN
+    CREATE TABLE [InterviewRuns] (
+        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [UserID] INT NOT NULL,
+        [ResumeID] INT NULL,
+        [JobID] INT NULL,
+        [SourceCvLabel] NVARCHAR(200) NOT NULL CONSTRAINT [DF_InterviewRuns_SourceCvLabel] DEFAULT (N''),
+        [TargetRole] NVARCHAR(200) NOT NULL CONSTRAINT [DF_InterviewRuns_TargetRole] DEFAULT (N''),
+        [CurrentRound] INT NOT NULL CONSTRAINT [DF_InterviewRuns_CurrentRound] DEFAULT (1),
+        [Status] NVARCHAR(25) NOT NULL CONSTRAINT [DF_InterviewRuns_Status] DEFAULT (N'in_progress'),
+        [RetriesUsed] INT NOT NULL CONSTRAINT [DF_InterviewRuns_RetriesUsed] DEFAULT (0),
+        [MaxRetries] INT NOT NULL CONSTRAINT [DF_InterviewRuns_MaxRetries] DEFAULT (1),
+        [PassThreshold] INT NOT NULL CONSTRAINT [DF_InterviewRuns_PassThreshold] DEFAULT (70),
+        [Round1Score] INT NULL,
+        [Round2Score] INT NULL,
+        [FinalScore] INT NULL,
+        [WeakTopicsJson] NVARCHAR(MAX) NULL,
+        [EmotionSummaryJson] NVARCHAR(MAX) NULL,
+        [StartedAt] DATETIME2 NOT NULL CONSTRAINT [DF_InterviewRuns_StartedAt] DEFAULT (GETDATE()),
+        [CompletedAt] DATETIME2 NULL,
+        CONSTRAINT [FK_InterviewRuns_Users] FOREIGN KEY ([UserID]) REFERENCES [Users]([UserID]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_InterviewRuns_User_StartedAt] ON [InterviewRuns]([UserID], [StartedAt] DESC);
+END;
+
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'InterviewSessions')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewSessions') AND name = 'RunId')
+        ALTER TABLE [InterviewSessions] ADD [RunId] INT NULL;
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewSessions') AND name = 'RoundNumber')
+        ALTER TABLE [InterviewSessions] ADD [RoundNumber] INT NULL;
+
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('InterviewSessions') AND name = 'IX_InterviewSessions_RunId')
+        CREATE INDEX [IX_InterviewSessions_RunId] ON [InterviewSessions]([RunId]);
 END;
 
 

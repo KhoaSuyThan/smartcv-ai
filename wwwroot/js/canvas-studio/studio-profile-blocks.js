@@ -80,60 +80,25 @@
   let cachedBlocks = [];
   // Mặc định đóng gọn tất cả các nhóm khi mới mở tab
   const openGroups = new Set();
-  // Danh sách ngành mặc định + tùy chỉnh từ máy chủ (0 đổi schema DB)
+  // Danh sách 7 thẻ ngành IT chuẩn đồng bộ hutech-it-open-day
   const DEFAULT_ROLE_TAGS = ['Backend', 'Frontend', 'Full-Stack', 'AI / Data', 'Mobile', 'QA / DevOps', 'Chung'];
-  let customRoleTags = [];
-  let cachedRoleTagsLoaded = false;
   let activeRoleFilter = 'all';
   let saveModalInstance = null;
   let spbMode = 'single'; // single | batch
 
   function getAllRoleTagsOrdered() {
-    const out = DEFAULT_ROLE_TAGS.filter(t => t !== 'Chung');
-    customRoleTags.forEach(t => {
-      if (t && !out.some(x => x.toLowerCase() === t.toLowerCase()) && t.toLowerCase() !== 'chung') {
-        out.push(t);
-      }
-    });
-    // Gộp thêm các tag tùy chỉnh từng xuất hiện trên các block hiện có
-    cachedBlocks.forEach(b => {
-      getBlockRoleTags(b).forEach(t => {
-        if (t && !out.some(x => x.toLowerCase() === t.toLowerCase()) && t.toLowerCase() !== 'chung') {
-          out.push(t);
-        }
-      });
-    });
-    out.push('Chung');
-    return out;
-  }
-
-  function isCustomRoleTag(tag) {
-    return !DEFAULT_ROLE_TAGS.some(d => d.toLowerCase() === String(tag || '').toLowerCase());
+    return DEFAULT_ROLE_TAGS.slice();
   }
 
   function renderModalRoleTagsChips(selectedTags) {
     const listEl = document.getElementById('spbRoleTagsList');
     if (!listEl) return;
     const chosen = new Set(Array.isArray(selectedTags) ? selectedTags : getSelectedModalRoleTags());
-    const chipTags = getAllRoleTagsOrdered().filter(t => t !== 'Chung');
-
+    const chipTags = DEFAULT_ROLE_TAGS.filter(t => t !== 'Chung');
     listEl.innerHTML = chipTags.map(tag => {
       const checked = chosen.has(tag) ? 'checked' : '';
-      const delBtn = isCustomRoleTag(tag)
-        ? `<button type="button" class="spb-role-del" data-del-role-tag="${escapeHtml(tag)}" title="Xóa ngành tùy chỉnh">&times;</button>`
-        : '';
-      return `<label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="${escapeHtml(tag)}" ${checked} /><span>${escapeHtml(tag)}</span>${delBtn}</label>`;
+      return `<label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="${escapeHtml(tag)}" ${checked} /><span>${escapeHtml(tag)}</span></label>`;
     }).join('');
-
-    listEl.querySelectorAll('[data-del-role-tag]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const tagName = btn.dataset.delRoleTag || '';
-        if (!tagName) return;
-        await deleteCustomRoleTag(tagName);
-      });
-    });
   }
 
   function getBlockRoleTags(block) {
@@ -962,95 +927,6 @@
     return updatedCount;
   }
 
-  async function fetchRoleTags() {
-    try {
-      const resp = await fetch('/api/profile-blocks/role-tags');
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data && data.success && Array.isArray(data.customTags)) {
-        customRoleTags = data.customTags;
-        cachedRoleTagsLoaded = true;
-        renderVaultRoleFilterBar();
-        renderModalRoleTagsChips();
-      }
-    } catch { /* ignore */ }
-  }
-
-  async function addCustomRoleTag(rawName, options) {
-    const opts = options || {};
-    const name = String(rawName || '').replace(/\s+/g, ' ').trim();
-    if (!name) {
-      notify('Vui lòng nhập tên ngành muốn thêm.', 'warning');
-      return null;
-    }
-    try {
-      const resp = await fetch('/api/profile-blocks/role-tags', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getCsrfToken() },
-        body: JSON.stringify({ name })
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) {
-        notify(data.message || 'Không thể thêm ngành mới.', 'warning');
-        return null;
-      }
-      customRoleTags = Array.isArray(data.customTags) ? data.customTags : customRoleTags;
-      const addedTag = data.tag || name;
-      if (opts.selectInFilter) activeRoleFilter = addedTag;
-      renderProfileBlocksPanel();
-      if (opts.checkInModal) {
-        const current = getSelectedModalRoleTags();
-        if (!current.includes(addedTag)) current.push(addedTag);
-        renderModalRoleTagsChips(current);
-      } else {
-        renderModalRoleTagsChips();
-      }
-      notify(data.message || `Đã thêm ngành "${addedTag}".`, 'success');
-      return addedTag;
-    } catch {
-      notify('Lỗi kết nối khi thêm ngành mới.', 'error');
-      return null;
-    }
-  }
-
-  async function deleteCustomRoleTag(tagName) {
-    if (!tagName) return;
-    if (!confirm(`Xóa ngành tùy chỉnh "${tagName}" khỏi danh sách?`)) return;
-    try {
-      const resp = await fetch(`/api/profile-blocks/role-tags?name=${encodeURIComponent(tagName)}`, {
-        method: 'DELETE',
-        headers: { 'RequestVerificationToken': getCsrfToken() }
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.success) {
-        notify(data.message || 'Không thể xóa ngành.', 'error');
-        return;
-      }
-      customRoleTags = Array.isArray(data.customTags) ? data.customTags : [];
-      if (activeRoleFilter.toLowerCase() === tagName.toLowerCase()) {
-        activeRoleFilter = 'all';
-      }
-      const nextSelected = getSelectedModalRoleTags().filter(t => t.toLowerCase() !== tagName.toLowerCase());
-      renderProfileBlocksPanel();
-      renderModalRoleTagsChips(nextSelected);
-      notify(data.message || `Đã xóa ngành "${tagName}".`, 'success');
-    } catch {
-      notify('Lỗi kết nối khi xóa ngành.', 'error');
-    }
-  }
-
-  function toggleAddRoleTagBox(forceShow) {
-    const box = document.getElementById('vaultAddRoleTagBox');
-    const inp = document.getElementById('vaultNewRoleTagInput');
-    if (!box) return;
-    const willShow = typeof forceShow === 'boolean' ? forceShow : box.classList.contains('d-none');
-    box.classList.toggle('d-none', !willShow);
-    if (willShow && inp) {
-      inp.value = '';
-      setTimeout(() => inp.focus(), 30);
-    }
-  }
-
   function renderVaultRoleFilterBar() {
     const selEl = document.getElementById('vaultRoleFilterSelect');
     if (!selEl) return;
@@ -1065,17 +941,12 @@
       const cnt = cachedBlocks.filter(b => matchesRoleFilter(b, f.key)).length;
       const text = f.key === 'all' ? `Tất cả ngành (${cnt})` : `${f.label} (${cnt})`;
       return `<option value="${escapeHtml(f.key)}" ${activeRoleFilter === f.key ? 'selected' : ''}>${escapeHtml(text)}</option>`;
-    }).join('') + `<option value="__add_new__">+ Thêm ngành mới...</option>`;
+    }).join('');
 
     if (!selEl.dataset.bound) {
       selEl.dataset.bound = '1';
       selEl.addEventListener('change', () => {
         const nextFilter = selEl.value || 'all';
-        if (nextFilter === '__add_new__') {
-          selEl.value = activeRoleFilter;
-          toggleAddRoleTagBox(true);
-          return;
-        }
         activeRoleFilter = nextFilter;
         // Khi chọn 1 thẻ ngành cụ thể -> tự mở các nhóm có dữ liệu khớp để sinh viên thấy ngay
         if (nextFilter !== 'all') {
@@ -1410,50 +1281,20 @@
       btnSaveSelected.addEventListener('click', openSaveSelectedToVaultModal);
     }
 
-    const btnToggleAddRole = document.getElementById('btnToggleAddRoleTag');
-    if (btnToggleAddRole && !btnToggleAddRole.dataset.bound) {
-      btnToggleAddRole.dataset.bound = '1';
-      btnToggleAddRole.addEventListener('click', () => toggleAddRoleTagBox());
-    }
-
-    const btnCancelNewRole = document.getElementById('btnCancelNewRoleTag');
-    if (btnCancelNewRole && !btnCancelNewRole.dataset.bound) {
-      btnCancelNewRole.dataset.bound = '1';
-      btnCancelNewRole.addEventListener('click', () => toggleAddRoleTagBox(false));
-    }
-
-    const btnSaveNewRole = document.getElementById('btnSaveNewRoleTag');
-    const inpNewRole = document.getElementById('vaultNewRoleTagInput');
-    if (btnSaveNewRole && !btnSaveNewRole.dataset.bound) {
-      btnSaveNewRole.dataset.bound = '1';
-      const handleAddRoleFromBar = async () => {
-        btnSaveNewRole.disabled = true;
+    const btnRefresh = document.getElementById('btnRefreshProfileBlocks');
+    if (btnRefresh && !btnRefresh.dataset.bound) {
+      btnRefresh.dataset.bound = '1';
+      btnRefresh.addEventListener('click', async () => {
+        const icon = btnRefresh.querySelector('i');
+        btnRefresh.disabled = true;
+        if (icon) icon.classList.add('fa-spin');
         try {
-          const added = await addCustomRoleTag(inpNewRole?.value || '', { selectInFilter: true });
-          if (added) toggleAddRoleTagBox(false);
-        } finally { btnSaveNewRole.disabled = false; }
-      };
-      btnSaveNewRole.addEventListener('click', handleAddRoleFromBar);
-      inpNewRole?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); handleAddRoleFromBar(); }
-        else if (e.key === 'Escape') { toggleAddRoleTagBox(false); }
-      });
-    }
-
-    const btnSpbQuickAdd = document.getElementById('btnSpbQuickAddRole');
-    const inpSpbQuick = document.getElementById('spbQuickNewRoleInput');
-    if (btnSpbQuickAdd && !btnSpbQuickAdd.dataset.bound) {
-      btnSpbQuickAdd.dataset.bound = '1';
-      const handleQuickAddInModal = async () => {
-        btnSpbQuickAdd.disabled = true;
-        try {
-          const added = await addCustomRoleTag(inpSpbQuick?.value || '', { checkInModal: true });
-          if (added && inpSpbQuick) inpSpbQuick.value = '';
-        } finally { btnSpbQuickAdd.disabled = false; }
-      };
-      btnSpbQuickAdd.addEventListener('click', handleQuickAddInModal);
-      inpSpbQuick?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); handleQuickAddInModal(); }
+          const ok = await refreshVaultTab();
+          notify(ok ? 'Đã làm mới dữ liệu Kho cá nhân.' : 'Không thể làm mới một số dữ liệu.', ok ? 'success' : 'warning');
+        } finally {
+          btnRefresh.disabled = false;
+          if (icon) icon.classList.remove('fa-spin');
+        }
       });
     }
 
@@ -1688,7 +1529,7 @@
 
   async function refreshVaultTab() {
     try {
-      const results = await Promise.allSettled([fetchBasicProfile(true), fetchProfileBlocks(), fetchRoleTags()]);
+      const results = await Promise.allSettled([fetchBasicProfile(true), fetchProfileBlocks()]);
       return results.every(r => r.status === 'fulfilled');
     } catch {
       return false;
@@ -1697,8 +1538,8 @@
 
   async function onDocumentLoaded() {
     bindProfileBlocksUi();
-    await Promise.all([fetchProfileBlocks(), fetchRoleTags()]);
-    if (!cachedRoleTagsLoaded) renderModalRoleTagsChips();
+    await fetchProfileBlocks();
+    renderModalRoleTagsChips();
     const profile = await fetchBasicProfile(false);
     if (profile) applyBasicProfileToDocument(profile, false);
     // Tự động đẩy các mục đang bật "Ưu tiên" vào CV mới (chỉ 1 lần trên mỗi CV để không ghi đè chỉnh sửa riêng)

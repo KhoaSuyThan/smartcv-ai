@@ -4065,71 +4065,60 @@
                         </div>
                     </div>
 
-                    <!-- TAB 6: KHO CÁ NHÂN ĐỘC LẬP (Profile Vault - SMARTCV-72: 3 ảnh đại diện, 4 liên kết IT, 7 nhóm accordion) -->
+                    <!-- TAB 6: KHO CÁ NHÂN ĐỘC LẬP (Đồng bộ hutech-it-open-day: gọn, 3 ảnh đại diện, 7 nhóm accordion) -->
                     <div id="sidebarPane_vault" class="sidebar-pane">
                         <div class="pb-vault-profile-card">
                             <div class="d-flex align-items-start justify-content-between gap-2">
                                 <div class="min-w-0 flex-grow-1">
-                                    <div class="fw-bold text-dark text-truncate" style="font-size: 13.5px; line-height: 1.35;" id="vaultProfileName">Đang tải...</div>
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: 13px; line-height: 1.35;" id="vaultProfileName">Đang tải...</div>
                                     <div class="text-secondary text-truncate" style="font-size: 11px; line-height: 1.4;" id="vaultProfileEmail"></div>
                                     <div class="text-secondary text-truncate" style="font-size: 11px; line-height: 1.4;" id="vaultProfilePhone"></div>
                                 </div>
-                                <div class="d-flex gap-1 flex-shrink-0">
-                                    <button type="button" id="btnEditItLinks" class="pb-mini-btn edit pb-profile-icon-btn" title="Sửa liên kết IT (GitHub, Portfolio, LinkedIn, Địa chỉ)">
+                                <div class="d-flex flex-column gap-1 flex-shrink-0">
+                                    <button type="button" id="btnEditItLinks" class="pb-mini-btn edit" title="Sửa liên kết IT (GitHub, Portfolio, LinkedIn, Địa chỉ)">
                                         <i class="fa-solid fa-link"></i>
                                     </button>
-                                    <a href="/Account/Profile" target="_blank" rel="noopener noreferrer" class="pb-mini-btn pb-profile-icon-btn" title="Mở trang Thông tin tài khoản">
+                                    <a href="/Account/Profile" target="_blank" rel="noopener noreferrer" class="pb-mini-btn" title="Mở trang Thông tin tài khoản">
                                         <i class="fa-solid fa-user-pen"></i>
                                     </a>
                                 </div>
                             </div>
 
                             <!-- Liên kết IT & địa chỉ tách thoáng phía dưới thông tin cơ bản -->
-                            <div id="vaultProfileLinks" class="mt-2 pt-2 border-top d-flex flex-column" style="gap: 5px; font-size: 11.2px; line-height: 1.45; border-color: #e2e8f0 !important;"></div>
+                            <div id="vaultProfileLinks" class="mt-2 pt-2 border-top d-flex flex-column gap-1" style="font-size: 11px; line-height: 1.45; border-color: #e2e8f0 !important;"></div>
 
                             <!-- Tối đa 3 ảnh đại diện CV, bấm chọn ảnh ưu tiên -->
-                            <input type="file" id="vaultAvatarFileInput" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.avif,image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif" class="d-none" />
-                            <div class="pb-avatar-caption"><i class="fa-regular fa-image me-1"></i>Ảnh đại diện CV (tối đa 3 · chọn ảnh ưu tiên)</div>
+                            <input type="file" id="vaultAvatarFileInput" accept="image/png,image/jpeg,image/webp" class="d-none" />
                             <div class="pb-avatar-slots" id="vaultAvatarSlots" title="Tối đa 3 ảnh · Bấm chọn ảnh ưu tiên"></div>
 
                             <div class="d-flex gap-2">
-                                <button type="button" id="btnMatchBasicProfile" class="btn btn-sm btn-primary flex-grow-1 pb-sync-btn">
-                                    <i class="fa-solid fa-file-arrow-up me-1"></i>CV hiện tại
+                                <button type="button" id="btnMatchBasicProfile" class="btn btn-sm btn-primary flex-grow-1 fw-semibold py-1" style="font-size: 11.5px;">
+                                    CV hiện tại
                                 </button>
-                                <button type="button" id="btnMatchAllResumes" class="btn btn-sm btn-outline-primary bg-white flex-grow-1 pb-sync-btn">
-                                    <i class="fa-solid fa-layer-group me-1"></i>Tất cả CV
+                                <button type="button" id="btnMatchAllResumes" class="btn btn-sm btn-outline-primary bg-white flex-grow-1 fw-semibold py-1" style="font-size: 11.5px;">
+                                    Tất cả CV
                                 </button>
                             </div>
                         </div>
 
-                        <div class="pb-section-eyebrow">
-                            <span><i class="fa-solid fa-cubes me-1"></i>Mục CV tái sử dụng</span>
-                            <span id="vaultTotalBlocksBadge" class="badge rounded-pill bg-primary-subtle text-primary" style="font-size: 10px; font-weight: 700;">0</span>
-                        </div>
-
-                        <div class="mb-2">
-                            <button type="button" id="btnSaveSelectedToVault" class="btn btn-sm w-100 pb-save-selected-btn" title="Chọn 1 khung chữ trên trang CV A4 rồi bấm để trích lưu vào Kho cá nhân">
+                        <div class="d-flex align-items-center gap-1 mb-2">
+                            <button type="button" id="btnSaveSelectedToVault" class="btn btn-sm btn-outline-primary flex-grow-1 fw-semibold py-1" style="font-size: 11px;" title="Chọn 1 khung chữ trên trang CV A4 rồi bấm để trích lưu vào Kho cá nhân">
                                 <i class="fa-solid fa-bookmark me-1"></i>Lưu khung đang chọn
                             </button>
-                        </div>
-
-                        <!-- Dropdown lọc nhanh theo Ngành + nút Thêm ngành mới (0 đổi schema DB) -->
-                        <div id="vaultRoleFilterBar" class="pb-role-filter-bar">
-                            <label for="vaultRoleFilterSelect" class="pb-role-filter-label" title="Lọc khối CV theo ngành">
-                                <i class="fa-solid fa-filter text-primary" style="font-size: 10px;"></i>Ngành:
-                            </label>
-                            <select id="vaultRoleFilterSelect" class="form-select form-select-sm pb-role-select flex-grow-1" aria-label="Lọc khối CV theo ngành"></select>
-                            <button type="button" id="btnToggleAddRoleTag" class="pb-add-role-btn" title="Thêm ngành mới">
-                                <i class="fa-solid fa-plus"></i>
+                            <button type="button" id="btnRefreshProfileBlocks" class="btn btn-sm btn-outline-secondary py-1 px-2" style="font-size: 11px;" title="Làm mới">
+                                <i class="fa-solid fa-rotate"></i>
                             </button>
                         </div>
-                        <div id="vaultAddRoleTagBox" class="pb-add-role-box d-none">
-                            <input type="text" id="vaultNewRoleTagInput" class="form-control form-control-sm py-1 px-2" maxlength="40" placeholder="VD: Marketing, UI/UX, Bảo mật..." style="font-size: 11.5px;" />
-                            <button type="button" id="btnSaveNewRoleTag" class="btn btn-sm btn-primary py-1 px-2 fw-semibold flex-shrink-0" style="font-size: 11px;">Thêm</button>
-                            <button type="button" id="btnCancelNewRoleTag" class="btn btn-sm btn-outline-secondary py-1 px-2 flex-shrink-0" style="font-size: 11px;" title="Hủy">&times;</button>
+
+                        <!-- Dropdown lọc nhanh theo Role Tag ngành IT (1 dòng gọn) -->
+                        <div id="vaultRoleFilterBar" class="pb-role-filter-bar">
+                            <label for="vaultRoleFilterSelect" class="pb-role-filter-label" title="Lọc khối CV theo ngành IT">
+                                <i class="fa-solid fa-filter text-primary" style="font-size: 10px;"></i>Ngành:
+                            </label>
+                            <select id="vaultRoleFilterSelect" class="form-select form-select-sm pb-role-select" aria-label="Lọc khối CV theo ngành IT"></select>
                         </div>
 
-                        <!-- Danh sách 7 nhóm accordion đóng gọn mặc định -->
+                        <!-- Danh sách 7 nhóm kiểu thẻ gọn (mỗi nhóm có nút riêng, accordion đóng mặc định) -->
                         <div id="profileBlocksDrawerList" class="d-flex flex-column gap-2"></div>
                     </div>
 
@@ -5539,10 +5528,10 @@
                         <textarea id="spbBatchText" class="form-control form-control-sm font-monospace" rows="6" style="font-size: 12px;"></textarea>
                         <div class="small text-primary fw-semibold mt-1" id="spbBatchPreviewCount">Sẵn sàng lưu: 0 mục</div>
                     </div>
-                    <!-- Gắn thẻ ngành (tùy chọn, hỗ trợ thêm ngành mới trực tiếp) -->
+                    <!-- Gắn thẻ ngành IT chuẩn 7 mục (tùy chọn · bỏ trống = Chung) -->
                     <div class="mt-2 pt-2 border-top" id="spbRoleTagsWrap">
                         <div class="small fw-semibold text-secondary mb-1">
-                            <i class="fa-solid fa-tags text-primary me-1"></i>Thẻ ngành (tùy chọn · bỏ trống = Chung):
+                            <i class="fa-solid fa-tags text-primary me-1"></i>Thẻ ngành IT (tùy chọn · bỏ trống = Chung):
                         </div>
                         <div class="d-flex flex-wrap gap-1" id="spbRoleTagsList">
                             <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Backend" /><span>Backend</span></label>
@@ -5551,12 +5540,6 @@
                             <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="AI / Data" /><span>AI / Data</span></label>
                             <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="Mobile" /><span>Mobile</span></label>
                             <label class="spb-role-chip"><input type="checkbox" name="spbRoleTag" value="QA / DevOps" /><span>QA / DevOps</span></label>
-                        </div>
-                        <div class="input-group input-group-sm mt-2">
-                            <input type="text" id="spbQuickNewRoleInput" class="form-control" maxlength="40" placeholder="Thêm ngành mới (VD: UI/UX, Marketing, Security...)" />
-                            <button type="button" id="btnSpbQuickAddRole" class="btn btn-outline-primary fw-semibold">
-                                <i class="fa-solid fa-plus me-1"></i>Thêm ngành
-                            </button>
                         </div>
                     </div>
                     <div class="mt-2 pt-2 border-top" id="spbSyncScopeWrap">

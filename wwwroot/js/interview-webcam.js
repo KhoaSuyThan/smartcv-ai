@@ -35,8 +35,9 @@
         faceDetector: null,
         lastVideoTime: -1,
         previewHidden: false,
-        overlayEnabled: true,
+        overlayEnabled: false,
         expandedSize: false,
+        wasExpandedSize: false,
         sessionId: null,
         emotionCoach: null,
         emotionTrackingEnabled: false,
@@ -163,7 +164,7 @@
         els.emotionLabel.innerHTML = speakPrefix + '<i class="far ' + iconCls + ' me-1"></i>' + safeLabel;
         if (info.faceDetected) {
             els.emotionScore.textContent = info.confidence + 'đ';
-            els.emotionScore.className = 'badge flex-shrink-0 ' + (info.confidence >= 75 ? 'bg-success' : (info.confidence >= 55 ? 'bg-primary' : 'bg-warning text-dark'));
+            els.emotionScore.className = 'badge flex-shrink-0 ' + (info.confidence >= 75 ? 'bg-success text-white' : (info.confidence >= 55 ? 'bg-primary text-white' : 'bg-warning text-dark'));
         } else {
             els.emotionScore.textContent = '--';
             els.emotionScore.className = 'badge bg-secondary flex-shrink-0';
@@ -265,13 +266,20 @@
 
         if (els.panel && els.panelBody && els.videoCol && els.infoCol && els.videoBox) {
             if (state.expandedSize && isActive) {
+                // Tạm gỡ chế độ mini-cam để chế độ Phóng to 860px hiển thị đầy đủ 2 cột
+                els.panel.classList.remove('wc-compact');
+                if (typeof window !== 'undefined' && typeof window.syncWebcamToggleDetailsButton === 'function') {
+                    window.syncWebcamToggleDetailsButton();
+                }
                 els.panel.style.position = 'fixed';
                 els.panel.style.top = '50%';
                 els.panel.style.left = '50%';
+                els.panel.style.right = 'auto';
+                els.panel.style.bottom = 'auto';
                 els.panel.style.transform = 'translate(-50%, -50%)';
                 els.panel.style.width = 'min(860px, 94vw)';
                 els.panel.style.maxHeight = '90vh';
-                els.panel.style.zIndex = '1045';
+                els.panel.style.zIndex = '1065';
                 els.panel.style.boxShadow = '0 1rem 3rem rgba(0, 0, 0, 0.35)';
 
                 els.panelBody.style.maxHeight = 'calc(90vh - 52px)';
@@ -279,15 +287,22 @@
                 els.infoCol.className = 'col-md-5';
                 els.videoBox.style.height = '360px';
                 els.videoBox.style.maxWidth = '100%';
+                state.wasExpandedSize = true;
             } else {
-                els.panel.style.position = '';
-                els.panel.style.top = '';
-                els.panel.style.left = '';
-                els.panel.style.transform = '';
-                els.panel.style.width = '';
-                els.panel.style.maxHeight = '';
-                els.panel.style.zIndex = '9';
-                els.panel.style.boxShadow = '';
+                // Chỉ xóa tọa độ khi vừa thoát chế độ Phóng to, tránh ghi đè vị trí mini-cam người dùng đã kéo thả
+                if (state.wasExpandedSize) {
+                    els.panel.style.position = '';
+                    els.panel.style.top = '';
+                    els.panel.style.left = '';
+                    els.panel.style.right = '20px';
+                    els.panel.style.bottom = '90px';
+                    els.panel.style.transform = '';
+                    els.panel.style.width = '';
+                    els.panel.style.maxHeight = '';
+                    els.panel.style.zIndex = '';
+                    els.panel.style.boxShadow = '';
+                    state.wasExpandedSize = false;
+                }
 
                 els.panelBody.style.maxHeight = '';
                 els.videoCol.className = 'col-12';
