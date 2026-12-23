@@ -124,6 +124,12 @@ namespace DoAnCS.Models
 
         [JsonPropertyName("expectedRows")]
         public List<List<JsonElement>> ExpectedRows { get; set; } = new();
+
+        [JsonPropertyName("hiddenSetupSql")]
+        public string? HiddenSetupSql { get; set; }
+
+        [JsonPropertyName("hiddenExpectedRows")]
+        public List<List<JsonElement>>? HiddenExpectedRows { get; set; }
     }
 
     public class BugHuntBankItem
@@ -320,6 +326,8 @@ namespace DoAnCS.Models
         public List<JsTestCaseItem>? TestCases { get; set; }
         public List<string>? ExpectedColumns { get; set; }
         public List<List<JsonElement>>? ExpectedRows { get; set; }
+        public string? HiddenSetupSql { get; set; }
+        public List<List<JsonElement>>? HiddenExpectedRows { get; set; }
 
         public List<string>? CodeLines { get; set; }
         public List<string>? BugOptions { get; set; }

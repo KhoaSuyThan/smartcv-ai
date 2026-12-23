@@ -314,6 +314,64 @@ public class InterviewFocusModeTests
     }
 
     [Fact]
+    public void GradeCodeChallenge_SqlCoBoDuLieuAn_ChamDungTyLeVaTuongThichNguoc()
+    {
+        var svc = new InterviewQuestionBankService(NullLogger<InterviewQuestionBankService>.Instance);
+
+        var sqlWithHidden = new CodeChallengeStoredItem
+        {
+            Kind = "code_sql",
+            CodeSql = new CodeSqlBankItem
+            {
+                StarterSql = "SELECT 1;",
+                SetupSql = "CREATE TABLE t(a INT);",
+                HiddenSetupSql = "CREATE TABLE t(a INT); INSERT INTO t VALUES (2);",
+                HiddenExpectedRows = new List<List<JsonElement>>()
+            }
+        };
+
+        // Client cố gửi TotalTests = 1 nhưng server có HiddenSetupSql -> vẫn chấm trên mẫu số 2
+        var (partialScore, partialFeedback) = svc.GradeCodeChallenge(sqlWithHidden, new CodeSubmissionItemDto
+        {
+            Kind = "code_sql",
+            SubmittedCode = "SELECT a FROM t;",
+            PassedTests = 1,
+            TotalTests = 1
+        });
+        Assert.Equal(50, partialScore);
+        Assert.Contains("1/2", partialFeedback);
+
+        var (fullScore, fullFeedback) = svc.GradeCodeChallenge(sqlWithHidden, new CodeSubmissionItemDto
+        {
+            Kind = "code_sql",
+            SubmittedCode = "SELECT a FROM t;",
+            PassedTests = 2,
+            TotalTests = 2
+        });
+        Assert.Equal(100, fullScore);
+        Assert.Contains("2/2", fullFeedback);
+
+        // Phiên SQL cũ không có bộ dữ liệu ẩn vẫn chấm 100 khi passed = 1
+        var sqlLegacy = new CodeChallengeStoredItem
+        {
+            Kind = "code_sql",
+            CodeSql = new CodeSqlBankItem
+            {
+                StarterSql = "SELECT 1;",
+                SetupSql = "CREATE TABLE t(a INT);"
+            }
+        };
+        var (legacyScore, _) = svc.GradeCodeChallenge(sqlLegacy, new CodeSubmissionItemDto
+        {
+            Kind = "code_sql",
+            SubmittedCode = "SELECT a FROM t;",
+            PassedTests = 1,
+            TotalTests = 1
+        });
+        Assert.Equal(100, legacyScore);
+    }
+
+    [Fact]
     public async Task UpdateRunProgressAsync_Round1AntiEliminationAndPassAdvance()
     {
         using var db = TestHelpers.CreateInMemoryDb();
