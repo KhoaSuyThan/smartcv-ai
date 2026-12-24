@@ -1288,16 +1288,38 @@
         flex-wrap: wrap;
         gap: 6px;
     }
+    /* Tắt hoàn toàn gạch chân pseudo-element từ _Layout.cshtml trên 3 tab chính & 7 provider pills */
+    #adminAiPage .ai-main-tabs .nav-link::after,
+    #adminAiPage .ai-main-tabs .nav-link::before,
+    #adminAiPage .provider-pill-btn::after,
+    #adminAiPage .provider-pill-btn::before {
+        display: none !important;
+        content: none !important;
+    }
+
+    /* Light Mode (tách riêng với Dark Mode để không đè nhau) */
     #adminAiPage .ai-main-tabs .nav-link {
         border-radius: 8px;
         font-size: 0.875rem;
         font-weight: 600;
-        color: #475569;
+        color: #475569 !important;
+        background: transparent;
         padding: 0.48rem 1.05rem;
+        text-decoration: none !important;
     }
-    #adminAiPage .ai-main-tabs .nav-link.active {
-        background: #2563eb;
-        color: #ffffff;
+    #adminAiPage .ai-main-tabs .nav-link:not(.active):hover {
+        color: #1d4ed8 !important;
+        background: #eff6ff;
+    }
+    #adminAiPage .ai-main-tabs .nav-link.active,
+    #adminAiPage .ai-main-tabs .nav-link.active:hover,
+    #adminAiPage .ai-main-tabs .nav-link.active:focus {
+        background: #2563eb !important;
+        color: #ffffff !important;
+        text-decoration: none !important;
+    }
+    #adminAiPage .ai-main-tabs .nav-link.active i {
+        color: #ffffff !important;
     }
 
     #adminAiPage .ai-route-chain {
@@ -1366,10 +1388,14 @@
         padding: 0.65rem 0.85rem;
     }
 
-    /* Dark mode cho 3 tab mới */
+    /* Dark mode cho 3 tab mới (tách riêng với Light Mode) */
     [data-bs-theme="dark"] #adminAiPage .ai-main-tabs { background: #111827; border-color: #1f2937; }
-    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link { color: #cbd5e1; }
-    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active { background: #2563eb; color: #ffffff; }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link { color: #cbd5e1 !important; background: transparent; }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link:not(.active):hover { color: #93c5fd !important; background: rgba(59, 130, 246, 0.14); }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active,
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active:hover,
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active:focus { background: #2563eb !important; color: #ffffff !important; }
+    [data-bs-theme="dark"] #adminAiPage .ai-main-tabs .nav-link.active i { color: #ffffff !important; }
     [data-bs-theme="dark"] #adminAiPage .ai-route-chain { background: #0f172a; border-color: #334155; }
     [data-bs-theme="dark"] #adminAiPage .ai-route-item { background: #1e293b; border-color: #334155; color: #e2e8f0; }
     [data-bs-theme="dark"] #adminAiPage .ai-route-item.primary { background: rgba(37, 99, 235, 0.2); border-color: #3b82f6; color: #93c5fd; }

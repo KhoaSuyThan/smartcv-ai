@@ -573,7 +573,7 @@
   async function fetchBasicProfile(forceRefetch) {
     if (cachedProfile && !forceRefetch) return cachedProfile;
     try {
-      const resp = await fetch('/api/profile-blocks/basic-profile');
+      const resp = await fetch('/api/profile-blocks/basic-profile', { cache: 'no-store' });
       if (!resp.ok) return null;
       const data = await resp.json();
       if (data && data.success) {
@@ -587,7 +587,7 @@
 
   async function fetchProfileBlocks() {
     try {
-      const resp = await fetch('/api/profile-blocks');
+      const resp = await fetch('/api/profile-blocks', { cache: 'no-store' });
       if (!resp.ok) return;
       const data = await resp.json();
       if (data && data.success) {
@@ -1289,7 +1289,10 @@
         btnRefresh.disabled = true;
         if (icon) icon.classList.add('fa-spin');
         try {
-          const ok = await refreshVaultTab();
+          const [ok] = await Promise.all([
+            refreshVaultTab(),
+            new Promise(resolve => setTimeout(resolve, 350))
+          ]);
           notify(ok ? 'Đã làm mới dữ liệu Kho cá nhân.' : 'Không thể làm mới một số dữ liệu.', ok ? 'success' : 'warning');
         } finally {
           btnRefresh.disabled = false;
