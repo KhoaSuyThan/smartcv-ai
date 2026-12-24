@@ -3016,11 +3016,12 @@
             border: 1px solid #bfdbfe;
             background: #eff6ff;
         }
-        /* Toast thông báo độc lập cho Kho cá nhân */
+        /* Toast thông báo độc lập cho Kho cá nhân (góc trên phải, tránh bị nút AI Chatbot che) */
         .pb-vault-toast-host {
             position: fixed;
+            top: 76px;
             right: 20px;
-            bottom: 48px;
+            bottom: auto;
             z-index: 9999;
             display: flex;
             flex-direction: column;
@@ -3406,13 +3407,73 @@
             border-color: #3b82f6;
             box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
         }
+        /* Light Mode: nút Kho cá nhân (tách riêng rõ với Dark Mode để không đè nhau) */
+        #btnMatchAllResumes {
+            background-color: #ffffff;
+            border-color: #2563eb;
+            color: #2563eb;
+        }
+        #btnMatchAllResumes:hover,
+        #btnMatchAllResumes:focus-visible {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        #btnSaveSelectedToVault {
+            background-color: #ffffff;
+            border-color: #2563eb;
+            color: #2563eb;
+        }
+        #btnSaveSelectedToVault:hover,
+        #btnSaveSelectedToVault:focus-visible {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        #btnRefreshProfileBlocks {
+            background-color: #ffffff;
+            border-color: #64748b;
+            color: #475569;
+        }
+        #btnRefreshProfileBlocks:hover,
+        #btnRefreshProfileBlocks:focus-visible {
+            background-color: #475569;
+            border-color: #475569;
+            color: #ffffff;
+        }
+
+        /* Dark Mode: nút Kho cá nhân (tách riêng rõ với Light Mode) */
         [data-bs-theme="dark"] #btnMatchAllResumes {
-            background: #1e293b !important;
+            background-color: #1e293b;
             border-color: #3b82f6;
             color: #93c5fd;
         }
-        [data-bs-theme="dark"] #btnMatchAllResumes:hover {
-            background: #2563eb !important;
+        [data-bs-theme="dark"] #btnMatchAllResumes:hover,
+        [data-bs-theme="dark"] #btnMatchAllResumes:focus-visible {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] #btnSaveSelectedToVault {
+            background-color: #1e293b;
+            border-color: #3b82f6;
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] #btnSaveSelectedToVault:hover,
+        [data-bs-theme="dark"] #btnSaveSelectedToVault:focus-visible {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] #btnRefreshProfileBlocks {
+            background-color: #1e293b;
+            border-color: #64748b;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] #btnRefreshProfileBlocks:hover,
+        [data-bs-theme="dark"] #btnRefreshProfileBlocks:focus-visible {
+            background-color: #475569;
+            border-color: #64748b;
             color: #ffffff;
         }
         [data-bs-theme="dark"] .pb-role-filter-label {
@@ -4095,7 +4156,7 @@
                                 <button type="button" id="btnMatchBasicProfile" class="btn btn-sm btn-primary flex-grow-1 fw-semibold py-1" style="font-size: 11.5px;">
                                     CV hiện tại
                                 </button>
-                                <button type="button" id="btnMatchAllResumes" class="btn btn-sm btn-outline-primary bg-white flex-grow-1 fw-semibold py-1" style="font-size: 11.5px;">
+                                <button type="button" id="btnMatchAllResumes" class="btn btn-sm btn-outline-primary flex-grow-1 fw-semibold py-1" style="font-size: 11.5px;">
                                     Tất cả CV
                                 </button>
                             </div>

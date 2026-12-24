@@ -5,6 +5,14 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2026-12-24]
+
+- **Vá 3 lỗi giao diện/UX phát hiện khi kiểm thử thực tế (`Views/Admin/GeminiConfig.cshtml`, `Views/Resume/Studio.cshtml`, `wwwroot/js/canvas-studio/studio-profile-blocks.js`, 0 sửa schema DB):**
+  - **Lỗi #1 (`/Admin/GeminiConfig`):** Tách riêng CSS Light Mode và Dark Mode cho thanh 3 tab chính `#adminAiPage .ai-main-tabs`, tắt gạch chân pseudo-element kế thừa từ `_Layout.cshtml` (`::after`/`::before`) và ép chữ + icon màu trắng `#ffffff` rõ nét khi active.
+  - **Lỗi #2 (`/Resume/Studio` — Tab Kho cá nhân):** Gỡ `bg-white` khỏi `#btnMatchAllResumes` (*Tất cả CV*) để không chặn đổi nền xanh khi hover; tách riêng CSS Light Mode & Dark Mode cho `#btnMatchAllResumes`, `#btnSaveSelectedToVault` và `#btnRefreshProfileBlocks`.
+  - **Lỗi #3 (`/Resume/Studio` — nút Làm mới & Toast):** Bổ sung `{ cache: 'no-store' }` cho `/api/profile-blocks/basic-profile` và `/api/profile-blocks`, giữ hiệu ứng xoay icon tối thiểu `350ms`, đồng thời dời `#pbVaultToastHost` lên góc trên phải (`top: 76px; right: 20px`) để không bị nút AI Chatbot che khuất.
+  - **Kiểm thử tự động:** `node --check` OK, 5 bộ Node tests (`32/32` PASS), `dotnet test Tests/DoAnCS.Tests` (`51/51` PASS), `dotnet build -c Release -p:UseAppHost=false` (`0 Warning(s), 0 Error(s)`).
+
 ## [2026-12-23]
 
 - **Mở rộng toàn diện bộ Test Case chấm bài Code (JS, Python, SQL) & kiểm định thực thi tự động 100% (`Data/InterviewBanks/{code_js_bank,code_python_bank,code_sql_bank}.json`, `Models/ViewModels/InterviewBankModels.cs`, `Controllers/InterviewController.cs`, `Services/InterviewQuestionBankService.cs`, `wwwroot/js/interview-code-runner.js`, `Views/Interview/PracticeCode.cshtml`, `tests/{interview_banks.test.mjs,DoAnCS.Tests/InterviewFocusModeTests.cs}`, 0 thay đổi schema DB):**
