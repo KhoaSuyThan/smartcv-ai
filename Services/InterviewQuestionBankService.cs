@@ -435,7 +435,9 @@ namespace DoAnCS.Services
 
             if (stored.Kind == "code_sql" && stored.CodeSql != null)
             {
-                int total = Math.Max(1, submission.TotalTests > 0 ? submission.TotalTests : 1);
+                bool hasHidden = !string.IsNullOrWhiteSpace(stored.CodeSql.HiddenSetupSql)
+                    && stored.CodeSql.HiddenExpectedRows != null;
+                int total = hasHidden ? 2 : 1;
                 int passed = Math.Clamp(submission.PassedTests, 0, total);
                 bool hasSql = !string.IsNullOrWhiteSpace(submission.SubmittedCode)
                     && submission.SubmittedCode.Trim() != stored.CodeSql.StarterSql.Trim();
@@ -446,9 +448,13 @@ namespace DoAnCS.Services
                 }
 
                 int score = (int)Math.Round((double)passed / total * 100.0);
-                string feedback = score == 100
-                    ? "Truy vấn SQL chính xác 100%, khớp hoàn toàn cột và dữ liệu kỳ vọng."
-                    : "Kết quả truy vấn chưa khớp hoàn toàn với bảng dữ liệu kỳ vọng. Xem lại câu SQL chuẩn bên dưới.";
+                string feedback = passed == total
+                    ? (hasHidden
+                        ? $"Truy vấn SQL chính xác 100%, vượt qua toàn bộ {passed}/{total} bộ dữ liệu (bao gồm bộ dữ liệu ẩn)."
+                        : "Truy vấn SQL chính xác 100%, khớp hoàn toàn cột và dữ liệu kỳ vọng.")
+                    : (hasHidden
+                        ? $"Vượt qua {passed}/{total} bộ dữ liệu SQL. Hãy kiểm tra lại điều kiện lọc/JOIN/GROUP BY để khớp cả bộ dữ liệu ẩn."
+                        : "Kết quả truy vấn chưa khớp hoàn toàn với bảng dữ liệu kỳ vọng. Xem lại câu SQL chuẩn bên dưới.");
                 return (score, feedback);
             }
 
