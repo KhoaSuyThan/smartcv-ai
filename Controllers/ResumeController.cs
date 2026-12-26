@@ -711,7 +711,7 @@ namespace DoAnCS.Controllers
 
             // 4. Xóa các bản ghi phụ thuộc gắn cứng ResumeID (FK Restrict / NoAction trên SQL Server)
             var interviewSessions = await _context.InterviewSessions
-                .Where(s => idList.Contains(s.ResumeID))
+                .Where(s => s.ResumeID.HasValue && idList.Contains(s.ResumeID.Value))
                 .ToListAsync();
             if (interviewSessions.Any()) _context.InterviewSessions.RemoveRange(interviewSessions);
 

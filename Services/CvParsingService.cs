@@ -38,7 +38,15 @@ namespace DoAnCS.Services
         // 1. Trích xuất text nguyên bản (giữ nguyên email, phone) qua Python AI FastAPI (cổng 8000)
         public async Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, string? ErrorMessage)> ExtractRawTextFromPdfAsync(Stream pdfStream, string fileName)
         {
+            var res = await ExtractRawTextWithIntegrityFromPdfAsync(pdfStream, fileName);
+            return (res.Success, res.RawText, res.WordCount, res.IsScannedOrEmpty, res.ErrorMessage);
+        }
+
+        // 1b. Trích xuất text PDF kèm báo cáo Lá chắn CV (chữ ẩn, font siêu nhỏ, ngoài trang & Prompt Injection)
+        public async Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, CvIntegrityAuditDto Integrity, string? ErrorMessage)> ExtractRawTextWithIntegrityFromPdfAsync(Stream pdfStream, string fileName)
+        {
             var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
+            var emptyIntegrity = new CvIntegrityAuditDto();
             try
             {
                 var client = _httpClientFactory.CreateClient();
@@ -56,9 +64,11 @@ namespace DoAnCS.Services
                     var result = await response.Content.ReadFromJsonAsync<PyRawExtractResponse>();
                     if (result != null && result.success)
                     {
-                        return (true, result.raw_text ?? "", result.word_count, result.is_scanned_or_empty, result.message);
+                        var (sanitizedText, localAudit) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(result.raw_text ?? "");
+                        var mergedAudit = CvIntegrityAndCascadeHelper.MergeAudits(result.cv_integrity?.ToAuditDto(), localAudit);
+                        return (true, sanitizedText, result.word_count, result.is_scanned_or_empty, mergedAudit, result.message);
                     }
-                    return (false, "", 0, true, result?.error ?? "Lỗi xử lý file PDF từ dịch vụ AI.");
+                    return (false, "", 0, true, emptyIntegrity, result?.error ?? "Lỗi xử lý file PDF từ dịch vụ AI.");
                 }
 
                 // Fallback: Nếu server AI chưa restart và endpoint mới bị 404, dùng endpoint /api/pii/extract-and-anonymize-pdf sẵn có
@@ -78,18 +88,20 @@ namespace DoAnCS.Services
                         if (fbResult != null && fbResult.success)
                         {
                             bool isScan = fbResult.word_count < 20;
-                            return (true, fbResult.clean_text ?? "", fbResult.word_count, isScan, isScan ? "File PDF có thể là ảnh scan." : null);
+                            var (sanitizedText, localAudit) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(fbResult.clean_text ?? "");
+                            var mergedAudit = CvIntegrityAndCascadeHelper.MergeAudits(fbResult.cv_integrity?.ToAuditDto(), localAudit);
+                            return (true, sanitizedText, fbResult.word_count, isScan, mergedAudit, isScan ? "File PDF có thể là ảnh scan." : null);
                         }
                     }
                 }
 
                 _logger.LogWarning("[CvParsingService] Endpoint extract-raw-text trả mã lỗi: {StatusCode}", response.StatusCode);
-                return (false, "", 0, true, $"Dịch vụ Python trả mã lỗi HTTP {(int)response.StatusCode}.");
+                return (false, "", 0, true, emptyIntegrity, $"Dịch vụ Python trả mã lỗi HTTP {(int)response.StatusCode}.");
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "[CvParsingService] Không thể kết nối dịch vụ trích xuất text Python");
-                return (false, "", 0, true, "Không thể kết nối dịch vụ trích xuất PDF (Python AI service tại cổng 8000).");
+                return (false, "", 0, true, emptyIntegrity, "Không thể kết nối dịch vụ trích xuất PDF (Python AI service tại cổng 8000).");
             }
         }
 
@@ -618,6 +630,7 @@ Quy tắc:
             public string? raw_text { get; set; }
             public int word_count { get; set; }
             public bool is_scanned_or_empty { get; set; }
+            public PythonCvIntegrityDto? cv_integrity { get; set; }
             public string? message { get; set; }
             public string? error { get; set; }
         }
@@ -629,6 +642,7 @@ Quy tắc:
             public string? clean_text { get; set; }
             public int word_count { get; set; }
             public string? language { get; set; }
+            public PythonCvIntegrityDto? cv_integrity { get; set; }
             public string? error { get; set; }
         }
     }

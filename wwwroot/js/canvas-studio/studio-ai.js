@@ -1617,6 +1617,22 @@
         }
       });
     }
+
+    // Nút Mở rộng / Thu gọn dùng chung cho các hộp thoại AI nhiều dữ liệu trong Canvas Studio
+    if (!document.body.dataset.scvAiExpandBound) {
+      document.body.dataset.scvAiExpandBound = '1';
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-toggle-modal-expand');
+        if (!btn) return;
+        const dialog = btn.closest('.scv-resizable-ai-modal');
+        if (!dialog) return;
+        const nextExpanded = !dialog.classList.contains('is-modal-expanded');
+        dialog.classList.toggle('is-modal-expanded', nextExpanded);
+        btn.innerHTML = nextExpanded
+          ? '<i class="fa-solid fa-compress"></i><span>Thu gọn</span>'
+          : '<i class="fa-solid fa-expand"></i><span>Mở rộng</span>';
+      });
+    }
   }
 
   Object.assign(Studio, {

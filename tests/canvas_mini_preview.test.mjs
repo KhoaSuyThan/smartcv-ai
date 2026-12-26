@@ -45,11 +45,14 @@ test('1. Cả 20 mẫu JSON trong Data/CanvasTemplates đều biên dịch thàn
   }
 });
 
-test('2. 3 mẫu gốc (modern-minimalist, professional-two-column, creative-timeline) có sampleData đầy đặn (>= 2 kinh nghiệm, >= 4 nhóm kỹ năng)', () => {
+test('2. 3 mẫu gốc (modern-minimalist, professional-two-column, creative-timeline) có sampleData đầy đặn (>= 2 dự án/kinh nghiệm, >= 4 nhóm kỹ năng) và đủ blueprint projects + experience', () => {
   for (const fname of ['modern-minimalist.json', 'professional-two-column.json', 'creative-timeline.json']) {
     const raw = JSON.parse(fs.readFileSync(path.join(templatesDir, fname), 'utf8'));
-    assert.ok(raw.sampleData.sections.experience.items.length >= 2, `${fname} cần >= 2 mốc kinh nghiệm`);
+    const primaryBlock = raw.sampleData.sections.projects || raw.sampleData.sections.experience;
+    assert.ok(primaryBlock && primaryBlock.items.length >= 2, `${fname} cần >= 2 mốc dự án hoặc kinh nghiệm`);
     assert.ok(raw.sampleData.sections.skills.items.length >= 4, `${fname} cần >= 4 mục/nhóm kỹ năng`);
+    const flowKeys = (raw.blueprint?.flows || []).flatMap(fl => (fl.sections || []).map(s => s.sectionKey));
+    assert.ok(flowKeys.includes('projects') && flowKeys.includes('experience'), `${fname} phải giữ sẵn cả blueprint projects và experience`);
   }
 });
 

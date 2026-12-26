@@ -828,10 +828,37 @@
       return page.elements.filter(el => ids.includes(el.id) && !el.isLocked && (!filterType || el.type === filterType));
     }
 
-    // 2. Định dạng Văn bản (Hỗ trợ Bulk Edit đồng loạt cho đa lựa chọn): Bold, Italic, Underline, Chữ hoa/thường
+    // Ngăn các nút định dạng văn bản làm mất vùng bôi đen khi đang sửa chữ inline (contenteditable)
+    ['btnBold', 'btnItalic', 'btnUnderline', 'btnToggleTextCase', 'btnFontSizeDec', 'btnFontSizeInc', 'btnOpenTextColorPopover'].forEach(btnId => {
+      const b = document.getElementById(btnId);
+      if (b) {
+        b.addEventListener('mousedown', (e) => {
+          if (typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+            e.preventDefault();
+          }
+        });
+      }
+    });
+
+    ['toolbarColorPopover', 'colorToolbarPopover'].forEach(popId => {
+      const pop = document.getElementById(popId);
+      if (pop) {
+        pop.addEventListener('mousedown', (e) => {
+          if (e.target && (e.target.id === 'toolbarColorHexInput' || e.target.id === 'colorPopoverHexInput')) return;
+          if (typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+            e.preventDefault();
+          }
+        });
+      }
+    });
+
+    // 2. Định dạng Văn bản (Hỗ trợ cả vùng bôi đen cục bộ trong đoạn lẫn Bulk Edit cho đa lựa chọn): Bold, Italic, Underline, Chữ hoa/thường
     const btnBold = document.getElementById('btnBold');
     if (btnBold) {
       btnBold.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'fontWeight')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allBold = texts.every(el => el.fontWeight === 'bold' || el.fontWeight === '700');
@@ -842,6 +869,9 @@
     const btnItalic = document.getElementById('btnItalic');
     if (btnItalic) {
       btnItalic.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'fontStyle')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allItalic = texts.every(el => el.fontStyle === 'italic');
@@ -852,6 +882,9 @@
     const btnUnderline = document.getElementById('btnUnderline');
     if (btnUnderline) {
       btnUnderline.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'textDecoration')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allUnder = texts.every(el => el.textDecoration === 'underline');
@@ -859,14 +892,18 @@
       });
     }
 
-    // 2.1. Chuyển đổi chữ HOA / Viết Hoa Đầu Từ / Câu thường (Aa — hỗ trợ cả 1 & nhiều text)
+    // 2.1. Chuyển đổi chữ HOA / Viết Hoa Đầu Từ / Câu thường (Aa — hỗ trợ đoạn bôi đen cục bộ, 1 & nhiều text)
     const btnToggleCase = document.getElementById('btnToggleTextCase');
     if (btnToggleCase) {
       btnToggleCase.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('case')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text').filter(el => (el.text || '').trim().length > 0);
         if (texts.length === 0) return;
 
         const beforeSnap = takeSnapshot();
+        const rt = window.StudioRichText;
         const toTitleCase = (s) => s.replace(/(^|[\s\n•\-])(\S)/g, (m, p1, p2) => p1 + p2.toUpperCase());
         const toSentenceCase = (s) => {
           const lower = s.toLowerCase();
@@ -875,26 +912,34 @@
 
         texts.forEach(el => {
           const raw = el.text || '';
-          const isAllUpper = raw === raw.toUpperCase() && raw !== raw.toLowerCase();
-          let nextText;
-          if (!isAllUpper && raw !== toTitleCase(raw.toLowerCase())) {
-            nextText = raw.toUpperCase();
-          } else if (isAllUpper) {
-            nextText = toTitleCase(raw.toLowerCase());
+          if (rt && typeof rt.hasValidRuns === 'function' && rt.hasValidRuns(el) && typeof rt.transformCaseInRange === 'function') {
+            rt.transformCaseInRange(el, 0, raw.length);
           } else {
-            nextText = toSentenceCase(raw);
+            const isAllUpper = raw === raw.toUpperCase() && raw !== raw.toLowerCase();
+            let nextText;
+            if (!isAllUpper && raw !== toTitleCase(raw.toLowerCase())) {
+              nextText = raw.toUpperCase();
+            } else if (isAllUpper) {
+              nextText = toTitleCase(raw.toLowerCase());
+            } else {
+              nextText = toSentenceCase(raw);
+            }
+            el.text = nextText;
           }
 
-          el.text = nextText;
           el.isPlaceholder = false;
           const node = document.getElementById(`node_${el.id}`);
           if (node) {
-            node.textContent = nextText;
+            if (rt && typeof rt.renderElementContent === 'function') {
+              rt.renderElementContent(node, el);
+            } else {
+              node.textContent = el.text;
+            }
             node.classList.remove('is-placeholder-node');
           }
           if (el.binding?.target && window.CanvasDataAdapter?.setNestedValue) {
             const wrapper = { general: appState.generalData, sections: appState.sectionsData };
-            window.CanvasDataAdapter.setNestedValue(wrapper, el.binding.target, nextText);
+            window.CanvasDataAdapter.setNestedValue(wrapper, el.binding.target, el.text);
             appState.generalData = wrapper.general;
             appState.sectionsData = wrapper.sections;
           }
@@ -925,7 +970,14 @@
       inputTextColor.addEventListener('focus', () => { if (!colorEditSnap) colorEditSnap = takeSnapshot(); });
       inputTextColor.addEventListener('input', (e) => {
         if (!colorEditSnap) colorEditSnap = takeSnapshot();
-        applyFormattingToSelected('color', e.target.value, { skipUndo: true });
+        const hasInline = typeof Studio.getActiveInlineRange === 'function' && !!Studio.getActiveInlineRange();
+        if (hasInline && typeof Studio.applyInlineRangeAction === 'function') {
+          const typingHex = document.activeElement &&
+            (document.activeElement.id === 'toolbarColorHexInput' || document.activeElement.id === 'colorPopoverHexInput');
+          Studio.applyInlineRangeAction('style', 'color', e.target.value, { skipUndo: true, keepExternalFocus: typingHex });
+        } else {
+          applyFormattingToSelected('color', e.target.value, { skipUndo: true });
+        }
         if (barTextColor) barTextColor.style.background = e.target.value;
       });
       inputTextColor.addEventListener('change', () => {
@@ -1495,8 +1547,10 @@
           el.textAlign = 'left';
           el.color = baseColor;
           el.backgroundColor = 'transparent';
+          delete el.runs;
           const node = document.getElementById(`node_${el.id}`);
           if (node) {
+            node.textContent = el.text || '';
             node.style.fontFamily = baseFont;
             node.style.fontWeight = 'normal';
             node.style.fontStyle = 'normal';
@@ -1675,6 +1729,14 @@
       el[actualProp] = value;
       changedAny = true;
 
+      // Khi chỉnh định dạng cho CẢ KHUNG chữ -> xóa override cùng thuộc tính trong el.runs (giữ các thuộc tính cục bộ khác)
+      const rt = window.StudioRichText;
+      const clearedInlineOverride = el.type === 'text' && Array.isArray(el.runs) && el.runs.length > 0 &&
+        ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'color'].includes(actualProp);
+      if (clearedInlineOverride && rt && typeof rt.clearStyleOverrideInRuns === 'function') {
+        rt.clearStyleOverrideInRuns(el, actualProp);
+      }
+
       const node = document.getElementById(`node_${el.id}`);
       if (node) {
         if (actualProp === 'fontFamily') node.style.fontFamily = value;
@@ -1691,6 +1753,9 @@
             const iconEl = node.querySelector('i');
             if (iconEl) iconEl.style.color = value;
           }
+        }
+        if (clearedInlineOverride && rt && typeof rt.renderElementContent === 'function') {
+          rt.renderElementContent(node, el);
         }
         if (actualProp === 'fill' || actualProp === 'backgroundColor') {
           const isGrad = typeof value === 'string' && value.includes('gradient(');
@@ -1788,9 +1853,19 @@
     const selectFontSidebar = document.getElementById('selectFontFamilySidebar');
 
     if (el.type === 'text') {
-      if (selectFont && el.fontFamily) selectFont.value = el.fontFamily;
+      // Nếu đang đặt con trỏ hoặc bôi đen bên trong đoạn văn bản -> hiển thị định dạng tại đúng vị trí đó
+      const rt = window.StudioRichText;
+      const inlineSel = appState.inlineSelection && appState.inlineSelection.elementId === el.id
+        ? appState.inlineSelection
+        : null;
+      const rangeFmt = (inlineSel && rt && typeof rt.getRangeFormatState === 'function')
+        ? rt.getRangeFormatState(el, inlineSel.start, inlineSel.end)
+        : null;
 
-      const fs = el.fontSize || 12;
+      const displayFont = rangeFmt?.fontFamily || el.fontFamily;
+      if (selectFont && displayFont) selectFont.value = displayFont;
+
+      const fs = rangeFmt?.fontSize || el.fontSize || 12;
       if (selectSize) {
         const fsStr = Math.round(fs).toString();
         let hasOpt = Array.from(selectSize.options).some(o => o.value === fsStr);
@@ -1823,18 +1898,19 @@
       if (sliderLetterS) sliderLetterS.value = ls;
       if (inputLetterSNum) inputLetterSNum.value = ls;
 
-      if (btnBold) btnBold.classList.toggle('active', el.fontWeight === 'bold' || el.fontWeight === '700');
-      if (btnItalic) btnItalic.classList.toggle('active', el.fontStyle === 'italic');
-      if (btnUnderline) btnUnderline.classList.toggle('active', el.textDecoration === 'underline');
+      if (btnBold) btnBold.classList.toggle('active', rangeFmt ? rangeFmt.isBold : (el.fontWeight === 'bold' || el.fontWeight === '700'));
+      if (btnItalic) btnItalic.classList.toggle('active', rangeFmt ? rangeFmt.isItalic : (el.fontStyle === 'italic'));
+      if (btnUnderline) btnUnderline.classList.toggle('active', rangeFmt ? rangeFmt.isUnderline : (el.textDecoration === 'underline'));
 
       const curAlign = (el.textAlign || 'left').toLowerCase();
       Object.entries(alignBtns).forEach(([k, b]) => {
         if (b) b.classList.toggle('active', k === curAlign);
       });
 
-      if (el.color && el.color.startsWith('#')) {
-        if (barTextColor) barTextColor.style.background = el.color;
-        if (inputTextColor) inputTextColor.value = el.color;
+      const displayColor = rangeFmt?.color || el.color;
+      if (displayColor && displayColor.startsWith('#')) {
+        if (barTextColor) barTextColor.style.background = displayColor;
+        if (inputTextColor) inputTextColor.value = displayColor;
       }
       if (el.backgroundColor && el.backgroundColor !== 'transparent') {
         if (barBgColor) {
@@ -2133,10 +2209,16 @@
           appState.theme,
           { headingFont: newFont, bodyFont: newFont }
         );
-        // Bảo đảm mọi phần tử text (kể cả phần tử tự thêm) đều đồng bộ theo font toàn CV
+        // Bảo đảm mọi phần tử text (kể cả phần tử tự thêm & runs cục bộ) đều đồng bộ theo font toàn CV
+        const rt = window.StudioRichText;
         (appState.documentData.pages || []).forEach(pg => {
           (pg.elements || []).forEach(el => {
-            if (el.type === 'text') el.fontFamily = newFont;
+            if (el.type === 'text') {
+              el.fontFamily = newFont;
+              if (rt && typeof rt.clearStyleOverrideInRuns === 'function') {
+                rt.clearStyleOverrideInRuns(el, 'fontFamily');
+              }
+            }
           });
         });
         renderA4Pages();
@@ -2151,8 +2233,12 @@
       syncCanvaFontPickerUi(newFont);
     }
 
-    // THANH TRÊN (NAVBAR FORMAT): Chỉ chỉnh cho phần tử đơn hoặc nhóm đang chọn (nếu không chọn gì thì chỉnh toàn CV)
+    // THANH TRÊN (NAVBAR FORMAT): Ưu tiên vùng đang bôi đen cục bộ; nếu không thì chỉnh phần tử/nhóm đang chọn (hoặc toàn CV)
     function applyContextualFontChange(newFont) {
+      if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('style', 'fontFamily', newFont)) {
+        if (fontToolbar) fontToolbar.value = newFont;
+        return;
+      }
       const selIds = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds : [];
       const selected = getSelectedElement();
       if (selected || selIds.length > 0) {
@@ -2256,6 +2342,17 @@
     }
 
     function applyGlobalOrSelectedTypography(prop, val, isFromSliderInput) {
+      // Nếu đang bôi đen 1 phần văn bản và chỉnh cỡ chữ -> chỉ áp dụng đúng cho đoạn bôi đen đó
+      if (prop === 'fontSize' && typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+        if (isFromSliderInput) {
+          beginTypoBatch();
+          Studio.applyInlineRangeAction('style', 'fontSize', val, { skipUndo: true, keepExternalFocus: true });
+        } else {
+          Studio.applyInlineRangeAction('style', 'fontSize', val);
+        }
+        return;
+      }
+
       const selIds = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds : [];
       const hasSelection = selIds.length > 0 || !!getSelectedElement();
       if (hasSelection) {

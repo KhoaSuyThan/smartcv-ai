@@ -96,6 +96,8 @@ BEGIN
         [LevelStreakRequired] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_Streak] DEFAULT (2),
         [RequireMultiRound] BIT NOT NULL CONSTRAINT [DF_InterviewConfigs_MultiRound] DEFAULT (0),
         [EnableEmotionTracking] BIT NOT NULL CONSTRAINT [DF_InterviewConfigs_Emotion] DEFAULT (1),
+        [EnterpriseMaxOutCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_EntMaxOutCount] DEFAULT (3),
+        [EnterpriseMaxOutSeconds] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_EntMaxOutSec] DEFAULT (30),
         [UpdatedBy] INT NULL,
         [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_InterviewConfigs_UpdatedAt] DEFAULT (GETUTCDATE())
     );

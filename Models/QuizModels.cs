@@ -13,10 +13,17 @@ namespace DoAnCS.Models
         public string CorrectAnswer { get; set; } = string.Empty; // A, B, C, D
         public string Explanation { get; set; } = string.Empty;
         public string Topic { get; set; } = string.Empty;
+        // SMARTCV-82: Metadata nguồn kiểm chứng & mức Bloom (optional để tương thích ngược)
+        public long? QuestionItemId { get; set; }
+        public string? BankId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
+        public byte? DifficultyLevel { get; set; }
     }
 
     /// <summary>
-    /// Metadata đóng gói giải thích và chủ đề câu hỏi lưu vào cột Feedback của InterviewMessages
+    /// Metadata đóng gói giải thích, chủ đề và nguồn tham khảo lưu vào cột Feedback của InterviewMessages
     /// Định dạng JSON có version (v: 1) giúp tái sử dụng cấu trúc DB hiện tại mà không cần sửa schema
     /// </summary>
     public class QuizFeedbackMetadata
@@ -24,6 +31,11 @@ namespace DoAnCS.Models
         public int V { get; set; } = 1;
         public string Topic { get; set; } = string.Empty;
         public string Explanation { get; set; } = string.Empty;
+        public long? QuestionItemId { get; set; }
+        public string? BankId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
     }
 
     /// <summary>
@@ -111,5 +123,10 @@ namespace DoAnCS.Models
         public string? Explanation { get; set; }
         public string? Topic { get; set; }
         public bool? IsCorrect { get; set; }
+        public long? QuestionItemId { get; set; }
+        public string? BankId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
     }
 }

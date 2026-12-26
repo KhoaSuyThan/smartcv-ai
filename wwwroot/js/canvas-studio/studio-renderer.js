@@ -604,14 +604,18 @@
         node.appendChild(svg);
       }
     } else if (el.type === 'text') {
-      // Giải mã HTML entities phổ biến (&amp; -> &) trước khi gán textContent (vẫn an toàn chống XSS 100%)
-      const rawText = typeof el.text === 'string' ? el.text : '';
-      node.textContent = rawText
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'");
+      // Dựng nội dung văn bản (hỗ trợ cả văn bản thuần lẫn các đoạn con định dạng riêng el.runs, an toàn XSS 100%)
+      if (window.StudioRichText && typeof window.StudioRichText.renderElementContent === 'function') {
+        window.StudioRichText.renderElementContent(node, el);
+      } else {
+        const rawText = typeof el.text === 'string' ? el.text : '';
+        node.textContent = rawText
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'");
+      }
       node.style.fontSize = `${el.fontSize || 12}px`;
       node.style.fontWeight = el.fontWeight || 'normal';
       node.style.fontFamily = el.fontFamily || 'Inter, sans-serif';
@@ -1278,6 +1282,7 @@
     appState.selectedElementIds = [];
     appState.singleChildOverride = false;
     appState.selectedPageId = null;
+    appState.inlineSelection = null;
 
     document.querySelectorAll('.cv-bound-node').forEach(n => {
       n.classList.remove('selected', 'multi-selected', 'in-selected-group');
@@ -1473,7 +1478,11 @@
         probe.style.fontStyle = el.fontStyle || 'normal';
         probe.style.lineHeight = el.lineHeight ? String(el.lineHeight) : 'normal';
         probe.style.letterSpacing = el.letterSpacing !== undefined ? `${el.letterSpacing}px` : 'normal';
-        probe.textContent = el.text || ' ';
+        if (window.StudioRichText && typeof window.StudioRichText.renderElementContent === 'function' && window.StudioRichText.hasValidRuns(el)) {
+          window.StudioRichText.renderElementContent(probe, el);
+        } else {
+          probe.textContent = el.text || ' ';
+        }
 
         const domH = probe.scrollHeight;
         if (domH && domH > 0) {

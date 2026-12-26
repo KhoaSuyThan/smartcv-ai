@@ -54,6 +54,10 @@ namespace DoAnCS.Models
         public bool RequireMultiRound { get; set; } = false;
         public bool EnableEmotionTracking { get; set; } = true;
 
+        // 6. Quy chế Chống gian lận PV Online Doanh nghiệp (khóa tập trung bởi Admin — PHẦN IV)
+        public int EnterpriseMaxOutCount { get; set; } = 3;
+        public int EnterpriseMaxOutSeconds { get; set; } = 30;
+
         public int? UpdatedBy { get; set; }
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }

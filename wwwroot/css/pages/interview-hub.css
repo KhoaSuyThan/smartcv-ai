@@ -387,6 +387,88 @@
     padding: 0.9rem 1rem;
 }
 
+/* Thanh 2 tab chuyển giữa Phỏng vấn 2 vòng đầy đủ và Luyện đơn */
+.scv-iv-practice .scv-iv-mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    border-radius: 12px;
+    padding: 5px;
+    margin-bottom: 1rem;
+}
+
+.scv-iv-practice .scv-iv-mode-tab {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--scv-text-secondary);
+    border-radius: 9px;
+    padding: 0.65rem 0.9rem;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.scv-iv-practice .scv-iv-mode-tab:hover:not(:disabled) {
+    color: var(--scv-text);
+    background-color: var(--scv-surface);
+}
+
+.scv-iv-practice .scv-iv-mode-tab.is-active {
+    background-color: var(--scv-surface);
+    border-color: var(--scv-accent);
+    color: var(--scv-text);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+}
+
+.scv-iv-practice .scv-iv-mode-tab:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.scv-iv-practice .scv-iv-mode-tab-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background-color: var(--scv-accent-soft);
+    color: var(--scv-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.scv-iv-practice .scv-iv-mode-tab.is-active .scv-iv-mode-tab-icon {
+    background-color: var(--scv-accent);
+    color: #ffffff;
+}
+
+.scv-iv-practice .scv-iv-locked-duration {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background-color: var(--scv-surface-muted);
+    border: 1px solid var(--scv-border);
+    color: var(--scv-text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 575.98px) {
+    .scv-iv-practice .scv-iv-mode-tabs {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* 4 Thẻ chọn hình thức phỏng vấn dạng ngang (Horizontal Card giống CoverLetter) */
 .scv-iv-page .card-radio-input {
     display: none;

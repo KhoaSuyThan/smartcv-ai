@@ -91,6 +91,12 @@
                     <i class="fas fa-layer-group me-2"></i> Phiên 2 Vòng
                 </a>
             }
+            else if (ViewBag.DrillRunId is int drillRunIdQuiz && drillRunIdQuiz > 0)
+            {
+                <a asp-action="Run" asp-route-id="@drillRunIdQuiz" class="btn btn-primary px-3 rounded-pill shadow-sm fw-semibold">
+                    <i class="fas fa-rotate-right me-2"></i> Về Phiên 2 Vòng làm lại
+                </a>
+            }
             <a asp-action="Practice" class="btn btn-outline-secondary px-4 rounded-pill shadow-sm bg-white">
                 <i class="fas fa-arrow-left me-2"></i> Quay lại
             </a>
@@ -488,6 +494,35 @@
                                         </div>
                                     </div>
                                 }
+
+                                @* SMARTCV-82: Nguồn tham khảo chính thống, nhãn Bloom & nút Báo lỗi câu hỏi (chỉ hiện sau nộp bài) *@
+                                <div class="mt-2 pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small scv-no-print">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(q.BloomLevel))
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis border">Bloom: @q.BloomLevel</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(q.SourceUrl))
+                                        {
+                                            <a href="@q.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-medium">
+                                                <i class="fas fa-book-open me-1"></i>@(q.SourceName ?? "Nguồn tham khảo chính thống")
+                                                <i class="fas fa-external-link-alt ms-1" style="font-size: 0.7rem;"></i>
+                                            </a>
+                                        }
+                                    </div>
+                                    @if (q.QuestionItemId.HasValue || !string.IsNullOrWhiteSpace(q.BankId))
+                                    {
+                                        <button type="button"
+                                                class="btn btn-outline-danger btn-sm py-0 px-2 scv-btn-report-q"
+                                                data-q-item-id="@(q.QuestionItemId?.ToString() ?? "")"
+                                                data-q-bank-key="@(q.BankId ?? "")"
+                                                data-q-session-id="@Model.SessionID"
+                                                data-q-title="@(q.Topic ?? $"Câu {q.QuestionIndex}")"
+                                                style="font-size: 0.75rem;">
+                                            <i class="fas fa-flag me-1"></i>Báo lỗi câu hỏi
+                                        </button>
+                                    }
+                                </div>
                             }
                         </div>
                     }
@@ -1349,6 +1384,38 @@
 </style>
 
 @section Scripts {
+@if (isCompleted)
+{
+    @await Html.PartialAsync("_QuestionReportModal")
+    <script>
+        (function () {
+            document.addEventListener('click', function (e) {
+                var btn = e.target.closest('.scv-btn-report-q');
+                if (!btn || typeof window.scvOpenReportQuestionModal !== 'function') return;
+                window.scvOpenReportQuestionModal({
+                    questionItemId: btn.dataset.qItemId ? parseInt(btn.dataset.qItemId, 10) : null,
+                    bankKey: btn.dataset.qBankKey || null,
+                    sessionId: btn.dataset.qSessionId ? parseInt(btn.dataset.qSessionId, 10) : null,
+                    title: btn.dataset.qTitle || 'Câu hỏi Trắc nghiệm IT'
+                });
+            });
+            // SMARTCV-81: Tự đánh dấu hoàn thành ngày trên Lộ trình 7 ngày khi bài ôn nhanh đạt >= 60đ
+            var isDrill = @((ViewBag.IsDrillSession is bool dFlag && dFlag) ? "true" : "false");
+            var rmDay = @((ViewBag.RoadmapDay is int rDay && rDay > 0) ? rDay : 0);
+            var scorePct = @(Model.OverallScore ?? 0);
+            var uid = @(ViewBag.CurrentUserId is int uVal ? uVal : 0);
+            if (isDrill && rmDay > 0 && scorePct >= 60 && uid > 0) {
+                try {
+                    var key = 'scv_roadmap_done_u_' + uid;
+                    var arr = JSON.parse(localStorage.getItem(key) || '[]');
+                    var set = new Set(Array.isArray(arr) ? arr.map(Number) : []);
+                    set.add(rmDay);
+                    localStorage.setItem(key, JSON.stringify(Array.from(set)));
+                } catch (e) {}
+            }
+        })();
+    </script>
+}
     <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     <script>
         // Hàm khởi tạo toàn diện giao diện làm bài thi trắc nghiệm (Chạy an toàn sau khi toàn bộ script deferred như jQuery & Bootstrap đã nạp xong)
@@ -1596,7 +1663,8 @@
                     }
                 }
 
-                if (window.SmartCvFocusMode) {
+                var isDrillQuiz = @((ViewBag.IsDrillSession is bool dr && dr) ? "true" : "false");
+                if (window.SmartCvFocusMode && !isDrillQuiz) {
                     quizFocusGuard = window.SmartCvFocusMode.init(Object.assign({}, quizFocusConfig, {
                         onStart: function (info) {
                             startQuizCountdown(info && typeof info.remainingSeconds === 'number' ? info.remainingSeconds : initialRemainingSeconds);

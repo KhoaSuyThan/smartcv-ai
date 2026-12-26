@@ -15,9 +15,18 @@ import io
 import hmac
 import hashlib
 import threading
+import asyncio
+import socket
+from collections import OrderedDict
 from pathlib import Path
 import edge_tts
-from pii_extractor import extract_text_adaptive, anonymize_text
+from pii_extractor import (
+    extract_text_adaptive,
+    extract_text_and_audit_pdf,
+    sanitize_cv_prompt_injection_text,
+    anonymize_text,
+)
+from code_evidence_engine import analyze_code_evidence
 from ats_scorer import score_ats_candidate
 from candidate_job_matcher import (
     CandidateJobMatchRequest,
@@ -469,17 +478,24 @@ async def extract_and_anonymize_pdf(
         pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
 
         def _process_pdf_pii():
-            raw_text = extract_text_adaptive(pdf_bytes)
+            audit = extract_text_and_audit_pdf(pdf_bytes)
+            raw_text = str(audit.get("raw_text") or "")
             github_urls = extract_github_urls_from_pdf(raw_text, pdf_bytes)
             clean_result = anonymize_text(raw_text)
             vector = None
             if include_vector and clean_result["clean_text"]:
                 embedding = model.encode(clean_result["clean_text"], convert_to_tensor=False)
                 vector = embedding.tolist()
-            return clean_result, vector, github_urls
+            cv_integrity = {
+                "status": audit.get("integrity_status", "clean"),
+                "stripped_count": int(audit.get("stripped_count") or 0),
+                "stripped_char_count": int(audit.get("stripped_char_count") or 0),
+                "findings": audit.get("findings") or [],
+            }
+            return clean_result, vector, github_urls, cv_integrity
 
         # PERF-02: Chạy xử lý PDF & embedding nặng CPU trên threadpool tránh block event loop
-        clean_result, vector, github_urls = await run_in_threadpool(_process_pdf_pii)
+        clean_result, vector, github_urls, cv_integrity = await run_in_threadpool(_process_pdf_pii)
 
         return {
             "success": True,
@@ -488,7 +504,8 @@ async def extract_and_anonymize_pdf(
             "github_urls": github_urls,
             "language": clean_result["language"],
             "word_count": clean_result["word_count"],
-            "vector": vector
+            "vector": vector,
+            "cv_integrity": cv_integrity,
         }
     except HTTPException:
         raise
@@ -500,7 +517,8 @@ async def extract_and_anonymize_pdf(
             "github_urls": [],
             "language": "unknown",
             "word_count": 0,
-            "vector": None
+            "vector": None,
+            "cv_integrity": {"status": "clean", "stripped_count": 0, "stripped_char_count": 0, "findings": []},
         }
 
 # --- Endpoint: Nhận file PDF, bóc tách text nguyên bản (KHÔNG che PII) phục vụ Import vào CV Builder ---
@@ -510,12 +528,13 @@ async def extract_raw_text(
 ):
     """
     Bóc tách text nguyên bản từ file PDF (hỗ trợ layout 1 cột và 2 cột thích ứng),
-    giữ nguyên thông tin liên hệ (Email, Phone, Links) của người dùng để nạp vào CV Builder.
-    Kiểm tra chất lượng text để phát hiện PDF scan hoặc file rỗng.
+    giữ nguyên thông tin liên hệ (Email, Phone, Links) của người dùng để nạp vào CV Builder
+    đồng thời kiểm định tính toàn vẹn CV (tước chữ ẩn & Prompt Injection).
     """
     try:
         pdf_bytes = await read_upload_limited(file, MAX_PDF_UPLOAD_BYTES, "PDF")
-        raw_text = await run_in_threadpool(extract_text_adaptive, pdf_bytes)
+        audit = await run_in_threadpool(extract_text_and_audit_pdf, pdf_bytes)
+        raw_text = str(audit.get("raw_text") or "")
 
         # Chuẩn hóa khoảng trắng dư thừa
         normalized_text = re.sub(r'[ \t]+', ' ', raw_text)
@@ -533,6 +552,12 @@ async def extract_raw_text(
             "raw_text": normalized_text,
             "word_count": word_count,
             "is_scanned_or_empty": is_scanned_or_empty,
+            "cv_integrity": {
+                "status": audit.get("integrity_status", "clean"),
+                "stripped_count": int(audit.get("stripped_count") or 0),
+                "stripped_char_count": int(audit.get("stripped_char_count") or 0),
+                "findings": audit.get("findings") or [],
+            },
             "message": "Cảnh báo: Tệp PDF có quá ít văn bản nhận diện được (< 20 từ), có thể là ảnh scan chưa qua OCR. Vui lòng tải lên tệp PDF xuất trực tiếp từ Word, Canva hoặc LinkedIn." if is_scanned_or_empty else "Thành công"
         }
     except HTTPException:
@@ -945,10 +970,11 @@ class AtsEvaluateRequest(BaseModel):
 def api_ats_evaluate(req: AtsEvaluateRequest):
     """
     Chấm điểm nhanh 1 cặp CV - JD cho Canvas Studio (Semantic ONNX + Proven/Unverified/Keyword Gap).
-    Chạy 100% cục bộ bằng mô hình ONNX, không tốn token LLM.
+    Tự động lọc câu lệnh Prompt Injection trong văn bản CV trước khi chấm điểm (0 token LLM).
     """
     t0 = time.time()
-    cv_text = (req.cv_text or "").strip()
+    cv_text_raw = (req.cv_text or "").strip()
+    cv_text, cv_inj_findings = sanitize_cv_prompt_injection_text(cv_text_raw)
     jd_text = (req.jd_text or "").strip()
     if len(cv_text) < 20:
         raise HTTPException(status_code=400, detail="Nội dung CV quá ngắn để phân tích ATS.")
@@ -997,7 +1023,54 @@ def api_ats_evaluate(req: AtsEvaluateRequest):
         "summary": ats_eval["summary"],
         "recommendation": ats_eval["recommendation"],
         "evaluated_skills_count": len(hard_skills),
+        "cv_integrity": {
+            "status": "sanitized_threat" if cv_inj_findings else "clean",
+            "stripped_count": len(cv_inj_findings),
+            "findings": cv_inj_findings,
+        },
     }
+
+
+# =========================================================================
+# ENDPOINT PHÂN TÍCH BẰNG CHỨNG MÃ NGUỒN GIT (AST + HYBRID BM25/ONNX + MUTATOR)
+# =========================================================================
+class GitCodeFileInput(BaseModel):
+    repo: str
+    commit_sha: str = ""
+    path: str
+    content: str
+
+
+class GitCodeEvidenceRequest(BaseModel):
+    files: List[GitCodeFileInput]
+    required_skills: List[str] = []
+    optional_skills: List[str] = []
+
+
+@app.post("/api/git/analyze-code-evidence")
+def api_git_analyze_code_evidence(req: GitCodeEvidenceRequest):
+    """
+    Phân tách AST/hàm đa ngôn ngữ giữ số dòng thật (Lstart-Lend), truy xuất bằng chứng 3 mức
+    bằng Role-aware Hybrid BM25 + ONNX MiniLM, sinh câu hỏi Live Code đột biến,
+    tính Cross-Repo Stylometry và quét rò rỉ Secret / Indirect Prompt Injection.
+    """
+    raw_files = [
+        {
+            "repo": f.repo,
+            "commit_sha": f.commit_sha,
+            "path": f.path,
+            "content": (f.content or "")[:45000],
+        }
+        for f in (req.files or [])[:16]
+        if f.path and f.content
+    ]
+    return analyze_code_evidence(
+        files=raw_files,
+        required_skills=req.required_skills or [],
+        optional_skills=req.optional_skills or [],
+        embed_model=model,
+        mode="hybrid",
+    )
 
 # =========================================================================
 # ENDPOINT MỚI: SPEECH-TO-TEXT (NHẬN DẠNG GIỌNG NÓI TIẾNG VIỆT QUA FASTER-WHISPER)
@@ -1029,30 +1102,36 @@ async def api_transcribe_audio():
     )
 
 # =========================================================================
-# ENDPOINT MỚI: TEXT-TO-SPEECH (TỔNG HỢP GIỌNG ĐỌC NEURAL TTS QUA EDGE-TTS)
+# ENDPOINT TEXT-TO-SPEECH 2 TẦNG (EDGE NEURAL IPv4 -> GOOGLE TTS FALLBACK)
 # =========================================================================
 TTS_ALLOWED_VOICES = {
     "vi-VN-HoaiMyNeural",
     "vi-VN-NamMinhNeural",
     "en-US-JennyNeural",
-    "en-US-GuyNeural"
+    "en-US-AriaNeural",
+    "en-US-GuyNeural",
 }
-TTS_ALLOWED_RATES = {"-20%", "-10%", "+0%", "+10%", "+20%"}
+TTS_ALLOWED_RATES = {"-20%", "-10%", "+0%", "+10%", "+15%", "+20%"}
 TTS_MAX_TEXT_LENGTH = 1500
 
-# Cấu hình bộ nhớ đệm (Cache) cho TTS
+# Cache đĩa (giữ cho /api/speech/synthesize) + Cache LRU RAM 100 mục (cho /api/tts/speak)
 TTS_CACHE_DIR = Path(__file__).resolve().parent / "cache" / "tts"
 TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-TTS_CACHE_MAX_FILES = 500  # Giới hạn tối đa 500 file audio trên ổ cứng để tránh đầy đĩa
+TTS_CACHE_MAX_FILES = 500
+
+_TTS_RAM_CACHE: "OrderedDict[str, tuple[bytes, str]]" = OrderedDict()
+_TTS_RAM_CACHE_LOCK = threading.Lock()
+_TTS_RAM_MAX_ITEMS = 100
+_EDGE_COOLDOWN_UNTIL = 0.0
+_VI_ACCENT_RE = re.compile(r"[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]", re.IGNORECASE)
+
 
 def cleanup_tts_cache_if_needed():
     """Tự động dọn dẹp các tệp audio cũ nếu vượt quá giới hạn lưu trữ."""
     try:
         files = list(TTS_CACHE_DIR.glob("*.mp3"))
         if len(files) > TTS_CACHE_MAX_FILES:
-            # Sắp xếp theo thời gian sửa đổi (cũ nhất lên đầu)
             files.sort(key=lambda f: f.stat().st_mtime)
-            # Xóa bớt các tệp cũ nhất để duy trì 90% dung lượng
             remove_count = max(1, len(files) - int(TTS_CACHE_MAX_FILES * 0.9))
             for f in files[:remove_count]:
                 try:
@@ -1062,20 +1141,214 @@ def cleanup_tts_cache_if_needed():
     except Exception as ex:
         print(f"⚠️ [TTS Cache Cleanup Warning] Không thể dọn dẹp cache: {ex}")
 
+
+def _clean_text_for_tts(raw: str) -> str:
+    """Làm sạch ký hiệu Markdown/code fence/mã commit (@sha) trước khi đọc để giọng đọc tự nhiên."""
+    s = (raw or "").strip()
+    s = re.sub(r"```[\s\S]*?```", " ", s)
+    s = re.sub(r"\(@[0-9a-f]{5,40}\)", "", s, flags=re.IGNORECASE)
+    s = s.replace("`", " ").replace("**", " ").replace("__", " ")
+    s = re.sub(r"https?://\S+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:950]
+
+
+def _split_tts_chunks(text: str, max_len: int = 175) -> List[str]:
+    """Tách văn bản thành các đoạn <= max_len theo dấu câu để Google TTS đọc mượt không bị cắt."""
+    parts = re.split(r"(?<=[.!?;:\n])\s+", text.strip())
+    chunks: List[str] = []
+    buf = ""
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        if len(p) > max_len:
+            words = p.split()
+            for w in words:
+                if len(buf) + len(w) + 1 <= max_len:
+                    buf = f"{buf} {w}".strip()
+                else:
+                    if buf:
+                        chunks.append(buf)
+                    buf = w[:max_len]
+        elif len(buf) + len(p) + 1 <= max_len:
+            buf = f"{buf} {p}".strip()
+        else:
+            if buf:
+                chunks.append(buf)
+            buf = p
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
+async def _synthesize_edge_tts(clean_text: str, voice: str, rate: str) -> bytes:
+    """Tầng 1: Microsoft Edge Neural TTS ép IPv4 (tránh chậm DNS/IPv6 hoặc đứt 1006), timeout 14s."""
+    async def _run() -> bytes:
+        connector = None
+        try:
+            import aiohttp
+            connector = aiohttp.TCPConnector(family=socket.AF_INET)
+            communicate = edge_tts.Communicate(clean_text, voice=voice, rate=rate, connector=connector)
+        except Exception:
+            communicate = edge_tts.Communicate(clean_text, voice=voice, rate=rate)
+
+        try:
+            audio_chunks: List[bytes] = []
+            async for chunk in communicate.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    audio_chunks.append(chunk["data"])
+            return b"".join(audio_chunks)
+        finally:
+            if connector is not None:
+                await connector.close()
+
+    return await asyncio.wait_for(_run(), timeout=14.0)
+
+
+async def _synthesize_google_tts(clean_text: str, is_vi: bool) -> bytes:
+    """Tầng 2 (Fallback server-side < 0.6s): Google TTS tiếng Việt/Anh chuẩn, cắt đoạn <= 175 ký tự rồi ghép MP3."""
+    lang = "vi" if is_vi else "en"
+    chunks = _split_tts_chunks(clean_text, max_len=175)
+    out = bytearray()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            for seg in chunks:
+                resp = await client.get(
+                    "https://translate.google.com/translate_tts",
+                    params={"ie": "UTF-8", "client": "tw-ob", "tl": lang, "q": seg},
+                    headers=headers,
+                )
+                if resp.status_code == 200 and resp.content and len(resp.content) > 200:
+                    out.extend(resp.content)
+        return bytes(out)
+    except ImportError:
+        import urllib.parse
+        import urllib.request
+
+        def _fetch_sync() -> bytes:
+            buf = bytearray()
+            for seg in chunks:
+                qs = urllib.parse.urlencode({"ie": "UTF-8", "client": "tw-ob", "tl": lang, "q": seg})
+                req = urllib.request.Request(
+                    f"https://translate.google.com/translate_tts?{qs}",
+                    headers=headers,
+                )
+                with urllib.request.urlopen(req, timeout=6.0) as r:
+                    data = r.read()
+                    if data and len(data) > 200:
+                        buf.extend(data)
+            return bytes(buf)
+
+        return await run_in_threadpool(_fetch_sync)
+
+
+async def _synthesize_two_tier_tts(clean_text: str, voice: str, rate: str, is_vi: bool) -> tuple[bytes, str]:
+    """Chạy Neural TTS 2 tầng: Edge Neural IPv4 (circuit breaker 60s khi lỗi) -> fallback Google TTS server-side."""
+    global _EDGE_COOLDOWN_UNTIL
+    audio_bytes = b""
+    engine_used = "edge-neural"
+    now_ts = time.time()
+
+    if now_ts >= _EDGE_COOLDOWN_UNTIL:
+        try:
+            audio_bytes = await _synthesize_edge_tts(clean_text, voice, rate)
+        except asyncio.TimeoutError:
+            print(f"[TTS] Edge Neural timeout (>14s) cho {voice}, fallback Google TTS...")
+        except Exception as ex:
+            _EDGE_COOLDOWN_UNTIL = time.time() + 60.0
+            print(f"[TTS] Edge Neural lỗi ({type(ex).__name__}), tạm fallback Google TTS 60s...")
+
+    if not audio_bytes:
+        engine_used = "google-fallback"
+        audio_bytes = await _synthesize_google_tts(clean_text, is_vi=is_vi)
+
+    return audio_bytes, engine_used
+
+
+class TtsSpeakRequest(BaseModel):
+    text: str
+    gender: str = "female"  # female | male
+    rate: str = "+0%"       # -10% | +0% | +15%
+
+
+@app.post("/api/tts/speak")
+async def api_tts_speak(req: TtsSpeakRequest):
+    """
+    Sinh âm thanh MP3 song ngữ Việt-Anh 2 tầng (Edge Neural IPv4 -> Google TTS fallback server-side),
+    tự làm sạch Markdown/commit hash, LRU RAM cache 100 mục, trả header X-TTS-Engine & X-TTS-Voice.
+    """
+    clean_text = _clean_text_for_tts(req.text)
+    if len(clean_text) < 2:
+        raise HTTPException(status_code=400, detail="Nội dung cần đọc quá ngắn.")
+
+    is_vi = bool(_VI_ACCENT_RE.search(clean_text))
+    is_male = (req.gender or "").strip().lower() == "male"
+    if is_vi:
+        voice = "vi-VN-NamMinhNeural" if is_male else "vi-VN-HoaiMyNeural"
+    else:
+        voice = "en-US-GuyNeural" if is_male else "en-US-AriaNeural"
+
+    rate = (req.rate or "+0%").strip()
+    if not re.fullmatch(r"[+-]\d{1,2}%", rate):
+        rate = "+0%"
+
+    cache_key = hashlib.sha256(f"{voice}|{rate}|{clean_text}".encode("utf-8")).hexdigest()
+    with _TTS_RAM_CACHE_LOCK:
+        if cache_key in _TTS_RAM_CACHE:
+            _TTS_RAM_CACHE.move_to_end(cache_key)
+            cached_bytes, cached_engine = _TTS_RAM_CACHE[cache_key]
+            return Response(
+                content=cached_bytes,
+                media_type="audio/mpeg",
+                headers={
+                    "X-Cache": "HIT",
+                    "X-TTS-Engine": cached_engine,
+                    "X-TTS-Voice": voice,
+                },
+            )
+
+    try:
+        audio_bytes, engine_used = await _synthesize_two_tier_tts(clean_text, voice, rate, is_vi=is_vi)
+    except Exception as ex:
+        raise HTTPException(status_code=502, detail=f"Dịch vụ TTS tạm thời không khả dụng: {ex}")
+
+    if not audio_bytes:
+        raise HTTPException(status_code=502, detail="Không nhận được dữ liệu âm thanh từ dịch vụ TTS.")
+
+    with _TTS_RAM_CACHE_LOCK:
+        _TTS_RAM_CACHE[cache_key] = (audio_bytes, engine_used)
+        _TTS_RAM_CACHE.move_to_end(cache_key)
+        while len(_TTS_RAM_CACHE) > _TTS_RAM_MAX_ITEMS:
+            _TTS_RAM_CACHE.popitem(last=False)
+
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={
+            "X-Cache": "MISS",
+            "X-TTS-Engine": engine_used,
+            "X-TTS-Voice": voice,
+        },
+    )
+
+
 class TtsSynthesizeRequest(BaseModel):
     text: str
     voice: Optional[str] = "vi-VN-HoaiMyNeural"
     rate: Optional[str] = "+0%"
 
+
 @app.post("/api/speech/synthesize")
 async def api_synthesize_speech(req: TtsSynthesizeRequest):
     """
-    Tiếp nhận văn bản câu hỏi phỏng vấn, kiểm tra allowlist và tổng hợp giọng đọc
-    Neural AI chất lượng cao (MP3) thông qua edge-tts.
-    Tích hợp bộ nhớ đệm (Cache) theo SHA256(voice|rate|text) để phản hồi tức thì (<20ms).
-    Đo đạc chính xác thời điểm chunk đầu tiên và tổng thời gian tạo audio.
+    Endpoint tương thích ngược (/api/speech/synthesize) đã nâng cấp lên cơ chế 2 tầng
+    (Edge Neural IPv4 -> Google TTS fallback) kết hợp bộ nhớ đệm đĩa SHA256.
     """
-    clean_text = (req.text or "").strip()
+    clean_text = _clean_text_for_tts(req.text or "")
     if not clean_text:
         raise HTTPException(status_code=400, detail="Văn bản cần đọc không được để trống.")
 
@@ -1096,24 +1369,19 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
     if rate not in TTS_ALLOWED_RATES:
         raise HTTPException(
             status_code=400,
-            detail="Tốc độ đọc (rate) không nằm trong danh sách cho phép (-20%, -10%, +0%, +10%, +20%)."
+            detail="Tốc độ đọc (rate) không nằm trong danh sách cho phép (-20%, -10%, +0%, +10%, +15%, +20%)."
         )
 
-    # 1. Chuẩn hóa chuỗi văn bản (gộp khoảng trắng liên tiếp) để tăng tỷ lệ cache hit
     norm_text = re.sub(r'\s+', ' ', clean_text).strip()
-
-    # 2. Tạo khóa băm SHA256 dựa trên: voice + rate + norm_text
     cache_raw_key = f"{voice}|{rate}|{norm_text}"
     cache_hash = hashlib.sha256(cache_raw_key.encode("utf-8")).hexdigest()
     cache_file = TTS_CACHE_DIR / f"{cache_hash}.mp3"
 
     t0 = time.time()
 
-    # 3. Kiểm tra Cache HIT -> Phản hồi tức thì
     if cache_file.exists() and cache_file.stat().st_size > 0:
         try:
             audio_bytes = cache_file.read_bytes()
-            # Cập nhật mtime để thuật toán dọn dẹp nhận biết file vừa được sử dụng
             try:
                 cache_file.touch(exist_ok=True)
             except Exception:
@@ -1127,6 +1395,8 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
                 media_type="audio/mpeg",
                 headers={
                     "X-Cache": "HIT",
+                    "X-TTS-Engine": "disk-cache",
+                    "X-TTS-Voice": voice,
                     "X-Response-Time-Ms": str(elapsed),
                     "X-Audio-Bytes": str(len(audio_bytes))
                 }
@@ -1134,30 +1404,18 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
         except Exception as read_ex:
             print(f"⚠️ [TTS Cache Read Warning] Đọc file cache thất bại, chuyển sang tạo mới: {read_ex}")
 
-    # 4. Cache MISS -> Gọi edge-tts, đo thời gian nhận chunk đầu tiên và lưu cache
     try:
-        communicate = edge_tts.Communicate(clean_text, voice, rate=rate)
-        audio_buffer = io.BytesIO()
-        t_first_chunk = None
-
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                if t_first_chunk is None:
-                    t_first_chunk = round((time.time() - t0) * 1000, 2)
-                audio_buffer.write(chunk["data"])
-
-        audio_bytes = audio_buffer.getvalue()
-        if not audio_bytes or len(audio_bytes) == 0:
+        is_vi = voice.lower().startswith("vi-") or bool(_VI_ACCENT_RE.search(norm_text))
+        audio_bytes, engine_used = await _synthesize_two_tier_tts(norm_text, voice, rate, is_vi=is_vi)
+        if not audio_bytes:
             raise HTTPException(
                 status_code=502,
                 detail="Dịch vụ TTS không tạo được luồng âm thanh."
             )
 
         elapsed = round((time.time() - t0) * 1000, 2)
-        chunk_info = f"chunk_1={t_first_chunk}ms, " if t_first_chunk is not None else ""
-        print(f"✨ [TTS Cache MISS] [{voice}] {chunk_info}tổng={elapsed}ms, {len(audio_bytes)} bytes (key: {cache_hash[:8]})")
+        print(f"✨ [TTS Cache MISS] [{voice}/{engine_used}] tổng={elapsed}ms, {len(audio_bytes)} bytes (key: {cache_hash[:8]})")
 
-        # Lưu cache dạng atomic (ghi vào .tmp rồi rename để không tạo file hỏng)
         try:
             temp_cache_file = cache_file.with_suffix(".tmp")
             temp_cache_file.write_bytes(audio_bytes)
@@ -1171,7 +1429,9 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
             media_type="audio/mpeg",
             headers={
                 "X-Cache": "MISS",
-                "X-First-Chunk-Ms": str(t_first_chunk or 0),
+                "X-TTS-Engine": engine_used,
+                "X-TTS-Voice": voice,
+                "X-First-Chunk-Ms": str(elapsed),
                 "X-Response-Time-Ms": str(elapsed),
                 "X-Audio-Bytes": str(len(audio_bytes))
             }
@@ -1180,8 +1440,7 @@ async def api_synthesize_speech(req: TtsSynthesizeRequest):
     except HTTPException:
         raise
     except Exception as ex:
-        # Bảo vệ quyền riêng tư: Ghi log mã lỗi và thời gian, tuyệt đối không log nội dung văn bản
-        print(f"❌ Lỗi tổng hợp giọng nói edge-tts: {type(ex).__name__}: {str(ex)}")
+        print(f"❌ Lỗi tổng hợp giọng nói TTS 2 tầng: {type(ex).__name__}: {str(ex)}")
         raise HTTPException(
             status_code=502,
             detail="Không thể tạo giọng đọc trực tuyến. Vui lòng đọc câu hỏi trên màn hình."

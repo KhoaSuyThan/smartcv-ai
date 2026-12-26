@@ -1,0 +1,855 @@
+@model List<DoAnCS.Controllers.TemplateAdminRowVm>
+@{
+    ViewData["Title"] = "Quản lý mẫu CV";
+    int totalCount = ViewBag.TotalCount is int tc ? tc : Model.Count;
+    int activeCount = ViewBag.ActiveCount is int ac ? ac : Model.Count(x => x.IsActive);
+    int hiddenCount = ViewBag.HiddenCount is int hc ? hc : Model.Count(x => !x.IsActive);
+    int totalUsage = ViewBag.TotalUsage is int tu ? tu : Model.Sum(x => x.UsageCount);
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string statusFilter = ViewBag.StatusFilter as string ?? "all";
+    string layoutFilter = ViewBag.LayoutFilter as string ?? "";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : 1;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : Model.Count;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    var layoutOptions = ViewBag.LayoutOptions as List<string> ?? new List<string>();
+    var badgeOptions = ViewBag.BadgeOptions as List<string> ?? new List<string>();
+    string templatesPreviewJson = ViewBag.TemplatesPreviewJson as string ?? "[]";
+
+    // Bộ danh mục chuẩn khớp với bộ lọc kho mẫu CV
+    var standardCategories = new[] { "IT", "Thực tập / Fresher", "Chuẩn ATS", "Hiện đại", "Tối giản", "Chuyên nghiệp" };
+    // Bộ 11 Google Fonts chuẩn đã nạp sẵn trong Canvas Studio
+    var standardFonts = new (string Value, string Label)[]
+    {
+        ("Inter, sans-serif", "Inter (Hiện đại, sắc nét)"),
+        ("Be Vietnam Pro, sans-serif", "Be Vietnam Pro (Chuẩn tiếng Việt)"),
+        ("Roboto, sans-serif", "Roboto (Phổ biến, dễ đọc)"),
+        ("Open Sans, sans-serif", "Open Sans (Sạch sẽ, trung tính)"),
+        ("Nunito, sans-serif", "Nunito (Mềm mại, thân thiện)"),
+        ("Montserrat, sans-serif", "Montserrat (Mạnh mẽ, tiêu đề đẹp)"),
+        ("Poppins, sans-serif", "Poppins (Hình học hiện đại)"),
+        ("Raleway, sans-serif", "Raleway (Thanh mảnh, sáng tạo)"),
+        ("Lora, serif", "Lora (Serif trang nhã)"),
+        ("Merriweather, serif", "Merriweather (Serif cổ điển)"),
+        ("Playfair Display, serif", "Playfair Display (Serif sang trọng)")
+    };
+    var colorSwatches = new[]
+    {
+        "#1e40af", "#2563eb", "#0284c7", "#0d9488", "#059669",
+        "#0f172a", "#334155", "#7c3aed", "#dc2626", "#ea580c"
+    };
+}
+
+@section Styles {
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:wght@400;500;600;700&family=Raleway:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+        /* Khung ảnh thu nhỏ A4 thật ngay trong từng hàng bảng */
+        .tpl-row-thumb-wrap {
+            width: 52px;
+            height: 74px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+            flex-shrink: 0;
+        }
+        .tpl-row-thumb-wrap .a4-preview-frame {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+        .tpl-admin-row {
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+        .tpl-admin-row:hover {
+            background-color: #f8fafc;
+        }
+
+        /* Khung Live Preview A4 lớn bên trái Modal — tự co vừa khít chiều cao màn hình, không thanh cuộn */
+        .tpl-modal-preview-col {
+            background: #f1f5f9;
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0.75rem 1rem;
+        }
+        .tpl-modal-preview-sheet {
+            height: min(64vh, 450px);
+            aspect-ratio: 210 / 297;
+            max-width: 100%;
+            background: #ffffff;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.16);
+            overflow: hidden;
+            position: relative;
+        }
+        .tpl-color-swatch {
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            padding: 0;
+        }
+        .tpl-color-swatch:hover:not(:disabled) {
+            transform: scale(1.12);
+        }
+        .tpl-color-swatch.active {
+            border-color: #0f172a;
+            box-shadow: 0 0 0 2px #ffffff inset;
+        }
+        .tpl-color-swatch:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        .tpl-cat-check-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem 1rem;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 0.45rem 0.75rem;
+        }
+        #templateDetailModal .form-label {
+            margin-bottom: 0.2rem;
+            font-size: 0.78rem;
+        }
+
+        /* Toast nổi cục bộ cho trang Quản trị Mẫu CV */
+        .tpl-admin-toast-host {
+            position: fixed;
+            right: 20px;
+            bottom: 20px;
+            z-index: 1095;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .tpl-admin-toast {
+            min-width: 260px;
+            max-width: 420px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #ffffff;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            opacity: 0;
+            transform: translateY(8px);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+        .tpl-admin-toast.show { opacity: 1; transform: translateY(0); }
+        .tpl-admin-toast.is-success { background: #059669; }
+        .tpl-admin-toast.is-danger { background: #dc2626; }
+        .tpl-admin-toast.is-warning { background: #d97706; }
+        .tpl-admin-toast.is-info { background: #2563eb; }
+
+        /* Hỗ trợ đầy đủ Dark Mode (giữ nguyên giấy A4 trắng thật nhờ force-light-card) */
+        [data-bs-theme="dark"] .tpl-admin-page h1,
+        [data-bs-theme="dark"] .tpl-admin-page .tpl-name-title {
+            color: #f8fafc !important;
+        }
+        [data-bs-theme="dark"] .tpl-admin-row:hover {
+            background-color: rgba(51, 65, 85, 0.45);
+        }
+        [data-bs-theme="dark"] .tpl-row-thumb-wrap {
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .tpl-modal-preview-col {
+            background: #0f172a;
+            border-right-color: #334155;
+        }
+        [data-bs-theme="dark"] .tpl-modal-preview-sheet {
+            border-color: #475569;
+        }
+        [data-bs-theme="dark"] .tpl-cat-check-grid {
+            background: #0f172a;
+            border-color: #334155;
+        }
+        [data-bs-theme="dark"] .tpl-color-swatch.active {
+            border-color: #f8fafc;
+            box-shadow: 0 0 0 2px #0f172a inset;
+        }
+        [data-bs-theme="dark"] .tpl-admin-pagination-bar {
+            background-color: #1e293b !important;
+            border-top-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] .tpl-layout-badge {
+            background-color: #1e293b !important;
+            color: #e2e8f0 !important;
+            border-color: #334155 !important;
+        }
+        [data-bs-theme="dark"] #tplPreviewUsageBadge {
+            background-color: #1e293b !important;
+            color: #cbd5e1 !important;
+            border-color: #334155 !important;
+        }
+
+        @@media (max-width: 991.98px) {
+            .tpl-modal-preview-col {
+                border-right: none;
+                border-bottom: 1px solid #e2e8f0;
+            }
+            [data-bs-theme="dark"] .tpl-modal-preview-col {
+                border-bottom-color: #334155;
+            }
+        }
+    </style>
+}
+
+<div class="container-fluid px-3 px-lg-4 py-4 tpl-admin-page" style="max-width: 1320px;">
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold text-dark mb-1">
+                <i class="fa-solid fa-layer-group text-primary me-2"></i>Quản lý mẫu CV trực tuyến
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem bản xem trước A4 &amp; chi tiết mẫu, hoặc bấm nút <strong>Sửa</strong> để chỉnh sửa trực tiếp.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalCount mẫu</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Đang bật: @activeCount</span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2">Đang ẩn: @hiddenCount</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">Lượt dùng: @totalUsage</span>
+        </div>
+    </div>
+
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo tên mẫu, mã mẫu (key), nhóm chuyên môn..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(statusFilter == "all")">Tất cả trạng thái</option>
+                    <option value="active" selected="@(statusFilter == "active")">Đang bật</option>
+                    <option value="hidden" selected="@(statusFilter == "hidden")">Đang ẩn</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Bố cục</label>
+                <select name="layout" class="form-select form-select-sm">
+                    <option value="">Tất cả bố cục</option>
+                    @foreach (var opt in layoutOptions)
+                    {
+                        var layoutLabel = opt switch
+                        {
+                            "single-column" => "1 cột",
+                            "two-column" => "2 cột",
+                            "sidebar-left" => "Cột trái",
+                            "sidebar-right" => "Cột phải",
+                            "timeline" => "Dòng thời gian",
+                            _ => opt
+                        };
+                        <option value="@opt" selected="@(string.Equals(layoutFilter, opt, StringComparison.OrdinalIgnoreCase))">@layoutLabel</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
+                </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || statusFilter != "all" || !string.IsNullOrWhiteSpace(layoutFilter))
+                {
+                    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng danh sách mẫu CV kèm Live Preview A4 thu nhỏ -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th style="width: 72px;">Mẫu A4</th>
+                        <th>Tên mẫu CV</th>
+                        <th style="width: 190px;">Nhóm / Phong cách</th>
+                        <th style="width: 110px;">Bố cục</th>
+                        <th style="width: 150px;">Nhãn</th>
+                        <th style="width: 85px;" class="text-center">Lượt dùng</th>
+                        <th style="width: 105px;" class="text-center">Trạng thái</th>
+                        <th style="width: 145px;" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-5">Không tìm thấy mẫu CV nào phù hợp bộ lọc.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var row in Model)
+                        {
+                            var layoutText = row.LayoutType switch
+                            {
+                                "single-column" => "1 cột",
+                                "two-column" => "2 cột",
+                                "sidebar-left" => "Cột trái",
+                                "sidebar-right" => "Cột phải",
+                                "timeline" => "Dòng thời gian",
+                                _ => row.LayoutType
+                            };
+                            <tr class="tpl-admin-row"
+                                data-tpl-id="@row.Id"
+                                data-id="@row.Id"
+                                data-key="@row.TemplateKey"
+                                data-name="@row.TemplateName"
+                                data-category="@row.IndustryCategory"
+                                data-layout="@row.LayoutType"
+                                data-badge="@row.Badge"
+                                data-font="@row.PrimaryFont"
+                                data-color="@row.AccentColor"
+                                data-desc="@row.Description"
+                                data-sort="@row.SortOrder"
+                                data-usage="@row.UsageCount"
+                                data-active="@(row.IsActive ? "true" : "false")"
+                                title="Nhấp để xem trước mẫu A4 và thông tin chi tiết">
+                                <td class="text-center fw-semibold text-muted">@row.SortOrder</td>
+                                <td>
+                                    <div class="tpl-row-thumb-wrap force-light-card" data-bs-theme="light">
+                                        <div class="a4-preview-frame" data-a4-preview-key="@row.TemplateKey"></div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="rounded-circle border flex-shrink-0"
+                                              style="width: 12px; height: 12px; background-color: @row.AccentColor;"
+                                              title="Màu nhấn: @row.AccentColor"></span>
+                                        <div>
+                                            <div class="fw-semibold text-dark tpl-name-title">@row.TemplateName</div>
+                                            <div class="small text-muted"><code>@row.TemplateKey</code></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="small">@row.IndustryCategory</td>
+                                <td><span class="badge bg-light text-dark border tpl-layout-badge">@layoutText</span></td>
+                                <td><span class="badge bg-primary-subtle text-primary">@row.Badge</span></td>
+                                <td class="text-center fw-semibold">@row.UsageCount</td>
+                                <td class="text-center">
+                                    @if (row.IsActive)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đang bật</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Đang ẩn</span>
+                                    }
+                                </td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button"
+                                                class="btn btn-outline-primary btn-edit-tpl"
+                                                data-id="@row.Id"
+                                                title="Vào thẳng chế độ chỉnh sửa">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Sửa
+                                        </button>
+                                        <button type="button"
+                                                class="btn @(row.IsActive ? "btn-outline-secondary" : "btn-outline-success") btn-toggle-tpl"
+                                                data-id="@row.Id"
+                                                title="@(row.IsActive ? "Ẩn mẫu khỏi kho tạo CV" : "Bật hiển thị cho ứng viên")">
+                                            <i class="fa-solid @(row.IsActive ? "fa-eye-slash" : "fa-eye")"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (totalPages > 1)
+        {
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 border-top bg-light tpl-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> mẫu (Trang @currentPage / @totalPages)
+                </div>
+                <nav aria-label="Phân trang mẫu CV">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-layout="@layoutFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = 1; p <= totalPages; p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="Index"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-status="@statusFilter"
+                                   asp-route-layout="@layoutFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Index"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-layout="@layoutFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal 2 cột: Trái = Live Preview A4 trực tiếp | Phải = Xem chi tiết hoặc Chỉnh sửa 2 bước -->
+<div class="modal fade" id="templateDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <div class="modal-header border-bottom px-3 py-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h5 class="modal-title fw-bold mb-0 fs-6" id="tplModalTitle">Chi tiết mẫu CV</h5>
+                    <span class="badge bg-light text-dark border tpl-layout-badge" id="tplModalModeBadge">Chế độ xem</span>
+                    <small class="text-muted ms-1">Mã mẫu: <code id="editTplKeyLabel"></code></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-0">
+                <div class="row g-0">
+                    <!-- Cột trái: Live Preview A4 giống hệt kho mẫu ứng viên -->
+                    <div class="col-lg-5 tpl-modal-preview-col">
+                        <div class="w-100 d-flex align-items-center justify-content-between mb-2 px-1" style="max-width: 330px;">
+                            <span class="small fw-semibold text-secondary">
+                                <i class="fa-solid fa-eye me-1 text-primary"></i>Xem trước trực tiếp (A4)
+                            </span>
+                            <span class="badge bg-white text-secondary border small" id="tplPreviewUsageBadge">0 lượt dùng</span>
+                        </div>
+                        <div class="tpl-modal-preview-sheet force-light-card" data-bs-theme="light" id="tplModalPreviewSheet"></div>
+                    </div>
+
+                    <!-- Cột phải: Thông tin & Form chỉnh sửa chuẩn (Checkbox / Dropdown) -->
+                    <div class="col-lg-7 px-3 py-3">
+                        <input type="hidden" id="editTplId" />
+                        <div class="row g-2">
+                            <div class="col-md-9">
+                                <label class="form-label fw-semibold">Tên mẫu hiển thị <span class="text-danger">*</span></label>
+                                <input type="text" id="editTplName" class="form-control form-control-sm tpl-editable" maxlength="150" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold">Thứ tự</label>
+                                <input type="number" id="editTplSort" class="form-control form-control-sm tpl-editable" min="0" max="999" />
+                            </div>
+
+                            <!-- Nhóm / Phong cách dùng Checkbox chuẩn -->
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Nhóm / Phong cách (khớp bộ lọc trang Tạo CV)</label>
+                                <div class="tpl-cat-check-grid" id="editTplCatGrid">
+                                    @foreach (var cat in standardCategories)
+                                    {
+                                        var cid = "cat_" + Math.Abs(cat.GetHashCode()).ToString("X");
+                                        <div class="form-check mb-0">
+                                            <input class="form-check-input tpl-cat-checkbox tpl-editable" type="checkbox" value="@cat" id="@cid" />
+                                            <label class="form-check-label small" for="@cid">@cat</label>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Nhãn nổi bật dùng Dropdown -->
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Nhãn nổi bật (Badge)</label>
+                                <select id="editTplBadge" class="form-select form-select-sm tpl-editable">
+                                    @foreach (var b in badgeOptions)
+                                    {
+                                        <option value="@b">@b</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <!-- Bố cục dùng Dropdown tiếng Việt -->
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Bố cục (Layout)</label>
+                                <select id="editTplLayout" class="form-select form-select-sm tpl-editable">
+                                    <option value="single-column">1 cột (single-column)</option>
+                                    <option value="two-column">2 cột (two-column)</option>
+                                    <option value="sidebar-left">Cột trái (sidebar-left)</option>
+                                    <option value="sidebar-right">Cột phải (sidebar-right)</option>
+                                    <option value="timeline">Dòng thời gian (timeline)</option>
+                                    <option value="modern-grid">Lưới hiện đại (modern-grid)</option>
+                                </select>
+                            </div>
+
+                            <!-- Font chữ chính dùng Dropdown 11 Google Fonts chuẩn -->
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Font chữ chính</label>
+                                <select id="editTplFont" class="form-select form-select-sm tpl-editable">
+                                    @foreach (var f in standardFonts)
+                                    {
+                                        <option value="@f.Value">@f.Label</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <!-- Màu nhấn dùng bảng 10 màu + color picker -->
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Màu nhấn</label>
+                                <div class="input-group input-group-sm mb-1">
+                                    <input type="color" id="editTplColorPicker" class="form-control form-control-color tpl-editable" style="max-width: 40px;" />
+                                    <input type="text" id="editTplColor" class="form-control" readonly />
+                                </div>
+                                <div class="d-flex flex-wrap gap-1" id="editTplSwatches">
+                                    @foreach (var hex in colorSwatches)
+                                    {
+                                        <button type="button"
+                                                class="tpl-color-swatch tpl-editable"
+                                                data-hex="@hex"
+                                                style="background-color: @hex;"
+                                                title="@hex"></button>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Mô tả ngắn</label>
+                                <textarea id="editTplDesc" class="form-control form-control-sm tpl-editable" rows="2" maxlength="500"></textarea>
+                            </div>
+
+                            <div class="col-12 pt-1">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input tpl-editable" type="checkbox" id="editTplActive" checked />
+                                    <label class="form-check-label small fw-semibold" for="editTplActive">Hiển thị mẫu này trên trang Tạo CV của ứng viên</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal" id="btnModalClose">Đóng</button>
+                <div class="d-flex gap-2">
+                    <!-- Nút hiện ở Chế độ Xem: bấm vào để mở khóa sang Chế độ Sửa -->
+                    <button type="button" class="btn btn-sm btn-primary px-4" id="btnSwitchToEdit">
+                        <i class="fa-solid fa-pen-to-square me-1"></i>Chỉnh sửa mẫu này
+                    </button>
+                    <!-- Nút hiện ở Chế độ Sửa -->
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnCancelEdit">Hủy sửa</button>
+                    <button type="button" class="btn btn-sm btn-primary px-4 d-none" id="btnSaveTemplate">
+                        <i class="fa-solid fa-floppy-disk me-1"></i>Lưu thay đổi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-rich-text.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/canvas-mini-preview.js" asp-append-version="true"></script>
+    <script>
+        window.SMARTCV_ADMIN_TEMPLATES = @Html.Raw(templatesPreviewJson);
+
+        (function () {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            const modalEl = document.getElementById('templateDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+            const previewSheet = document.getElementById('tplModalPreviewSheet');
+            const colorPicker = document.getElementById('editTplColorPicker');
+            const colorInput = document.getElementById('editTplColor');
+            const fontSelect = document.getElementById('editTplFont');
+
+            let currentRowEl = null;
+            let currentBaseTpl = null;
+            let isEditMode = false;
+
+            // Toast cục bộ tự hoạt động độc lập (fallback mượt nếu _Layout chưa định nghĩa scvShowToast)
+            function showAdminToast(message, type = 'info') {
+                if (typeof window.scvShowToast === 'function') {
+                    window.scvShowToast(message, type);
+                    return;
+                }
+                let host = document.getElementById('tplAdminToastHost');
+                if (!host) {
+                    host = document.createElement('div');
+                    host.id = 'tplAdminToastHost';
+                    host.className = 'tpl-admin-toast-host';
+                    document.body.appendChild(host);
+                }
+                const kind = ['success', 'danger', 'warning', 'info'].includes(type) ? type : 'info';
+                const icon = kind === 'success' ? 'fa-circle-check'
+                    : (kind === 'danger' ? 'fa-circle-xmark'
+                        : (kind === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-info'));
+                const el = document.createElement('div');
+                el.className = `tpl-admin-toast is-${kind}`;
+                el.setAttribute('role', 'status');
+                el.innerHTML = `<i class="fa-solid ${icon}"></i><span></span>`;
+                el.querySelector('span').textContent = String(message || '');
+                host.appendChild(el);
+                requestAnimationFrame(() => el.classList.add('show'));
+                setTimeout(() => {
+                    el.classList.remove('show');
+                    setTimeout(() => el.remove(), 220);
+                }, 3200);
+            }
+
+            // Render toàn bộ thumbnail A4 nhỏ trong bảng ngay khi tải trang
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.CanvasMiniPreview && Array.isArray(window.SMARTCV_ADMIN_TEMPLATES)) {
+                    window.CanvasMiniPreview.renderAll(window.SMARTCV_ADMIN_TEMPLATES);
+                }
+            });
+
+            function ensureSelectOption(selectEl, value, label) {
+                if (!selectEl || !value) return;
+                if (!Array.from(selectEl.options).some(o => o.value.toLowerCase() === value.toLowerCase())) {
+                    const opt = document.createElement('option');
+                    opt.value = value;
+                    opt.textContent = label || value;
+                    selectEl.appendChild(opt);
+                }
+                const matched = Array.from(selectEl.options).find(o => o.value.toLowerCase() === value.toLowerCase());
+                if (matched) selectEl.value = matched.value;
+            }
+
+            function setModalMode(editMode) {
+                isEditMode = !!editMode;
+                document.getElementById('tplModalTitle').textContent = isEditMode ? 'Chỉnh sửa mẫu CV' : 'Chi tiết mẫu CV';
+                const modeBadge = document.getElementById('tplModalModeBadge');
+                if (modeBadge) {
+                    modeBadge.textContent = isEditMode ? 'Đang chỉnh sửa' : 'Chế độ xem';
+                    modeBadge.className = isEditMode
+                        ? 'badge bg-primary-subtle text-primary border border-primary-subtle'
+                        : 'badge bg-light text-dark border tpl-layout-badge';
+                }
+
+                // Khóa/mở khóa toàn bộ điều khiển form
+                document.querySelectorAll('#templateDetailModal .tpl-editable').forEach(el => {
+                    el.disabled = !isEditMode;
+                });
+
+                document.getElementById('btnSwitchToEdit').classList.toggle('d-none', isEditMode);
+                document.getElementById('btnCancelEdit').classList.toggle('d-none', !isEditMode);
+                document.getElementById('btnSaveTemplate').classList.toggle('d-none', !isEditMode);
+            }
+
+            function syncColorUi(hex) {
+                const safeHex = /^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex.toLowerCase() : '#2563eb';
+                colorInput.value = safeHex;
+                colorPicker.value = safeHex;
+                document.querySelectorAll('.tpl-color-swatch').forEach(sw => {
+                    sw.classList.toggle('active', (sw.dataset.hex || '').toLowerCase() === safeHex);
+                });
+            }
+
+            // Dựng lại Live Preview A4 trong Modal tức thì theo màu nhấn & font đang chọn (truyền registry để bỏ qua cache)
+            function renderModalLivePreview() {
+                if (!previewSheet || !currentBaseTpl || !window.CanvasMiniPreview) return;
+                const clone = JSON.parse(JSON.stringify(currentBaseTpl));
+                const pickedColor = colorInput.value || clone.accentColor;
+                const pickedFont = fontSelect.value || clone.primaryFont;
+                clone.accentColor = pickedColor;
+                clone.primaryFont = pickedFont;
+                if (!clone.theme || typeof clone.theme !== 'object') clone.theme = {};
+                clone.theme.primaryColor = pickedColor;
+                if (clone.theme.accentColor !== undefined) clone.theme.accentColor = pickedColor;
+                clone.theme.headingFont = pickedFont;
+                clone.theme.bodyFont = pickedFont;
+                if (clone.theme.fontFamily !== undefined) clone.theme.fontFamily = pickedFont;
+                window.CanvasMiniPreview.renderInto(previewSheet, clone, {
+                    registry: window.CanvasTemplatesRegistry
+                });
+            }
+
+            function populateModalFromRow(rowEl) {
+                currentRowEl = rowEl;
+                const key = rowEl.dataset.key || '';
+                currentBaseTpl = (window.SMARTCV_ADMIN_TEMPLATES || []).find(t => (t.key || '').toLowerCase() === key.toLowerCase()) || null;
+
+                document.getElementById('editTplId').value = rowEl.dataset.id || '';
+                document.getElementById('editTplKeyLabel').textContent = key;
+                document.getElementById('tplPreviewUsageBadge').textContent = `${rowEl.dataset.usage || 0} lượt dùng`;
+                document.getElementById('editTplName').value = rowEl.dataset.name || '';
+                document.getElementById('editTplSort').value = rowEl.dataset.sort || '0';
+                document.getElementById('editTplDesc').value = rowEl.dataset.desc || '';
+                document.getElementById('editTplActive').checked = rowEl.dataset.active === 'true';
+
+                // Checkboxes Nhóm / Phong cách
+                const cats = (rowEl.dataset.category || '')
+                    .split(',')
+                    .map(s => s.trim().toLowerCase())
+                    .filter(Boolean);
+                document.querySelectorAll('.tpl-cat-checkbox').forEach(cb => {
+                    const v = cb.value.trim().toLowerCase();
+                    cb.checked = cats.some(c => c === v || (v === 'it' && c.includes('it')));
+                });
+
+                ensureSelectOption(document.getElementById('editTplBadge'), rowEl.dataset.badge || 'Chuẩn ATS');
+                ensureSelectOption(document.getElementById('editTplLayout'), rowEl.dataset.layout || 'single-column');
+                ensureSelectOption(fontSelect, rowEl.dataset.font || 'Inter, sans-serif');
+                syncColorUi(rowEl.dataset.color || '#2563eb');
+            }
+
+            function openTemplateModal(rowEl, startInEditMode) {
+                populateModalFromRow(rowEl);
+                setModalMode(startInEditMode);
+                modal?.show();
+                setTimeout(renderModalLivePreview, 160);
+            }
+
+            // Click hàng ngang -> mở Chế độ Xem (có nút Chỉnh sửa mẫu này)
+            document.querySelectorAll('.tpl-admin-row').forEach(row => {
+                row.addEventListener('click', () => openTemplateModal(row, false));
+            });
+
+            // Click nút Sửa -> vào thẳng Chế độ Sửa
+            document.querySelectorAll('.btn-edit-tpl').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.tpl-admin-row');
+                    if (row) openTemplateModal(row, true);
+                });
+            });
+
+            // Nút "Chỉnh sửa mẫu này" trong Chế độ Xem -> chuyển sang Chế độ Sửa
+            document.getElementById('btnSwitchToEdit')?.addEventListener('click', () => {
+                setModalMode(true);
+            });
+
+            // Nút "Hủy sửa" -> nạp lại dữ liệu gốc của hàng và quay về Chế độ Xem
+            document.getElementById('btnCancelEdit')?.addEventListener('click', () => {
+                if (currentRowEl) {
+                    populateModalFromRow(currentRowEl);
+                    renderModalLivePreview();
+                }
+                setModalMode(false);
+            });
+
+            // Cập nhật Live Preview tức thì khi đổi màu nhấn hoặc font chữ
+            colorPicker?.addEventListener('input', () => {
+                syncColorUi(colorPicker.value);
+                renderModalLivePreview();
+            });
+            document.querySelectorAll('.tpl-color-swatch').forEach(sw => {
+                sw.addEventListener('click', () => {
+                    if (!isEditMode) return;
+                    syncColorUi(sw.dataset.hex);
+                    renderModalLivePreview();
+                });
+            });
+            fontSelect?.addEventListener('change', () => {
+                renderModalLivePreview();
+            });
+
+            // Lưu thay đổi
+            document.getElementById('btnSaveTemplate')?.addEventListener('click', async function () {
+                const btn = this;
+                const checkedCats = Array.from(document.querySelectorAll('.tpl-cat-checkbox:checked'))
+                    .map(cb => cb.value.trim())
+                    .filter(Boolean);
+
+                const payload = {
+                    id: parseInt(document.getElementById('editTplId').value, 10),
+                    templateName: document.getElementById('editTplName').value.trim(),
+                    industryCategory: checkedCats.length > 0 ? checkedCats.join(', ') : 'Chuẩn ATS',
+                    layoutType: document.getElementById('editTplLayout').value.trim(),
+                    badge: document.getElementById('editTplBadge').value.trim(),
+                    primaryFont: fontSelect.value.trim(),
+                    accentColor: colorInput.value.trim(),
+                    description: document.getElementById('editTplDesc').value.trim(),
+                    sortOrder: parseInt(document.getElementById('editTplSort').value, 10) || 0,
+                    isActive: document.getElementById('editTplActive').checked
+                };
+
+                if (!payload.templateName) {
+                    showAdminToast('Tên mẫu CV không được để trống.', 'warning');
+                    return;
+                }
+
+                btn.disabled = true;
+                try {
+                    const resp = await fetch('/TemplateAdmin/Update', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': csrfToken
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                    const data = await resp.json();
+                    if (resp.ok && data.success) {
+                        showAdminToast(data.message || 'Đã cập nhật mẫu CV.', 'success');
+                        setTimeout(() => window.location.reload(), 450);
+                    } else {
+                        showAdminToast(data.message || 'Không thể cập nhật mẫu CV.', 'danger');
+                    }
+                } catch {
+                    showAdminToast('Lỗi kết nối máy chủ.', 'danger');
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+
+            // Bật / Ẩn nhanh mẫu CV
+            document.querySelectorAll('.btn-toggle-tpl').forEach(btn => {
+                btn.addEventListener('click', async e => {
+                    e.stopPropagation();
+                    const id = parseInt(btn.dataset.id, 10);
+                    if (!id) return;
+                    btn.disabled = true;
+                    try {
+                        const resp = await fetch('/TemplateAdmin/ToggleActive', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'RequestVerificationToken': csrfToken
+                            },
+                            body: JSON.stringify({ id })
+                        });
+                        const data = await resp.json();
+                        if (resp.ok && data.success) {
+                            showAdminToast(data.message || 'Đã cập nhật trạng thái.', 'success');
+                            setTimeout(() => window.location.reload(), 350);
+                        } else {
+                            showAdminToast(data.message || 'Không thể đổi trạng thái mẫu CV.', 'danger');
+                        }
+                    } catch {
+                        showAdminToast('Lỗi kết nối máy chủ.', 'danger');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+        })();
+    </script>
+}

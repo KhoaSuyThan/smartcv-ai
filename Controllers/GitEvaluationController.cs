@@ -129,7 +129,9 @@ namespace DoAnCS.Controllers
                 EvalMode = safeMode,
                 ForceRefresh = req.ForceRefresh,
                 RequestUserId = uid,
-                LiveCvText = req.LiveCvText
+                LiveCvText = req.LiveCvText,
+                // Ứng viên tự chấm trong Studio: chỉ đánh giá năng lực & gợi ý cải thiện, không sinh câu hỏi PV của HR
+                IncludeInterviewQuestions = false
             }, User, ct);
 
             return StatusCode(result.StatusCode, result.Payload);

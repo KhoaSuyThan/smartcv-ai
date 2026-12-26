@@ -60,19 +60,19 @@
           }
         ]
       },
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
+            "name": "Công ty TNHH Thương mại Arowwai Việt Nam",
             "role": "Nhân viên Bán hàng (Sales Executive)",
-            "company": "Công ty TNHH Thương mại Arowwai Việt Nam",
             "time": "03/2022 - NAY",
             "desc": "• Xây dựng và quản lý mạng lưới hơn 150 khách hàng thân thiết, duy trì tỷ lệ mua lại đạt 68%.\n• Tư vấn giải pháp sản phẩm phù hợp từng phân khúc, đạt trung bình 118% KPI doanh số hàng quý.\n• Phối hợp đội Marketing triển khai các chương trình ưu đãi và sự kiện trưng bày mở rộng thị trường mới."
           },
           {
+            "name": "Công ty Cổ phần Dịch vụ Hanover & Partners",
             "role": "Thực tập sinh Bán hàng",
-            "company": "Công ty Cổ phần Dịch vụ Hanover & Partners",
             "time": "09/2021 - 02/2022",
             "desc": "• Hỗ trợ nghiên cứu xu hướng thị trường, lập danh sách khách hàng tiềm năng qua điện thoại và email.\n• Tham gia tổ chức gian hàng giới thiệu sản phẩm và tổng hợp phản hồi khách hàng sau sự kiện."
           }
@@ -306,6 +306,119 @@
                 "placeholder": "• Kỹ năng chuyên môn",
                 "binding": {
                   "target": "sections.skills.items.{i}.name",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
+          {
+            "sectionKey": "projects",
+            "headerHeight": 34,
+            "sectionGap": 18,
+            "maxItemsPerPage": 4,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 58,
+                "yOffset": 0,
+                "width": 678,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "letterSpacing": 1.2,
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "text": "DỰ ÁN NỔI BẬT"
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 126,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-{i}-role",
+                "type": "text",
+                "x": 58,
+                "yOffset": 0,
+                "width": 500,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-time",
+                "type": "text",
+                "x": 566,
+                "yOffset": 0,
+                "width": 170,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 10.5,
+                "fontWeight": "600",
+                "textAlign": "right",
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-company",
+                "type": "text",
+                "x": 58,
+                "yOffset": 21,
+                "width": 678,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "fontWeight": "600",
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-desc",
+                "type": "text",
+                "x": 58,
+                "yOffset": 43,
+                "width": 678,
+                "height": 74,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.8,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
                   "mode": "two-way"
                 }
               }

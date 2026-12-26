@@ -25,6 +25,7 @@ namespace DoAnCS.Controllers
         private readonly IAtsGroundingService _atsGroundingService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IAiBenchmarkSnapshotService _benchmarkSnapshotService;
+        private readonly ICvParsingService? _cvParsingService;
         private static readonly ConcurrentDictionary<string, object> _cacheWriteLocks = new();
         private static Dictionary<int, string>? _benchmarkCvTextCache = null;
         private static readonly object _benchmarkCvTextLock = new();
@@ -37,7 +38,8 @@ namespace DoAnCS.Controllers
             IOllamaService ollamaService,
             IAtsGroundingService atsGroundingService,
             IAiQuotaService aiQuotaService,
-            IAiBenchmarkSnapshotService benchmarkSnapshotService)
+            IAiBenchmarkSnapshotService benchmarkSnapshotService,
+            ICvParsingService? cvParsingService = null)
         {
             _context = context;
             _aiService = aiService;
@@ -47,6 +49,7 @@ namespace DoAnCS.Controllers
             _atsGroundingService = atsGroundingService;
             _aiQuotaService = aiQuotaService;
             _benchmarkSnapshotService = benchmarkSnapshotService;
+            _cvParsingService = cvParsingService;
         }
 
         /// <summary>
@@ -185,11 +188,11 @@ namespace DoAnCS.Controllers
 
         /// <summary>
         /// VÒNG 3 (Explainable Local LLM ATS): Thẩm định sâu 1 ứng viên bằng mô hình QLoRA tự huấn luyện smartcv-ats-3b
-        /// (tự động fallback sang qwen2.5:3b nếu máy chưa nạp GGUF) kèm hậu kiểm chống ảo giác AtsGroundingService.
+        /// (tự động fallback sang qwen2.5:3b nếu máy chưa nạp GGUF) kèm Lá chắn CV PDF, Confidence Cascade và AtsGroundingService.
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeepVerifyCandidate(int jobId, int resumeId, string source = "live", bool forceRefresh = false)
+        public async Task<IActionResult> DeepVerifyCandidate(int jobId, int resumeId, string source = "live", bool forceRefresh = false, int? quantScore = null)
         {
             var isProClaim = User.FindFirst("IsPro")?.Value;
             bool isPro = (isProClaim == "True") || User.IsInRole("Admin");
@@ -216,6 +219,7 @@ namespace DoAnCS.Controllers
             string normalizedSource = NormalizeSource(source);
             string cvTextForLlm = string.Empty;
             string candidateLabel = $"Ứng viên #{resumeId}";
+            var cvIntegrity = new CvIntegrityAuditDto();
 
             if (normalizedSource == "live")
             {
@@ -255,22 +259,47 @@ namespace DoAnCS.Controllers
                     .ToListAsync();
 
                 string rawLiveText = BuildCleanResumeText(resume, skillNames);
+
+                // Nếu hồ sơ là file PDF tải lên trên máy chủ -> quét thêm lớp Lá chắn CV PDF (chữ trắng nền trắng, font < 2.8pt, ngoài trang)
+                var (pdfText, pdfIntegrity) = await AuditUploadedResumePdfBestEffortAsync(resume.FileUploadUrl);
+                if (pdfIntegrity != null)
+                {
+                    cvIntegrity = CvIntegrityAndCascadeHelper.MergeAudits(cvIntegrity, pdfIntegrity);
+                }
+                if (string.IsNullOrWhiteSpace(rawLiveText) || rawLiveText.Length < 40)
+                {
+                    if (!string.IsNullOrWhiteSpace(pdfText))
+                    {
+                        rawLiveText = pdfText;
+                    }
+                }
+
                 if (string.IsNullOrWhiteSpace(rawLiveText) || rawLiveText.Length < 15)
                 {
                     return Json(new { success = false, message = "Hồ sơ ứng viên chưa đủ nội dung văn bản để thẩm định sâu." });
                 }
 
+                // Tước bỏ Prompt Injection tiếng Việt/Anh trước khi ẩn danh PII & đưa vào LLM
+                var (sanitizedLiveText, textAudit) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(rawLiveText);
+                cvIntegrity = CvIntegrityAndCascadeHelper.MergeAudits(cvIntegrity, textAudit);
+
                 // Ẩn danh PII trước khi đưa vào LLM (ưu tiên Python PII Sanitizer v2, fallback Regex nội bộ)
-                cvTextForLlm = await AnonymizeCvTextBestEffortAsync(rawLiveText);
+                cvTextForLlm = await AnonymizeCvTextBestEffortAsync(sanitizedLiveText);
             }
             else
             {
-                cvTextForLlm = GetBenchmarkCvText(resumeId);
-                if (string.IsNullOrWhiteSpace(cvTextForLlm))
+                string rawBenchText = GetBenchmarkCvText(resumeId);
+                if (string.IsNullOrWhiteSpace(rawBenchText))
                 {
                     return Json(new { success = false, message = $"Không tìm thấy văn bản hồ sơ mẫu #{resumeId} trong kho dữ liệu PII v2." });
                 }
+                var (sanitizedBenchText, benchAudit) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(rawBenchText);
+                cvIntegrity = benchAudit;
+                cvTextForLlm = sanitizedBenchText;
             }
+
+            // Xác định điểm định lượng ONNX (quantScore) phục vụ Confidence-Gated Hybrid Cascade
+            int? effectiveQuantScore = quantScore ?? await ResolveQuantScoreBestEffortAsync(jobId, normalizedSource, resumeId);
 
             // Cắt đúng chiều dài phân phối huấn luyện QLoRA (CV <= 2800, JD <= 1800 ký tự khớp generate_ats_train_deepseek.py)
             if (cvTextForLlm.Length > 2800)
@@ -286,8 +315,8 @@ namespace DoAnCS.Controllers
                 jdPromptText = jdPromptText.Substring(0, 1800);
             }
 
-            // Kiểm tra bộ nhớ đệm đĩa bền vững theo (JobID, Source, ResumeID) + hash nội dung JD/CV (v2 ChatML prompt)
-            string contentHash = ComputeContentHash($"v2_chatml|{cvTextForLlm}|{jdPromptText}");
+            // Kiểm tra bộ nhớ đệm đĩa bền vững theo (JobID, Source, ResumeID) + hash nội dung JD/CV (v3 Lá chắn + 100% tiếng Việt)
+            string contentHash = ComputeContentHash($"v3_shield_vi|{cvTextForLlm}|{jdPromptText}");
             if (!forceRefresh)
             {
                 var cachedPayload = TryLoadDeepVerifyCache(jobId, normalizedSource, resumeId, contentHash);
@@ -298,6 +327,17 @@ namespace DoAnCS.Controllers
                         var cachedMatched = cachedPayload["matchedSkills"]?.Select(x => x?["skill"]?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
                         var cachedMissing = cachedPayload["missingSkills"]?.Select(x => x?.ToString() ?? "").Where(s => !string.IsNullOrWhiteSpace(s)) ?? Enumerable.Empty<string>();
                         cachedPayload["interviewQuestions"] = Newtonsoft.Json.Linq.JArray.FromObject(BuildFallbackInterviewQuestions(job.Title, cachedMatched, cachedMissing));
+                    }
+                    if (cachedPayload["cvIntegrity"] == null)
+                    {
+                        cachedPayload["cvIntegrity"] = Newtonsoft.Json.Linq.JObject.FromObject(cvIntegrity);
+                    }
+                    int cachedDeepScore = (int?)cachedPayload["matchScore"] ?? 0;
+                    string cachedModel = cachedPayload["telemetry"]?["modelUsed"]?.ToString() ?? "Ollama Local";
+                    if (cachedPayload["cascade"] == null || effectiveQuantScore.HasValue)
+                    {
+                        cachedPayload["cascade"] = Newtonsoft.Json.Linq.JObject.FromObject(
+                            CvIntegrityAndCascadeHelper.EvaluateCascadeDecision(effectiveQuantScore, cachedDeepScore, cachedModel));
                     }
                     cachedPayload["fromCache"] = true;
                     return Content(cachedPayload.ToString(Formatting.None), "application/json");
@@ -311,7 +351,7 @@ namespace DoAnCS.Controllers
                 return StatusCode(429, new { success = false, message = quota.Message });
             }
 
-            // Đồng bộ 100% SYSTEM_PROMPT_ATS & build_user_prompt (CV trước, JD sau) đã dùng khi huấn luyện QLoRA smartcv-ats-3b
+            // Đồng bộ 100% SYSTEM_PROMPT_ATS & build_user_prompt (CV trước, JD sau) kèm quy tắc 100% tiếng Việt
             const string atsSystemPrompt = @"Bạn là hệ thống đánh giá mức độ phù hợp hồ sơ ATS (Applicant Tracking System) chuẩn khoa học của SmartCV.
 Hãy chấm điểm cặp CV ứng viên (đã ẩn danh PII) và Tin tuyển dụng (JD) theo đúng Rubric 4 tiêu chí (tổng 100 điểm):
 - hard_skills_40 (0..40): Mức độ đáp ứng kỹ năng kỹ thuật cốt lõi bắt buộc trong JD.
@@ -321,12 +361,13 @@ Hãy chấm điểm cặp CV ứng viên (đã ẩn danh PII) và Tin tuyển d�
 
 QUY TẮC BẮT BUỘC:
 1. Chỉ trả về DUY NHẤT 1 JSON hợp lệ, KHÔNG kèm chữ giải thích hay Markdown fence bên ngoài.
-2. Tổng 4 tiêu chí trong sub_scores PHẢI bằng match_score (sai số tối đa 0-1 điểm).
+2. Tổng 4 tiêu chí trong sub_scores PHẢI bằng chính xác match_score (không được sai lệch).
 3. Với mỗi mục trong `matched_skills`:
    - Trường `evidence_quote` PHẢI là trích đoạn NGUYÊN VĂN (exact substring) sao chép trực tiếp từ văn bản CV được cung cấp — TUYỆT ĐỐI KHÔNG tự viết lại hay chép từ JD.
    - Trường `skill` PHẢI là TÊN KỸ NĂNG NGẮN GỌN xuất hiện NGUYÊN VĂN trong CV (giữ đúng ngôn ngữ gốc như trong CV, vd: CV ghi ""English""/""communication""/""Git""/""SQL""/""JavaScript"" thì điền đúng ""English""/""communication""/""Git""/""SQL""/""JavaScript""; KHÔNG dịch ngược Anh↔Việt, KHÔNG gộp 2 kỹ năng bằng dấu ""/"", KHÔNG thêm ngoặc chú thích như ""(cơ bản)"", và KHÔNG suy diễn kỹ năng không có chữ trong CV như suy ""hệ điều hành"" -> ""Linux"" hay ""website"" -> ""RESTful API"").
    - Nếu CV thật sự không có kỹ năng nào xuất hiện rõ ràng khớp JD, hãy để `""matched_skills"": []` thay vì gán ghép.
 4. `recommendation` chỉ được nhận 1 trong 3 giá trị: ""Strong Fit"" (>=75), ""Potential Fit"" (45-74), ""Weak Fit"" (<45).
+5. NGÔN NGỮ BẮT BUỘC: Toàn bộ nhận xét trong `strengths` và `gaps_and_suggestions` PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, rõ ràng, ngay cả khi CV hoặc JD viết bằng tiếng Anh (chỉ giữ nguyên thuật ngữ/tên công nghệ chuyên ngành và chuỗi trích dẫn nguyên văn `evidence_quote` từ CV).
 
 Định dạng JSON bắt buộc (chấm từng tiêu chí trong sub_scores TRƯỚC rồi cộng tổng vào match_score; các con số bên dưới chỉ là minh họa kiểu số nguyên, PHẢI tự chấm lại theo CV/JD thực tế):
 {
@@ -341,8 +382,8 @@ QUY TẮC BẮT BUỘC:
     {""skill"": ""Tên kỹ năng"", ""evidence_quote"": ""trích nguyên văn từ CV (KHÔNG chép từ JD)""}
   ],
   ""missing_skills"": [""Kỹ năng JD yêu cầu nhưng CV thiếu""],
-  ""strengths"": [""Điểm mạnh bám sát bằng chứng trong CV""],
-  ""gaps_and_suggestions"": [""Điểm thiếu hụt và gợi ý cải thiện cụ thể""],
+  ""strengths"": [""Điểm mạnh bám sát bằng chứng trong CV (100% tiếng Việt)""],
+  ""gaps_and_suggestions"": [""Điểm thiếu hụt và gợi ý cải thiện cụ thể (100% tiếng Việt)""],
   ""recommendation"": ""Strong Fit | Potential Fit | Weak Fit""
 }";
 
@@ -427,6 +468,11 @@ QUY TẮC BẮT BUỘC:
                     0,
                     providerLogName);
 
+                var cascadeDecision = CvIntegrityAndCascadeHelper.EvaluateCascadeDecision(
+                    effectiveQuantScore,
+                    verified.MatchScore,
+                    providerLogName);
+
                 var responsePayload = new
                 {
                     success = true,
@@ -438,6 +484,8 @@ QUY TẮC BẮT BUỘC:
                     source = normalizedSource,
                     matchScore = verified.MatchScore,
                     recommendation = verified.Recommendation,
+                    cvIntegrity = cvIntegrity,
+                    cascade = cascadeDecision,
                     subScores = new
                     {
                         hardSkills40 = verified.SubScores.HardSkills40,
@@ -506,6 +554,93 @@ QUY TẮC BẮT BUỘC:
                         "SmartMatch.DeepVerifyCandidate")
                 });
             }
+        }
+
+        /// <summary>
+        /// Quét best-effort tệp PDF CV tải lên (nếu nằm trong wwwroot) bằng Lá chắn CV PDF Python
+        /// để phát hiện chữ trắng nền trắng, font &lt; 2.8pt, ngoài trang và Prompt Injection.
+        /// </summary>
+        private async Task<(string? CleanText, CvIntegrityAuditDto? Integrity)> AuditUploadedResumePdfBestEffortAsync(string? fileUploadUrl)
+        {
+            if (_cvParsingService == null || string.IsNullOrWhiteSpace(fileUploadUrl))
+                return (null, null);
+
+            string trimmed = fileUploadUrl.Trim();
+            if (!trimmed.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                return (null, null);
+
+            if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return (null, null);
+
+            try
+            {
+                string wwwroot = Path.GetFullPath(Path.Combine(AppRuntimeHelper.ContentRootPath, "wwwroot"));
+                string relPath = trimmed.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar);
+                string fullPath = Path.GetFullPath(Path.Combine(wwwroot, relPath));
+                if (!fullPath.StartsWith(wwwroot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    return (null, null);
+                if (!System.IO.File.Exists(fullPath))
+                    return (null, null);
+
+                await using var stream = System.IO.File.OpenRead(fullPath);
+                var parsed = await _cvParsingService.ExtractRawTextWithIntegrityFromPdfAsync(stream, Path.GetFileName(fullPath));
+                if (parsed.Success)
+                {
+                    return (parsed.RawText, parsed.Integrity);
+                }
+            }
+            catch
+            {
+                // Best-effort: giữ luồng chính không gián đoạn nếu Python tạm bận
+            }
+
+            return (null, null);
+        }
+
+        /// <summary>
+        /// Tra nhanh điểm định lượng ONNX (Vòng 2) từ tệp cache SmartMatch hoặc bảng CVMatchResults
+        /// phục vụ đối chiếu Confidence-Gated Hybrid Cascade (&gt; 22đ -&gt; disagreement_verify_v2).
+        /// </summary>
+        private async Task<int?> ResolveQuantScoreBestEffortAsync(int jobId, string normalizedSource, int resumeId)
+        {
+            try
+            {
+                string cachePath = ResolveExistingCachePath(jobId, normalizedSource);
+                if (!string.IsNullOrEmpty(cachePath) && System.IO.File.Exists(cachePath))
+                {
+                    string jsonStr = await System.IO.File.ReadAllTextAsync(cachePath);
+                    var jo = Newtonsoft.Json.Linq.JObject.Parse(jsonStr);
+                    if (jo["candidates"] is Newtonsoft.Json.Linq.JArray arr)
+                    {
+                        foreach (var item in arr)
+                        {
+                            if ((int?)item["resumeId"] == resumeId && item["matchScore"] != null)
+                            {
+                                double? rawScore = (double?)item["matchScore"];
+                                if (rawScore.HasValue) return (int)Math.Round(rawScore.Value);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (normalizedSource == "live")
+            {
+                try
+                {
+                    var dbScore = await _context.CVMatchResults
+                        .AsNoTracking()
+                        .Where(m => m.JobID == jobId && m.ResumeID == resumeId)
+                        .Select(m => (int?)m.MatchScore)
+                        .FirstOrDefaultAsync();
+                    if (dbScore.HasValue) return dbScore.Value;
+                }
+                catch { }
+            }
+
+            return null;
         }
 
         // Sinh 3 câu hỏi phỏng vấn thực chiến xoay quanh kỹ năng khớp, khoảng trống CV và tình huống xử lý lỗi

@@ -43,6 +43,7 @@
     singleChildOverride: false,
     selectedPageId: null,
     activePageId: 'page-1',
+    inlineSelection: null, // { elementId, pageId, start, end } khi đang bôi đen một phần văn bản trong contenteditable
 
     // Bảng công cụ bên phải (Right Resource Panel)
     isRightPanelCollapsed: false,

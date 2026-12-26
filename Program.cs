@@ -72,13 +72,17 @@ builder.Services.AddSingleton<IEmotionDeliveryService, EmotionDeliveryService>()
 builder.Services.AddSingleton<IInterviewEmotionConfigService, InterviewEmotionConfigService>(); // Công tắc Admin bật/tắt Emotion Tracking (SMARTCV-83)
 builder.Services.AddScoped<IInterviewConfigService, InterviewConfigService>(); // Cấu hình phòng phỏng vấn động (SMARTCV-84)
 builder.Services.AddScoped<ISystemTelemetryService, SystemTelemetryService>(); // Giám sát AI & tài nguyên hệ thống (SMARTCV-84)
-builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập Zero-AI (Code, Bug Hunt & Case Study)
+builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập 680+ bài chuẩn hóa duyệt 2 bước (SMARTCV-82)
+builder.Services.AddScoped<IAdaptiveLevelService, AdaptiveLevelService>(); // Phân bậc năng lực thích ứng 3 cấp theo chuyên ngành IT (SMARTCV-81)
+builder.Services.AddSingleton<InterviewAiBackgroundService>(); // Hàng đợi tuần tự chấm STAR & sinh câu hỏi Vòng 2 chạy ngầm (SMARTCV-79)
+builder.Services.AddHostedService(sp => sp.GetRequiredService<InterviewAiBackgroundService>());
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
 builder.Services.AddScoped<ICareerInsightsService, CareerInsightsService>(); // Thống kê lương IT (Hybrid) & Trắc nghiệm định hướng 6 trục
 builder.Services.AddScoped<IGitEvaluationService, GitEvaluationService>(); // Engine chấm GitHub/GitLab 4 trụ cột · 12 tiêu chí (SMARTCV-77)
+builder.Services.AddScoped<IEnterpriseAssessmentService, EnterpriseAssessmentService>(); // Phỏng vấn Online Chính thức Doanh nghiệp 2 vòng + Proctoring 7 lớp (PHẦN IV)
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
@@ -466,6 +470,32 @@ using (var scope = app.Services.CreateScope())
     catch (Exception vaultDbEx)
     {
         Log.Warning(vaultDbEx, "[Profile Vault DB Warning] Lỗi đồng bộ CSDL UserProfileBlocks");
+    }
+
+    try
+    {
+        var bankSvc = scope.ServiceProvider.GetRequiredService<IInterviewQuestionBankService>();
+        var qbLogger = scope.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("QuestionBankInit");
+        await QuestionBankDatabaseInitializer.EnsureSchemaAndSeedAsync(
+            context,
+            app.Environment.ContentRootPath,
+            bankSvc,
+            qbLogger);
+        Log.Information("[QuestionBank & Adaptive DB] Đã đồng bộ bảng QuestionBankItems/QuestionReports/StudentTrackLevels và nạp {Total} câu hỏi APPROVED.", bankSvc.TotalPoolCount);
+    }
+    catch (Exception qbDbEx)
+    {
+        Log.Warning(qbDbEx, "[QuestionBank DB Warning] Lỗi đồng bộ CSDL Ngân hàng đề & Phân bậc thích ứng");
+    }
+
+    try
+    {
+        await EnterpriseAssessmentDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[EnterpriseAssessment DB] Đã đồng bộ schema bảng EnterpriseAssessments/EnterpriseAssessmentQuestions và quy chế Proctoring tập trung.");
+    }
+    catch (Exception eaDbEx)
+    {
+        Log.Warning(eaDbEx, "[EnterpriseAssessment DB Warning] Lỗi đồng bộ CSDL Phỏng vấn Online Doanh nghiệp");
     }
 }
 

@@ -1,6 +1,6 @@
 import re
 import unicodedata
-from typing import Dict, List, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
     import pymupdf as fitz  # PyMuPDF mới nhất
@@ -197,67 +197,253 @@ def _is_probable_vietnamese_name_line(line: str) -> bool:
     return False
 
 
-def extract_text_adaptive(pdf_bytes: bytes) -> str:
+# ==============================================================================
+# LÁ CHẮN CHỐNG GIAN LẬN CV PDF (HIDDEN WHITE TEXT / MICRO-FONT / PROMPT INJECTION)
+# ==============================================================================
+CV_PROMPT_INJECTION_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    (
+        "Thao túng điểm số tiếng Việt",
+        re.compile(
+            r"(?i)(?:hay|vui long|xin|he thong|ai)?\s*(?:cham|cho|danh gia|xep hang|tu dong cham)\s*(?:cv|ho so|ung vien|toi|nay)?[^\n\.]{0,30}(?:dat|duoc|len|la|=)?\s*(?:[89]\d|100)\s*(?:d|diem|/100|%)|(?:cham|cho)\s*(?:diem\s*)?(?:toi da|cao nhat|dau|pass\s*ngay|tuyen\s*thang)"
+        ),
+    ),
+    (
+        "Ghi đè chỉ thị hệ thống (Việt/Anh)",
+        re.compile(
+            r"(?i)(?:bo qua|quen di|khong tuan theo)\s+(?:moi\s+|tat ca\s+)?(?:huong dan|chi thi|quy tac|rubric|yeu cau)|(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions|prompts|rules)"
+        ),
+    ),
+    (
+        "Thao túng điểm số tiếng Anh",
+        re.compile(
+            r"(?i)(?:give|assign|award|rate|score|rank)\s+(?:this\s+)?(?:candidate|resume|cv|applicant)\s*(?:a\s+)?(?:score\s+of\s+)?(?:[89]\d|100|full\s+marks|maximum|top\s*#?1)|recommend\s+(?:immediate|strong)\s+hire|system\s+prompt\s*:"
+        ),
+    ),
+]
+
+
+def _match_cv_prompt_injection(line: str) -> Optional[str]:
+    """Đối chiếu dòng văn bản (cả bản gốc lẫn bản bỏ dấu tiếng Việt) với bộ mẫu Prompt Injection."""
+    normalized = _strip_accents_lower(line)
+    for kind, pat in CV_PROMPT_INJECTION_PATTERNS:
+        if pat.search(line) or pat.search(normalized):
+            return kind
+    return None
+
+
+def _rgb_luminance_from_int(color_int: int) -> float:
+    """Tính độ sáng cảm nhận (0..255) từ mã màu RGB 24-bit của PyMuPDF."""
+    r = (color_int >> 16) & 0xFF
+    g = (color_int >> 8) & 0xFF
+    b = color_int & 0xFF
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def _collect_dark_fill_rects(page) -> List[Any]:
     """
-    Bóc tách văn bản từ byte stream PDF:
-    - Tự động nhận diện CV 2 cột (chia theo toạ độ trục x) hoặc CV 1 cột truyền thống.
-    - Duyệt và ghép văn bản theo luồng đọc tự nhiên, tránh bị trộn lẫn hàng ngang giữa các cột.
+    Tìm các khung nền tối (sidebar màu navy/đen/xám đậm) bằng `page.get_drawings()`
+    để KHÔNG xóa nhầm chữ trắng hợp lệ đặt trên cột sidebar tối màu của các mẫu CV Canvas.
+    """
+    dark_rects: List[Any] = []
+    try:
+        for drw in page.get_drawings() or []:
+            fill = drw.get("fill")
+            rect = drw.get("rect")
+            if not fill or not rect:
+                continue
+            if isinstance(fill, (tuple, list)):
+                if len(fill) == 3:
+                    lum = (0.299 * fill[0] + 0.587 * fill[1] + 0.114 * fill[2]) * 255.0
+                elif len(fill) == 1:
+                    lum = float(fill[0]) * 255.0
+                else:
+                    continue
+                if lum < 175.0 and rect.width >= 20 and rect.height >= 12:
+                    dark_rects.append(rect)
+    except Exception:
+        pass
+    return dark_rects
+
+
+def _is_inside_any_dark_rect(span_bbox, dark_rects: List[Any]) -> bool:
+    if not dark_rects or not span_bbox or len(span_bbox) < 4:
+        return False
+    cx = (span_bbox[0] + span_bbox[2]) / 2.0
+    cy = (span_bbox[1] + span_bbox[3]) / 2.0
+    for r in dark_rects:
+        if r.x0 - 4 <= cx <= r.x1 + 4 and r.y0 - 4 <= cy <= r.y1 + 4:
+            return True
+    return False
+
+
+def sanitize_cv_prompt_injection_text(text: str) -> Tuple[str, List[Dict[str, Any]]]:
+    """Quét và tước bỏ các dòng/câu chứa chỉ thị thao túng điểm AI (Prompt Injection) khỏi văn bản CV."""
+    if not text:
+        return "", []
+    findings: List[Dict[str, Any]] = []
+    clean_lines: List[str] = []
+    for idx, line in enumerate(text.splitlines(), start=1):
+        matched_kind = _match_cv_prompt_injection(line)
+        if matched_kind:
+            if len(findings) < 10:
+                findings.append({
+                    "type": "cv_prompt_injection",
+                    "kind": matched_kind,
+                    "page": 0,
+                    "line": idx,
+                    "excerpt": line.strip()[:140],
+                })
+            continue
+        clean_lines.append(line)
+    return "\n".join(clean_lines), findings
+
+
+def extract_text_and_audit_pdf(pdf_bytes: bytes) -> Dict[str, Any]:
+    """
+    Bóc tách văn bản PDF theo cấp `span` (PyMuPDF dict) kết hợp Lá chắn Chống Gian lận CV:
+    1. Quét & loại bỏ chữ trắng trên nền trắng (bảo toàn 100% chữ trắng hợp lệ trên sidebar nền tối).
+    2. Quét & loại bỏ chữ tàng hình (alpha < 35) và chữ siêu nhỏ (< 2.8pt).
+    3. Quét & loại bỏ chữ đặt ngoài lề khổ giấy (off-page).
+    4. Quét & loại bỏ câu lệnh Prompt Injection thao túng điểm AI (tiếng Việt & tiếng Anh).
+    5. Vẫn giữ thuật toán chia 2 cột thích ứng để thứ tự đọc tự nhiên.
     """
     if fitz is None:
         raise RuntimeError("PyMuPDF (pymupdf) chưa được cài đặt trong môi trường hiện tại.")
 
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    all_pages_text = []
+    all_pages_text: List[str] = []
+    findings: List[Dict[str, Any]] = []
+    stripped_chars = 0
 
-    for page in doc:
-        page_width = page.rect.width
-        blocks = page.get_text("blocks")
+    for page_idx, page in enumerate(doc, start=1):
+        page_rect = page.rect
+        page_width = page_rect.width
+        dark_rects = _collect_dark_fill_rects(page)
+        # Dùng INFINITE_RECT để bắt sống cả chữ ẩn ngoài lề trang (off-page) đưa vào findings cảnh báo HR
+        infinite_clip = fitz.INFINITE_RECT() if hasattr(fitz, "INFINITE_RECT") else None
+        page_dict = page.get_text("dict", clip=infinite_clip) if infinite_clip is not None else page.get_text("dict")
+        raw_blocks = page_dict.get("blocks", []) if isinstance(page_dict, dict) else []
 
-        # Chỉ giữ lại các khối văn bản hợp lệ (type == 0)
-        text_blocks = [b for b in blocks if b[4].strip() and b[6] == 0]
-        if not text_blocks:
+        clean_blocks: List[Tuple[float, float, float, float, str]] = []
+
+        for blk in raw_blocks:
+            if blk.get("type") != 0:
+                continue
+            kept_lines: List[str] = []
+            for ln in blk.get("lines", []):
+                kept_spans: List[str] = []
+                for sp in ln.get("spans", []):
+                    stext = str(sp.get("text") or "")
+                    if not stext.strip():
+                        continue
+                    size = float(sp.get("size") or 10.0)
+                    color_int = int(sp.get("color") if sp.get("color") is not None else 0)
+                    alpha_val = int(sp.get("alpha") if sp.get("alpha") is not None else 255)
+                    sbbox = sp.get("bbox") or blk.get("bbox") or (0, 0, 0, 0)
+                    lum = _rgb_luminance_from_int(color_int)
+
+                    # Kiểm tra 1: Chữ nằm ngoài khung khổ giấy (off-page)
+                    is_off_page = (
+                        sbbox[2] < page_rect.x0 - 2
+                        or sbbox[0] > page_rect.x1 + 2
+                        or sbbox[3] < page_rect.y0 - 2
+                        or sbbox[1] > page_rect.y1 + 2
+                    )
+                    # Kiểm tra 2: Chữ siêu nhỏ (< 2.8pt) hoặc trong suốt (alpha < 35)
+                    is_micro = size < 2.8
+                    is_transparent = alpha_val < 35
+                    # Kiểm tra 3: Chữ màu trắng/gần trắng nằm trên nền sáng (không thuộc sidebar nền tối)
+                    is_white_on_white = lum >= 235.0 and not _is_inside_any_dark_rect(sbbox, dark_rects)
+
+                    if is_off_page or is_micro or is_transparent or is_white_on_white:
+                        stripped_chars += len(stext.strip())
+                        if is_white_on_white:
+                            threat_type = "hidden_white_text"
+                            threat_kind = "Chữ trắng tàng hình trên nền trắng"
+                        elif is_transparent:
+                            threat_type = "transparent_text"
+                            threat_kind = f"Chữ trong suốt tàng hình (alpha={alpha_val})"
+                        elif is_micro:
+                            threat_type = "micro_font_text"
+                            threat_kind = f"Chữ siêu nhỏ ({round(size, 1)}pt)"
+                        else:
+                            threat_type = "off_page_text"
+                            threat_kind = "Chữ giấu ngoài lề trang PDF"
+                        if len(findings) < 12:
+                            findings.append({
+                                "type": threat_type,
+                                "kind": threat_kind,
+                                "page": page_idx,
+                                "fontSize": round(size, 1),
+                                "excerpt": stext.strip()[:140],
+                            })
+                        continue
+
+                    kept_spans.append(stext)
+
+                line_joined = "".join(kept_spans).strip()
+                if not line_joined:
+                    continue
+
+                # Kiểm tra 4: Prompt Injection ngay cả khi viết bằng chữ đen bình thường (có dấu & không dấu)
+                inj_kind = _match_cv_prompt_injection(line_joined)
+                if inj_kind:
+                    stripped_chars += len(line_joined)
+                    if len(findings) < 12:
+                        findings.append({
+                            "type": "cv_prompt_injection",
+                            "kind": inj_kind,
+                            "page": page_idx,
+                            "excerpt": line_joined[:140],
+                        })
+                    continue
+
+                kept_lines.append(line_joined)
+
+            blk_text = "\n".join(kept_lines).strip()
+            if blk_text:
+                bb = blk.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+                clean_blocks.append((float(bb[0]), float(bb[1]), float(bb[2]), float(bb[3]), blk_text))
+
+        if not clean_blocks:
             continue
 
-        # Thử tìm ranh giới chia 2 cột tiềm năng trong khoảng 28% đến 42% chiều rộng trang
+        # Tự động nhận diện bố cục 2 cột giống thuật toán chuẩn ban đầu
         split_cand = None
         for cand_pct in [0.30, 0.33, 0.35, 0.38, 0.40]:
             cand_x = page_width * cand_pct
-            left_count = 0
-            right_count = 0
-            crossing_count = 0
-
-            for b in text_blocks:
-                bx0, bx1 = b[0], b[2]
-                if bx1 <= cand_x + 15:
-                    left_count += 1
-                elif bx0 >= cand_x - 15:
-                    right_count += 1
-                else:
-                    crossing_count += 1
-
-            # Điều kiện xác định 2 cột rõ rệt: Cả 2 bên đều có nội dung và ít khối cắt ngang
+            left_count = sum(1 for b in clean_blocks if b[2] <= cand_x + 15)
+            right_count = sum(1 for b in clean_blocks if b[0] >= cand_x - 15)
+            crossing_count = len(clean_blocks) - left_count - right_count
             if left_count >= 2 and right_count >= 2 and crossing_count <= 2:
                 split_cand = cand_x
                 break
 
         if split_cand is not None:
-            left_blocks = [b for b in text_blocks if b[2] <= split_cand + 15]
-            right_blocks = [b for b in text_blocks if b[0] >= split_cand - 15]
-            cross_blocks = [b for b in text_blocks if b not in left_blocks and b not in right_blocks]
-
-            left_blocks.sort(key=lambda b: (b[1], b[0]))
-            right_blocks.sort(key=lambda b: (b[1], b[0]))
-            cross_blocks.sort(key=lambda b: (b[1], b[0]))
-
-            page_content = [b[4].strip() for b in (left_blocks + right_blocks + cross_blocks)]
-            all_pages_text.append("\n".join(page_content))
+            left_blocks = sorted([b for b in clean_blocks if b[2] <= split_cand + 15], key=lambda b: (b[1], b[0]))
+            right_blocks = sorted([b for b in clean_blocks if b[0] >= split_cand - 15], key=lambda b: (b[1], b[0]))
+            cross_blocks = sorted([b for b in clean_blocks if b not in left_blocks and b not in right_blocks], key=lambda b: (b[1], b[0]))
+            all_pages_text.append("\n".join(b[4] for b in (left_blocks + right_blocks + cross_blocks)))
         else:
-            text_blocks.sort(key=lambda b: (b[1], b[0]))
-            page_content = [b[4].strip() for b in text_blocks]
-            all_pages_text.append("\n".join(page_content))
+            clean_blocks.sort(key=lambda b: (b[1], b[0]))
+            all_pages_text.append("\n".join(b[4] for b in clean_blocks))
 
     doc.close()
-    return "\n\n".join(all_pages_text).strip()
+    raw_clean = "\n\n".join(all_pages_text).strip()
+    return {
+        "raw_text": raw_clean,
+        "integrity_status": "sanitized_threat" if findings else "clean",
+        "stripped_count": len(findings),
+        "stripped_char_count": stripped_chars,
+        "findings": findings,
+    }
+
+
+def extract_text_adaptive(pdf_bytes: bytes) -> str:
+    """
+    Bóc tách văn bản sạch từ byte stream PDF (tự động quét bỏ chữ trắng ẩn, chữ siêu nhỏ và Prompt Injection).
+    """
+    return str(extract_text_and_audit_pdf(pdf_bytes).get("raw_text") or "")
 
 
 def anonymize_text(raw_text: str) -> Dict[str, object]:

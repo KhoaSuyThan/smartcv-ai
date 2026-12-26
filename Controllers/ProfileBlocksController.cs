@@ -609,19 +609,7 @@ namespace DoAnCS.Controllers
             if (!AllowedCategories.Contains(category))
                 return BadRequest(new { success = false, message = "Nhóm thông tin không hợp lệ." });
 
-            // Đảm bảo tối đa 1 mục ưu tiên trong mỗi nhóm khi tạo mới với IsDefault = true
-            if (dto.IsDefault)
-            {
-                var existingDefaults = await _db.UserProfileBlocks
-                    .Where(b => b.UserID == userId && b.Category == category && b.IsDefault)
-                    .ToListAsync(ct);
-                foreach (var other in existingDefaults)
-                {
-                    other.IsDefault = false;
-                    other.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-
+            // Cho phép bật nhiều mục ưu tiên trong cùng 1 nhóm (điền tuần tự vào items.0, items.1, items.2...)
             var entity = new UserProfileBlock
             {
                 UserID = userId,
@@ -746,18 +734,6 @@ namespace DoAnCS.Controllers
             if (!AllowedCategories.Contains(category))
                 return BadRequest(new { success = false, message = "Nhóm thông tin không hợp lệ." });
 
-            if (dto.IsDefault)
-            {
-                var sameCat = await _db.UserProfileBlocks
-                    .Where(b => b.UserID == userId && b.Category == category && b.Id != id && b.IsDefault)
-                    .ToListAsync(ct);
-                foreach (var other in sameCat)
-                {
-                    other.IsDefault = false;
-                    other.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-
             entity.Category = category;
             entity.Title = ProfileContactLinksHelper.TrimMax(dto.Title, 180) ?? entity.Title;
             entity.Organization = ProfileContactLinksHelper.TrimMax(dto.Organization, 180);
@@ -808,19 +784,7 @@ namespace DoAnCS.Controllers
                 return NotFound(new { success = false, message = "Không tìm thấy mục thông tin." });
 
             bool nextState = !target.IsDefault;
-            if (nextState)
-            {
-                // Đảm bảo mỗi nhóm chỉ có tối đa 1 mục ưu tiên khi gạt bật
-                var sameCat = await _db.UserProfileBlocks
-                    .Where(b => b.UserID == userId && b.Category == target.Category && b.Id != id && b.IsDefault)
-                    .ToListAsync(ct);
-                foreach (var other in sameCat)
-                {
-                    other.IsDefault = false;
-                    other.UpdatedAt = DateTime.UtcNow;
-                }
-            }
-
+            // Cho phép bật nhiều mục ưu tiên độc lập trong cùng một nhóm (Kỹ năng, Dự án, Bằng cấp, Học vấn...)
             target.IsDefault = nextState;
             target.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
@@ -829,7 +793,7 @@ namespace DoAnCS.Controllers
             {
                 success = true,
                 isDefault = nextState,
-                message = nextState ? "Đã đặt làm mục ưu tiên." : "Đã tắt ưu tiên."
+                message = nextState ? "Đã bật ưu tiên cho mục này." : "Đã tắt ưu tiên."
             });
         }
 
@@ -1232,34 +1196,71 @@ namespace DoAnCS.Controllers
 
                         if (blocksToSync.Count > 0 && root["sections"] is JArray sectionsArr)
                         {
+                            // Gom các mục ưu tiên theo từng nhóm để điền tuần tự vào items[0], items[1], items[2]...
+                            var jsonSlotTracker = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                             foreach (var blk in blocksToSync)
                             {
-                                if (!blk.IsDefault || !secKeyMap.TryGetValue(blk.Category, out var secKey)) continue;
+                                if (!blk.IsDefault || !secKeyMap.TryGetValue(blk.Category, out var baseSecKey)) continue;
+                                var aliases = string.Equals(blk.Category, "certificate", StringComparison.OrdinalIgnoreCase)
+                                    ? new[] { "certifications", "certificates" }
+                                    : new[] { baseSecKey };
+
                                 var secObj = sectionsArr.OfType<JObject>().FirstOrDefault(s =>
-                                    string.Equals(s["id"]?.ToString(), secKey, StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(s["type"]?.ToString(), secKey, StringComparison.OrdinalIgnoreCase));
-                                if (secObj?["items"] is JArray items && items.Count > 0 && items[0] is JObject it)
+                                    aliases.Any(a =>
+                                        string.Equals(s["id"]?.ToString(), a, StringComparison.OrdinalIgnoreCase) ||
+                                        string.Equals(s["type"]?.ToString(), a, StringComparison.OrdinalIgnoreCase)));
+                                if (secObj?["items"] is not JArray items) continue;
+
+                                int slotIdx = jsonSlotTracker.TryGetValue(blk.Category, out var curSlot) ? curSlot : 0;
+
+                                // Riêng Kỹ năng: rải nhiều dòng hoặc ghép "• Tiêu đề: nội dung" vào lần lượt items[0], items[1]...
+                                if (string.Equals(blk.Category, "skill", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    if (secKey == "education")
+                                    var skillLines = BuildSkillBulletLines(blk);
+                                    foreach (var sText in skillLines)
                                     {
-                                        if (!string.IsNullOrEmpty(blk.Title) && it["school"]?.ToString() != blk.Title) { it["school"] = blk.Title; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.Organization) && it["major"]?.ToString() != blk.Organization) { it["major"] = blk.Organization; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
+                                        while (items.Count <= slotIdx) items.Add(new JObject());
+                                        if (items[slotIdx] is JObject sit && sit["name"]?.ToString() != sText)
+                                        {
+                                            sit["name"] = sText;
+                                            jsonChanged = true;
+                                        }
+                                        slotIdx++;
                                     }
-                                    else if (secKey == "experience")
-                                    {
-                                        if (!string.IsNullOrEmpty(blk.Title) && it["role"]?.ToString() != blk.Title) { it["role"] = blk.Title; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.Organization) && it["company"]?.ToString() != blk.Organization) { it["company"] = blk.Organization; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
-                                    }
-                                    else if (secKey == "projects")
-                                    {
-                                        if (!string.IsNullOrEmpty(blk.Title) && it["name"]?.ToString() != blk.Title) { it["name"] = blk.Title; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
-                                        if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
-                                    }
+                                    jsonSlotTracker[blk.Category] = slotIdx;
+                                    continue;
+                                }
+
+                                jsonSlotTracker[blk.Category] = slotIdx + 1;
+                                while (items.Count <= slotIdx) items.Add(new JObject());
+                                if (items[slotIdx] is not JObject it) continue;
+
+                                if (baseSecKey == "education")
+                                {
+                                    if (!string.IsNullOrEmpty(blk.Title) && it["school"]?.ToString() != blk.Title) { it["school"] = blk.Title; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.Organization) && it["major"]?.ToString() != blk.Organization) { it["major"] = blk.Organization; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
+                                }
+                                else if (baseSecKey == "experience")
+                                {
+                                    if (!string.IsNullOrEmpty(blk.Title) && it["role"]?.ToString() != blk.Title) { it["role"] = blk.Title; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.Organization) && it["company"]?.ToString() != blk.Organization) { it["company"] = blk.Organization; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
+                                }
+                                else if (baseSecKey == "projects")
+                                {
+                                    if (!string.IsNullOrEmpty(blk.Title) && it["name"]?.ToString() != blk.Title) { it["name"] = blk.Title; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.Organization) && it["role"]?.ToString() != blk.Organization) { it["role"] = blk.Organization; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
+                                }
+                                else if (baseSecKey == "certificates" || baseSecKey == "awards" || baseSecKey == "hobbies")
+                                {
+                                    if (!string.IsNullOrEmpty(blk.Title) && it["name"]?.ToString() != blk.Title) { it["name"] = blk.Title; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.TimeRange) && it["time"]?.ToString() != blk.TimeRange) { it["time"] = blk.TimeRange; jsonChanged = true; }
+                                    if (!string.IsNullOrEmpty(blk.DescriptionHtml) && it["desc"]?.ToString() != blk.DescriptionHtml) { it["desc"] = blk.DescriptionHtml; jsonChanged = true; }
                                 }
                             }
                         }
@@ -1387,7 +1388,7 @@ namespace DoAnCS.Controllers
                 }
 
                 bool avatarFound = false;
-                bool githubFound = false, portfolioFound = false, linkedinFound = false;
+                bool githubFound = false;
                 JObject? lastContactEl = null;
                 foreach (var token in els)
                 {
@@ -1396,14 +1397,17 @@ namespace DoAnCS.Controllers
                     string target = (el["binding"]?["target"]?.ToString() ?? "").ToLowerInvariant();
                     if (type == "text")
                     {
+                        // Bỏ qua phần tử thuộc nội dung mục (Học vấn/Kinh nghiệm/Dự án...) để không nhận nhầm mốc năm "2022 - 2026" thành SĐT
+                        if (target.StartsWith("sections.") || el["sourceBlockId"] != null || el["sourceBlockRole"] != null) continue;
                         string key = (el["fieldKey"]?.ToString() ?? el["role"]?.ToString() ?? "").ToLowerInvariant();
                         string rawText = el["text"]?.ToString() ?? "";
                         double y = el["y"]?.Value<double>() ?? 999;
-                        bool isEmail = target == "general.email" || key.Contains("email") || (y < 420 && Regex.IsMatch(rawText, @"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"));
-                        bool isPhone = !isEmail && (target == "general.phone" || key.Contains("phone") || key.Contains("sdt") || (y < 420 && Regex.IsMatch(rawText.Replace(" ", "").Replace("-", "").Replace(".", ""), @"^\+?\d{6,13}$")));
+                        bool isYearRange = Regex.IsMatch(rawText, @"\b(19|20)\d{2}\s*[-–—/]\s*((19|20)\d{2}|hiện tại|nay|present)\b", RegexOptions.IgnoreCase);
+                        bool isEmail = target == "general.email" || key.Contains("email") || (y < 360 && Regex.IsMatch(rawText, @"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"));
+                        bool isPhone = !isEmail && !isYearRange && (target == "general.phone" || key.Contains("phone") || key.Contains("sdt") || (y < 360 && Regex.IsMatch(rawText.Replace(" ", "").Replace("-", "").Replace(".", ""), @"^\+?\d{9,12}$")));
                         bool isAddress = target == "general.address" || key.Contains("address");
-                        bool isGithub = target == "general.github" || key.Contains("github") || (y < 480 && Regex.IsMatch(rawText, @"(github|gitlab)\.com/", RegexOptions.IgnoreCase));
-                        bool isLinkedin = target == "general.linkedin" || key.Contains("linkedin") || (y < 480 && rawText.Contains("linkedin.com/", StringComparison.OrdinalIgnoreCase));
+                        bool isGithub = target == "general.github" || key.Contains("github") || (y < 420 && Regex.IsMatch(rawText, @"(github|gitlab)\.com/", RegexOptions.IgnoreCase));
+                        bool isLinkedin = target == "general.linkedin" || key.Contains("linkedin") || (y < 420 && rawText.Contains("linkedin.com/", StringComparison.OrdinalIgnoreCase));
                         bool isPortfolio = target == "general.portfolio" || key.Contains("portfolio");
 
                         if (isEmail || isPhone || isAddress || isGithub || isPortfolio || isLinkedin)
@@ -1412,23 +1416,21 @@ namespace DoAnCS.Controllers
                                 lastContactEl = el;
                         }
 
-                        if (isEmail && !string.IsNullOrEmpty(email) && rawText != email) { el["text"] = email; pagesChanged = true; }
-                        else if (isPhone && !string.IsNullOrEmpty(phone) && rawText != phone) { el["text"] = phone; pagesChanged = true; }
-                        else if (isAddress && !string.IsNullOrEmpty(address) && rawText != address) { el["text"] = address; pagesChanged = true; }
+                        if (isEmail && !string.IsNullOrEmpty(email) && rawText != email) { el["text"] = email; el.Remove("runs"); pagesChanged = true; }
+                        else if (isPhone && !string.IsNullOrEmpty(phone) && rawText != phone) { el["text"] = phone; el.Remove("runs"); pagesChanged = true; }
+                        else if (isAddress && !string.IsNullOrEmpty(address) && rawText != address) { el["text"] = address; el.Remove("runs"); pagesChanged = true; }
                         else if (isGithub)
                         {
                             githubFound = true;
-                            if (!string.IsNullOrEmpty(github) && rawText != github) { el["text"] = github; pagesChanged = true; }
+                            if (!string.IsNullOrEmpty(github) && rawText != github) { el["text"] = github; el.Remove("runs"); pagesChanged = true; }
                         }
                         else if (isPortfolio)
                         {
-                            portfolioFound = true;
-                            if (!string.IsNullOrEmpty(portfolio) && rawText != portfolio) { el["text"] = portfolio; pagesChanged = true; }
+                            if (!string.IsNullOrEmpty(portfolio) && rawText != portfolio) { el["text"] = portfolio; el.Remove("runs"); pagesChanged = true; }
                         }
                         else if (isLinkedin)
                         {
-                            linkedinFound = true;
-                            if (!string.IsNullOrEmpty(linkedin) && rawText != linkedin) { el["text"] = linkedin; pagesChanged = true; }
+                            if (!string.IsNullOrEmpty(linkedin) && rawText != linkedin) { el["text"] = linkedin; el.Remove("runs"); pagesChanged = true; }
                         }
                     }
                     else if (type == "image" && !string.IsNullOrEmpty(avatarUrl))
@@ -1454,60 +1456,84 @@ namespace DoAnCS.Controllers
                     }
                 }
 
-                // Nếu CV cũ chưa có dòng GitHub / Portfolio / LinkedIn nhưng SV đã điền trong Kho -> chèn gọn dưới dòng liên hệ cuối
-                if (lastContactEl != null)
+                // Thống nhất: chỉ tự chèn mới GitHub (vẫn cập nhật Portfolio/LinkedIn nếu mẫu có sẵn ô); chỉ dịch phần dưới đúng phần thực sự chồng lấn
+                if (lastContactEl != null && !githubFound && !string.IsNullOrEmpty(github))
                 {
-                    var missingLinks = new List<(string Id, string Target, string Text)>();
-                    if (!githubFound && !string.IsNullOrEmpty(github)) missingLinks.Add(("el-contact-github", "general.github", github));
-                    if (!portfolioFound && !string.IsNullOrEmpty(portfolio)) missingLinks.Add(("el-contact-portfolio", "general.portfolio", portfolio));
-                    if (!linkedinFound && !string.IsNullOrEmpty(linkedin)) missingLinks.Add(("el-contact-linkedin", "general.linkedin", linkedin));
-
-                    if (missingLinks.Count > 0)
+                    var missingLinks = new List<(string Id, string Target, string Text)>
                     {
-                        double baseX = lastContactEl["x"]?.Value<double>() ?? 50;
-                        double baseY = lastContactEl["y"]?.Value<double>() ?? 150;
-                        double baseW = Math.Max(190, lastContactEl["width"]?.Value<double>() ?? 220);
-                        double stepY = 22;
-                        double shiftY = missingLinks.Count * stepY;
-                        foreach (var other in els.OfType<JObject>())
+                        ("el-contact-github", "general.github", github)
+                    };
+
+                    double baseX = lastContactEl["x"]?.Value<double>() ?? 50;
+                    double baseY = lastContactEl["y"]?.Value<double>() ?? 150;
+                    double baseW = Math.Max(120, Math.Min(Math.Max(190, lastContactEl["width"]?.Value<double>() ?? 220), 760 - baseX));
+                    double stepY = 22;
+                    double newBottom = baseY + stepY * missingLinks.Count + 20;
+                    bool isHeaderContact = baseY <= 220;
+
+                    var belowCandidates = new List<JObject>();
+                    double minBelowY = double.PositiveInfinity;
+                    foreach (var other in els.OfType<JObject>())
+                    {
+                        if (other["isLocked"]?.Value<bool>() == true) continue;
+                        if (other["autoFlow"]?.Value<bool>() == false) continue;
+                        double oy = other["y"]?.Value<double>() ?? 0;
+                        double ox = other["x"]?.Value<double>() ?? 0;
+                        double ow = other["width"]?.Value<double>() ?? 0;
+                        double oh = other["height"]?.Value<double>() ?? 0;
+                        string idL = (other["id"]?.ToString() ?? "").ToLowerInvariant();
+                        bool isFixedDecor = (other["type"]?.ToString() ?? "") == "shape" &&
+                            (oh > 400 || (oy + oh) >= 1105 || Regex.IsMatch(idL, "(accent|decor|corner|footer|sidebar|bg)", RegexOptions.IgnoreCase));
+                        if (isFixedDecor) continue;
+                        bool sameCol = isHeaderContact || (ox < baseX + baseW + 12 && (ox + ow) > baseX - 12);
+                        if (sameCol && oy > baseY + 6)
+                        {
+                            belowCandidates.Add(other);
+                            if (oy < minBelowY) minBelowY = oy;
+                        }
+                    }
+
+                    double neededShift = !double.IsInfinity(minBelowY)
+                        ? Math.Max(0, Math.Ceiling(newBottom + 12 - minBelowY))
+                        : 0;
+                    if (neededShift > 0)
+                    {
+                        foreach (var other in belowCandidates)
                         {
                             double oy = other["y"]?.Value<double>() ?? 0;
-                            double ox = other["x"]?.Value<double>() ?? 0;
-                            double ow = other["width"]?.Value<double>() ?? 0;
-                            bool sameCol = ox < baseX + baseW && (ox + ow) > baseX;
-                            if (sameCol && oy > baseY + 6 && other["isLocked"]?.Value<bool>() != true)
-                                other["y"] = oy + shiftY;
+                            double oh = other["height"]?.Value<double>() ?? 0;
+                            other["y"] = Math.Min(1118 - Math.Max(12, oh), oy + neededShift);
                         }
-
-                        for (int idx = 0; idx < missingLinks.Count; idx++)
-                        {
-                            var item = missingLinks[idx];
-                            els.Add(new JObject
-                            {
-                                ["id"] = item.Id,
-                                ["type"] = "text",
-                                ["x"] = baseX,
-                                ["y"] = baseY + stepY * (idx + 1),
-                                ["width"] = baseW,
-                                ["height"] = 20,
-                                ["zIndex"] = lastContactEl["zIndex"]?.Value<int>() ?? 3,
-                                ["rotation"] = 0,
-                                ["isLocked"] = false,
-                                ["isHidden"] = false,
-                                ["opacity"] = 100,
-                                ["groupId"] = lastContactEl["groupId"]?.ToString() ?? "grp-contact",
-                                ["autoFlow"] = true,
-                                ["text"] = item.Text,
-                                ["fontFamily"] = lastContactEl["fontFamily"]?.ToString() ?? lastContactEl["style"]?["fontFamily"]?.ToString() ?? "Inter, sans-serif",
-                                ["fontSize"] = lastContactEl["fontSize"]?.Value<double>() ?? lastContactEl["style"]?["fontSize"]?.Value<double>() ?? 11,
-                                ["fontWeight"] = "normal",
-                                ["color"] = lastContactEl["color"]?.ToString() ?? lastContactEl["style"]?["color"]?.ToString() ?? "#334155",
-                                ["textAlign"] = lastContactEl["textAlign"]?.ToString() ?? lastContactEl["style"]?["textAlign"]?.ToString() ?? "left",
-                                ["binding"] = new JObject { ["target"] = item.Target, ["mode"] = "two-way" }
-                            });
-                        }
-                        pagesChanged = true;
                     }
+
+                    for (int idx = 0; idx < missingLinks.Count; idx++)
+                    {
+                        var item = missingLinks[idx];
+                        els.Add(new JObject
+                        {
+                            ["id"] = item.Id,
+                            ["type"] = "text",
+                            ["x"] = baseX,
+                            ["y"] = baseY + stepY * (idx + 1),
+                            ["width"] = baseW,
+                            ["height"] = 20,
+                            ["zIndex"] = lastContactEl["zIndex"]?.Value<int>() ?? 3,
+                            ["rotation"] = 0,
+                            ["isLocked"] = false,
+                            ["isHidden"] = false,
+                            ["opacity"] = 100,
+                            ["groupId"] = lastContactEl["groupId"]?.ToString() ?? "grp-contact",
+                            ["autoFlow"] = true,
+                            ["text"] = item.Text,
+                            ["fontFamily"] = lastContactEl["fontFamily"]?.ToString() ?? lastContactEl["style"]?["fontFamily"]?.ToString() ?? "Inter, sans-serif",
+                            ["fontSize"] = lastContactEl["fontSize"]?.Value<double>() ?? lastContactEl["style"]?["fontSize"]?.Value<double>() ?? 11,
+                            ["fontWeight"] = "normal",
+                            ["color"] = lastContactEl["color"]?.ToString() ?? lastContactEl["style"]?["color"]?.ToString() ?? "#334155",
+                            ["textAlign"] = lastContactEl["textAlign"]?.ToString() ?? lastContactEl["style"]?["textAlign"]?.ToString() ?? "left",
+                            ["binding"] = new JObject { ["target"] = item.Target, ["mode"] = "two-way" }
+                        });
+                    }
+                    pagesChanged = true;
                 }
 
                 // Nếu CV chỉ còn khung el-avatar-ring mà thiếu phần tử ảnh el-avatar -> tự chèn lại vào giữa khung
@@ -1551,66 +1577,165 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Đồng bộ nội dung khối đã chèn (sourceBlockId) & thay mục mẫu items.0 đối với các mục Ưu tiên
+            // Đồng bộ nội dung khối đã chèn (sourceBlockId) & phân bổ các mục Ưu tiên tuần tự theo slot 0, 1, 2...
+            var prioritySlotTracker = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var blk in blocksToSync)
             {
-                bool matchedBySource = false;
-                foreach (var pageToken in pages)
+                bool matchedBySlot = false;
+                if (includePriorityBlocks && blk.IsDefault && secKeyMap.TryGetValue(blk.Category, out var baseSecKey))
                 {
-                    if (pageToken is not JObject pObj || pObj["elements"] is not JArray pEls) continue;
-                    var matched = pEls.OfType<JObject>()
-                        .Where(el => el["type"]?.ToString() == "text" && el["sourceBlockId"]?.Value<int?>() == blk.Id)
-                        .ToList();
+                    // Hỗ trợ alias certifications / certificates cho mục bằng cấp
+                    var aliases = string.Equals(blk.Category, "certificate", StringComparison.OrdinalIgnoreCase)
+                        ? new[] { "certifications", "certificates" }
+                        : new[] { baseSecKey };
 
-                    if (matched.Count == 0) continue;
-                    matchedBySource = true;
+                    string activeSecKey = aliases[0];
+                    foreach (var alias in aliases)
+                    {
+                        bool hasAlias = pages.OfType<JObject>()
+                            .SelectMany(p => (p["elements"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>())
+                            .Any(el => el["type"]?.ToString() == "text"
+                                && (el["binding"]?["target"]?.ToString() ?? "").StartsWith($"sections.{alias}.items.", StringComparison.OrdinalIgnoreCase));
+                        if (hasAlias) { activeSecKey = alias; break; }
+                    }
 
-                    var titleEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "title") ?? matched[0];
-                    var timeEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "time");
-                    var orgEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "org");
-                    var descEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "desc");
+                    int slotIdx = prioritySlotTracker.TryGetValue(blk.Category, out var curIdx) ? curIdx : 0;
 
-                    if (titleEl["text"]?.ToString() != blk.Title) { titleEl["text"] = blk.Title; pagesChanged = true; }
-                    if (timeEl != null && timeEl["text"]?.ToString() != (blk.TimeRange ?? "")) { timeEl["text"] = blk.TimeRange ?? ""; pagesChanged = true; }
-                    if (orgEl != null && orgEl["text"]?.ToString() != (blk.Organization ?? "")) { orgEl["text"] = blk.Organization ?? ""; pagesChanged = true; }
-                    if (descEl != null && descEl["text"]?.ToString() != (blk.DescriptionHtml ?? "")) { descEl["text"] = blk.DescriptionHtml ?? ""; pagesChanged = true; }
-                }
+                    // Xử lý riêng cho Kỹ năng: rải nhiều dòng hoặc ghép "• Tiêu đề: nội dung" vào lần lượt skills.items.{slot}
+                    if (string.Equals(blk.Category, "skill", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var skillTexts = BuildSkillBulletLines(blk);
+                        foreach (var sText in skillTexts)
+                        {
+                            string sPrefix = $"sections.{activeSecKey}.items.{slotIdx}.";
+                            slotIdx++;
+                            foreach (var pageToken in pages)
+                            {
+                                if (pageToken is not JObject pObj || pObj["elements"] is not JArray pEls) continue;
+                                var sBound = pEls.OfType<JObject>()
+                                    .Where(el => el["type"]?.ToString() == "text" && (el["binding"]?["target"]?.ToString() ?? "").StartsWith(sPrefix, StringComparison.OrdinalIgnoreCase))
+                                    .ToList();
+                                if (sBound.Count == 0) continue;
+                                matchedBySlot = true;
+                                foreach (var el in sBound)
+                                {
+                                    if (el["text"]?.ToString() != sText)
+                                    {
+                                        el["text"] = sText;
+                                        el.Remove("runs");
+                                        el["sourceBlockId"] = blk.Id;
+                                        el["sourceBlockRole"] = "title";
+                                        pagesChanged = true;
+                                    }
+                                }
+                            }
+                        }
+                        prioritySlotTracker[blk.Category] = slotIdx;
+                        continue;
+                    }
 
-                if (!matchedBySource && includePriorityBlocks && blk.IsDefault && secKeyMap.TryGetValue(blk.Category, out var secKey))
-                {
-                    string prefix = $"sections.{secKey}.items.0.";
+                    prioritySlotTracker[blk.Category] = slotIdx + 1;
+
+                    string prefix = $"sections.{activeSecKey}.items.{slotIdx}.";
                     foreach (var pageToken in pages)
                     {
                         if (pageToken is not JObject pObj || pObj["elements"] is not JArray pEls) continue;
                         var bound = pEls.OfType<JObject>()
                             .Where(el => el["type"]?.ToString() == "text" && (el["binding"]?["target"]?.ToString() ?? "").StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                             .ToList();
+                        if (bound.Count == 0) continue;
+                        matchedBySlot = true;
+
                         foreach (var el in bound)
                         {
                             string field = (el["binding"]?["target"]?.ToString() ?? "")[prefix.Length..].ToLowerInvariant();
-                            string? nextVal = field switch
+                            string? nextVal;
+                            string roleTag;
+                            if (string.Equals(activeSecKey, "projects", StringComparison.OrdinalIgnoreCase))
                             {
-                                "school" or "role" or "name" or "title" => blk.Title,
-                                "major" or "company" or "issuer" or "org" or "position" => blk.Organization ?? "",
-                                "time" or "date" or "year" or "period" => blk.TimeRange ?? "",
-                                "desc" or "description" or "details" or "summary" => blk.DescriptionHtml ?? "",
-                                _ => null
-                            };
+                                (nextVal, roleTag) = field switch
+                                {
+                                    "name" or "title" => (blk.Title, "title"),
+                                    "role" or "company" or "org" or "position" => (blk.Organization ?? "", "org"),
+                                    "time" or "date" or "year" or "period" => (blk.TimeRange ?? "", "time"),
+                                    "desc" or "description" or "details" or "summary" => (blk.DescriptionHtml ?? "", "desc"),
+                                    _ => (null, "")
+                                };
+                            }
+                            else
+                            {
+                                (nextVal, roleTag) = field switch
+                                {
+                                    "school" or "role" or "name" or "title" => (blk.Title, "title"),
+                                    "major" or "company" or "issuer" or "org" or "position" => (blk.Organization ?? "", "org"),
+                                    "time" or "date" or "year" or "period" => (blk.TimeRange ?? "", "time"),
+                                    "desc" or "description" or "details" or "summary" => (blk.DescriptionHtml ?? "", "desc"),
+                                    _ => (null, "")
+                                };
+                            }
                             if (!string.IsNullOrEmpty(nextVal) && el["text"]?.ToString() != nextVal)
                             {
                                 el["text"] = nextVal;
+                                el.Remove("runs");
                                 el["sourceBlockId"] = blk.Id;
-                                el["sourceBlockRole"] = field is "school" or "role" or "name" or "title" ? "title"
-                                    : (field is "major" or "company" or "issuer" or "org" or "position" ? "org"
-                                    : (field is "time" or "date" or "year" or "period" ? "time" : "desc"));
+                                el["sourceBlockRole"] = roleTag;
                                 pagesChanged = true;
                             }
                         }
                     }
                 }
+
+                if (!matchedBySlot)
+                {
+                    foreach (var pageToken in pages)
+                    {
+                        if (pageToken is not JObject pObj || pObj["elements"] is not JArray pEls) continue;
+                        var matched = pEls.OfType<JObject>()
+                            .Where(el => el["type"]?.ToString() == "text" && el["sourceBlockId"]?.Value<int?>() == blk.Id)
+                            .ToList();
+
+                        if (matched.Count == 0) continue;
+
+                        var titleEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "title") ?? matched[0];
+                        var timeEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "time");
+                        var orgEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "org");
+                        var descEl = matched.FirstOrDefault(el => el["sourceBlockRole"]?.ToString() == "desc");
+
+                        if (titleEl["text"]?.ToString() != blk.Title) { titleEl["text"] = blk.Title; titleEl.Remove("runs"); pagesChanged = true; }
+                        if (timeEl != null && timeEl["text"]?.ToString() != (blk.TimeRange ?? "")) { timeEl["text"] = blk.TimeRange ?? ""; timeEl.Remove("runs"); pagesChanged = true; }
+                        if (orgEl != null && orgEl["text"]?.ToString() != (blk.Organization ?? "")) { orgEl["text"] = blk.Organization ?? ""; orgEl.Remove("runs"); pagesChanged = true; }
+                        if (descEl != null && descEl["text"]?.ToString() != (blk.DescriptionHtml ?? "")) { descEl["text"] = blk.DescriptionHtml ?? ""; descEl.Remove("runs"); pagesChanged = true; }
+                    }
+                }
             }
 
             return pagesChanged;
+        }
+
+        // Tách nội dung 1 mục Kỹ năng thành danh sách dòng bullet gọn để rải vào skills.items.{i}
+        private static List<string> BuildSkillBulletLines(UserProfileBlock blk)
+        {
+            var descLines = (blk.DescriptionHtml ?? string.Empty)
+                .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim())
+                .Where(s => s.Length > 0)
+                .ToList();
+
+            var skillTexts = new List<string>();
+            if (descLines.Count > 1)
+            {
+                skillTexts.AddRange(descLines);
+            }
+            else if (descLines.Count == 1)
+            {
+                string cleanLine = descLines[0].TrimStart('•', '-', '*', ' ');
+                skillTexts.Add(string.IsNullOrWhiteSpace(blk.Title) ? $"• {cleanLine}" : $"• {blk.Title}: {cleanLine}");
+            }
+            else if (!string.IsNullOrWhiteSpace(blk.Title))
+            {
+                skillTexts.Add(blk.Title.StartsWith("•") ? blk.Title : $"• {blk.Title}");
+            }
+            return skillTexts;
         }
 
         // =========================================================================

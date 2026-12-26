@@ -10,13 +10,21 @@
         <div class="scv-git-header">
             <div style="min-width: 0;">
                 <div class="scv-git-kicker" id="gitEvalModalKicker">
-                    <i class="fa-brands fa-github me-1"></i> Đánh giá GitHub / GitLab
+                    <i class="fa-brands fa-github me-1"></i> Đánh giá GitHub / GitLab · Thế hệ 2 (AST &#64;SHA)
                 </div>
                 <div class="scv-git-title text-truncate" id="gitEvalModalTitle">
-                    4 trụ cột · 12 tiêu chí (chuẩn Doanh nghiệp)
+                    4 trụ cột · 12 tiêu chí · Tiến trình Commit &amp; Live Code
                 </div>
             </div>
-            <button type="button" id="btnCloseGitEvalModal" class="scv-git-close" aria-label="Đóng">&times;</button>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" id="btnToggleGitLiveMode" class="btn btn-sm btn-outline-light py-1 px-2 fw-semibold" style="font-size: 11.5px; display: none;" title="Ẩn các ghi chú nội bộ HR (mục đích kiểm chứng, ý cần lắng nghe) khi chia sẻ màn hình trực tiếp với ứng viên">
+                    <i class="fa-solid fa-eye-slash me-1"></i>Chế độ PV Live
+                </button>
+                <button type="button" id="btnToggleGitModalExpand" class="btn btn-sm btn-outline-light py-1 px-2 fw-semibold" style="font-size: 11.5px;" title="Mở rộng hộp thoại tối đa màn hình">
+                    <i class="fa-solid fa-expand me-1"></i>Mở rộng
+                </button>
+                <button type="button" id="btnCloseGitEvalModal" class="scv-git-close" aria-label="Đóng">&times;</button>
+            </div>
         </div>
 
         <div class="scv-git-body">

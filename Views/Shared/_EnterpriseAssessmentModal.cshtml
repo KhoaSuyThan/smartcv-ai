@@ -1,0 +1,225 @@
+@* Modal dùng chung (Candidates & SmartMatch): Đề Phỏng vấn Online Doanh nghiệp 2 cột + Tab Báo cáo Chống gian lận (PHẦN IV - 4D) *@
+<style>
+    #enterpriseAssessmentModal .ea-hr-qscroll {
+        max-height: 62vh;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+    #enterpriseAssessmentModal .ea-hr-round-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px;
+    }
+    #enterpriseAssessmentModal .ea-hr-qcard {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+    }
+    #enterpriseAssessmentModal .ea-hr-publish-card {
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 16px;
+        position: sticky;
+        top: 0;
+    }
+    #enterpriseAssessmentModal .ea-hr-snap-img {
+        width: 100%;
+        height: 112px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        cursor: zoom-in;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .modal-content {
+        background: #0f172a;
+        color: #f1f5f9;
+        border: 1px solid #334155;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .modal-header,
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .modal-footer {
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .ea-hr-round-box,
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .ea-hr-publish-card {
+        background: #1e293b;
+        border-color: #334155;
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .ea-hr-qcard {
+        background: #0f172a;
+        border-color: #334155;
+        color: #f1f5f9;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .text-dark {
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .form-control,
+    [data-bs-theme="dark"] #enterpriseAssessmentModal .form-select {
+        background: #0f172a;
+        border-color: #475569;
+        color: #f1f5f9;
+    }
+</style>
+
+<div class="modal fade" id="enterpriseAssessmentModal" tabindex="-1" aria-labelledby="eaHrModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" style="max-width: min(95vw, 1260px);">
+        <div class="modal-content rounded-4 shadow-lg">
+            <div class="modal-header py-3">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill mb-1" style="font-size:0.72rem;">
+                        <i class="fas fa-shield-alt me-1"></i>Phỏng vấn Online Chính thức · 2 Vòng + Proctoring 7 Lớp
+                    </span>
+                    <h5 class="modal-title fw-bold mb-0" id="eaHrModalTitle">Đề Phỏng vấn Trực tuyến</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <!-- Thanh Tab 2 chế độ: Soạn & Phát hành Đề | Kết quả & Báo cáo chống gian lận -->
+                <ul class="nav nav-pills gap-2 mb-3" id="eaHrTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-semibold btn-sm px-3 py-1.5" id="eaHrTabComposeBtn" data-bs-toggle="pill" data-bs-target="#eaHrTabCompose" type="button" role="tab">
+                            <i class="fas fa-layer-group me-1"></i>Soạn &amp; Phát hành Đề <span class="badge bg-white text-primary ms-1" id="eaHrDraftCountBadge">0</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-semibold btn-sm px-3 py-1.5" id="eaHrTabReportBtn" data-bs-toggle="pill" data-bs-target="#eaHrTabReport" type="button" role="tab">
+                            <i class="fas fa-user-shield me-1"></i>Kết quả &amp; Báo cáo chống gian lận <span class="badge bg-secondary ms-1" id="eaHrReportStatusBadge">Chưa gửi</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div id="eaHrToastAlert" class="alert py-2 px-3 small d-none mb-3"></div>
+                <div id="eaHrLoading" class="text-center py-5 d-none">
+                    <div class="spinner-border text-primary mb-2" role="status"></div>
+                    <div class="small text-muted">Đang tải dữ liệu Đề Phỏng vấn Online...</div>
+                </div>
+
+                <div class="tab-content" id="eaHrTabContent">
+                    <!-- TAB 1: LAYOUT 2 CỘT — CỘT TRÁI CUỘN ĐỘC LẬP (V1 & V2 + TỰ THÊM) | CỘT PHẢI PHÁT HÀNH ĐỀ -->
+                    <div class="tab-pane fade show active" id="eaHrTabCompose" role="tabpanel">
+                        <div class="row g-3 align-items-start">
+                            <div class="col-lg-7">
+                                <div class="ea-hr-qscroll">
+                                    <!-- VÒNG 1 -->
+                                    <div class="ea-hr-round-box mb-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <strong class="small text-primary"><i class="fas fa-code me-1"></i>Vòng 1 · Kỹ thuật &amp; Live Code Săn lỗi</strong>
+                                            <span class="badge bg-primary-subtle text-primary" id="eaHrR1Count">0 câu</span>
+                                        </div>
+                                        <div id="eaHrR1List"></div>
+
+                                        <!-- Tự thêm câu hỏi Vòng 1 (thu gọn đặt cuối vòng) -->
+                                        <details class="mt-2">
+                                            <summary class="small fw-semibold text-primary" style="cursor:pointer;">
+                                                <i class="fas fa-plus-circle me-1"></i>Tự thêm câu hỏi Trắc nghiệm (Vòng 1)
+                                            </summary>
+                                            <div class="mt-2 p-2 rounded-3 border bg-body-tertiary">
+                                                <input type="text" id="eaHrAddR1Topic" class="form-control form-control-sm mb-2" placeholder="Chủ đề (vd: SQL Indexing, HTTP Auth)..." />
+                                                <textarea id="eaHrAddR1Text" rows="2" class="form-control form-control-sm mb-2" placeholder="Nội dung câu hỏi trắc nghiệm..."></textarea>
+                                                <div class="row g-1 mb-2">
+                                                    <div class="col-6"><input type="text" id="eaHrAddR1Opt0" class="form-control form-control-sm" placeholder="Đáp án A" /></div>
+                                                    <div class="col-6"><input type="text" id="eaHrAddR1Opt1" class="form-control form-control-sm" placeholder="Đáp án B" /></div>
+                                                    <div class="col-6"><input type="text" id="eaHrAddR1Opt2" class="form-control form-control-sm" placeholder="Đáp án C" /></div>
+                                                    <div class="col-6"><input type="text" id="eaHrAddR1Opt3" class="form-control form-control-sm" placeholder="Đáp án D" /></div>
+                                                </div>
+                                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                                    <select id="eaHrAddR1Correct" class="form-select form-select-sm" style="width:auto;">
+                                                        <option value="0">Đáp án đúng: A</option>
+                                                        <option value="1">Đáp án đúng: B</option>
+                                                        <option value="2">Đáp án đúng: C</option>
+                                                        <option value="3">Đáp án đúng: D</option>
+                                                    </select>
+                                                    <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnEaHrAddR1">
+                                                        <i class="fas fa-plus me-1"></i>Thêm vào Vòng 1
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </details>
+                                    </div>
+
+                                    <!-- VÒNG 2 -->
+                                    <div class="ea-hr-round-box">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <strong class="small text-success"><i class="fas fa-comments me-1"></i>Vòng 2 · Tự luận 1-1 &amp; Tình huống thực tế</strong>
+                                            <span class="badge bg-success-subtle text-success" id="eaHrR2Count">0 câu</span>
+                                        </div>
+                                        <div id="eaHrR2List"></div>
+
+                                        <!-- Tự thêm câu hỏi Vòng 2 (thu gọn đặt cuối vòng) -->
+                                        <details class="mt-2">
+                                            <summary class="small fw-semibold text-success" style="cursor:pointer;">
+                                                <i class="fas fa-plus-circle me-1"></i>Tự thêm câu hỏi Tự luận / Tình huống (Vòng 2)
+                                            </summary>
+                                            <div class="mt-2 p-2 rounded-3 border bg-body-tertiary">
+                                                <div class="row g-2 mb-2">
+                                                    <div class="col-7"><input type="text" id="eaHrAddR2Topic" class="form-control form-control-sm" placeholder="Chủ đề (vd: Thiết kế API, Xử lý sự cố)..." /></div>
+                                                    <div class="col-5">
+                                                        <select id="eaHrAddR2Type" class="form-select form-select-sm">
+                                                            <option value="star_qa">Tự luận 1-1 STAR</option>
+                                                            <option value="case_study">Tình huống thực tế</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <textarea id="eaHrAddR2Text" rows="2" class="form-control form-control-sm mb-2" placeholder="Nhập câu hỏi phỏng vấn muốn gửi ứng viên..."></textarea>
+                                                <div class="text-end">
+                                                    <button type="button" class="btn btn-sm btn-success fw-semibold" id="btnEaHrAddR2">
+                                                        <i class="fas fa-plus me-1"></i>Thêm vào Vòng 2
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- CỘT PHẢI: FORM PHÁT HÀNH ĐỀ 1 CHẠM -->
+                            <div class="col-lg-5">
+                                <div class="ea-hr-publish-card">
+                                    <h6 class="fw-bold mb-3"><i class="fas fa-paper-plane text-primary me-1"></i>Phát hành Đề Phỏng vấn Online</h6>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold" for="eaHrTitleInput">Tiêu đề đề phỏng vấn</label>
+                                        <input type="text" id="eaHrTitleInput" class="form-control form-control-sm" placeholder="Phỏng vấn Online — Vị trí..." />
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label small fw-semibold" for="eaHrMinutesInput">Thời lượng (phút)</label>
+                                            <input type="number" id="eaHrMinutesInput" class="form-control form-control-sm" min="5" max="180" value="25" />
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small fw-semibold" for="eaHrExpiresInput">Hạn làm bài (ngày)</label>
+                                            <input type="number" id="eaHrExpiresInput" class="form-control form-control-sm" min="1" max="30" value="7" />
+                                        </div>
+                                    </div>
+                                    <div class="alert alert-info py-2 px-3 small mb-3">
+                                        <div class="fw-bold mb-1"><i class="fas fa-lock me-1"></i>Quy chế chống gian lận (Khóa tập trung bởi Admin)</div>
+                                        <div id="eaHrAdminPolicyNote">Tối đa 3 lần rời màn hình · Mỗi lần tối đa 30 giây · Giám sát Camera 7 lớp &amp; Fullscreen liên tục cả 2 vòng.</div>
+                                    </div>
+                                    <button type="button" id="btnEaHrSendAssessment" class="btn btn-primary w-100 fw-bold py-2" disabled>
+                                        <i class="fas fa-paper-plane me-2"></i>Phát hành Đề &amp; Gửi ứng viên (Email + Chuông)
+                                    </button>
+                                    <div class="small text-muted mt-2">
+                                        <i class="fas fa-info-circle me-1"></i>Hệ thống tự bỏ vòng rỗng và gửi ngay thông báo chuông + email chứa liên kết phòng thi tới ứng viên.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: KẾT QUẢ & BÁO CÁO CHỐNG GIAN LẬN -->
+                    <div class="tab-pane fade" id="eaHrTabReport" role="tabpanel">
+                        <div id="eaHrReportBody"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -6,12 +6,17 @@
 
 <!-- MODAL SO KHỚP VIỆC LÀM & CHẤM ATS TRỰC TIẾP TRONG CÙNG HỘP THOẠI (SMARTCV-74) -->
 <div id="modalJobMatchStudio" class="canva-export-backdrop" style="z-index: 1075;">
-    <div class="studio-light-modal" style="width: 780px; max-width: 95vw; max-height: 92vh; overflow-y: auto; padding: 20px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+    <div class="studio-light-modal scv-resizable-ai-modal" style="width: 980px; max-width: 95vw; max-height: 92vh; overflow-y: auto; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
             <h3 class="scv-modal-title-sky" style="margin: 0;">
                 <i class="fa-solid fa-crosshairs"></i> So khớp Việc làm AI nội tuyến
             </h3>
-            <button type="button" id="btnCloseJobMatchModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="scv-modal-expand-btn js-toggle-modal-expand" title="Mở rộng / Thu gọn hộp thoại" aria-label="Mở rộng hộp thoại">
+                    <i class="fa-solid fa-expand"></i><span>Mở rộng</span>
+                </button>
+                <button type="button" id="btnCloseJobMatchModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+            </div>
         </div>
 
         <!-- KHUNG 1: DANH SÁCH TOP 20 VIỆC LÀM PHÙ HỢP NHẤT -->
@@ -80,12 +85,17 @@
 
 <!-- MODAL CHẤM ĐIỂM ATS & KEYWORD GAP 2 CHẾ ĐỘ (SMARTCV-73) -->
 <div id="modalAtsScanStudio" class="canva-export-backdrop" style="z-index: 1075;">
-    <div class="studio-light-modal" style="width: 720px; max-width: 94vw; max-height: 90vh; overflow-y: auto; padding: 20px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+    <div class="studio-light-modal scv-resizable-ai-modal" style="width: 960px; max-width: 95vw; max-height: 92vh; overflow-y: auto; padding: 20px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
             <h3 class="scv-modal-title-sky" style="margin: 0;">
                 <i class="fa-solid fa-bullseye text-primary"></i> Chấm điểm ATS &amp; Soi Keyword Gap
             </h3>
-            <button type="button" id="btnCloseAtsModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" class="scv-modal-expand-btn js-toggle-modal-expand" title="Mở rộng / Thu gọn hộp thoại" aria-label="Mở rộng hộp thoại">
+                    <i class="fa-solid fa-expand"></i><span>Mở rộng</span>
+                </button>
+                <button type="button" id="btnCloseAtsModal" class="canva-export-close" aria-label="Đóng">&times;</button>
+            </div>
         </div>
         <p class="scv-modal-subtext">
             Đánh giá mức độ phù hợp và phân tách kỹ năng <strong>Đã chứng minh</strong>, <strong>Liệt kê chay</strong> &amp; <strong>Còn thiếu</strong> trực tiếp trên CV đang thiết kế.

@@ -1,0 +1,1337 @@
+@using System.Text.Json
+@using DoAnCS.Models
+@using DoAnCS.Models.ViewModels
+@using DoAnCS.Services
+@model QuestionBankIndexViewModel
+@{
+    ViewData["Title"] = "Quản lý Ngân hàng Đề Phỏng vấn IT";
+
+    string BankTypeLabel(string bt) => bt switch
+    {
+        "mcq" => "Trắc nghiệm",
+        "code_js" => "Code JS",
+        "code_python" => "Code Python",
+        "code_sql" => "Code SQL",
+        "bughunt" => "Săn lỗi",
+        "casestudy" => "Tình huống IT",
+        _ => bt
+    };
+
+    string OriginLabel(string o) => o switch
+    {
+        QuestionBankItem.OriginSeed => "Đề gốc",
+        QuestionBankItem.OriginHuman => "Admin",
+        QuestionBankItem.OriginAiVariant => "AI",
+        _ => o
+    };
+
+    string DiffBadgeClass(byte d) => d switch
+    {
+        1 => "bg-success-subtle text-success border border-success-subtle",
+        3 => "bg-danger-subtle text-danger border border-danger-subtle",
+        _ => "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+    };
+
+    string ReasonLabel(string r) => r switch
+    {
+        "wrong_answer" => "Sai đáp án",
+        "ambiguous" => "Đề mơ hồ / khó hiểu",
+        "outdated" => "Kiến thức lỗi thời",
+        "typo" => "Lỗi chính tả / hiển thị",
+        _ => "Góp ý khác"
+    };
+
+    string ExtractPreviewText(QuestionBankItem item)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(item.PayloadJson);
+            var jo = doc.RootElement;
+            string raw = (jo.TryGetProperty("question", out var q) ? q.GetString() : null)
+                ?? (jo.TryGetProperty("title", out var t) ? t.GetString() : null)
+                ?? (jo.TryGetProperty("prompt", out var p) ? p.GetString() : null)
+                ?? (jo.TryGetProperty("context", out var c) ? c.GetString() : null)
+                ?? item.Topic;
+            raw = raw.Trim();
+            return raw.Length > 220 ? raw[..220] + "…" : raw;
+        }
+        catch { return item.Topic; }
+    }
+
+    var trackMap = Model.Tracks.ToDictionary(t => t.Key, t => t.Label, StringComparer.OrdinalIgnoreCase);
+
+    var editableItemsMap = Model.ApprovedItems.Concat(Model.PendingItems)
+        .GroupBy(x => x.Id)
+        .ToDictionary(
+            g => g.Key.ToString(),
+            g =>
+            {
+                var it = g.First();
+                return new
+                {
+                    id = it.Id,
+                    externalKey = it.ExternalKey,
+                    bankType = it.BankType,
+                    trackKey = it.TrackKey,
+                    topic = it.Topic,
+                    difficulty = it.Difficulty,
+                    bloomLevel = it.BloomLevel,
+                    sourceName = it.SourceName,
+                    sourceUrl = it.SourceUrl,
+                    status = it.Status,
+                    payloadJson = it.PayloadJson
+                };
+            });
+    int pendingTotal = Model.TotalDraft + Model.TotalNeedsReview;
+}
+
+<style>
+    /* Đồng bộ bố cục rộng & thanh tiêu đề phẳng chuẩn trang Quản trị SmartCV */
+    #qbPortalPage .qb-stat-card {
+        background: var(--bs-body-bg, #fff);
+        border: 1px solid var(--bs-border-color, #e2e8f0);
+        border-radius: 12px;
+        padding: 0.85rem 1.05rem;
+        height: 100%;
+    }
+    #qbPortalPage .qb-stat-num {
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.15;
+    }
+    #qbPortalPage .qb-key-code {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 0.78rem;
+        padding: 0.1rem 0.4rem;
+        border-radius: 6px;
+        background: rgba(37, 99, 235, 0.08);
+    }
+    #qbPortalPage .qb-compare-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 0.9rem 1rem;
+        height: 100%;
+        font-size: 0.88rem;
+    }
+    #qbPortalPage .qb-compare-box.draft-side {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+    }
+    #qbPortalPage .qb-opt-pill {
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        border-radius: 8px;
+        padding: 0.45rem 0.65rem;
+        margin-bottom: 0.35rem;
+        font-size: 0.84rem;
+    }
+    #qbPortalPage .qb-opt-pill.is-correct {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #166534;
+        font-weight: 600;
+    }
+    #qbPortalPage .qb-tab-bar {
+        background: var(--bs-body-bg, #fff);
+        border: 1px solid var(--bs-border-color, #e2e8f0);
+        border-radius: 12px;
+    }
+    #qbPortalPage .qb-tab-link {
+        border-radius: 9px;
+        font-weight: 600;
+        font-size: 0.88rem;
+        padding: 0.48rem 0.95rem;
+        color: #334155;
+        text-decoration: none;
+        border: 1px solid transparent;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    #qbPortalPage .qb-tab-link:hover {
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+    #qbPortalPage .qb-tab-link.active {
+        background: #2563eb;
+        color: #fff;
+        border-color: #2563eb;
+    }
+    #qbPortalPage .qb-code-preview {
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 0.65rem 0.8rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.78rem;
+        white-space: pre-wrap;
+        max-height: 190px;
+        overflow-y: auto;
+    }
+    /* Dark Mode đồng bộ chuẩn SmartCV */
+    [data-bs-theme="dark"] #qbPortalPage .qb-page-title {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-stat-card,
+    [data-bs-theme="dark"] #qbPortalPage .qb-tab-bar,
+    [data-bs-theme="dark"] #qbPortalPage .card,
+    [data-bs-theme="dark"] #qbPortalPage .card-header,
+    [data-bs-theme="dark"] #qbPortalPage .card-footer {
+        background-color: #1e293b !important;
+        border-color: #334155 !important;
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-key-code {
+        background: rgba(96, 165, 250, 0.16);
+        color: #93c5fd !important;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-tab-link {
+        color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-tab-link:hover {
+        background: rgba(59, 130, 246, 0.16);
+        color: #93c5fd;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-tab-link.active {
+        background: #2563eb;
+        color: #ffffff;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-compare-box {
+        background: #0f172a;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-compare-box.draft-side {
+        background: rgba(37, 99, 235, 0.14);
+        border-color: rgba(96, 165, 250, 0.4);
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-opt-pill {
+        background: #1e293b;
+        border-color: #334155;
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] #qbPortalPage .qb-opt-pill.is-correct {
+        background: rgba(22, 163, 74, 0.22);
+        border-color: #22c55e;
+        color: #86efac;
+    }
+</style>
+
+<div id="qbPortalPage" class="container-fluid px-3 px-lg-4 py-4" style="max-width: 1760px;">
+    <form id="qbAntiforgeryForm" class="d-none">@Html.AntiForgeryToken()</form>
+
+    <!-- Thanh tiêu đề phẳng đồng bộ UI/UX trang Quản trị -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="h4 fw-bold text-dark mb-0 qb-page-title">
+                <i class="fas fa-book-open text-primary me-2"></i>Ngân hàng Đề Phỏng vấn IT
+            </h1>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@Model.TotalApproved câu đang mở thi</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-controller="Admin" asp-action="GeminiConfig" class="btn btn-outline-secondary btn-sm fw-semibold px-3 rounded-pill">
+                <i class="fas fa-sliders-h me-1"></i>Cấu hình AI
+            </a>
+            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold px-3 rounded-pill" data-bs-toggle="modal" data-bs-target="#importJsonModal">
+                <i class="fas fa-file-import me-1"></i>Import JSON
+            </button>
+            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill" data-bs-toggle="modal" data-bs-target="#createManualModal">
+                <i class="fas fa-plus me-1"></i>Thêm câu hỏi
+            </button>
+        </div>
+    </div>
+
+    <!-- 4 Thẻ thống kê gọn -->
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-xl-3">
+            <div class="qb-stat-card shadow-sm">
+                <div class="small text-muted fw-semibold">Kho đề</div>
+                <div class="qb-stat-num text-primary mt-1">@Model.TotalApproved</div>
+                <div class="small text-muted mt-1">
+                    Cơ bản <strong class="text-success">@Model.EasyApprovedCount</strong> ·
+                    Khá <strong class="text-warning-emphasis">@Model.MediumApprovedCount</strong> ·
+                    Giỏi <strong class="text-danger">@Model.HardApprovedCount</strong>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="qb-stat-card shadow-sm">
+                <div class="small text-muted fw-semibold">Nháp AI chờ duyệt</div>
+                <div class="qb-stat-num text-info mt-1">@Model.TotalDraft</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="qb-stat-card shadow-sm">
+                <div class="small text-muted fw-semibold">Cần rà soát</div>
+                <div class="qb-stat-num text-warning-emphasis mt-1">@Model.TotalNeedsReview</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="qb-stat-card shadow-sm">
+                <div class="small text-muted fw-semibold">Báo lỗi mở</div>
+                <div class="qb-stat-num @(Model.OpenReportsCount > 0 ? "text-danger" : "text-success") mt-1">@Model.OpenReportsCount</div>
+                <div class="small text-muted mt-1">Từ chối: <strong>@Model.TotalRejected</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thanh chuyển 3 Tab gọn -->
+    <div class="qb-tab-bar p-2 mb-3 d-flex flex-wrap gap-2 shadow-sm">
+        <a href="@Url.Action("Index", "QuestionBank", new { tab = "approved" })" class="qb-tab-link @(Model.ActiveTab == "approved" ? "active" : "")">
+            <i class="fas fa-check-circle"></i>
+            <span>Kho đề</span>
+            <span class="badge @(Model.ActiveTab == "approved" ? "bg-white text-primary" : "bg-secondary-subtle text-body")">@Model.TotalApproved</span>
+        </a>
+        <a href="@Url.Action("Index", "QuestionBank", new { tab = "pending" })" class="qb-tab-link @(Model.ActiveTab == "pending" ? "active" : "")">
+            <i class="fas fa-balance-scale"></i>
+            <span>Chờ duyệt</span>
+            <span class="badge @(pendingTotal > 0 ? "bg-warning text-dark" : "bg-secondary-subtle text-body")">@pendingTotal</span>
+        </a>
+        <a href="@Url.Action("Index", "QuestionBank", new { tab = "reports" })" class="qb-tab-link @(Model.ActiveTab == "reports" ? "active" : "")">
+            <i class="fas fa-flag"></i>
+            <span>Báo lỗi</span>
+            <span class="badge @(Model.OpenReportsCount > 0 ? "bg-danger text-white" : "bg-secondary-subtle text-body")">@Model.OpenReportsCount</span>
+        </a>
+    </div>
+
+    <!-- TAB 1: KHO ĐỀ ĐANG DÙNG -->
+    @if (Model.ActiveTab == "approved")
+    {
+        <div class="card border-0 shadow-sm rounded-3 mb-3">
+            <div class="card-body p-3">
+                <form id="qbApprovedFilterForm" method="get" action="@Url.Action("Index", "QuestionBank")" class="row g-2 align-items-end">
+                    <input type="hidden" name="tab" value="approved" />
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Loại đề</label>
+                        <select name="bankType" class="form-select form-select-sm">
+                            <option value="">Tất cả loại</option>
+                            <option value="mcq" selected="@(Model.FilterBankType == "mcq")">Trắc nghiệm (MCQ)</option>
+                            <option value="code_js" selected="@(Model.FilterBankType == "code_js")">Code JavaScript</option>
+                            <option value="code_python" selected="@(Model.FilterBankType == "code_python")">Code Python</option>
+                            <option value="code_sql" selected="@(Model.FilterBankType == "code_sql")">Code SQL</option>
+                            <option value="bughunt" selected="@(Model.FilterBankType == "bughunt")">Săn lỗi (BugHunt)</option>
+                            <option value="casestudy" selected="@(Model.FilterBankType == "casestudy")">Tình huống IT</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Chuyên ngành IT</label>
+                        <select name="trackKey" class="form-select form-select-sm">
+                            <option value="">Tất cả 12 chuyên ngành</option>
+                            @foreach (var tr in Model.Tracks)
+                            {
+                                <option value="@tr.Key" selected="@(Model.FilterTrackKey == tr.Key)">@tr.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Độ khó</label>
+                        <select name="difficulty" class="form-select form-select-sm">
+                            <option value="">Tất cả bậc</option>
+                            <option value="1" selected="@(Model.FilterDifficulty == 1)">Cơ bản (Bậc 1)</option>
+                            <option value="2" selected="@(Model.FilterDifficulty == 2)">Trung bình (Bậc 2)</option>
+                            <option value="3" selected="@(Model.FilterDifficulty == 3)">Nâng cao (Bậc 3)</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Nguồn gốc</label>
+                        <select name="origin" class="form-select form-select-sm">
+                            <option value="">Tất cả</option>
+                            <option value="@QuestionBankItem.OriginSeed" selected="@(Model.FilterOrigin == QuestionBankItem.OriginSeed)">Đề gốc chuẩn</option>
+                            <option value="@QuestionBankItem.OriginHuman" selected="@(Model.FilterOrigin == QuestionBankItem.OriginHuman)">Admin soạn</option>
+                            <option value="@QuestionBankItem.OriginAiVariant" selected="@(Model.FilterOrigin == QuestionBankItem.OriginAiVariant)">Biến thể AI đã duyệt</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Tìm kiếm từ khóa</label>
+                        <div class="input-group input-group-sm">
+                            <input type="text" name="q" value="@Model.SearchQuery" class="form-control" placeholder="Mã, chủ đề, nội dung..." />
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i></button>
+                            <button type="button" id="btnQbResetFilter" class="btn btn-outline-secondary">Xóa</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                <span id="qbApprovedSummary" class="small fw-semibold">Hiển thị <strong>@Model.ApprovedItems.Count</strong> / <strong>@Model.FilteredCount</strong> câu (Trang @Model.Page / @Model.TotalPages)</span>
+                <span id="qbPageLoadingSpin" class="small text-primary d-none"><i class="fas fa-spinner fa-spin me-1"></i>Đang tải trang...</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 48%;">Câu hỏi &amp; Chủ đề</th>
+                            <th style="width: 14%;">Loại &amp; Ngành</th>
+                            <th style="width: 10%;">Độ khó</th>
+                            <th style="width: 18%;">Nguồn</th>
+                            <th style="width: 10%;" class="text-end text-nowrap">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="qbApprovedTbody">
+                        @if (Model.ApprovedItems.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center py-4 text-muted">Không có câu hỏi nào khớp bộ lọc hiện tại.</td></tr>
+                        }
+                        @foreach (var item in Model.ApprovedItems)
+                        {
+                            string trackLabel = trackMap.TryGetValue(item.TrackKey, out var tl) ? tl : item.TrackKey;
+                            bool canGenVariant = item.BankType is "mcq" or "bughunt";
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-baseline gap-2 mb-1">
+                                        <code class="text-primary qb-key-code">@item.ExternalKey</code>
+                                        <span class="fw-semibold">@item.Topic</span>
+                                    </div>
+                                    <div class="text-muted" style="font-size: 0.83rem; line-height: 1.45;">@ExtractPreviewText(item)</div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">@BankTypeLabel(item.BankType)</span>
+                                    <div class="text-muted" style="font-size: 0.78rem;">@trackLabel</div>
+                                </td>
+                                <td class="text-nowrap">
+                                    <span class="badge @DiffBadgeClass(item.Difficulty) mb-1">@AdaptiveLevelService.GetDifficultyBadgeLabel(item.Difficulty)</span>
+                                    <div><span class="badge bg-secondary-subtle text-body border" style="font-size: 0.7rem;">@item.BloomLevel</span></div>
+                                </td>
+                                <td>
+                                    <a href="@item.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-medium d-inline-block text-truncate" style="max-width: 260px;" title="@item.SourceName">
+                                        @item.SourceName <i class="fas fa-external-link-alt ms-1" style="font-size: 0.68rem;"></i>
+                                    </a>
+                                    <div class="mt-1">
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis">@OriginLabel(item.OriginType)</span>
+                                        @if (item.ReportCount > 0)
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger ms-1"><i class="fas fa-flag me-1"></i>@item.ReportCount</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex gap-1 align-items-center justify-content-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm px-2" onclick="openEditModal(@item.Id)" title="Chỉnh sửa nội dung / nguồn">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        @if (canGenVariant)
+                                        {
+                                            <button type="button" class="btn btn-outline-info btn-sm px-2 fw-semibold" onclick="openVariantModal(@item.Id)" title="AI sinh biến thể bám đề gốc (lưu ở Hàng chờ duyệt)">
+                                                <i class="fas fa-magic me-1"></i>AI
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div id="qbApprovedPaginationFooter" class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 @(Model.TotalPages <= 1 ? "d-none" : "")">
+                <span id="qbApprovedPageMeta" class="small text-muted">Trang @Model.Page / @Model.TotalPages</span>
+                <div id="qbApprovedPageButtons" class="btn-group btn-group-sm" role="navigation" aria-label="Phân trang kho đề">
+                    @{
+                        int startP = Math.Max(1, Model.Page - 2);
+                        int endP = Math.Min(Model.TotalPages, Model.Page + 2);
+                    }
+                    <button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="@(Model.Page - 1)" @(Model.Page <= 1 ? "disabled" : "")>« Trước</button>
+                    @if (startP > 1)
+                    {
+                        <button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="1">1</button>
+                        if (startP > 2) { <span class="btn btn-outline-secondary disabled">…</span> }
+                    }
+                    @for (int p = startP; p <= endP; p++)
+                    {
+                        <button type="button" class="btn @(p == Model.Page ? "btn-primary" : "btn-outline-secondary") js-qb-page-btn" data-page="@p">@p</button>
+                    }
+                    @if (endP < Model.TotalPages)
+                    {
+                        if (endP < Model.TotalPages - 1) { <span class="btn btn-outline-secondary disabled">…</span> }
+                        <button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="@Model.TotalPages">@Model.TotalPages</button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="@(Model.Page + 1)" @(Model.Page >= Model.TotalPages ? "disabled" : "")>Sau »</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- TAB 2: CHỜ DUYỆT & ĐỐI CHIẾU 2 CỘT -->
+    @if (Model.ActiveTab == "pending")
+    {
+        if (Model.PendingItems.Count == 0)
+        {
+            <div class="card border-0 shadow-sm rounded-3 p-5 text-center">
+                <i class="fas fa-check-circle text-success fs-1 mb-2"></i>
+                <h2 class="h6 fw-bold">Hàng chờ duyệt đang trống</h2>
+                <p class="small text-muted mb-0">
+                    Mọi câu hỏi biến thể AI sinh từ tab <strong>Kho đề đang dùng</strong> hoặc các câu bị báo lỗi ≥ 3 lần sẽ xuất hiện tại đây để đối chiếu 2 cột trước khi mở thi.
+                </p>
+            </div>
+        }
+        else
+        {
+            foreach (var item in Model.PendingItems)
+            {
+                Model.ParentSeedMap.TryGetValue(item.ParentSeedId ?? 0, out var seed);
+                bool isNeedsReview = item.Status == QuestionBankItem.StatusNeedsReview;
+
+                <div class="card border-0 shadow-sm rounded-3 mb-3" id="pending-card-@item.Id">
+                    <div class="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            @if (isNeedsReview)
+                            {
+                                <span class="badge bg-warning text-dark"><i class="fas fa-exclamation-triangle me-1"></i>Tạm rút (@item.ReportCount báo lỗi)</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"><i class="fas fa-magic me-1"></i>Nháp AI chờ duyệt</span>
+                            }
+                            <code class="text-primary small">@item.ExternalKey</code>
+                            <strong class="small">@item.Topic</strong>
+                            <span class="badge @DiffBadgeClass(item.Difficulty)">@AdaptiveLevelService.GetDifficultyBadgeLabel(item.Difficulty)</span>
+                            <span class="badge bg-secondary-subtle text-body border">Bloom: @item.BloomLevel</span>
+                        </div>
+                        <div class="small text-muted">
+                            Nguồn:
+                            <a href="@item.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-semibold">@item.SourceName</a>
+                        </div>
+                    </div>
+
+                    <div class="card-body p-3">
+                        <div class="row g-3">
+                            @if (seed != null)
+                            {
+                                <div class="col-lg-6">
+                                    <div class="qb-compare-box">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <span class="badge bg-secondary">ĐỀ GỐC THAM CHIẾU (@seed.ExternalKey)</span>
+                                            <span class="small text-muted">@AdaptiveLevelService.GetDifficultyBadgeLabel(seed.Difficulty) · @seed.BloomLevel</span>
+                                        </div>
+                                        @Html.Raw(RenderPayloadSummaryHtml(seed))
+                                    </div>
+                                </div>
+                            }
+                            <div class="@(seed != null ? "col-lg-6" : "col-12")">
+                                <div class="qb-compare-box draft-side">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="badge bg-primary">@(seed != null ? "BẢN NHÁP AI CẦN DUYỆT" : "NỘI DUNG CẦN RÀ SOÁT")</span>
+                                        <span class="small text-muted">@item.ReviewNote</span>
+                                    </div>
+                                    @Html.Raw(RenderPayloadSummaryHtml(item))
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                            <input type="text" id="review-note-@item.Id" class="form-control form-control-sm" style="max-width: 380px;" placeholder="Ghi chú kiểm duyệt (tùy chọn)..." />
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="openEditModal(@item.Id)">
+                                    <i class="fas fa-edit me-1"></i>Sửa trước khi duyệt
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="submitReview(@item.Id, 'reject')">
+                                    <i class="fas fa-times me-1"></i>Từ chối
+                                </button>
+                                <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="submitReview(@item.Id, 'approve')">
+                                    <i class="fas fa-check me-1"></i>Duyệt mở thi
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            if (Model.TotalPages > 1)
+            {
+                <div class="d-flex justify-content-between align-items-center py-2">
+                    <span class="small text-muted">Trang @Model.Page / @Model.TotalPages (@Model.FilteredCount câu chờ duyệt)</span>
+                    <div class="btn-group btn-group-sm">
+                        @if (Model.Page > 1)
+                        {
+                            <a class="btn btn-outline-secondary" href="@Url.Action("Index", "QuestionBank", new { tab = "pending", page = Model.Page - 1 })">« Trước</a>
+                        }
+                        @if (Model.Page < Model.TotalPages)
+                        {
+                            <a class="btn btn-outline-secondary" href="@Url.Action("Index", "QuestionBank", new { tab = "pending", page = Model.Page + 1 })">Sau »</a>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    <!-- TAB 3: BÁO LỖI ỨNG VIÊN -->
+    @if (Model.ActiveTab == "reports")
+    {
+        <div class="card border-0 shadow-sm rounded-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Câu hỏi</th>
+                            <th>Ứng viên</th>
+                            <th>Lý do &amp; Chi tiết</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Xử lý</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Reports.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center py-4 text-muted">Chưa có báo lỗi nào từ ứng viên.</td></tr>
+                        }
+                        @foreach (var rep in Model.Reports)
+                        {
+                            <tr>
+                                <td>
+                                    <code class="text-primary">@rep.ExternalKey</code>
+                                    <div class="fw-semibold">@rep.Topic</div>
+                                    <div class="text-muted" style="font-size: 0.78rem;">
+                                        @BankTypeLabel(rep.BankType) · Trạng thái câu:
+                                        <span class="badge @(rep.ItemStatus == QuestionBankItem.StatusApproved ? "bg-success-subtle text-success" : "bg-warning text-dark")">@rep.ItemStatus</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">@rep.ReporterName</div>
+                                    <div class="text-muted" style="font-size: 0.76rem;">@rep.CreatedAt.ToLocalTime().ToString("dd/MM HH:mm")</div>
+                                </td>
+                                <td style="max-width: 360px;">
+                                    <span class="badge bg-danger-subtle text-danger mb-1">@ReasonLabel(rep.Reason)</span>
+                                    <div>@rep.Detail</div>
+                                </td>
+                                <td>
+                                    @if (rep.Status == QuestionReport.StatusOpen)
+                                    {
+                                        <span class="badge bg-danger">Chờ xử lý</span>
+                                    }
+                                    else if (rep.Status == QuestionReport.StatusResolved)
+                                    {
+                                        <span class="badge bg-success-subtle text-success">Đã xử lý</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary">Đã bỏ qua</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (rep.Status == QuestionReport.StatusOpen)
+                                    {
+                                        <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                            <button type="button" class="btn btn-outline-success btn-sm" onclick="resolveReport(@rep.ReportId, 'resolved', true)">
+                                                <i class="fas fa-check me-1"></i>Đã sửa &amp; Mở lại
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="resolveReport(@rep.ReportId, 'dismissed', false)">
+                                                Bỏ qua
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Hoàn tất</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Model.TotalPages > 1)
+            {
+                <div class="card-footer bg-white d-flex justify-content-between align-items-center py-2">
+                    <span class="small text-muted">Trang @Model.Page / @Model.TotalPages (@Model.FilteredCount báo lỗi)</span>
+                    <div class="btn-group btn-group-sm">
+                        @if (Model.Page > 1)
+                        {
+                            <a class="btn btn-outline-secondary" href="@Url.Action("Index", "QuestionBank", new { tab = "reports", page = Model.Page - 1 })">« Trước</a>
+                        }
+                        @if (Model.Page < Model.TotalPages)
+                        {
+                            <a class="btn btn-outline-secondary" href="@Url.Action("Index", "QuestionBank", new { tab = "reports", page = Model.Page + 1 })">Sau »</a>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- MODAL 1: THÊM CÂU HỎI THỦ CÔNG -->
+<div class="modal fade" id="createManualModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-plus text-primary me-2"></i>Thêm câu hỏi mới (Có nguồn kiểm chứng)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Loại đề</label>
+                        <select id="cmBankType" class="form-select form-select-sm" onchange="toggleManualType()">
+                            <option value="mcq">Trắc nghiệm (MCQ)</option>
+                            <option value="bughunt">Săn lỗi (BugHunt - JSON)</option>
+                            <option value="code_js">Code JS (JSON)</option>
+                            <option value="code_python">Code Python (JSON)</option>
+                            <option value="code_sql">Code SQL (JSON)</option>
+                            <option value="casestudy">Tình huống IT (JSON)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Chuyên ngành IT</label>
+                        <select id="cmTrackKey" class="form-select form-select-sm">
+                            @foreach (var tr in Model.Tracks)
+                            {
+                                <option value="@tr.Key">@tr.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold">Độ khó</label>
+                        <select id="cmDifficulty" class="form-select form-select-sm">
+                            <option value="1">Cơ bản</option>
+                            <option value="2" selected>Trung bình</option>
+                            <option value="3">Nâng cao</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold">Bloom</label>
+                        <select id="cmBloom" class="form-select form-select-sm">
+                            <option value="Remember">Remember</option>
+                            <option value="Understand">Understand</option>
+                            <option value="Apply" selected>Apply</option>
+                            <option value="Analyze">Analyze</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Chủ đề kiến thức *</label>
+                        <input type="text" id="cmTopic" class="form-control form-control-sm" placeholder="VD: ASP.NET Core Middleware" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Tags (phân cách dấu phẩy)</label>
+                        <input type="text" id="cmTags" class="form-control form-control-sm" placeholder="C#, .NET, Backend" />
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold">Tên nguồn tham khảo chính thống *</label>
+                        <input type="text" id="cmSourceName" class="form-control form-control-sm" placeholder="VD: Microsoft Learn — ASP.NET Core" />
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label fw-semibold">Link nguồn tham khảo (https://...) *</label>
+                        <input type="url" id="cmSourceUrl" class="form-control form-control-sm" placeholder="https://learn.microsoft.com/en-us/aspnet/core/" />
+                    </div>
+                </div>
+                <div id="cmMcqFields">
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Nội dung câu hỏi *</label>
+                        <textarea id="cmQuestion" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-semibold">Đoạn code minh họa (tùy chọn)</label>
+                        <textarea id="cmSnippet" class="form-control form-control-sm font-monospace" rows="2"></textarea>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6"><label class="form-label mb-1">Phương án A *</label><input type="text" id="cmOptA" class="form-control form-control-sm" /></div>
+                        <div class="col-md-6"><label class="form-label mb-1">Phương án B *</label><input type="text" id="cmOptB" class="form-control form-control-sm" /></div>
+                        <div class="col-md-6"><label class="form-label mb-1">Phương án C *</label><input type="text" id="cmOptC" class="form-control form-control-sm" /></div>
+                        <div class="col-md-6"><label class="form-label mb-1">Phương án D *</label><input type="text" id="cmOptD" class="form-control form-control-sm" /></div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold">Đáp án đúng</label>
+                            <select id="cmCorrectIdx" class="form-select form-select-sm">
+                                <option value="0">Phương án A</option>
+                                <option value="1">Phương án B</option>
+                                <option value="2">Phương án C</option>
+                                <option value="3">Phương án D</option>
+                            </select>
+                        </div>
+                        <div class="col-md-9">
+                            <label class="form-label fw-semibold">Giải thích kỹ thuật</label>
+                            <input type="text" id="cmExplanation" class="form-control form-control-sm" placeholder="Giải thích ngắn gọn lý do đáp án đúng..." />
+                        </div>
+                    </div>
+                </div>
+                <div id="cmRawJsonFields" class="d-none">
+                    <label class="form-label fw-semibold">Payload JSON theo đúng cấu trúc loại đề *</label>
+                    <textarea id="cmRawJson" class="form-control form-control-sm font-monospace" rows="8" placeholder='{"title":"...","prompt":"..."}'></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="submitCreateManual()">
+                    <i class="fas fa-save me-1"></i>Lưu &amp; Mở thi
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: IMPORT JSON HÀNG LOẠT -->
+<div class="modal fade" id="importJsonModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-file-import text-primary me-2"></i>Import hàng loạt câu hỏi từ JSON</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted">Mỗi câu bắt buộc có <code>sourceName</code> và <code>sourceUrl</code> (https://...). Tối đa 200 câu/lần.</span>
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="fillSampleImportJson()">Điền JSON mẫu</button>
+                </div>
+                <textarea id="impJsonText" class="form-control form-control-sm font-monospace mb-2" rows="10" placeholder='[{"bankType":"mcq","trackKey":"dotnet",...}]'></textarea>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="impAsDraft" />
+                    <label class="form-check-label" for="impAsDraft">Đưa vào tab <strong>Chờ duyệt</strong> trước (không mở thi ngay)</label>
+                </div>
+                <div id="impResultBox" class="alert d-none mt-2 mb-0 small py-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="submitImportJson()">Bắt đầu Import</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: SỬA CÂU HỎI -->
+<div class="modal fade" id="editItemModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-edit text-primary me-2"></i>Chỉnh sửa câu hỏi <code id="edKeyLabel"></code></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <input type="hidden" id="edId" />
+                <div class="row g-2 mb-2">
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold">Chủ đề</label>
+                        <input type="text" id="edTopic" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Chuyên ngành</label>
+                        <select id="edTrackKey" class="form-select form-select-sm">
+                            @foreach (var tr in Model.Tracks)
+                            {
+                                <option value="@tr.Key">@tr.Label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold">Độ khó</label>
+                        <select id="edDifficulty" class="form-select form-select-sm">
+                            <option value="1">Cơ bản</option>
+                            <option value="2">Trung bình</option>
+                            <option value="3">Nâng cao</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold">Bloom</label>
+                        <select id="edBloom" class="form-select form-select-sm">
+                            <option value="Remember">Remember</option>
+                            <option value="Understand">Understand</option>
+                            <option value="Apply">Apply</option>
+                            <option value="Analyze">Analyze</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Tên nguồn tham khảo</label>
+                        <input type="text" id="edSourceName" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold">Link nguồn tham khảo</label>
+                        <input type="url" id="edSourceUrl" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Trạng thái</label>
+                        <select id="edStatus" class="form-select form-select-sm">
+                            <option value="approved">Đã duyệt (Mở thi)</option>
+                            <option value="draft">Chờ duyệt (Nháp)</option>
+                            <option value="needs_review">Cần rà soát</option>
+                            <option value="rejected">Từ chối</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="form-label fw-semibold">Nội dung câu hỏi (Payload JSON)</label>
+                    <textarea id="edPayloadJson" class="form-control form-control-sm font-monospace" rows="11"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="submitEditItem()">Lưu thay đổi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 4: AI SINH BIẾN THỂ BÁM GỐC -->
+<div class="modal fade" id="generateVariantModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-magic text-primary me-2"></i>AI sinh biến thể bám đề gốc</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <input type="hidden" id="gvSeedId" />
+                <p class="mb-2">Đề gốc: <strong id="gvSeedTopic"></strong></p>
+                <div class="alert alert-info py-2 small mb-3">
+                    AI sẽ sinh câu hỏi mới bám sát tài liệu gốc và <strong>luôn lưu ở trạng thái Chờ duyệt (Nháp)</strong>. Câu hỏi sẽ không xuất hiện trong phòng thi tới khi Admin đối chiếu 2 cột và bấm Duyệt.
+                </div>
+                <label class="form-label fw-semibold">Mức độ khó mục tiêu cho biến thể mới</label>
+                <select id="gvDifficulty" class="form-select form-select-sm">
+                    <option value="1">Cơ bản (Bậc 1)</option>
+                    <option value="2">Trung bình (Bậc 2)</option>
+                    <option value="3">Nâng cao (Bậc 3)</option>
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" id="gvRunBtn" class="btn btn-primary btn-sm fw-semibold" onclick="runGenerateVariant()">
+                    <i class="fas fa-magic me-1"></i>Sinh bản nháp AI
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    private static string RenderPayloadSummaryHtml(QuestionBankItem item)
+    {
+        static string E(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            using var doc = JsonDocument.Parse(item.PayloadJson);
+            var jo = doc.RootElement;
+            if (item.BankType == "mcq")
+            {
+                string q = jo.TryGetProperty("question", out var qp) ? (qp.GetString() ?? "") : "";
+                sb.Append($"<div class='fw-semibold mb-2'>{E(q)}</div>");
+                if (jo.TryGetProperty("codeSnippet", out var sn) && sn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sn.GetString()))
+                    sb.Append($"<div class='qb-code-preview mb-2'>{E(sn.GetString())}</div>");
+                int correctIdx = jo.TryGetProperty("correctIndex", out var ci) && ci.ValueKind == JsonValueKind.Number ? ci.GetInt32() : 0;
+                if (jo.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
+                {
+                    string[] letters = { "A", "B", "C", "D" };
+                    int i = 0;
+                    foreach (var opt in opts.EnumerateArray())
+                    {
+                        if (i >= 4) break;
+                        bool ok = i == correctIdx;
+                        sb.Append($"<div class='qb-opt-pill {(ok ? "is-correct" : "")}'><strong>{letters[i]}.</strong> {E(opt.GetString())} {(ok ? "<span class='badge bg-success ms-1'>Đúng</span>" : "")}</div>");
+                        i++;
+                    }
+                }
+                string exp = jo.TryGetProperty("explanation", out var ep) ? (ep.GetString() ?? "") : "";
+                sb.Append($"<div class='mt-2 text-muted'><strong>Giải thích:</strong> {E(exp)}</div>");
+            }
+            else if (item.BankType == "bughunt")
+            {
+                string title = jo.TryGetProperty("title", out var tp) ? (tp.GetString() ?? "") : "";
+                string prompt = jo.TryGetProperty("prompt", out var pp) ? (pp.GetString() ?? "") : "";
+                sb.Append($"<div class='fw-semibold mb-1'>{E(title)}</div>");
+                sb.Append($"<div class='text-muted mb-2'>{E(prompt)}</div>");
+                if (jo.TryGetProperty("codeLines", out var lines) && lines.ValueKind == JsonValueKind.Array)
+                {
+                    int bugLine = jo.TryGetProperty("bugLine", out var bl) && bl.ValueKind == JsonValueKind.Number ? bl.GetInt32() : 0;
+                    sb.Append("<div class='qb-code-preview mb-2'>");
+                    int i = 0;
+                    foreach (var line in lines.EnumerateArray())
+                    {
+                        string mark = (i + 1 == bugLine) ? ">>> " : "    ";
+                        sb.Append($"{i + 1,2}: {mark}{E(line.GetString())}\n");
+                        i++;
+                    }
+                    sb.Append("</div>");
+                }
+                int correctIdx = jo.TryGetProperty("correctOptionIndex", out var ci) && ci.ValueKind == JsonValueKind.Number ? ci.GetInt32() : 0;
+                if (jo.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
+                {
+                    string[] letters = { "A", "B", "C", "D" };
+                    int i = 0;
+                    foreach (var opt in opts.EnumerateArray())
+                    {
+                        if (i >= 4) break;
+                        bool ok = i == correctIdx;
+                        sb.Append($"<div class='qb-opt-pill {(ok ? "is-correct" : "")}'><strong>{letters[i]}.</strong> {E(opt.GetString())}</div>");
+                        i++;
+                    }
+                }
+                string exp = jo.TryGetProperty("explanation", out var ep) ? (ep.GetString() ?? "") : "";
+                sb.Append($"<div class='mt-2 text-muted'><strong>Giải thích:</strong> {E(exp)}</div>");
+            }
+            else
+            {
+                string title = jo.TryGetProperty("title", out var tp) ? (tp.GetString() ?? item.Topic) : item.Topic;
+                string desc = (jo.TryGetProperty("prompt", out var pp) ? pp.GetString() : null)
+                    ?? (jo.TryGetProperty("context", out var cp) ? cp.GetString() : null) ?? "";
+                sb.Append($"<div class='fw-semibold mb-1'>{E(title)}</div>");
+                sb.Append($"<div class='text-muted mb-2'>{E(desc)}</div>");
+                string pretty = JsonSerializer.Serialize(jo, new JsonSerializerOptions { WriteIndented = true });
+                sb.Append($"<div class='qb-code-preview'>{E(pretty)}</div>");
+            }
+        }
+        catch
+        {
+            sb.Append($"<div class='qb-code-preview'>{E(item.PayloadJson)}</div>");
+        }
+        return sb.ToString();
+    }
+}
+
+@section Scripts {
+<script>
+(() => {
+    const csrf = document.querySelector('#qbAntiforgeryForm input[name="__RequestVerificationToken"]')?.value
+        || document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    let editableMap = @Html.Raw(JsonSerializer.Serialize(editableItemsMap));
+    const pendingTabUrl = @Html.Raw(JsonSerializer.Serialize(Url.Action("Index", "QuestionBank", new { tab = "pending" })));
+
+    const BANK_TYPE_LABELS = {
+        mcq: 'Trắc nghiệm',
+        code_js: 'Code JS',
+        code_python: 'Code Python',
+        code_sql: 'Code SQL',
+        bughunt: 'Săn lỗi',
+        casestudy: 'Tình huống IT'
+    };
+    const ORIGIN_LABELS = {
+        seed_verified: 'Đề gốc',
+        human_authored: 'Admin',
+        ai_variant: 'AI'
+    };
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function diffBadgeClass(d) {
+        if (d === 1) return 'bg-success-subtle text-success border border-success-subtle';
+        if (d === 3) return 'bg-danger-subtle text-danger border border-danger-subtle';
+        return 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+    }
+
+    // Nạp riêng đúng 1 trang qua AJAX (/QuestionBank/ApprovedPage): đổi trang nào mới load trang đó
+    let currentApprovedPage = @Model.Page;
+    async function loadApprovedPage(targetPage) {
+        const form = document.getElementById('qbApprovedFilterForm');
+        const tbody = document.getElementById('qbApprovedTbody');
+        const spin = document.getElementById('qbPageLoadingSpin');
+        const summary = document.getElementById('qbApprovedSummary');
+        const footer = document.getElementById('qbApprovedPaginationFooter');
+        const pageMeta = document.getElementById('qbApprovedPageMeta');
+        const pageBtns = document.getElementById('qbApprovedPageButtons');
+        if (!form || !tbody) return;
+
+        const params = new URLSearchParams(new FormData(form));
+        params.delete('tab');
+        params.set('page', String(Math.max(1, targetPage || 1)));
+
+        spin?.classList.remove('d-none');
+        tbody.style.opacity = '0.55';
+        try {
+            const res = await fetch('/QuestionBank/ApprovedPage?' + params.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                cache: 'no-store'
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                showNotice('Không tải được dữ liệu trang yêu cầu.', true);
+                return;
+            }
+
+            currentApprovedPage = data.page;
+            // Cập nhật editableMap chỉ giữ 15 câu của đúng trang hiện tại
+            editableMap = {};
+            (data.items || []).forEach(it => { editableMap[String(it.id)] = it; });
+
+            if (!data.items || data.items.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Không có câu hỏi nào khớp bộ lọc hiện tại.</td></tr>';
+            } else {
+                tbody.innerHTML = data.items.map(it => {
+                    const btLabel = BANK_TYPE_LABELS[it.bankType] || it.bankType;
+                    const orgLabel = ORIGIN_LABELS[it.originType] || it.originType;
+                    const repHtml = it.reportCount > 0 ? `<span class="badge bg-danger-subtle text-danger ms-1"><i class="fas fa-flag me-1"></i>${it.reportCount}</span>` : '';
+                    const aiBtn = it.canGenVariant
+                        ? `<button type="button" class="btn btn-outline-info btn-sm px-2 fw-semibold" onclick="openVariantModal(${it.id})" title="AI sinh biến thể bám đề gốc (lưu ở Hàng chờ duyệt)"><i class="fas fa-magic me-1"></i>AI</button>`
+                        : '';
+                    return `<tr>
+                        <td>
+                            <div class="d-flex align-items-baseline gap-2 mb-1">
+                                <code class="text-primary qb-key-code">${escHtml(it.externalKey)}</code>
+                                <span class="fw-semibold">${escHtml(it.topic)}</span>
+                            </div>
+                            <div class="text-muted" style="font-size: 0.83rem; line-height: 1.45;">${escHtml(it.preview)}</div>
+                        </td>
+                        <td>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">${escHtml(btLabel)}</span>
+                            <div class="text-muted" style="font-size: 0.78rem;">${escHtml(it.trackLabel)}</div>
+                        </td>
+                        <td class="text-nowrap">
+                            <span class="badge ${diffBadgeClass(it.difficulty)} mb-1">${escHtml(it.difficultyLabel)}</span>
+                            <div><span class="badge bg-secondary-subtle text-body border" style="font-size: 0.7rem;">${escHtml(it.bloomLevel)}</span></div>
+                        </td>
+                        <td>
+                            <a href="${escHtml(it.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-medium d-inline-block text-truncate" style="max-width: 260px;" title="${escHtml(it.sourceName)}">
+                                ${escHtml(it.sourceName)} <i class="fas fa-external-link-alt ms-1" style="font-size: 0.68rem;"></i>
+                            </a>
+                            <div class="mt-1">
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis">${escHtml(orgLabel)}</span>
+                                ${repHtml}
+                            </div>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <div class="d-inline-flex gap-1 align-items-center justify-content-end">
+                                <button type="button" class="btn btn-outline-primary btn-sm px-2" onclick="openEditModal(${it.id})" title="Chỉnh sửa nội dung / nguồn">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                ${aiBtn}
+                            </div>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+
+            if (summary) {
+                summary.innerHTML = `Hiển thị <strong>${(data.items || []).length}</strong> / <strong>${data.filteredCount}</strong> câu (Trang ${data.page} / ${data.totalPages})`;
+            }
+            if (pageMeta) {
+                pageMeta.textContent = `Trang ${data.page} / ${data.totalPages}`;
+            }
+            if (footer && pageBtns) {
+                footer.classList.toggle('d-none', data.totalPages <= 1);
+                const startP = Math.max(1, data.page - 2);
+                const endP = Math.min(data.totalPages, data.page + 2);
+                const parts = [];
+                parts.push(`<button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="${data.page - 1}" ${data.page <= 1 ? 'disabled' : ''}>« Trước</button>`);
+                if (startP > 1) {
+                    parts.push('<button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="1">1</button>');
+                    if (startP > 2) parts.push('<span class="btn btn-outline-secondary disabled">…</span>');
+                }
+                for (let p = startP; p <= endP; p++) {
+                    parts.push(`<button type="button" class="btn ${p === data.page ? 'btn-primary' : 'btn-outline-secondary'} js-qb-page-btn" data-page="${p}">${p}</button>`);
+                }
+                if (endP < data.totalPages) {
+                    if (endP < data.totalPages - 1) parts.push('<span class="btn btn-outline-secondary disabled">…</span>');
+                    parts.push(`<button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="${data.totalPages}">${data.totalPages}</button>`);
+                }
+                parts.push(`<button type="button" class="btn btn-outline-secondary js-qb-page-btn" data-page="${data.page + 1}" ${data.page >= data.totalPages ? 'disabled' : ''}>Sau »</button>`);
+                pageBtns.innerHTML = parts.join('');
+            }
+
+            // Đồng bộ URL thanh địa chỉ mà không reload toàn trang
+            const urlParams = new URLSearchParams(params.toString());
+            urlParams.set('tab', 'approved');
+            window.history.replaceState(null, '', '/QuestionBank?' + urlParams.toString());
+        } catch {
+            showNotice('Lỗi kết nối khi tải trang câu hỏi.', true);
+        } finally {
+            spin?.classList.add('d-none');
+            tbody.style.opacity = '1';
+        }
+    }
+
+    // Nối sự kiện chuyển trang AJAX & lọc trực tiếp
+    document.getElementById('qbApprovedPaginationFooter')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-qb-page-btn');
+        if (!btn || btn.disabled) return;
+        const p = parseInt(btn.dataset.page || '1', 10);
+        if (!isNaN(p) && p >= 1) loadApprovedPage(p);
+    });
+    const approvedFilterForm = document.getElementById('qbApprovedFilterForm');
+    if (approvedFilterForm) {
+        approvedFilterForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            loadApprovedPage(1);
+        });
+        approvedFilterForm.querySelectorAll('select').forEach(sel => {
+            sel.addEventListener('change', () => loadApprovedPage(1));
+        });
+    }
+    document.getElementById('btnQbResetFilter')?.addEventListener('click', () => {
+        if (!approvedFilterForm) return;
+        approvedFilterForm.querySelectorAll('select').forEach(sel => { sel.value = ''; });
+        const qInput = approvedFilterForm.querySelector('input[name="q"]');
+        if (qInput) qInput.value = '';
+        loadApprovedPage(1);
+    });
+
+    async function apiPost(url, bodyObj) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': csrf
+            },
+            body: JSON.stringify(bodyObj || {})
+        });
+        const data = await res.json().catch(() => ({ success: false, message: 'Lỗi phản hồi từ máy chủ.' }));
+        return { ok: res.ok && data.success, data };
+    }
+
+    function showNotice(msg, isError) {
+        if (window.Swal) {
+            Swal.fire({ toast: true, position: 'top-end', icon: isError ? 'error' : 'success', title: msg, showConfirmButton: false, timer: 2500 });
+            return;
+        }
+        alert(msg);
+    }
+
+    window.toggleManualType = function () {
+        const bt = document.getElementById('cmBankType').value;
+        document.getElementById('cmMcqFields').classList.toggle('d-none', bt !== 'mcq');
+        document.getElementById('cmRawJsonFields').classList.toggle('d-none', bt === 'mcq');
+    };
+
+    window.submitCreateManual = async function () {
+        const bt = document.getElementById('cmBankType').value;
+        const payload = {
+            bankType: bt,
+            trackKey: document.getElementById('cmTrackKey').value,
+            topic: document.getElementById('cmTopic').value,
+            difficulty: parseInt(document.getElementById('cmDifficulty').value, 10),
+            bloomLevel: document.getElementById('cmBloom').value,
+            tagsCsv: document.getElementById('cmTags').value,
+            sourceName: document.getElementById('cmSourceName').value,
+            sourceUrl: document.getElementById('cmSourceUrl').value,
+            question: document.getElementById('cmQuestion').value,
+            codeSnippet: document.getElementById('cmSnippet').value,
+            optionA: document.getElementById('cmOptA').value,
+            optionB: document.getElementById('cmOptB').value,
+            optionC: document.getElementById('cmOptC').value,
+            optionD: document.getElementById('cmOptD').value,
+            correctIndex: parseInt(document.getElementById('cmCorrectIdx').value, 10),
+            explanation: document.getElementById('cmExplanation').value,
+            rawPayloadJson: bt === 'mcq' ? null : document.getElementById('cmRawJson').value
+        };
+        const r = await apiPost('/QuestionBank/CreateManual', payload);
+        if (!r.ok) { showNotice(r.data.message || 'Không thể lưu câu hỏi.', true); return; }
+        showNotice(r.data.message || 'Đã thêm câu hỏi thành công.', false);
+        setTimeout(() => window.location.reload(), 650);
+    };
+
+    window.fillSampleImportJson = function () {
+        const sample = [{
+            bankType: 'mcq',
+            trackKey: 'dotnet',
+            topic: 'ASP.NET Core Rate Limiting',
+            difficulty: 3,
+            bloomLevel: 'Apply',
+            tags: ['C#', '.NET', 'ASP.NET Core', 'Security'],
+            sourceName: 'Microsoft Learn — Rate Limiting Middleware',
+            sourceUrl: 'https://learn.microsoft.com/en-us/aspnet/core/performance/rate-limit',
+            question: 'Khi cấu hình Rate Limiting tích hợp sẵn trong ASP.NET Core (.NET 8+), thuật toán Sliding Window khác Fixed Window ở điểm nào?',
+            options: [
+                'Chia cửa sổ thời gian thành nhiều phân đoạn nhỏ để làm mượt lưu lượng biên, tránh dồn gấp đôi request ngay ranh giới chuyển phút.',
+                'Chỉ áp dụng cho giao thức WebSocket và tự động chặn toàn bộ địa chỉ IPv6 nội bộ.',
+                'Lưu toàn bộ lịch sử request vĩnh viễn vào bảng SQL thay vì xử lý trong bộ nhớ.',
+                'Tự động tăng giới hạn gấp đôi mỗi khi CPU máy chủ vượt ngưỡng 90%.'
+            ],
+            correctIndex: 0,
+            explanation: 'Sliding Window chia cửa sổ thành các segment giúp tránh burst traffic ngay điểm giao giữa 2 cửa sổ cố định.'
+        }];
+        document.getElementById('impJsonText').value = JSON.stringify(sample, null, 2);
+    };
+
+    window.submitImportJson = async function () {
+        const box = document.getElementById('impResultBox');
+        box.className = 'alert alert-info mt-2 mb-0 small py-2';
+        box.textContent = 'Đang kiểm tra và nhập dữ liệu...';
+
+        const r = await apiPost('/QuestionBank/ImportJson', {
+            jsonText: document.getElementById('impJsonText').value,
+            importAsDraft: document.getElementById('impAsDraft').checked
+        });
+
+        box.className = 'alert mt-2 mb-0 small py-2 ' + (r.ok ? 'alert-success' : 'alert-danger');
+        let txt = r.data.message || 'Hoàn tất.';
+        if (r.data.errors && r.data.errors.length > 0) txt += ' Chi tiết lỗi: ' + r.data.errors.join(' | ');
+        box.textContent = txt;
+        if (r.ok) setTimeout(() => window.location.reload(), 900);
+    };
+
+    window.openEditModal = function (id) {
+        const item = editableMap[String(id)];
+        if (!item) return;
+        document.getElementById('edId').value = item.id;
+        document.getElementById('edKeyLabel').textContent = item.externalKey;
+        document.getElementById('edTopic').value = item.topic || '';
+        document.getElementById('edTrackKey').value = item.trackKey || 'dotnet';
+        document.getElementById('edDifficulty').value = String(item.difficulty || 2);
+        document.getElementById('edBloom').value = item.bloomLevel || 'Apply';
+        document.getElementById('edSourceName').value = item.sourceName || '';
+        document.getElementById('edSourceUrl').value = item.sourceUrl || '';
+        document.getElementById('edStatus').value = item.status || 'approved';
+        try {
+            document.getElementById('edPayloadJson').value = JSON.stringify(JSON.parse(item.payloadJson), null, 2);
+        } catch {
+            document.getElementById('edPayloadJson').value = item.payloadJson || '';
+        }
+        new bootstrap.Modal(document.getElementById('editItemModal')).show();
+    };
+
+    window.submitEditItem = async function () {
+        const id = document.getElementById('edId').value;
+        const r = await apiPost('/QuestionBank/Update/' + id, {
+            topic: document.getElementById('edTopic').value,
+            trackKey: document.getElementById('edTrackKey').value,
+            difficulty: parseInt(document.getElementById('edDifficulty').value, 10),
+            bloomLevel: document.getElementById('edBloom').value,
+            sourceName: document.getElementById('edSourceName').value,
+            sourceUrl: document.getElementById('edSourceUrl').value,
+            status: document.getElementById('edStatus').value,
+            payloadJson: document.getElementById('edPayloadJson').value
+        });
+        if (!r.ok) { showNotice(r.data.message || 'Cập nhật thất bại.', true); return; }
+        showNotice(r.data.message || 'Đã cập nhật câu hỏi.', false);
+        setTimeout(() => window.location.reload(), 650);
+    };
+
+    window.openVariantModal = function (id) {
+        const item = editableMap[String(id)];
+        if (!item) return;
+        document.getElementById('gvSeedId').value = item.id;
+        document.getElementById('gvSeedTopic').textContent = item.topic || item.externalKey;
+        document.getElementById('gvDifficulty').value = String(item.difficulty || 2);
+        new bootstrap.Modal(document.getElementById('generateVariantModal')).show();
+    };
+
+    window.runGenerateVariant = async function () {
+        const id = document.getElementById('gvSeedId').value;
+        const btn = document.getElementById('gvRunBtn');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>AI đang soạn bản nháp...';
+
+        const r = await apiPost('/QuestionBank/GenerateVariant/' + id, {
+            targetDifficulty: parseInt(document.getElementById('gvDifficulty').value, 10)
+        });
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+
+        if (!r.ok) { showNotice(r.data.message || 'Không sinh được biến thể AI.', true); return; }
+        showNotice(r.data.message || 'Đã sinh bản nháp AI.', false);
+        setTimeout(() => { window.location.href = pendingTabUrl; }, 800);
+    };
+
+    window.submitReview = async function (id, decision) {
+        const note = document.getElementById('review-note-' + id)?.value || '';
+        const r = await apiPost('/QuestionBank/Review/' + id, { decision, reviewNote: note });
+        if (!r.ok) { showNotice(r.data.message || 'Không thể xử lý kiểm duyệt.', true); return; }
+        showNotice(r.data.message || 'Đã kiểm duyệt xong.', false);
+        document.getElementById('pending-card-' + id)?.remove();
+        setTimeout(() => window.location.reload(), 650);
+    };
+
+    window.resolveReport = async function (reportId, action, reapproveItem) {
+        const r = await apiPost('/QuestionBank/ResolveReport/' + reportId, { action, reapproveItem });
+        if (!r.ok) { showNotice(r.data.message || 'Không xử lý được báo lỗi.', true); return; }
+        showNotice(r.data.message || 'Đã cập nhật báo lỗi.', false);
+        setTimeout(() => window.location.reload(), 600);
+    };
+})();
+</script>
+}

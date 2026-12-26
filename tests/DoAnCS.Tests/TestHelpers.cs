@@ -144,6 +144,9 @@ internal sealed class StubCvParsingService : ICvParsingService
     public Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, string? ErrorMessage)> ExtractRawTextFromPdfAsync(Stream pdfStream, string fileName)
         => Task.FromResult<(bool, string, int, bool, string?)>((true, string.Empty, 0, false, null));
 
+    public Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, CvIntegrityAuditDto Integrity, string? ErrorMessage)> ExtractRawTextWithIntegrityFromPdfAsync(Stream pdfStream, string fileName)
+        => Task.FromResult<(bool, string, int, bool, CvIntegrityAuditDto, string?)>((true, string.Empty, 0, false, new CvIntegrityAuditDto(), null));
+
     public Task<DoAnCS.Models.Dtos.ParsedCvDto> ParseRawTextToStructuredCvAsync(string rawText)
         => Task.FromResult(new DoAnCS.Models.Dtos.ParsedCvDto());
 

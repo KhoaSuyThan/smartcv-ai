@@ -40,18 +40,18 @@
       "summary": "Chuyên viên Phân tích Dữ liệu Tài chính với nền tảng vững chắc về mô hình hóa định lượng, SQL Server, Python và trực quan hóa báo cáo quản trị, hỗ trợ Ban Giám đốc tối ưu chi phí vận hành và dự báo dòng tiền."
     },
     "sections": {
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
-            "company": "Công ty Cổ phần Quản lý Quỹ & Đầu tư VietCapital",
+            "name": "Công ty Cổ phần Quản lý Quỹ & Đầu tư VietCapital",
             "role": "Financial Data Analyst",
             "time": "09/2023 - Hiện tại",
             "desc": "• Xây dựng hệ thống báo cáo BI tự động theo dõi danh mục đầu tư và chỉ số biên lợi nhuận của 15 đơn vị kinh doanh.\n• Tự động hóa quy trình đối soát dữ liệu bằng SQL & Python giúp rút ngắn 60% thời gian lập báo cáo tháng."
           },
           {
-            "company": "Ngân hàng Thương mại Cổ phần Á Châu (Khối Khách hàng Doanh nghiệp)",
+            "name": "Ngân hàng Thương mại Cổ phần Á Châu (Khối Khách hàng Doanh nghiệp)",
             "role": "Business Intelligence Intern / Junior Analyst",
             "time": "06/2022 - 08/2023",
             "desc": "• Phân tích tập dữ liệu giao dịch để nhận diện phân khúc khách hàng tiềm năng và hỗ trợ kiểm soát rủi ro tín dụng.\n• Chuẩn hóa bộ chỉ số đo lường hiệu suất KPI cho đội ngũ quan hệ khách hàng doanh nghiệp."
@@ -312,6 +312,133 @@
         "maxY": 1045,
         "allowPagination": true,
         "sections": [
+          {
+            "sectionKey": "projects",
+            "headerHeight": 32,
+            "sectionGap": 14,
+            "maxItemsPage1": 3,
+            "maxItemsPerPage": 5,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 686,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "letterSpacing": 0.8,
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "text": "DỰ ÁN NỔI BẬT"
+              },
+              {
+                "id": "el-proj-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 54,
+                "yOffset": 24,
+                "width": 686,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.primaryColor",
+                "strokeRole": "primary",
+                "strokeWidth": 1
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 122,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-company-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 490,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-time-p{p}-{i}",
+                "type": "text",
+                "x": 554,
+                "yOffset": 0,
+                "width": 186,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "textAlign": "right",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-role-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 22,
+                "width": 686,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11.5,
+                "fontStyle": "italic",
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-desc-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 44,
+                "width": 686,
+                "height": 66,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
           {
             "sectionKey": "experience",
             "headerHeight": 32,

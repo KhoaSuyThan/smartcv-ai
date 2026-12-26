@@ -1,0 +1,62 @@
+[
+  {
+    "keywords": ["c#", ".net", "dotnet", "asp.net", "ef core", "linq", "entity framework"],
+    "title": "Microsoft Learn — ASP.NET Core & C# Documentation",
+    "url": "https://learn.microsoft.com/en-us/aspnet/core/",
+    "note": "Tài liệu chính thống về ASP.NET Core, DI, Middleware, EF Core và hiệu năng .NET."
+  },
+  {
+    "keywords": ["javascript", "js", "typescript", "react", "vue", "frontend", "html", "css", "dom", "async"],
+    "title": "MDN Web Docs — JavaScript & Web APIs",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+    "note": "Ôn event loop, closure, Promise/async-await, DOM và chuẩn HTML/CSS hiện đại."
+  },
+  {
+    "keywords": ["sql", "database", "csdl", "mariadb", "mysql", "postgres", "sql server", "index", "transaction", "join"],
+    "title": "SQLBolt & Use The Index, Luke",
+    "url": "https://sqlbolt.com/",
+    "note": "Thực hành truy vấn JOIN, GROUP BY, Window Function, Index và tối ưu câu lệnh SQL."
+  },
+  {
+    "keywords": ["python", "fastapi", "django", "pandas", "ai", "ml", "onnx"],
+    "title": "Python Official Docs & FastAPI Tutorial",
+    "url": "https://fastapi.tiangolo.com/tutorial/",
+    "note": "Ôn cấu trúc dữ liệu Python, async/await và xây dựng REST API với FastAPI."
+  },
+  {
+    "keywords": ["oop", "design pattern", "solid", "clean code", "kiến trúc", "refactor"],
+    "title": "Refactoring Guru — Design Patterns & SOLID",
+    "url": "https://refactoring.guru/design-patterns",
+    "note": "Hệ thống hóa 4 tính chất OOP, nguyên lý SOLID và các Design Pattern hay hỏi phỏng vấn."
+  },
+  {
+    "keywords": ["thuật toán", "algorithm", "dsa", "cấu trúc dữ liệu", "leetcode", "complexity", "big-o"],
+    "title": "NeetCode Roadmap — Data Structures & Algorithms",
+    "url": "https://neetcode.io/roadmap",
+    "note": "Lộ trình ôn mảng, hash map, hai con trỏ, cây, đồ thị và quy hoạch động theo mức độ."
+  },
+  {
+    "keywords": ["mạng", "network", "http", "rest", "api", "tcp", "dns", "cors", "jwt", "auth"],
+    "title": "MDN — HTTP & REST API Architecture",
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+    "note": "Ôn HTTP methods, status codes, CORS, Cookie/JWT và thiết kế RESTful API."
+  },
+  {
+    "keywords": ["bảo mật", "security", "owasp", "xss", "sql injection", "csrf", "bug"],
+    "title": "OWASP Top 10 Web Application Security Risks",
+    "url": "https://owasp.org/www-project-top-ten/",
+    "note": "Nhận diện và phòng chống SQLi, XSS, CSRF, IDOR và quản lý xác thực an toàn."
+  },
+  {
+    "keywords": ["docker", "git", "devops", "ci/cd", "linux", "deploy"],
+    "title": "Roadmap.sh — Backend & DevOps Developer",
+    "url": "https://roadmap.sh/backend",
+    "note": "Ôn Git workflow, Docker, CI/CD, Linux cơ bản và quy trình triển khai hệ thống."
+  },
+  {
+    "keywords": ["star", "hành vi", "phỏng vấn", "tình huống", "case", "soft skill", "dự án"],
+    "title": "Tech Interview Handbook — Behavioral & STAR Method",
+    "url": "https://www.techinterviewhandbook.org/behavioral-interview/",
+    "note": "Cách trình bày dự án & tình huống theo cấu trúc Situation – Task – Action – Result."
+  }
+]

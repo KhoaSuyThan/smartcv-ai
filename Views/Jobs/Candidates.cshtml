@@ -4,12 +4,16 @@
     var interviewScheduleSuccess = TempData[$"InterviewScheduleSuccess:{ViewBag.JobId}"] as string;
     var appList = Model?.ToList() ?? new List<DoAnCS.Models.Application>();
     var gitScoresByApp = ViewBag.GitScoresByApp as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var assessmentStatsByApp = ViewBag.AssessmentStatsByApp as Dictionary<int, (int QuestionCount, string Status, int? OverallScore)>
+        ?? new Dictionary<int, (int QuestionCount, string Status, int? OverallScore)>();
     int allCount = appList.Count;
     int pendingCount = appList.Count(a => a.Status == "Pending");
-    int reviewingCount = appList.Count(a => a.Status == "Reviewing");
+    int potentialCount = appList.Count(a => a.Status == "Reviewing");
     int interviewCount = appList.Count(a => a.Status == "Interviewing");
-    int offerCount = appList.Count(a => a.Status == "Offered" || a.Status == "Accepted");
+    int offeredCount = appList.Count(a => a.Status == "Offered");
+    int acceptedCount = appList.Count(a => a.Status == "Accepted");
     int rejectedCount = appList.Count(a => a.Status == "Rejected" || a.Status == "Từ chối" || a.Status == "DeclinedOffer");
+    int kanbanTotalCount = potentialCount + interviewCount + offeredCount + acceptedCount;
 }
 
 @if (!string.IsNullOrEmpty(interviewScheduleSuccess))
@@ -55,14 +59,18 @@
         </div>
     </div>
 
-    <!-- Thanh lọc nhanh theo giai đoạn ATS Pipeline, tìm kiếm & chuyển chế độ Kanban / Bảng -->
+    <!-- Token bảo vệ CSRF dùng chung cho cập nhật trạng thái ATS -->
+    <div id="atsPageCsrfHolder" class="d-none">@Html.AntiForgeryToken()</div>
+
+    <!-- Thanh lọc nhanh theo giai đoạn, tìm kiếm & chuyển chế độ Bảng (mặc định) / Kanban Tiềm năng -->
     <div class="scv-ats-filter-bar mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2" id="atsStageFilterGroup">
             <button type="button" class="scv-stage-pill active" data-filter-stage="all">Tất cả <span class="scv-stage-cnt">@allCount</span></button>
             <button type="button" class="scv-stage-pill" data-filter-stage="pending">Chờ xử lý <span class="scv-stage-cnt" data-cnt-stage="pending">@pendingCount</span></button>
-            <button type="button" class="scv-stage-pill" data-filter-stage="reviewing">Đang xem xét <span class="scv-stage-cnt" data-cnt-stage="reviewing">@reviewingCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="reviewing">Tiềm năng <span class="scv-stage-cnt" data-cnt-stage="reviewing">@potentialCount</span></button>
             <button type="button" class="scv-stage-pill" data-filter-stage="interviewing">Phỏng vấn <span class="scv-stage-cnt" data-cnt-stage="interviewing">@interviewCount</span></button>
-            <button type="button" class="scv-stage-pill" data-filter-stage="offer">Offer / Nhận việc <span class="scv-stage-cnt" data-cnt-stage="offer">@offerCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="offered">Đã gửi Offer <span class="scv-stage-cnt" data-cnt-stage="offered">@offeredCount</span></button>
+            <button type="button" class="scv-stage-pill" data-filter-stage="accepted">Đã nhận việc <span class="scv-stage-cnt" data-cnt-stage="accepted">@acceptedCount</span></button>
             <button type="button" class="scv-stage-pill" data-filter-stage="rejected">Từ chối <span class="scv-stage-cnt" data-cnt-stage="rejected">@rejectedCount</span></button>
         </div>
         <div class="d-flex align-items-center gap-2 flex-sm-nowrap flex-wrap ms-auto">
@@ -71,29 +79,56 @@
                 <input type="text" id="atsCandidateSearch" class="form-control form-control-sm" placeholder="Tìm theo tên ứng viên, CV hoặc email..." />
             </div>
             <div class="btn-group btn-group-sm scv-view-toggle flex-shrink-0" role="group" aria-label="Chế độ hiển thị ứng viên">
-                <button type="button" class="btn btn-primary fw-semibold text-nowrap" id="btnViewKanban" data-view-mode="kanban">
-                    <i class="fas fa-columns me-1"></i>Kanban
+                <button type="button" class="btn btn-primary fw-semibold text-nowrap" id="btnViewTable" data-view-mode="table">
+                    <i class="fas fa-table me-1"></i>Bảng (@allCount)
                 </button>
-                <button type="button" class="btn btn-outline-secondary fw-semibold text-nowrap" id="btnViewTable" data-view-mode="table">
-                    <i class="fas fa-table me-1"></i>Bảng
+                <button type="button" class="btn btn-outline-secondary fw-semibold text-nowrap" id="btnViewKanban" data-view-mode="kanban">
+                    <i class="fas fa-columns me-1"></i>Kanban Tiềm năng (@kanbanTotalCount)
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- CHẾ ĐỘ 1: ATS KANBAN 5 CỘT KÉO-THẢ CHO NHÀ TUYỂN DỤNG (MẶC ĐỊNH) -->
-    <div id="atsKanbanSection" class="mb-5">
+    <!-- Thanh thao tác hàng loạt khi tick chọn ứng viên trong Bảng -->
+    <div id="atsBulkActionBar" class="alert alert-primary border rounded-3 py-2 px-3 mb-3 d-none d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="small fw-semibold">
+            <i class="fas fa-check-square me-1"></i>Đã chọn <strong id="atsBulkSelectedCount">0</strong> ứng viên
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-primary rounded-pill fw-semibold px-3" id="btnBulkPromotePotential">
+                <i class="fas fa-star me-1"></i>Đưa vào Kanban Tiềm năng
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill fw-semibold px-3" id="btnBulkReject">
+                <i class="fas fa-times me-1"></i>Từ chối
+            </button>
+            <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none py-0" id="btnBulkClearSelection">Bỏ chọn</button>
+        </div>
+    </div>
+
+    <!-- CHẾ ĐỘ 2: KANBAN TIỀM NĂNG 4 CỘT (CHỈ CHỨA ỨNG VIÊN ĐÃ ĐƯỢC CHỌN TIỀM NĂNG TRỞ LÊN) -->
+    <div id="atsKanbanSection" class="mb-5 d-none">
         @if (appList.Any())
         {
             var sessionsKanban = ViewBag.InterviewSessions as IEnumerable<DoAnCS.Models.InterviewSession>;
             var kanbanColumns = new[]
             {
-                ("pending", "Pending", "Chờ xử lý", "fa-clock", "#f59e0b", "Kéo thẻ vào đây để đưa về Chờ xử lý"),
-                ("reviewing", "Reviewing", "Đang xem xét", "fa-eye", "#0ea5e9", "Kéo thẻ vào đây để đánh dấu Đang xem xét"),
+                ("reviewing", "Reviewing", "Tiềm năng", "fa-star", "#2563eb", "Ứng viên tiềm năng được đẩy từ Bảng"),
                 ("interviewing", "Interviewing", "Phỏng vấn", "fa-calendar-check", "#8b5cf6", "Kéo thẻ vào đây để mở Hẹn phỏng vấn"),
-                ("offer", "Offered", "Offer / Nhận việc", "fa-envelope-open-text", "#f97316", "Kéo thẻ vào đây để mở Gửi Offer"),
-                ("rejected", "Rejected", "Từ chối", "fa-times-circle", "#ef4444", "Kéo thẻ vào đây để Từ chối ứng viên")
+                ("offered", "Offered", "Đã gửi Offer", "fa-envelope-open-text", "#f97316", "Kéo thẻ vào đây để mở Gửi Offer"),
+                ("accepted", "Accepted", "Đã nhận việc", "fa-check-circle", "#10b981", "Ứng viên đã chốt nhận việc")
             };
+            <div class="small text-muted mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>
+                    <i class="fas fa-filter text-primary me-1"></i>
+                    Kanban chỉ hiển thị <strong>@kanbanTotalCount ứng viên tiềm năng</strong> (đã chọn từ Bảng). Ứng viên <em>Chờ xử lý</em> (@pendingCount) và <em>Từ chối</em> (@rejectedCount) quản lý gọn trong <strong>Bảng</strong>.
+                </span>
+                @if (kanbanTotalCount == 0)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-3" onclick="setAtsViewMode('table')">
+                        <i class="fas fa-arrow-left me-1"></i>Về Bảng chọn ứng viên Tiềm năng
+                    </button>
+                }
+            </div>
             <div class="scv-ats-kanban-board" id="atsKanbanBoard">
                 @foreach (var col in kanbanColumns)
                 {
@@ -101,12 +136,11 @@
                     {
                         string st = a.Status switch
                         {
-                            "Pending" => "pending",
                             "Reviewing" => "reviewing",
                             "Interviewing" => "interviewing",
-                            "Offered" or "Accepted" => "offer",
-                            "Rejected" or "Từ chối" or "DeclinedOffer" => "rejected",
-                            _ => "pending"
+                            "Offered" => "offered",
+                            "Accepted" => "accepted",
+                            _ => ""
                         };
                         return st == col.Item1;
                     }).ToList();
@@ -114,7 +148,7 @@
                     <div class="scv-ats-col" data-col-stage="@col.Item1" data-target-status="@col.Item2">
                         <div class="scv-ats-col-head" style="border-top: 3px solid @col.Item5;">
                             <div class="d-flex align-items-center gap-2 min-w-0">
-                                <i class="fas @col.Item4" style="color: @col.Item5;"></i>
+                                <i class="fas @col.Item4 flex-shrink-0" style="color: @col.Item5;"></i>
                                 <span class="fw-bold small text-truncate">@col.Item3</span>
                             </div>
                             <span class="scv-ats-col-count" data-col-count="@col.Item1">@colApps.Count</span>
@@ -122,7 +156,7 @@
                         <div class="scv-ats-col-body" data-drop-stage="@col.Item1" data-target-status="@col.Item2" title="@col.Item6">
                             @if (!colApps.Any())
                             {
-                                <div class="scv-ats-col-empty">Kéo thả ứng viên vào đây</div>
+                                <div class="scv-ats-col-empty">@(col.Item1 == "reviewing" ? "Chọn '+ Tiềm năng' ở Bảng để đẩy vào đây" : "Kéo thả ứng viên vào đây")</div>
                             }
                             @foreach (var app in colApps)
                             {
@@ -141,23 +175,19 @@
                                          data-status="@app.Status"
                                          data-candidate="@candName"
                                          data-search="@searchIndex">
-                                    <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
-                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                    <div class="d-flex align-items-start justify-content-between gap-2 mb-2" style="min-width: 0;">
+                                        <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 0; overflow: hidden;">
                                             <div class="rounded-circle bg-primary text-white d-flex justify-content-center align-items-center flex-shrink-0" style="width: 34px; height: 34px; font-weight: 700; font-size: 0.9rem;">
                                                 @(string.IsNullOrEmpty(candName) ? "U" : candName.Substring(0, 1).ToUpper())
                                             </div>
-                                            <div class="min-w-0">
-                                                <div class="fw-bold small text-truncate scv-cand-name" title="@candName">@candName</div>
-                                                <div class="text-muted text-truncate" style="font-size: 0.74rem;" title="@candCvTitle"><i class="fas fa-file-alt me-1"></i>@candCvTitle</div>
+                                            <div class="flex-grow-1" style="min-width: 0; overflow: hidden;">
+                                                <div class="fw-bold small text-truncate d-block scv-cand-name" title="@candName">@candName</div>
+                                                <div class="text-muted text-truncate d-block" style="font-size: 0.74rem;" title="@candCvTitle"><i class="fas fa-file-alt me-1"></i>@candCvTitle</div>
                                             </div>
                                         </div>
                                         @if (isLockedAccepted)
                                         {
                                             <span class="badge bg-success rounded-pill flex-shrink-0" style="font-size: 0.66rem;" title="Ứng viên đã xác nhận nhận việc"><i class="fas fa-lock me-1"></i>Nhận việc</span>
-                                        }
-                                        else if (app.Status == "DeclinedOffer")
-                                        {
-                                            <span class="badge bg-dark text-white rounded-pill flex-shrink-0" style="font-size: 0.66rem;">Từ chối Offer</span>
                                         }
                                         else
                                         {
@@ -165,11 +195,11 @@
                                         }
                                     </div>
 
-                                    <div class="small text-muted mb-2" style="font-size: 0.74rem;">
+                                    <div class="small text-muted mb-2" style="font-size: 0.74rem; min-width: 0;">
                                         <div><i class="far fa-clock me-1"></i>@app.AppliedAt.ToString("dd/MM/yyyy HH:mm")</div>
                                         @if (!string.IsNullOrEmpty(candEmail))
                                         {
-                                            <div class="text-truncate" title="@candEmail"><i class="fas fa-envelope me-1"></i>@candEmail</div>
+                                            <div class="text-truncate d-block" title="@candEmail"><i class="fas fa-envelope me-1"></i>@candEmail</div>
                                         }
                                     </div>
 
@@ -202,12 +232,12 @@
                                     @if (screeningAnswers.Any())
                                     {
                                         <div class="mb-2">
-                                            <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 rounded-pill w-100 text-start" style="font-size: 0.72rem;"
+                                            <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 rounded-pill w-100 text-start text-truncate" style="font-size: 0.72rem;"
                                                     data-bs-toggle="collapse" data-bs-target="#kbSq_@app.ApplicationID">
                                                 <i class="fas fa-clipboard-check me-1"></i>@screeningAnswers.Count câu trả lời sàng lọc
                                             </button>
                                             <div class="collapse mt-1" id="kbSq_@app.ApplicationID">
-                                                <div class="p-2 rounded-2 border small" style="font-size: 0.72rem; background: var(--scv-surface-muted, #f8fafc);">
+                                                <div class="p-2 rounded-2 border small" style="font-size: 0.72rem; background: var(--scv-surface-muted, #f8fafc); overflow-wrap: anywhere;">
                                                     @foreach (var ans in screeningAnswers)
                                                     {
                                                         <div class="mb-1">
@@ -225,21 +255,41 @@
                                         <a href="/Jobs/PreviewCV?applicationId=@app.ApplicationID" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2 rounded-pill fw-semibold" style="font-size: 0.72rem;">
                                             <i class="fas fa-eye me-1"></i>CV
                                         </a>
+                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 rounded-pill fw-semibold js-open-hr-deep-cv" style="font-size: 0.72rem;"
+                                                data-app-id="@app.ApplicationID" data-job-id="@app.JobID" data-resume-id="@app.ResumeID" data-candidate="@candName"
+                                                title="Thẩm định sâu CV bằng Local QLoRA + Lá chắn CV PDF + Cascade">
+                                            <i class="fas fa-microchip me-1"></i>AI sâu
+                                        </button>
                                         @{
                                             bool hasGitScoreKb = gitScoresByApp.TryGetValue(app.ApplicationID, out int kbGitScore);
                                             string kbGitBtnClass = !hasGitScoreKb
                                                 ? "btn-outline-dark"
                                                 : (kbGitScore >= 75 ? "btn-outline-success" : (kbGitScore >= 50 ? "btn-outline-warning" : "btn-outline-danger"));
+                                            bool hasEaKb = assessmentStatsByApp.TryGetValue(app.ApplicationID, out var kbEa);
+                                            string kbEaLabel = !hasEaKb
+                                                ? "PV Online (0)"
+                                                : (kbEa.Status is "submitted" or "disqualified"
+                                                    ? $"PV: {kbEa.OverallScore ?? 0}đ"
+                                                    : (kbEa.Status is "sent" or "in_progress" ? $"PV đã gửi ({kbEa.QuestionCount})" : $"PV Online ({kbEa.QuestionCount})"));
+                                            string kbEaBtnCls = !hasEaKb ? "btn-outline-primary" : (kbEa.Status == "disqualified" ? "btn-outline-danger" : (kbEa.Status == "submitted" ? "btn-success" : "btn-outline-primary"));
                                         }
                                         <button type="button" class="btn btn-sm @kbGitBtnClass py-0 px-2 rounded-pill fw-semibold js-open-git-eval" style="font-size: 0.72rem;"
                                                 data-app-id="@app.ApplicationID" data-candidate="@candName" title="Đánh giá GitHub / GitLab 4 trụ cột · 12 tiêu chí">
                                             <i class="fab fa-github me-1"></i>@(hasGitScoreKb ? $"Git: {kbGitScore}đ" : "Chấm Git")
                                         </button>
-                                        @if (app.Status == "Pending" || app.Status == "Reviewing")
+                                        <button type="button" class="btn btn-sm @kbEaBtnCls py-0 px-2 rounded-pill fw-semibold js-open-ea-modal" style="font-size: 0.72rem;"
+                                                data-app-id="@app.ApplicationID" data-job-id="@app.JobID" data-resume-id="@app.ResumeID" data-candidate="@candName"
+                                                title="Quản lý & phát hành Đề Phỏng vấn Online chính thức 2 vòng + Proctoring 7 lớp">
+                                            <i class="fas fa-clipboard-list me-1"></i>@kbEaLabel
+                                        </button>
+                                        @if (app.Status == "Reviewing")
                                         {
                                             <button type="button" class="btn btn-sm btn-success py-0 px-2 rounded-pill fw-semibold js-open-schedule" style="font-size: 0.72rem;"
                                                     data-app-id="@app.ApplicationID" data-candidate="@candName">
                                                 <i class="fas fa-calendar-check me-1"></i>Hẹn PV
+                                            </button>
+                                            <button type="button" onclick="quickUpdateStatus(@app.ApplicationID, 'Rejected')" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill fw-semibold" style="font-size: 0.72rem;" title="Từ chối và rút khỏi Kanban">
+                                                <i class="fas fa-times me-1"></i>Loại
                                             </button>
                                         }
                                         else if (app.Status == "Interviewing")
@@ -257,7 +307,7 @@
                                                 <i class="fas fa-paper-plane me-1"></i>Offer
                                             </button>
                                         }
-                                        @if (isession == null && (app.Status == "Pending" || app.Status == "Reviewing" || app.Status == "Interviewing"))
+                                        @if (isession == null && (app.Status == "Reviewing" || app.Status == "Interviewing"))
                                         {
                                             <button type="button" class="btn btn-sm btn-outline-purple py-0 px-2 rounded-pill fw-semibold js-open-assign-test" style="font-size: 0.72rem;"
                                                     data-job-id="@app.JobID" data-resume-id="@app.ResumeID" data-candidate="@candName">
@@ -296,8 +346,8 @@
         }
     </div>
 
-    <!-- CHẾ ĐỘ 2: BẢNG CHI TIẾT ATS -->
-    <div id="atsTableSection" class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5 d-none">
+    <!-- CHẾ ĐỘ 1 (MẶC ĐỊNH): BẢNG SÀNG LỌC CHI TIẾT ATS -->
+    <div id="atsTableSection" class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
         <div class="card-body p-0">
             @if (appList.Any())
             {
@@ -305,11 +355,14 @@
                     <table class="table table-hover align-middle mb-0" id="atsCandidatesTable">
                         <thead class="bg-light">
                             <tr>
-                                <th class="px-4 py-3 text-muted fw-bold">Ứng viên</th>
+                                <th class="ps-3 py-3 text-center" style="width: 42px;">
+                                    <input type="checkbox" class="form-check-input" id="atsSelectAllCheckbox" title="Chọn tất cả ứng viên đang hiển thị" />
+                                </th>
+                                <th class="px-3 py-3 text-muted fw-bold">Ứng viên</th>
                                 <th class="py-3 text-muted fw-bold">Liên hệ</th>
                                 <th class="py-3 text-muted fw-bold">Ngày nộp</th>
-                                <th class="py-3 text-muted fw-bold" style="min-width: 220px;">Trạng thái &amp; Lịch trình</th>
-                                <th class="px-4 py-3 text-muted fw-bold text-end" style="min-width: 340px;">Thao tác</th>
+                                <th class="py-3 text-muted fw-bold" style="min-width: 200px;">Trạng thái &amp; Lịch trình</th>
+                                <th class="px-4 py-3 text-muted fw-bold text-end" style="min-width: 360px;">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -320,7 +373,8 @@
                                     "Pending" => "pending",
                                     "Reviewing" => "reviewing",
                                     "Interviewing" => "interviewing",
-                                    "Offered" or "Accepted" => "offer",
+                                    "Offered" => "offered",
+                                    "Accepted" => "accepted",
                                     "Rejected" or "Từ chối" or "DeclinedOffer" => "rejected",
                                     _ => "pending"
                                 };
@@ -328,15 +382,19 @@
                                 string candCvTitle = app.Resume?.Title ?? "Chưa đặt tên";
                                 string candEmail = app.Resume?.User?.Email ?? app.Resume?.Email ?? "";
                                 string searchIndex = $"{candName} {candCvTitle} {candEmail}".ToLowerInvariant();
+                                bool isLockedRow = app.Status == "Accepted";
                                 <tr class="scv-cand-row" data-stage="@stageKey" data-search="@searchIndex">
-                                    <td class="px-4 py-3">
-                                        <div class="d-flex align-items-center">
-                                            <div class="rounded-circle bg-primary text-white d-flex justify-content-center align-items-center me-3 flex-shrink-0" style="width: 44px; height: 44px; font-weight: bold; font-size: 1.1rem;">
+                                    <td class="ps-3 py-3 text-center">
+                                        <input type="checkbox" class="form-check-input js-ats-row-check" value="@app.ApplicationID" @(isLockedRow ? "disabled" : "") />
+                                    </td>
+                                    <td class="px-3 py-3">
+                                        <div class="d-flex align-items-center" style="min-width: 0;">
+                                            <div class="rounded-circle bg-primary text-white d-flex justify-content-center align-items-center me-3 flex-shrink-0" style="width: 42px; height: 42px; font-weight: bold; font-size: 1.05rem;">
                                                 @(string.IsNullOrEmpty(candName) ? "U" : candName.Substring(0, 1).ToUpper())
                                             </div>
-                                            <div>
-                                                <h6 class="mb-1 fw-bold scv-cand-name">@candName</h6>
-                                                <span class="text-muted small"><i class="fas fa-file-alt me-1"></i>CV: @candCvTitle</span>
+                                            <div class="min-w-0">
+                                                <h6 class="mb-1 fw-bold scv-cand-name text-truncate" style="max-width: 260px;" title="@candName">@candName</h6>
+                                                <span class="text-muted small d-block text-truncate" style="max-width: 260px;" title="@candCvTitle"><i class="fas fa-file-alt me-1"></i>CV: @candCvTitle</span>
                                                 @{
                                                     var screeningAnswers = DoAnCS.Models.Dtos.ScreeningQuestionHelper.ParseAnswers(app.ScreeningAnswersJson);
                                                 }
@@ -375,17 +433,17 @@
                                             }
                                         </div>
                                     </td>
-                                    <td class="py-3 text-muted small">
+                                    <td class="py-3 text-muted small text-nowrap">
                                         @app.AppliedAt.ToString("dd/MM/yyyy HH:mm")
                                     </td>
                                     <td class="py-3">
                                         @if (app.Status == "Pending")
                                         {
-                                            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i>Chờ xử lý</span>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i>Chờ xử lý</span>
                                         }
                                         else if (app.Status == "Reviewing")
                                         {
-                                            <span class="badge bg-info text-dark px-3 py-2 rounded-pill"><i class="fas fa-eye me-1"></i>Đang xem xét</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill"><i class="fas fa-star me-1"></i>Tiềm năng</span>
                                         }
                                         else if (app.Status == "Interviewing")
                                         {
@@ -460,6 +518,17 @@
                                             @{
                                                 var sessions = ViewBag.InterviewSessions as IEnumerable<DoAnCS.Models.InterviewSession>;
                                                 var isession = sessions?.FirstOrDefault(s => s.ResumeID == app.ResumeID);
+                                            }
+
+                                            @if (app.Status == "Pending")
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-primary rounded-pill fw-bold js-promote-potential"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Đưa ứng viên này vào bảng Kanban Tiềm năng">
+                                                    <i class="fas fa-star me-1"></i> Tiềm năng
+                                                </button>
                                             }
 
                                             @if (app.Status == "Pending" || app.Status == "Reviewing")
@@ -540,17 +609,42 @@
                                                 </button>
                                             }
 
+                                            <button type="button" class="btn btn-sm btn-outline-info rounded-pill fw-bold js-open-hr-deep-cv"
+                                                    data-app-id="@app.ApplicationID"
+                                                    data-job-id="@app.JobID"
+                                                    data-resume-id="@app.ResumeID"
+                                                    data-candidate="@candName"
+                                                    title="Thẩm định sâu CV bằng Local QLoRA + Lá chắn CV PDF + Cascade">
+                                                <i class="fas fa-microchip me-1"></i> AI sâu
+                                            </button>
+
                                             @{
                                                 bool hasGitScoreTbl = gitScoresByApp.TryGetValue(app.ApplicationID, out int tblGitScore);
                                                 string tblGitBtnClass = !hasGitScoreTbl
                                                     ? "btn-outline-dark"
                                                     : (tblGitScore >= 75 ? "btn-outline-success" : (tblGitScore >= 50 ? "btn-outline-warning" : "btn-outline-danger"));
+                                                bool hasEaTbl = assessmentStatsByApp.TryGetValue(app.ApplicationID, out var tblEa);
+                                                string tblEaLabel = !hasEaTbl
+                                                    ? "PV Online (0)"
+                                                    : (tblEa.Status is "submitted" or "disqualified"
+                                                        ? $"PV: {tblEa.OverallScore ?? 0}đ"
+                                                        : (tblEa.Status is "sent" or "in_progress" ? $"PV đã gửi ({tblEa.QuestionCount})" : $"PV Online ({tblEa.QuestionCount})"));
+                                                string tblEaBtnCls = !hasEaTbl ? "btn-outline-primary" : (tblEa.Status == "disqualified" ? "btn-outline-danger" : (tblEa.Status == "submitted" ? "btn-success" : "btn-outline-primary"));
                                             }
                                             <button type="button" class="btn btn-sm @tblGitBtnClass rounded-pill fw-bold js-open-git-eval"
                                                     data-app-id="@app.ApplicationID"
                                                     data-candidate="@candName"
                                                     title="Đánh giá GitHub / GitLab 4 trụ cột · 12 tiêu chí">
                                                 <i class="fab fa-github me-1"></i>@(hasGitScoreTbl ? $"Git: {tblGitScore}đ" : "Chấm Git")
+                                            </button>
+
+                                            <button type="button" class="btn btn-sm @tblEaBtnCls rounded-pill fw-bold js-open-ea-modal"
+                                                    data-app-id="@app.ApplicationID"
+                                                    data-job-id="@app.JobID"
+                                                    data-resume-id="@app.ResumeID"
+                                                    data-candidate="@candName"
+                                                    title="Quản lý & phát hành Đề Phỏng vấn Online chính thức 2 vòng + Proctoring 7 lớp">
+                                                <i class="fas fa-clipboard-list me-1"></i> @tblEaLabel
                                             </button>
 
                                             <a href="/Jobs/PreviewCV?applicationId=@app.ApplicationID" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill fw-bold hover-primary">
@@ -1695,16 +1789,18 @@
         });
     }
 
-    // Chuyển đổi chế độ Kanban / Bảng (mặc định Kanban, lưu localStorage)
+    // Chuyển đổi chế độ Bảng (mặc định) / Kanban Tiềm năng 4 cột
     function setAtsViewMode(mode) {
-        const normalized = mode === 'table' ? 'table' : 'kanban';
+        const normalized = mode === 'kanban' ? 'kanban' : 'table';
         const kbSec = document.getElementById('atsKanbanSection');
         const tbSec = document.getElementById('atsTableSection');
+        const bulkBar = document.getElementById('atsBulkActionBar');
         const btnKb = document.getElementById('btnViewKanban');
         const btnTb = document.getElementById('btnViewTable');
 
         if (kbSec) kbSec.classList.toggle('d-none', normalized !== 'kanban');
         if (tbSec) tbSec.classList.toggle('d-none', normalized !== 'table');
+        if (bulkBar && normalized !== 'table') bulkBar.classList.add('d-none');
         if (btnKb) {
             btnKb.classList.toggle('btn-primary', normalized === 'kanban');
             btnKb.classList.toggle('btn-outline-secondary', normalized !== 'kanban');
@@ -1713,10 +1809,56 @@
             btnTb.classList.toggle('btn-primary', normalized === 'table');
             btnTb.classList.toggle('btn-outline-secondary', normalized !== 'table');
         }
-        try { localStorage.setItem('smartcv_ats_view_mode', normalized); } catch (e) {}
+        try { localStorage.setItem('smartcv_ats_view_mode_v2', normalized); } catch (e) {}
     }
 
-    // Kéo thả thẻ Kanban ATS thông minh (tự mở Modal Hẹn PV / Offer khi thả vào 2 cột đặc biệt)
+    function getAtsCsrfToken() {
+        return document.querySelector('#atsPageCsrfHolder input[name="__RequestVerificationToken"]')?.value
+            || document.querySelector('input[name="__RequestVerificationToken"]')?.value
+            || '';
+    }
+
+    function refreshBulkBarState() {
+        const checks = Array.from(document.querySelectorAll('.js-ats-row-check:checked'));
+        const bar = document.getElementById('atsBulkActionBar');
+        const cntEl = document.getElementById('atsBulkSelectedCount');
+        if (cntEl) cntEl.textContent = String(checks.length);
+        if (bar) bar.classList.toggle('d-none', checks.length === 0);
+    }
+
+    async function runBulkStatusUpdate(newStatus) {
+        const ids = Array.from(document.querySelectorAll('.js-ats-row-check:checked')).map(c => c.value).filter(Boolean);
+        if (ids.length === 0) return;
+        const label = newStatus === 'Reviewing' ? 'đưa vào Kanban Tiềm năng' : 'từ chối';
+        if (!confirm(`Bạn muốn ${label} ${ids.length} ứng viên đã chọn?`)) return;
+
+        try {
+            const fd = new URLSearchParams();
+            ids.forEach(id => fd.append('applicationIds', id));
+            fd.append('status', newStatus);
+            const csrf = getAtsCsrfToken();
+            if (csrf) fd.append('__RequestVerificationToken', csrf);
+
+            const resp = await fetch('/Jobs/BulkUpdateApplicationStatus', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    ...(csrf ? { 'RequestVerificationToken': csrf } : {})
+                },
+                body: fd.toString()
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (resp.ok && data.success) {
+                window.location.reload();
+            } else {
+                alert(data.message || 'Không thể cập nhật hàng loạt.');
+            }
+        } catch {
+            alert('Lỗi kết nối máy chủ khi cập nhật hàng loạt.');
+        }
+    }
+
+    // Kéo thả thẻ Kanban Tiềm năng 4 cột (tự mở Modal Hẹn PV / Offer khi thả vào 2 cột đặc biệt)
     function initRecruiterKanbanDragDrop() {
         const board = document.getElementById('atsKanbanBoard');
         if (!board) return;
@@ -1766,25 +1908,34 @@
                     return;
                 }
 
-                // Kéo vào cột Offer / Nhận việc -> tự mở Modal Gửi Offer có sẵn
-                if (targetStage === 'offer') {
+                // Kéo vào cột Đã gửi Offer -> tự mở Modal Gửi Offer có sẵn
+                if (targetStage === 'offered') {
                     openSendOfferDirectModal(appId, candName);
                     return;
                 }
 
-                // Kéo vào cột Từ chối -> hỏi xác nhận trước khi đổi
-                if (targetStage === 'rejected') {
-                    if (!confirm(`Bạn có chắc muốn chuyển ứng viên "${candName}" sang Từ chối?`)) {
+                // Kéo vào cột Đã nhận việc -> hỏi xác nhận trước khi chốt
+                if (targetStage === 'accepted') {
+                    if (!confirm(`Xác nhận đánh dấu ứng viên "${candName}" Đã nhận việc?`)) {
                         return;
                     }
                 }
 
-                // Kéo vào Chờ xử lý / Đang xem xét / Từ chối -> gọi API cập nhật ngay
+                // Cập nhật trạng thái về Tiềm năng (Reviewing) hoặc Đã nhận việc (Accepted)
                 try {
+                    const csrf = getAtsCsrfToken();
+                    const fd = new URLSearchParams();
+                    fd.append('applicationId', appId);
+                    fd.append('status', targetStatus);
+                    if (csrf) fd.append('__RequestVerificationToken', csrf);
+
                     const response = await fetch('/Jobs/UpdateApplicationStatus', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: `applicationId=${encodeURIComponent(appId)}&status=${encodeURIComponent(targetStatus)}`
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            ...(csrf ? { 'RequestVerificationToken': csrf } : {})
+                        },
+                        body: fd.toString()
                     });
                     const result = await response.json();
                     if (result.success) {
@@ -1803,10 +1954,10 @@
         const successToast = document.getElementById('interviewScheduleSuccessToast');
         if (successToast) bootstrap.Toast.getOrCreateInstance(successToast).show();
 
-        // Khôi phục chế độ xem (mặc định: kanban)
-        let savedMode = 'kanban';
+        // Khôi phục chế độ xem (mặc định: Bảng)
+        let savedMode = 'table';
         try {
-            const v = localStorage.getItem('smartcv_ats_view_mode');
+            const v = localStorage.getItem('smartcv_ats_view_mode_v2');
             if (v === 'table' || v === 'kanban') savedMode = v;
         } catch (e) {}
         setAtsViewMode(savedMode);
@@ -1814,6 +1965,28 @@
         document.getElementById('btnViewKanban')?.addEventListener('click', () => setAtsViewMode('kanban'));
         document.getElementById('btnViewTable')?.addEventListener('click', () => setAtsViewMode('table'));
         initRecruiterKanbanDragDrop();
+
+        // Chọn hàng loạt trong Bảng để đẩy vào Kanban Tiềm năng / Từ chối
+        document.getElementById('atsSelectAllCheckbox')?.addEventListener('change', (ev) => {
+            const checked = !!ev.target.checked;
+            document.querySelectorAll('#atsCandidatesTable tbody tr.scv-cand-row').forEach(row => {
+                if (row.style.display === 'none') return;
+                const cb = row.querySelector('.js-ats-row-check:not(:disabled)');
+                if (cb) cb.checked = checked;
+            });
+            refreshBulkBarState();
+        });
+        document.querySelectorAll('.js-ats-row-check').forEach(cb => {
+            cb.addEventListener('change', refreshBulkBarState);
+        });
+        document.getElementById('btnBulkPromotePotential')?.addEventListener('click', () => runBulkStatusUpdate('Reviewing'));
+        document.getElementById('btnBulkReject')?.addEventListener('click', () => runBulkStatusUpdate('Rejected'));
+        document.getElementById('btnBulkClearSelection')?.addEventListener('click', () => {
+            const allCb = document.getElementById('atsSelectAllCheckbox');
+            if (allCb) allCb.checked = false;
+            document.querySelectorAll('.js-ats-row-check').forEach(c => { c.checked = false; });
+            refreshBulkBarState();
+        });
 
         document.querySelectorAll('#atsStageFilterGroup .scv-stage-pill').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1829,6 +2002,11 @@
 
         // Gắn sự kiện click an toàn bằng data-* attribute (tránh lỗi escape tên/ghi chú có dấu nháy)
         document.addEventListener('click', (e) => {
+            const promoteBtn = e.target.closest('.js-promote-potential');
+            if (promoteBtn) {
+                quickUpdateStatus(promoteBtn.dataset.appId, 'Reviewing');
+                return;
+            }
             const schedBtn = e.target.closest('.js-open-schedule');
             if (schedBtn) {
                 openApproveActionModal(schedBtn.dataset.appId, schedBtn.dataset.candidate || 'Ứng viên');
@@ -1994,17 +2172,27 @@
     });
 
     async function quickUpdateStatus(applicationId, newStatus) {
-        if (!confirm(`Bạn có chắc muốn ${newStatus === 'Accepted' ? 'DUYỆT' : 'TỪ CHỐI'} ứng viên này?`)) {
-            return;
+        if (newStatus !== 'Reviewing') {
+            const label = newStatus === 'Accepted' ? 'DUYỆT' : 'TỪ CHỐI';
+            if (!confirm(`Bạn có chắc muốn ${label} ứng viên này?`)) {
+                return;
+            }
         }
 
         try {
+            const csrf = getAtsCsrfToken();
+            const fd = new URLSearchParams();
+            fd.append('applicationId', String(applicationId));
+            fd.append('status', newStatus);
+            if (csrf) fd.append('__RequestVerificationToken', csrf);
+
             const response = await fetch('/Jobs/UpdateApplicationStatus', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
+                    ...(csrf ? { 'RequestVerificationToken': csrf } : {})
                 },
-                body: `applicationId=${applicationId}&status=${newStatus}`
+                body: fd.toString()
             });
 
             const result = await response.json();
@@ -2015,9 +2203,172 @@
                 alert(result.message || 'Có lỗi xảy ra.');
             }
         } catch (error) {
-            alert('Lỗ kết nối máy chủ.');
+            alert('Lỗi kết nối máy chủ.');
         }
     }
+
+    // Thẩm định sâu CV (Lá chắn CV PDF + Confidence Cascade + Rubric 40/30/20/10) ngay tại /Jobs/Candidates
+    (function initHrDeepCvModal() {
+        let activeTarget = null;
+        const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        async function runHrDeepVerify(applicationId, jobId, resumeId, candidateName, forceRefresh = false) {
+            activeTarget = { applicationId, jobId, resumeId, candidateName };
+            const modalEl = document.getElementById('hrDeepVerifyModal');
+            const titleEl = document.getElementById('hrDeepVerifyModalTitle');
+            const bodyEl = document.getElementById('hrDeepVerifyModalBody');
+            const rerunBtn = document.getElementById('btnHrDeepVerifyRerun');
+            if (!modalEl || !bodyEl) return;
+
+            if (titleEl) titleEl.textContent = `Thẩm định sâu CV & Lá chắn AI — ${candidateName}`;
+            if (rerunBtn) rerunBtn.style.display = 'none';
+            bodyEl.innerHTML = `
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <h6 class="fw-bold mb-1">Đang quét Lá chắn CV PDF &amp; chấm Rubric 40/30/20/10...</h6>
+                    <p class="text-muted small mb-0">Tự động phát hiện chữ trắng ẩn / Prompt Injection và xác minh trích dẫn nguyên văn từ CV.</p>
+                </div>`;
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+            try {
+                const csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value
+                    || (typeof window.getSmartCvCsrfToken === 'function' ? window.getSmartCvCsrfToken() : '');
+                const fd = new URLSearchParams();
+                fd.append('jobId', String(jobId));
+                fd.append('resumeId', String(resumeId));
+                fd.append('source', 'live');
+                if (forceRefresh) fd.append('forceRefresh', 'true');
+                if (csrf) fd.append('__RequestVerificationToken', csrf);
+
+                const res = await fetch('/SmartMatch/DeepVerifyCandidate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrf ? { 'RequestVerificationToken': csrf } : {})
+                    },
+                    body: fd.toString()
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    bodyEl.innerHTML = `<div class="alert alert-warning mb-0"><strong>Không thể thẩm định sâu:</strong> ${esc(data.message || 'Vui lòng kiểm tra Ollama Local hoặc nâng cấp Pro.')}</div>`;
+                    return;
+                }
+
+                if (rerunBtn) rerunBtn.style.display = 'inline-block';
+                const sub = data.subScores || {};
+                const gs = data.groundingSummary || {};
+                const integrity = data.cvIntegrity || null;
+                const cascade = data.cascade || null;
+                const hasThreat = integrity && (integrity.status === 'sanitized_threat' || Number(integrity.strippedCount || 0) > 0);
+
+                const shieldHtml = hasThreat
+                    ? `<div class="alert alert-danger border border-danger-subtle rounded-4 p-3 mb-3">
+                            <div class="fw-bold mb-1"><i class="fas fa-shield-virus me-1"></i>Cảnh báo Lá chắn CV: Đã phát hiện &amp; tước bỏ ${Number(integrity.strippedCount || 0)} đoạn ẩn / thao túng AI (${Number(integrity.strippedCharCount || 0)} ký tự)</div>
+                            <ul class="small mb-0 ps-3">
+                                ${(integrity.findings || []).map(f => `<li><strong>${esc(f.kind || f.type)}</strong>${f.page ? ` (Trang ${f.page})` : (f.line ? ` (Dòng ${f.line})` : '')}: <code>${esc(f.excerpt || '')}</code></li>`).join('')}
+                            </ul>
+                       </div>`
+                    : `<div class="alert alert-success border border-success-subtle rounded-4 py-2 px-3 mb-3 small">
+                            <i class="fas fa-shield-check me-1"></i><strong>Lá chắn CV:</strong> Hồ sơ sạch, không phát hiện chữ tàng hình hay Prompt Injection.
+                       </div>`;
+
+                const cascadeHtml = cascade && cascade.status === 'disagreement_verify_v2'
+                    ? `<div class="alert alert-warning border border-warning-subtle rounded-4 py-2 px-3 mb-3 small">
+                            <i class="fas fa-code-branch me-1"></i><strong>Confidence Cascade (<code>disagreement_verify_v2</code>):</strong> ${esc(cascade.note || '')}
+                       </div>`
+                    : (cascade ? `<div class="small text-muted mb-3"><span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill me-1">${esc(cascade.status)}</span>${esc(cascade.note || '')}</div>` : '');
+
+                bodyEl.innerHTML = `
+                    ${shieldHtml}
+                    ${cascadeHtml}
+                    <div class="row g-3 align-items-center mb-3">
+                        <div class="col-md-3 text-center">
+                            <div class="p-3 rounded-4 border">
+                                <div class="small text-muted fw-semibold">Điểm ATS Rubric</div>
+                                <div class="display-6 fw-bold text-primary">${Number(data.matchScore || 0)}<span class="fs-6 text-muted">/100</span></div>
+                                <span class="badge ${data.recommendation === 'Strong Fit' ? 'bg-success' : (data.recommendation === 'Potential Fit' ? 'bg-warning text-dark' : 'bg-danger')} rounded-pill">${esc(data.recommendation || '')}</span>
+                            </div>
+                        </div>
+                        <div class="col-md-9">
+                            <div class="row g-2 text-center">
+                                <div class="col-6 col-sm-3"><div class="p-2 rounded-3 border"><div class="small text-muted">Kỹ năng cứng</div><div class="fw-bold text-primary">${sub.hardSkills40 ?? 0}/40</div></div></div>
+                                <div class="col-6 col-sm-3"><div class="p-2 rounded-3 border"><div class="small text-muted">Dự án / KN</div><div class="fw-bold text-success">${sub.experienceProjects30 ?? 0}/30</div></div></div>
+                                <div class="col-6 col-sm-3"><div class="p-2 rounded-3 border"><div class="small text-muted">Vai trò</div><div class="fw-bold text-info">${sub.roleSeniorityFit20 ?? 0}/20</div></div></div>
+                                <div class="col-6 col-sm-3"><div class="p-2 rounded-3 border"><div class="small text-muted">Minh chứng</div><div class="fw-bold text-warning">${sub.presentationEvidence10 ?? 0}/10</div></div></div>
+                            </div>
+                            <div class="small text-muted mt-2">
+                                <i class="fas fa-shield-alt text-success me-1"></i>Grounding nguyên văn: <strong>${gs.groundingRatePct ?? 100}%</strong> (${gs.verifiedSkillClaims ?? 0}/${gs.totalSkillClaims ?? 0})
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <h6 class="fw-bold small text-success mb-2"><i class="fas fa-quote-left me-1"></i>Kỹ năng khớp kèm trích dẫn CV</h6>
+                            ${(data.matchedSkills || []).length > 0
+                                ? (data.matchedSkills || []).map(m => `<div class="p-2 mb-2 rounded-3 border small"><strong>${esc(m.skill)}</strong> ${m.isFullyGrounded ? '<span class="badge bg-success-subtle text-success">Khớp</span>' : '<span class="badge bg-warning-subtle text-warning">Cần soát</span>'}<div class="text-muted fst-italic mt-1">“${esc(m.evidenceQuote || '')}”</div></div>`).join('')
+                                : '<div class="small text-muted fst-italic">Chưa tìm thấy bằng chứng khớp rõ ràng.</div>'}
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="fw-bold small text-danger mb-2"><i class="fas fa-times-circle me-1"></i>Kỹ năng còn thiếu &amp; Nhận xét</h6>
+                            <div class="mb-2">${(data.missingSkills || []).map(s => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle me-1 mb-1">${esc(s)}</span>`).join('') || '<span class="small text-muted">Không thiếu kỹ năng cốt lõi</span>'}</div>
+                            <ul class="small mb-0 ps-3">
+                                ${(data.strengths || []).map(s => `<li class="text-success">${esc(s)}</li>`).join('')}
+                                ${(data.gapsAndSuggestions || []).map(s => `<li>${esc(s)}</li>`).join('')}
+                            </ul>
+                        </div>
+                    </div>
+                    ${Array.isArray(data.interviewQuestions) && data.interviewQuestions.length > 0 ? `
+                        <div class="mt-3 p-3 rounded-3 border">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <h6 class="fw-bold small text-primary mb-0"><i class="fas fa-comments me-1"></i>Câu hỏi gợi ý phỏng vấn (${data.interviewQuestions.length} câu)</h6>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 js-hr-cv-queue-all" style="font-size:0.75rem;">
+                                        <i class="fas fa-layer-group me-1"></i>Lưu tất cả vào PV
+                                    </button>
+                                    <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0 js-hr-cv-open-ea" style="font-size:0.75rem;">
+                                        <i class="fas fa-clipboard-list me-1"></i>Mở Đề PV
+                                    </button>
+                                </div>
+                            </div>
+                            <ol class="small mb-0 ps-3 d-flex flex-column gap-2">
+                                ${data.interviewQuestions.map((q, qi) => `<li class="d-flex justify-content-between align-items-start gap-2"><span>${esc(q)}</span><button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0 flex-shrink-0 js-hr-cv-queue-one" data-q-idx="${qi}" style="font-size:0.72rem;"><i class="fas fa-plus me-1"></i>Lưu vào PV</button></li>`).join('')}
+                            </ol>
+                        </div>` : ''}`;
+
+                // Nối nút gom đề PV Online cho 3 câu hỏi đào sâu CV
+                if (Array.isArray(data.interviewQuestions) && window.EnterpriseAssessmentHr) {
+                    const eaTarget = { applicationId: activeTarget.applicationId, jobId: activeTarget.jobId, resumeId: activeTarget.resumeId, candidateName: activeTarget.candidateName };
+                    bodyEl.querySelectorAll('.js-hr-cv-queue-one').forEach(b => {
+                        b.addEventListener('click', () => {
+                            const qt = data.interviewQuestions[Number(b.dataset.qIdx)];
+                            if (qt) window.EnterpriseAssessmentHr.addSingleQuestion(eaTarget, { sourceType: 'cv_deep', roundType: 'star_qa', topic: 'Đào sâu CV', questionText: qt }, b);
+                        });
+                    });
+                    bodyEl.querySelector('.js-hr-cv-queue-all')?.addEventListener('click', (ev) => {
+                        const items = data.interviewQuestions.map(qt => ({ sourceType: 'cv_deep', roundType: 'star_qa', topic: 'Đào sâu CV', questionText: qt }));
+                        window.EnterpriseAssessmentHr.addBatchQuestions(eaTarget, items, ev.currentTarget);
+                    });
+                    bodyEl.querySelector('.js-hr-cv-open-ea')?.addEventListener('click', () => {
+                        bootstrap.Modal.getInstance(modalEl)?.hide();
+                        window.EnterpriseAssessmentHr.openModal(eaTarget);
+                    });
+                }
+            } catch (err) {
+                bodyEl.innerHTML = `<div class="alert alert-danger mb-0">Lỗi kết nối máy chủ: ${esc(err?.message || '')}</div>`;
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.js-open-hr-deep-cv');
+            if (!btn) return;
+            runHrDeepVerify(btn.dataset.appId ? Number(btn.dataset.appId) : null, btn.dataset.jobId, btn.dataset.resumeId, btn.dataset.candidate || 'Ứng viên', false);
+        });
+        document.getElementById('btnHrDeepVerifyRerun')?.addEventListener('click', () => {
+            if (!activeTarget) return;
+            runHrDeepVerify(activeTarget.applicationId, activeTarget.jobId, activeTarget.resumeId, activeTarget.candidateName, true);
+        });
+    })();
 </script>
 }
 
@@ -2346,16 +2697,26 @@
         color: #cbd5e1 !important;
     }
 
-    /* ATS KANBAN 5 CỘT CHO NHÀ TUYỂN DỤNG (LIGHT & DARK SAFE) */
+    /* ATS KANBAN TIỀM NĂNG 4 CỘT (CHỐNG TRÀN CHỮ NGANG, LIGHT & DARK SAFE) */
     .scv-ats-kanban-board {
         display: grid;
-        grid-template-columns: repeat(5, minmax(248px, 1fr));
-        gap: 14px;
-        overflow-x: auto;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
         padding-bottom: 8px;
         align-items: start;
     }
+    @@media (max-width: 1279.98px) {
+        .scv-ats-kanban-board {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @@media (max-width: 767.98px) {
+        .scv-ats-kanban-board {
+            grid-template-columns: 1fr;
+        }
+    }
     .scv-ats-col {
+        min-width: 0;
         background: var(--scv-surface-muted, #f1f5f9);
         border: 1px solid var(--scv-border, #e2e8f0);
         border-radius: 14px;
@@ -2381,6 +2742,7 @@
         border-radius: 999px;
         background: rgba(148, 163, 184, 0.22);
         color: var(--scv-text, #0f172a);
+        flex-shrink: 0;
     }
     .scv-ats-col-body {
         padding: 10px;
@@ -2390,6 +2752,7 @@
         min-height: 220px;
         max-height: calc(100vh - 280px);
         overflow-y: auto;
+        overflow-x: hidden;
         transition: background-color 0.15s ease, outline 0.15s ease;
     }
     .scv-ats-col-body.is-drag-over {
@@ -2406,6 +2769,9 @@
         border-radius: 10px;
     }
     .scv-ats-card {
+        min-width: 0;
+        max-width: 100%;
+        overflow: hidden;
         background: var(--scv-surface, #ffffff);
         border: 1px solid var(--scv-border, #e2e8f0);
         border-radius: 12px;
@@ -2434,6 +2800,8 @@
         background: var(--scv-surface-muted, #f8fafc);
         border: 1px solid var(--scv-border, #e2e8f0);
         color: var(--scv-text, #0f172a);
+        overflow-wrap: anywhere;
+        word-break: break-word;
     }
     [data-bs-theme="dark"] .scv-ats-col {
         background: #0f172a;
@@ -2462,4 +2830,30 @@
 
 <link rel="stylesheet" href="~/css/git-evaluation-modal.css" asp-append-version="true" />
 @await Html.PartialAsync("_GitEvaluationModal")
+@await Html.PartialAsync("_EnterpriseAssessmentModal")
+<script src="~/js/enterprise-assessment-hr.js" asp-append-version="true"></script>
 <script src="~/js/git-evaluation-modal.js" asp-append-version="true"></script>
+
+<!-- Modal Thẩm định sâu CV & Lá chắn CV PDF dành cho HR tại /Jobs/Candidates -->
+<div class="modal fade" id="hrDeepVerifyModal" tabindex="-1" aria-labelledby="hrDeepVerifyModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill mb-1" style="font-size: 0.72rem;">
+                        <i class="fas fa-shield-alt me-1"></i>Lá chắn CV PDF · Local QLoRA ATS · Confidence Cascade
+                    </span>
+                    <h5 class="modal-title fw-bold mb-0" id="hrDeepVerifyModalTitle">Thẩm định sâu CV</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4" id="hrDeepVerifyModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnHrDeepVerifyRerun" style="display:none;">
+                    <i class="fas fa-sync-alt me-1"></i>Thẩm định lại
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>

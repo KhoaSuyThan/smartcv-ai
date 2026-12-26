@@ -212,7 +212,10 @@
     </div>
 </div>
 
+@await Html.PartialAsync("_EnterpriseAssessmentModal")
+
 @section Scripts {
+<script src="~/js/enterprise-assessment-hr.js" asp-append-version="true"></script>
 <script>
     const jobSelect = document.getElementById('jobSelect');
     const btnAnalyze = document.getElementById('btnAnalyze');
@@ -439,7 +442,7 @@
                     <span class="sm-rec-badge ${recClass}">${recText}</span>
                     ${pdfBtn}
                     <button class="btn btn-sm sm-btn-qlora rounded-pill"
-                            onclick="runDeepLocalVerify(${c.resumeId}, '${escapeHtmlAttr(c.fullName || 'Ứng viên #' + c.resumeId)}')"
+                            onclick="runDeepLocalVerify(${c.resumeId}, '${escapeHtmlAttr(c.fullName || 'Ứng viên #' + c.resumeId)}', false, ${Number(c.matchScore) || 0})"
                             title="Vòng 3: Chấm Rubric 4 tiêu chí & trích dẫn nguyên văn chống ảo giác bằng Local QLoRA (smartcv-ats-3b)">
                         <i class="fas fa-microchip me-1"></i>QLoRA ATS
                     </button>
@@ -527,11 +530,15 @@
 
     function reRunActiveDeepVerify() {
         if (!activeDeepVerifyTarget) return;
-        runDeepLocalVerify(activeDeepVerifyTarget.resumeId, activeDeepVerifyTarget.candidateName, true);
+        runDeepLocalVerify(
+            activeDeepVerifyTarget.resumeId,
+            activeDeepVerifyTarget.candidateName,
+            true,
+            activeDeepVerifyTarget.quantScore);
     }
 
-    // VÒNG 3: Thẩm định sâu bằng Local QLoRA smartcv-ats-3b + Hậu kiểm Grounding nguyên văn CV
-    async function runDeepLocalVerify(resumeId, candidateName, forceRefresh = false) {
+    // VÒNG 3: Thẩm định sâu bằng Local QLoRA smartcv-ats-3b + Lá chắn CV PDF + Confidence Cascade + Grounding
+    async function runDeepLocalVerify(resumeId, candidateName, forceRefresh = false, quantScore = null) {
         const jobId = document.getElementById('jobSelect')?.value;
         if (!jobId) {
             alert('Vui lòng chọn tin tuyển dụng trước khi thẩm định.');
@@ -540,7 +547,7 @@
 
         const source = typeof getSelectedSource === 'function' ? getSelectedSource() : 'live';
         const cacheKey = `${jobId}|${source}|${resumeId}`;
-        activeDeepVerifyTarget = { jobId, source, resumeId, candidateName };
+        activeDeepVerifyTarget = { jobId, source, resumeId, candidateName, quantScore };
 
         const modalEl = document.getElementById('deepVerifyModal');
         const titleEl = document.getElementById('deepVerifyModalTitle');
@@ -564,7 +571,7 @@
             <div class="text-center py-5">
                 <div class="spinner-border text-primary mb-3" role="status"></div>
                 <h6 class="fw-bold mb-1">${forceRefresh ? 'Đang chạy thẩm định mới' : 'Đang kiểm tra bộ nhớ đệm & suy luận cục bộ'} với QLoRA (smartcv-ats-3b)...</h6>
-                <p class="text-muted small mb-0">Đang ẩn danh PII, chấm điểm Rubric 4 tiêu chí (40/30/20/10) và hậu kiểm trích dẫn nguyên văn CV (0đ phí Cloud API).</p>
+                <p class="text-muted small mb-0">Đang kích hoạt Lá chắn CV PDF, ẩn danh PII, chấm Rubric 40/30/20/10 và hậu kiểm trích dẫn nguyên văn (0đ phí Cloud API).</p>
             </div>`;
 
         try {
@@ -574,6 +581,9 @@
             formData.append('jobId', jobId);
             formData.append('resumeId', resumeId);
             formData.append('source', source);
+            if (quantScore !== null && quantScore !== undefined && !Number.isNaN(Number(quantScore))) {
+                formData.append('quantScore', String(Math.round(Number(quantScore))));
+            }
             if (forceRefresh) formData.append('forceRefresh', 'true');
             if (csrfToken) formData.append('__RequestVerificationToken', csrfToken);
 
@@ -613,6 +623,8 @@
         const sub = data.subScores || {};
         const gs = data.groundingSummary || {};
         const tel = data.telemetry || {};
+        const integrity = data.cvIntegrity || null;
+        const cascade = data.cascade || null;
 
         const recBadgeClass = data.recommendation === 'Strong Fit'
             ? 'bg-success'
@@ -631,6 +643,44 @@
                     <i class="fas fa-bolt me-1 text-warning"></i>Đã lưu cache${data.cachedAt ? ' · ' + escapeHtml(data.cachedAt) : ''}
                </span>`
             : '';
+
+        // Thẻ cảnh báo đỏ Lá chắn CV PDF / Prompt Injection
+        const hasCvThreat = integrity && (integrity.status === 'sanitized_threat' || Number(integrity.strippedCount || 0) > 0);
+        const cvIntegrityBadge = hasCvThreat
+            ? `<span class="badge bg-danger rounded-pill"><i class="fas fa-shield-virus me-1"></i>Lá chắn CV: Đã tước ${Number(integrity.strippedCount || 0)} đoạn bất thường</span>`
+            : `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"><i class="fas fa-shield-check me-1"></i>Lá chắn CV: Sạch</span>`;
+
+        const cvIntegrityAlertHtml = hasCvThreat
+            ? `<div class="alert alert-danger border border-danger-subtle rounded-4 p-3 mb-3">
+                    <div class="d-flex align-items-center gap-2 fw-bold mb-1">
+                        <i class="fas fa-shield-virus"></i>
+                        <span>Cảnh báo Lá chắn CV: Đã phát hiện &amp; tước bỏ ${Number(integrity.strippedCount || 0)} đoạn ẩn / thao túng điểm AI (${Number(integrity.strippedCharCount || 0)} ký tự)</span>
+                    </div>
+                    <p class="small mb-2">Hệ thống đã tự động cách ly toàn bộ chữ ẩn / Prompt Injection trước khi đưa CV vào mô hình chấm điểm nên điểm số bên dưới không bị thao túng.</p>
+                    ${Array.isArray(integrity.findings) && integrity.findings.length > 0 ? `
+                        <ul class="small mb-0 ps-3">
+                            ${integrity.findings.map(f => `<li><strong>${escapeHtml(f.kind || f.type || 'Bất thường')}</strong>${f.page ? ` (Trang ${f.page})` : (f.line ? ` (Dòng ${f.line})` : '')}: <code>${escapeHtml(f.excerpt || '')}</code></li>`).join('')}
+                        </ul>` : ''}
+               </div>`
+            : '';
+
+        // Thẻ & badge Confidence-Gated Hybrid Cascade (ONNX vs LLM)
+        let cascadeBadgeHtml = '';
+        let cascadeBannerHtml = '';
+        if (cascade) {
+            if (cascade.status === 'disagreement_verify_v2') {
+                cascadeBadgeHtml = `<span class="badge bg-warning text-dark rounded-pill"><i class="fas fa-exclamation-circle me-1"></i>Cascade: Lệch ${cascade.scoreGap}đ · Cần xác minh PV</span>`;
+                cascadeBannerHtml = `
+                    <div class="alert alert-warning border border-warning-subtle rounded-4 py-2 px-3 mb-3 small">
+                        <i class="fas fa-code-branch me-1 fw-bold"></i><strong>Confidence-Gated Hybrid Cascade (<code>disagreement_verify_v2</code>):</strong>
+                        ${escapeHtml(cascade.note || '')}
+                    </div>`;
+            } else if (cascade.status === 'local_slm_verified') {
+                cascadeBadgeHtml = `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill"><i class="fas fa-check-double me-1"></i>Cascade: local_slm_verified</span>`;
+            } else {
+                cascadeBadgeHtml = `<span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill"><i class="fas fa-cloud-check me-1"></i>Cascade: cloud_escalated_verified</span>`;
+            }
+        }
 
         const rubricBar = (label, score, max, color) => {
             const pct = Math.min(100, Math.round(((score || 0) / max) * 100));
@@ -675,6 +725,8 @@
             <!-- Telemetry Bar minh bạch cho BGK -->
             <div class="d-flex flex-wrap align-items-center gap-2 p-3 rounded-4 mb-3 border" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
                 ${modelBadge}
+                ${cvIntegrityBadge}
+                ${cascadeBadgeHtml}
                 <span class="badge ${groundingBadgeClass} rounded-pill">
                     <i class="fas fa-shield-alt me-1"></i>Grounding: ${gs.groundingRatePct ?? 100}% (${gs.verifiedSkillClaims ?? 0}/${gs.totalSkillClaims ?? 0})
                 </span>
@@ -686,6 +738,8 @@
                     <i class="fas fa-lock me-1"></i>${escapeHtml(tel.privacyMode || '100% Local')} · Chi phí $0
                 </span>
             </div>
+            ${cvIntegrityAlertHtml}
+            ${cascadeBannerHtml}
 
             <!-- Tổng điểm & 4 Sub-scores Rubric -->
             <div class="row g-3 align-items-center mb-4">
@@ -730,17 +784,49 @@
             </div>
             ${Array.isArray(data.interviewQuestions) && data.interviewQuestions.length > 0 ? `
                 <div class="mt-3 p-3 rounded-4 border" style="background: var(--sm-bg); border-color: var(--sm-border) !important;">
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                        <h6 class="fw-bold text-indigo small mb-0"><i class="fas fa-comments text-primary me-1"></i>Câu hỏi gợi ý phỏng vấn ứng viên (3 câu)</h6>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="copyDeepVerifyQuestions(this)" data-questions="${escapeHtml(JSON.stringify(data.interviewQuestions))}">
-                            <i class="fas fa-copy me-1"></i>Sao chép
-                        </button>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <h6 class="fw-bold text-indigo small mb-0"><i class="fas fa-comments text-primary me-1"></i>Câu hỏi gợi ý phỏng vấn ứng viên (${data.interviewQuestions.length} câu)</h6>
+                        <div class="d-flex flex-wrap gap-1">
+                            ${data.source === 'live' ? `
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 js-sm-cv-queue-all">
+                                    <i class="fas fa-layer-group me-1"></i>Lưu tất cả vào PV
+                                </button>
+                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 js-sm-cv-open-ea">
+                                    <i class="fas fa-clipboard-list me-1"></i>Mở Đề PV Online
+                                </button>` : ''}
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="copyDeepVerifyQuestions(this)" data-questions="${escapeHtml(JSON.stringify(data.interviewQuestions))}">
+                                <i class="fas fa-copy me-1"></i>Sao chép
+                            </button>
+                        </div>
                     </div>
-                    <ol class="small mb-0 ps-3 d-flex flex-column gap-1">
-                        ${data.interviewQuestions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
+                    <ol class="small mb-0 ps-3 d-flex flex-column gap-2">
+                        ${data.interviewQuestions.map((q, qi) => `<li class="d-flex justify-content-between align-items-start gap-2"><span>${escapeHtml(q)}</span>${data.source === 'live' ? `<button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0 flex-shrink-0 js-sm-cv-queue-one" data-q-idx="${qi}" style="font-size:0.72rem;"><i class="fas fa-plus me-1"></i>Lưu vào PV</button>` : ''}</li>`).join('')}
                     </ol>
                 </div>` : ''}
             ${warningsHtml}`;
+
+        // Gắn sự kiện gom câu hỏi vào Đề PV Online Doanh nghiệp ngay từ Modal AI sâu SmartMatch
+        if (data.source === 'live' && Array.isArray(data.interviewQuestions) && window.EnterpriseAssessmentHr && activeDeepVerifyTarget) {
+            const eaTarget = {
+                jobId: Number(activeDeepVerifyTarget.jobId),
+                resumeId: Number(activeDeepVerifyTarget.resumeId),
+                candidateName: activeDeepVerifyTarget.candidateName
+            };
+            container.querySelectorAll('.js-sm-cv-queue-one').forEach(b => {
+                b.addEventListener('click', () => {
+                    const qt = data.interviewQuestions[Number(b.dataset.qIdx)];
+                    if (qt) window.EnterpriseAssessmentHr.addSingleQuestion(eaTarget, { sourceType: 'cv_deep', roundType: 'star_qa', topic: 'Đào sâu CV', questionText: qt }, b);
+                });
+            });
+            container.querySelector('.js-sm-cv-queue-all')?.addEventListener('click', (ev) => {
+                const items = data.interviewQuestions.map(qt => ({ sourceType: 'cv_deep', roundType: 'star_qa', topic: 'Đào sâu CV', questionText: qt }));
+                window.EnterpriseAssessmentHr.addBatchQuestions(eaTarget, items, ev.currentTarget);
+            });
+            container.querySelector('.js-sm-cv-open-ea')?.addEventListener('click', () => {
+                bootstrap.Modal.getInstance(document.getElementById('deepVerifyModal'))?.hide();
+                window.EnterpriseAssessmentHr.openModal(eaTarget);
+            });
+        }
     }
 
     function copyDeepVerifyQuestions(btn) {

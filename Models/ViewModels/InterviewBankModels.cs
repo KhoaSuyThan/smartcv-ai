@@ -237,6 +237,12 @@ namespace DoAnCS.Models
 
         [JsonPropertyName("bestSummary")]
         public string BestSummary { get; set; } = string.Empty;
+
+        // SMARTCV-82: Nguồn kiểm chứng & mức Bloom gắn khi nạp từ QuestionBankItems
+        public long? QuestionItemId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
     }
 
     // =========================================================================
@@ -250,9 +256,13 @@ namespace DoAnCS.Models
     {
         public string Kind { get; set; } = "bughunt"; // "code_js" | "code_python" | "code_sql" | "bughunt"
         public string BankId { get; set; } = string.Empty;
+        public long? QuestionItemId { get; set; }
         public string Title { get; set; } = string.Empty;
         public string Difficulty { get; set; } = "Trung bình";
         public string Language { get; set; } = "javascript";
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
         public List<string> Tags { get; set; } = new();
         public CodeJsBankItem? CodeJs { get; set; }
         public CodeJsBankItem? CodePython { get; set; }
@@ -347,6 +357,12 @@ namespace DoAnCS.Models
         public int? CorrectBugLine { get; set; }
         public int? CorrectOptionIndex { get; set; }
         public string? FixedCode { get; set; }
+
+        // SMARTCV-82: Nguồn tham khảo chính thống & nhãn Bloom (hiển thị sau khi nộp bài)
+        public long? QuestionItemId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
     }
 
     public class PracticeCodeViewModel
@@ -410,6 +426,10 @@ namespace DoAnCS.Models
         public int? Score { get; set; }
         public string? BestSummary { get; set; }
         public string? Feedback { get; set; }
+        public long? QuestionItemId { get; set; }
+        public string? SourceName { get; set; }
+        public string? SourceUrl { get; set; }
+        public string? BloomLevel { get; set; }
     }
 
     public class PracticeCaseStudyViewModel

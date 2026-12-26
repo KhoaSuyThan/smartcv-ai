@@ -52,18 +52,18 @@
           }
         ]
       },
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
-            "company": "Công ty Cổ phần Giải pháp Tài chính Số SVT",
+            "name": "Công ty Cổ phần Giải pháp Tài chính Số SVT",
             "role": "Chuyên viên Tư vấn & Chăm sóc Khách hàng Trọng điểm",
             "time": "08/2022 - Hiện tại",
             "desc": "• Tiếp nhận và giải đáp thắc mắc nghiệp vụ cho hơn 120 khách hàng doanh nghiệp qua điện thoại, Email và hệ thống CRM.\n• Phối hợp cùng bộ phận kỹ thuật hướng dẫn vận hành phần mềm và duy trì tỷ lệ gia hạn hợp đồng hàng năm đạt 92%."
           },
           {
-            "company": "Công ty Đầu tư & Phát triển Công nghệ Bắc Hà",
+            "name": "Công ty Đầu tư & Phát triển Công nghệ Bắc Hà",
             "role": "Chuyên viên Tư vấn Giải pháp Phần mềm",
             "time": "09/2020 - 07/2022",
             "desc": "• Phân tích quy trình nhân sự - tính lương của khách hàng vừa và nhỏ để đề xuất gói giải pháp phù hợp.\n• Thực hiện demo trực tiếp sản phẩm, xây dựng tài liệu hướng dẫn sử dụng và đào tạo nhân sự đầu mối."
@@ -438,6 +438,144 @@
                   "target": "sections.education.items.{i}.desc",
                   "mode": "two-way"
                 }
+              }
+            ]
+          },
+          {
+            "sectionKey": "projects",
+            "headerHeight": 36,
+            "sectionGap": 14,
+            "maxItemsPage1": 2,
+            "maxItemsPerPage": 4,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 690,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 13.5,
+                "fontWeight": "bold",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "text": "DỰ ÁN NỔI BẬT"
+              },
+              {
+                "id": "el-proj-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 52,
+                "yOffset": 26,
+                "width": 690,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.primaryColor",
+                "strokeRole": "primary",
+                "strokeWidth": 1.2
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 128,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-company-p{p}-{i}",
+                "type": "text",
+                "x": 52,
+                "yOffset": 0,
+                "width": 510,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-time-p{p}-{i}",
+                "type": "text",
+                "x": 572,
+                "yOffset": 0,
+                "width": 170,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "textAlign": "right",
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-role-p{p}-{i}",
+                "type": "text",
+                "x": 52,
+                "yOffset": 22,
+                "width": 690,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-desc-p{p}-{i}",
+                "type": "text",
+                "x": 52,
+                "yOffset": 46,
+                "width": 690,
+                "height": 70,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-row-sep-p{p}-{i}",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 52,
+                "yOffset": 122,
+                "width": 690,
+                "height": 1,
+                "zIndex": 1,
+                "stroke": "$theme.borderColor",
+                "strokeRole": "border",
+                "strokeWidth": 1
               }
             ]
           },

@@ -890,6 +890,21 @@
                             <div class="form-text">Đủ số phiên liên tiếp sẽ tự động thăng hoặc lùi bậc.</div>
                         </div>
                     </div>
+                    <div class="row g-3 mb-3 pt-3 border-top">
+                        <div class="col-12">
+                            <div class="fw-bold small text-danger mb-1"><i class='bx bx-shield-quarter me-1'></i>Quy chế Chống gian lận PV Online Doanh nghiệp (Khóa tập trung — HR không tự sửa khi phát hành đề)</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark" for="ivEnterpriseMaxOutCount">Số lần rời màn hình tối đa (1–10 lần)</label>
+                            <input type="number" class="form-control ai-field" id="ivEnterpriseMaxOutCount" min="1" max="10" value="@iv.EnterpriseMaxOutCount" />
+                            <div class="form-text">Chạm giới hạn này hệ thống tự khóa và nộp bài phỏng vấn Online ngay lập tức.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark" for="ivEnterpriseMaxOutSeconds">Thời gian rời màn hình tối đa mỗi lần (10–120 giây)</label>
+                            <input type="number" class="form-control ai-field" id="ivEnterpriseMaxOutSeconds" min="10" max="120" value="@iv.EnterpriseMaxOutSeconds" />
+                            <div class="form-text">Áp dụng chung khi thoát Fullscreen, chuyển Tab hoặc ngắt Camera giữa bài thi.</div>
+                        </div>
+                    </div>
                     <div class="d-flex flex-column gap-2 pt-2 border-top">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="ivRequireMulti" @(iv.RequireMultiRound ? "checked" : "") />
@@ -2393,7 +2408,9 @@
                 levelDemoteThreshold: Number(document.getElementById("ivLevelDemote").value || 55),
                 levelStreakRequired: Number(document.getElementById("ivLevelStreak").value || 2),
                 requireMultiRound: document.getElementById("ivRequireMulti").checked,
-                enableEmotionTracking: document.getElementById("ivEnableEmotion").checked
+                enableEmotionTracking: document.getElementById("ivEnableEmotion").checked,
+                enterpriseMaxOutCount: Number(document.getElementById("ivEnterpriseMaxOutCount")?.value || 3),
+                enterpriseMaxOutSeconds: Number(document.getElementById("ivEnterpriseMaxOutSeconds")?.value || 30)
             };
 
             if (payload.levelDemoteThreshold >= payload.levelPromoteThreshold) {
@@ -2424,6 +2441,10 @@
                         document.getElementById("ivLevelPromote").value = c.levelPromoteThreshold;
                         document.getElementById("ivLevelDemote").value = c.levelDemoteThreshold;
                         document.getElementById("ivLevelStreak").value = c.levelStreakRequired;
+                        if (document.getElementById("ivEnterpriseMaxOutCount") && c.enterpriseMaxOutCount)
+                            document.getElementById("ivEnterpriseMaxOutCount").value = c.enterpriseMaxOutCount;
+                        if (document.getElementById("ivEnterpriseMaxOutSeconds") && c.enterpriseMaxOutSeconds)
+                            document.getElementById("ivEnterpriseMaxOutSeconds").value = c.enterpriseMaxOutSeconds;
                         updatePreviews();
                     }
                     showAdminAiToast(data.message || "Đã lưu cấu hình phỏng vấn động.", "success");

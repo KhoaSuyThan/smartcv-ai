@@ -34,12 +34,15 @@ namespace DoAnCS.Services
         public int LevelStreakRequired { get; set; } = 2;
         public bool RequireMultiRound { get; set; } = false;
         public bool EnableEmotionTracking { get; set; } = true;
+        public int EnterpriseMaxOutCount { get; set; } = 3;
+        public int EnterpriseMaxOutSeconds { get; set; } = 30;
     }
 
     public interface IInterviewConfigService
     {
         Task<InterviewConfig> GetAsync(CancellationToken ct = default);
         Task<InterviewConfig> SaveAsync(InterviewConfigUpdateRequest req, int? adminUserId, CancellationToken ct = default);
+        Task<(byte MaxOutCount, int MaxOutSeconds)> GetEnterpriseProctorPolicyAsync(CancellationToken ct = default);
         void InvalidateCache();
     }
 
@@ -140,6 +143,8 @@ namespace DoAnCS.Services
             row.LevelStreakRequired = Math.Clamp(req.LevelStreakRequired, 1, 5);
             row.RequireMultiRound = req.RequireMultiRound;
             row.EnableEmotionTracking = req.EnableEmotionTracking;
+            row.EnterpriseMaxOutCount = Math.Clamp(req.EnterpriseMaxOutCount, 1, 10);
+            row.EnterpriseMaxOutSeconds = Math.Clamp(req.EnterpriseMaxOutSeconds, 10, 120);
             row.UpdatedBy = adminUserId;
             row.UpdatedAt = DateTime.UtcNow;
 
@@ -150,6 +155,14 @@ namespace DoAnCS.Services
             _cache.Remove(CacheKey);
             _cache.Set(CacheKey, row, TimeSpan.FromSeconds(60));
             return row;
+        }
+
+        public async Task<(byte MaxOutCount, int MaxOutSeconds)> GetEnterpriseProctorPolicyAsync(CancellationToken ct = default)
+        {
+            var cfg = await GetAsync(ct);
+            byte maxOut = (byte)Math.Clamp(cfg.EnterpriseMaxOutCount > 0 ? cfg.EnterpriseMaxOutCount : 3, 1, 10);
+            int maxSec = Math.Clamp(cfg.EnterpriseMaxOutSeconds >= 10 ? cfg.EnterpriseMaxOutSeconds : 30, 10, 120);
+            return (maxOut, maxSec);
         }
 
         public void InvalidateCache() => _cache.Remove(CacheKey);

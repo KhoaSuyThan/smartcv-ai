@@ -1109,18 +1109,174 @@
   }
 
   // ========================================================
-  // 10. SOẠN THẢO VĂN BẢN TRỰC TIẾP, PLACEHOLDER 3 TRẠNG THÁI & AUTO-REFLOW
+  // 10. SOẠN THẢO VĂN BẢN TRỰC TIẾP (HỖ TRỢ INLINE RICH TEXT RUNS), PLACEHOLDER 3 TRẠNG THÁI & AUTO-REFLOW
   // ========================================================
+  let activeInlineSession = null;
+
+  // Kiểm tra phần tử nhận focus/click có nằm trên thanh định dạng chữ hay không (để không đóng sớm phiên bôi đen)
+  function isInlineFormatToolbarElement(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return !!(
+      target.closest('.studio-format-bar') ||
+      target.closest('#toolbarColorPopover') ||
+      target.closest('#colorToolbarPopover') ||
+      target.closest('#sliderFontSize') ||
+      target.closest('#inputFontSizeNum') ||
+      target.closest('#inputTextColor')
+    );
+  }
+
+  // Đồng bộ nội dung DOM đang gõ vào el.text & el.runs (không re-render DOM để giữ nguyên con trỏ)
+  function syncActiveInlineDomToModel() {
+    if (!activeInlineSession) return;
+    const { node, el } = activeInlineSession;
+    const rt = window.StudioRichText;
+    if (rt && typeof rt.extractRunsFromNode === 'function') {
+      const extracted = rt.extractRunsFromNode(node, el);
+      el.text = extracted.text;
+      if (extracted.runs) {
+        el.runs = extracted.runs;
+      } else {
+        delete el.runs;
+      }
+    } else {
+      el.text = (node.innerText !== undefined ? node.innerText : node.textContent || '').replace(/\r/g, '');
+      delete el.runs;
+    }
+    el.isPlaceholder = false;
+  }
+
+  // Trả về vùng bôi đen cục bộ hiện hành { node, el, pageId, start, end } nếu đang bôi đen ít nhất 1 ký tự
+  function getActiveInlineRange() {
+    if (!activeInlineSession) return null;
+    const { node, el, pageId } = activeInlineSession;
+    if (!node || !document.body.contains(node) || node.getAttribute('contenteditable') !== 'true') {
+      return null;
+    }
+    const rt = window.StudioRichText;
+    const liveOffsets = rt && typeof rt.getSelectionOffsets === 'function'
+      ? rt.getSelectionOffsets(node)
+      : null;
+    if (liveOffsets && liveOffsets.end > liveOffsets.start) {
+      appState.inlineSelection = {
+        elementId: el.id,
+        pageId,
+        start: liveOffsets.start,
+        end: liveOffsets.end
+      };
+      return { node, el, pageId, start: liveOffsets.start, end: liveOffsets.end };
+    }
+    const saved = appState.inlineSelection;
+    if (saved && saved.elementId === el.id && saved.end > saved.start) {
+      return { node, el, pageId, start: saved.start, end: saved.end };
+    }
+    return null;
+  }
+
+  // Áp dụng định dạng cục bộ ('style' | 'toggle' | 'case') lên đúng đoạn chữ đang bôi đen
+  function applyInlineRangeAction(actionType, prop, value, options = {}) {
+    const rt = window.StudioRichText;
+    const active = getActiveInlineRange();
+    if (!rt || !active || !activeInlineSession) return false;
+
+    const { node, el, pageId, start, end } = active;
+    if (start >= end) return false;
+
+    // Đồng bộ những ký tự vừa gõ trước khi tách runs
+    syncActiveInlineDomToModel();
+    const beforeSnap = options.skipUndo ? null : takeSnapshot();
+
+    let changed = false;
+    if (actionType === 'toggle') {
+      changed = rt.toggleStyleInRange(el, start, end, prop);
+    } else if (actionType === 'style') {
+      changed = rt.applyStyleToRange(el, start, end, prop, value);
+    } else if (actionType === 'case') {
+      changed = rt.transformCaseInRange(el, start, end);
+    }
+    if (!changed) return false;
+
+    // Cập nhật binding nếu đổi hoa/thường làm đổi el.text
+    const targetPath = el.binding?.target || '';
+    if (actionType === 'case' && targetPath && window.CanvasDataAdapter?.setNestedValue) {
+      const wrapper = { general: appState.generalData, sections: appState.sectionsData };
+      window.CanvasDataAdapter.setNestedValue(wrapper, targetPath, el.text);
+      appState.generalData = wrapper.general;
+      appState.sectionsData = wrapper.sections;
+    }
+
+    // Dựng lại DOM sạch từ runs và khôi phục vùng bôi đen đúng vị trí [start, end]
+    rt.renderElementContent(node, el);
+    appState.inlineSelection = { elementId: el.id, pageId, start, end };
+
+    if (!options.keepExternalFocus) {
+      try {
+        node.focus({ preventScroll: true });
+      } catch (_) {
+        node.focus();
+      }
+      rt.restoreSelectionOffsets(node, start, end);
+    }
+
+    // Đo lại chiều cao (khi đổi cỡ chữ / font / in đậm trên 1 phần văn bản) và đồng bộ thanh công cụ
+    if (typeof Studio.measureAndReflow === 'function') {
+      Studio.measureAndReflow(pageId, el.id);
+    }
+    refreshBoundingBox();
+
+    if (appState.metadata) {
+      appState.metadata.isSampleContent = false;
+    }
+    if (!options.skipUndo && beforeSnap) {
+      pushUndoSnapshot(beforeSnap);
+      activeInlineSession.beforeSnapshot = takeSnapshot();
+      activeInlineSession.originalText = el.text || '';
+      activeInlineSession.originalRunsJson = JSON.stringify(el.runs || null);
+      window.cycleMockSaveState('dirty');
+    }
+    if (typeof Studio.syncRibbonWithSelectedElement === 'function') {
+      Studio.syncRibbonWithSelectedElement();
+    }
+    return true;
+  }
+
+  // Đóng phiên soạn thảo inline hiện tại (nếu đang mở)
+  function finishActiveInlineEditing() {
+    if (activeInlineSession && typeof activeInlineSession.finish === 'function') {
+      activeInlineSession.finish();
+    }
+  }
+
   function startInlineTextEditing(node, el, pageId) {
+    if (!node || !el) return;
+    if (activeInlineSession && activeInlineSession.node === node && node.getAttribute('contenteditable') === 'true') {
+      return;
+    }
+    if (activeInlineSession && activeInlineSession.node !== node) {
+      finishActiveInlineEditing();
+    }
+
     const targetPageId = pageId || appState.selectedPageId || appState.activePageId;
-    const beforeSnapshot = takeSnapshot();
+    const rt = window.StudioRichText;
     const wasPlaceholder = el.isPlaceholder === true;
-    const originalText = wasPlaceholder ? '' : (el.text || '');
+    const session = {
+      node,
+      el,
+      pageId: targetPageId,
+      beforeSnapshot: takeSnapshot(),
+      wasPlaceholder,
+      originalText: wasPlaceholder ? '' : (el.text || ''),
+      originalRunsJson: JSON.stringify(el.runs || null),
+      finished: false,
+      finish: null
+    };
+    activeInlineSession = session;
 
     // Tự động xóa chữ gợi ý (Placeholder) ngay khi nhấp đúp để gõ nội dung thật
     if (wasPlaceholder) {
       node.textContent = '';
       node.classList.remove('is-placeholder-node');
+      delete el.runs;
     }
 
     node.setAttribute('contenteditable', 'true');
@@ -1137,21 +1293,113 @@
       }
     }
 
-    node.addEventListener('compositionstart', () => {
-      appState.isComposing = true;
-    });
-
-    node.addEventListener('compositionend', () => {
+    const onCompStart = () => { appState.isComposing = true; };
+    const onCompEnd = () => {
       appState.isComposing = false;
-    });
+      syncActiveInlineDomToModel();
+    };
 
-    function onBlur() {
+    const onInput = () => {
+      if (appState.isComposing) return;
+      syncActiveInlineDomToModel();
+    };
+
+    // Chặn dán HTML rác từ web/Word: dán văn bản thuần kế thừa định dạng tại con trỏ
+    const onPaste = (e) => {
+      e.preventDefault();
+      const plain = (e.clipboardData || window.clipboardData)?.getData('text/plain') || '';
+      if (!plain) return;
+      if (typeof document.execCommand === 'function') {
+        document.execCommand('insertText', false, plain);
+      } else {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const r = sel.getRangeAt(0);
+          r.deleteContents();
+          r.insertNode(document.createTextNode(plain));
+          r.collapse(false);
+        }
+      }
+      syncActiveInlineDomToModel();
+    };
+
+    // Phím tắt Ctrl+B / Ctrl+I / Ctrl+U trực tiếp trên đoạn chữ đang bôi đen & Escape để thoát sửa
+    const onKeyDown = (e) => {
+      if (appState.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finishEditing();
+        return;
+      }
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+      if (isCtrlOrCmd && ['b', 'B', 'i', 'I', 'u', 'U'].includes(e.key)) {
+        const activeRange = getActiveInlineRange();
+        if (activeRange && activeRange.end > activeRange.start) {
+          e.preventDefault();
+          e.stopPropagation();
+          const k = e.key.toLowerCase();
+          const prop = k === 'b' ? 'fontWeight' : (k === 'i' ? 'fontStyle' : 'textDecoration');
+          applyInlineRangeAction('toggle', prop);
+        } else {
+          // Tránh trình duyệt chèn thẻ b/i/u khi chưa bôi đen đoạn nào
+          e.preventDefault();
+        }
+      }
+    };
+
+    // Theo dõi vùng bôi đen để đồng bộ hiển thị thanh định dạng (Font, Cỡ chữ, B/I/U, Màu) theo con trỏ
+    const onSelectionChange = () => {
+      if (session.finished || !rt || typeof rt.getSelectionOffsets !== 'function') return;
+      const offsets = rt.getSelectionOffsets(node);
+      if (!offsets) return;
+      appState.inlineSelection = {
+        elementId: el.id,
+        pageId: targetPageId,
+        start: offsets.start,
+        end: offsets.end
+      };
+      if (typeof Studio.syncRibbonWithSelectedElement === 'function') {
+        Studio.syncRibbonWithSelectedElement();
+      }
+    };
+
+    // Nếu người dùng đang mở dropdown Font/Cỡ chữ trên toolbar rồi click ra ngoài (không click vào node/toolbar) -> đóng phiên
+    const onOutsideMouseDown = (e) => {
+      if (session.finished) return;
+      if (node.contains(e.target) || isInlineFormatToolbarElement(e.target)) return;
+      finishEditing();
+    };
+
+    function finishEditing() {
+      if (session.finished) return;
+      session.finished = true;
+      if (activeInlineSession === session) {
+        activeInlineSession = null;
+      }
+
       node.removeAttribute('contenteditable');
       node.removeEventListener('blur', onBlur);
+      node.removeEventListener('compositionstart', onCompStart);
+      node.removeEventListener('compositionend', onCompEnd);
+      node.removeEventListener('input', onInput);
+      node.removeEventListener('paste', onPaste);
+      node.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('selectionchange', onSelectionChange);
+      document.removeEventListener('mousedown', onOutsideMouseDown, true);
+      appState.inlineSelection = null;
 
-      const rawInput = (node.innerText !== undefined ? node.innerText : node.textContent || '')
-        .replace(/\r/g, '')
-        .trim();
+      let extractedText = '';
+      let extractedRuns = null;
+      if (rt && typeof rt.extractRunsFromNode === 'function') {
+        const res = rt.extractRunsFromNode(node, el);
+        extractedText = res.text;
+        extractedRuns = res.runs;
+      } else {
+        extractedText = (node.innerText !== undefined ? node.innerText : node.textContent || '').replace(/\r/g, '');
+      }
+
+      const rawTrimmed = extractedText.trim();
       const adapter = window.CanvasDataAdapter;
       const targetPath = el.binding?.target || '';
       const resolvedPlaceholder = adapter?.getPlaceholderForBinding
@@ -1160,7 +1408,8 @@
 
       let stateChanged = false;
 
-      if (rawInput === '') {
+      if (rawTrimmed === '') {
+        delete el.runs;
         if (resolvedPlaceholder) {
           el.text = resolvedPlaceholder;
           el.isPlaceholder = true;
@@ -1179,20 +1428,31 @@
           appState.generalData = wrapper.general;
           appState.sectionsData = wrapper.sections;
         }
-        stateChanged = !wasPlaceholder || originalText !== '';
+        stateChanged = !session.wasPlaceholder || session.originalText !== '';
       } else {
-        el.text = rawInput;
+        // Cắt khoảng trắng đầu/cuối nếu không làm hỏng offset runs, ngược lại giữ nguyên extractedText đã sạch
+        el.text = extractedRuns ? extractedText : rawTrimmed;
         el.isPlaceholder = false;
-        node.textContent = rawInput;
+        if (extractedRuns) {
+          el.runs = extractedRuns;
+        } else {
+          delete el.runs;
+        }
+        if (rt && typeof rt.renderElementContent === 'function') {
+          rt.renderElementContent(node, el);
+        } else {
+          node.textContent = el.text;
+        }
         node.classList.remove('is-placeholder-node');
 
         if (targetPath && adapter?.setNestedValue) {
           const wrapper = { general: appState.generalData, sections: appState.sectionsData };
-          adapter.setNestedValue(wrapper, targetPath, rawInput);
+          adapter.setNestedValue(wrapper, targetPath, el.text.trim());
           appState.generalData = wrapper.general;
           appState.sectionsData = wrapper.sections;
         }
-        stateChanged = wasPlaceholder || rawInput !== originalText;
+        const newRunsJson = JSON.stringify(el.runs || null);
+        stateChanged = session.wasPlaceholder || el.text !== session.originalText || newRunsJson !== session.originalRunsJson;
       }
 
       if (typeof Studio.measureAndReflow === 'function') {
@@ -1207,12 +1467,33 @@
         if ((targetPath === 'general.fullName' || targetPath === 'general.jobTitle') && typeof Studio.syncSmartCvTitle === 'function') {
           Studio.syncSmartCvTitle(false);
         }
-        pushUndoSnapshot(beforeSnapshot);
+        pushUndoSnapshot(session.beforeSnapshot);
         window.cycleMockSaveState('dirty');
+      }
+      if (typeof Studio.syncRibbonWithSelectedElement === 'function') {
+        Studio.syncRibbonWithSelectedElement();
       }
     }
 
+    session.finish = finishEditing;
+
+    function onBlur(e) {
+      // Nếu focus chuyển lên thanh định dạng (dropdown Font, Cỡ chữ, Ô màu...) -> giữ phiên & vùng bôi đen!
+      if (isInlineFormatToolbarElement(e.relatedTarget)) {
+        syncActiveInlineDomToModel();
+        return;
+      }
+      finishEditing();
+    }
+
+    node.addEventListener('compositionstart', onCompStart);
+    node.addEventListener('compositionend', onCompEnd);
+    node.addEventListener('input', onInput);
+    node.addEventListener('paste', onPaste);
+    node.addEventListener('keydown', onKeyDown);
     node.addEventListener('blur', onBlur);
+    document.addEventListener('selectionchange', onSelectionChange);
+    document.addEventListener('mousedown', onOutsideMouseDown, true);
   }
 
 
@@ -1663,6 +1944,9 @@
     initiateElementResize,
     initiateElementRotate,
     startInlineTextEditing,
+    getActiveInlineRange,
+    applyInlineRangeAction,
+    finishActiveInlineEditing,
     handlePageDrop,
     insertBlockIntoActivePage,
     insertTextPreset,

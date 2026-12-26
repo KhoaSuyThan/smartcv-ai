@@ -127,7 +127,7 @@ public sealed class ProfileBlocksTests
     }
 
     [Fact]
-    public async Task ProfileBlocks_CrudBatchAndSingleDefaultPerCategory()
+    public async Task ProfileBlocks_CrudBatchAndMultiPriorityPerCategory()
     {
         await using var db = TestHelpers.CreateInMemoryDb();
         db.Users.Add(new User { UserID = 10, FullName = "Nguyễn Văn Test", Email = "test@smartcv.vn", Phone = "0901234567" });
@@ -136,13 +136,12 @@ public sealed class ProfileBlocksTests
         var (ctrl, tempDir) = CreateController(db, 10);
         try
         {
-            // Tạo 2 mục cùng nhóm education đều bật ưu tiên -> chỉ mục sau cùng giữ IsDefault = true
+            // Cho phép bật nhiều mục ưu tiên cùng nhóm (Vault v2: điền tuần tự items.0, items.1, items.2...)
             await ctrl.Create(new ProfileBlockDto { Category = "education", Title = "HUTECH", IsDefault = true, RoleTags = ["Backend"] }, default);
             await ctrl.Create(new ProfileBlockDto { Category = "education", Title = "Bách Khoa", IsDefault = true, RoleTags = ["Full-Stack"] }, default);
 
             var eduDefaults = await db.UserProfileBlocks.Where(b => b.UserID == 10 && b.Category == "education" && b.IsDefault).ToListAsync();
-            Assert.Single(eduDefaults);
-            Assert.Equal("Bách Khoa", eduDefaults[0].Title);
+            Assert.Equal(2, eduDefaults.Count);
 
             // Batch vượt quá 50 mục bị từ chối
             var tooMany = Enumerable.Range(1, 51).Select(i => new ProfileBlockDto { Category = "skill", Title = $"Skill {i}" }).ToList();
@@ -269,17 +268,15 @@ public sealed class ProfileBlocksTests
         var canvasDoc = new ResumeCanvasDocument
         {
             ResumeID = 100,
-            PagesJson = """{"pageSize":"A4","pages":[{"id":"page-1","elements":[{"id":"el-name","type":"text","x":50,"y":40,"width":300,"height":30,"text":"Nguyễn Văn A","binding":{"target":"general.fullName"}},{"id":"el-email","type":"text","x":50,"y":80,"width":200,"height":20,"text":"old@example.com","binding":{"target":"general.email"}},{"id":"el-edu-0","type":"text","x":50,"y":250,"width":300,"height":20,"text":"Old School","binding":{"target":"sections.education.items.0.school"}}]}]}"""
+            PagesJson = """{"pageSize":"A4","pages":[{"id":"page-1","elements":[{"id":"el-name","type":"text","x":50,"y":40,"width":300,"height":30,"text":"Nguyễn Văn A","binding":{"target":"general.fullName"}},{"id":"el-email","type":"text","x":50,"y":80,"width":200,"height":20,"text":"old@example.com","binding":{"target":"general.email"}},{"id":"el-edu-time","type":"text","x":50,"y":230,"width":120,"height":20,"text":"2022 - 2026","binding":{"target":"sections.education.items.0.time"}},{"id":"el-edu-0","type":"text","x":50,"y":250,"width":300,"height":20,"text":"Old School","runs":[{"t":"Old ","fw":"bold"},{"t":"School"}],"binding":{"target":"sections.education.items.0.school"}},{"id":"el-proj-0","type":"text","x":50,"y":300,"width":300,"height":20,"text":"Old Project 0","binding":{"target":"sections.projects.items.0.name"}},{"id":"el-proj-1","type":"text","x":50,"y":360,"width":300,"height":20,"text":"Old Project 1","binding":{"target":"sections.projects.items.1.name"}}]}]}"""
         };
         db.Resumes.Add(resume);
         db.ResumeCanvasDocuments.Add(canvasDoc);
-        db.UserProfileBlocks.Add(new UserProfileBlock
-        {
-            UserID = 30,
-            Category = "education",
-            Title = "Đại học HUTECH",
-            IsDefault = true
-        });
+        db.UserProfileBlocks.AddRange(
+            new UserProfileBlock { UserID = 30, Category = "education", Title = "Đại học HUTECH", IsDefault = true },
+            new UserProfileBlock { UserID = 30, Category = "project", Title = "SmartCV AI", Organization = "Lead Backend", IsDefault = true },
+            new UserProfileBlock { UserID = 30, Category = "project", Title = "Realtime Proctor", Organization = "AI Engineer", IsDefault = true }
+        );
         await db.SaveChangesAsync();
 
         var (ctrl, tempDir) = CreateController(db, 30);
@@ -318,7 +315,16 @@ public sealed class ProfileBlocksTests
 
             Assert.Contains("Trần Minh Khoa", updatedDoc!.PagesJson);
             Assert.Contains("github.com/khoa-dev", updatedDoc.PagesJson);
+            Assert.DoesNotContain("el-contact-portfolio", updatedDoc.PagesJson);
+            Assert.DoesNotContain("el-contact-linkedin", updatedDoc.PagesJson);
+            // Mốc năm học "2022 - 2026" không bao giờ bị nhận nhầm thành SĐT "0988777666"
+            Assert.Contains("2022 - 2026", updatedDoc.PagesJson);
+            // Nhiều mục dự án ưu tiên được điền tuần tự vào items.0 và items.1
             Assert.Contains("Đại học HUTECH", updatedDoc.PagesJson);
+            Assert.Contains("SmartCV AI", updatedDoc.PagesJson);
+            Assert.Contains("Realtime Proctor", updatedDoc.PagesJson);
+            // Xóa runs cũ khi sync text mới để không lệch Inline Rich Text Runs
+            Assert.DoesNotContain("\"Old \"", updatedDoc.PagesJson);
         }
         finally
         {

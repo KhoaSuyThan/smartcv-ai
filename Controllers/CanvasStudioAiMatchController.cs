@@ -48,12 +48,13 @@ Hãy chấm điểm cặp CV ứng viên (đã ẩn danh PII) và Tin tuyển d�
 
 QUY TẮC BẮT BUỘC:
 1. Chỉ trả về DUY NHẤT 1 JSON hợp lệ, KHÔNG kèm chữ giải thích hay Markdown fence bên ngoài.
-2. Tổng 4 tiêu chí trong sub_scores PHẢI bằng match_score (sai số tối đa 0-1 điểm).
+2. Tổng 4 tiêu chí trong sub_scores PHẢI bằng chính xác match_score (không được sai lệch).
 3. Với mỗi mục trong `matched_skills`:
    - Trường `evidence_quote` PHẢI là trích đoạn NGUYÊN VĂN (exact substring) sao chép trực tiếp từ văn bản CV được cung cấp — TUYỆT ĐỐI KHÔNG tự viết lại hay chép từ JD.
    - Trường `skill` PHẢI là TÊN KỸ NĂNG NGẮN GỌN xuất hiện NGUYÊN VĂN trong CV (giữ đúng ngôn ngữ gốc như trong CV; KHÔNG dịch ngược Anh↔Việt, KHÔNG gộp 2 kỹ năng bằng dấu ""/"", KHÔNG thêm ngoặc chú thích, và KHÔNG suy diễn kỹ năng không có chữ trong CV).
    - Nếu CV thật sự không có kỹ năng nào xuất hiện rõ ràng khớp JD, hãy để `""matched_skills"": []` thay vì gán ghép.
 4. `recommendation` chỉ được nhận 1 trong 3 giá trị: ""Strong Fit"" (>=75), ""Potential Fit"" (45-74), ""Weak Fit"" (<45).
+5. NGÔN NGỮ BẮT BUỘC: Toàn bộ nội dung trong `strengths` và `gaps_and_suggestions` PHẢI viết 100% bằng TIẾNG VIỆT tự nhiên, rõ ràng, ngay cả khi CV hoặc JD viết bằng tiếng Anh (chỉ giữ nguyên thuật ngữ kỹ thuật và chuỗi `evidence_quote` trích nguyên văn từ CV).
 
 Định dạng JSON bắt buộc:
 {
@@ -208,6 +209,9 @@ QUY TẮC BẮT BUỘC:
             if (cvText.Length < 25)
                 return BadRequest(new { success = false, message = "Nội dung CV quá ngắn. Hãy nhập thông tin kỹ năng, kinh nghiệm hoặc dự án trước khi quét ATS." });
 
+            // Lá chắn CV: quét & tước bỏ Prompt Injection trước khi gửi chấm ATS nhanh
+            var (sanitizedCvText, localIntegrity) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(cvText);
+
             var jdResolved = await ResolveTargetJdAsync(request, ct);
             if (!jdResolved.Success)
                 return StatusCode(jdResolved.StatusCode, new { success = false, message = jdResolved.ErrorMessage });
@@ -219,7 +223,7 @@ QUY TẮC BẮT BUỘC:
 
             var payload = new PythonAtsEvaluateRequest
             {
-                CvText = cvText,
+                CvText = sanitizedCvText,
                 JdTitle = jdResolved.JdTitle,
                 JdText = jdResolved.JdText,
                 MinExperienceYears = 0f,
@@ -247,6 +251,8 @@ QUY TẮC BẮT BUỘC:
                     return StatusCode(StatusCodes.Status502BadGateway, new { success = false, message = "Kết quả chấm điểm ATS từ Python AI không hợp lệ." });
                 }
 
+                var mergedIntegrity = CvIntegrityAndCascadeHelper.MergeAudits(localIntegrity, data.CvIntegrity?.ToAuditDto());
+
                 return Ok(new
                 {
                     success = true,
@@ -270,6 +276,7 @@ QUY TẮC BẮT BUỘC:
                     suggestions = data.Suggestions,
                     summary = data.Summary,
                     recommendation = data.Recommendation,
+                    cvIntegrity = mergedIntegrity,
                     latencyMs = data.LatencyMs
                 });
             }
@@ -321,12 +328,15 @@ QUY TẮC BẮT BUỘC:
             if (rawCvText.Length < 25)
                 return BadRequest(new { success = false, message = "Nội dung CV quá ngắn. Hãy nhập thông tin kỹ năng, kinh nghiệm hoặc dự án trước khi phân tích chuyên sâu." });
 
+            // Lá chắn CV: quét & tước bỏ Prompt Injection trước khi ẩn danh PII & gửi LLM chấm chuyên sâu
+            var (sanitizedCvText, cvIntegrity) = CvIntegrityAndCascadeHelper.AuditAndSanitizePlainCvText(rawCvText);
+
             var jdResolved = await ResolveTargetJdAsync(request, ct);
             if (!jdResolved.Success)
                 return StatusCode(jdResolved.StatusCode, new { success = false, message = jdResolved.ErrorMessage });
 
             // Ẩn danh PII (Python best-effort + Regex Guard cục bộ) và cắt đúng chiều dài huấn luyện QLoRA
-            string cvTextForLlm = await AnonymizeCvTextBestEffortAsync(rawCvText, ct);
+            string cvTextForLlm = await AnonymizeCvTextBestEffortAsync(sanitizedCvText, ct);
             if (cvTextForLlm.Length > 2800) cvTextForLlm = cvTextForLlm[..2800];
 
             string jdPromptText = string.IsNullOrWhiteSpace(jdResolved.CompanyName)
@@ -422,6 +432,10 @@ QUY TẮC BẮT BUỘC:
                     providerLogName);
 
                 string summaryText = BuildDeepSummaryText(verified, jdResolved.JdTitle);
+                var cascadeDecision = CvIntegrityAndCascadeHelper.EvaluateCascadeDecision(
+                    request?.LastFastAtsScore,
+                    verified.MatchScore,
+                    providerLogName);
 
                 return Ok(new
                 {
@@ -438,6 +452,8 @@ QUY TẮC BẮT BUỘC:
                     privacyMode,
                     latencyMs,
                     overallScore = verified.MatchScore,
+                    cvIntegrity,
+                    cascade = cascadeDecision,
                     rubric = new
                     {
                         hardSkills = verified.SubScores.HardSkills40,
@@ -858,6 +874,7 @@ QUY TẮC BẮT BUỘC:
             [JsonPropertyName("suggestions")] public string? Suggestions { get; set; }
             [JsonPropertyName("summary")] public string? Summary { get; set; }
             [JsonPropertyName("recommendation")] public string? Recommendation { get; set; }
+            [JsonPropertyName("cv_integrity")] public PythonCvIntegrityDto? CvIntegrity { get; set; }
         }
 
         private sealed class PythonAnonymizeTextResponse
@@ -873,6 +890,7 @@ QUY TẮC BẮT BUỘC:
         public string? CustomJdText { get; set; }
         public string? LiveCvText { get; set; }
         public string? LivePlainText { get; set; }
+        public int? LastFastAtsScore { get; set; }
         public string? EffectiveLiveText => !string.IsNullOrWhiteSpace(LiveCvText) ? LiveCvText : LivePlainText;
     }
 

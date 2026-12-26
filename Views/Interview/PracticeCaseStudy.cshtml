@@ -857,6 +857,35 @@
                                     <span class="scv-rich-case">@sc.BestSummary</span>
                                 </div>
                             }
+
+                            @* SMARTCV-82: Nguồn tham khảo chính thống, nhãn Bloom & nút Báo lỗi câu hỏi *@
+                            <div class="mt-2 pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small scv-no-print">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    @if (!string.IsNullOrWhiteSpace(sc.BloomLevel))
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis border">Bloom: @sc.BloomLevel</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(sc.SourceUrl))
+                                    {
+                                        <a href="@sc.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-medium">
+                                            <i class="fas fa-book-open me-1"></i>@(sc.SourceName ?? "Nguồn tham khảo chính thống")
+                                            <i class="fas fa-external-link-alt ms-1" style="font-size: 0.7rem;"></i>
+                                        </a>
+                                    }
+                                </div>
+                                @if (sc.QuestionItemId.HasValue || !string.IsNullOrWhiteSpace(sc.BankId))
+                                {
+                                    <button type="button"
+                                            class="btn btn-outline-danger btn-sm py-0 px-2 scv-btn-report-q"
+                                            data-q-item-id="@(sc.QuestionItemId?.ToString() ?? "")"
+                                            data-q-bank-key="@(sc.BankId ?? "")"
+                                            data-q-session-id="@Model.SessionId"
+                                            data-q-title="@sc.Title"
+                                            style="font-size: 0.75rem;">
+                                        <i class="fas fa-flag me-1"></i>Báo lỗi câu hỏi
+                                    </button>
+                                }
+                            </div>
                         </div>
                     }
                 </div>
@@ -995,6 +1024,22 @@
 </div>
 
 @section Scripts {
+@if (isCompleted)
+{
+    @await Html.PartialAsync("_QuestionReportModal")
+    <script>
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('.scv-btn-report-q');
+            if (!btn || typeof window.scvOpenReportQuestionModal !== 'function') return;
+            window.scvOpenReportQuestionModal({
+                questionItemId: btn.dataset.qItemId ? parseInt(btn.dataset.qItemId, 10) : null,
+                bankKey: btn.dataset.qBankKey || null,
+                sessionId: btn.dataset.qSessionId ? parseInt(btn.dataset.qSessionId, 10) : null,
+                title: btn.dataset.qTitle || 'Tình huống Case Study IT'
+            });
+        });
+    </script>
+}
     <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     <script>
         (function () {

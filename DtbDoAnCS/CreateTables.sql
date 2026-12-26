@@ -390,7 +390,7 @@ CREATE TABLE InterviewSessions (
     SessionID INT PRIMARY KEY IDENTITY(1,1),
     UserID INT NOT NULL,
     JobID INT NULL, -- Cho phép Null nếu luyện tập tự do không theo JD cụ thể
-    ResumeID INT NOT NULL,
+    ResumeID INT NULL, -- Cho phép Null nếu luyện phỏng vấn theo chuyên ngành không gắn CV
     Status INT NOT NULL DEFAULT 0, -- 0: Đang diễn ra, 1: Đã hoàn thành
     OverallScore INT NULL,
     AiEvaluation NVARCHAR(MAX) NULL,
@@ -915,3 +915,183 @@ END;
 
 
 
+
+-- 48. Bảng Ngân hàng Đề Uy tín (Duyệt 2 Bước) QuestionBankItems & Báo lỗi QuestionReports (SMARTCV-82)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'QuestionBankItems')
+BEGIN
+    CREATE TABLE [QuestionBankItems] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [ExternalKey] NVARCHAR(80) NOT NULL,
+        [BankType] NVARCHAR(20) NOT NULL,
+        [TrackKey] NVARCHAR(40) NOT NULL,
+        [Topic] NVARCHAR(120) NOT NULL,
+        [Difficulty] TINYINT NOT NULL CONSTRAINT [DF_QuestionBankItems_Difficulty] DEFAULT (2),
+        [BloomLevel] NVARCHAR(20) NOT NULL CONSTRAINT [DF_QuestionBankItems_BloomLevel] DEFAULT (N'Understand'),
+        [TagsJson] NVARCHAR(MAX) NULL,
+        [PayloadJson] NVARCHAR(MAX) NOT NULL,
+        [SourceName] NVARCHAR(160) NOT NULL,
+        [SourceUrl] NVARCHAR(500) NOT NULL,
+        [OriginType] NVARCHAR(30) NOT NULL CONSTRAINT [DF_QuestionBankItems_OriginType] DEFAULT (N'seed_verified'),
+        [ParentSeedId] BIGINT NULL,
+        [Status] NVARCHAR(20) NOT NULL CONSTRAINT [DF_QuestionBankItems_Status] DEFAULT (N'approved'),
+        [ReviewedBy] INT NULL,
+        [ReviewedAt] DATETIME2 NULL,
+        [ReviewNote] NVARCHAR(300) NULL,
+        [ReportCount] INT NOT NULL CONSTRAINT [DF_QuestionBankItems_ReportCount] DEFAULT (0),
+        [CreatedBy] INT NULL,
+        [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_QuestionBankItems_CreatedAt] DEFAULT (GETUTCDATE()),
+        [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_QuestionBankItems_UpdatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [UQ_QuestionBankItems_ExternalKey] UNIQUE ([ExternalKey])
+    );
+    CREATE INDEX [IX_QuestionBankItems_Filter] ON [QuestionBankItems]([BankType], [Status], [Difficulty], [TrackKey]);
+    CREATE INDEX [IX_QuestionBankItems_Parent] ON [QuestionBankItems]([ParentSeedId]);
+    CREATE INDEX [IX_QuestionBankItems_Status_Updated] ON [QuestionBankItems]([Status], [UpdatedAt] DESC);
+END;
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'QuestionReports')
+BEGIN
+    CREATE TABLE [QuestionReports] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [QuestionItemId] BIGINT NOT NULL,
+        [SessionId] INT NULL,
+        [UserID] INT NOT NULL,
+        [Reason] NVARCHAR(40) NOT NULL CONSTRAINT [DF_QuestionReports_Reason] DEFAULT (N'other'),
+        [Detail] NVARCHAR(500) NOT NULL,
+        [Status] NVARCHAR(20) NOT NULL CONSTRAINT [DF_QuestionReports_Status] DEFAULT (N'open'),
+        [ResolvedBy] INT NULL,
+        [ResolvedAt] DATETIME2 NULL,
+        [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_QuestionReports_CreatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [FK_QuestionReports_Item] FOREIGN KEY ([QuestionItemId])
+            REFERENCES [QuestionBankItems]([Id]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_QuestionReports_Item_Status] ON [QuestionReports]([QuestionItemId], [Status]);
+    CREATE INDEX [IX_QuestionReports_User_Created] ON [QuestionReports]([UserID], [CreatedAt] DESC);
+END;
+
+-- 49. Bảng Phân bậc Năng lực Thích ứng 3 Cấp StudentTrackLevels & Cột mở rộng InterviewRuns (SMARTCV-81)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'StudentTrackLevels')
+BEGIN
+    CREATE TABLE [StudentTrackLevels] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [UserID] INT NOT NULL,
+        [TrackKey] NVARCHAR(40) NOT NULL,
+        [CurrentLevel] TINYINT NOT NULL CONSTRAINT [DF_StudentTrackLevels_Level] DEFAULT (1),
+        [PassStreak] TINYINT NOT NULL CONSTRAINT [DF_StudentTrackLevels_PassStreak] DEFAULT (0),
+        [FailStreak] TINYINT NOT NULL CONSTRAINT [DF_StudentTrackLevels_FailStreak] DEFAULT (0),
+        [TotalRuns] INT NOT NULL CONSTRAINT [DF_StudentTrackLevels_TotalRuns] DEFAULT (0),
+        [BestScore] INT NOT NULL CONSTRAINT [DF_StudentTrackLevels_BestScore] DEFAULT (0),
+        [LastRunId] INT NULL,
+        [LastLevelChange] NVARCHAR(20) NULL,
+        [LastLevelChangeAt] DATETIME2 NULL,
+        [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_StudentTrackLevels_UpdatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [UQ_StudentTrackLevels_User_Track] UNIQUE ([UserID], [TrackKey]),
+        CONSTRAINT [FK_StudentTrackLevels_Users] FOREIGN KEY ([UserID])
+            REFERENCES [Users]([UserID]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_StudentTrackLevels_User] ON [StudentTrackLevels]([UserID]);
+END;
+
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'InterviewRuns')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewRuns') AND name = 'TargetTrackKey')
+        ALTER TABLE [InterviewRuns] ADD [TargetTrackKey] NVARCHAR(40) NULL;
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewRuns') AND name = 'DifficultyLevel')
+        ALTER TABLE [InterviewRuns] ADD [DifficultyLevel] TINYINT NOT NULL CONSTRAINT [DF_InterviewRuns_DifficultyLevel] DEFAULT (1);
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewRuns') AND name = 'LevelOutcomeJson')
+        ALTER TABLE [InterviewRuns] ADD [LevelOutcomeJson] NVARCHAR(MAX) NULL;
+END;
+
+-- 50. Bảng Hệ thống Phỏng vấn Online Chính thức Doanh nghiệp & Quy chế Proctoring tập trung (PHẦN IV - 4A)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EnterpriseAssessments')
+BEGIN
+    CREATE TABLE [EnterpriseAssessments] (
+        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [CompanyID] INT NOT NULL,
+        [RecruiterUserID] INT NOT NULL,
+        [ApplicationID] INT NULL,
+        [CandidateUserID] INT NOT NULL,
+        [JobID] INT NULL,
+        [Title] NVARCHAR(255) NOT NULL,
+        [Status] NVARCHAR(30) NOT NULL CONSTRAINT [DF_EnterpriseAssessments_Status] DEFAULT (N'draft'),
+        [TimeLimitMinutes] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_TimeLimit] DEFAULT (30),
+        [MaxOutCount] TINYINT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_MaxOutCount] DEFAULT (3),
+        [MaxOutSeconds] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_MaxOutSeconds] DEFAULT (30),
+        [ExpiresAt] DATETIME2 NULL,
+        [SentAt] DATETIME2 NULL,
+        [StartedAt] DATETIME2 NULL,
+        [SubmittedAt] DATETIME2 NULL,
+        [SubmitReason] NVARCHAR(120) NULL,
+        [Round1Score] INT NULL,
+        [Round2Score] INT NULL,
+        [OverallScore] INT NULL,
+        [IntegrityScore] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_IntegrityScore] DEFAULT (100),
+        [IntegrityVerdict] NVARCHAR(30) NOT NULL CONSTRAINT [DF_EnterpriseAssessments_IntegrityVerdict] DEFAULT (N'clean'),
+        [OutOfFocusCount] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_OutOfFocusCount] DEFAULT (0),
+        [TotalOutSeconds] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessments_TotalOutSeconds] DEFAULT (0),
+        [ProctoringLogJson] NVARCHAR(MAX) NULL,
+        [ViolationSnapshotsJson] NVARCHAR(MAX) NULL,
+        [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_EnterpriseAssessments_CreatedAt] DEFAULT (GETUTCDATE()),
+        [UpdatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_EnterpriseAssessments_UpdatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [FK_EnterpriseAssessments_Companies] FOREIGN KEY ([CompanyID])
+            REFERENCES [Companies]([CompanyID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_EnterpriseAssessments_Recruiter] FOREIGN KEY ([RecruiterUserID])
+            REFERENCES [Users]([UserID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_EnterpriseAssessments_Candidate] FOREIGN KEY ([CandidateUserID])
+            REFERENCES [Users]([UserID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_EnterpriseAssessments_Applications] FOREIGN KEY ([ApplicationID])
+            REFERENCES [Applications]([ApplicationID]) ON DELETE NO ACTION,
+        CONSTRAINT [FK_EnterpriseAssessments_Jobs] FOREIGN KEY ([JobID])
+            REFERENCES [Jobs]([JobID]) ON DELETE NO ACTION
+    );
+    CREATE INDEX [IX_EnterpriseAssessments_Company_App_Id]
+        ON [EnterpriseAssessments]([CompanyID], [ApplicationID], [Id] DESC);
+    CREATE INDEX [IX_EnterpriseAssessments_Candidate_Status_Id]
+        ON [EnterpriseAssessments]([CandidateUserID], [Status], [Id] DESC);
+END;
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EnterpriseAssessmentQuestions')
+BEGIN
+    CREATE TABLE [EnterpriseAssessmentQuestions] (
+        [Id] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [AssessmentId] INT NOT NULL,
+        [SourceType] NVARCHAR(30) NOT NULL CONSTRAINT [DF_EnterpriseAssessmentQuestions_Source] DEFAULT (N'hr_custom'),
+        [RoundType] NVARCHAR(30) NOT NULL CONSTRAINT [DF_EnterpriseAssessmentQuestions_RoundType] DEFAULT (N'star_qa'),
+        [RoundNumber] TINYINT NOT NULL CONSTRAINT [DF_EnterpriseAssessmentQuestions_RoundNum] DEFAULT (2),
+        [SortOrder] INT NOT NULL CONSTRAINT [DF_EnterpriseAssessmentQuestions_SortOrder] DEFAULT (0),
+        [Topic] NVARCHAR(180) NULL,
+        [QuestionText] NVARCHAR(MAX) NOT NULL,
+        [PayloadJson] NVARCHAR(MAX) NULL,
+        [CandidateAnswerJson] NVARCHAR(MAX) NULL,
+        [AiScore] INT NULL,
+        [AiFeedback] NVARCHAR(MAX) NULL,
+        [GradedAt] DATETIME2 NULL,
+        [CreatedAt] DATETIME2 NOT NULL CONSTRAINT [DF_EnterpriseAssessmentQuestions_CreatedAt] DEFAULT (GETUTCDATE()),
+        CONSTRAINT [FK_EnterpriseAssessmentQuestions_Assessment] FOREIGN KEY ([AssessmentId])
+            REFERENCES [EnterpriseAssessments]([Id]) ON DELETE CASCADE
+    );
+    CREATE INDEX [IX_EnterpriseAssessmentQuestions_Assessment_Round]
+        ON [EnterpriseAssessmentQuestions]([AssessmentId], [RoundNumber], [SortOrder]);
+END;
+
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'InterviewConfigs')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewConfigs') AND name = 'EnterpriseMaxOutCount')
+        ALTER TABLE [InterviewConfigs] ADD [EnterpriseMaxOutCount] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_EntMaxOutCount] DEFAULT (3);
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('InterviewConfigs') AND name = 'EnterpriseMaxOutSeconds')
+        ALTER TABLE [InterviewConfigs] ADD [EnterpriseMaxOutSeconds] INT NOT NULL CONSTRAINT [DF_InterviewConfigs_EntMaxOutSec] DEFAULT (30);
+END;
+
+-- 51. Nới lỏng InterviewSessions.ResumeID sang INT NULL phục vụ chế độ Luyện theo chuyên ngành (không bắt buộc CV)
+IF EXISTS (
+    SELECT 1
+    FROM sys.columns
+    WHERE object_id = OBJECT_ID('InterviewSessions')
+      AND name = 'ResumeID'
+      AND is_nullable = 0
+)
+BEGIN
+    ALTER TABLE [InterviewSessions] ALTER COLUMN [ResumeID] INT NULL;
+END;

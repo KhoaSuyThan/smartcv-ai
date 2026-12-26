@@ -50,6 +50,12 @@ namespace DoAnCS.Models
         public string? WeakTopicsJson { get; set; }
         public string? EmotionSummaryJson { get; set; }
 
+        // SMARTCV-81: Bậc năng lực thích ứng 3 cấp & kết quả chuyển bậc sau khi hoàn tất phiên
+        [MaxLength(40)]
+        public string? TargetTrackKey { get; set; }
+        public byte DifficultyLevel { get; set; } = 1; // 1 = Cơ bản | 2 = Khá | 3 = Giỏi
+        public string? LevelOutcomeJson { get; set; }
+
         public DateTime StartedAt { get; set; } = DateTime.Now;
         public DateTime? CompletedAt { get; set; }
     }

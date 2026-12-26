@@ -185,7 +185,16 @@
   function isSampleEmail(txt) { const t = normalizeText(txt).replace(/^[✉📧•·\s]+/, ''); return !t || SAMPLE_EMAIL_PATTERNS.some(re => re.test(t)); }
   function isSamplePhone(txt) { const t = normalizeText(txt).replace(/^[📞📱☎•·\s]+/, ''); return !t || SAMPLE_PHONE_PATTERNS.some(re => re.test(t)); }
   function looksLikeEmail(txt) { return /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(String(txt || '')); }
-  function looksLikePhone(txt) { const d = String(txt || '').replace(/\D/g, ''); return d.length >= 6 && d.length <= 13 && !looksLikeEmail(txt); }
+  function looksLikePhone(txt) {
+    const raw = normalizeText(txt).replace(/^[📞📱☎•·\s]+/, '');
+    if (!raw || looksLikeEmail(raw)) return false;
+    // Loại tuyệt đối chuỗi khoảng năm học / làm việc (VD: "2022 - 2026", "01/2025 - 06/2026")
+    if (/\b(19|20)\d{2}\s*[-–—\/]\s*((19|20)\d{2}|hiện tại|nay|present)\b/i.test(raw)) return false;
+    if (/^\d{1,2}\/\d{4}/.test(raw)) return false;
+    if (!/^[+\d\s().\-]{9,18}$/.test(raw)) return false;
+    const d = raw.replace(/\D/g, '');
+    return d.length >= 9 && d.length <= 12;
+  }
 
   function isLikelyAvatarElement(el) {
     if (!el || el.type !== 'image') return false;
@@ -308,8 +317,17 @@
     if (!profile || !Studio.appState?.documentData?.pages) return 0;
 
     const appState = Studio.appState;
+    if (!appState.metadata) appState.metadata = {};
+    // Nếu CV đã từng tự động điền thông tin cơ bản (và không phải thao tác bấm đồng bộ chủ động) -> giữ nguyên bố cục sinh viên đã sửa
+    if (!forceOverwrite && appState.metadata.vaultContactAutoApplied) return 0;
+
     const pages = appState.documentData.pages;
     let changedCount = 0;
+
+    // Nhận diện CV đã được sinh viên lưu dữ liệu thật trước đó (tránh mở lại CV cũ bị tự chèn lại link đã xóa)
+    const alreadyCustomizedCv = !forceOverwrite &&
+      !isSampleName(appState.generalData?.fullName || appState.generalData?.fullname) &&
+      !isSampleEmail(appState.generalData?.email);
 
     if (!appState.generalData) appState.generalData = {};
     if (profile.fullname && (forceOverwrite || isSampleName(appState.generalData.fullName || appState.generalData.fullname))) {
@@ -340,7 +358,7 @@
     });
 
     if (profile.fullname && nameCandidate && (forceOverwrite || isSampleName(nameCandidate.text)) && nameCandidate.text !== profile.fullname) {
-      nameCandidate.text = profile.fullname; changedCount++;
+      nameCandidate.text = profile.fullname; delete nameCandidate.runs; changedCount++;
     }
 
     let avatarUpdated = false;
@@ -354,14 +372,17 @@
     firstPage.elements.forEach(el => {
       if (el.type === 'text') {
         const target = String(el.binding?.target || '').toLowerCase();
+        // Bỏ qua hoàn toàn các ô thuộc phần nội dung (Học vấn/Kinh nghiệm/Dự án...) để không nhận nhầm mốc năm "2022 - 2026" thành SĐT
+        if (target.startsWith('sections.') || el.sourceBlockId || el.sourceBlockRole) return;
+
         const key = String(el.fieldKey || el.role || '').toLowerCase();
         const rawText = String(el.text || '');
         const y = Number(el.y || 999);
-        const isEmail = target === 'general.email' || key.includes('email') || (y < 420 && looksLikeEmail(rawText));
-        const isPhone = !isEmail && (target === 'general.phone' || key.includes('phone') || key.includes('sdt') || (y < 420 && looksLikePhone(rawText)));
+        const isEmail = target === 'general.email' || key.includes('email') || (y < 360 && looksLikeEmail(rawText));
+        const isPhone = !isEmail && (target === 'general.phone' || key.includes('phone') || key.includes('sdt') || (y < 360 && looksLikePhone(rawText)));
         const isAddr = target === 'general.address' || key.includes('address');
-        const isGh = target === 'general.github' || key.includes('github') || (y < 480 && /(github|gitlab)\.com\//i.test(rawText));
-        const isLi = target === 'general.linkedin' || key.includes('linkedin') || (y < 480 && /linkedin\.com\//i.test(rawText));
+        const isGh = target === 'general.github' || key.includes('github') || (y < 420 && /(github|gitlab)\.com\//i.test(rawText));
+        const isLi = target === 'general.linkedin' || key.includes('linkedin') || (y < 420 && /linkedin\.com\//i.test(rawText));
         const isPf = target === 'general.portfolio' || key.includes('portfolio');
 
         if (isEmail || isPhone || isAddr || isGh || isPf || isLi) {
@@ -369,20 +390,20 @@
         }
 
         if (profile.email && isEmail) {
-          if ((forceOverwrite || isSampleEmail(rawText)) && el.text !== profile.email) { el.text = profile.email; changedCount++; }
+          if ((forceOverwrite || isSampleEmail(rawText)) && el.text !== profile.email) { el.text = profile.email; delete el.runs; changedCount++; }
         } else if (profile.phone && isPhone) {
-          if ((forceOverwrite || isSamplePhone(rawText)) && el.text !== profile.phone) { el.text = profile.phone; changedCount++; }
+          if ((forceOverwrite || isSamplePhone(rawText)) && el.text !== profile.phone) { el.text = profile.phone; delete el.runs; changedCount++; }
         } else if (cleanAddr && isAddr) {
-          if ((forceOverwrite || isSampleAddress(rawText)) && el.text !== cleanAddr) { el.text = cleanAddr; changedCount++; }
+          if ((forceOverwrite || isSampleAddress(rawText)) && el.text !== cleanAddr) { el.text = cleanAddr; delete el.runs; changedCount++; }
         } else if (isGh) {
           githubFound = true;
-          if (cleanGh && (forceOverwrite || isSampleGithub(rawText)) && el.text !== cleanGh) { el.text = cleanGh; changedCount++; }
+          if (cleanGh && (forceOverwrite || isSampleGithub(rawText)) && el.text !== cleanGh) { el.text = cleanGh; delete el.runs; changedCount++; }
         } else if (isPf) {
           portfolioFound = true;
-          if (cleanPf && (forceOverwrite || !normalizeText(rawText)) && el.text !== cleanPf) { el.text = cleanPf; changedCount++; }
+          if (cleanPf && (forceOverwrite || !normalizeText(rawText)) && el.text !== cleanPf) { el.text = cleanPf; delete el.runs; changedCount++; }
         } else if (isLi) {
           linkedinFound = true;
-          if (cleanLi && (forceOverwrite || !normalizeText(rawText)) && el.text !== cleanLi) { el.text = cleanLi; changedCount++; }
+          if (cleanLi && (forceOverwrite || !normalizeText(rawText)) && el.text !== cleanLi) { el.text = cleanLi; delete el.runs; changedCount++; }
         }
       } else if (profile.avatarUrl && isLikelyAvatarElement(el)) {
         avatarUpdated = true;
@@ -392,85 +413,95 @@
       }
     });
 
-    // Khi đồng bộ chủ động (forceOverwrite) hoặc CV chưa có ô liên kết IT -> chèn gọn dưới mục liên hệ cuối (tự dời phần tử tránh đè chữ)
-    if (lastContactEl && (forceOverwrite || (!githubFound && cleanGh))) {
-      const toInsert = [];
-      if (!githubFound && cleanGh) toInsert.push({ id: 'el-contact-github', target: 'general.github', text: cleanGh, iconClass: 'fa-brands fa-github' });
-      if (!portfolioFound && cleanPf) toInsert.push({ id: 'el-contact-portfolio', target: 'general.portfolio', text: cleanPf, iconClass: 'fa-solid fa-globe' });
-      if (!linkedinFound && cleanLi) toInsert.push({ id: 'el-contact-linkedin', target: 'general.linkedin', text: cleanLi, iconClass: 'fa-brands fa-linkedin' });
+    // Thống nhất cả luồng tự động lẫn nút "CV hiện tại": CHỈ tự chèn mới GitHub (không tự chèn Portfolio/LinkedIn gây phình header).
+    // Nếu mẫu CV đã có sẵn ô Portfolio/LinkedIn thì vòng lặp phía trên vẫn cập nhật bình thường.
+    if (lastContactEl && !githubFound && cleanGh && (forceOverwrite || !alreadyCustomizedCv)) {
+      const toInsert = [
+        { id: 'el-contact-github', target: 'general.github', text: cleanGh, iconClass: 'fa-brands fa-github' }
+      ];
 
-      if (toInsert.length > 0) {
-        const baseX = Number(lastContactEl.x || 50);
-        const baseY = Number(lastContactEl.y || 150);
-        const baseW = Math.max(190, Number(lastContactEl.width || 220));
-        const stepY = 22;
-        const shiftY = toInsert.length * stepY;
+      const baseX = Number(lastContactEl.x || 50);
+      const baseY = Number(lastContactEl.y || 150);
+      const baseW = Math.max(120, Math.min(Math.max(190, Number(lastContactEl.width || 220)), 760 - baseX));
+      const stepY = 22;
+      const newBottom = baseY + stepY * toInsert.length + 20;
 
-        // Dời các phần tử bên dưới khối liên hệ để không đè chữ (bỏ qua phần tử khóa / nền dọc / viền góc mép in)
-        const isHeaderContact = baseY <= 220;
-        firstPage.elements.forEach(other => {
-          if (other.isLocked || other.autoFlow === false) return;
-          const oy = Number(other.y || 0);
-          const ox = Number(other.x || 0);
-          const ow = Number(other.width || 0);
-          const oh = Number(other.height || 0);
-          const idL = String(other.id || '').toLowerCase();
-          const isFixedDecor = other.type === 'shape' && (
-            oh > 400 || (oy + oh) >= 1105 || /(accent|decor|corner|footer|sidebar|bg)/i.test(idL)
-          );
-          if (isFixedDecor) return;
-          const sameCol = isHeaderContact || (ox < baseX + baseW + 12 && (ox + ow) > baseX - 12);
-          if (sameCol && oy > baseY + 6) {
-            other.y = Math.min(1118 - Math.max(12, oh), oy + shiftY);
-          }
-        });
-
-        const refIcon = firstPage.elements.find(e =>
-          e.type === 'icon' && Math.abs(Number(e.y || 0) - baseY) <= 10 && Number(e.x || 0) < baseX && (baseX - Number(e.x || 0)) <= 40
+      // Chỉ dịch phần tử bên dưới đúng phần thực sự bị chồng lấn (không cộng mù tạo lỗ trống thừa)
+      const isHeaderContact = baseY <= 220;
+      const belowCandidates = [];
+      let minBelowY = Infinity;
+      firstPage.elements.forEach(other => {
+        if (other.isLocked || other.autoFlow === false) return;
+        const oy = Number(other.y || 0);
+        const ox = Number(other.x || 0);
+        const ow = Number(other.width || 0);
+        const oh = Number(other.height || 0);
+        const idL = String(other.id || '').toLowerCase();
+        const isFixedDecor = other.type === 'shape' && (
+          oh > 400 || (oy + oh) >= 1105 || /(accent|decor|corner|footer|sidebar|bg)/i.test(idL)
         );
+        if (isFixedDecor) return;
+        const sameCol = isHeaderContact || (ox < baseX + baseW + 12 && (ox + ow) > baseX - 12);
+        if (sameCol && oy > baseY + 6) {
+          belowCandidates.push(other);
+          if (oy < minBelowY) minBelowY = oy;
+        }
+      });
 
-        toInsert.forEach((item, idx) => {
-          const itemY = baseY + stepY * (idx + 1);
-          if (refIcon) {
-            firstPage.elements.push({
-              id: `${item.id}-icon`,
-              type: 'icon',
-              x: refIcon.x,
-              y: itemY + (Number(refIcon.y || 0) - baseY),
-              width: refIcon.width || 14,
-              height: refIcon.height || 14,
-              zIndex: refIcon.zIndex || 3,
-              iconClass: item.iconClass,
-              color: refIcon.color || lastContactEl.color || '#2563eb',
-              groupId: lastContactEl.groupId || 'grp-contact',
-              autoFlow: true
-            });
-          }
-          firstPage.elements.push({
-            id: item.id,
-            type: 'text',
-            x: baseX,
-            y: itemY,
-            width: baseW,
-            height: 20,
-            zIndex: lastContactEl.zIndex || 3,
-            rotation: 0,
-            isLocked: false,
-            isHidden: false,
-            opacity: 100,
-            groupId: lastContactEl.groupId || 'grp-contact',
-            autoFlow: true,
-            text: item.text,
-            fontFamily: lastContactEl.fontFamily || 'Inter, sans-serif',
-            fontSize: lastContactEl.fontSize || 11,
-            fontWeight: 'normal',
-            color: lastContactEl.color || '#334155',
-            textAlign: lastContactEl.textAlign || 'left',
-            binding: { target: item.target, mode: 'two-way' }
-          });
+      const neededShift = minBelowY < Infinity ? Math.max(0, Math.ceil(newBottom + 12 - minBelowY)) : 0;
+      if (neededShift > 0) {
+        belowCandidates.forEach(other => {
+          const oy = Number(other.y || 0);
+          const oh = Number(other.height || 0);
+          other.y = Math.min(1118 - Math.max(12, oh), oy + neededShift);
         });
-        changedCount += toInsert.length;
       }
+
+      const refIcon = firstPage.elements.find(e =>
+        e.type === 'icon' && Math.abs(Number(e.y || 0) - baseY) <= 10 && Number(e.x || 0) < baseX && (baseX - Number(e.x || 0)) <= 40
+      );
+
+      toInsert.forEach((item, idx) => {
+        const itemY = baseY + stepY * (idx + 1);
+        if (refIcon) {
+          firstPage.elements.push({
+            id: `${item.id}-icon`,
+            type: 'icon',
+            x: refIcon.x,
+            y: itemY + (Number(refIcon.y || 0) - baseY),
+            width: refIcon.width || 14,
+            height: refIcon.height || 14,
+            zIndex: refIcon.zIndex || 3,
+            iconClass: item.iconClass,
+            color: refIcon.color || lastContactEl.color || '#2563eb',
+            groupId: lastContactEl.groupId || 'grp-contact',
+            autoFlow: true
+          });
+        }
+        firstPage.elements.push({
+          id: item.id,
+          type: 'text',
+          x: baseX,
+          y: itemY,
+          width: baseW,
+          height: 20,
+          zIndex: lastContactEl.zIndex || 3,
+          rotation: 0,
+          isLocked: false,
+          isHidden: false,
+          opacity: 100,
+          groupId: lastContactEl.groupId || 'grp-contact',
+          autoFlow: true,
+          text: item.text,
+          fontFamily: lastContactEl.fontFamily || 'Inter, sans-serif',
+          fontSize: lastContactEl.fontSize || 11,
+          fontWeight: 'normal',
+          color: lastContactEl.color || '#334155',
+          textAlign: lastContactEl.textAlign || 'left',
+          binding: { target: item.target, mode: 'two-way' }
+        });
+      });
+      changedCount += toInsert.length;
     }
 
     // Nếu CV chỉ còn khung el-avatar-ring (chưa có phần tử ảnh el-avatar) -> tự tạo ảnh lồng khít vào khung tròn
@@ -507,6 +538,10 @@
       }
     }
 
+    if (!forceOverwrite) {
+      appState.metadata.vaultContactAutoApplied = true;
+    }
+
     if (changedCount > 0) {
       if (typeof Studio.renderA4Pages === 'function') Studio.renderA4Pages();
       if (typeof Studio.markDocumentDirty === 'function') Studio.markDocumentDirty();
@@ -532,14 +567,15 @@
       const orgEl = byRole('org');
       const descEl = byRole('desc');
 
-      if (titleEl && titleEl.text !== block.title) { titleEl.text = block.title; updated++; }
-      if (timeEl && timeEl.text !== (block.timeRange || '')) { timeEl.text = block.timeRange || ''; updated++; }
-      if (orgEl && orgEl.text !== (block.organization || '')) { orgEl.text = block.organization || ''; updated++; }
-      if (descEl && descEl.text !== (block.descriptionHtml || '')) { descEl.text = block.descriptionHtml || ''; updated++; }
+      if (titleEl && titleEl.text !== block.title) { titleEl.text = block.title; delete titleEl.runs; updated++; }
+      if (timeEl && timeEl.text !== (block.timeRange || '')) { timeEl.text = block.timeRange || ''; delete timeEl.runs; updated++; }
+      if (orgEl && orgEl.text !== (block.organization || '')) { orgEl.text = block.organization || ''; delete orgEl.runs; updated++; }
+      if (descEl && descEl.text !== (block.descriptionHtml || '')) { descEl.text = block.descriptionHtml || ''; delete descEl.runs; updated++; }
     });
 
     if (updated > 0) {
       if (typeof Studio.renderA4Pages === 'function') Studio.renderA4Pages();
+      if (typeof Studio.measureAndReflowAllPages === 'function') Studio.measureAndReflowAllPages();
       if (typeof Studio.markDocumentDirty === 'function') Studio.markDocumentDirty();
       else if (typeof Studio.scheduleAutoSave === 'function') Studio.scheduleAutoSave();
       if (typeof Studio.pushHistory === 'function') Studio.pushHistory();
@@ -829,8 +865,7 @@
     }
   }
 
-  // Render 7 hàng nhóm kiểu thẻ gọn giống tab "Thêm mục" (bấm tên mở rộng, bấm + thêm mới)
-  // Cập nhật các mục đang bật "Ưu tiên" (tối đa 1 mục/nhóm) vào đúng vị trí binding trên CV
+  // Cập nhật các mục đang bật "Ưu tiên" (hỗ trợ nhiều mục cùng nhóm vào items.0, items.1, items.2...)
   function applyPriorityBlocksToDocument(priorityBlocks, onlyIfUntouched) {
     if (!Array.isArray(priorityBlocks) || !priorityBlocks.length || !Studio.appState?.documentData?.pages) return 0;
 
@@ -838,80 +873,159 @@
     if (!appState.metadata) appState.metadata = {};
     if (onlyIfUntouched && appState.metadata.vaultPriorityApplied) return 0;
 
-    const sectionKeyMap = {
-      education: 'education',
-      experience: 'experience',
-      project: 'projects',
-      certificate: 'certificates',
-      award: 'awards',
-      skill: 'skills',
-      hobby: 'hobbies'
+    // Hỗ trợ alias sectionKey (vd: certificate khớp cả certifications lẫn certificates)
+    const sectionAliasesMap = {
+      education: ['education'],
+      experience: ['experience'],
+      project: ['projects'],
+      certificate: ['certifications', 'certificates'],
+      award: ['awards'],
+      skill: ['skills'],
+      hobby: ['hobbies']
     };
+
+    const resolveFieldValue = (secKey, field, block) => {
+      if (secKey === 'projects') {
+        if (['name', 'title'].includes(field)) return { val: block.title || '', role: 'title' };
+        if (['role', 'company', 'org', 'position', 'subtitle'].includes(field)) return { val: block.organization || '', role: 'org' };
+        if (['time', 'date', 'year', 'period'].includes(field)) return { val: block.timeRange || '', role: 'time' };
+        if (['desc', 'description', 'details', 'summary'].includes(field)) return { val: block.descriptionHtml || '', role: 'desc' };
+        return null;
+      }
+      if (['school', 'role', 'name', 'title'].includes(field)) return { val: block.title || '', role: 'title' };
+      if (['major', 'company', 'issuer', 'org', 'position'].includes(field)) return { val: block.organization || '', role: 'org' };
+      if (['time', 'date', 'year', 'period'].includes(field)) return { val: block.timeRange || '', role: 'time' };
+      if (['desc', 'description', 'details', 'summary'].includes(field)) return { val: block.descriptionHtml || '', role: 'desc' };
+      return null;
+    };
+
+    const findSectionData = (secKey) => {
+      if (!appState.sectionsData) return null;
+      if (Array.isArray(appState.sectionsData)) {
+        return appState.sectionsData.find(s => s && (
+          String(s.id || '').toLowerCase() === secKey ||
+          String(s.type || '').toLowerCase() === secKey
+        )) || null;
+      }
+      return appState.sectionsData[secKey] || null;
+    };
+
+    // Gom các mục ưu tiên theo từng category để gán đúng thứ tự slot 0, 1, 2...
+    const grouped = {};
+    priorityBlocks.forEach(block => {
+      if (!block || !block.isDefault) return;
+      if (!grouped[block.category]) grouped[block.category] = [];
+      grouped[block.category].push(block);
+    });
 
     let updatedCount = 0;
     const pages = appState.documentData.pages;
 
-    priorityBlocks.forEach(block => {
-      if (!block || !block.isDefault) return;
-      const secKey = sectionKeyMap[block.category];
-      if (!secKey) return;
+    Object.entries(grouped).forEach(([category, blocks]) => {
+      const aliases = sectionAliasesMap[category];
+      if (!aliases || !blocks.length) return;
 
-      let matchedBySource = false;
-      pages.forEach(page => {
-        if (!Array.isArray(page.elements)) return;
-        const els = page.elements.filter(el => el.type === 'text' && Number(el.sourceBlockId || 0) === Number(block.id));
-        if (!els.length) return;
-        matchedBySource = true;
+      // Tìm sectionKey thực tế đang tồn tại trên các phần tử của CV
+      let activeSecKey = aliases[0];
+      for (const alias of aliases) {
+        const exists = pages.some(p => (p.elements || []).some(el =>
+          el.type === 'text' && String(el.binding?.target || '').startsWith(`sections.${alias}.items.`)
+        ));
+        if (exists) { activeSecKey = alias; break; }
+      }
 
-        const byRole = (r) => els.find(el => el.sourceBlockRole === r);
-        const titleEl = byRole('title') || els[0];
-        const timeEl = byRole('time');
-        const orgEl = byRole('org');
-        const descEl = byRole('desc');
-        if (titleEl && titleEl.text !== block.title) { titleEl.text = block.title; updatedCount++; }
-        if (timeEl && timeEl.text !== (block.timeRange || '')) { timeEl.text = block.timeRange || ''; updatedCount++; }
-        if (orgEl && orgEl.text !== (block.organization || '')) { orgEl.text = block.organization || ''; updatedCount++; }
-        if (descEl && descEl.text !== (block.descriptionHtml || '')) { descEl.text = block.descriptionHtml || ''; updatedCount++; }
-      });
-
-      if (matchedBySource) return;
-
-      // Nếu chưa từng chèn bằng sourceBlockId -> thay đúng vào item đầu tiên của section mẫu (binding.target)
-      pages.forEach(page => {
-        if (!Array.isArray(page.elements)) return;
-        const prefix = `sections.${secKey}.items.0.`;
-        const bound = page.elements.filter(el => el.type === 'text' && String(el.binding?.target || '').startsWith(prefix));
-        if (!bound.length) return;
-
-        bound.forEach(el => {
-          const field = String(el.binding.target).slice(prefix.length).toLowerCase();
-          let nextVal = null;
-          if (['school', 'role', 'name', 'title'].includes(field)) nextVal = block.title;
-          else if (['major', 'company', 'issuer', 'org', 'position'].includes(field)) nextVal = block.organization || '';
-          else if (['time', 'date', 'year', 'period'].includes(field)) nextVal = block.timeRange || '';
-          else if (['desc', 'description', 'details', 'summary'].includes(field)) nextVal = block.descriptionHtml || '';
-
-          if (nextVal !== null && nextVal !== '' && el.text !== nextVal) {
-            el.text = nextVal;
-            el.sourceBlockId = block.id;
-            el.sourceBlockRole = ['school', 'role', 'name', 'title'].includes(field) ? 'title'
-              : (['major', 'company', 'issuer', 'org', 'position'].includes(field) ? 'org'
-              : (['time', 'date', 'year', 'period'].includes(field) ? 'time' : 'desc'));
-            updatedCount++;
+      // Xử lý riêng cho Kỹ năng: hỗ trợ nhiều mục kỹ năng ưu tiên (rải lần lượt vào skills.items.0, 1, 2...)
+      if (category === 'skill') {
+        const lines = [];
+        blocks.forEach(b => {
+          const descLines = String(b.descriptionHtml || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          if (descLines.length > 1) {
+            descLines.forEach(ln => lines.push({ block: b, text: ln }));
+          } else if (descLines.length === 1) {
+            const cleanLine = descLines[0].replace(/^[•\-*]\s*/, '');
+            const combined = b.title ? `• ${b.title}: ${cleanLine}` : `• ${cleanLine}`;
+            lines.push({ block: b, text: combined });
+          } else if (b.title) {
+            const cleanTitle = b.title.startsWith('•') ? b.title : `• ${b.title}`;
+            lines.push({ block: b, text: cleanTitle });
           }
         });
-      });
-
-      // Đồng bộ thêm vào sectionsData cho chức năng Đổi mẫu CV
-      if (appState.sectionsData && typeof appState.sectionsData === 'object' && appState.sectionsData[secKey]) {
-        const sec = appState.sectionsData[secKey];
-        if (Array.isArray(sec.items) && sec.items.length > 0) {
-          const it = sec.items[0];
-          if (secKey === 'education') { it.school = block.title; it.major = block.organization || it.major; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
-          else if (secKey === 'experience') { it.role = block.title; it.company = block.organization || it.company; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
-          else if (secKey === 'projects') { it.name = block.title; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
-        }
+        const secData = findSectionData(activeSecKey);
+        lines.forEach((entry, idx) => {
+          const prefix = `sections.${activeSecKey}.items.${idx}.`;
+          pages.forEach(page => {
+            const bound = (page.elements || []).filter(el => el.type === 'text' && String(el.binding?.target || '').startsWith(prefix));
+            bound.forEach(el => {
+              if (el.text !== entry.text) {
+                el.text = entry.text;
+                delete el.runs;
+                el.sourceBlockId = entry.block.id;
+                el.sourceBlockRole = 'title';
+                updatedCount++;
+              }
+            });
+          });
+          if (secData && Array.isArray(secData.items)) {
+            secData.items[idx] = { name: entry.text };
+          }
+        });
+        return;
       }
+
+      const secData = findSectionData(activeSecKey);
+      blocks.forEach((block, slotIdx) => {
+        const prefix = `sections.${activeSecKey}.items.${slotIdx}.`;
+        let matchedBySlot = false;
+
+        pages.forEach(page => {
+          if (!Array.isArray(page.elements)) return;
+          const bound = page.elements.filter(el => el.type === 'text' && String(el.binding?.target || '').startsWith(prefix));
+          if (!bound.length) return;
+          matchedBySlot = true;
+
+          bound.forEach(el => {
+            const field = String(el.binding.target).slice(prefix.length).toLowerCase();
+            const resolved = resolveFieldValue(activeSecKey, field, block);
+            if (!resolved) return;
+
+            if (resolved.val !== '' && el.text !== resolved.val) {
+              el.text = resolved.val;
+              delete el.runs;
+              el.sourceBlockId = block.id;
+              el.sourceBlockRole = resolved.role;
+              updatedCount++;
+            }
+          });
+        });
+
+        // Dự phòng: nếu mẫu CV không có slot binding tương ứng, cập nhật theo sourceBlockId đã chèn thủ công
+        if (!matchedBySlot) {
+          pages.forEach(page => {
+            if (!Array.isArray(page.elements)) return;
+            const els = page.elements.filter(el => el.type === 'text' && Number(el.sourceBlockId || 0) === Number(block.id));
+            if (!els.length) return;
+            const byRole = (r) => els.find(el => el.sourceBlockRole === r);
+            const titleEl = byRole('title') || els[0];
+            const timeEl = byRole('time');
+            const orgEl = byRole('org');
+            const descEl = byRole('desc');
+            if (titleEl && titleEl.text !== block.title) { titleEl.text = block.title; delete titleEl.runs; updatedCount++; }
+            if (timeEl && timeEl.text !== (block.timeRange || '')) { timeEl.text = block.timeRange || ''; delete timeEl.runs; updatedCount++; }
+            if (orgEl && orgEl.text !== (block.organization || '')) { orgEl.text = block.organization || ''; delete orgEl.runs; updatedCount++; }
+            if (descEl && descEl.text !== (block.descriptionHtml || '')) { descEl.text = block.descriptionHtml || ''; delete descEl.runs; updatedCount++; }
+          });
+        }
+
+        // Đồng bộ thêm vào sectionsData cho chức năng Đổi mẫu CV
+        if (secData && Array.isArray(secData.items)) {
+          if (!secData.items[slotIdx]) secData.items[slotIdx] = {};
+          const it = secData.items[slotIdx];
+          if (activeSecKey === 'education') { it.school = block.title; it.major = block.organization || it.major; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
+          else if (activeSecKey === 'experience') { it.role = block.title; it.company = block.organization || it.company; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
+          else if (activeSecKey === 'projects') { it.name = block.title; it.role = block.organization || it.role; it.time = block.timeRange || it.time; it.desc = block.descriptionHtml || it.desc; }
+          else if (activeSecKey === 'certifications' || activeSecKey === 'certificates') { it.name = block.title; it.time = block.timeRange || it.time; }
+        }
+      });
     });
 
     if (onlyIfUntouched) {
@@ -920,6 +1034,8 @@
 
     if (updatedCount > 0) {
       if (typeof Studio.renderA4Pages === 'function') Studio.renderA4Pages();
+      // Đo lại chiều cao & chống chồng lấn sau khi điền dữ liệu ưu tiên dài hơn mẫu
+      if (typeof Studio.measureAndReflowAllPages === 'function') Studio.measureAndReflowAllPages();
       if (typeof Studio.markDocumentDirty === 'function') Studio.markDocumentDirty();
       else if (typeof Studio.scheduleAutoSave === 'function') Studio.scheduleAutoSave();
       if (typeof Studio.pushHistory === 'function') Studio.pushHistory();
@@ -988,7 +1104,7 @@
               ${b.descriptionHtml ? `<div class="pb-compact-desc">${escapeHtml(b.descriptionHtml)}</div>` : ''}
               ${tagsHtml}
               <div class="pb-priority-row">
-                <label class="pb-priority-toggle" title="Bật ưu tiên để tự động đẩy vào các CV tạo sau này (mỗi nhóm tối đa 1 mục)">
+                <label class="pb-priority-toggle" title="Bật ưu tiên để tự động đẩy vào CV (có thể bật nhiều mục trong cùng nhóm)">
                   <input type="checkbox" data-toggle-default-id="${b.id}" ${b.isDefault ? 'checked' : ''} />
                   <span>${b.isDefault ? '<strong class="text-primary">Ưu tiên</strong>' : 'Ưu tiên'}</span>
                 </label>
@@ -1063,9 +1179,7 @@
           if (resp.ok && data.success) {
             const target = cachedBlocks.find(x => x.id === id);
             if (target) {
-              if (data.isDefault) {
-                cachedBlocks.forEach(x => { if (x.category === target.category) x.isDefault = false; });
-              }
+              // Cho phép bật nhiều mục ưu tiên độc lập trong cùng một nhóm
               target.isDefault = Boolean(data.isDefault);
             }
             renderProfileBlocksPanel();

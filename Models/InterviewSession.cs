@@ -24,12 +24,11 @@ namespace DoAnCS.Models
         [ForeignKey("JobID")]
         public Job Job { get; set; } = null!;
 
-        // ID của CV ứng viên sử dụng để phỏng vấn
-        [Required]
-        public int ResumeID { get; set; }
+        // ID của CV ứng viên sử dụng để phỏng vấn (cho phép null nếu luyện theo chuyên ngành)
+        public int? ResumeID { get; set; }
 
         [ForeignKey("ResumeID")]
-        public Resume Resume { get; set; } = null!;
+        public Resume? Resume { get; set; }
 
         // Trạng thái phiên: 0 - Đang diễn ra, 1 - Đã hoàn thành
         public int Status { get; set; } = 0;

@@ -1,0 +1,1097 @@
+@model DoAnCS.Models.EnterpriseAssessment
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    Layout = "_Layout";
+    string csrfToken = Antiforgery.GetAndStoreTokens(Context).RequestToken ?? "";
+    string companyName = ViewBag.CompanyName as string ?? "Doanh nghiệp tuyển dụng";
+    string jobTitleName = ViewBag.JobTitleName as string ?? Model.Title;
+    string assessmentJson = ViewBag.AssessmentJson as string ?? "{}";
+    bool isAlreadySubmitted = Model.Status is DoAnCS.Models.EnterpriseAssessment.StatusSubmitted or DoAnCS.Models.EnterpriseAssessment.StatusDisqualified;
+}
+
+<style>
+    .ea-shell { min-height: 100vh; background: #f1f5f9; padding-bottom: 84px; }
+    .ea-topbar { background: #0f172a; color: #fff; padding: 0.72rem 1.25rem; position: sticky; top: 0; z-index: 1040; border-bottom: 2px solid #1e293b; }
+    .ea-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 2px 10px rgba(15, 23, 42, .05); color: #0f172a; }
+    .ea-code-box { background: #0f172a; color: #e2e8f0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.84rem; }
+    .ea-code-line { display: flex; align-items: stretch; padding: 0.24rem 0.65rem; cursor: pointer; border-left: 3px solid transparent; transition: background .12s; }
+    .ea-code-line:hover { background: rgba(56, 189, 248, .12); }
+    .ea-code-line.selected-bug { background: rgba(239, 68, 68, .28); border-left-color: #ef4444; }
+    .ea-line-no { width: 42px; flex-shrink: 0; color: #94a3b8; user-select: none; text-align: right; padding-right: 12px; }
+    .ea-line-txt { white-space: pre; overflow-x: auto; flex: 1; }
+    .ea-proctor-pip { position: fixed; right: 18px; bottom: 18px; width: 232px; background: #0f172a; border: 2px solid #334155; border-radius: 12px; overflow: hidden; z-index: 1060; box-shadow: 0 12px 30px rgba(15, 23, 42, .35); color: #fff; }
+    .ea-proctor-pip.tone-danger { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .35); }
+    .ea-proctor-pip.tone-warning { border-color: #f59e0b; }
+    .ea-proctor-video { width: 100%; height: 145px; object-fit: cover; transform: scaleX(-1); background: #020617; display: block; }
+    .ea-lock-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .96); z-index: 2050; display: none; align-items: center; justify-content: center; padding: 1.5rem; color: #fff; text-align: center; }
+    .ea-alert-banner { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 1085; min-width: 320px; max-width: 92vw; display: none; }
+    .ea-noselect { user-select: none; -webkit-user-select: none; }
+    .ea-opt-row { background: #f8fafc; border-color: #cbd5e1 !important; color: #0f172a; cursor: pointer; }
+    .ea-opt-row.is-picked { background: #eff6ff; border-color: #2563eb !important; font-weight: 700; }
+
+    /* Ẩn thanh điều hướng và chân trang hệ thống khi đang ở chế độ Toàn màn hình phòng thi */
+    :fullscreen header, :fullscreen nav.navbar, :fullscreen footer { display: none !important; }
+    :-webkit-full-screen header, :-webkit-full-screen nav.navbar, :-webkit-full-screen footer { display: none !important; }
+
+    /* Hỗ trợ đầy đủ Dark Mode ([data-bs-theme="dark"]) */
+    [data-bs-theme="dark"] .ea-shell { background: #020617; }
+    [data-bs-theme="dark"] .ea-card { background: #0f172a; border-color: #334155; color: #f1f5f9; }
+    [data-bs-theme="dark"] .ea-card .bg-light { background: #1e293b !important; border-color: #334155 !important; }
+    [data-bs-theme="dark"] .ea-card .text-dark { color: #f1f5f9 !important; }
+    [data-bs-theme="dark"] .ea-card .text-secondary { color: #94a3b8 !important; }
+    [data-bs-theme="dark"] .ea-opt-row { background: #1e293b; border-color: #334155 !important; color: #f1f5f9; }
+    [data-bs-theme="dark"] .ea-opt-row.is-picked { background: rgba(37, 99, 235, 0.25); border-color: #60a5fa !important; }
+    [data-bs-theme="dark"] .ea-card .form-control,
+    [data-bs-theme="dark"] .ea-card .form-select { background: #1e293b; border-color: #475569; color: #f1f5f9; }
+</style>
+
+<div id="eaRoot" class="ea-shell">
+    <!-- Thanh đỉnh phòng thi chính thức -->
+    <div class="ea-topbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="badge bg-danger fw-bold px-2 py-1"><i class="fas fa-shield-alt me-1"></i>PHỎNG VẤN ONLINE CHÍNH THỨC</span>
+            <span class="fw-bold text-truncate" style="font-size:0.95rem;">@companyName — @jobTitleName</span>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-secondary px-2 py-2" id="eaRoundBadge">Chuẩn bị vào đề</span>
+            <span class="badge bg-info text-dark px-2 py-2" id="eaIntegrityBadge" title="Điểm toàn vẹn bài thi (tách bạch điểm năng lực)">Toàn vẹn: <strong id="eaIntegrityVal">@Model.IntegrityScore</strong>/100</span>
+            <span class="badge bg-warning text-dark px-2 py-2" id="eaOutBadge">Rời màn hình: <strong id="eaOutVal">@Model.OutOfFocusCount</strong>/@Model.MaxOutCount</span>
+            <span class="badge bg-light text-dark px-3 py-2 fw-bold" id="eaTimerBadge" style="font-size:0.9rem;">
+                <i class="far fa-clock me-1 text-danger"></i><span id="eaTimerText">--:--</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- Banner cảnh báo Proctoring Realtime -->
+    <div id="eaAlertBanner" class="ea-alert-banner alert shadow-lg fw-bold mb-0 py-2 px-3"></div>
+
+    <!-- Lớp phủ che đề khi thoát Fullscreen / Rời tab / Mất Camera -->
+    <div id="eaLockOverlay" class="ea-lock-overlay">
+        <div class="p-4 rounded-4 bg-dark border border-danger shadow-lg" style="max-width:520px;width:100%;">
+            <div class="text-danger mb-2" style="font-size:2.4rem;"><i class="fas fa-exclamation-triangle"></i></div>
+            <h4 class="fw-bold text-white mb-2" id="eaLockTitle">Phát hiện rời khỏi màn hình phỏng vấn!</h4>
+            <p class="text-light opacity-75 mb-3" id="eaLockDesc">
+                Đề thi đã được tạm ẩn. Vui lòng quay lại chế độ Toàn màn hình trước khi hết @Model.MaxOutSeconds giây, nếu không hệ thống sẽ tự động khóa và nộp bài ngay lập tức.
+            </p>
+            <div class="display-5 fw-bold text-warning mb-3"><span id="eaAwayCountdown">@Model.MaxOutSeconds</span>s</div>
+            <div class="small text-info mb-3" id="eaLockCounterNote"></div>
+            <button type="button" id="btnResumeFullscreen" class="btn btn-danger btn-lg fw-bold px-4">
+                <i class="fas fa-expand me-2"></i>Quay lại Toàn màn hình &amp; Tiếp tục
+            </button>
+        </div>
+    </div>
+
+    <div class="container py-4" style="max-width: 1020px;">
+        <!-- MÀN HÌNH 1: CỔNG ĐỒNG Ý & KIỂM TRA THIẾT BỊ (CONSENT GATE) -->
+        <div id="eaConsentGate" class="ea-card p-4 @(isAlreadySubmitted ? "d-none" : "")">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 pb-3 mb-3 border-bottom">
+                <div>
+                    <span class="badge bg-primary-subtle text-primary fw-bold mb-2">Mã đề #@Model.Id · @companyName</span>
+                    <h3 class="fw-bold text-dark mb-1">@Model.Title</h3>
+                    <div class="text-secondary small">Vị trí ứng tuyển: <strong>@jobTitleName</strong> · Thời lượng: <strong>@Model.TimeLimitMinutes phút</strong></div>
+                </div>
+                <div class="text-end">
+                    <div class="small text-secondary">Cấu trúc tự động chia vòng</div>
+                    <div class="fw-bold text-dark" id="eaGateStructureSummary">Đang tải...</div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-7">
+                    <div class="p-3 rounded-3 bg-light border h-100">
+                        <h6 class="fw-bold text-danger mb-2"><i class="fas fa-lock me-1"></i>Quy chế Chống gian lận 7 lớp (Bắt buộc)</h6>
+                        <ul class="small text-dark mb-0 ps-3" style="line-height:1.68;">
+                            <li><strong>Toàn màn hình liên tục suốt cả 2 vòng:</strong> Bật ngay khi bấm Bắt đầu và giữ nguyên cho tới lúc nộp toàn bộ bài (không thoát Fullscreen khi chuyển vòng).</li>
+                            <li><strong>Giới hạn rời màn hình nghiêm ngặt (từ Admin):</strong> Tối đa <strong>@Model.MaxOutCount lần</strong> thoát Fullscreen / chuyển Tab / rời cửa sổ, mỗi lần tối đa <strong>@Model.MaxOutSeconds giây</strong> (tính chung cả 2 vòng). Chạm giới hạn sẽ <strong>tự động khóa &amp; nộp bài ngay</strong>.</li>
+                            <li><strong>Không chặn điểm qua vòng:</strong> Bạn được hoàn thành trọn vẹn tất cả các vòng để doanh nghiệp đánh giá đầy đủ nhất.</li>
+                            <li><strong>Khóa sao chép &amp; công cụ lập trình:</strong> Chặn Copy/Cut/Paste, chuột phải, DevTools (F12) và phát hiện bơm văn bản bất thường (Keystroke Burst).</li>
+                            <li><strong>Camera giám sát 5 hành vi khách quan (không chấm cảm xúc):</strong> Chỉ ghi nhận khi có người thứ 2 (&ge; 2 mặt), rời khung hình, ngắt/che camera hoặc liếc màn hình phụ kéo dài — chụp ảnh khoảnh khắc vi phạm gửi HR đối chứng.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <div class="p-3 rounded-3 bg-dark text-white h-100 d-flex flex-column justify-content-between gap-2">
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="small fw-bold text-info"><i class="fas fa-video me-1"></i>Kiểm tra Thiết bị (Cam · Mic · Loa)</span>
+                                <span id="eaFaceCheckBadge" class="badge bg-secondary" style="font-size:0.7rem;">Chưa kiểm tra</span>
+                            </div>
+                            <video id="eaPreviewVideo" class="w-100 rounded-2 bg-black mb-2" style="height:150px;object-fit:cover;transform:scaleX(-1);" autoplay playsinline muted></video>
+                            <div id="eaCamCheckStatus" class="small text-warning">
+                                Bấm <strong>Kiểm tra Cam</strong> để xác nhận không bị che nắp cam và nhận diện đúng 1 khuôn mặt.
+                            </div>
+                            <!-- Chế độ dự phòng minh bạch khi máy không có Camera hoặc Camera bị che/lỗi -->
+                            <div id="eaNoCamFallbackBox" class="mt-2 p-2 rounded-2 bg-warning bg-opacity-10 border border-warning d-none">
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="chkContinueNoCam">
+                                    <label class="form-check-label text-warning" for="chkContinueNoCam" style="font-size:0.76rem;line-height:1.4;">
+                                        Máy không có Camera / Camera lỗi — Tôi đồng ý tiếp tục thi không có Camera (trừ nhẹ -10đ toàn vẹn &amp; ghi rõ 1 log minh bạch cho Nhà tuyển dụng).
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Kiểm tra Micro realtime + Loa đọc câu hỏi TTS -->
+                        <div class="pt-2 border-top border-secondary">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                <span class="small text-light opacity-75"><i class="fas fa-microphone me-1 text-info"></i>Micro (Vòng 2) &amp; Loa TTS:</span>
+                                <span id="eaMicStatus" class="small text-secondary" style="font-size:0.72rem;">Tùy chọn</span>
+                            </div>
+                            <div class="progress mb-2" style="height:6px;background:#1e293b;">
+                                <div id="eaMicLevelBar" class="progress-bar bg-success" role="progressbar" style="width:0%;transition:width 80ms;"></div>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <button type="button" id="btnCheckCamera" class="btn btn-info btn-sm fw-bold flex-fill">
+                                    <i class="fas fa-camera me-1"></i>Kiểm tra Cam
+                                </button>
+                                <button type="button" id="btnCheckMic" class="btn btn-outline-light btn-sm fw-bold">
+                                    <i class="fas fa-microphone me-1"></i>Thử Mic
+                                </button>
+                                <button type="button" id="btnTestTts" class="btn btn-outline-warning btn-sm fw-bold" title="Nghe thử giọng đọc câu hỏi">
+                                    <i class="fas fa-volume-up"></i>
+                                </button>
+                            </div>
+                            <div class="text-light opacity-75 mt-1" style="font-size:0.7rem;">
+                                Mẹo: Mở nắp che camera laptop, ngồi nơi đủ sáng. Nếu không có Micro vẫn gõ phím bình thường ở Vòng 2.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="chkConsentProctor">
+                <label class="form-check-label small fw-semibold text-dark" for="chkConsentProctor">
+                    Tôi đã đọc kỹ quy chế, đồng ý bật Toàn màn hình &amp; Camera giám sát tính toàn vẹn (gồm chụp ảnh khoảnh khắc nếu phát sinh vi phạm) và cam kết tự thực hiện bài phỏng vấn trung thực.
+                </label>
+            </div>
+
+            <div id="eaGateError" class="alert alert-danger py-2 small d-none"></div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <a href="/Interview/Practice" class="btn btn-outline-secondary fw-semibold">Quay lại</a>
+                <button type="button" id="btnStartAssessment" class="btn btn-primary btn-lg fw-bold px-4" disabled>
+                    <i class="fas fa-play me-2"></i>Vào Toàn màn hình &amp; Bắt đầu Làm đề
+                </button>
+            </div>
+        </div>
+
+        <!-- MÀN HÌNH 2: KHÔNG GIAN LÀM BÀI SINGLE-PAGE STEPPER (KHÔNG RELOAD GIỮA VÒNG 1 & VÒNG 2) -->
+        <div id="eaExamWorkspace" class="d-none">
+            <!-- Thanh điều khiển Giọng đọc TTS & Bước vòng -->
+            <div class="ea-card p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap" id="eaRoundStepper"></div>
+                <div class="d-flex align-items-center gap-2 flex-wrap small">
+                    <span class="fw-bold text-secondary"><i class="fas fa-volume-up text-primary me-1"></i>Đọc câu hỏi (TTS):</span>
+                    <select id="eaTtsGender" class="form-select form-select-sm" style="width:auto;">
+                        <option value="female" selected>Giọng Nữ (Hoài My / Aria)</option>
+                        <option value="male">Giọng Nam (Nam Minh / Guy)</option>
+                    </select>
+                    <select id="eaTtsRate" class="form-select form-select-sm" style="width:auto;">
+                        <option value="-10%">0.9x</option>
+                        <option value="+0%" selected>1.0x</option>
+                        <option value="+15%">1.15x</option>
+                    </select>
+                    <button type="button" id="btnStopTts" class="btn btn-sm btn-outline-secondary" title="Dừng đọc">
+                        <i class="fas fa-volume-mute"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Danh sách câu hỏi của Vòng hiện tại -->
+            <div id="eaQuestionsContainer"></div>
+
+            <!-- Thanh hành động chuyển vòng / nộp bài -->
+            <div class="ea-card p-3 mt-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="small text-secondary" id="eaProgressHint">Hãy kiểm tra kỹ các câu trả lời trước khi chuyển vòng hoặc nộp bài.</div>
+                <div class="d-flex gap-2">
+                    <button type="button" id="btnNextRound" class="btn btn-primary btn-lg fw-bold px-4 d-none">
+                        Chốt Vòng 1 &amp; Sang Vòng 2 <i class="fas fa-arrow-right ms-2"></i>
+                    </button>
+                    <button type="button" id="btnSubmitFinal" class="btn btn-success btn-lg fw-bold px-4 d-none">
+                        <i class="fas fa-paper-plane me-2"></i>Nộp toàn bộ bài phỏng vấn
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÀN HÌNH 3: KẾT QUẢ SAU KHI NỘP BÀI -->
+        <div id="eaResultScreen" class="ea-card p-4 @(isAlreadySubmitted ? "" : "d-none")">
+            <div class="text-center pb-3 mb-3 border-bottom">
+                <div class="mb-2" style="font-size:2.5rem;" id="eaResultIcon">
+                    <i class="fas fa-check-circle text-success"></i>
+                </div>
+                <h3 class="fw-bold text-dark mb-1" id="eaResultTitle">Đã hoàn thành &amp; gửi kết quả tới @companyName</h3>
+                <p class="text-secondary small mb-0" id="eaResultSub">Nhà tuyển dụng đã nhận được bài làm, điểm từng vòng và báo cáo tính toàn vẹn để xem xét mời phỏng vấn trực tiếp hoặc gửi Offer.</p>
+            </div>
+            <div class="row g-3 text-center mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-3 bg-light border">
+                        <div class="small text-secondary fw-semibold">Điểm Năng lực</div>
+                        <div class="display-6 fw-bold text-primary" id="resOverall">@(Model.OverallScore?.ToString() ?? "--")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-3 bg-light border">
+                        <div class="small text-secondary fw-semibold">Vòng 1 (Code/Quiz)</div>
+                        <div class="display-6 fw-bold text-dark" id="resR1">@(Model.Round1Score?.ToString() ?? "—")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-3 bg-light border">
+                        <div class="small text-secondary fw-semibold">Vòng 2 (Chuyên sâu)</div>
+                        <div class="display-6 fw-bold text-dark" id="resR2">@(Model.Round2Score?.ToString() ?? "—")</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-3 bg-light border">
+                        <div class="small text-secondary fw-semibold">Điểm Toàn vẹn</div>
+                        <div class="display-6 fw-bold @(Model.IntegrityScore >= 80 ? "text-success" : (Model.IntegrityScore >= 50 ? "text-warning" : "text-danger"))" id="resIntegrity">@Model.IntegrityScore</div>
+                    </div>
+                </div>
+            </div>
+            <div id="eaResultBreakdown" class="mb-3"></div>
+            <div class="text-center">
+                <a href="/Interview/Practice" class="btn btn-outline-primary fw-bold">Quay về Phòng Phỏng vấn</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Khung Camera Giám thị cố định góc dưới phải trong lúc làm bài -->
+    <div id="eaProctorPip" class="ea-proctor-pip d-none">
+        <div class="px-2 py-1 d-flex align-items-center justify-content-between" style="font-size:0.72rem;background:#1e293b;">
+            <span class="fw-bold"><i class="fas fa-eye text-info me-1"></i>Giám thị AI (2 mặt)</span>
+            <span class="badge bg-success" id="eaCamDot">LIVE</span>
+        </div>
+        <video id="eaLiveVideo" class="ea-proctor-video" autoplay playsinline muted></video>
+        <div class="px-2 py-1 text-truncate" id="eaProctorStatusText" style="font-size:0.72rem;background:#0f172a;">Đang khởi động giám sát...</div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/tts-reader.js" asp-append-version="true"></script>
+<script src="~/js/enterprise-proctor.js" asp-append-version="true"></script>
+<script>
+(() => {
+    const assessmentId = @Model.Id;
+    const csrfToken = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(csrfToken));
+    const initialData = @Html.Raw(assessmentJson);
+    const isInitiallyDone = @(isAlreadySubmitted ? "true" : "false");
+
+    const allQuestions = Array.isArray(initialData.questions) ? initialData.questions : [];
+    const round1Qs = allQuestions.filter(q => q.roundNumber === 1);
+    const round2Qs = allQuestions.filter(q => q.roundNumber === 2);
+    const activeRounds = [];
+    if (round1Qs.length > 0) activeRounds.push({ num: 1, title: 'Vòng 1: Kỹ thuật & Live Code', questions: round1Qs });
+    if (round2Qs.length > 0) activeRounds.push({ num: 2, title: 'Vòng 2: Chuyên sâu & Tình huống (1-1)', questions: round2Qs });
+
+    let currentRoundIdx = 0;
+    let examStarted = false;
+    let examSubmitted = isInitiallyDone;
+    let cameraReady = false;
+    let faceVerified = false;
+    let noCameraMode = false;
+    let previewProbeTimer = null;
+    let micTestCleanup = null;
+    let proctor = null;
+
+    let remainSeconds = (initialData.timeLimitMinutes || 30) * 60;
+    let maxOutCount = initialData.maxOutCount || 3;
+    let maxOutSeconds = initialData.maxOutSeconds || 30;
+    let outCount = initialData.outOfFocusCount || 0;
+    let totalOutSeconds = initialData.totalOutSeconds || 0;
+    let integrityScore = initialData.integrityScore ?? 100;
+
+    let awayStartMs = null;
+    let awayTimer = null;
+    let examTimer = null;
+    const answersState = {};
+    let activeRec = null;
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    if ($('eaGateStructureSummary')) {
+        const parts = [];
+        if (round1Qs.length) parts.push(`Vòng 1 (${round1Qs.length} câu OA/Live Code)`);
+        if (round2Qs.length) parts.push(`Vòng 2 (${round2Qs.length} câu Chuyên sâu/Tự luận)`);
+        $('eaGateStructureSummary').textContent = parts.join(' → ') || '0 câu hỏi';
+    }
+
+    function updateStartBtnState() {
+        const allowNoCam = !!$('chkContinueNoCam')?.checked;
+        noCameraMode = allowNoCam && !faceVerified;
+        const deviceOk = (cameraReady && faceVerified) || allowNoCam;
+        if ($('btnStartAssessment')) {
+            $('btnStartAssessment').disabled = !(deviceOk && $('chkConsentProctor')?.checked);
+        }
+    }
+    $('chkConsentProctor')?.addEventListener('change', updateStartBtnState);
+    $('chkContinueNoCam')?.addEventListener('change', updateStartBtnState);
+
+    function showBanner(msg, tone) {
+        const el = $('eaAlertBanner');
+        if (!el) return;
+        el.className = `ea-alert-banner alert shadow-lg fw-bold mb-0 py-2 px-3 ${tone === 'danger' ? 'alert-danger' : 'alert-warning'}`;
+        el.innerHTML = `<i class="fas fa-exclamation-triangle me-2"></i>${esc(msg)}`;
+        el.style.display = 'block';
+        clearTimeout(el._t);
+        el._t = setTimeout(() => { el.style.display = 'none'; }, 5000);
+    }
+
+    async function sendProctoringEvent(evt) {
+        if (!examStarted || examSubmitted) return;
+        try {
+            const resp = await fetch(`/EnterpriseAssessment/LogProctoring/${assessmentId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrfToken },
+                body: JSON.stringify(evt)
+            });
+            const d = await resp.json();
+            if (d && typeof d.integrityScore === 'number') {
+                integrityScore = d.integrityScore;
+                if ($('eaIntegrityVal')) $('eaIntegrityVal').textContent = String(integrityScore);
+            }
+            if (d && d.forceAutoSubmit) {
+                await finishAndSubmit(evt.type === 'camera_lost' ? 'camera_lost' : 'max_out_count');
+            }
+        } catch {}
+    }
+
+    // Kiểm tra bật Camera & nhận diện đúng 1 khuôn mặt (phát hiện nắp che tối đen / thiếu cam)
+    $('btnCheckCamera')?.addEventListener('click', async () => {
+        if (previewProbeTimer) { clearInterval(previewProbeTimer); previewProbeTimer = null; }
+        if (proctor) { try { proctor.stop(); } catch {} proctor = null; }
+        cameraReady = false;
+        faceVerified = false;
+        $('eaCamCheckStatus').className = 'small text-info';
+        $('eaCamCheckStatus').textContent = 'Đang khởi động Camera & nhận diện khuôn mặt...';
+        if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-info text-dark'; $('eaFaceCheckBadge').textContent = 'Đang kiểm tra...'; }
+
+        try {
+            proctor = window.createEnterpriseProctor({
+                videoEl: $('eaPreviewVideo'),
+                onViolation: (v) => {
+                    if (noCameraMode) return;
+                    showBanner(v.detail, v.severity === 'critical' ? 'danger' : 'warning');
+                    sendProctoringEvent({
+                        type: v.type,
+                        severity: v.severity,
+                        penalty: v.penalty,
+                        detail: v.detail,
+                        outCount,
+                        snapshotDataUrl: v.snapshotDataUrl
+                    });
+                },
+                onStatusUpdate: (st) => {
+                    const pip = $('eaProctorPip');
+                    if (pip) {
+                        pip.classList.remove('tone-danger', 'tone-warning');
+                        if (st.tone === 'danger') pip.classList.add('tone-danger');
+                        else if (st.tone === 'warning') pip.classList.add('tone-warning');
+                    }
+                    if ($('eaProctorStatusText')) $('eaProctorStatusText').textContent = st.text;
+                },
+                onCameraLost: (reason) => {
+                    if (!examStarted || examSubmitted || noCameraMode) return;
+                    sendProctoringEvent({ type: 'camera_lost', severity: 'critical', penalty: 25, detail: reason, outCount });
+                    enterAwayLock('Camera đã bị ngắt giữa bài thi!', reason, 'camera_lost');
+                }
+            });
+            await proctor.initCameraAndModel();
+            cameraReady = true;
+
+            let failChecks = 0;
+            const runProbe = () => {
+                if (examStarted || !proctor) { clearInterval(previewProbeTimer); previewProbeTimer = null; return; }
+                const p = proctor.probePreviewFace();
+                if (p.faceCount === 1 && !p.blocked) {
+                    faceVerified = true;
+                    $('eaCamCheckStatus').className = 'small text-success fw-bold';
+                    $('eaCamCheckStatus').textContent = 'Đã nhận diện 1 khuôn mặt rõ nét! Camera sẵn sàng.';
+                    if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-success'; $('eaFaceCheckBadge').textContent = '✓ 1 khuôn mặt'; }
+                    $('eaNoCamFallbackBox')?.classList.add('d-none');
+                    updateStartBtnState();
+                } else if (p.faceCount >= 2) {
+                    faceVerified = false;
+                    $('eaCamCheckStatus').className = 'small text-danger fw-bold';
+                    $('eaCamCheckStatus').textContent = `Phát hiện ${p.faceCount} khuôn mặt! Vui lòng đảm bảo chỉ có 1 mình bạn trong khung hình.`;
+                    if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-danger'; $('eaFaceCheckBadge').textContent = `${p.faceCount} khuôn mặt`; }
+                    updateStartBtnState();
+                } else {
+                    failChecks++;
+                    faceVerified = false;
+                    $('eaCamCheckStatus').className = 'small text-warning fw-bold';
+                    $('eaCamCheckStatus').textContent = p.blocked
+                        ? 'Camera đang tối đen hoặc bị che nắp gạt vật lý! Hãy mở nắp che cam hoặc chọn tiếp tục không có Camera bên dưới.'
+                        : 'Chưa nhận diện được khuôn mặt — hãy ngồi chính diện và đủ sáng (hoặc chọn chế độ không Camera bên dưới).';
+                    if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-warning text-dark'; $('eaFaceCheckBadge').textContent = 'Chưa thấy mặt'; }
+                    if (failChecks >= 3) $('eaNoCamFallbackBox')?.classList.remove('d-none');
+                    updateStartBtnState();
+                }
+            };
+            runProbe();
+            previewProbeTimer = setInterval(runProbe, 700);
+        } catch (err) {
+            cameraReady = false;
+            faceVerified = false;
+            $('eaCamCheckStatus').className = 'small text-danger fw-bold';
+            $('eaCamCheckStatus').textContent = 'Không tìm thấy Camera hoặc chưa cấp quyền (' + (err.message || 'NotFoundError') + '). Bạn có thể cấp quyền lại hoặc tick tiếp tục không có Camera bên dưới.';
+            if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-danger'; $('eaFaceCheckBadge').textContent = 'Không có Cam'; }
+            $('eaNoCamFallbackBox')?.classList.remove('d-none');
+            updateStartBtnState();
+        }
+    });
+
+    // Kiểm tra Micro & thanh âm lượng realtime AudioContext/AnalyserNode
+    $('btnCheckMic')?.addEventListener('click', async () => {
+        if (micTestCleanup) { micTestCleanup(); micTestCleanup = null; return; }
+        if ($('eaMicStatus')) { $('eaMicStatus').className = 'small text-info'; $('eaMicStatus').textContent = 'Đang nghe thử...'; }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            const ctx = new Ctx();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            src.connect(analyser);
+            const buf = new Uint8Array(analyser.frequencyBinCount);
+            let rafId = null;
+            const loop = () => {
+                analyser.getByteFrequencyData(buf);
+                const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+                const pct = Math.min(100, Math.round(avg * 2.2));
+                if ($('eaMicLevelBar')) $('eaMicLevelBar').style.width = pct + '%';
+                rafId = requestAnimationFrame(loop);
+            };
+            loop();
+            if ($('eaMicStatus')) { $('eaMicStatus').className = 'small text-success fw-bold'; $('eaMicStatus').textContent = '✓ Micro tốt'; }
+            $('btnCheckMic').innerHTML = '<i class="fas fa-stop me-1"></i>Dừng Mic';
+            micTestCleanup = () => {
+                if (rafId) cancelAnimationFrame(rafId);
+                stream.getTracks().forEach(t => t.stop());
+                try { ctx.close(); } catch {}
+                if ($('eaMicLevelBar')) $('eaMicLevelBar').style.width = '0%';
+                $('btnCheckMic').innerHTML = '<i class="fas fa-microphone me-1"></i>Thử Mic';
+            };
+        } catch {
+            if ($('eaMicStatus')) { $('eaMicStatus').className = 'small text-warning fw-bold'; $('eaMicStatus').textContent = 'Không có Mic (gõ phím bình thường)'; }
+        }
+    });
+
+    // Nghe thử giọng đọc câu hỏi TTS trước khi vào phòng thi
+    $('btnTestTts')?.addEventListener('click', () => {
+        if (!window.SmartCvTts) return;
+        window.SmartCvTts.speak('Xin chào, hệ thống đọc câu hỏi đang hoạt động tốt. Chúc bạn hoàn thành tốt bài phỏng vấn.', {
+            endpoint: '/EnterpriseAssessment/SpeakText',
+            csrfToken,
+            gender: 'female',
+            rate: '+0%'
+        });
+    });
+
+    // Bắt đầu phiên thi: Bật Fullscreen 1 lần duy nhất xuyên suốt cả 2 vòng
+    $('btnStartAssessment')?.addEventListener('click', async () => {
+        $('eaGateError').classList.add('d-none');
+        try {
+            if (document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch {
+            $('eaGateError').textContent = 'Trình duyệt từ chối chế độ Toàn màn hình. Vui lòng cho phép Fullscreen để bắt đầu.';
+            $('eaGateError').classList.remove('d-none');
+            return;
+        }
+
+        const resp = await fetch(`/EnterpriseAssessment/Start/${assessmentId}`, {
+            method: 'POST',
+            headers: { 'RequestVerificationToken': csrfToken }
+        });
+        const d = await resp.json();
+        if (!resp.ok || !d.success) {
+            $('eaGateError').textContent = d.message || 'Không thể mở đề thi.';
+            $('eaGateError').classList.remove('d-none');
+            return;
+        }
+
+        remainSeconds = d.remainSeconds ?? remainSeconds;
+        maxOutCount = d.maxOutCount ?? maxOutCount;
+        maxOutSeconds = d.maxOutSeconds ?? maxOutSeconds;
+        outCount = d.outOfFocusCount ?? 0;
+        integrityScore = d.integrityScore ?? 100;
+        if ($('eaOutVal')) $('eaOutVal').textContent = String(outCount);
+        if ($('eaIntegrityVal')) $('eaIntegrityVal').textContent = String(integrityScore);
+
+        if (previewProbeTimer) { clearInterval(previewProbeTimer); previewProbeTimer = null; }
+        if (micTestCleanup) { micTestCleanup(); micTestCleanup = null; }
+
+        if (noCameraMode) {
+            if (proctor) { try { proctor.stop(); } catch {} proctor = null; }
+            $('eaConsentGate').classList.add('d-none');
+            $('eaExamWorkspace').classList.remove('d-none');
+            $('eaProctorPip').classList.add('d-none');
+            examStarted = true;
+            sendProctoringEvent({
+                type: 'no_camera_device',
+                severity: 'warning',
+                penalty: 10,
+                detail: 'Ứng viên thực hiện bài thi ở chế độ không có Camera (đã xác nhận trước khi vào đề để Nhà tuyển dụng cân nhắc).',
+                outCount
+            });
+        } else {
+            const liveVid = $('eaLiveVideo');
+            if (liveVid && $('eaPreviewVideo')?.srcObject) {
+                liveVid.srcObject = $('eaPreviewVideo').srcObject;
+                await liveVid.play();
+                if (proctor && typeof proctor.setVideoElement === 'function') {
+                    proctor.setVideoElement(liveVid);
+                }
+            }
+            $('eaConsentGate').classList.add('d-none');
+            $('eaExamWorkspace').classList.remove('d-none');
+            $('eaProctorPip').classList.remove('d-none');
+            examStarted = true;
+            if (proctor) proctor.start();
+        }
+        bindStrictProctoringListeners();
+        renderCurrentRound();
+        startMainCountdown();
+    });
+
+    function startMainCountdown() {
+        const updateTxt = () => {
+            const m = Math.floor(Math.max(0, remainSeconds) / 60);
+            const s = Math.max(0, remainSeconds) % 60;
+            if ($('eaTimerText')) $('eaTimerText').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        };
+        updateTxt();
+        examTimer = setInterval(async () => {
+            if (examSubmitted) return;
+            remainSeconds--;
+            updateTxt();
+            if (remainSeconds <= 0) {
+                clearInterval(examTimer);
+                await finishAndSubmit('time_up');
+            }
+        }, 1000);
+    }
+
+    // Luật rời màn hình cứng (đo thời gian thực bằng Date.now() chống browser throttle)
+    function enterAwayLock(title, desc, reasonKey) {
+        if (!examStarted || examSubmitted) return;
+        if (awayStartMs !== null) return;
+
+        outCount++;
+        if ($('eaOutVal')) $('eaOutVal').textContent = String(outCount);
+        awayStartMs = Date.now();
+
+        sendProctoringEvent({
+            type: reasonKey || 'out_of_focus',
+            severity: 'critical',
+            penalty: 15,
+            detail: `${title} (Lần ${outCount}/${maxOutCount}).`,
+            outCount,
+            snapshotDataUrl: proctor ? proctor.captureNow() : null
+        });
+
+        if (outCount >= maxOutCount) {
+            finishAndSubmit('max_out_count');
+            return;
+        }
+
+        $('eaLockTitle').textContent = title;
+        $('eaLockDesc').textContent = desc;
+        $('eaLockCounterNote').textContent = `Cảnh báo lần ${outCount}/${maxOutCount} (tính chung cho cả 2 vòng). Chạm ${maxOutCount} lần hoặc quá ${maxOutSeconds} giây hệ thống sẽ tự khóa & nộp bài!`;
+        $('eaLockOverlay').style.display = 'flex';
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+
+        const checkAway = () => {
+            if (awayStartMs === null || examSubmitted) return;
+            const elapsedSec = Math.floor((Date.now() - awayStartMs) / 1000);
+            const left = Math.max(0, maxOutSeconds - elapsedSec);
+            if ($('eaAwayCountdown')) $('eaAwayCountdown').textContent = String(left);
+            if (elapsedSec >= maxOutSeconds) {
+                clearInterval(awayTimer);
+                awayTimer = null;
+                totalOutSeconds += elapsedSec;
+                sendProctoringEvent({
+                    type: reasonKey || 'out_of_focus',
+                    severity: 'critical',
+                    penalty: 25,
+                    durationSeconds: elapsedSec,
+                    detail: `Rời màn hình quá giới hạn ${maxOutSeconds} giây (${elapsedSec}s) -> Tự động nộp bài.`,
+                    outCount
+                });
+                finishAndSubmit(reasonKey === 'camera_lost' ? 'camera_lost' : 'max_out_duration');
+            }
+        };
+        checkAway();
+        awayTimer = setInterval(checkAway, 400);
+    }
+
+    $('btnResumeFullscreen')?.addEventListener('click', async () => {
+        if (awayStartMs !== null) {
+            const elapsedSec = Math.floor((Date.now() - awayStartMs) / 1000);
+            if (elapsedSec >= maxOutSeconds) {
+                await finishAndSubmit('max_out_duration');
+                return;
+            }
+            totalOutSeconds += elapsedSec;
+        }
+        try {
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch {
+            return;
+        }
+        awayStartMs = null;
+        if (awayTimer) { clearInterval(awayTimer); awayTimer = null; }
+        $('eaLockOverlay').style.display = 'none';
+    });
+
+    function bindStrictProctoringListeners() {
+        document.addEventListener('fullscreenchange', () => {
+            if (!examStarted || examSubmitted) return;
+            if (!document.fullscreenElement) {
+                enterAwayLock('Bạn vừa thoát chế độ Toàn màn hình!', 'Quy chế bắt buộc giữ Toàn màn hình liên tục suốt cả 2 vòng.', 'exit_fullscreen');
+            }
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!examStarted || examSubmitted) return;
+            if (document.hidden) {
+                enterAwayLock('Phát hiện chuyển Tab / Ẩn cửa sổ thi!', `Vui lòng quay lại ngay trước khi hết ${maxOutSeconds} giây.`, 'out_of_focus');
+            } else if (awayStartMs !== null) {
+                const elapsedSec = Math.floor((Date.now() - awayStartMs) / 1000);
+                if (elapsedSec >= maxOutSeconds) {
+                    totalOutSeconds += elapsedSec;
+                    finishAndSubmit('max_out_duration');
+                }
+            }
+        });
+        window.addEventListener('blur', () => {
+            if (!examStarted || examSubmitted) return;
+            enterAwayLock('Mất tiêu điểm cửa sổ làm bài!', 'Phát hiện bạn chuyển sang ứng dụng/màn hình khác.', 'out_of_focus');
+        });
+
+        ['copy', 'cut', 'paste', 'contextmenu'].forEach(evName => {
+            document.addEventListener(evName, (e) => {
+                if (!examStarted || examSubmitted) return;
+                e.preventDefault();
+                showBanner(`Thao tác ${evName.toUpperCase()} bị khóa trong phòng phỏng vấn chính thức!`, 'danger');
+                sendProctoringEvent({
+                    type: 'clipboard_blocked',
+                    severity: 'warning',
+                    penalty: 6,
+                    detail: `Cố tình thực hiện thao tác bị cấm: ${evName}.`,
+                    outCount
+                });
+            });
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (!examStarted || examSubmitted) return;
+            if (proctor) proctor.markTypingActivity();
+            const key = (e.key || '').toLowerCase();
+            const isDevTools = e.key === 'F12' || (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(key)) || (e.ctrlKey && ['u', 'c', 'v', 'x'].includes(key));
+            if (isDevTools) {
+                e.preventDefault();
+                showBanner('Phím tắt hệ thống / DevTools / Sao chép đã bị vô hiệu hóa!', 'danger');
+                sendProctoringEvent({
+                    type: 'devtools_blocked',
+                    severity: 'warning',
+                    penalty: 8,
+                    detail: `Cố tình bấm phím tắt bị cấm (${e.ctrlKey ? 'Ctrl+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key}).`,
+                    outCount
+                });
+            }
+        });
+    }
+
+    function ensureAns(qid) {
+        if (!answersState[qid]) answersState[qid] = { questionId: qid, selectedOptionIndex: null, selectedBugLine: null, fixedCodeLine: '', textAnswer: '' };
+        return answersState[qid];
+    }
+
+    function renderCurrentRound() {
+        const round = activeRounds[currentRoundIdx];
+        if (!round) return;
+        $('eaRoundBadge').textContent = round.title;
+
+        $('eaRoundStepper').innerHTML = activeRounds.map((r, idx) => {
+            const cls = idx === currentRoundIdx ? 'bg-primary text-white' : (idx < currentRoundIdx ? 'bg-success text-white' : 'bg-light text-secondary border');
+            return `<span class="badge ${cls} px-3 py-2" style="font-size:0.8rem;">${idx < currentRoundIdx ? '✓ ' : ''}${esc(r.title)} (${r.questions.length} câu)</span>`;
+        }).join('<i class="fas fa-chevron-right text-secondary small"></i>');
+
+        const container = $('eaQuestionsContainer');
+        container.innerHTML = '';
+
+        round.questions.forEach((q, idx) => {
+            const ans = ensureAns(q.id);
+            const p = q.payload || {};
+            const card = document.createElement('div');
+            card.className = 'ea-card p-4 mb-3 ea-noselect';
+
+            let bodyHtml = '';
+            if (q.roundType === 'quiz') {
+                const opts = Array.isArray(p.options) ? p.options : [];
+                bodyHtml = `<div class="mt-3 d-grid gap-2">${opts.map((opt, oi) => `
+                    <label class="p-2 rounded-3 border d-flex align-items-center gap-2 ea-opt-row ${ans.selectedOptionIndex === oi ? 'is-picked' : ''}">
+                        <input type="radio" name="q_opt_${q.id}" value="${oi}" ${ans.selectedOptionIndex === oi ? 'checked' : ''} class="form-check-input mt-0">
+                        <span class="small">${String.fromCharCode(65 + oi)}. ${esc(opt)}</span>
+                    </label>
+                `).join('')}</div>`;
+            } else if (q.roundType === 'live_code') {
+                const lines = Array.isArray(p.codeLines) && p.codeLines.length > 0
+                    ? p.codeLines
+                    : String(p.mutatedSnippet || p.codeSnippet || '').split(/\r?\n/);
+                const startNo = p.startLineNumber || 1;
+                const opts = Array.isArray(p.options) ? p.options : [];
+                bodyHtml = `
+                    <div class="mt-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                            <span class="fw-bold text-danger"><i class="fas fa-bug me-1"></i>Bước 1: Click chọn đúng DÒNG CODE bị tiêm lỗi (${esc(p.filePath || '')} ${p.commitShaShort ? '@@' + esc(p.commitShaShort) : ''})</span>
+                            <span class="badge bg-dark" id="bugPickBadge_${q.id}">${ans.selectedBugLine ? 'Đã chọn dòng #' + ans.selectedBugLine : 'Chưa chọn dòng'}</span>
+                        </div>
+                        <div class="ea-code-box mb-3" id="codeBox_${q.id}">
+                            ${lines.map((ln, li) => `
+                                <div class="ea-code-line ${ans.selectedBugLine === (li + 1) ? 'selected-bug' : ''}" data-qid="${q.id}" data-line="${li + 1}">
+                                    <span class="ea-line-no">${startNo + li}</span>
+                                    <span class="ea-line-txt">${esc(ln)}</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-dark">Bước 2: Viết lại dòng code sửa đúng</label>
+                            <input type="text" class="form-control font-monospace small ea-text-input" data-qid="${q.id}" data-field="fixedCodeLine"
+                                   value="${esc(ans.fixedCodeLine || '')}" placeholder="Nhập chính xác dòng code sau khi sửa lỗi...">
+                        </div>
+                        <div>
+                            <div class="small fw-bold text-dark mb-1">Bước 3: Chọn nguyên nhân / hậu quả của lỗi trên</div>
+                            <div class="d-grid gap-2">${opts.map((opt, oi) => `
+                                <label class="p-2 rounded-3 border d-flex align-items-center gap-2 ea-opt-row ${ans.selectedOptionIndex === oi ? 'is-picked' : ''}">
+                                    <input type="radio" name="q_opt_${q.id}" value="${oi}" ${ans.selectedOptionIndex === oi ? 'checked' : ''} class="form-check-input mt-0">
+                                    <span class="small">${String.fromCharCode(65 + oi)}. ${esc(opt)}</span>
+                                </label>
+                            `).join('')}</div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                // Vòng 2: Tự luận 1-1 / Tình huống thực tế — chỉ hiển thị hộp code khi câu hỏi thực sự hỏi về hàm/tệp đó
+                const qLower = String(q.questionText || '').toLowerCase();
+                const symLower = String(p.symbolName || '').toLowerCase();
+                const fpName = String(p.filePath || '').split('/').pop().toLowerCase();
+                const fpStem = fpName.replace(/\.[^.]+$/, '');
+                const codeRelevant = Boolean(p.codeSnippet) && (
+                    (symLower.length >= 3 && qLower.includes(symLower)) ||
+                    (fpName.length >= 4 && qLower.includes(fpName)) ||
+                    (fpStem.length >= 4 && qLower.includes(fpStem)) ||
+                    /đoạn mã|đoạn code|hàm |phương thức|method|function|endpoint|truy vấn|query/i.test(qLower)
+                );
+                const codeSnipHtml = codeRelevant ? `
+                    <div class="ea-code-box mt-2 mb-3">
+                        <div class="px-3 py-1 d-flex justify-content-between align-items-center" style="background:#1e293b;font-size:0.76rem;">
+                            <span class="text-info fw-bold"><i class="fab fa-github me-1"></i>${esc(p.filePath || '')} (${esc(p.lineRange || '')}) ${p.commitShaShort ? '@@' + esc(p.commitShaShort) : ''}</span>
+                            <span class="text-secondary">Mã nguồn thật từ GitHub của bạn</span>
+                        </div>
+                        <pre class="m-0 p-3 text-light" style="max-height:210px;overflow:auto;"><code>${esc(p.codeSnippet)}</code></pre>
+                    </div>
+                ` : '';
+                bodyHtml = `
+                    ${codeSnipHtml}
+                    <div class="mt-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                            <label class="small fw-bold text-dark mb-0">Câu trả lời của bạn (gõ hoặc bấm Micro để nói)</label>
+                            <button type="button" class="btn btn-sm btn-outline-danger fw-bold ea-mic-btn" data-qid="${q.id}">
+                                <i class="fas fa-microphone me-1"></i><span>Nói trả lời (Micro)</span>
+                            </button>
+                        </div>
+                        <textarea rows="5" class="form-control ea-text-input" data-qid="${q.id}" data-field="textAnswer"
+                                  placeholder="Trình bày rõ ràng bối cảnh, giải pháp kỹ thuật, các trường hợp biên và kết quả...">${esc(ans.textAnswer || '')}</textarea>
+                    </div>
+                `;
+            }
+
+            const srcBadge = q.sourceType === 'github_live_code' ? 'Live Code từ GitHub'
+                : (q.sourceType === 'github_qa' ? 'Xoáy Code GitHub'
+                : (q.sourceType === 'cv_deep' ? 'Đào sâu CV' : 'Câu hỏi Doanh nghiệp'));
+
+            card.innerHTML = `
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-dark">Câu ${idx + 1}/${round.questions.length}</span>
+                        <span class="badge bg-primary-subtle text-primary fw-bold">${esc(q.roundTypeLabel)}</span>
+                        <span class="badge bg-light text-secondary border">${srcBadge}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold ea-tts-btn" data-qtext="${esc(q.questionText)}">
+                        <i class="fas fa-volume-up me-1"></i>Nghe câu hỏi
+                    </button>
+                </div>
+                <div class="fw-semibold text-dark" style="font-size:1rem;line-height:1.55;white-space:pre-line;">${esc(q.questionText)}</div>
+                ${bodyHtml}
+            `;
+            container.appendChild(card);
+        });
+
+        container.querySelectorAll('.ea-code-line').forEach(el => {
+            el.addEventListener('click', () => {
+                const qid = Number(el.dataset.qid);
+                const lineNo = Number(el.dataset.line);
+                ensureAns(qid).selectedBugLine = lineNo;
+                container.querySelectorAll(`#codeBox_${qid} .ea-code-line`).forEach(x => x.classList.remove('selected-bug'));
+                el.classList.add('selected-bug');
+                const badge = $(`bugPickBadge_${qid}`);
+                if (badge) badge.textContent = `Đã chọn dòng #${lineNo}`;
+            });
+        });
+
+        container.querySelectorAll('input[type="radio"]').forEach(rb => {
+            rb.addEventListener('change', () => {
+                const qid = Number(rb.name.replace('q_opt_', ''));
+                ensureAns(qid).selectedOptionIndex = Number(rb.value);
+                document.querySelectorAll(`input[name="${rb.name}"]`).forEach(x => {
+                    x.closest('label')?.classList.toggle('is-picked', x.checked);
+                });
+            });
+        });
+
+        // Gõ văn bản + Keystroke Burst Detector chống extension bơm chữ vượt khóa dán
+        container.querySelectorAll('.ea-text-input').forEach(inp => {
+            let lastLen = (inp.value || '').length;
+            let lastAt = Date.now();
+            inp.addEventListener('input', () => {
+                if (proctor) proctor.markTypingActivity();
+                const qid = Number(inp.dataset.qid);
+                const field = inp.dataset.field;
+                const val = inp.value || '';
+                ensureAns(qid)[field] = val;
+
+                const now = Date.now();
+                const delta = val.length - lastLen;
+                if (delta > 60 && (now - lastAt) < 800 && !inp.dataset.fromVoice) {
+                    showBanner('Phát hiện chèn đột ngột lượng lớn văn bản bất thường!', 'danger');
+                    sendProctoringEvent({
+                        type: 'keystroke_burst',
+                        severity: 'critical',
+                        penalty: 15,
+                        detail: `Phát hiện chèn đột ngột +${delta} ký tự trong ${now - lastAt}ms (nghi vấn vượt khóa dán).`,
+                        outCount
+                    });
+                }
+                inp.dataset.fromVoice = '';
+                lastLen = val.length;
+                lastAt = now;
+            });
+        });
+
+        // TTS đọc câu hỏi song ngữ Việt-Anh 0ms
+        container.querySelectorAll('.ea-tts-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (!window.SmartCvTts) return;
+                container.querySelectorAll('.ea-tts-btn').forEach(b => {
+                    b.innerHTML = '<i class="fas fa-volume-up me-1"></i>Nghe câu hỏi';
+                });
+                window.SmartCvTts.speak(btn.dataset.qtext || '', {
+                    endpoint: '/EnterpriseAssessment/SpeakText',
+                    csrfToken,
+                    gender: $('eaTtsGender')?.value || 'female',
+                    rate: $('eaTtsRate')?.value || '+0%',
+                    onLoading: () => { btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Đang tải...'; },
+                    onStart: () => { btn.innerHTML = '<i class="fas fa-volume-up me-1"></i>Đang đọc...'; },
+                    onEnd: () => { btn.innerHTML = '<i class="fas fa-volume-up me-1"></i>Nghe câu hỏi'; }
+                });
+            });
+        });
+
+        container.querySelectorAll('.ea-mic-btn').forEach(btn => {
+            btn.addEventListener('click', () => toggleVoiceForQuestion(Number(btn.dataset.qid), btn));
+        });
+
+        const hasNextRound = currentRoundIdx < activeRounds.length - 1;
+        $('btnNextRound').classList.toggle('d-none', !hasNextRound);
+        $('btnSubmitFinal').classList.toggle('d-none', hasNextRound);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    $('btnStopTts')?.addEventListener('click', () => {
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+        document.querySelectorAll('.ea-tts-btn').forEach(b => {
+            b.innerHTML = '<i class="fas fa-volume-up me-1"></i>Nghe câu hỏi';
+        });
+    });
+
+    // Preload ngầm toàn bộ âm thanh câu hỏi ngay lúc chuẩn bị để bấm Nghe phát tức thì 0ms
+    function preloadAllQuestionAudio() {
+        if (!window.SmartCvTts || !window.SmartCvTts.preload || !allQuestions.length) return;
+        const texts = allQuestions.map(q => q.questionText || '').filter(Boolean);
+        window.SmartCvTts.preload(texts, {
+            endpoint: '/EnterpriseAssessment/SpeakText',
+            csrfToken,
+            gender: $('eaTtsGender')?.value || 'female'
+        });
+    }
+    $('eaTtsGender')?.addEventListener('change', preloadAllQuestionAudio);
+    setTimeout(preloadAllQuestionAudio, 600);
+
+    async function toggleVoiceForQuestion(qid, btn) {
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+        if (activeRec && activeRec.qid === qid) {
+            activeRec.stop();
+            return;
+        }
+        if (activeRec) activeRec.stop();
+
+        const textarea = document.querySelector(`textarea[data-qid="${qid}"]`);
+        if (!textarea) return;
+
+        // Ưu tiên Web Speech API 0ms nếu hỗ trợ, fallback MediaRecorder -> Groq Whisper trên server
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRec) {
+            try {
+                const rec = new SpeechRec();
+                rec.lang = 'vi-VN';
+                rec.continuous = true;
+                rec.interimResults = false;
+                rec.onresult = (e) => {
+                    let appended = '';
+                    for (let i = e.resultIndex; i < e.results.length; i++) {
+                        if (e.results[i].isFinal) appended += e.results[i][0].transcript + ' ';
+                    }
+                    if (appended.trim()) {
+                        textarea.dataset.fromVoice = '1';
+                        textarea.value = (textarea.value ? textarea.value + ' ' : '') + appended.trim();
+                        ensureAns(qid).textAnswer = textarea.value;
+                    }
+                };
+                rec.onend = () => {
+                    btn.className = 'btn btn-sm btn-outline-danger fw-bold ea-mic-btn';
+                    btn.innerHTML = '<i class="fas fa-microphone me-1"></i><span>Nói trả lời (Micro)</span>';
+                    activeRec = null;
+                };
+                rec.onerror = () => {
+                    try { rec.stop(); } catch {}
+                };
+                rec.start();
+                btn.className = 'btn btn-sm btn-danger fw-bold ea-mic-btn';
+                btn.innerHTML = '<i class="fas fa-stop me-1"></i><span>Dừng ghi âm</span>';
+                activeRec = { qid, stop: () => { try { rec.stop(); } catch {} } };
+                return;
+            } catch {}
+        }
+
+        // Fallback ghi âm MediaRecorder -> Groq Whisper trên server
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const chunks = [];
+            const mr = new MediaRecorder(stream);
+            mr.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+            mr.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                btn.className = 'btn btn-sm btn-outline-danger fw-bold ea-mic-btn';
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Đang nhận dạng...';
+                try {
+                    const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+                    const fd = new FormData();
+                    fd.append('audio', blob, 'answer.webm');
+                    const r = await fetch(`/EnterpriseAssessment/TranscribeVoice/${assessmentId}`, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': csrfToken },
+                        body: fd
+                    });
+                    const d = await r.json();
+                    if (d && d.success && d.text) {
+                        textarea.dataset.fromVoice = '1';
+                        textarea.value = (textarea.value ? textarea.value + ' ' : '') + d.text.trim();
+                        ensureAns(qid).textAnswer = textarea.value;
+                    } else {
+                        showBanner(d?.message || 'Chưa nhận dạng được giọng nói, hãy nói gần micro hơn hoặc gõ phím.', 'warning');
+                    }
+                } catch {}
+                btn.innerHTML = '<i class="fas fa-microphone me-1"></i><span>Nói trả lời (Micro)</span>';
+                activeRec = null;
+            };
+            mr.start();
+            btn.className = 'btn btn-sm btn-danger fw-bold ea-mic-btn';
+            btn.innerHTML = '<i class="fas fa-stop me-1"></i><span>Dừng ghi âm</span>';
+            activeRec = { qid, stop: () => { if (mr.state === 'recording') mr.stop(); } };
+        } catch {
+            showBanner('Không truy cập được Micro — bạn có thể tiếp tục gõ bàn phím bình thường.', 'warning');
+        }
+    }
+
+    // Chuyển vòng ngay trên cùng trang (KHÔNG thoát Fullscreen, KHÔNG chặn điểm qua vòng)
+    $('btnNextRound')?.addEventListener('click', () => {
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+        if (activeRec) activeRec.stop();
+        currentRoundIdx++;
+        renderCurrentRound();
+    });
+
+    $('btnSubmitFinal')?.addEventListener('click', async () => {
+        if (!confirm('Xác nhận nộp toàn bộ bài phỏng vấn Online gửi về Doanh nghiệp?')) return;
+        await finishAndSubmit('candidate_submit');
+    });
+
+    async function finishAndSubmit(reason) {
+        if (examSubmitted) return;
+        examSubmitted = true;
+        if (examTimer) clearInterval(examTimer);
+        if (awayTimer) clearInterval(awayTimer);
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+        if (activeRec) activeRec.stop();
+        if (proctor) proctor.stop();
+
+        $('eaLockOverlay').style.display = 'none';
+        $('eaProctorPip').classList.add('d-none');
+        if ($('btnSubmitFinal')) {
+            $('btnSubmitFinal').disabled = true;
+            $('btnSubmitFinal').innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang chấm điểm &amp; gửi kết quả...';
+        }
+
+        const payload = {
+            submitReason: reason || 'candidate_submit',
+            outOfFocusCount: outCount,
+            totalOutSeconds,
+            answers: allQuestions.map(q => ensureAns(q.id))
+        };
+
+        try {
+            const resp = await fetch(`/EnterpriseAssessment/Submit/${assessmentId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrfToken },
+                body: JSON.stringify(payload)
+            });
+            const d = await resp.json();
+            if (document.fullscreenElement && document.exitFullscreen) {
+                try { await document.exitFullscreen(); } catch {}
+            }
+            $('eaExamWorkspace').classList.add('d-none');
+            $('eaResultScreen').classList.remove('d-none');
+            const a = d.assessment || {};
+            $('resOverall').textContent = a.overallScore ?? '--';
+            $('resR1').textContent = a.round1Score ?? '—';
+            $('resR2').textContent = a.round2Score ?? '—';
+            $('resIntegrity').textContent = a.integrityScore ?? integrityScore;
+            if (reason === 'max_out_count' || reason === 'max_out_duration' || reason === 'camera_lost') {
+                $('eaResultIcon').innerHTML = '<i class="fas fa-exclamation-circle text-danger"></i>';
+                $('eaResultTitle').textContent = 'Bài phỏng vấn đã tự động khóa & nộp do vi phạm quy chế màn hình/camera';
+            }
+            if (Array.isArray(a.questions) && a.questions.length > 0 && $('eaResultBreakdown')) {
+                $('eaResultBreakdown').innerHTML = a.questions.map((q, i) => `
+                    <div class="p-3 mb-2 rounded-3 border bg-light small">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <strong>Câu ${i + 1} · ${esc(q.roundTypeLabel)}</strong>
+                            <span class="badge ${(q.aiScore ?? 0) >= 70 ? 'bg-success' : ((q.aiScore ?? 0) >= 40 ? 'bg-warning text-dark' : 'bg-danger')}">${q.aiScore ?? 0}/100</span>
+                        </div>
+                        <div class="text-secondary">${esc(q.aiFeedback || '')}</div>
+                    </div>`).join('');
+            }
+        } catch {
+            alert('Đã ghi nhận nộp bài. Đang tải lại kết quả...');
+            location.reload();
+        }
+    }
+})();
+</script>
+}

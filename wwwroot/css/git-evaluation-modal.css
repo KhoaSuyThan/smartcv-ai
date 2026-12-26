@@ -17,7 +17,7 @@
 }
 
 .scv-git-dialog {
-    width: 800px;
+    width: 1040px;
     max-width: 96vw;
     max-height: 92vh;
     background: #ffffff;
@@ -28,6 +28,12 @@
     flex-direction: column;
     overflow: hidden;
     border: 1px solid #e2e8f0;
+    transition: width 0.2s ease, max-width 0.2s ease, height 0.2s ease;
+}
+
+.scv-git-dialog.is-modal-expanded {
+    width: min(1380px, 96vw) !important;
+    height: 92vh;
 }
 
 .scv-git-header {
@@ -165,8 +171,137 @@
 }
 
 /* =========================================================================
+   THẾ HỆ 2: TIẾN TRÌNH COMMIT, STYLOMETRY, AST EVIDENCE & LIVE CODE (PHẦN III)
+   ========================================================================= */
+.scv-git-dialog {
+    width: 920px;
+}
+
+.scv-git-evo-metric {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 10px;
+}
+
+.scv-git-evo-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 112px;
+    padding: 10px 8px 4px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow-x: auto;
+}
+
+.scv-git-evo-bar-col {
+    flex: 1 1 28px;
+    min-width: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    height: 100%;
+    gap: 3px;
+}
+
+.scv-git-evo-bar-fill {
+    width: 100%;
+    max-width: 26px;
+    min-height: 6px;
+    border-radius: 5px 5px 2px 2px;
+    background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+    transition: height 0.25s ease;
+}
+
+.scv-git-evo-bar-count {
+    font-size: 10px;
+    font-weight: 700;
+    color: #334155;
+    line-height: 1;
+}
+
+.scv-git-evo-bar-date {
+    font-size: 9.5px;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.scv-git-code-box {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: Consolas, 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    overflow-x: auto;
+    max-height: 230px;
+    margin: 6px 0 0;
+}
+
+.scv-git-code-line {
+    display: flex;
+    gap: 10px;
+    white-space: pre;
+    padding: 1px 4px;
+    border-radius: 4px;
+}
+
+.scv-git-code-line.is-bug-highlight {
+    background: rgba(239, 68, 68, 0.25);
+    border-left: 3px solid #ef4444;
+}
+
+.scv-git-code-ln {
+    color: #64748b;
+    min-width: 28px;
+    text-align: right;
+    user-select: none;
+}
+
+.scv-git-livecode-card {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.scv-git-livecode-head {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 14px;
+}
+
+.scv-git-live-mode-active .scv-hr-private-note {
+    display: none !important;
+}
+
+/* =========================================================================
    DARK MODE OVERRIDES ([data-bs-theme="dark"])
    ========================================================================= */
+[data-bs-theme="dark"] .scv-git-evo-metric,
+[data-bs-theme="dark"] .scv-git-evo-chart,
+[data-bs-theme="dark"] .scv-git-livecode-head {
+    background: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .scv-git-livecode-card {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .scv-git-evo-bar-count {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .scv-git-evo-bar-date {
+    color: #94a3b8;
+}
 [data-bs-theme="dark"] .scv-git-dialog {
     background: #0f172a;
     color: #f1f5f9;

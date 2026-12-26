@@ -220,6 +220,7 @@
 
 @section Scripts {
     <script src="~/js/canvas-studio/canvas-data-adapter.js" asp-append-version="true"></script>
+    <script src="~/js/canvas-studio/studio-rich-text.js" asp-append-version="true"></script>
     <script src="~/js/canvas-studio/canvas-blueprint-engine.js" asp-append-version="true"></script>
     <script>
         (async function () {
@@ -363,7 +364,13 @@
                         if (el.padding || st.padding) node.style.padding = el.padding || st.padding;
                         node.style.whiteSpace = 'pre-wrap';
                         node.style.wordBreak = 'break-word';
-                        node.textContent = (el.text ?? el.content ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                        if (window.StudioRichText && typeof window.StudioRichText.renderElementContent === 'function') {
+                            window.StudioRichText.renderElementContent(node, el, {
+                                fontFallback: "'Inter', 'Noto Sans', sans-serif"
+                            });
+                        } else {
+                            node.textContent = (el.text ?? el.content ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+                        }
                     } else if (el.type === 'shape') {
                         const shapeType = (el.shapeType || 'rectangle').toLowerCase();
                         const fill = el.fill || st.fill || el.backgroundColor || st.backgroundColor || 'transparent';

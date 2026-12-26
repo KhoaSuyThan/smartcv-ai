@@ -381,6 +381,41 @@
                                                 </p>
                                             }
                                         </div>
+                                        @{
+                                            DoAnCS.Services.InterviewCodeEvidenceContext? msgCodeCtx = null;
+                                            if (!string.IsNullOrWhiteSpace(m.ChoicesJson) && m.ChoicesJson.TrimStart().StartsWith("{"))
+                                            {
+                                                try
+                                                {
+                                                    var ceObj = Newtonsoft.Json.Linq.JObject.Parse(m.ChoicesJson)["codeEvidence"];
+                                                    if (ceObj != null)
+                                                        msgCodeCtx = ceObj.ToObject<DoAnCS.Services.InterviewCodeEvidenceContext>();
+                                                }
+                                                catch { }
+                                            }
+                                        }
+                                        @if (msgCodeCtx != null && !string.IsNullOrWhiteSpace(msgCodeCtx.CodeSnippet))
+                                        {
+                                            <div class="code-evidence-card mt-2 rounded-3 overflow-hidden border">
+                                                <div class="code-evidence-head d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-1.5">
+                                                    <span class="small fw-semibold">
+                                                        <i class="fab fa-github me-1"></i>@msgCodeCtx.Repo
+                                                        @if (!string.IsNullOrWhiteSpace(msgCodeCtx.CommitShaShort))
+                                                        {
+                                                            <code class="ms-1 px-1 rounded bg-dark text-info" style="font-size:0.72rem;">@@@msgCodeCtx.CommitShaShort</code>
+                                                        }
+                                                        <span class="ms-1 text-muted">· @msgCodeCtx.FilePath (@msgCodeCtx.LineRange)</span>
+                                                    </span>
+                                                    @if (!string.IsNullOrWhiteSpace(msgCodeCtx.BlobUrl))
+                                                    {
+                                                        <a href="@msgCodeCtx.BlobUrl" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:0.72rem;">
+                                                            <i class="fas fa-external-link-alt me-1"></i>Xem dòng gốc
+                                                        </a>
+                                                    }
+                                                </div>
+                                                <pre class="code-evidence-pre m-0 p-2.5"><code>@msgCodeCtx.CodeSnippet</code></pre>
+                                            </div>
+                                        }
                                         <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light">
                                             <span class="badge bg-light text-secondary border" style="font-size: 0.65rem;">
                                                 <i class="fas fa-microchip me-1"></i>@(m.AiProvider == "local_qwen_3b" ? "Local AI (Qwen 2.5 3B)" : (m.AiProvider == "cloud_gemini" ? "Cloud AI (Gemini)" : (m.AiProvider == "cloud_groq" ? "Cloud AI (Groq)" : (!string.IsNullOrWhiteSpace(m.AiProvider) && m.AiProvider != "system_template" ? m.AiProvider : "System AI"))))
@@ -644,6 +679,21 @@
                                         </div>
                                     </div>
                                 }
+                                else
+                                {
+                                    @* SMARTCV-79: Thẻ trạng thái AI đang chấm điểm STAR chạy ngầm (không chặn mạch trả lời câu tiếp theo) *@
+                                    <div class="d-flex align-items-start gap-2 max-w-85 mb-3 scv-pending-grade-card" data-pending-msg-id="@m.MessageID">
+                                        <div class="bg-primary text-white rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 34px; height: 34px; font-size: 0.85rem;">
+                                            <i class="fas fa-robot"></i>
+                                        </div>
+                                        <div class="p-3 rounded-4 bg-white shadow-sm border border-primary border-opacity-25 scv-pending-grade-box" style="border-top-left-radius: 0 !important; max-width: 90%;">
+                                            <div class="d-flex align-items-center gap-2 small text-primary fw-semibold">
+                                                <span class="spinner-border spinner-border-sm" role="status"></span>
+                                                <span>AI đang chấm điểm STAR chạy ngầm... Bạn có thể trả lời tiếp câu kế tiếp ngay bên dưới.</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
                             }
                         }
                     </div>
@@ -701,8 +751,16 @@
                                     <span id="voiceStatusSr" class="visually-hidden" aria-live="polite">Chế độ nhập giọng nói đang tắt.</span>
                                 </div>
                                 <div class="d-flex align-items-center gap-2 ms-auto">
+                                    <label for="ttsRateSelect" class="text-muted small d-none d-md-inline mb-0" style="font-size: 0.75rem;" title="Tốc độ đọc câu hỏi AI">
+                                        <i class="fas fa-volume-up me-1"></i>Tốc độ đọc:
+                                    </label>
+                                    <select id="ttsRateSelect" class="form-select form-select-sm py-0 px-2" style="width: auto; font-size: 0.75rem; height: 24px;" aria-label="Tốc độ đọc câu hỏi">
+                                        <option value="-10%">0.9x</option>
+                                        <option value="+0%" selected>1.0x</option>
+                                        <option value="+15%">1.15x</option>
+                                    </select>
                                     <span class="text-muted small d-none d-sm-inline" style="font-size: 0.75rem;">
-                                        <i class="fas fa-language me-1"></i>Ngôn ngữ giọng nói:
+                                        <i class="fas fa-language me-1"></i>Ngôn ngữ:
                                     </span>
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Ngôn ngữ giọng nói">
                                         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold active" id="btnVoiceLangVi" title="Tiếng Việt (vi-VN)">VI</button>
@@ -2540,6 +2598,36 @@
         background-color: #334155;
     }
 
+    /* Thẻ đoạn mã nguồn thật từ GitHub/GitLab trong câu hỏi vấn đáp Vòng 2 (Phần III - 3A) */
+    .code-evidence-card {
+        border-color: #cbd5e1 !important;
+        background: #f8fafc;
+    }
+    .code-evidence-head {
+        background: #f1f5f9;
+        border-bottom: 1px solid #cbd5e1;
+        color: #1e293b;
+        font-size: 0.78rem;
+    }
+    .code-evidence-pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        font-size: 0.76rem;
+        line-height: 1.48;
+        max-height: 220px;
+        overflow: auto;
+        font-family: Consolas, 'JetBrains Mono', monospace;
+    }
+    [data-bs-theme="dark"] .code-evidence-card {
+        border-color: #334155 !important;
+        background: #0f172a;
+    }
+    [data-bs-theme="dark"] .code-evidence-head {
+        background: #1e293b;
+        border-bottom-color: #334155;
+        color: #f1f5f9;
+    }
+
     [data-bs-theme="dark"] #voiceControlBar {
         color: #cbd5e1 !important;
     }
@@ -2733,6 +2821,7 @@
     <script src="~/js/interview-webcam.js" asp-append-version="true"></script>
     <script src="~/js/filler-word-analyzer.js" asp-append-version="true"></script>
     <script src="~/js/speech-wpm-analyzer.js" asp-append-version="true"></script>
+    <script src="~/js/tts-reader.js" asp-append-version="true"></script>
     @if (Model.Status == 1 && emotionSessionSummary != null && emotionSessionSummary.TotalSamples > 0)
     {
         <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
@@ -3578,8 +3667,37 @@
                 }
             }
 
-            // Dừng phát âm thanh (TTS)
+            function getTtsCsrfToken() {
+                var tokenInput = document.querySelector('#chatForm input[name="__RequestVerificationToken"]')
+                    || document.querySelector('input[name="__RequestVerificationToken"]');
+                return tokenInput ? tokenInput.value : '';
+            }
+
+            function getSelectedTtsRate() {
+                var rateSel = document.getElementById('ttsRateSelect');
+                var val = rateSel ? rateSel.value : '+0%';
+                return (val === '-10%' || val === '+15%') ? val : '+0%';
+            }
+
+            function resetSpeakingButtonUi() {
+                if (currentSpeakingBtn) {
+                    currentSpeakingBtn.classList.remove('speaking');
+                    currentSpeakingBtn.removeAttribute('disabled');
+                    currentSpeakingBtn.setAttribute('aria-pressed', 'false');
+                    var icon = currentSpeakingBtn.querySelector('.voice-tts-icon');
+                    var label = currentSpeakingBtn.querySelector('.voice-tts-label');
+                    if (icon) icon.className = 'fas fa-volume-up voice-tts-icon';
+                    if (label) label.textContent = 'Nghe';
+                    currentSpeakingBtn = null;
+                }
+            }
+
+            // Dừng phát âm thanh (TTS) — đồng bộ cả SmartCvTts 2 tầng lẫn audio dự phòng
             function stopSpeaking() {
+                if (window.SmartCvTts && typeof window.SmartCvTts.stop === 'function') {
+                    window.SmartCvTts.stop();
+                }
+
                 // 1. Hủy request fetch nếu đang tải âm thanh
                 if (currentAbortController) {
                     try { currentAbortController.abort(); } catch (e) {}
@@ -3609,16 +3727,7 @@
                 }
 
                 // 5. Khôi phục giao diện nút bấm
-                if (currentSpeakingBtn) {
-                    currentSpeakingBtn.classList.remove('speaking');
-                    currentSpeakingBtn.removeAttribute('disabled');
-                    currentSpeakingBtn.setAttribute('aria-pressed', 'false');
-                    var icon = currentSpeakingBtn.querySelector('.voice-tts-icon');
-                    var label = currentSpeakingBtn.querySelector('.voice-tts-label');
-                    if (icon) icon.className = 'fas fa-volume-up voice-tts-icon';
-                    if (label) label.textContent = 'Nghe';
-                    currentSpeakingBtn = null;
-                }
+                resetSpeakingButtonUi();
             }
 
             // Fallback sang Web Speech API (Chỉ dùng khi máy có giọng locale tiếng Việt chuẩn)
@@ -3659,15 +3768,26 @@
                 window.speechSynthesis.speak(utterance);
             }
 
-            // Phát đọc câu hỏi bằng Neural TTS qua ASP.NET Proxy -> FastAPI Edge-TTS
+            // Tải ngầm trước âm thanh câu hỏi (2 luồng song song) để bấm Nghe phát tức thì 0ms
+            function preloadQuestions(rawTexts) {
+                if (!window.SmartCvTts || typeof window.SmartCvTts.preload !== 'function') return;
+                var list = Array.isArray(rawTexts) ? rawTexts : [rawTexts];
+                list = list.map(function (t) { return String(t || '').trim(); }).filter(function (t) { return t.length >= 2; });
+                if (!list.length) return;
+                window.SmartCvTts.preload(list, {
+                    endpoint: '/Interview/SpeakQuestion',
+                    csrfToken: getTtsCsrfToken(),
+                    gender: 'female'
+                }).catch(function () {});
+            }
+
+            // Phát đọc câu hỏi bằng Neural TTS 2 tầng qua SmartCvTts (Edge Neural IPv4 -> Google TTS -> Browser vi-*)
             function speakQuestion(text, btnElement) {
-                // Nếu đang phát hoặc đang tải chính nút này -> Dừng lại (Toggle)
                 if (currentSpeakingBtn === btnElement) {
                     stopSpeaking();
                     return;
                 }
 
-                // Dừng câu hỏi cũ trước khi phát câu mới
                 stopSpeaking();
 
                 var cleanText = (text || '').trim();
@@ -3684,86 +3804,42 @@
 
                 var icon = btnElement.querySelector('.voice-tts-icon');
                 var label = btnElement.querySelector('.voice-tts-label');
+
+                if (window.SmartCvTts && typeof window.SmartCvTts.speak === 'function') {
+                    window.SmartCvTts.speak(cleanText, {
+                        endpoint: '/Interview/SpeakQuestion',
+                        csrfToken: getTtsCsrfToken(),
+                        gender: 'female',
+                        rate: getSelectedTtsRate(),
+                        onLoading: function () {
+                            if (currentSpeakingBtn === btnElement) {
+                                if (icon) icon.className = 'fas fa-spinner fa-spin voice-tts-icon';
+                                if (label) label.textContent = 'Đang tải...';
+                            }
+                        },
+                        onStart: function () {
+                            if (currentSpeakingBtn === btnElement) {
+                                if (icon) icon.className = 'fas fa-stop voice-tts-icon';
+                                if (label) label.textContent = 'Dừng';
+                            }
+                        },
+                        onUnavailable: function (reason) {
+                            if (reason === 'no_vi_voice') {
+                                alert('Dịch vụ đọc câu hỏi trực tuyến tạm thời không khả dụng và thiết bị chưa có gói giọng tiếng Việt. Vui lòng đọc câu hỏi trên màn hình.');
+                            }
+                        },
+                        onEnd: function () {
+                            if (currentSpeakingBtn === btnElement) {
+                                resetSpeakingButtonUi();
+                            }
+                        }
+                    });
+                    return;
+                }
+
                 if (icon) icon.className = 'fas fa-spinner fa-spin voice-tts-icon';
                 if (label) label.textContent = 'Đang tải...';
-
-                var ttsLang = btnElement.getAttribute('data-tts-lang') || 'vi-VN';
-                // Chọn giọng: Tiếng Việt dùng Hoài My Neural, Tiếng Anh dùng Jenny Neural
-                var voiceId = ttsLang.startsWith('en') ? 'en-US-JennyNeural' : 'vi-VN-HoaiMyNeural';
-
-                var tokenInput = document.querySelector('#chatForm input[name="__RequestVerificationToken"]');
-                var tokenVal = tokenInput ? tokenInput.value : '';
-
-                currentAbortController = new AbortController();
-
-                var synthesizeUrl = '/Interview/SynthesizeSpeech?sessionId=@Model.SessionID';
-
-                fetch(synthesizeUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'RequestVerificationToken': tokenVal
-                    },
-                    body: JSON.stringify({
-                        text: cleanText,
-                        voice: voiceId,
-                        rate: '+0%'
-                    }),
-                    signal: currentAbortController.signal
-                })
-                .then(function (res) {
-                    if (!res.ok) {
-                        return res.json().then(function (errData) {
-                            throw new Error(errData.message || 'Lỗi tạo giọng đọc trực tuyến');
-                        }).catch(function () {
-                            throw new Error('Máy chủ phản hồi mã lỗi HTTP ' + res.status);
-                        });
-                    }
-
-                    // Đọc thông tin đo đạc hiệu năng và trạng thái Cache từ Server
-                    var cacheHeader = res.headers.get('X-Cache') || 'N/A';
-                    var timeHeader = res.headers.get('X-Process-Time-Ms') || '';
-                    var chunk1Header = res.headers.get('X-First-Chunk-Ms') || '';
-                    if (timeHeader) {
-                        var chunkInfo = chunk1Header && chunk1Header !== '0' ? ' (chunk 1: ' + chunk1Header + 'ms)' : '';
-                        console.log('⚡ [TTS ' + cacheHeader + '] Xử lý: ' + timeHeader + 'ms' + chunkInfo);
-                    }
-
-                    return res.blob();
-                })
-                .then(function (blob) {
-                    if (!blob || blob.size === 0) {
-                        throw new Error('Dữ liệu âm thanh rỗng');
-                    }
-
-                    currentAbortController = null;
-                    currentAudioUrl = URL.createObjectURL(blob);
-                    currentAudio = new Audio(currentAudioUrl);
-
-                    // Cập nhật giao diện sang trạng thái đang phát
-                    if (icon) icon.className = 'fas fa-stop voice-tts-icon';
-                    if (label) label.textContent = 'Dừng';
-
-                    currentAudio.onended = function () {
-                        stopSpeaking();
-                    };
-
-                    currentAudio.onerror = function (e) {
-                        console.warn('Lỗi phát âm thanh HTML5 Audio:', e);
-                        fallbackSpeak(cleanText, btnElement);
-                    };
-
-                    return currentAudio.play();
-                })
-                .catch(function (err) {
-                    if (err.name === 'AbortError') {
-                        // Người dùng chủ động dừng hoặc chuyển sang câu khác - không báo lỗi
-                        return;
-                    }
-                    console.warn('Lỗi Neural TTS:', err.message);
-                    fallbackSpeak(cleanText, btnElement);
-                });
+                fallbackSpeak(cleanText, btnElement);
             }
 
             // Khởi tạo các sự kiện giao diện
@@ -3793,15 +3869,21 @@
                     });
                 }
 
-                // Gắn sự kiện cho các nút Loa TTS trong các câu hỏi
+                // Gắn sự kiện cho các nút Loa TTS trong các câu hỏi & tải ngầm preload 0ms
                 var ttsButtons = document.querySelectorAll('.voice-tts-btn');
+                var initialQuestionTexts = [];
                 ttsButtons.forEach(function (btn) {
+                    var qText = btn.getAttribute('data-tts-text') || '';
+                    if (qText.trim().length >= 2) initialQuestionTexts.push(qText);
                     btn.addEventListener('click', function (e) {
                         e.preventDefault();
                         var cleanText = btn.getAttribute('data-tts-text') || '';
                         speakQuestion(cleanText, btn);
                     });
                 });
+                if (initialQuestionTexts.length > 0) {
+                    preloadQuestions(initialQuestionTexts.slice(-2));
+                }
 
                 // Tự động dừng thu âm và đọc khi đóng tab / chuyển trang
                 window.addEventListener('beforeunload', function () {
@@ -3829,6 +3911,7 @@
                 finalizeRecordingBeforeSubmit: finalizeRecordingBeforeSubmit,
                 speakQuestion: speakQuestion,
                 stopSpeaking: stopSpeaking,
+                preloadQuestions: preloadQuestions,
                 setLanguage: setLanguage,
                 isProcessing: function () { return isProcessing; },
                 isRecording: function () { return isRecording; }
@@ -4038,6 +4121,19 @@
                             return;
                         }
                         clearInterval(timerInterval);
+                        if (parsed && parsed.finalizingInBackground) {
+                            // Câu cuối đang chấm & tổng kết ngầm -> poll ChatStatus tới khi status === 1 rồi tải báo cáo tổng kết
+                            if (aiBubble) {
+                                var labelSpan = aiBubble.querySelector('.fw-semibold');
+                                if (labelSpan) labelSpan.textContent = 'AI đang hoàn tất chấm điểm STAR & lập báo cáo tổng kết...';
+                            }
+                            if (typeof window.__scvPollStarGrading === 'function') {
+                                window.__scvPollStarGrading(true);
+                            } else {
+                                setTimeout(function () { window.location.reload(); }, 2500);
+                            }
+                            return;
+                        }
                         if (!(parsed && parsed.isCompleted) && window.SmartCvFocusMode && typeof window.SmartCvFocusMode.markSkipNextResumeGate === 'function') {
                             window.SmartCvFocusMode.markSkipNextResumeGate(@Model.SessionID);
                         }
@@ -5562,6 +5658,89 @@
 
             // Khởi tạo bộ kéo chỉnh độ rộng hai bên (Resizable Splitter)
             initResizableSplitter();
+
+            // SMARTCV-79: Polling tự động trạng thái chấm STAR chạy ngầm (GET /Interview/ChatStatus/{id})
+            (function initBackgroundStarPolling() {
+                var sessionId = @Model.SessionID;
+                var pollTimer = null;
+                var pollAttempts = 0;
+
+                function escapeHtmlSafe(str) {
+                    return String(str || '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;');
+                }
+
+                function applyGradedCards(gradedList) {
+                    if (!Array.isArray(gradedList)) return;
+                    gradedList.forEach(function (g) {
+                        var card = document.querySelector('.scv-pending-grade-card[data-pending-msg-id="' + g.messageId + '"]');
+                        if (!card) return;
+                        var box = card.querySelector('.scv-pending-grade-box');
+                        if (!box) return;
+                        var score = Number(g.score || 0);
+                        var badgeCls = score >= 80 ? 'bg-success' : (score >= 60 ? 'bg-primary' : 'bg-warning text-dark');
+                        box.innerHTML =
+                            '<div class="d-flex align-items-center justify-content-between mb-1 pb-1 border-bottom border-light">' +
+                                '<span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2 py-1 fw-bold" style="font-size:0.72rem;"><i class="fas fa-comment-dots me-1"></i>Nhận xét từ Tech Lead</span>' +
+                                '<span class="badge ' + badgeCls + ' rounded-pill px-2 py-1 fw-bold" style="font-size:0.74rem;">' + score + '/100đ</span>' +
+                            '</div>' +
+                            '<p class="small mb-2" style="line-height:1.55;">' + escapeHtmlSafe(g.feedback || 'Đã hoàn tất chấm điểm STAR.') + '</p>' +
+                            '<div class="d-flex flex-wrap gap-1">' +
+                                '<span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size:0.7rem;">S: ' + (g.s ?? 0) + '/20</span>' +
+                                '<span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size:0.7rem;">T: ' + (g.t ?? 0) + '/20</span>' +
+                                '<span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size:0.7rem;">A: ' + (g.a ?? 0) + '/40</span>' +
+                                '<span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size:0.7rem;">R: ' + (g.r ?? 0) + '/20</span>' +
+                            '</div>';
+                        card.removeAttribute('data-pending-msg-id');
+                        card.classList.remove('scv-pending-grade-card');
+                    });
+                }
+
+                window.__scvPollStarGrading = function (waitForCompletion) {
+                    if (pollTimer) clearInterval(pollTimer);
+                    pollAttempts = 0;
+
+                    function tick() {
+                        if (document.hidden) return;
+                        pollAttempts++;
+                        if (pollAttempts > 90) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                            if (waitForCompletion) window.location.reload();
+                            return;
+                        }
+                        fetch('/Interview/ChatStatus/' + sessionId, { cache: 'no-store' })
+                            .then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (data) {
+                                if (!data || !data.success) return;
+                                applyGradedCards(data.gradedMessages);
+                                if (data.status === 1) {
+                                    clearInterval(pollTimer);
+                                    pollTimer = null;
+                                    window.location.reload();
+                                    return;
+                                }
+                                if (!waitForCompletion && data.pendingCount === 0 && document.querySelectorAll('.scv-pending-grade-card').length === 0) {
+                                    clearInterval(pollTimer);
+                                    pollTimer = null;
+                                }
+                            })
+                            .catch(function () {});
+                    }
+
+                    tick();
+                    pollTimer = setInterval(tick, 2500);
+                };
+
+                if (@(Model.Status == 0 ? "true" : "false") && document.querySelectorAll('.scv-pending-grade-card').length > 0) {
+                    var answeredCountInit = @currentAnswerCount;
+                    var maxQuestionsInit = @maxQuestions;
+                    window.__scvPollStarGrading(answeredCountInit >= maxQuestionsInit);
+                }
+            })();
 
             // Nếu buổi phỏng vấn đã hoàn tất (Model.Status == 1), tự động khôi phục tỷ lệ kích thước đã lưu & nhảy số điểm tổng kết
             var isFinished = @(Model.Status == 1 ? "true" : "false");

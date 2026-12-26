@@ -109,10 +109,18 @@
                     </a>
                 </div>
                 <h1 class="h4 fw-bold mb-1">Phiên Phỏng vấn 2 Vòng — @run.TargetRole</h1>
-                <div class="small opacity-90">
-                    @run.SourceCvLabel ·
-                    Điểm qua vòng: <strong>≥ @run.PassThreshold%</strong> ·
-                    Lượt làm lại còn: <strong>@(Math.Max(0, run.MaxRetries - run.RetriesUsed))/@run.MaxRetries</strong>
+                <div class="d-flex flex-wrap align-items-center gap-2 small opacity-90">
+                    <span class="badge bg-white text-primary fw-bold px-2 py-1">
+                        <i class="fas fa-signal me-1"></i>Bậc @Model.DifficultyLevelLabel (@Model.DifficultyLevel/3)
+                    </span>
+                    <span class="badge bg-white bg-opacity-25 text-white border border-white border-opacity-25 px-2 py-1">
+                        @Model.TrackLabel
+                    </span>
+                    <span>
+                        @run.SourceCvLabel ·
+                        Điểm qua vòng: <strong>≥ @run.PassThreshold%</strong> ·
+                        Lượt làm lại còn: <strong>@(Math.Max(0, run.MaxRetries - run.RetriesUsed))/@run.MaxRetries</strong>
+                    </span>
                 </div>
             </div>
             <div class="text-end">
@@ -133,6 +141,36 @@
     </div>
 
     <div id="runErrBox" class="alert alert-danger d-none small py-2 mb-3"></div>
+
+    @* Banner thông báo thăng / lùi bậc năng lực thích ứng 3 cấp (SMARTCV-81) *@
+    @if (Model.LevelOutcome != null)
+    {
+        var lo = Model.LevelOutcome;
+        string loAlertCls = lo.Action switch
+        {
+            "promoted" => "alert-success border-success",
+            "demoted" => "alert-warning border-warning",
+            _ => "alert-info border-info"
+        };
+        string loIcon = lo.Action switch
+        {
+            "promoted" => "fas fa-arrow-trend-up text-success",
+            "demoted" => "fas fa-shield-alt text-warning",
+            _ => "fas fa-signal text-primary"
+        };
+        <div class="alert @loAlertCls border d-flex flex-wrap align-items-center justify-content-between gap-2 rounded-4 mb-4 small shadow-sm">
+            <div class="d-flex align-items-start gap-2">
+                <i class="@loIcon fs-5 mt-1"></i>
+                <div>
+                    <div class="fw-bold">
+                        @(lo.Action == "promoted" ? "Thăng bậc năng lực!" : lo.Action == "demoted" ? "Điều chỉnh bậc củng cố nền tảng" : "Trạng thái bậc năng lực thích ứng")
+                        <span class="badge bg-body text-body border ms-1">@DoAnCS.Services.AdaptiveLevelService.GetLevelLabel(lo.PreviousLevel) → @DoAnCS.Services.AdaptiveLevelService.GetLevelLabel(lo.NewLevel)</span>
+                    </div>
+                    <div>@lo.Message</div>
+                </div>
+            </div>
+        </div>
+    }
 
     <!-- 2 Vòng thi liền mạch -->
     <div class="row g-4 mb-4">
@@ -244,7 +282,7 @@
         </div>
     </div>
 
-    <!-- Khối dùng lượt làm lại duy nhất -->
+    <!-- Khối dùng lượt làm lại duy nhất + Ôn nhanh 30s & 5 câu chủ đề yếu -->
     @if (canRetry)
     {
         <div class="alert alert-warning border d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 rounded-4">
@@ -252,9 +290,20 @@
                 <strong><i class="fas fa-rotate-right me-1"></i>Chưa đạt ngưỡng @run.PassThreshold% ở Vòng @run.CurrentRound.</strong>
                 Bạn còn <strong>@(run.MaxRetries - run.RetriesUsed) lượt làm lại</strong> trong phiên này.
             </div>
-            <button type="button" id="btnRetryRound" class="btn btn-warning fw-bold px-3">
-                <i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+                @if (Model.WeakStudyNotes.Count > 0)
+                {
+                    <button type="button" class="btn btn-outline-dark btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#weakStudyNotesModal">
+                        <i class="fas fa-bolt text-warning me-1"></i>Ôn nhanh kiến thức vừa sai (30s)
+                    </button>
+                }
+                <button type="button" class="btn btn-outline-primary btn-sm fw-semibold btn-start-weak-drill">
+                    <i class="fas fa-dumbbell me-1"></i>Ôn nhanh 5 câu
+                </button>
+                <button type="button" id="btnRetryRound" class="btn btn-warning fw-bold px-3">
+                    <i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound
+                </button>
+            </div>
         </div>
     }
 
@@ -373,22 +422,106 @@
         </div>
     }
 
-    <!-- Chủ đề cần cải thiện -->
-    @if (Model.WeakTopics.Count > 0)
+    <!-- Chủ đề cần cải thiện + Ôn nhanh 5 câu + Tài liệu & Liên kết Lộ trình 7 ngày hợp nhất -->
+    @if (Model.WeakTopics.Count > 0 || Model.StudyResources.Count > 0)
     {
         <div class="run-surface-card p-4 shadow-sm">
-            <h3 class="h6 fw-bold text-dark mb-2">
-                <i class="fas fa-book-open text-primary me-2"></i>Phần kiến thức cần cải thiện
-            </h3>
-            <div class="d-flex flex-wrap gap-2">
-                @foreach (var topic in Model.WeakTopics)
-                {
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">@topic</span>
-                }
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h3 class="h6 fw-bold text-dark mb-0">
+                    <i class="fas fa-book-open text-primary me-2"></i>Phần kiến thức cần cải thiện &amp; Tài liệu ôn tập
+                </h3>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (Model.WeakStudyNotes.Count > 0)
+                    {
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#weakStudyNotesModal">
+                            <i class="fas fa-book-reader me-1"></i>Xem tóm tắt câu sai (@Model.WeakStudyNotes.Count)
+                        </button>
+                    }
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold btn-start-weak-drill">
+                        <i class="fas fa-dumbbell me-1"></i>Ôn nhanh 5 câu chủ đề yếu
+                    </button>
+                </div>
+            </div>
+
+            @if (Model.WeakTopics.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    @foreach (var topic in Model.WeakTopics)
+                    {
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">@topic</span>
+                    }
+                </div>
+            }
+
+            @if (Model.StudyResources.Count > 0)
+            {
+                <div class="row g-2 mb-3">
+                    @foreach (var res in Model.StudyResources.Take(4))
+                    {
+                        <div class="col-md-6">
+                            <a href="@res.Url" target="_blank" rel="noopener noreferrer" class="d-block p-2 px-3 run-sub-tile text-decoration-none h-100">
+                                <div class="fw-semibold small text-primary">
+                                    @res.Title <i class="fas fa-external-link-alt ms-1" style="font-size:0.7rem;"></i>
+                                </div>
+                                <div class="text-muted" style="font-size:0.78rem;">@res.Note</div>
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <span class="text-muted">Lộ trình ôn tập 7 ngày hợp nhất đã tự động cập nhật theo kết quả phiên này.</span>
+                <a href="@Url.Action("Practice", "Interview", new { openRoadmap = 1 })" class="fw-semibold text-decoration-none">
+                    Mở Lộ trình 7 ngày tại Sảnh PV <i class="fas fa-arrow-right ms-1"></i>
+                </a>
             </div>
         </div>
     }
 </div>
+
+@* Modal Ôn nhanh kiến thức vừa sai trong 30 giây (SMARTCV-81) *@
+@if (Model.WeakStudyNotes.Count > 0)
+{
+    <div class="modal fade" id="weakStudyNotesModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title h6 fw-bold mb-0">
+                        <i class="fas fa-bolt text-warning me-2"></i>Ôn nhanh kiến thức vừa sai (30 giây)
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body small">
+                    <div class="d-flex flex-column gap-3">
+                        @foreach (var note in Model.WeakStudyNotes)
+                        {
+                            <div class="p-3 rounded-3 border bg-body-tertiary">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">@note.Topic</span>
+                                    @if (!string.IsNullOrWhiteSpace(note.SourceUrl))
+                                    {
+                                        <a href="@note.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none" style="font-size:0.76rem;">
+                                            <i class="fas fa-book me-1"></i>@(note.SourceName ?? "Nguồn tham khảo")
+                                        </a>
+                                    }
+                                </div>
+                                <div class="fw-semibold mb-1">@note.QuestionSnippet</div>
+                                <div class="text-muted">@note.Explanation</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold btn-start-weak-drill">
+                        <i class="fas fa-dumbbell me-1"></i>Làm ngay 5 câu ôn tập
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
 
 @section Scripts {
 @if (emotionSummary != null && emotionSummary.Timeline.Count > 0)
@@ -463,6 +596,36 @@
         }
         this.disabled = false;
         this.innerHTML = '<i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound';
+    });
+
+    // Khởi tạo bài Ôn nhanh 5 câu chủ đề yếu (không trừ lượt ngày, không khóa Fullscreen gắt)
+    document.querySelectorAll('.btn-start-weak-drill').forEach(btn => {
+        btn.addEventListener('click', async function () {
+            const orig = this.innerHTML;
+            this.disabled = true;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo 5 câu ôn...';
+            try {
+                const resp = await fetch('/Interview/StartWeakTopicDrill', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+                    body: JSON.stringify({
+                        runId: runId,
+                        trackKey: @Html.Raw(JsonConvert.SerializeObject(Model.TrackKey)),
+                        targetLevel: @Model.DifficultyLevel
+                    })
+                });
+                const data = await resp.json();
+                if (resp.ok && data.success && data.redirectUrl) {
+                    window.location.href = data.redirectUrl;
+                    return;
+                }
+                showErr(data.message || 'Không tạo được bài ôn tập nhanh.');
+            } catch {
+                showErr('Lỗi kết nối khi tạo bài ôn tập nhanh.');
+            }
+            this.disabled = false;
+            this.innerHTML = orig;
+        });
     });
 })();
 </script>

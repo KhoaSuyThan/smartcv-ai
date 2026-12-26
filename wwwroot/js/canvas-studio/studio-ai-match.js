@@ -115,6 +115,44 @@
   // ========================================================
   // 2. DỰNG HTML KẾT QUẢ CHẤM NHANH & CHẤM CHUYÊN SÂU (DÙNG CHUNG 2 MODAL)
   // ========================================================
+  function buildCvIntegrityBannerHtml(integrity) {
+    if (!integrity) return '';
+    const count = Number(integrity.strippedCount || 0);
+    const hasThreat = integrity.status === 'sanitized_threat' || count > 0;
+    if (!hasThreat) return '';
+    const findings = Array.isArray(integrity.findings) ? integrity.findings : [];
+    const listHtml = findings.length > 0
+      ? `<ul class="mb-0 mt-1 ps-3">${findings.map(f => `<li><strong>${escapeHtmlSafe(f.kind || f.type || 'Bất thường')}</strong>${f.line ? ` (Dòng ${f.line})` : ''}: <code>${escapeHtmlSafe(f.excerpt || '')}</code></li>`).join('')}</ul>`
+      : '';
+    return `
+      <div class="alert alert-danger py-2 px-3 mb-2" style="font-size:11.8px; border-radius:10px;">
+        <div class="fw-bold"><i class="fa-solid fa-shield-halved me-1"></i>Lá chắn CV đã phát hiện &amp; tước bỏ ${count} đoạn có dấu hiệu thao túng điểm AI (${Number(integrity.strippedCharCount || 0)} ký tự)</div>
+        ${listHtml}
+      </div>
+    `;
+  }
+
+  function buildCascadeBannerHtml(cascade) {
+    if (!cascade) return '';
+    if (cascade.status === 'disagreement_verify_v2') {
+      return `
+        <div class="alert alert-warning py-2 px-3 mb-2" style="font-size:11.8px; border-radius:10px;">
+          <i class="fa-solid fa-code-branch me-1"></i><strong>Confidence-Gated Hybrid Cascade (<code>disagreement_verify_v2</code>):</strong>
+          ${escapeHtmlSafe(cascade.note || '')}
+        </div>
+      `;
+    }
+    if (cascade.status === 'local_slm_verified') {
+      return `
+        <div class="alert alert-success py-1 px-2 mb-2" style="font-size:11.5px; border-radius:10px;">
+          <i class="fa-solid fa-check-double me-1"></i><strong>Cascade (<code>local_slm_verified</code>):</strong>
+          ${escapeHtmlSafe(cascade.note || '')}
+        </div>
+      `;
+    }
+    return '';
+  }
+
   function buildFastAtsResultHtml(data, extraMarginTop = true) {
     const scoreNum = Number(data.atsScore || 0);
     const scoreColor = scoreNum >= 75 ? '#16a34a' : (scoreNum >= 55 ? '#d97706' : '#dc2626');
@@ -134,6 +172,7 @@
 
     return `
       <div class="ats-result-card"${extraMarginTop ? '' : ' style="margin-top:0;"'}>
+        ${buildCvIntegrityBannerHtml(data.cvIntegrity)}
         ${data.summaryNotice ? `<div class="alert alert-warning py-1 px-2 mb-2" style="font-size:11.5px;">${escapeHtmlSafe(data.summaryNotice)}</div>` : ''}
         <div class="ats-score-grid">
           <div class="ats-metric-box">
@@ -226,6 +265,8 @@
 
     return `
       <div class="ats-result-card"${extraMarginTop ? '' : ' style="margin-top:0;"'}>
+        ${buildCvIntegrityBannerHtml(data.cvIntegrity)}
+        ${buildCascadeBannerHtml(data.cascade)}
         ${data.summaryNotice ? `<div class="alert alert-warning py-1 px-2 mb-2" style="font-size:11.5px;">${escapeHtmlSafe(data.summaryNotice)}</div>` : ''}
         <div class="ats-deep-header d-flex align-items-center justify-content-between gap-2 mb-2">
           <div>
@@ -268,6 +309,7 @@
   let atsRequestSeq = 0;
   let atsElapsedTimer = null;
   let atsPageIndices = [0];
+  let lastFastAtsScoreByKey = {};
 
   function setAtsJobPickerCollapsed(collapsed) {
     const pickerWrap = document.getElementById('atsJobPickerWrap');
@@ -492,6 +534,11 @@
       const payload = buildAtsPayload(errBox);
       if (!payload) return;
 
+      const scoreKey = activeAtsMode === 'system' ? `job:${payload.jobId}` : `custom:${(payload.customJdTitle || '').toLowerCase()}`;
+      if (isDeep && Number.isFinite(lastFastAtsScoreByKey[scoreKey])) {
+        payload.lastFastAtsScore = Math.round(lastFastAtsScoreByKey[scoreKey]);
+      }
+
       if (activeAtsMode === 'system') setAtsJobPickerCollapsed(true);
 
       const mySeq = ++atsRequestSeq;
@@ -521,6 +568,10 @@
         if (mySeq !== atsRequestSeq) return;
         if (!res.ok || !data.success) {
           throw new Error(data.message || (isDeep ? 'Không thể chấm chuyên sâu lúc này.' : 'Không thể chấm điểm ATS lúc này.'));
+        }
+
+        if (!isDeep && data.atsScore !== undefined && data.atsScore !== null) {
+          lastFastAtsScoreByKey[scoreKey] = Number(data.atsScore);
         }
 
         const targetContainer = isDeep ? deepResultBox : resultBox;
@@ -628,18 +679,28 @@
           ? `/api/canvas-studio/ai/ats-deep-scan/${targetDocId}`
           : `/api/canvas-studio/ai/ats-scan/${targetDocId}`;
 
+        const inlineScoreKey = `job:${currentInlineJob.jobId}`;
+        const inlinePayload = {
+          jobId: currentInlineJob.jobId,
+          liveCvText: collectLivePlainTextFromCanvas(jmPageIndices)
+        };
+        if (isDeep && Number.isFinite(lastFastAtsScoreByKey[inlineScoreKey])) {
+          inlinePayload.lastFastAtsScore = Math.round(lastFastAtsScoreByKey[inlineScoreKey]);
+        }
+
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getCsrfToken() },
-          body: JSON.stringify({
-            jobId: currentInlineJob.jobId,
-            liveCvText: collectLivePlainTextFromCanvas(jmPageIndices)
-          })
+          body: JSON.stringify(inlinePayload)
         });
         const data = await res.json().catch(() => ({}));
         if (mySeq !== jmAtsSeq) return;
         if (!res.ok || !data.success) {
           throw new Error(data.message || 'Không thể chấm điểm ATS lúc này.');
+        }
+
+        if (!isDeep && data.atsScore !== undefined && data.atsScore !== null) {
+          lastFastAtsScoreByKey[inlineScoreKey] = Number(data.atsScore);
         }
 
         if (jmResultBody) {

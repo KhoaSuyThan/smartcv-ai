@@ -903,7 +903,10 @@
 
     <div class="content-wrapper">
         <main role="main">
-            @if (ViewContext.RouteData.Values["controller"]?.ToString() == "Admin")
+            @{
+                var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+            }
+            @if (currentController == "Admin" || currentController == "QuestionBank" || currentController == "TemplateAdmin")
             {
                 var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
                 <div class="d-flex">
@@ -917,13 +920,14 @@
                         <div class="px-3 pb-3">
                             <!-- Nhóm Tổng quan -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
-                                <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
+                                <a href="/Admin" class="menu-item @(currentController == "Admin" && currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                             </div>
 
                             <!-- Nhóm Dữ liệu -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                                <a href="/TemplateAdmin" class="menu-item @(currentController == "TemplateAdmin" ? "active" : "")"><i class='bx bxs-layer text-primary'></i> Quản lý mẫu CV (Live A4)</a>
+                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentController == "Admin" && currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
                                 <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                                 <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                                 <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
@@ -934,7 +938,8 @@
                             <div class="sidebar-group border rounded-3 p-2 pb-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">HỆ THỐNG</div>
                                 <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
-                                <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                                <a href="/Admin/GeminiConfig" class="menu-item @(currentController == "Admin" && currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                                <a href="/QuestionBank" class="menu-item @(currentController == "QuestionBank" ? "active" : "")"><i class='bx bxs-book-content text-info'></i> Ngân hàng Đề (AI)</a>
                                 <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
                                 <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                                 <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>
@@ -955,8 +960,9 @@
         </main>
     </div>
 
-    @if (ViewContext.RouteData.Values["controller"]?.ToString() == "Admin")
+    @if (ViewContext.RouteData.Values["controller"]?.ToString() is "Admin" or "QuestionBank" or "TemplateAdmin")
     {
+        var currentControllerMob = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
         var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
         <!-- Mobile Offcanvas Sidebar bản sáng có khối -->
         <div class="offcanvas offcanvas-start border-0 shadow admin-sidebar-container" tabindex="-1" id="adminSidebar" style="width: 280px; background: #ffffff;">
@@ -969,13 +975,14 @@
             <div class="offcanvas-body px-3 p-0 pb-4 border-0">
                 <!-- Nhóm Tổng quan -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
-                    <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
+                    <a href="/Admin" class="menu-item @(currentControllerMob == "Admin" && currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                 </div>
 
                 <!-- Nhóm Dữ liệu -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <div class="menu-label mb-2 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                    <a href="/TemplateAdmin" class="menu-item @(currentControllerMob == "TemplateAdmin" ? "active" : "")"><i class='bx bxs-layer text-primary'></i> Quản lý mẫu CV (Live A4)</a>
+                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentControllerMob == "Admin" && currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
                     <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                     <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                     <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
@@ -986,7 +993,8 @@
                 <div class="sidebar-group border rounded-3 p-2 pb-3 mb-3">
                     <div class="menu-label mb-2 mt-1">HỆ THỐNG</div>
                     <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
-                    <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                    <a href="/Admin/GeminiConfig" class="menu-item @(currentControllerMob == "Admin" && currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                    <a href="/QuestionBank" class="menu-item @(currentControllerMob == "QuestionBank" ? "active" : "")"><i class='bx bxs-book-content text-info'></i> Ngân hàng Đề (AI)</a>
                     <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
                     <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                     <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>

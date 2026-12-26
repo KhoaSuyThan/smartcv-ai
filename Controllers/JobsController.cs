@@ -584,6 +584,30 @@ namespace DoAnCS.Controllers
                 }
             }
 
+            // Nạp thống kê Đề PV Online Doanh nghiệp (PHẦN IV) cho từng ứng viên trong 1 truy vấn nhẹ
+            var assessmentStatsByApp = new Dictionary<int, (int QuestionCount, string Status, int? OverallScore)>();
+            if (appIds.Count > 0)
+            {
+                var recentAssessments = await _context.EnterpriseAssessments
+                    .AsNoTracking()
+                    .Where(a => a.ApplicationID.HasValue && appIds.Contains(a.ApplicationID.Value))
+                    .OrderByDescending(a => a.Id)
+                    .Select(a => new
+                    {
+                        AppId = a.ApplicationID!.Value,
+                        a.Status,
+                        a.OverallScore,
+                        QCount = a.Questions.Count
+                    })
+                    .ToListAsync();
+
+                foreach (var row in recentAssessments)
+                {
+                    if (!assessmentStatsByApp.ContainsKey(row.AppId))
+                        assessmentStatsByApp[row.AppId] = (row.QCount, row.Status, row.OverallScore);
+                }
+            }
+
             var currentUser = await _context.Users.FindAsync(CurrentUserId);
             ViewBag.IsPro = currentUser?.IsPro ?? false;
 
@@ -591,6 +615,7 @@ namespace DoAnCS.Controllers
             ViewBag.JobId = job.JobID;
             ViewBag.InterviewSessions = interviewSessions;
             ViewBag.GitScoresByApp = gitScoresByApp;
+            ViewBag.AssessmentStatsByApp = assessmentStatsByApp;
             return View(applications);
         }
 
@@ -624,7 +649,8 @@ namespace DoAnCS.Controllers
             {
                 string statusVi = status switch
                 {
-                    "Reviewing" => "đang được xem xét",
+                    "Pending" => "đã được chuyển về chờ xử lý",
+                    "Reviewing" => "đã được đưa vào danh sách tiềm năng",
                     "Accepted" => "đã được chấp nhận 🎉",
                     "Rejected" => "đã bị từ chối",
                     _ => "đã được cập nhật"
@@ -637,6 +663,61 @@ namespace DoAnCS.Controllers
             }
 
             return Json(new { success = true, message = "Cập nhật trạng thái thành công" });
+        }
+
+        // Cập nhật trạng thái hàng loạt từ Bảng ứng viên (đẩy vào Kanban Tiềm năng hoặc Từ chối)
+        [HttpPost]
+        [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BulkUpdateApplicationStatus([FromForm] int[] applicationIds, [FromForm] string status)
+        {
+            if (applicationIds == null || applicationIds.Length == 0)
+                return Json(new { success = false, message = "Vui lòng chọn ít nhất 1 ứng viên." });
+
+            var allowedStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Pending", "Reviewing", "Rejected" };
+            if (string.IsNullOrWhiteSpace(status) || !allowedStatuses.Contains(status.Trim()))
+                return Json(new { success = false, message = "Trạng thái cập nhật hàng loạt không hợp lệ." });
+
+            string normalizedStatus = status.Trim() switch
+            {
+                var s when s.Equals("Reviewing", StringComparison.OrdinalIgnoreCase) => "Reviewing",
+                var s when s.Equals("Rejected", StringComparison.OrdinalIgnoreCase) => "Rejected",
+                _ => "Pending"
+            };
+
+            var distinctIds = applicationIds.Where(x => x > 0).Distinct().ToList();
+            var apps = await _context.Applications
+                .Include(a => a.Job)
+                .Include(a => a.Resume)
+                .Where(a => distinctIds.Contains(a.ApplicationID))
+                .ToListAsync();
+
+            if (apps.Count == 0)
+                return Json(new { success = false, message = "Không tìm thấy đơn ứng tuyển hợp lệ." });
+
+            int updated = 0;
+            foreach (var app in apps)
+            {
+                if (User.IsInRole("Recruiter") && app.Job.CompanyID != CurrentCompanyId)
+                    continue;
+                if (string.Equals(app.Status, "Accepted", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                app.Status = normalizedStatus;
+                updated++;
+
+                int applicantUserId = app.Resume?.UserID ?? 0;
+                if (applicantUserId > 0)
+                {
+                    await SyncTrackerForApplicationAsync(app, applicantUserId, $"Nhà tuyển dụng cập nhật trạng thái: {normalizedStatus}");
+                }
+            }
+
+            if (updated == 0)
+                return Json(new { success = false, message = "Không có hồ sơ nào được cập nhật (kiểm tra quyền sở hữu hoặc trạng thái đã nhận việc)." });
+
+            await _context.SaveChangesAsync();
+            return Json(new { success = true, updatedCount = updated, message = $"Đã cập nhật {updated} ứng viên thành công." });
         }
 
         // API đặt lịch phỏng vấn cho ứng viên
@@ -995,16 +1076,8 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
-            // Tự động chuyển trạng thái từ Chờ xử lý (Pending) sang Đang xem xét (Reviewing) khi NTD mở xem CV
-            if (string.Equals(application.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-            {
-                application.Status = "Reviewing";
-                if (application.Resume != null && application.Resume.UserID > 0)
-                {
-                    await SyncTrackerForApplicationAsync(application, application.Resume.UserID, "Nhà tuyển dụng đã xem hồ sơ CV của bạn");
-                }
-                await _context.SaveChangesAsync();
-            }
+            // Giữ nguyên trạng thái Pending khi HR chỉ mới mở xem CV;
+            // HR chủ động bấm "+ Tiềm năng" trong Bảng ứng viên để chuyển sang Reviewing và đưa vào Kanban.
 
             if (application.Resume != null)
             {
