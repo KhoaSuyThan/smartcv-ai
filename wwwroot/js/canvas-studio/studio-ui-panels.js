@@ -2148,6 +2148,157 @@
       });
     }
 
+    // 2.1. Thanh kéo thay đổi độ rộng Sidebar trái (tối đa 1/3 màn hình, bù chính xác html { zoom: 80% })
+    const resizeHandle = document.getElementById('sidebarResizeHandle');
+    const designerApp = document.querySelector('.designer-app');
+    const SIDEBAR_WIDTH_STORAGE_KEY = 'smartcv_studio_sidebar_width';
+    const SIDEBAR_MIN_W = 330;
+    const SIDEBAR_DEFAULT_W = 384;
+
+    function getRootCssZoom() {
+      const z = parseFloat(window.getComputedStyle(document.documentElement).zoom);
+      return (!isNaN(z) && z > 0) ? z : 1;
+    }
+
+    function getMaxAllowedSidebarWidth() {
+      const rootZoom = getRootCssZoom();
+      const containerCssWidth = designerApp && designerApp.clientWidth > 0
+        ? designerApp.clientWidth
+        : Math.round(window.innerWidth / rootZoom);
+      return Math.max(SIDEBAR_MIN_W, Math.floor(containerCssWidth / 3));
+    }
+
+    function applySidebarWidth(rawWidth, persist = false) {
+      const clamped = Math.min(getMaxAllowedSidebarWidth(), Math.max(SIDEBAR_MIN_W, Math.round(rawWidth)));
+      sidebarLeft.style.setProperty('--studio-sidebar-w', `${clamped}px`);
+      if (persist) {
+        try { window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped)); } catch { }
+      }
+      return clamped;
+    }
+
+    // Khôi phục độ rộng đã lưu từ phiên trước (luôn kẹp <= 1/3 màn hình)
+    try {
+      const savedW = parseInt(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY) || '', 10);
+      if (!isNaN(savedW) && savedW >= SIDEBAR_MIN_W) {
+        applySidebarWidth(savedW, false);
+      } else {
+        applySidebarWidth(SIDEBAR_DEFAULT_W, false);
+      }
+    } catch {
+      applySidebarWidth(SIDEBAR_DEFAULT_W, false);
+    }
+
+    if (resizeHandle && !resizeHandle.dataset.resizeBound) {
+      resizeHandle.dataset.resizeBound = '1';
+      let isResizingSidebar = false;
+      let dragStartX = 0;
+      let dragStartWidth = SIDEBAR_DEFAULT_W;
+      let activeRootZoom = 1;
+      let lastAppliedWidth = SIDEBAR_DEFAULT_W;
+
+      resizeHandle.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || sidebarLeft.classList.contains('collapsed')) return;
+        e.preventDefault();
+        isResizingSidebar = true;
+        dragStartX = e.clientX;
+        dragStartWidth = sidebarLeft.offsetWidth || SIDEBAR_DEFAULT_W;
+        activeRootZoom = getRootCssZoom();
+        lastAppliedWidth = dragStartWidth;
+        sidebarLeft.classList.add('is-resizing');
+        document.body.style.cursor = 'col-resize';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isResizingSidebar) return;
+        const deltaCssPx = (e.clientX - dragStartX) / activeRootZoom;
+        lastAppliedWidth = applySidebarWidth(dragStartWidth + deltaCssPx, false);
+        refreshBoundingBox();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isResizingSidebar) return;
+        isResizingSidebar = false;
+        sidebarLeft.classList.remove('is-resizing');
+        document.body.style.cursor = '';
+        applySidebarWidth(lastAppliedWidth, true);
+        refreshBoundingBox();
+        // Dựng lại tỷ lệ Live Mini A4 nếu đang mở tab Đổi mẫu
+        const tplPane = document.getElementById('sidebarPane_templates');
+        if (tplPane && tplPane.classList.contains('active')) {
+          renderSidebarTemplates();
+        }
+      });
+
+      // Nhấp đúp vào thanh kéo để đặt lại chiều rộng mặc định 384px
+      resizeHandle.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        applySidebarWidth(SIDEBAR_DEFAULT_W, true);
+        refreshBoundingBox();
+      });
+    }
+
+    // Tự động kẹp lại không vượt quá 1/3 màn hình khi người dùng thu nhỏ cửa sổ trình duyệt
+    window.addEventListener('resize', () => {
+      if (sidebarLeft.classList.contains('collapsed')) return;
+      const currentVar = parseInt(sidebarLeft.style.getPropertyValue('--studio-sidebar-w') || '', 10);
+      if (!isNaN(currentVar) && currentVar > 0) {
+        applySidebarWidth(currentVar, false);
+      }
+    });
+
+    // 2.2. Mật độ bố cục nhanh & Gói gọn 1 trang (Compact / Standard / Spacious — hỗ trợ Ctrl+Z, không trôi sai số)
+    const densityPresetsWrap = document.getElementById('sbDensityPresets');
+    if (densityPresetsWrap && !densityPresetsWrap.dataset.densityBound) {
+      densityPresetsWrap.dataset.densityBound = '1';
+      const DENSITY_CONFIG = {
+        compact:  { scale: 0.91, lineHeight: 1.32, label: 'Đã áp dụng mật độ Gọn 1 trang' },
+        standard: { scale: 1.00, lineHeight: 1.48, label: 'Đã khôi phục mật độ Tiêu chuẩn' },
+        spacious: { scale: 1.07, lineHeight: 1.62, label: 'Đã áp dụng mật độ Thoáng' }
+      };
+
+      densityPresetsWrap.querySelectorAll('.sb-density-btn[data-density]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.density || 'standard';
+          const cfg = DENSITY_CONFIG[mode] || DENSITY_CONFIG.standard;
+          const pages = appState.documentData?.pages || [];
+          if (pages.length === 0) return;
+
+          const beforeSnap = takeSnapshot();
+          pages.forEach(pg => {
+            if (pg.isLocked) return;
+            (pg.elements || []).forEach(el => {
+              if (el.type !== 'text' || el.isLocked) return;
+              // Neo cỡ chữ gốc lần đầu tiên để bấm qua lại giữa 3 mức không bị cộng dồn sai số làm tròn
+              if (typeof el._baseFontSize !== 'number' || el._baseFontSize <= 0) {
+                el._baseFontSize = Number(el.fontSize) || 12;
+              }
+              const scaledFs = Math.max(9.5, Math.min(48, Math.round(el._baseFontSize * cfg.scale * 2) / 2));
+              el.fontSize = scaledFs;
+              el.lineHeight = cfg.lineHeight;
+              if (Array.isArray(el.runs) && el.runs.length > 0) {
+                el.runs.forEach(r => {
+                  if (r && typeof r === 'object' && r.fontSize) {
+                    if (typeof r._baseFontSize !== 'number') r._baseFontSize = Number(r.fontSize) || el._baseFontSize;
+                    r.fontSize = Math.max(9.5, Math.min(48, Math.round(r._baseFontSize * cfg.scale * 2) / 2));
+                  }
+                });
+              }
+            });
+          });
+
+          densityPresetsWrap.querySelectorAll('.sb-density-btn').forEach(b => b.classList.toggle('active', b === btn));
+          renderA4Pages();
+          if (typeof Studio.measureAndReflowAllPages === 'function') {
+            Studio.measureAndReflowAllPages();
+          }
+          refreshBoundingBox();
+          pushUndoSnapshot(beforeSnap);
+          setSaveStatus('dirty', cfg.label);
+        });
+      });
+    }
+
     // 3. Tab Thiết kế & Font (Phông chữ, Cỡ chữ, Giãn chữ, Giãn dòng: Hỗ trợ cả Toàn cục CV lẫn Phần tử đang chọn + Batching Undo)
     // 3.1. Danh mục 24 kiểu chữ hỗ trợ tiếng Việt dùng chung 100% giữa Cột trái (Toàn CV) & Thanh trên (Đơn/Nhóm)
     const STUDIO_FONT_CATALOG = [
@@ -4244,7 +4395,7 @@
       }
     }
 
-    // Phần định dạng ảnh (Avatar tròn / Bo góc / Object-Fit / Viền / Thay ảnh)
+    // Phần định dạng ảnh (Avatar tròn / Bo góc / Object-Fit / Căn tâm chân dung / Viền / Thay ảnh)
     const imgSection = document.getElementById('inspectorImageStyles');
     if (imgSection) {
       if (el.type === 'image') {
@@ -4257,6 +4408,11 @@
         if (imgFit) { imgFit.value = el.objectFit || 'cover'; imgFit.disabled = isLocked; }
         if (imgSW) { imgSW.value = el.strokeWidth || 0; imgSW.disabled = isLocked; }
         if (imgSC) { imgSC.value = (el.stroke && el.stroke.startsWith('#')) ? el.stroke : '#2563eb'; imgSC.disabled = isLocked; }
+        const curPos = (el.objectPosition || '50% 50%').trim();
+        document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(b => {
+          b.disabled = isLocked;
+          b.classList.toggle('active', (b.dataset.imgPos || '') === curPos);
+        });
       } else {
         imgSection.style.display = 'none';
       }
@@ -4482,6 +4638,24 @@
         }
       });
     }
+
+    // Các nút Căn tâm khung ảnh chân dung (Trên / Giữa / Dưới / Trái / Phải)
+    document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const el = getSelectedElement();
+        if (!el || el.type !== 'image' || el.isLocked || isPageLocked(appState.selectedPageId)) return;
+        const pos = btn.dataset.imgPos || '50% 50%';
+        const beforeSnap = takeSnapshot();
+        el.objectPosition = pos;
+        const img = document.querySelector(`#node_${el.id} img`);
+        if (img) img.style.objectPosition = pos;
+        document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(b => {
+          b.classList.toggle('active', b === btn);
+        });
+        pushUndoSnapshot(beforeSnap);
+        setSaveStatus('dirty');
+      });
+    });
 
     // Độ trong suốt Opacity
     const sliderOp = document.getElementById('propSliderOpacity');
@@ -4889,8 +5063,8 @@
       if (currentPageLabel) currentPageLabel.textContent = `Trang hiện tại (Trang ${activeIdx + 1})`;
 
       pagesGrid.innerHTML = '';
-      const thumbW = 106;
-      const thumbH = 150;
+      const thumbW = 120;
+      const thumbH = 170;
       const thumbScale = thumbW / 794;
       const scaleX = thumbW / 794;
       const scaleY = thumbH / 1123;
@@ -5414,6 +5588,231 @@
         } finally {
           if (loadingBox) loadingBox.style.display = 'none';
           btnSubmitTailor.disabled = false;
+        }
+      });
+    }
+
+    // 4. Hộp thoại Chia sẻ Link CV công khai & Sao lưu / Khôi phục tệp .json ngay trong Studio
+    const btnShareBackup = document.getElementById('btnShareAndBackupStudio');
+    const modalShareBackup = document.getElementById('modalShareBackupStudio');
+    const btnCloseShareBackup = document.getElementById('btnCloseShareBackupModal');
+    const chkSharePublic = document.getElementById('studioShareIsPublic');
+    const inpShareSlug = document.getElementById('studioShareSlugInput');
+    const chkShareIndex = document.getElementById('studioShareAllowIndexing');
+    const btnCopyShareLink = document.getElementById('btnStudioCopyShareLink');
+    const linkOpenShare = document.getElementById('studioShareOpenLink');
+    const btnSaveShare = document.getElementById('btnStudioSaveShare');
+    const shareStatusMsg = document.getElementById('studioShareStatusMsg');
+    const btnExportPersonalJson = document.getElementById('btnStudioExportPersonalJson');
+    const btnImportPersonalJson = document.getElementById('btnStudioImportPersonalJson');
+    const inpImportJsonFile = document.getElementById('inputStudioImportJsonFile');
+
+    function showStudioShareMsg(text, isError = false) {
+      if (!shareStatusMsg) return;
+      shareStatusMsg.textContent = text;
+      shareStatusMsg.className = `small mt-2 fw-semibold ${isError ? 'text-danger' : 'text-success'}`;
+      shareStatusMsg.style.display = 'block';
+    }
+
+    function syncStudioShareOpenLink() {
+      if (!linkOpenShare || !inpShareSlug) return;
+      const slug = inpShareSlug.value.trim();
+      const isPub = chkSharePublic && chkSharePublic.checked;
+      if (isPub && slug) {
+        linkOpenShare.href = `/cv/p/${encodeURIComponent(slug)}`;
+        linkOpenShare.style.display = 'inline-flex';
+      } else {
+        linkOpenShare.style.display = 'none';
+      }
+    }
+
+    async function loadStudioShareSettings() {
+      const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+      if (!docId) return;
+      if (shareStatusMsg) shareStatusMsg.style.display = 'none';
+      try {
+        const res = await fetch(`/Resume/GetShareSettings/${docId}`);
+        const json = await res.json();
+        const d = json?.data || json;
+        if (res.ok && d) {
+          if (chkSharePublic) chkSharePublic.checked = !!d.isPublic;
+          if (inpShareSlug) inpShareSlug.value = d.slug || '';
+          if (chkShareIndex) chkShareIndex.checked = !!d.allowSearchIndexing;
+          syncStudioShareOpenLink();
+        }
+      } catch {
+        showStudioShareMsg('Không thể tải trạng thái chia sẻ hiện tại.', true);
+      }
+    }
+
+    if (btnShareBackup && modalShareBackup) {
+      btnShareBackup.addEventListener('click', () => {
+        modalShareBackup.style.display = 'flex';
+        loadStudioShareSettings();
+      });
+      modalShareBackup.addEventListener('click', (e) => {
+        if (e.target === modalShareBackup) modalShareBackup.style.display = 'none';
+      });
+    }
+    if (btnCloseShareBackup && modalShareBackup) {
+      btnCloseShareBackup.addEventListener('click', () => { modalShareBackup.style.display = 'none'; });
+    }
+    if (chkSharePublic) chkSharePublic.addEventListener('change', syncStudioShareOpenLink);
+    if (inpShareSlug) inpShareSlug.addEventListener('input', syncStudioShareOpenLink);
+
+    if (btnSaveShare) {
+      btnSaveShare.addEventListener('click', async () => {
+        const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+        if (!docId) return;
+        btnSaveShare.disabled = true;
+        try {
+          if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+            await saveDocumentToServer(false);
+          }
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+          const res = await fetch('/Resume/UpdateShareSettings', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': csrfToken
+            },
+            body: JSON.stringify({
+              resumeId: Number(docId),
+              isPublic: !!(chkSharePublic && chkSharePublic.checked),
+              slug: (inpShareSlug?.value || '').trim() || null,
+              allowSearchIndexing: !!(chkShareIndex && chkShareIndex.checked),
+              passcodeAction: 'keep'
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success === false) {
+            throw new Error(data.message || 'Không thể lưu cài đặt chia sẻ.');
+          }
+          const updated = data.data || data;
+          if (inpShareSlug && updated.slug) inpShareSlug.value = updated.slug;
+          if (chkSharePublic && typeof updated.isPublic === 'boolean') chkSharePublic.checked = updated.isPublic;
+          syncStudioShareOpenLink();
+          showStudioShareMsg('Đã lưu cài đặt chia sẻ CV trực tuyến!', false);
+        } catch (err) {
+          showStudioShareMsg(err.message || 'Lỗi khi lưu cài đặt chia sẻ.', true);
+        } finally {
+          btnSaveShare.disabled = false;
+        }
+      });
+    }
+
+    if (btnCopyShareLink) {
+      btnCopyShareLink.addEventListener('click', async () => {
+        const slug = (inpShareSlug?.value || '').trim();
+        if (!slug) {
+          showStudioShareMsg('Hãy bật Công khai và bấm "Lưu cài đặt chia sẻ" để hệ thống cấp đường dẫn trước.', true);
+          return;
+        }
+        const fullUrl = `${window.location.origin}/cv/p/${encodeURIComponent(slug)}`;
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          showStudioShareMsg(chkSharePublic?.checked
+            ? `Đã sao chép: ${fullUrl}`
+            : `Đã sao chép link (lưu ý: hãy bật công tắc Công khai & Lưu để HR xem được).`, false);
+        } catch {
+          showStudioShareMsg(`Đường dẫn CV: ${fullUrl}`, false);
+        }
+      });
+    }
+
+    // 4.1. Sao lưu tệp .json cá nhân
+    if (btnExportPersonalJson) {
+      btnExportPersonalJson.addEventListener('click', () => {
+        const adapter = window.CanvasDataAdapter;
+        const envelope = adapter && typeof adapter.toPersistenceEnvelope === 'function'
+          ? adapter.toPersistenceEnvelope(
+              appState.documentData,
+              appState.generalData,
+              appState.sectionsData,
+              appState.metadata,
+              appState.theme,
+              appState.unplacedItems
+            )
+          : {
+              schemaVersion: 2,
+              editor: 'canvas',
+              general: appState.generalData || {},
+              sections: appState.sectionsData || [],
+              metadata: appState.metadata || {},
+              theme: appState.theme || {},
+              designDocument: appState.documentData || {}
+            };
+
+        const safeTitle = String(appState.title || 'SmartCV_Backup')
+          .replace(/[\\/:*?"<>|]+/g, '_')
+          .trim() || 'SmartCV_Backup';
+        const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeTitle}.smartcv.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showStudioShareMsg('Đã tải tệp sao lưu .json về máy!', false);
+      });
+    }
+
+    // 4.2. Khôi phục bản thiết kế từ tệp .json cá nhân (hỗ trợ Ctrl+Z hoàn tác)
+    if (btnImportPersonalJson && inpImportJsonFile) {
+      btnImportPersonalJson.addEventListener('click', () => {
+        inpImportJsonFile.value = '';
+        inpImportJsonFile.click();
+      });
+
+      inpImportJsonFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+          showStudioShareMsg('Tệp JSON vượt quá giới hạn 5MB.', true);
+          return;
+        }
+        try {
+          const rawText = await file.text();
+          const parsed = JSON.parse(rawText);
+          // Hỗ trợ cả định dạng sao lưu cá nhân (.smartcv.json) lẫn định dạng Blueprint mẫu
+          const candidateEnvelope = parsed.designDocument || parsed.pages
+            ? (parsed.designDocument ? parsed : { ...parsed, designDocument: { width: 794, height: 1123, pages: parsed.pages } })
+            : (parsed.blueprint ? {
+                general: parsed.sampleData?.general || appState.generalData || {},
+                sections: parsed.sampleData?.sections || appState.sectionsData || [],
+                theme: parsed.theme || appState.theme || {},
+                metadata: { ...(appState.metadata || {}), ...(parsed.metadata || {}) },
+                designDocument: parsed.blueprint
+              } : null);
+
+          if (!candidateEnvelope || !window.CanvasDataAdapter?.toRuntimeState) {
+            throw new Error('Cấu trúc tệp JSON không đúng chuẩn SmartCV Canvas.');
+          }
+
+          const adapted = window.CanvasDataAdapter.toRuntimeState(candidateEnvelope);
+          if (!adapted || !adapted.documentData || !Array.isArray(adapted.documentData.pages) || adapted.documentData.pages.length === 0) {
+            throw new Error('Tệp JSON không chứa trang CV A4 hợp lệ.');
+          }
+
+          const beforeSnap = takeSnapshot();
+          appState.documentData = adapted.documentData;
+          if (adapted.general) appState.generalData = adapted.general;
+          if (Array.isArray(adapted.sections)) appState.sectionsData = adapted.sections;
+          if (adapted.theme) appState.theme = adapted.theme;
+          if (adapted.metadata) appState.metadata = { ...(appState.metadata || {}), ...adapted.metadata };
+
+          clearSelection();
+          renderA4Pages();
+          setActivePage(appState.documentData.pages[0].id);
+          updatePageCounter();
+          renderBlocksCatalog();
+          pushUndoSnapshot(beforeSnap);
+          setSaveStatus('dirty', 'Đã khôi phục từ tệp .json');
+          showStudioShareMsg('Đã nạp thành công bản thiết kế từ tệp .json! (Bấm Ctrl+Z nếu muốn hoàn tác)', false);
+        } catch (err) {
+          showStudioShareMsg(err.message || 'Tệp JSON không hợp lệ.', true);
         }
       });
     }

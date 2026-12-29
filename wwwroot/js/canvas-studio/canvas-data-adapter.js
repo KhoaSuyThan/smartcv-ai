@@ -300,6 +300,7 @@
           if (el.style.letterSpacing !== undefined) runtimeEl.letterSpacing = el.style.letterSpacing;
           if (el.style.textDecoration) runtimeEl.textDecoration = el.style.textDecoration;
           if (el.style.objectFit) runtimeEl.objectFit = el.style.objectFit;
+          if (el.style.objectPosition) runtimeEl.objectPosition = el.style.objectPosition;
         }
 
         // Bổ sung các thuộc tính khai báo phẳng trên phần tử
@@ -326,6 +327,7 @@
         if (el.strokeStyle && !runtimeEl.strokeStyle) runtimeEl.strokeStyle = el.strokeStyle;
         if (el.borderRadius !== undefined && runtimeEl.borderRadius === undefined) runtimeEl.borderRadius = el.borderRadius;
         if (el.objectFit && !runtimeEl.objectFit) runtimeEl.objectFit = el.objectFit;
+        if (el.objectPosition && !runtimeEl.objectPosition) runtimeEl.objectPosition = el.objectPosition;
 
         // Xử lý 3-state Data Binding: UserData -> Placeholder -> Empty
         if (el.binding) {
@@ -439,6 +441,7 @@
         if (el.letterSpacing !== undefined) style.letterSpacing = el.letterSpacing;
         if (el.textDecoration) style.textDecoration = el.textDecoration;
         if (el.objectFit) style.objectFit = el.objectFit;
+        if (el.objectPosition) style.objectPosition = el.objectPosition;
 
         const persistedEl = {
           id: el.id,

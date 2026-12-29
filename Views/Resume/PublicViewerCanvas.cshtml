@@ -465,6 +465,7 @@
                             img.style.height = '100%';
                             img.style.display = 'block';
                             img.style.objectFit = st.objectFit || el.objectFit || 'cover';
+                            img.style.objectPosition = st.objectPosition || el.objectPosition || '50% 50%';
                             img.style.borderRadius = rad;
                             if (borderCss !== 'none') img.style.border = borderCss;
                             img.onerror = renderCleanAvatarFallback;

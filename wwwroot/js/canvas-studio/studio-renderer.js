@@ -709,6 +709,7 @@
         img.style.width = '100%';
         img.style.height = '100%';
         img.style.objectFit = el.objectFit || 'cover';
+        img.style.objectPosition = el.objectPosition || '50% 50%';
         img.style.display = 'block';
         if (el.borderRadius) img.style.borderRadius = borderRad;
         if (borderCss !== 'none') img.style.border = borderCss;

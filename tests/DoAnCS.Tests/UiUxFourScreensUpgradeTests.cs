@@ -308,4 +308,66 @@ public class UiUxFourScreensUpgradeTests
         Assert.Equal(2, doc.RootElement.GetProperty("page").GetInt32());
         Assert.Equal(5, doc.RootElement.GetProperty("items").GetArrayLength());
     }
+
+    [Fact]
+    public async Task ResumeController_ConvertPdfToCanvas_CreatesEditableCanvasResumeAndBlocksIdor()
+    {
+        using var db = CreateTxSafeDb();
+        db.Users.AddRange(
+            new User { UserID = 701, FullName = "Nguyen Van PDF", Email = "pdf@test.local", Phone = "0901234567", PasswordHash = "x", Role = "User" },
+            new User { UserID = 702, FullName = "Other User", Email = "other@test.local", PasswordHash = "x", Role = "User" });
+
+        db.Resumes.Add(new Resume
+        {
+            ResumeID = 910,
+            UserID = 701,
+            Title = "CV_Backend_DotNet",
+            JobTitle = "Backend .NET Developer",
+            FullName = "Nguyen Van PDF",
+            Email = "pdf@test.local",
+            EditorType = "pdf",
+            FileUploadUrl = "/uploads/cvs/sample.pdf",
+            JsonContent = "{\"is_pdf_upload\":true,\"clean_text\":\"Nguyen Van PDF - Backend .NET Developer voi 2 nam kinh nghiem ASP.NET Core, SQL Server, Docker.\"}",
+            CreatedAt = DateTime.Now,
+            UpdatedAt = DateTime.Now
+        });
+        await db.SaveChangesAsync();
+
+        var config = TestHelpers.CreateConfiguration();
+        var env = new FakeWebHostEnvironment();
+
+        // 1. Chặn IDOR khi tài khoản khác (702) cố chuyển đổi CV PDF của 701
+        var attackerCtrl = new ResumeController(
+            db, config, env, new StubCvParsingService(), new StubAiQuotaService(),
+            new StubHttpClientFactory(), new StubPublicShareAccessService(), new StubCvViewAnalyticsService());
+        TestHelpers.AttachUser(attackerCtrl, 702, "User");
+        attackerCtrl.Url = new DummyUrlHelper();
+
+        var blockedRes = await attackerCtrl.ConvertPdfToCanvas(910);
+        Assert.IsType<NotFoundObjectResult>(blockedRes);
+
+        // 2. Chính chủ (701) chuyển đổi thành công sang bản thiết kế Canvas Studio độc lập (giữ nguyên PDF gốc)
+        var ownerCtrl = new ResumeController(
+            db, config, env, new CvParsingService(new StubHttpClientFactory(), config, new StubOllamaService(), new StubAiService(), NullLogger<CvParsingService>.Instance),
+            new StubAiQuotaService(), new StubHttpClientFactory(), new StubPublicShareAccessService(), new StubCvViewAnalyticsService());
+        TestHelpers.AttachUser(ownerCtrl, 701, "User");
+        ownerCtrl.Url = new DummyUrlHelper();
+
+        var okRes = Assert.IsType<JsonResult>(await ownerCtrl.ConvertPdfToCanvas(910));
+        var payloadJson = System.Text.Json.JsonSerializer.Serialize(okRes.Value);
+        using var payloadDoc = System.Text.Json.JsonDocument.Parse(payloadJson);
+        Assert.True(payloadDoc.RootElement.GetProperty("success").GetBoolean());
+        int createdCanvasId = payloadDoc.RootElement.GetProperty("resumeId").GetInt32();
+
+        var createdCv = await db.Resumes.Include(r => r.CanvasDocument).FirstOrDefaultAsync(r => r.ResumeID == createdCanvasId);
+        Assert.NotNull(createdCv);
+        Assert.Equal("canvas", createdCv!.EditorType);
+        Assert.Equal(701, createdCv.UserID);
+        Assert.NotNull(createdCv.CanvasDocument);
+
+        // File PDF gốc (#910) vẫn được giữ nguyên vẹn 100%
+        var originalPdf = await db.Resumes.FindAsync(910);
+        Assert.NotNull(originalPdf);
+        Assert.Equal("pdf", originalPdf!.EditorType);
+    }
 }

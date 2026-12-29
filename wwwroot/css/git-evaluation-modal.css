@@ -17,7 +17,7 @@
 }
 
 .scv-git-dialog {
-    width: 1040px;
+    width: 1180px;
     max-width: 96vw;
     max-height: 92vh;
     background: #ffffff;
@@ -32,12 +32,12 @@
 }
 
 .scv-git-dialog.is-modal-expanded {
-    width: min(1380px, 96vw) !important;
-    height: 92vh;
+    width: min(1520px, 96vw) !important;
+    height: 93vh;
 }
 
 .scv-git-header {
-    padding: 14px 20px;
+    padding: 16px 24px;
     background: #0f172a;
     color: #ffffff;
     display: flex;
@@ -47,15 +47,15 @@
 }
 
 .scv-git-kicker {
-    font-size: 11px;
-    color: #94a3b8;
+    font-size: 12px;
+    color: #cbd5e1;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
 .scv-git-title {
-    font-size: 15.5px;
+    font-size: 18px;
     font-weight: 700;
     margin-top: 2px;
 }
@@ -64,7 +64,7 @@
     background: transparent;
     border: none;
     color: #cbd5e1;
-    font-size: 24px;
+    font-size: 26px;
     line-height: 1;
     cursor: pointer;
     padding: 2px 6px;
@@ -75,13 +75,14 @@
 }
 
 .scv-git-body {
-    padding: 16px 20px;
+    padding: 20px 24px;
     overflow-y: auto;
     flex: 1;
+    font-size: 14px;
 }
 
 .scv-git-footer {
-    padding: 10px 20px;
+    padding: 12px 24px;
     background: #f8fafc;
     border-top: 1px solid #e2e8f0;
     display: flex;
@@ -113,15 +114,15 @@
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 8px;
-    padding: 6px 9px;
-    font-size: 11.5px;
+    padding: 8px 11px;
+    font-size: 13px;
 }
 
 .scv-git-ai-box {
     background: #eef2ff;
     border: 1px solid #c7d2fe;
     border-radius: 12px;
-    font-size: 12.5px;
+    font-size: 13.5px;
 }
 
 .scv-git-ai-inner {
@@ -152,16 +153,18 @@
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     border-radius: 12px;
-    padding: 12px 14px;
-    font-size: 12px;
+    padding: 14px 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
 }
 
 .scv-git-risk-box {
     background: #fef2f2;
     border: 1px solid #fecaca;
     border-radius: 12px;
-    padding: 12px 14px;
-    font-size: 12px;
+    padding: 14px 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
 }
 
 .scv-git-btn-badge {
@@ -173,10 +176,6 @@
 /* =========================================================================
    THẾ HỆ 2: TIẾN TRÌNH COMMIT, STYLOMETRY, AST EVIDENCE & LIVE CODE (PHẦN III)
    ========================================================================= */
-.scv-git-dialog {
-    width: 920px;
-}
-
 .scv-git-evo-metric {
     background: #f8fafc;
     border: 1px solid #e2e8f0;
@@ -280,102 +279,128 @@
 }
 
 /* =========================================================================
-   DARK MODE OVERRIDES ([data-bs-theme="dark"])
+   DARK MODE OVERRIDES ([data-bs-theme="dark"]) — SLATE STUDIO ELEVATION
    ========================================================================= */
-[data-bs-theme="dark"] .scv-git-evo-metric,
-[data-bs-theme="dark"] .scv-git-evo-chart,
-[data-bs-theme="dark"] .scv-git-livecode-head {
-    background: #1e293b;
-    border-color: #334155;
-    color: #e2e8f0;
+[data-bs-theme="dark"] .scv-git-backdrop {
+    background: rgba(8, 13, 24, 0.72);
 }
 
-[data-bs-theme="dark"] .scv-git-livecode-card {
-    background: #0f172a;
-    border-color: #334155;
-}
-
-[data-bs-theme="dark"] .scv-git-evo-bar-count {
-    color: #cbd5e1;
-}
-
-[data-bs-theme="dark"] .scv-git-evo-bar-date {
-    color: #94a3b8;
-}
 [data-bs-theme="dark"] .scv-git-dialog {
-    background: #0f172a;
-    color: #f1f5f9;
-    border-color: #334155;
+    background: #1b283d;
+    color: #f8fafc;
+    border-color: #3a5073;
+    box-shadow: 0 28px 64px rgba(4, 8, 18, 0.62);
 }
 
 [data-bs-theme="dark"] .scv-git-header {
-    background: #020617;
-    border-bottom: 1px solid #1e293b;
+    background: linear-gradient(135deg, #141f33 0%, #1f2f4a 100%);
+    border-bottom: 1px solid #334866;
 }
 
 [data-bs-theme="dark"] .scv-git-footer {
-    background: #1e293b;
-    border-top-color: #334155;
+    background: #162133;
+    border-top-color: #334866;
 }
 
 [data-bs-theme="dark"] .scv-git-score-banner,
 [data-bs-theme="dark"] .scv-git-sub-box {
-    background: #1e293b;
-    border-color: #334155;
+    background: #162235;
+    border-color: #354b6e;
 }
 
-[data-bs-theme="dark"] .scv-git-card,
+[data-bs-theme="dark"] .scv-git-card {
+    background: #23344f;
+    border-color: #3d5478;
+    color: #f1f5f9;
+    box-shadow: 0 4px 12px rgba(8, 13, 24, 0.22);
+}
+
 [data-bs-theme="dark"] .scv-git-sub-item,
 [data-bs-theme="dark"] .scv-git-info-popover {
-    background: #0f172a;
-    border-color: #334155;
-    color: #e2e8f0;
-}
-
-[data-bs-theme="dark"] .scv-git-ai-box {
-    background: rgba(67, 56, 202, 0.22);
-    border-color: rgba(129, 140, 248, 0.45);
-    color: #e2e8f0;
-}
-
-[data-bs-theme="dark"] .scv-git-ai-inner {
-    background: #0f172a;
-    border-color: #334155;
-    color: #e2e8f0;
-}
-
-[data-bs-theme="dark"] .scv-git-pro-box {
-    background: rgba(20, 83, 45, 0.25);
-    border-color: rgba(34, 197, 94, 0.4);
-    color: #dcfce7;
-}
-
-[data-bs-theme="dark"] .scv-git-risk-box {
-    background: rgba(127, 29, 29, 0.25);
-    border-color: rgba(239, 68, 68, 0.4);
-    color: #fee2e2;
-}
-
-[data-bs-theme="dark"] .scv-git-dialog .text-dark {
-    color: #f1f5f9 !important;
-}
-
-[data-bs-theme="dark"] .scv-git-dialog .text-secondary {
-    color: #94a3b8 !important;
-}
-
-[data-bs-theme="dark"] .scv-git-dialog .form-control {
-    background: #1e293b;
-    border-color: #334155;
+    background: #1b2940;
+    border-color: #3c5377;
     color: #f1f5f9;
 }
 
-[data-bs-theme="dark"] .scv-git-dialog .btn-outline-dark {
+[data-bs-theme="dark"] .scv-git-evo-metric,
+[data-bs-theme="dark"] .scv-git-evo-chart,
+[data-bs-theme="dark"] .scv-git-livecode-head {
+    background: #182438;
+    border-color: #364c6e;
     color: #e2e8f0;
-    border-color: #475569;
 }
 
-[data-bs-theme="dark"] .scv-git-dialog .btn-outline-dark:hover {
-    background: #334155;
+[data-bs-theme="dark"] .scv-git-livecode-card {
+    background: #21304a;
+    border-color: #3c5377;
+}
+
+[data-bs-theme="dark"] .scv-git-evo-bar-count {
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .scv-git-evo-bar-date {
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .scv-git-ai-box {
+    background: rgba(79, 70, 229, 0.22);
+    border-color: rgba(129, 140, 248, 0.5);
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .scv-git-ai-inner {
+    background: #19263b;
+    border-color: #3a5073;
+    color: #f1f5f9;
+}
+
+[data-bs-theme="dark"] .scv-git-pro-box {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #ecfdf5;
+}
+
+[data-bs-theme="dark"] .scv-git-risk-box {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fef2f2;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .text-dark {
+    color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .text-secondary {
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .form-control {
+    background: #151f32;
+    border-color: #3e5578;
+    color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .btn-dark {
+    background: #2c4061;
+    border-color: #4b658c;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .btn-dark:hover {
+    background: #385078;
+    border-color: #60a5fa;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .btn-outline-dark,
+[data-bs-theme="dark"] .scv-git-dialog .btn-outline-secondary {
+    color: #e2e8f0;
+    border-color: #4b658c;
+}
+
+[data-bs-theme="dark"] .scv-git-dialog .btn-outline-dark:hover,
+[data-bs-theme="dark"] .scv-git-dialog .btn-outline-secondary:hover {
+    background: #2d4163;
+    border-color: #60a5fa;
     color: #ffffff;
 }
