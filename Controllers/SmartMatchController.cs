@@ -83,108 +83,19 @@ namespace DoAnCS.Controllers
         }
 
         /// <summary>
-        /// Trang kiểm chứng kiến trúc Local Multi-Model AI & số liệu Benchmark RQ1–RQ4 (chỉ dành cho Admin).
+        /// Chuyển hướng vĩnh viễn trang Kiểm chứng AI Showcase về phân hệ Quản trị hệ thống (/Admin/AiShowcase).
         /// </summary>
         [Authorize(Roles = "Admin")]
         [DisableRateLimiting]
         [HttpGet]
-        public IActionResult AiShowcase()
-        {
-            var snapshot = _benchmarkSnapshotService.GetSnapshot();
-            return View(snapshot);
-        }
+        public IActionResult AiShowcase() => RedirectToAction("AiShowcase", "Admin");
 
         /// <summary>
-        /// API kiểm tra trực tiếp trạng thái sống của 4 động cơ Local AI (chỉ dành cho Admin).
+        /// Chuyển hướng endpoint Telemetry về AdminController.
         /// </summary>
         [Authorize(Roles = "Admin")]
         [HttpGet]
-        public async Task<IActionResult> AiLiveTelemetry()
-        {
-            var pythonBaseUrl = AppRuntimeHelper.GetPythonAiBaseUrl(_config);
-
-            // Chạy song song kiểm tra FastAPI và Ollama để giảm độ trễ xuống tối đa ~2s ngay cả khi 1 service đang tắt
-            var fastApiTask = Task.Run(async () =>
-            {
-                bool online = false;
-                string serviceName = "SmartCV AI Match";
-                long pingMs = 0;
-                try
-                {
-                    var sw = System.Diagnostics.Stopwatch.StartNew();
-                    var client = _httpClientFactory.CreateClient();
-                    client.Timeout = TimeSpan.FromSeconds(2);
-                    var res = await client.GetAsync($"{pythonBaseUrl.TrimEnd('/')}/health");
-                    sw.Stop();
-                    pingMs = sw.ElapsedMilliseconds;
-                    if (res.IsSuccessStatusCode)
-                    {
-                        online = true;
-                        string body = await res.Content.ReadAsStringAsync();
-                        var jo = Newtonsoft.Json.Linq.JObject.Parse(body);
-                        serviceName = jo["service"]?.ToString() ?? serviceName;
-                    }
-                }
-                catch
-                {
-                    online = false;
-                }
-                return (online, serviceName, pingMs);
-            });
-
-            var ollamaTask = Task.Run(async () =>
-            {
-                bool online = await _ollamaService.IsAvailableAsync();
-                if (!online)
-                {
-                    return (online, new List<string>(), new List<string>());
-                }
-                var installedTask = _ollamaService.GetInstalledModelsAsync();
-                var loadedTask = _ollamaService.GetLoadedModelsAsync();
-                await Task.WhenAll(installedTask, loadedTask);
-                return (online, installedTask.Result, loadedTask.Result);
-            });
-
-            await Task.WhenAll(fastApiTask, ollamaTask);
-            var (fastApiOnline, fastApiServiceName, fastApiPingMs) = fastApiTask.Result;
-            var (ollamaOnline, installedModels, loadedModels) = ollamaTask.Result;
-
-            bool hasSmartCvQlora = installedModels.Any(m => m.StartsWith("smartcv-ats-3b", StringComparison.OrdinalIgnoreCase));
-            bool hasQwenBase = installedModels.Any(m => m.StartsWith("qwen2.5:3b", StringComparison.OrdinalIgnoreCase));
-
-            // Đếm số lượng vector cache và file Edge-TTS cache cục bộ
-            string ggufPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "models", "smartcv-ats-3b-q4_k_m.gguf");
-            bool ggufFilePresent = System.IO.File.Exists(ggufPath);
-            string ttsCacheDir = Path.Combine(AppRuntimeHelper.ContentRootPath, "AiMatchService", "cache", "tts");
-            int ttsCachedCount = Directory.Exists(ttsCacheDir) ? Directory.GetFiles(ttsCacheDir, "*.mp3").Length : 0;
-            string v2VectorPath = Path.Combine(AppRuntimeHelper.ContentRootPath, "Data", "nckh", "CV_Vector_Cache_384d_v2.npy");
-            bool vectorV2Ready = System.IO.File.Exists(v2VectorPath);
-
-            return Json(new
-            {
-                success = true,
-                checkedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
-                privacyMode = "Zero-Data-Egress (100% Local AI)",
-                estimatedCloudCostUsd = 0,
-                fastApi = new
-                {
-                    online = fastApiOnline,
-                    service = fastApiServiceName,
-                    pingMs = fastApiPingMs,
-                    vectorCacheV2Ready = vectorV2Ready,
-                    ttsCachedAudioFiles = ttsCachedCount
-                },
-                ollama = new
-                {
-                    online = ollamaOnline,
-                    hasSmartCvQlora = hasSmartCvQlora,
-                    hasQwenBase = hasQwenBase,
-                    ggufArtifactPresent = ggufFilePresent,
-                    installedModels = installedModels,
-                    loadedInMemoryModels = loadedModels
-                }
-            });
-        }
+        public IActionResult AiLiveTelemetry() => RedirectToAction("AiLiveTelemetry", "Admin");
 
         /// <summary>
         /// VÒNG 3 (Explainable Local LLM ATS): Thẩm định sâu 1 ứng viên bằng mô hình QLoRA tự huấn luyện smartcv-ats-3b

@@ -135,11 +135,11 @@ builder.Services.AddAuthentication(options =>
 
             if (int.TryParse(userIdClaim, out int userId) && long.TryParse(loginTimeClaim, out long loginTime))
             {
-                // === BƯỚC 1: Kiểm tra Session & IsPro từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
+                // === BƯỚC 1: Kiểm tra Session, IsPro & IsLocked từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
                 bool? resolvedIsPro = null;
-                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro))
+                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro, out bool cachedIsLocked))
                 {
-                    if (loginTime < cachedLoginTime)
+                    if (cachedIsLocked || loginTime < cachedLoginTime)
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -155,15 +155,15 @@ builder.Services.AddAuthentication(options =>
                     var userState = await dbContext.Users
                         .AsNoTracking()
                         .Where(u => u.UserID == userId)
-                        .Select(u => new { u.LastLoginTime, u.IsPro })
+                        .Select(u => new { u.LastLoginTime, u.IsPro, u.IsLocked })
                         .FirstOrDefaultAsync();
 
                     if (userState != null)
                     {
                         long effectiveLoginTime = userState.LastLoginTime ?? loginTime;
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro);
+                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro, userState.IsLocked);
 
-                        if (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value)
+                        if (userState.IsLocked || (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value))
                         {
                             context.RejectPrincipal();
                             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -496,6 +496,16 @@ using (var scope = app.Services.CreateScope())
     catch (Exception eaDbEx)
     {
         Log.Warning(eaDbEx, "[EnterpriseAssessment DB Warning] Lỗi đồng bộ CSDL Phỏng vấn Online Doanh nghiệp");
+    }
+
+    try
+    {
+        await TestingDatabaseInitializer.EnsureDefaultScenariosAsync(context);
+        Log.Information("[TestingDashboard DB] Đã đồng bộ 6 kịch bản Playwright E2E chuẩn.");
+    }
+    catch (Exception testDbEx)
+    {
+        Log.Warning(testDbEx, "[TestingDashboard DB Warning] Lỗi đồng bộ kịch bản TestSteps");
     }
 }
 

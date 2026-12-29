@@ -6,14 +6,15 @@ import path from 'node:path';
 const root = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('1. /QuestionBank mở rộng chiều ngang 1760px, bỏ chữ thừa, thu gọn nút AI và mở rộng cột Câu hỏi', () => {
+test('1. /QuestionBank mở rộng chiều ngang chuẩn Admin, bỏ chữ thừa, thu gọn nút thao tác và mở rộng cột Câu hỏi', () => {
   const html = read('Views/QuestionBank/Index.cshtml');
-  assert.match(html, /id="qbPortalPage"\s+class="container-fluid px-3 px-lg-4 py-4"\s+style="max-width:\s*1760px;"/);
+  assert.match(html, /id="qbPortalPage"\s+class="container-fluid px-3 px-lg-4 py-4 scv-admin-page"/);
   assert.doesNotMatch(html, /class="qb-hero/);
-  assert.match(html, /<th style="width:\s*48%;">Câu hỏi &amp; Chủ đề<\/th>/);
-  assert.match(html, /<th style="width:\s*10%;" class="text-end text-nowrap">Thao tác<\/th>/);
-  assert.match(html, /<i class="fas fa-magic me-1"><\/i>AI/);
-  assert.doesNotMatch(html, /<i class="fas fa-magic me-1"><\/i>Biến thể AI/);
+  assert.match(html, /<th style="width:\s*44%;">Câu hỏi &amp; Chủ đề<\/th>/);
+  assert.match(html, /<th style="width:\s*14%;" class="text-end text-nowrap">Thao tác<\/th>/);
+  assert.match(html, /openVariantModal\(@item\.Id\)/);
+  assert.match(html, /withdrawQuestion\(@item\.Id/);
+  assert.doesNotMatch(html, />Biến thể AI</);
 });
 
 test('2. /Interview/Practice có 3 nguồn chọn gọn, 2 tab (2 vòng / Luyện đơn) và khóa thời gian theo Admin', () => {

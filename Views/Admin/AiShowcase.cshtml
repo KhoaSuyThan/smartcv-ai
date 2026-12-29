@@ -1,0 +1,887 @@
+@model DoAnCS.Services.AiBenchmarkSnapshot
+@{
+    ViewData["Title"] = "Kiểm chứng AI & Thống kê Nghiên cứu Thực nghiệm";
+    int liveJobs = ViewBag.LiveJobsCount is int lj ? lj : 0;
+    int liveQb = ViewBag.LiveQuestionBankCount is int lq ? lq : 0;
+    int liveTpl = ViewBag.LiveCanvasTemplatesCount is int lt ? lt : 0;
+    int liveResumes = ViewBag.LiveResumesCount is int lr ? lr : 0;
+}
+
+@section Styles {
+    <style>
+        .ais-tab-bar {
+            background: var(--bs-body-bg, #ffffff);
+            border: 1px solid var(--bs-border-color, #e2e8f0);
+            border-radius: 12px;
+        }
+        .ais-tab-btn {
+            border-radius: 9px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 0.5rem 1rem;
+            color: #334155;
+            background: transparent;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            transition: all 0.15s ease;
+        }
+        .ais-tab-btn:hover {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        .ais-tab-btn.active {
+            background: #2563eb;
+            color: #ffffff;
+            border-color: #2563eb;
+        }
+
+        .ais-kpi-card {
+            background: var(--bs-body-bg, #ffffff);
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 1.1rem 1.25rem;
+            height: 100%;
+        }
+        .ais-kpi-val {
+            font-size: 1.65rem;
+            font-weight: 800;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+        }
+
+        .ais-engine-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1rem 1.1rem;
+            height: 100%;
+        }
+
+        .ais-highlight-row td {
+            background-color: rgba(37, 99, 235, 0.06) !important;
+            font-weight: 600;
+        }
+
+        .ais-note-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #2563eb;
+            border-radius: 10px;
+            padding: 0.95rem 1.15rem;
+            font-size: 0.92rem;
+            line-height: 1.6;
+        }
+
+        [data-bs-theme="dark"] .ais-tab-bar,
+        [data-bs-theme="dark"] .ais-kpi-card {
+            background-color: #1e293b !important;
+            border-color: #334155 !important;
+            color: #e2e8f0;
+        }
+        [data-bs-theme="dark"] .ais-tab-btn {
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .ais-tab-btn:hover {
+            background: rgba(59, 130, 246, 0.16);
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .ais-tab-btn.active {
+            background: #2563eb;
+            color: #ffffff;
+        }
+        [data-bs-theme="dark"] .ais-engine-box,
+        [data-bs-theme="dark"] .ais-note-box {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .ais-note-box {
+            border-left-color: #3b82f6 !important;
+        }
+        [data-bs-theme="dark"] .ais-highlight-row td {
+            background-color: rgba(59, 130, 246, 0.18) !important;
+            color: #f8fafc !important;
+        }
+    </style>
+}
+
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    <!-- Tiêu đề & Dải Badge thống kê chuẩn Quản trị Hệ thống -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-microchip text-primary me-2"></i>Kiểm chứng AI &amp; Thống kê Thực nghiệm Nghiên cứu
+            </h1>
+            <p class="text-muted small mb-0">
+                @Model.LastMeasuredNote · Nhấp vào <strong>hàng cấu hình bất kỳ</strong> trong các bảng RQ để xem chi tiết thông số thống kê.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Kho chuẩn: @Model.PiiTotalCvs.ToString("N0") CV PII v2</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Zero-Data-Egress · $0 Cloud API</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">SHA-256 Reproducible</span>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" id="btnRefreshProbe" onclick="loadLiveTelemetry()">
+                <i class="fa-solid fa-bolt me-1"></i>Quét trực tiếp 4 Động cơ AI
+            </button>
+        </div>
+    </div>
+
+    <!-- Thanh chuyển 5 Tab nghiên cứu chuyên sâu -->
+    <div class="ais-tab-bar p-2 mb-4 d-flex flex-wrap gap-2 shadow-sm" id="aiShowcaseTabs" role="tablist">
+        <button class="ais-tab-btn active" data-bs-toggle="tab" data-bs-target="#pane-overview" type="button" role="tab">
+            <i class="fa-solid fa-gauge-high"></i><span>Tổng quan &amp; 4 Động cơ Live</span>
+        </button>
+        <button class="ais-tab-btn" data-bs-toggle="tab" data-bs-target="#pane-pii" type="button" role="tab">
+            <i class="fa-solid fa-user-shield"></i><span>Dữ liệu &amp; Ẩn danh PII v2</span>
+        </button>
+        <button class="ais-tab-btn" data-bs-toggle="tab" data-bs-target="#pane-rq1" type="button" role="tab">
+            <i class="fa-solid fa-ranking-star"></i><span>RQ1: Xếp hạng Lai &amp; Ablation</span>
+        </button>
+        <button class="ais-tab-btn" data-bs-toggle="tab" data-bs-target="#pane-rq2" type="button" role="tab">
+            <i class="fa-solid fa-scale-balanced"></i><span>RQ2: QLoRA ATS &amp; Grounding</span>
+        </button>
+        <button class="ais-tab-btn" data-bs-toggle="tab" data-bs-target="#pane-rq34" type="button" role="tab">
+            <i class="fa-solid fa-microphone-lines"></i><span>RQ3 &amp; RQ4: Voice/STAR &amp; Hiệu năng E2E</span>
+        </button>
+    </div>
+
+    <div class="tab-content">
+        <!-- ================= TAB 1: TỔNG QUAN & TRẠNG THÁI 4 ĐỘNG CƠ LOCAL AI ================= -->
+        <div class="tab-pane fade show active" id="pane-overview" role="tabpanel">
+            <div class="card border shadow-sm rounded-4 p-3 mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                            <i class="fa-solid fa-heart-pulse text-danger me-2"></i>Trạng thái trực tiếp của 4 Động cơ Local Multi-Model AI
+                        </h2>
+                        <small class="text-muted" id="probeTimestamp">Đang kiểm tra kết nối tới FastAPI (cổng 8000) và Ollama (cổng 11434)...</small>
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                        <i class="fa-solid fa-lock me-1"></i>Tuân thủ Nghị định 13/2023/NĐ-CP (Dữ liệu CV xử lý nội bộ)
+                    </span>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6 col-xl-3">
+                        <div class="ais-engine-box">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <span class="fw-bold"><i class="fa-solid fa-diagram-project text-primary me-1"></i>Vòng 1–2: FastAPI ONNX</span>
+                                <span class="badge scv-admin-neutral-badge" id="badgeFastApi">Đang đo...</span>
+                            </div>
+                            <div class="small text-muted" id="detailFastApi">MiniLM-L12-v2 (384d) + Hybrid ATS v2.1 + Lá chắn PDF + AST Code</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <div class="ais-engine-box">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <span class="fw-bold"><i class="fa-solid fa-shield-halved text-success me-1"></i>Vòng 3: QLoRA ATS 3B</span>
+                                <span class="badge scv-admin-neutral-badge" id="badgeQlora">Đang đo...</span>
+                            </div>
+                            <div class="small text-muted" id="detailQlora">smartcv-ats-3b (NF4 QLoRA) + IAtsGroundingService (0 sai số tổng)</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <div class="ais-engine-box">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <span class="fw-bold"><i class="fa-solid fa-robot text-info me-1"></i>STAR &amp; Cover Letter</span>
+                                <span class="badge scv-admin-neutral-badge" id="badgeOllama">Đang đo...</span>
+                            </div>
+                            <div class="small text-muted" id="detailOllama">Qwen 2.5 3B JSON Mode + StarEvaluationCalibrator (&lt; 50ms)</div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-xl-3">
+                        <div class="ais-engine-box">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <span class="fw-bold"><i class="fa-solid fa-headphones text-warning me-1"></i>Voice AI &amp; Proctoring</span>
+                                <span class="badge scv-admin-neutral-badge" id="badgeVoice">Đang đo...</span>
+                            </div>
+                            <div class="small text-muted" id="detailVoice">Faster-Whisper int8 (+IT Prompt) + Edge-TTS SHA-256 + FACS 52 chiều</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 8 Chỉ số Nghiên cứu Cốt lõi của Nhóm -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">Ẩn danh PII v2 (@Model.PiiTotalCvs.ToString("N0") CV)</div>
+                        <div class="ais-kpi-val text-success">@Model.PiiV1AnyLeakPct.ToString("0.00")% → @Model.PiiV2AnyLeakPct.ToString("0.00")%</div>
+                        <div class="small text-muted mt-1">Giảm @Model.PiiRelativeReductionPct.ToString("0.00")% rò rỉ · Giữ @Model.PiiTechPreservationPct.ToString("0.00")% từ khóa IT</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ1 — Xếp hạng Lai Hybrid v2.1</div>
+                        <div class="ais-kpi-val text-primary">MAP = @Model.Rq1ProposedMap.ToString("0.0000")</div>
+                        <div class="small text-muted mt-1">Vượt Exact Keyword (@Model.Rq1BaselineKeywordMap.ToString("0.0000")) trên @Model.Rq1TotalPairs cặp CV–JD</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ2 — Đồng thuận Chuyên gia QLoRA</div>
+                        <div class="ais-kpi-val text-success">r = @((Model.Rq2Rows.FirstOrDefault(x => x.IsHighlight)?.PearsonR ?? 0.8495).ToString("0.0000"))</div>
+                        <div class="small text-muted mt-1">Vượt ngưỡng r ≥ 0.80 trên @Model.Rq2NumPairs cặp chuẩn vàng ($0 API)</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ2 — Triệt tiêu Ảo giác Kỹ năng</div>
+                        <div class="ais-kpi-val text-danger">56.19% → 5.13%</div>
+                        <div class="small text-muted mt-1">Giảm &gt; 10.9× tỷ lệ bịa kỹ năng nhờ QLoRA + Grounding</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ3 — Chấm Phỏng vấn STAR Local</div>
+                        <div class="ais-kpi-val text-primary">r = @Model.Rq3QwenJsonPearsonR.ToString("0.0000")</div>
+                        <div class="small text-muted mt-1">100% Schema Valid · 0.0% bịa số liệu tiếng Anh (Cloud: @Model.Rq3CloudHmirPct.ToString("0.0")%)</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ3 — Nhận dạng Việt–Anh IT (WER ↓)</div>
+                        <div class="ais-kpi-val text-warning">@Model.Rq3SttV1CodeSwitchWerPct.ToString("0.00")% → @Model.Rq3SttV2CodeSwitchWerPct.ToString("0.00")%</div>
+                        <div class="small text-muted mt-1">Tech Recall tăng @Model.Rq3SttV1TechRecallPct.ToString("0.0")% → @Model.Rq3SttV2TechRecallPct.ToString("0.0")% (RTF @Model.Rq3SttV2Rtf.ToString("0.0000"))</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ3 — Bộ nhớ đệm Edge-TTS SHA-256</div>
+                        <div class="ais-kpi-val text-info">@Model.Rq3TtsSpeedupFactor.ToString("0.0")×</div>
+                        <div class="small text-muted mt-1">P50 Miss @Model.Rq3TtsMissP50Ms.ToString("0")ms → Local Cache Hit @Model.Rq3TtsHitP50Ms.ToString("0.00")ms</div>
+                    </div>
+                </div>
+                <div class="col-md-6 col-xl-3">
+                    <div class="ais-kpi-card shadow-sm">
+                        <div class="small text-muted fw-semibold mb-1">RQ4 — Lọc nhanh @Model.Rq4VectorCount.ToString("N0") CV</div>
+                        <div class="ais-kpi-val text-primary">@Model.Rq4FastFilterP50Ms.ToString("0.00") ms</div>
+                        <div class="small text-muted mt-1">P95: @Model.Rq4FastFilterP95Ms.ToString("0.00") ms · Warm Cache @Model.Rq4WarmCacheSpeedup.ToString("0.00")× · 0% lỗi tải N=20</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bảng Tổng hợp Quy mô Dữ liệu & Công nghệ Hệ thống hiện hành -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-database text-primary me-2"></i>Tổng hợp Quy mô Kho dữ liệu Nghiên cứu &amp; Thực vận hành trên Hệ thống
+                    </h2>
+                    <span class="badge scv-admin-neutral-badge">Phần cứng đo kiểm: @Model.Rq4HardwareSpec</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Hạng mục / Phân hệ Nghiên cứu</th>
+                                <th>Quy mô &amp; Tập mẫu Kiểm định</th>
+                                <th>Mô hình / Thuật toán Cốt lõi</th>
+                                <th>Kết quả Thực nghiệm Đạt được</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="fw-semibold scv-admin-item-title">Kho CV Ẩn danh &amp; Lá chắn PDF</td>
+                                <td><code>@Model.PiiTotalCvs.ToString("N0") CV</code> + <code>@Model.PiiSampleSize</code> mẫu rà soát tay · <code>@liveResumes</code> CV người dùng thật</td>
+                                <td>PII Sanitizer v2 (7 lớp) + PyMuPDF <code>INFINITE_RECT</code> chống chữ ẩn &amp; Prompt Injection</td>
+                                <td>Che mờ <strong>@Model.PiiTotalMaskedEntities.ToString("N0")</strong> thực thể PII, bảo toàn <strong>@Model.PiiTechPreservationPct.ToString("0.00")%</strong> từ khóa kỹ thuật</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold scv-admin-item-title">So khớp SmartMatch 3 vòng &amp; Cascade</td>
+                                <td><code>@Model.Rq1TotalPairs cặp</code> (RQ1) · <code>@Model.Rq2NumPairs cặp</code> chuẩn vàng (RQ2) · <code>@liveJobs</code> tin tuyển dụng DB</td>
+                                <td>ONNX MiniLM 384d → ATS Hybrid v2.1 → QLoRA <code>smartcv-ats-3b</code> + <code>IAtsGroundingService</code></td>
+                                <td>Lọc Vòng 1 <strong>@Model.Rq4FastFilterP50Ms.ToString("0.00") ms</strong>, khớp toán học 4 trụ cột <strong>0 sai số</strong>, cảnh báo lệch &gt; 22 điểm</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold scv-admin-item-title">Đánh giá GitHub/GitLab Thế hệ 2</td>
+                                <td>Tối đa <code>12 tệp lõi/repo</code> tải qua Raw URL (&lt; 3.5s, 0 tốn quota REST)</td>
+                                <td>Phân tích cây cú pháp AST đa ngôn ngữ + BM25/ONNX + Cross-Repo Stylometry + 6 luật đột biến code</td>
+                                <td>Chấm 4 trụ cột · 12 tiêu chí khóa <code>@@HeadCommitSha</code>, BM25 <strong>11.79 ms</strong> / Hybrid <strong>330.63 ms</strong></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold scv-admin-item-title">Phỏng vấn Thích ứng &amp; PV Online Doanh nghiệp</td>
+                                <td><code>@liveQb câu hỏi IT</code> có nguồn chuẩn · <code>@Model.Rq3StarScenarios kịch bản</code> STAR · <code>@Model.Rq3VoiceSampleCount mẫu</code> WAV 16kHz</td>
+                                <td>Qwen 2.5 3B JSON + Faster-Whisper int8 + Edge-TTS Cache + MediaPipe FACS 52 chiều &amp; Proctoring 7 lớp</td>
+                                <td>Tách nhóm Kruskal-Wallis <strong>p &lt; 0.0001</strong>, tách bạch <code>OverallScore</code> và <code>IntegrityScore (0–100)</code></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold scv-admin-item-title">CV Canvas Studio v2 &amp; Kho cá nhân</td>
+                                <td><code>@liveTpl mẫu CV Live A4</code> (20/20 mẫu đủ blueprint <code>projects</code> + <code>experience</code>)</td>
+                                <td>Inline Rich Text Runs + Xuất PDF Vector Chromium hỗ trợ CJK + Kho cá nhân đa ưu tiên</td>
+                                <td>0 vượt mép in A4, 0 chồng chữ liên kết IT, độ trễ tương tác kéo-thả Median <strong>0 ms</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 2: DỮ LIỆU & KIỂM TOÁN ẨN DANH PII V2 ================= -->
+        <div class="tab-pane fade" id="pane-pii" role="tabpanel">
+            <div class="ais-note-box mb-4">
+                <strong>Thiết kế kiểm toán quyền riêng tư (PII Sanitizer v1 vs v2):</strong>
+                Đánh giá toàn diện trên toàn bộ <strong>@Model.PiiTotalCvs.ToString("N0") CV</strong> và mẫu phân tầng ngẫu nhiên <strong>@Model.PiiSampleSize CV</strong> (<code>seed = 42</code>: 50 tiếng Anh, 40 tiếng Việt, 6 song ngữ, 4 khác; rà soát thủ công đạt <strong>@Model.PiiSample100V2LeakPct.ToString("0.00")%</strong> rò rỉ).
+                Mã băm kiểm chứng tập đầu ra <code>Clean_CVs_PII_v2.json</code>: <code>@Model.PiiDatasetSha256</code>.
+            </div>
+
+            <div class="card border shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-user-lock text-success me-2"></i>Bảng Kiểm toán Tỷ lệ Rò rỉ Định danh Cá nhân trên Toàn Tập @Model.PiiTotalCvs.ToString("N0") CV
+                    </h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        Bảo toàn từ khóa IT: @Model.PiiTechPreservationPct.ToString("0.000")% (@Model.PiiTechKeywordsBefore.ToString("N0") từ khóa)
+                    </span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nhóm Thực thể Định danh (PII Entity)</th>
+                                <th class="text-end">CV rò rỉ ở v1</th>
+                                <th class="text-end">Tỷ lệ rò rỉ v1</th>
+                                <th class="text-end">CV rò rỉ ở v2</th>
+                                <th class="text-end">Tỷ lệ rò rỉ v2 ↓</th>
+                                <th class="text-end">Mức giảm tương đối ↑</th>
+                                <th class="text-end">Tổng thực thể đã che mờ</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in Model.PiiRows)
+                            {
+                                <tr class="scv-admin-row @(p.IsSummaryRow ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('Kiểm toán Ẩn danh PII v2 — @p.EntityLabel', [
+                                        ['Mã nhóm thực thể', '@p.EntityKey'],
+                                        ['Tổng kích thước tập CV', '@Model.PiiTotalCvs.ToString("N0") hồ sơ'],
+                                        ['Số CV còn sót ở bản v1 cũ', '@p.V1LeakedCvs.ToString("N0") CV (@p.V1LeakRatePct.ToString("0.00")%)'],
+                                        ['Số CV còn sót ở bản PII v2', '@p.V2LeakedCvs.ToString("N0") CV (@p.V2LeakRatePct.ToString("0.00")%)'],
+                                        ['Mức giảm rò rỉ tương đối', '@p.RelativeReductionPct.ToString("0.00")%'],
+                                        ['Tổng số thực thể đã che mờ', '@p.TotalEntitiesMasked.ToString("N0") thực thể'],
+                                        ['Bảo toàn thuật ngữ IT (C#, .NET, Go...)', '@Model.PiiTechPreservationPct.ToString("0.000")% trên @Model.PiiTechKeywordsBefore.ToString("N0") từ khóa']
+                                    ])">
+                                    <td>
+                                        <span class="scv-admin-item-title @(p.IsSummaryRow ? "fw-bold" : "fw-semibold")">@p.EntityLabel</span>
+                                        @if (p.IsSummaryRow)
+                                        {
+                                            <span class="badge bg-primary ms-2">Tổng hợp toàn tập</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">@p.V1LeakedCvs.ToString("N0")</td>
+                                    <td class="text-end text-danger">@p.V1LeakRatePct.ToString("0.00")%</td>
+                                    <td class="text-end fw-semibold">@p.V2LeakedCvs.ToString("N0")</td>
+                                    <td class="text-end fw-bold text-success">@p.V2LeakRatePct.ToString("0.00")%</td>
+                                    <td class="text-end fw-semibold text-primary">@p.RelativeReductionPct.ToString("0.00")%</td>
+                                    <td class="text-end"><code>@p.TotalEntitiesMasked.ToString("N0")</code></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 3: RQ1 — XẾP HẠNG LAI 8 PHƯƠNG PHÁP & ABLATION ================= -->
+        <div class="tab-pane fade" id="pane-rq1" role="tabpanel">
+            <div class="ais-note-box mb-4">
+                <strong>Thiết kế thực nghiệm RQ1 (<code>SmartCV-Rank-v2.0</code>):</strong>
+                Đánh giá trên <strong>@Model.Rq1TotalPairs cặp CV–JD thực tế</strong> (<code>@Model.Rq1NumQueries truy vấn × 12 JD</code>, kiểm định khoảng tin cậy 95% với <strong>@Model.Rq1BootstrapResamples.ToString("N0") lượt Bootstrap</strong>, <code>seed = 2026</code>).
+                Thời gian mã hóa toàn tập của <code>MiniLM-L12-v2</code> đạt <strong>@((Model.Rq1MiniLmEncodeTotalMs / 1000.0).ToString("0.2"))s</strong> (nhanh hơn <strong>3.3×</strong> so với <code>multilingual-e5-small</code> @((Model.Rq1E5SmallEncodeTotalMs / 1000.0).ToString("0.2"))s). SHA-256: <code>@Model.Rq1DatasetSha256</code>.
+            </div>
+
+            <!-- Bảng 8 Phương pháp Xếp hạng -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden mb-4">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-ranking-star text-primary me-2"></i>1. Đối sánh 8 Phương pháp Xếp hạng Hồ sơ trên @Model.Rq1TotalPairs Cặp CV–JD (RQ1)
+                    </h2>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">1.000 Bootstrap Resamples · 95% CI</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Phương pháp Xếp hạng</th>
+                                <th>Nhóm kỹ thuật</th>
+                                <th class="text-end">MRR ↑</th>
+                                <th class="text-end">MRR Strict L2</th>
+                                <th class="text-end">NDCG@3 ↑</th>
+                                <th class="text-end">NDCG@5 ↑</th>
+                                <th class="text-end">NDCG@10 ↑</th>
+                                <th class="text-end">MAP [95% CI] ↑</th>
+                                <th class="text-end">P@3 ↑</th>
+                                <th class="text-end">Recall@5 ↑</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.Rq1MethodRows)
+                            {
+                                <tr class="scv-admin-row @(r.IsHighlight ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('RQ1 Xếp hạng — @r.Label', [
+                                        ['Mã cấu hình', '@r.Key'],
+                                        ['Nhóm phương pháp', '@r.Category'],
+                                        ['MAP trung bình (95% Bootstrap CI)', '@r.Map.ToString("0.0000") [@r.MapCiLow.ToString("0.0000") – @r.MapCiHigh.ToString("0.0000")]'],
+                                        ['MRR / MRR Strict Level-2', '@r.Mrr.ToString("0.0000") / @r.MrrStrictL2.ToString("0.0000")'],
+                                        ['NDCG@3 / NDCG@5 / NDCG@10', '@r.Ndcg3.ToString("0.0000") / @r.Ndcg5.ToString("0.0000") / @r.Ndcg10.ToString("0.0000")'],
+                                        ['Precision@3 & Recall@5', 'P@3 = @r.P3.ToString("0.0000") · R@5 = @r.R5.ToString("0.0000")']
+                                    ])">
+                                    <td>
+                                        <span class="scv-admin-item-title">@r.Label</span>
+                                        @if (r.IsHighlight)
+                                        {
+                                            <span class="badge bg-primary ms-1">Đang vận hành</span>
+                                        }
+                                    </td>
+                                    <td><span class="badge scv-admin-neutral-badge">@r.Category</span></td>
+                                    <td class="text-end">@r.Mrr.ToString("0.0000")</td>
+                                    <td class="text-end">@r.MrrStrictL2.ToString("0.0000")</td>
+                                    <td class="text-end fw-semibold">@r.Ndcg3.ToString("0.0000")</td>
+                                    <td class="text-end">@r.Ndcg5.ToString("0.0000")</td>
+                                    <td class="text-end">@r.Ndcg10.ToString("0.0000")</td>
+                                    <td class="text-end fw-bold text-primary">
+                                        @r.Map.ToString("0.0000")
+                                        <div class="small text-muted fw-normal">[@r.MapCiLow.ToString("0.00")–@r.MapCiHigh.ToString("0.00")]</div>
+                                    </td>
+                                    <td class="text-end">@r.P3.ToString("0.0000")</td>
+                                    <td class="text-end">@r.R5.ToString("0.0000")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Bảng Nghiên cứu Cắt giảm thành phần (Ablation Study) -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-sliders text-info me-2"></i>2. Nghiên cứu Cắt giảm Thành phần (Ablation Study — 5 Cấu hình của Hybrid Matcher v2.1)
+                    </h2>
+                    <span class="badge scv-admin-neutral-badge">Đánh giá đóng góp từng mô-đun nghiệp vụ</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Cấu hình Ablation</th>
+                                <th>Ý nghĩa kỹ thuật khi loại bỏ thành phần</th>
+                                <th class="text-end">MRR</th>
+                                <th class="text-end">NDCG@3</th>
+                                <th class="text-end">NDCG@5</th>
+                                <th class="text-end">NDCG@10</th>
+                                <th class="text-end">MAP</th>
+                                <th class="text-end">Recall@5</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.Rq1AblationRows)
+                            {
+                                <tr class="scv-admin-row @(a.IsHighlight ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('RQ1 Ablation — @a.Label', [
+                                        ['Mã cấu hình', '@a.Key'],
+                                        ['Tác động nghiệp vụ', '@a.Category'],
+                                        ['NDCG@3 / NDCG@5 / NDCG@10', '@a.Ndcg3.ToString("0.0000") / @a.Ndcg5.ToString("0.0000") / @a.Ndcg10.ToString("0.0000")'],
+                                        ['MAP / MRR / Recall@5', 'MAP = @a.Map.ToString("0.0000") · MRR = @a.Mrr.ToString("0.0000") · R@5 = @a.R5.ToString("0.0000")']
+                                    ])">
+                                    <td class="fw-semibold scv-admin-item-title">@a.Label</td>
+                                    <td class="small text-muted">@a.Category</td>
+                                    <td class="text-end">@a.Mrr.ToString("0.0000")</td>
+                                    <td class="text-end fw-semibold">@a.Ndcg3.ToString("0.0000")</td>
+                                    <td class="text-end">@a.Ndcg5.ToString("0.0000")</td>
+                                    <td class="text-end">@a.Ndcg10.ToString("0.0000")</td>
+                                    <td class="text-end fw-bold">@a.Map.ToString("0.0000")</td>
+                                    <td class="text-end">@a.R5.ToString("0.0000")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 4: RQ2 — TINH CHỈNH QLORA SMARTCV-ATS-3B & GROUNDING ================= -->
+        <div class="tab-pane fade" id="pane-rq2" role="tabpanel">
+            <div class="ais-note-box mb-4">
+                <strong>Minh bạch thực nghiệm &amp; chi phí RQ2 (<code>@Model.Rq2NumPairs cặp chuẩn vàng</code> có nhãn chấm mù chuyên gia):</strong>
+                Mô hình tinh chỉnh cục bộ <code>C4_Local_SmartCV_ATS_3B_QLoRA</code> tăng tương quan Pearson với chuyên gia từ <strong>0.3918 → 0.8495</strong> (Spearman <strong>ρ = 0.8461</strong>) và kéo tỷ lệ ảo giác kỹ năng từ <strong>56.19% xuống 5.13%</strong> (kiểm định Wilcoxon &amp; Paired t-test <code>p &lt; 0.011</code>).
+                Trên hóa đơn R&amp;D thực tế với <code>deepseek-flash</code> có Context Caching, tổng chi phí chưng cất dữ liệu &amp; đối chứng của nhóm là <strong>$0.32 cho 599 requests</strong> (~1.68M tokens). SHA-256 tập chuẩn vàng: <code>@Model.Rq2DatasetSha256</code>.
+            </div>
+
+            <div class="card border shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-scale-balanced text-primary me-2"></i>Đối chứng Toàn diện 6 Cấu hình ATS trên @Model.Rq2NumPairs Cặp Chuẩn Vàng (RQ2)
+                    </h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Kiểm định Wilcoxon p &lt; 0.011 · Gate Pearson r ≥ 0.80</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Cấu hình Mô hình ATS</th>
+                                <th>Chế độ Riêng tư</th>
+                                <th class="text-end">Schema Valid</th>
+                                <th class="text-end">Grounding Pass</th>
+                                <th class="text-end">Ảo giác (Claims) ↓</th>
+                                <th class="text-end">Pearson r ↑</th>
+                                <th class="text-end">Spearman ρ ↑</th>
+                                <th class="text-end">MAE [95% CI] ↓</th>
+                                <th class="text-end">P50 / P95</th>
+                                <th class="text-end">Chi phí / 10k CV</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in Model.Rq2Rows)
+                            {
+                                <tr class="scv-admin-row @(row.IsHighlight ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('RQ2 Cấu hình ATS — @row.Name', [
+                                        ['Chế độ bảo mật dữ liệu', '@row.PrivacyMode'],
+                                        ['Strict Raw JSON / Post-Guard Schema', '@row.RawJsonValidPct.ToString("0.00")% / @row.SchemaValidPct.ToString("0.00")%'],
+                                        ['Tỷ lệ mẫu vượt qua Grounding 100%', '@row.SampleGroundingPassPct.ToString("0.00")%'],
+                                        ['Số tuyên bố kỹ năng bịa / Tổng tuyên bố', '@row.HallucinatedClaims / @row.TotalSkillClaims (@row.HallucinationRatePct.ToString("0.00")%)'],
+                                        ['Đồng thuận chuyên gia (Pearson r / Spearman ρ)', 'r = @row.PearsonR.ToString("0.0000") · ρ = @row.SpearmanRho.ToString("0.0000")'],
+                                        ['Sai số MAE (95% CI) & RMSE', 'MAE = @row.Mae.ToString("0.00") [@row.MaeCiLow.ToString("0.00") – @row.MaeCiHigh.ToString("0.00")] · RMSE = @row.Rmse.ToString("0.00")'],
+                                        ['Độ trễ suy luận P50 / P95', '@((row.LatencyP50Ms / 1000.0).ToString("0.00"))s / @((row.LatencyP95Ms / 1000.0).ToString("0.00"))s'],
+                                        ['Token trung bình (Prompt / Completion)', '@row.AvgPromptTokens.ToString("0") in / @row.AvgCompletionTokens.ToString("0") out · $@row.CostPer10kUsd.ToString("0.00") / 10k CV']
+                                    ])">
+                                    <td>
+                                        <span class="scv-admin-item-title">@row.Name</span>
+                                        @if (row.IsHighlight)
+                                        {
+                                            <span class="badge bg-primary ms-1">Đề xuất (Vòng 3)</span>
+                                        }
+                                    </td>
+                                    <td><span class="badge scv-admin-neutral-badge">@row.PrivacyMode</span></td>
+                                    <td class="text-end">@row.SchemaValidPct.ToString("0.00")%</td>
+                                    <td class="text-end">@row.SampleGroundingPassPct.ToString("0.00")%</td>
+                                    <td class="text-end fw-bold @(row.HallucinationRatePct > 20 ? "text-danger" : "text-success")">
+                                        @row.HallucinationRatePct.ToString("0.00")%
+                                        <div class="small text-muted fw-normal">(@row.HallucinatedClaims/@row.TotalSkillClaims)</div>
+                                    </td>
+                                    <td class="text-end fw-bold">@row.PearsonR.ToString("0.0000")</td>
+                                    <td class="text-end">@row.SpearmanRho.ToString("0.0000")</td>
+                                    <td class="text-end">
+                                        @row.Mae.ToString("0.00")
+                                        <div class="small text-muted">[@row.MaeCiLow.ToString("0.0")–@row.MaeCiHigh.ToString("0.0")]</div>
+                                    </td>
+                                    <td class="text-end">@((row.LatencyP50Ms / 1000.0).ToString("0.00"))s <span class="text-muted small">/ @((row.LatencyP95Ms / 1000.0).ToString("0.0"))s</span></td>
+                                    <td class="text-end fw-bold @(row.CostPer10kUsd == 0 ? "text-success" : "text-warning")">$@row.CostPer10kUsd.ToString("0.00")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 5: RQ3 (STAR + VOICE AI) & RQ4 (HIỆU NĂNG HTTP E2E) ================= -->
+        <div class="tab-pane fade" id="pane-rq34" role="tabpanel">
+            <!-- Bảng 5A: RQ3 STAR Interview -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden mb-4">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-comments text-primary me-2"></i>1. RQ3 (Thực nghiệm 1) — Đánh giá 4 Cấu hình Chấm Phỏng vấn STAR trên @Model.Rq3StarScenarios Kịch bản Phân tầng
+                    </h2>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Phân tách 4 nhóm A/B/C/D: Kruskal-Wallis p &lt; 0.0001</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Cấu hình Chấm STAR</th>
+                                <th class="text-end">Schema &amp; Khớp tổng</th>
+                                <th class="text-end">Metric Precision / Recall</th>
+                                <th class="text-end">Metric F1 ↑</th>
+                                <th class="text-end">Bịa số liệu EN (HMIR) ↓</th>
+                                <th class="text-end">Pearson r ↑</th>
+                                <th class="text-end">ICC(2,1) ↑</th>
+                                <th class="text-end">Kruskal-Wallis H</th>
+                                <th class="text-end">Độ trễ P50 / P95</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.Rq3StarRows)
+                            {
+                                <tr class="scv-admin-row @(s.IsHighlight ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('RQ3 Chấm Phỏng vấn STAR — @s.Label', [
+                                        ['Chế độ riêng tư', '@s.PrivacyMode'],
+                                        ['JSON Schema Valid & Khớp tổng toán học', '@s.SchemaValidPct.ToString("0.00")% / @s.ArithmeticMatchPct.ToString("0.00")%'],
+                                        ['Kiểm chứng số liệu định lượng (Acc / P / R / F1)', 'Acc @s.MetricAccuracyPct.ToString("0.0")% · P @s.MetricPrecisionPct.ToString("0.0")% · R @s.MetricRecallPct.ToString("0.0")% · F1 @s.MetricF1Pct.ToString("0.00")%'],
+                                        ['Tỷ lệ bịa số liệu khi trau chuốt tiếng Anh (HMIR)', '@s.HmirPct.ToString("0.00")%'],
+                                        ['Tương quan với chuẩn tham chiếu (r / ρ / ICC)', 'r = @s.PearsonR.ToString("0.0000") · ρ = @s.SpearmanRho.ToString("0.0000") · ICC(2,1) = @s.Icc21.ToString("0.0000")'],
+                                        ['Kiểm định phân tách 4 nhóm ứng viên Kruskal-Wallis', 'H = @s.KruskalWallisH.ToString("0.00") (p < 0.0001)'],
+                                        ['Độ trễ P50 / P95', '@((s.LatencyP50Ms / 1000.0).ToString("0.00"))s / @((s.LatencyP95Ms / 1000.0).ToString("0.00"))s']
+                                    ])">
+                                    <td>
+                                        <span class="scv-admin-item-title">@s.Label</span>
+                                        @if (s.IsHighlight)
+                                        {
+                                            <span class="badge bg-primary ms-1">Đề xuất</span>
+                                        }
+                                    </td>
+                                    <td class="text-end">@s.SchemaValidPct.ToString("0.0")% / @s.ArithmeticMatchPct.ToString("0.0")%</td>
+                                    <td class="text-end">@s.MetricPrecisionPct.ToString("0.0")% / @s.MetricRecallPct.ToString("0.0")%</td>
+                                    <td class="text-end fw-bold">@s.MetricF1Pct.ToString("0.00")%</td>
+                                    <td class="text-end fw-bold @(s.HmirPct == 0 ? "text-success" : "text-danger")">@s.HmirPct.ToString("0.0")%</td>
+                                    <td class="text-end fw-semibold">@s.PearsonR.ToString("0.0000")</td>
+                                    <td class="text-end">@s.Icc21.ToString("0.0000")</td>
+                                    <td class="text-end">@s.KruskalWallisH.ToString("0.00")</td>
+                                    <td class="text-end">@((s.LatencyP50Ms / 1000.0).ToString("0.00"))s <span class="small text-muted">/ @((s.LatencyP95Ms / 1000.0).ToString("0.0"))s</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Bảng 5B: RQ3 Voice AI Pipeline -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden mb-4">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-wave-square text-warning me-2"></i>2. RQ3 (Thực nghiệm 2) — Voice AI Song ngữ (@Model.Rq3WhisperModelSpec) &amp; Bộ nhớ đệm Edge-TTS SHA-256
+                    </h2>
+                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                        Edge-TTS Cache: Miss P50 @Model.Rq3TtsMissP50Ms.ToString("0")ms (P95 @Model.Rq3TtsMissP95Ms.ToString("0")ms) → Hit @Model.Rq3TtsHitP50Ms.ToString("0.00")ms (@Model.Rq3TtsSpeedupFactor.ToString("0.0")×)
+                    </span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Nhóm Ngôn ngữ Âm thanh (WAV PCM 16kHz Mono)</th>
+                                <th class="text-center">Số mẫu</th>
+                                <th class="text-end">WER V1 (Không Prompt)</th>
+                                <th class="text-end">WER V2 (+IT Tech Prompt) ↓</th>
+                                <th class="text-end">Chênh lệch WER</th>
+                                <th class="text-end">CER V1 → V2 ↓</th>
+                                <th class="text-end">Real-Time Factor (RTF)</th>
+                                <th class="text-end">Độ trễ P50</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var v in Model.Rq3VoiceRows)
+                            {
+                                double delta = v.V2WerPct - v.V1WerPct;
+                                <tr class="scv-admin-row @(v.IsHighlight ? "ais-highlight-row" : "")"
+                                    onclick="openMetricDetail('RQ3 Voice AI — @v.GroupLabel', [
+                                        ['Mã nhóm âm thanh', '@v.GroupKey (@v.SampleCount mẫu WAV 16kHz)'],
+                                        ['Tỷ lệ lỗi từ WER (V1 Production -> V2 +IT Prompt)', '@v.V1WerPct.ToString("0.00")% -> @v.V2WerPct.ToString("0.00")% (@delta.ToString("+0.00;-0.00;0.00") điểm %)'],
+                                        ['Tỷ lệ lỗi ký tự CER (V1 -> V2)', '@v.V1CerPct.ToString("0.00")% -> @v.V2CerPct.ToString("0.00")%'],
+                                        ['Tech Term Recall toàn tập', '@Model.Rq3SttV1TechRecallPct.ToString("0.00")% -> @Model.Rq3SttV2TechRecallPct.ToString("0.00")% (+0ms / +0MB RAM)'],
+                                        ['Real-Time Factor & Độ trễ P50 trên CPU', 'RTF = @v.V2Rtf.ToString("0.0000") · P50 = @v.V2P50LatencyMs.ToString("0.0") ms']
+                                    ])">
+                                    <td class="fw-semibold scv-admin-item-title">@v.GroupLabel</td>
+                                    <td class="text-center">@v.SampleCount</td>
+                                    <td class="text-end">@v.V1WerPct.ToString("0.00")%</td>
+                                    <td class="text-end fw-bold text-success">@v.V2WerPct.ToString("0.00")%</td>
+                                    <td class="text-end fw-semibold @(delta < 0 ? "text-success" : "text-muted")">@delta.ToString("+0.00;-0.00;0.00")%</td>
+                                    <td class="text-end">@v.V1CerPct.ToString("0.00")% → @v.V2CerPct.ToString("0.00")%</td>
+                                    <td class="text-end"><code>@v.V2Rtf.ToString("0.0000")</code></td>
+                                    <td class="text-end">@v.V2P50LatencyMs.ToString("0.0") ms</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Bảng 5C: RQ4 HTTP End-to-End & Concurrency -->
+            <div class="card border shadow-sm rounded-4 overflow-hidden">
+                <div class="card-header px-3 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h2 class="h6 fw-bold mb-0 scv-admin-item-title">
+                        <i class="fa-solid fa-server text-success me-2"></i>3. RQ4 — Hiệu năng HTTP End-to-End, Bộ đệm LRU &amp; Chịu tải Đồng thời (N = 1..20 luồng)
+                    </h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        RAM FastAPI: Idle @Model.Rq4FastApiIdleRamMb.ToString("0")MB · Ổn định @Model.Rq4FastApiFinalRamMb.ToString("0")MB · Đỉnh @Model.Rq4FastApiPeakRamMb.ToString("0")MB
+                    </span>
+                </div>
+                <div class="p-3 border-bottom">
+                    <div class="row g-3 small">
+                        <div class="col-md-4">
+                            <div class="scv-admin-detail-box h-100">
+                                <span class="text-muted d-block">Kịch bản 1 — Fast-filter @Model.Rq4VectorCount.ToString("N0") CV (HTTP E2E)</span>
+                                <strong>P50: @Model.Rq4FastFilterP50Ms.ToString("0.00") ms · P95: @Model.Rq4FastFilterP95Ms.ToString("0.00") ms</strong>
+                                <div class="text-muted mt-1">Min @Model.Rq4FastFilterMinMs.ToString("0.00")ms · P90 @Model.Rq4FastFilterP90Ms.ToString("0.00")ms · Max @Model.Rq4FastFilterMaxMs.ToString("0.00")ms</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="scv-admin-detail-box h-100">
+                                <span class="text-muted d-block">Kịch bản 2A — Lô 10 JD (Cold vs Warm LRU Cache)</span>
+                                <strong class="text-success">@Model.Rq4Batch10ColdP50Ms.ToString("0.00") ms → @Model.Rq4Batch10WarmP50Ms.ToString("0.00") ms (@Model.Rq4WarmCacheSpeedup.ToString("0.00")×)</strong>
+                                <div class="text-muted mt-1">Tăng tốc nhờ lưu đệm Vector &amp; bộ tách từ khóa cụm dài nhất</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="scv-admin-detail-box h-100">
+                                <span class="text-muted d-block">Kịch bản 2B — Lô 20 JD (Cold vs Warm LRU Cache)</span>
+                                <strong class="text-primary">@Model.Rq4Batch20ColdP50Ms.ToString("0.00") ms → @Model.Rq4Batch20WarmP50Ms.ToString("0.00") ms (@Model.Rq4Batch20Speedup.ToString("0.00")×)</strong>
+                                <div class="text-muted mt-1">Hàng đợi <code>OllamaConcurrencyGate</code> giới hạn an toàn 2 luồng SLM</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 scv-admin-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Kịch bản Chịu tải Đồng thời HTTP</th>
+                                <th class="text-center">Tổng Request</th>
+                                <th class="text-center">Tỷ lệ lỗi</th>
+                                <th class="text-end">Thông lượng (RPS)</th>
+                                <th class="text-end">Min</th>
+                                <th class="text-end">P50 Latency</th>
+                                <th class="text-end">P95 Latency</th>
+                                <th class="text-end">Max</th>
+                                <th class="text-end">RAM RSS / CPU</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.Rq4ConcurrencyRows)
+                            {
+                                <tr class="scv-admin-row"
+                                    onclick="openMetricDetail('RQ4 Chịu tải HTTP — @c.ModeLabel', [
+                                        ['Mức đồng thời (Concurrency)', 'N = @c.ConcurrencyN luồng song song (@c.TotalRequests requests)'],
+                                        ['Tỷ lệ lỗi HTTP & Thông lượng', '@c.ErrorRatePct.ToString("0.00")% lỗi · @c.ThroughputRps.ToString("0.00") requests/giây'],
+                                        ['Phân phối độ trễ (Min / P50 / P95 / Max)', '@c.MinMs.ToString("0.0")ms / @c.P50Ms.ToString("0.0")ms / @c.P95Ms.ToString("0.0")ms / @c.MaxMs.ToString("0.0")ms'],
+                                        ['Tiêu thụ tài nguyên tiến trình FastAPI', 'RSS RAM: @c.RssMb.ToString("0.0") MB · CPU hệ thống: @c.CpuPct.ToString("0.0")%']
+                                    ])">
+                                    <td class="fw-semibold scv-admin-item-title">@c.ModeLabel</td>
+                                    <td class="text-center">@c.TotalRequests</td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">@c.ErrorRatePct.ToString("0.0")%</span></td>
+                                    <td class="text-end fw-semibold">@c.ThroughputRps.ToString("0.00") req/s</td>
+                                    <td class="text-end">@c.MinMs.ToString("0.0") ms</td>
+                                    <td class="text-end fw-bold">@c.P50Ms.ToString("0.0") ms</td>
+                                    <td class="text-end">@c.P95Ms.ToString("0.0") ms</td>
+                                    <td class="text-end">@c.MaxMs.ToString("0.0") ms</td>
+                                    <td class="text-end">@c.RssMb.ToString("0") MB · @c.CpuPct.ToString("0.0")%</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Xem Chi tiết Thông số Cấu hình Nghiên cứu -->
+<div class="modal fade scv-admin-modal" id="researchMetricModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom">
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="modal-title fw-bold mb-0" id="rmModalTitle">Chi tiết cấu hình thực nghiệm</h5>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Số liệu NCKH</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="scv-admin-detail-box" id="rmModalBody"></div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function escHtml(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function openMetricDetail(title, pairs) {
+            const modalEl = document.getElementById('researchMetricModal');
+            if (!modalEl) return;
+            document.getElementById('rmModalTitle').textContent = title;
+            const rowsHtml = (pairs || []).map(([k, v]) => `
+                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 py-2 border-bottom" style="border-color: var(--bs-border-color, #e2e8f0) !important;">
+                    <span class="text-muted">${escHtml(k)}</span>
+                    <strong class="text-end">${escHtml(v)}</strong>
+                </div>
+            `).join('');
+            document.getElementById('rmModalBody').innerHTML = rowsHtml;
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        async function loadLiveTelemetry() {
+            const btn = document.getElementById('btnRefreshProbe');
+            const tsEl = document.getElementById('probeTimestamp');
+            if (btn) btn.disabled = true;
+            if (tsEl) tsEl.textContent = 'Đang kiểm tra kết nối trực tiếp tới các dịch vụ AI cục bộ...';
+
+            try {
+                const res = await fetch('/Admin/AiLiveTelemetry');
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error('Không đọc được telemetry');
+
+                const bFast = document.getElementById('badgeFastApi');
+                const dFast = document.getElementById('detailFastApi');
+                if (data.fastApi.online) {
+                    bFast.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                    bFast.textContent = `TRỰC TUYẾN · ${data.fastApi.pingMs}ms`;
+                    dFast.textContent = `MiniLM-L12-v2 (384d) · Vector Cache PII v2: ${data.fastApi.vectorCacheV2Ready ? 'Sẵn sàng' : 'Chưa có'}`;
+                } else {
+                    bFast.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    bFast.textContent = 'NGOẠI TUYẾN (8000)';
+                    dFast.textContent = 'Chạy run_ai_server.bat để kích hoạt động cơ Python FastAPI.';
+                }
+
+                const bQlora = document.getElementById('badgeQlora');
+                const dQlora = document.getElementById('detailQlora');
+                if (data.ollama.online && data.ollama.hasSmartCvQlora) {
+                    bQlora.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                    bQlora.textContent = 'QLoRA SẴN SÀNG';
+                    dQlora.textContent = 'Model smartcv-ats-3b đã nạp trong Ollama (GGUF 4-bit + Grounding).';
+                } else if (data.ollama.online && data.ollama.hasQwenBase) {
+                    bQlora.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle';
+                    bQlora.textContent = 'DỰ PHÒNG qwen2.5:3b';
+                    dQlora.textContent = data.ollama.ggufArtifactPresent
+                        ? 'Đã có GGUF — có thể nạp smartcv-ats-3b qua Modelfile.'
+                        : 'Đang dùng fallback cục bộ qwen2.5:3b + Grounding Guardrail.';
+                } else {
+                    bQlora.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    bQlora.textContent = 'OLLAMA TẮT';
+                    dQlora.textContent = 'Khởi chạy Ollama cổng 11434 để bật suy luận cục bộ Vòng 3.';
+                }
+
+                const bOll = document.getElementById('badgeOllama');
+                const dOll = document.getElementById('detailOllama');
+                if (data.ollama.online) {
+                    bOll.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                    bOll.textContent = `${data.ollama.installedModels.length} MODEL CỤC BỘ`;
+                    const loadedTxt = (data.ollama.loadedInMemoryModels || []).length > 0
+                        ? `Đang nạp RAM/VRAM: ${data.ollama.loadedInMemoryModels.join(', ')}`
+                        : `Đã cài: ${data.ollama.installedModels.slice(0, 4).join(', ')}`;
+                    dOll.textContent = loadedTxt;
+                } else {
+                    bOll.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    bOll.textContent = 'NGOẠI TUYẾN (11434)';
+                    dOll.textContent = 'Khởi chạy Ollama để dùng STAR Interview & Cover Letter Local.';
+                }
+
+                const bVoice = document.getElementById('badgeVoice');
+                const dVoice = document.getElementById('detailVoice');
+                if (data.fastApi.online) {
+                    bVoice.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                    bVoice.textContent = 'V2 TECH PROMPT ON';
+                    dVoice.textContent = `Faster-Whisper int8 (Code-switching V2) · Edge-TTS Cache: ${data.fastApi.ttsCachedAudioFiles} tệp MP3.`;
+                } else {
+                    bVoice.className = 'badge scv-admin-neutral-badge';
+                    bVoice.textContent = 'CHỜ FASTAPI';
+                    dVoice.textContent = `Kho đệm Edge-TTS trên đĩa hiện có ${data.fastApi.ttsCachedAudioFiles} tệp MP3 sẵn sàng.`;
+                }
+
+                if (tsEl) tsEl.textContent = `Cập nhật trực tiếp lúc ${new Date().toLocaleTimeString('vi-VN')} · Chế độ: ${data.privacyMode}`;
+            } catch {
+                if (tsEl) tsEl.textContent = 'Không thể truy vấn telemetry trực tiếp (kiểm tra kết nối máy chủ).';
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', loadLiveTelemetry);
+    </script>
+}

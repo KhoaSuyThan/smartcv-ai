@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -17,7 +18,7 @@ namespace DoAnCS.Controllers
 {
     /// <summary>
     /// Quản lý kho mẫu CV trực tuyến (CanvasTemplates) dành riêng cho Admin.
-    /// Hỗ trợ Live Preview A4 thật, phân trang, lọc, bật/ẩn nhanh và chỉnh sửa trực quan 2 bước.
+    /// Đã hợp nhất toàn bộ chức năng từ trang Mẫu CV Canvas cũ: Live Preview A4, tạo mới, mở Studio, sửa 2 bước, bật/ẩn và xóa có bảo vệ.
     /// </summary>
     [Authorize(Roles = "Admin")]
     public class TemplateAdminController : Controller
@@ -32,9 +33,9 @@ namespace DoAnCS.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index(string? q = null, string? status = null, string? layout = null, int page = 1)
+        public async Task<IActionResult> Index(string? q = null, string? status = null, string? layout = null, string? tier = null, int page = 1)
         {
-            const int pageSize = 10; // Chia 20 mẫu thành đúng 2 trang (10 mẫu/trang) gọn và nhẹ
+            const int pageSize = 10;
 
             var allTemplates = await _db.CanvasTemplates
                 .AsNoTracking()
@@ -62,6 +63,7 @@ namespace DoAnCS.Controllers
                 PrimaryFont = t.PrimaryFont,
                 AccentColor = t.AccentColor,
                 IsActive = t.IsActive,
+                IsPremium = t.IsPremium,
                 SortOrder = t.SortOrder,
                 UsageCount = Math.Max(t.UsageCount, resumeCounts.GetValueOrDefault(t.Id, 0)),
                 UpdatedAt = t.UpdatedAt
@@ -71,6 +73,7 @@ namespace DoAnCS.Controllers
             ViewBag.TotalCount = rows.Count;
             ViewBag.ActiveCount = rows.Count(r => r.IsActive);
             ViewBag.HiddenCount = rows.Count(r => !r.IsActive);
+            ViewBag.ProCount = rows.Count(r => r.IsPremium);
             ViewBag.TotalUsage = rows.Sum(r => r.UsageCount);
             ViewBag.LayoutOptions = rows
                 .Select(r => r.LayoutType)
@@ -79,7 +82,6 @@ namespace DoAnCS.Controllers
                 .OrderBy(x => x)
                 .ToList();
 
-            // Danh sách nhãn Badge chuẩn tổng hợp từ DB + preset để chọn bằng dropdown
             var presetBadges = new[]
             {
                 "Chuẩn ATS",
@@ -106,6 +108,7 @@ namespace DoAnCS.Controllers
             string keyword = (q ?? string.Empty).Trim();
             string statusFilter = (status ?? "all").Trim().ToLowerInvariant();
             string layoutFilter = (layout ?? string.Empty).Trim();
+            string tierFilter = (tier ?? "all").Trim().ToLowerInvariant();
 
             IEnumerable<TemplateAdminRowVm> filtered = rows;
             if (!string.IsNullOrWhiteSpace(keyword))
@@ -122,6 +125,11 @@ namespace DoAnCS.Controllers
             else if (statusFilter == "hidden")
                 filtered = filtered.Where(r => !r.IsActive);
 
+            if (tierFilter == "pro")
+                filtered = filtered.Where(r => r.IsPremium);
+            else if (tierFilter == "free")
+                filtered = filtered.Where(r => !r.IsPremium);
+
             if (!string.IsNullOrWhiteSpace(layoutFilter))
                 filtered = filtered.Where(r => string.Equals(r.LayoutType, layoutFilter, StringComparison.OrdinalIgnoreCase));
 
@@ -137,12 +145,163 @@ namespace DoAnCS.Controllers
             ViewBag.SearchQuery = keyword;
             ViewBag.StatusFilter = statusFilter;
             ViewBag.LayoutFilter = layoutFilter;
+            ViewBag.TierFilter = tierFilter;
             ViewBag.CurrentPage = currentPage;
             ViewBag.TotalPages = totalPages;
             ViewBag.PageSize = pageSize;
             ViewBag.FilteredCount = filteredCount;
 
             return View(pagedList);
+        }
+
+        /// <summary>
+        /// Tạo mẫu CV trực tuyến mới từ khung Blueprint chuẩn (1 cột hoặc 2 cột) và đồng bộ file JSON gốc.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create([FromBody] CreateTemplateDto? dto)
+        {
+            if (dto == null || string.IsNullOrWhiteSpace(dto.TemplateName))
+                return BadRequest(new { success = false, message = "Tên mẫu CV không được để trống." });
+
+            string rawKey = string.IsNullOrWhiteSpace(dto.TemplateKey) ? dto.TemplateName : dto.TemplateKey;
+            string cleanKey = Regex.Replace(rawKey.Trim().ToLowerInvariant(), @"[^a-z0-9\-]", "-");
+            cleanKey = Regex.Replace(cleanKey, @"-+", "-").Trim('-');
+            if (string.IsNullOrWhiteSpace(cleanKey))
+                return BadRequest(new { success = false, message = "Mã mẫu (Key) chỉ gồm chữ thường không dấu, số và dấu gạch ngang." });
+
+            if (await _db.CanvasTemplates.AnyAsync(t => t.TemplateKey == cleanKey))
+                return BadRequest(new { success = false, message = $"Mã mẫu \"{cleanKey}\" đã tồn tại trong hệ thống." });
+
+            string safeLayout = string.IsNullOrWhiteSpace(dto.LayoutType) ? "single-column" : dto.LayoutType.Trim();
+            string safeAccent = !string.IsNullOrWhiteSpace(dto.AccentColor) && dto.AccentColor.StartsWith("#")
+                ? dto.AccentColor.Trim()
+                : "#2563eb";
+            string safeFont = string.IsNullOrWhiteSpace(dto.PrimaryFont) ? "Inter, sans-serif" : dto.PrimaryFont.Trim();
+            string safeCategory = string.IsNullOrWhiteSpace(dto.IndustryCategory) ? "Chuẩn ATS" : dto.IndustryCategory.Trim();
+            string safeBadge = string.IsNullOrWhiteSpace(dto.Badge) ? "Chuẩn ATS" : dto.Badge.Trim();
+            int sortOrder = dto.SortOrder > 0 ? dto.SortOrder : (await _db.CanvasTemplates.CountAsync() + 1);
+
+            JObject rootObj = new JObject { ["schemaVersion"] = 2 };
+            if (_env != null)
+            {
+                string baseFile = safeLayout is "two-column" or "sidebar-left" or "sidebar-right"
+                    ? "professional-two-column.json"
+                    : "modern-minimalist.json";
+                string basePath = Path.Combine(_env.ContentRootPath, "Data", "CanvasTemplates", baseFile);
+                if (System.IO.File.Exists(basePath))
+                {
+                    try { rootObj = JObject.Parse(await System.IO.File.ReadAllTextAsync(basePath)); }
+                    catch { /* fallback khung trống nếu file mẫu không đọc được */ }
+                }
+            }
+
+            var metaObj = (rootObj["metadata"] as JObject) ?? new JObject();
+            metaObj["templateKey"] = cleanKey;
+            metaObj["templateName"] = dto.TemplateName.Trim();
+            metaObj["industryCategory"] = safeCategory;
+            metaObj["layoutType"] = safeLayout;
+            metaObj["badge"] = safeBadge;
+            metaObj["primaryFont"] = safeFont;
+            metaObj["accentColor"] = safeAccent;
+            metaObj["description"] = dto.Description?.Trim() ?? string.Empty;
+            metaObj["isPremium"] = dto.IsPremium;
+            metaObj["sortOrder"] = sortOrder;
+            metaObj.Remove("isDeleted");
+            rootObj["metadata"] = metaObj;
+
+            if (rootObj["theme"] == null || rootObj["blueprint"] == null)
+            {
+                var dbSeed = await _db.CanvasTemplates
+                    .AsNoTracking()
+                    .OrderByDescending(t => t.LayoutType == safeLayout)
+                    .ThenBy(t => t.SortOrder)
+                    .FirstOrDefaultAsync(t => t.BlueprintJson != null);
+
+                if (dbSeed != null)
+                {
+                    if (rootObj["theme"] == null && !string.IsNullOrWhiteSpace(dbSeed.ThemeJson))
+                    {
+                        try { rootObj["theme"] = JObject.Parse(dbSeed.ThemeJson); } catch { }
+                    }
+                    if (rootObj["sampleData"] == null && !string.IsNullOrWhiteSpace(dbSeed.SampleDataJson))
+                    {
+                        try { rootObj["sampleData"] = JObject.Parse(dbSeed.SampleDataJson); } catch { }
+                    }
+                    if (rootObj["blueprint"] == null && !string.IsNullOrWhiteSpace(dbSeed.BlueprintJson))
+                    {
+                        try { rootObj["blueprint"] = JObject.Parse(dbSeed.BlueprintJson); } catch { }
+                    }
+                }
+            }
+
+            rootObj["theme"] ??= new JObject
+            {
+                ["primaryColor"] = safeAccent,
+                ["headingFont"] = safeFont,
+                ["bodyFont"] = safeFont
+            };
+            rootObj["sampleData"] ??= new JObject();
+            rootObj["blueprint"] ??= new JObject
+            {
+                ["staticElements"] = new JArray(),
+                ["flows"] = new JArray()
+            };
+
+            if (rootObj["theme"] is JObject themeObj)
+            {
+                themeObj["primaryColor"] = safeAccent;
+                if (themeObj["accentColor"] != null) themeObj["accentColor"] = safeAccent;
+                if (themeObj["headingFont"] != null) themeObj["headingFont"] = safeFont;
+                if (themeObj["bodyFont"] != null) themeObj["bodyFont"] = safeFont;
+                if (themeObj["fontFamily"] != null) themeObj["fontFamily"] = safeFont;
+            }
+
+            if (_env != null)
+            {
+                try
+                {
+                    string dir = Path.Combine(_env.ContentRootPath, "Data", "CanvasTemplates");
+                    if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    string targetJsonPath = Path.Combine(dir, $"{cleanKey}.json");
+                    await System.IO.File.WriteAllTextAsync(targetJsonPath, rootObj.ToString(Formatting.Indented));
+                }
+                catch { /* không chặn tạo bản ghi DB nếu thư mục chỉ đọc */ }
+            }
+
+            var entity = new CanvasTemplate
+            {
+                TemplateKey = cleanKey,
+                TemplateName = dto.TemplateName.Trim(),
+                IndustryCategory = safeCategory,
+                LayoutType = safeLayout,
+                Badge = safeBadge,
+                Description = dto.Description?.Trim(),
+                PrimaryFont = safeFont,
+                AccentColor = safeAccent,
+                ThumbnailSvg = metaObj["thumbnailSvg"]?.ToString(),
+                FeaturesJson = metaObj["features"]?.ToString(Formatting.None),
+                ThemeJson = rootObj["theme"]?.ToString(Formatting.None),
+                SampleDataJson = rootObj["sampleData"]?.ToString(Formatting.None),
+                BlueprintJson = rootObj["blueprint"]?.ToString(Formatting.None),
+                IsPremium = dto.IsPremium,
+                IsActive = dto.IsActive,
+                SortOrder = sortOrder,
+                UsageCount = 0,
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+
+            _db.CanvasTemplates.Add(entity);
+            await _db.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
+
+            return Ok(new
+            {
+                success = true,
+                id = entity.Id,
+                message = $"Đã tạo mẫu CV \"{entity.TemplateName}\" thành công."
+            });
         }
 
         /// <summary>
@@ -159,7 +318,6 @@ namespace DoAnCS.Controllers
             if (tpl == null)
                 return NotFound(new { success = false, message = "Không tìm thấy mẫu CV." });
 
-            // Không cho phép ẩn mẫu đang bật cuối cùng để tránh kho Tạo CV bị trống
             if (tpl.IsActive)
             {
                 int activeCount = await _db.CanvasTemplates.CountAsync(t => t.IsActive);
@@ -189,7 +347,7 @@ namespace DoAnCS.Controllers
         }
 
         /// <summary>
-        /// Cập nhật thông tin hiển thị, màu nhấn, font chữ, thứ tự và đồng bộ ThemeJson + Cache.
+        /// Cập nhật thông tin hiển thị, màu nhấn, font chữ, thứ tự, cờ PRO và đồng bộ ThemeJson + Cache.
         /// </summary>
         [HttpPost]
         [ValidateAntiForgeryToken]
@@ -224,9 +382,9 @@ namespace DoAnCS.Controllers
             tpl.Description = dto.Description?.Trim();
             tpl.SortOrder = dto.SortOrder;
             tpl.IsActive = dto.IsActive;
+            tpl.IsPremium = dto.IsPremium;
             tpl.UpdatedAt = DateTime.Now;
 
-            // Đồng bộ màu nhấn & font chữ vào ThemeJson để Live Preview và CV tạo mới phản ánh đúng thay đổi
             if (!string.IsNullOrWhiteSpace(tpl.ThemeJson))
             {
                 try
@@ -244,7 +402,7 @@ namespace DoAnCS.Controllers
 
             await _db.SaveChangesAsync();
             CanvasTemplateService.InvalidateCache();
-            TrySyncTemplateJsonMetadata(tpl);
+            TrySyncTemplateJsonMetadata(tpl, isDeleted: false);
 
             return Ok(new
             {
@@ -253,8 +411,57 @@ namespace DoAnCS.Controllers
             });
         }
 
-        // Đồng bộ metadata & theme sang tệp JSON gốc trong Data/CanvasTemplates (nếu tồn tại) để giữ đồng nhất khi khởi động lại
-        private void TrySyncTemplateJsonMetadata(CanvasTemplate tpl)
+        /// <summary>
+        /// Xóa mẫu CV có bảo vệ: chặn xóa cứng nếu đang có CV người dùng sử dụng (hướng dẫn bấm Ẩn mẫu).
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete([FromBody] ToggleTemplateActiveDto? dto)
+        {
+            if (dto == null || dto.Id <= 0)
+                return BadRequest(new { success = false, message = "Thiếu mã mẫu CV." });
+
+            var tpl = await _db.CanvasTemplates.FirstOrDefaultAsync(t => t.Id == dto.Id);
+            if (tpl == null)
+                return NotFound(new { success = false, message = "Không tìm thấy mẫu CV." });
+
+            int resumeUsage = await _db.Resumes.CountAsync(r => r.CanvasTemplateId == tpl.Id);
+            int effectiveUsage = Math.Max(tpl.UsageCount, resumeUsage);
+            if (effectiveUsage > 0)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = $"Mẫu \"{tpl.TemplateName}\" đang có {effectiveUsage} bản CV sử dụng. Vui lòng dùng nút \"Ẩn mẫu\" để bảo toàn CV của người dùng."
+                });
+            }
+
+            if (tpl.IsActive)
+            {
+                int activeCount = await _db.CanvasTemplates.CountAsync(t => t.IsActive);
+                if (activeCount <= 1)
+                {
+                    return BadRequest(new
+                    {
+                        success = false,
+                        message = "Không thể xóa mẫu CV đang bật cuối cùng của hệ thống."
+                    });
+                }
+            }
+
+            TrySyncTemplateJsonMetadata(tpl, isDeleted: true);
+            _db.CanvasTemplates.Remove(tpl);
+            await _db.SaveChangesAsync();
+            CanvasTemplateService.InvalidateCache();
+
+            return Ok(new
+            {
+                success = true,
+                message = $"Đã xóa mẫu \"{tpl.TemplateName}\" khỏi kho mẫu CV."
+            });
+        }
+
+        private void TrySyncTemplateJsonMetadata(CanvasTemplate tpl, bool isDeleted)
         {
             if (_env == null || string.IsNullOrWhiteSpace(tpl.TemplateKey)) return;
             try
@@ -275,7 +482,10 @@ namespace DoAnCS.Controllers
                     meta["primaryFont"] = tpl.PrimaryFont;
                     meta["accentColor"] = tpl.AccentColor;
                     meta["description"] = tpl.Description ?? string.Empty;
+                    meta["isPremium"] = tpl.IsPremium;
                     meta["sortOrder"] = tpl.SortOrder;
+                    if (isDeleted) meta["isDeleted"] = true;
+                    else meta.Remove("isDeleted");
                 }
                 if (root["theme"] is JObject themeObj)
                 {
@@ -303,6 +513,7 @@ namespace DoAnCS.Controllers
         public string PrimaryFont { get; set; } = string.Empty;
         public string AccentColor { get; set; } = "#2563eb";
         public bool IsActive { get; set; }
+        public bool IsPremium { get; set; }
         public int SortOrder { get; set; }
         public int UsageCount { get; set; }
         public DateTime UpdatedAt { get; set; }
@@ -311,6 +522,21 @@ namespace DoAnCS.Controllers
     public sealed class ToggleTemplateActiveDto
     {
         public int Id { get; set; }
+    }
+
+    public sealed class CreateTemplateDto
+    {
+        public string TemplateName { get; set; } = string.Empty;
+        public string? TemplateKey { get; set; }
+        public string? IndustryCategory { get; set; }
+        public string? LayoutType { get; set; }
+        public string? Badge { get; set; }
+        public string? PrimaryFont { get; set; }
+        public string? AccentColor { get; set; }
+        public string? Description { get; set; }
+        public int SortOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+        public bool IsPremium { get; set; }
     }
 
     public sealed class UpdateTemplateDto
@@ -325,5 +551,6 @@ namespace DoAnCS.Controllers
         public string? Description { get; set; }
         public int SortOrder { get; set; }
         public bool IsActive { get; set; } = true;
+        public bool IsPremium { get; set; }
     }
 }

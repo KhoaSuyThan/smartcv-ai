@@ -81,10 +81,19 @@ BEGIN
         CREATE INDEX [IX_UpgradeRequests_OrderCode] ON [dbo].[UpgradeRequests] ([OrderCode]);
 END";
 
+            // Bổ sung cột IsLocked cho bảng Users phục vụ Khóa / Mở khóa tài khoản tức thì từ trang Quản trị
+            const string usersLockSql = @"
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'Users')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = 'IsLocked')
+        ALTER TABLE [dbo].[Users] ADD [IsLocked] BIT NOT NULL CONSTRAINT [DF_Users_IsLocked] DEFAULT 0;
+END";
+
             await context.Database.ExecuteSqlRawAsync(companiesSql);
             await context.Database.ExecuteSqlRawAsync(backfillOwnerSql);
             await context.Database.ExecuteSqlRawAsync(joinRequestsSql);
             await context.Database.ExecuteSqlRawAsync(upgradeRequestsSql);
+            await context.Database.ExecuteSqlRawAsync(usersLockSql);
         }
     }
 }

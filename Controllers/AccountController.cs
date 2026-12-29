@@ -346,6 +346,12 @@ namespace DoAnCS.Controllers
 
                 if (user != null && BCrypt.Net.BCrypt.Verify(model.Login!.Password, user.PasswordHash))
                 {
+                    if (user.IsLocked)
+                    {
+                        ViewBag.Error = "Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ.";
+                        return View(model);
+                    }
+
                     // Đăng nhập thành công -> Reset bộ đếm cache khóa
                     _cache.Remove(cacheKey);
 
@@ -516,6 +522,12 @@ namespace DoAnCS.Controllers
                 };
                 _context.Users.Add(user);
                 await _context.SaveChangesAsync();
+            }
+            else if (user.IsLocked)
+            {
+                await HttpContext.SignOutAsync("ExternalCookies");
+                TempData["ErrorMessage"] = "Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ.";
+                return RedirectToAction("Login");
             }
 
             // THIẾT LẬP COOKIE CHÍNH THỨC CỦA HỆ THỐNG

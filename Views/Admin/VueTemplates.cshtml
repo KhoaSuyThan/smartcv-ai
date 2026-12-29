@@ -1,408 +1,576 @@
 @model DoAnCS.Models.ViewModels.AdminDashboardVM
 @{
-    ViewData["Title"] = "Quản lý Vue CV";
+    ViewData["Title"] = "Quản lý Mẫu CV Vue";
+    var templates = Model.VueTemplates ?? new List<DoAnCS.Models.VueTemplate>();
+    var usageMap = ViewBag.VueUsageCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+
+    int totalCount = ViewBag.TotalCount is int tc ? tc : templates.Count;
+    int activeCount = ViewBag.ActiveCount is int ac ? ac : templates.Count(x => x.IsActive);
+    int hiddenCount = ViewBag.HiddenCount is int hc ? hc : templates.Count(x => !x.IsActive);
+    int proCount = ViewBag.ProCount is int pc ? pc : templates.Count(x => x.IsPremium);
+    int totalUsage = ViewBag.TotalUsage is int tu ? tu : usageMap.Values.Sum();
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string statusFilter = ViewBag.StatusFilter as string ?? "all";
+    string tierFilter = ViewBag.TierFilter as string ?? "all";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : 1;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : templates.Count;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+
+    var vueCategories = new[] { "IT", "Kinh doanh", "Marketing", "Tài chính", "Sáng tạo", "Y tế", "Thực tập", "Chuyên nghiệp", "Khác" };
 }
-@Html.AntiForgeryToken()
 
-<link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+@section Styles {
+    <style>
+        .vue-modal-preview-img {
+            height: min(74vh, 580px);
+            aspect-ratio: 210 / 297;
+            object-fit: cover;
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.18);
+        }
+        .vue-cat-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem 1.2rem;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.65rem;
+            padding: 0.65rem 0.95rem;
+        }
+        [data-bs-theme="dark"] .vue-cat-grid {
+            background: #0f172a;
+            border-color: #334155;
+        }
+    </style>
+}
 
-<div class="admin-template-page py-4" style="background-color: #f8fbff; min-height: 100vh;">
-    <div class="container-fluid px-5">
-        
-        @* Header Section *@
-        <div class="d-flex justify-content-between align-items-center mb-5">
-            <div>
-                <h3 class="fw-bold text-dark m-0">
-                    <i class='bx bxs-layout text-primary me-2'></i>Quản lý mẫu Vue CV
-                </h3>
-                <p class="text-muted small mb-0">Các mẫu CV được xây dựng trên nền tảng Vue.js</p>
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@TempData["Success"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>@TempData["Error"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-id-card text-primary me-2"></i>Quản lý mẫu CV Vue (Cổ điển)
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem ảnh mẫu A4 &amp; chi tiết Component Vue, hoặc bấm <strong>Sửa</strong> để chỉnh sửa trực tiếp.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalCount mẫu</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Đang bật: @activeCount</span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2">Đang ẩn: @hiddenCount</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">PRO: @proCount</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">Lượt dùng: @totalUsage</span>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#createVueModal">
+                <i class="fa-solid fa-plus me-1"></i>Thêm mẫu Vue
+            </button>
+        </div>
+    </div>
+
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo tên mẫu, tên Component (.vue), nhóm ngành..." />
             </div>
-            <div class="d-flex gap-2">
-                <a href="/Admin" class="btn btn-white border shadow-sm rounded-pill px-4 fw-bold text-secondary">
-                    <i class='bx bx-left-arrow-alt'></i> Quay về Dashboard
-                </a>
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#createVueModal">
-                    <i class='bx bx-plus-circle'></i> Thêm mẫu mới
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(statusFilter == "all")">Tất cả trạng thái</option>
+                    <option value="active" selected="@(statusFilter == "active")">Đang bật</option>
+                    <option value="hidden" selected="@(statusFilter == "hidden")">Đang ẩn</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Loại gói</label>
+                <select name="tier" class="form-select form-select-sm">
+                    <option value="all" selected="@(tierFilter == "all")">Tất cả gói</option>
+                    <option value="free" selected="@(tierFilter == "free")">Miễn phí</option>
+                    <option value="pro" selected="@(tierFilter == "pro")">Mẫu PRO</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
                 </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || statusFilter != "all" || tierFilter != "all")
+                {
+                    <a asp-action="VueTemplates" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
             </div>
         </div>
+    </form>
 
-        @* Thông báo *@
-        @if (TempData["Success"] != null)
-        {
-            <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4" role="alert">
-                <i class='bx bxs-check-circle me-2'></i> @TempData["Success"]
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        }
-        @if (TempData["Error"] != null)
-        {
-            <div class="alert alert-danger alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4" role="alert">
-                <i class='bx bxs-error-circle me-2'></i> @TempData["Error"]
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        }
-
-        @* Grid hiển thị 5 mẫu / 1 trang *@
-        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3">
-            @foreach (var item in Model.VueTemplates)
-            {
-                <div class="col">
-                    <div class="card h-100 shadow-sm admin-tpl-card rounded-4 overflow-hidden mx-auto" style="max-width: 96%;">
-                        <div class="cv-preview-box position-relative" id="preview-box-@item.Id">
-                            <img src="@(string.IsNullOrEmpty(item.ThumbnailUrl) ? "https://via.placeholder.com/210x297?text=Vue+CV" : item.ThumbnailUrl)" 
-                                 class="card-img-top" alt="@item.TemplateName" 
-                                 onerror="this.src='https://via.placeholder.com/210x297?text=Vue+CV';">
-                            
-                            <div class="status-overlay" id="overlay-@item.Id" style="display: @(item.IsActive ? "none" : "flex");">
-                                <span class="badge bg-danger rounded-pill px-4 py-2 border border-2 border-white shadow-lg fs-6" style="letter-spacing: 1px;">TẠM ẨN</span>
-                            </div>
-
-                            @if (item.IsPremium)
-                            {
-                                <div class="position-absolute top-0 end-0 m-2" style="z-index: 11;">
-                                    <span class="badge bg-warning text-dark border border-white shadow px-2 py-1 rounded-pill fw-bold" style="font-size: 0.65rem;">
-                                         <i class='bx bxs-crown me-1'></i> PRO
-                                    </span>
-                                </div>
-                            }
-                        </div>
-                        
-                        <div class="card-body p-3 admin-tpl-body">
-                            <h6 class="fw-bold text-truncate mb-2 admin-tpl-title" title="@item.TemplateName">@item.TemplateName</h6>
-                            <p class="small text-truncate mb-2 admin-tpl-cat">@(item.Category ?? "N/A")</p>
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="badge px-2 py-1 admin-tpl-id">ID: #@item.Id</span>
-                                
-                                <div class="d-flex gap-1 align-items-center">
-                                    @* Nút Sửa *@
-                                    <button type="button" class="btn btn-sm text-warning p-1 btn-edit-vue" title="Chỉnh sửa" data-id="@item.Id" data-name="@item.TemplateName" data-component="@item.ComponentName" data-categories="@item.Category" data-thumbnail="@item.ThumbnailUrl" data-active="@item.IsActive.ToString().ToLower()" data-premium="@item.IsPremium.ToString().ToLower()">
-                                        <i class='bx bxs-edit-alt fs-4'></i>
-                                    </button>
-
-                                    @* Nút Xóa *@
-                                    <form asp-action="DeleteVueTemplate" asp-route-id="@item.Id" method="post" onsubmit="return confirm('Bạn có chắc muốn xóa mẫu này?')" style="display:inline;">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-sm text-danger p-1" title="Xóa mẫu">
-                                            <i class='bx bxs-trash fs-4'></i>
+    <!-- Bảng danh sách Mẫu CV Vue -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th style="width: 72px;">Mẫu A4</th>
+                        <th>Tên mẫu &amp; Component</th>
+                        <th style="width: 220px;">Nhóm / Ngành nghề</th>
+                        <th style="width: 105px;">Loại gói</th>
+                        <th style="width: 90px;" class="text-center">Lượt dùng</th>
+                        <th style="width: 115px;">Ngày tạo</th>
+                        <th style="width: 105px;" class="text-center">Trạng thái</th>
+                        <th style="width: 155px;" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!templates.Any())
+                    {
+                        <tr>
+                            <td colspan="9" class="text-center text-muted py-5">Không tìm thấy mẫu CV Vue nào phù hợp bộ lọc.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var item in templates)
+                        {
+                            int usage = usageMap.GetValueOrDefault(item.Id, 0);
+                            string thumb = string.IsNullOrWhiteSpace(item.ThumbnailUrl)
+                                ? "/images/canvas-templates/tran-hoai-thu.png"
+                                : item.ThumbnailUrl;
+                            <tr class="scv-admin-row vue-admin-row"
+                                data-id="@item.Id"
+                                data-name="@item.TemplateName"
+                                data-component="@item.ComponentName"
+                                data-categories="@(item.Category ?? "")"
+                                data-thumbnail="@thumb"
+                                data-raw-thumb="@(item.ThumbnailUrl ?? "")"
+                                data-usage="@usage"
+                                data-created="@item.CreatedAt.ToString("dd/MM/yyyy")"
+                                data-active="@(item.IsActive ? "true" : "false")"
+                                data-premium="@(item.IsPremium ? "true" : "false")"
+                                title="Nhấp để xem trước mẫu A4 và thông tin chi tiết">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="scv-admin-thumb-a4">
+                                        <img src="@thumb"
+                                             alt="@item.TemplateName"
+                                             loading="lazy"
+                                             onerror="this.onerror=null;this.src='/images/canvas-templates/tran-hoai-thu.png';" />
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold scv-admin-item-title">@item.TemplateName</div>
+                                    <div class="small text-muted"><code>@(item.ComponentName).vue</code></div>
+                                </td>
+                                <td class="small">@(string.IsNullOrWhiteSpace(item.Category) ? "Đa ngành nghề" : item.Category)</td>
+                                <td>
+                                    @if (item.IsPremium)
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                            <i class="fa-solid fa-crown me-1 text-warning"></i>PRO
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge scv-admin-neutral-badge">Miễn phí</span>
+                                    }
+                                </td>
+                                <td class="text-center fw-semibold">@usage</td>
+                                <td class="small text-muted">@item.CreatedAt.ToString("dd/MM/yyyy")</td>
+                                <td class="text-center">
+                                    @if (item.IsActive)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đang bật</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Đang ẩn</span>
+                                    }
+                                </td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button"
+                                                class="btn btn-outline-primary btn-edit-vue"
+                                                title="Chỉnh sửa mẫu Vue CV">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Sửa
                                         </button>
-                                    </form>
+                                        <button type="button"
+                                                class="btn @(item.IsActive ? "btn-outline-secondary" : "btn-outline-success") btn-toggle-vue"
+                                                data-id="@item.Id"
+                                                title="@(item.IsActive ? "Ẩn mẫu khỏi kho Vue" : "Bật hiển thị mẫu")">
+                                            <i class="fa-solid @(item.IsActive ? "fa-eye-slash" : "fa-eye")"></i>
+                                        </button>
+                                        @if (usage > 0)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-outline-danger btn-warn-delete-vue"
+                                                    data-name="@item.TemplateName"
+                                                    data-usage="@usage"
+                                                    title="Đang có @usage CV sử dụng (hãy dùng nút Ẩn)">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <form asp-action="DeleteVueTemplate" asp-route-id="@item.Id" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Xác nhận xóa mẫu Vue CV này?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa mẫu">
+                                                    <i class="fa-solid fa-trash-can"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
 
-                                    @* Switch bật/tắt *@
-                                    <div class="form-check form-switch ms-1">
-                                        <input class="form-check-input cursor-pointer" type="checkbox" 
-                                            @(item.IsActive ? "checked" : "") 
-                                            onchange="toggleVueStatus(@item.Id, this)">
+        @if (totalPages > 1)
+        {
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> mẫu (Trang @currentPage / @totalPages)
+                </div>
+                <nav aria-label="Phân trang mẫu Vue CV">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="VueTemplates"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-tier="@tierFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = 1; p <= totalPages; p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="VueTemplates"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-status="@statusFilter"
+                                   asp-route-tier="@tierFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="VueTemplates"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-tier="@tierFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal 2 cột Xem chi tiết -> Chỉnh sửa Mẫu Vue CV -->
+<div class="modal fade scv-admin-modal" id="vueDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <form id="editVueForm" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Id" id="editVueId" />
+                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+
+                <div class="modal-header border-bottom px-3 py-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="modal-title fw-bold mb-0 fs-6" id="vueModalTitle">Chi tiết mẫu Vue CV</h5>
+                        <span class="badge scv-admin-neutral-badge" id="vueModalModeBadge">Chế độ xem</span>
+                        <small class="text-muted ms-1">Component: <code id="vueComponentLabel"></code></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+
+                <div class="modal-body p-0">
+                    <div class="row g-0">
+                        <div class="col-lg-5 scv-admin-modal-preview-col">
+                            <div class="w-100 d-flex align-items-center justify-content-between mb-2 px-1" style="max-width: 415px;">
+                                <span class="small fw-semibold text-secondary">
+                                    <i class="fa-solid fa-image me-1 text-primary"></i>Ảnh mẫu A4
+                                </span>
+                                <span class="badge scv-admin-neutral-badge small" id="vueUsageBadge">0 lượt dùng</span>
+                            </div>
+                            <img src="/images/canvas-templates/tran-hoai-thu.png"
+                                 id="editVueImgPreview"
+                                 alt="Preview"
+                                 class="vue-modal-preview-img"
+                                 onerror="this.onerror=null;this.src='/images/canvas-templates/tran-hoai-thu.png';" />
+                        </div>
+
+                        <div class="col-lg-7 p-3">
+                            <div class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label">Tên mẫu CV <span class="text-danger">*</span></label>
+                                    <input type="text" name="TemplateName" id="editVueTemplateName" class="form-control form-control-sm vue-editable" required />
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label">Tên Component (.vue) <span class="text-danger">*</span></label>
+                                    <input type="text" name="ComponentName" id="editVueComponentName" class="form-control form-control-sm font-monospace vue-editable" required />
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label">Nhóm / Ngành nghề</label>
+                                    <div class="vue-cat-grid">
+                                        @foreach (var cat in vueCategories)
+                                        {
+                                            var cid = "edit_vcat_" + Math.Abs(cat.GetHashCode()).ToString("X");
+                                            <div class="form-check mb-0">
+                                                <input class="form-check-input edit-vue-cat-check vue-editable" type="checkbox" name="selectedCategories" value="@cat" id="@cid" />
+                                                <label class="form-check-label small" for="@cid">@cat</label>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="col-12">
+                                    <label class="form-label">Đường dẫn ảnh xem trước (URL)</label>
+                                    <input type="text" name="ThumbnailUrl" id="editVueThumbnailUrl" class="form-control form-control-sm vue-editable" placeholder="/images/templates/..." />
+                                </div>
+
+                                <div class="col-12" id="editVueUploadWrap">
+                                    <label class="form-label text-primary">Hoặc tải lên tệp ảnh mới (PNG/JPG tối đa 2MB)</label>
+                                    <input type="file" name="uploadImage" id="editVueFileInput" class="form-control form-control-sm vue-editable" accept="image/*" />
+                                </div>
+
+                                <div class="col-12 pt-2 d-flex flex-wrap gap-4">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input vue-editable" type="checkbox" name="IsActive" value="true" id="editVueActiveSwitch" />
+                                        <label class="form-check-label small fw-semibold" for="editVueActiveSwitch">Hiển thị mẫu trên kho Vue</label>
+                                    </div>
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input vue-editable" type="checkbox" name="IsPremium" value="true" id="editVueProSwitch" />
+                                        <label class="form-check-label small fw-semibold text-warning-emphasis" for="editVueProSwitch">
+                                            <i class="fa-solid fa-crown text-warning me-1"></i>Mẫu PRO
+                                        </label>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            }
+
+                <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary px-4" id="btnVueSwitchEdit">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Chỉnh sửa mẫu này
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnVueCancelEdit">Hủy sửa</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-4 d-none" id="btnVueSave">
+                            <i class="fa-solid fa-floppy-disk me-1"></i>Lưu thay đổi
+                        </button>
+                    </div>
+                </div>
+            </form>
         </div>
-
-        @* Phân trang thông minh *@
-        @if (Model != null && Model.TotalPages > 1)
-        {
-            var paginationModel = new DoAnCS.Models.PaginationModel
-            {
-                CurrentPage = Model.CurrentPage,
-                TotalPages = Model.TotalPages,
-                PageUrlTemplate = "?page={page}",
-                GenerateUrl = p => $"?page={p}"
-            };
-
-            <div class="mt-4">
-                <partial name="_Pagination" model="paginationModel" />
-            </div>
-        }
     </div>
 </div>
 
-@* Modal Thêm mẫu mới *@
-<div class="modal fade" id="createVueModal" tabindex="-1" aria-labelledby="createVueModalLabel" aria-hidden="true">
+<!-- Modal Thêm mẫu Vue CV mới -->
+<div class="modal fade scv-admin-modal" id="createVueModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-primary text-white py-3">
-                <h5 class="modal-title fw-bold" id="createVueModalLabel">
-                    <i class='bx bx-plus-circle me-2'></i>Thêm mẫu Vue CV mới
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+        <div class="modal-content rounded-4 border-0 shadow-lg">
             <form asp-action="CreateVueCV" method="post" enctype="multipart/form-data">
                 @Html.AntiForgeryToken()
-                <div class="modal-body p-4">
-                    <div class="row g-4">
+                <div class="modal-header border-bottom px-3 py-2">
+                    <h5 class="modal-title fw-bold fs-6 mb-0">
+                        <i class="fa-solid fa-plus-circle text-primary me-2"></i>Thêm mẫu CV Vue mới
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="row g-2">
                         <div class="col-md-7">
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Tên mẫu CV</label>
-                                <input name="TemplateName" class="form-control border-2" placeholder="Ví dụ: Modern Blue" required />
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Tên Component (Vue)</label>
-                                <input name="ComponentName" class="form-control border-2" placeholder="Ví dụ: ModernBlue" required />
-                                <small class="text-muted">Phải khớp với tên file .vue trong thư mục templates</small>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Ngành nghề / Danh mục</label>
-                                <div class="d-flex flex-wrap gap-2 mt-1">
-                                    @foreach (var cat in new[] { "IT", "Kinh doanh", "Marketing", "Tài chính", "Sáng tạo", "Y tế", "Thực tập", "Chuyên nghiệp", "Khác" })
-                                    {
-                                        <div class="form-check me-2">
-                                            <input class="form-check-input" type="checkbox" name="selectedCategories" value="@cat" id="cat_@cat">
-                                            <label class="form-check-label small" for="cat_@cat">@cat</label>
-                                        </div>
-                                    }
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">URL Ảnh xem trước</label>
-                                <input name="ThumbnailUrl" id="createPreviewUrl" class="form-control border-2" placeholder="Nhập URL hoặc chọn file bên dưới..." />
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold text-primary">Hoặc tải lên ảnh</label>
-                                <input type="file" name="uploadImage" id="createFileInput" class="form-control border-2" accept="image/*" />
-                            </div>
-
-                            <div class="d-flex gap-4 mt-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" name="IsActive" value="true" checked id="createActiveSwitch">
-                                    <label class="form-check-label fw-bold small ms-1" for="createActiveSwitch">Kích hoạt</label>
-                                </div>
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" name="IsPremium" value="true" id="createProSwitch">
-                                    <label class="form-check-label fw-bold small ms-1 text-warning" for="createProSwitch">Mẫu PRO</label>
-                                </div>
+                            <label class="form-label">Tên mẫu CV <span class="text-danger">*</span></label>
+                            <input type="text" name="TemplateName" class="form-control form-control-sm" placeholder="Ví dụ: Modern Blue" required />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label">Tên Component (.vue) <span class="text-danger">*</span></label>
+                            <input type="text" name="ComponentName" class="form-control form-control-sm font-monospace" placeholder="ModernBlue" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Nhóm / Ngành nghề</label>
+                            <div class="vue-cat-grid">
+                                @foreach (var cat in vueCategories)
+                                {
+                                    var ncid = "new_vcat_" + Math.Abs(cat.GetHashCode()).ToString("X");
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="selectedCategories" value="@cat" id="@ncid" />
+                                        <label class="form-check-label small" for="@ncid">@cat</label>
+                                    </div>
+                                }
                             </div>
                         </div>
-
-                        <div class="col-md-5 text-center border-start">
-                            <p class="text-muted small fw-bold text-uppercase mb-2">Xem trước Thumbnail</p>
-                            <img src="https://via.placeholder.com/210x297?text=Preview" id="createImgPreview" class="img-fluid rounded shadow-sm border" 
-                                 style="max-height: 350px; aspect-ratio: 1/1.41; object-fit: cover;" />
+                        <div class="col-md-6">
+                            <label class="form-label">URL Ảnh xem trước</label>
+                            <input type="text" name="ThumbnailUrl" class="form-control form-control-sm" placeholder="/images/templates/..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-primary">Hoặc tải ảnh từ máy</label>
+                            <input type="file" name="uploadImage" class="form-control form-control-sm" accept="image/*" />
+                        </div>
+                        <div class="col-12 pt-1 d-flex gap-4">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" name="IsActive" value="true" checked id="createActiveSwitch" />
+                                <label class="form-check-label small fw-semibold" for="createActiveSwitch">Đang bật</label>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" name="IsPremium" value="true" id="createProSwitch" />
+                                <label class="form-check-label small fw-semibold text-warning-emphasis" for="createProSwitch">Mẫu PRO</label>
+                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light border-0 py-3">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 shadow fw-bold">Tạo mẫu mới</button>
+                <div class="modal-footer border-top px-3 py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-sm btn-primary px-4">
+                        <i class="fa-solid fa-plus me-1"></i>Tạo mẫu mới
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-@* Modal Sửa mẫu Vue CV *@
-<div class="modal fade" id="editVueModal" tabindex="-1" aria-labelledby="editVueModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-warning text-dark py-3">
-                <h5 class="modal-title fw-bold" id="editVueModalLabel">
-                    <i class='bx bx-edit me-2'></i>Cập nhật mẫu Vue CV
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form id="editVueForm" method="post" enctype="multipart/form-data">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
-                
-                <div class="modal-body p-4">
-                    <div class="row g-4">
-                        <div class="col-md-7">
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Tên mẫu CV</label>
-                                <input name="TemplateName" id="editVueTemplateName" class="form-control border-2" required />
-                            </div>
+@section Scripts {
+    <script>
+        (function () {
+            const modalEl = document.getElementById('vueDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+            const form = document.getElementById('editVueForm');
+            const imgPreview = document.getElementById('editVueImgPreview');
+            let currentRow = null;
 
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Tên Component (Vue)</label>
-                                <input name="ComponentName" id="editVueComponentName" class="form-control border-2" required />
-                                <small class="text-muted">Phải khớp với tên file .vue trong thư mục templates</small>
-                            </div>
+            function setMode(editMode) {
+                document.getElementById('vueModalTitle').textContent = editMode ? 'Chỉnh sửa mẫu Vue CV' : 'Chi tiết mẫu Vue CV';
+                const badge = document.getElementById('vueModalModeBadge');
+                badge.textContent = editMode ? 'Đang chỉnh sửa' : 'Chế độ xem';
+                badge.className = editMode
+                    ? 'badge bg-primary-subtle text-primary border border-primary-subtle'
+                    : 'badge scv-admin-neutral-badge';
 
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">Ngành nghề / Danh mục</label>
-                                <div class="d-flex flex-wrap gap-2 mt-1">
-                                    @foreach (var cat in new[] { "IT", "Kinh doanh", "Marketing", "Tài chính", "Sáng tạo", "Y tế", "Thực tập", "Chuyên nghiệp", "Khác" })
-                                    {
-                                        <div class="form-check me-2">
-                                            <input class="form-check-input edit-vue-cat-check" type="checkbox" name="selectedCategories" value="@cat" id="edit_cat_@cat">
-                                            <label class="form-check-label small" for="edit_cat_@cat">@cat</label>
-                                        </div>
-                                    }
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold">URL Ảnh xem trước</label>
-                                <input name="ThumbnailUrl" id="editVueThumbnailUrl" class="form-control border-2" placeholder="Nhập URL hoặc chọn file bên dưới..." />
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label fw-bold text-primary">Hoặc tải lên ảnh mới</label>
-                                <input type="file" name="uploadImage" id="editVueFileInput" class="form-control border-2" accept="image/*" />
-                            </div>
-
-                            <div class="d-flex gap-4 mt-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" name="IsActive" value="true" id="editVueActiveSwitch">
-                                    <label class="form-check-label fw-bold small ms-1" for="editVueActiveSwitch">Kích hoạt</label>
-                                </div>
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" name="IsPremium" value="true" id="editVueProSwitch">
-                                    <label class="form-check-label fw-bold small ms-1 text-warning" for="editVueProSwitch">Mẫu PRO</label>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-md-5 text-center border-start">
-                            <p class="text-muted small fw-bold text-uppercase mb-2">Xem trước Thumbnail</p>
-                            <img src="https://via.placeholder.com/210x297?text=Preview" id="editVueImgPreview" class="img-fluid rounded shadow-sm border" 
-                                 style="max-height: 350px; aspect-ratio: 1/1.41; object-fit: cover;" />
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer bg-light border-0 py-3">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 shadow fw-bold">Lưu thay đổi</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<style>
-    .cv-preview-box { width: 100%; aspect-ratio: 1 / 1.414; overflow: hidden; background: #f0f0f0; }
-    .cv-preview-box img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s ease; }
-    /* Thoát khỏi .template-card của site.css (đang ép chữ đen #212529 !important trên Dark Mode) */
-    .admin-tpl-card { transition: all 0.25s ease; background-color: var(--scv-surface) !important; border: 1px solid var(--scv-border) !important; }
-    .admin-tpl-card:hover { transform: translateY(-4px); border-color: var(--scv-accent-border) !important; box-shadow: var(--scv-shadow-md) !important; }
-    .admin-tpl-card:hover img { transform: scale(1.08); }
-    .admin-tpl-body { background-color: var(--scv-surface) !important; border-top: 1px solid var(--scv-border); }
-    .admin-tpl-title { font-size: 0.9rem; color: var(--scv-text) !important; }
-    .admin-tpl-cat { color: var(--scv-text-muted) !important; }
-    .admin-tpl-id { font-size: 0.65rem; background-color: var(--scv-surface-muted) !important; color: var(--scv-text-secondary) !important; border: 1px solid var(--scv-border) !important; }
-    .status-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.45); backdrop-filter: blur(2px); display: flex; justify-content: center; align-items: center; z-index: 10; }
-    .custom-pagination .page-link { border: none; margin: 0 3px; border-radius: 8px !important; color: #666; padding: 8px 16px; font-weight: 600; }
-    .custom-pagination .page-item.active .page-link { background: #0d6efd; color: white; }
-    .btn-white { background: white; }
-    .cursor-pointer { cursor: pointer; }
-</style>
-
-<script>
-    // Preview for Modal
-    document.getElementById('createPreviewUrl').addEventListener('input', function() {
-        document.getElementById('createImgPreview').src = this.value || 'https://via.placeholder.com/210x297?text=Preview';
-    });
-
-    document.getElementById('createFileInput').addEventListener('change', function(event) {
-        const file = event.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                document.getElementById('createImgPreview').src = e.target.result;
+                document.querySelectorAll('#vueDetailModal .vue-editable').forEach(el => { el.disabled = !editMode; });
+                document.getElementById('editVueUploadWrap').classList.toggle('d-none', !editMode);
+                document.getElementById('btnVueSwitchEdit').classList.toggle('d-none', editMode);
+                document.getElementById('btnVueCancelEdit').classList.toggle('d-none', !editMode);
+                document.getElementById('btnVueSave').classList.toggle('d-none', !editMode);
             }
-            reader.readAsDataURL(file);
-        }
-    });
 
-    // Preview for Edit Modal
-    document.getElementById('editVueThumbnailUrl')?.addEventListener('input', function() {
-        document.getElementById('editVueImgPreview').src = this.value || 'https://via.placeholder.com/210x297?text=Preview';
-    });
+            function populate(row) {
+                currentRow = row;
+                const id = row.dataset.id;
+                form.action = '/Admin/EditVueCV/' + id;
+                document.getElementById('editVueId').value = id;
+                document.getElementById('vueComponentLabel').textContent = (row.dataset.component || '') + '.vue';
+                document.getElementById('vueUsageBadge').textContent = (row.dataset.usage || '0') + ' lượt dùng';
+                document.getElementById('editVueTemplateName').value = row.dataset.name || '';
+                document.getElementById('editVueComponentName').value = row.dataset.component || '';
+                document.getElementById('editVueThumbnailUrl').value = row.dataset.rawThumb || '';
+                document.getElementById('editVueFileInput').value = '';
+                document.getElementById('editVueActiveSwitch').checked = row.dataset.active === 'true';
+                document.getElementById('editVueProSwitch').checked = row.dataset.premium === 'true';
+                imgPreview.src = row.dataset.thumbnail || '/images/canvas-templates/tran-hoai-thu.png';
 
-    document.getElementById('editVueFileInput')?.addEventListener('change', function(event) {
-        const file = event.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                document.getElementById('editVueImgPreview').src = e.target.result;
+                const cats = (row.dataset.categories || '').split(',').map(c => c.trim().toLowerCase()).filter(Boolean);
+                document.querySelectorAll('.edit-vue-cat-check').forEach(cb => {
+                    cb.checked = cats.includes(cb.value.trim().toLowerCase());
+                });
             }
-            reader.readAsDataURL(file);
-        }
-    });
 
-    // Binding data to Edit Modal
-    const editVueButtons = document.querySelectorAll('.btn-edit-vue');
-    const editVueModalEl = document.getElementById('editVueModal');
-    const editVueForm = document.getElementById('editVueForm');
+            function openModal(row, editMode) {
+                populate(row);
+                setMode(editMode);
+                modal?.show();
+            }
 
-    const editVueTemplateName = document.getElementById('editVueTemplateName');
-    const editVueComponentName = document.getElementById('editVueComponentName');
-    const editVueThumbnailUrl = document.getElementById('editVueThumbnailUrl');
-    const editVueActiveSwitch = document.getElementById('editVueActiveSwitch');
-    const editVueProSwitch = document.getElementById('editVueProSwitch');
-    const editVueImgPreview = document.getElementById('editVueImgPreview');
-    const editVueCatChecks = document.querySelectorAll('.edit-vue-cat-check');
-
-    editVueButtons.forEach(button => {
-        button.addEventListener('click', function() {
-            const id = this.getAttribute('data-id');
-            const name = this.getAttribute('data-name');
-            const component = this.getAttribute('data-component');
-            const categories = this.getAttribute('data-categories') || "";
-            const thumbnail = this.getAttribute('data-thumbnail') || "";
-            const active = this.getAttribute('data-active') === "true";
-            const premium = this.getAttribute('data-premium') === "true";
-
-            // Set Form action
-            editVueForm.action = '/Admin/EditVueCV/' + id;
-
-            // Fill basic info
-            editVueTemplateName.value = name;
-            editVueComponentName.value = component;
-            editVueThumbnailUrl.value = thumbnail;
-            editVueImgPreview.src = thumbnail || 'https://via.placeholder.com/210x297?text=Preview';
-
-            // Active & Premium status
-            editVueActiveSwitch.checked = active;
-            editVueProSwitch.checked = premium;
-
-            // Clear and select Category checkboxes
-            const selectedCats = categories.split(',').map(c => c.trim());
-            editVueCatChecks.forEach(cb => {
-                cb.checked = selectedCats.includes(cb.value);
+            document.querySelectorAll('.vue-admin-row').forEach(r => r.addEventListener('click', () => openModal(r, false)));
+            document.querySelectorAll('.btn-edit-vue').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.vue-admin-row');
+                    if (row) openModal(row, true);
+                });
             });
 
-            // Show modal
-            const modal = new bootstrap.Modal(editVueModalEl);
-            modal.show();
-        });
-    });
+            document.getElementById('btnVueSwitchEdit')?.addEventListener('click', () => setMode(true));
+            document.getElementById('btnVueCancelEdit')?.addEventListener('click', () => {
+                if (currentRow) populate(currentRow);
+                setMode(false);
+            });
 
-    function toggleVueStatus(id, checkbox) {
-        checkbox.style.opacity = "0.5";
-        checkbox.disabled = true;
-
-        fetch(`/Admin/ToggleVueTemplateStatus/${id}`, {
-            method: 'POST',
-            headers: {
-                'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]').value
-            }
-        })
-        .then(response => {
-            if (response.ok) {
-                let overlay = document.getElementById("overlay-" + id);
-                if (overlay) {
-                    overlay.style.display = checkbox.checked ? "none" : "flex";
+            document.getElementById('editVueThumbnailUrl')?.addEventListener('input', function () {
+                if (this.value.trim()) imgPreview.src = this.value.trim();
+            });
+            document.getElementById('editVueFileInput')?.addEventListener('change', function () {
+                if (this.files && this.files[0]) {
+                    const reader = new FileReader();
+                    reader.onload = ev => { imgPreview.src = ev.target.result; };
+                    reader.readAsDataURL(this.files[0]);
                 }
-            } else {
-                checkbox.checked = !checkbox.checked;
-                alert("Lỗi: Không thể cập nhật trạng thái!");
-            }
-        })
-        .catch(error => {
-            checkbox.checked = !checkbox.checked;
-            console.error('Error:', error);
-        })
-        .finally(() => {
-            checkbox.style.opacity = "1";
-            checkbox.disabled = false;
-        });
-    }
-</script>
+            });
+
+            document.querySelectorAll('.btn-toggle-vue').forEach(btn => {
+                btn.addEventListener('click', async e => {
+                    e.stopPropagation();
+                    const id = btn.dataset.id;
+                    if (!id) return;
+                    btn.disabled = true;
+                    try {
+                        const resp = await fetch('/Admin/ToggleVueTemplateStatus/' + id, { method: 'POST' });
+                        const data = await resp.json().catch(() => ({}));
+                        if (resp.ok) {
+                            window.scvAdminToast?.(data.message || 'Đã cập nhật trạng thái mẫu Vue.', 'success');
+                            setTimeout(() => window.location.reload(), 350);
+                        } else {
+                            window.scvAdminToast?.(data.message || 'Không thể đổi trạng thái.', 'danger');
+                        }
+                    } catch {
+                        window.scvAdminToast?.('Lỗi kết nối máy chủ.', 'danger');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+
+            document.querySelectorAll('.btn-warn-delete-vue').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    window.scvAdminToast?.(`Mẫu "${btn.dataset.name}" đang có ${btn.dataset.usage} CV sử dụng. Hãy dùng nút Ẩn mẫu (con mắt) để bảo toàn CV của ứng viên.`, 'warning');
+                });
+            });
+        })();
+    </script>
+}

@@ -1,262 +1,524 @@
 @model X.PagedList.IPagedList<DoAnCS.Models.User>
 @{
-    ViewData["Title"] = "Quản lý người dùng";
+    ViewData["Title"] = "Quản lý Người dùng";
+    int totalAll = ViewBag.TotalUsersCount is int tu ? tu : Model.TotalItemCount;
+    int candidateCount = ViewBag.CandidateCount is int cc ? cc : 0;
+    int recruiterCount = ViewBag.RecruiterCount is int rc ? rc : 0;
+    int proCount = ViewBag.ProUsersCount is int pc ? pc : 0;
+    int lockedCount = ViewBag.LockedUsersCount is int lc ? lc : 0;
+    int currentAdminId = ViewBag.CurrentAdminId is int aid ? aid : 0;
+
+    var resumeCounts = ViewBag.UserResumeCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var companies = ViewBag.Companies as List<DoAnCS.Models.Company> ?? new List<DoAnCS.Models.Company>();
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string roleFilter = ViewBag.RoleFilter as string ?? "all";
+    string statusFilter = ViewBag.StatusFilter as string ?? "all";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : Model.PageNumber;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : Model.PageCount;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : Model.TotalItemCount;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
 }
 
-<link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-
-<div class="container-fluid px-5 py-4" style="background-color: #f8fbff; min-height: 100vh;">
-    @* --- HEADER: Thêm nút Dashboard ở đây --- *@
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="fw-bold m-0">
-                <i class='bx bxs-group text-primary me-2'></i>Quản lý người dùng
-            </h2>
-            <p class="text-muted small mb-0">Hệ thống đang có <span class="badge bg-info rounded-pill" style="color: #000 !important;">@(ViewBag.TotalUsersCount ?? Model.TotalItemCount) thành viên</span></p>
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@TempData["Success"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
         </div>
-        <div class="d-flex gap-2">
-            @* NÚT QUAY LẠI DASHBOARD QUAN TRỌNG *@
-            <a href="/Admin" class="btn btn-white border shadow-sm rounded-pill px-4 fw-bold text-secondary">
-                <i class='bx bx-left-arrow-alt'></i> Dashboard
-            </a>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>@TempData["Error"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-users text-primary me-2"></i>Quản lý người dùng
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem chi tiết tài khoản, phiên đăng nhập và hạn gói PRO, hoặc bấm <strong>Sửa / Khóa</strong> nhanh.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalAll</span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2">Ứng viên: @candidateCount</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">Nhà tuyển dụng: @recruiterCount</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">PRO: @proCount</span>
+            <span class="badge @(lockedCount > 0 ? "bg-danger-subtle text-danger border border-danger-subtle" : "scv-admin-neutral-badge") px-3 py-2">Đang khóa: @lockedCount</span>
         </div>
     </div>
 
-    @* --- BẢNG NGƯỜI DÙNG --- *@
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light text-muted small text-uppercase">
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo họ tên, email, số điện thoại hoặc tên công ty..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Vai trò</label>
+                <select name="role" class="form-select form-select-sm">
+                    <option value="all" selected="@(roleFilter == "all")">Tất cả vai trò</option>
+                    <option value="User" selected="@(roleFilter == "User")">Ứng viên</option>
+                    <option value="Recruiter" selected="@(roleFilter == "Recruiter")">Nhà tuyển dụng</option>
+                    <option value="Admin" selected="@(roleFilter == "Admin")">Quản trị viên</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Trạng thái &amp; Gói</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(statusFilter == "all")">Tất cả</option>
+                    <option value="active" selected="@(statusFilter == "active")">Đang hoạt động</option>
+                    <option value="locked" selected="@(statusFilter == "locked")">Đang bị khóa</option>
+                    <option value="pro" selected="@(statusFilter == "pro")">Tài khoản PRO</option>
+                    <option value="free" selected="@(statusFilter == "free")">Tài khoản Thường</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
+                </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || roleFilter != "all" || statusFilter != "all")
+                {
+                    <a asp-action="Users" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng danh sách người dùng -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th>Thành viên</th>
+                        <th style="width: 135px;">Vai trò</th>
+                        <th style="width: 195px;">Công ty liên kết</th>
+                        <th style="width: 85px;" class="text-center">Số CV</th>
+                        <th style="width: 110px;">Ngày tham gia</th>
+                        <th style="width: 120px;" class="text-center">Trạng thái</th>
+                        <th style="width: 165px;" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
                         <tr>
-                            <th class="ps-4 py-3">Họ tên</th>
-                            <th>Email</th>
-                            <th>Vai trò</th>
-                            <th>Công ty</th>
-                            <th>Ngày tham gia</th>
-                            <th class="text-center">Thao tác</th>
+                            <td colspan="8" class="text-center text-muted py-5">Không tìm thấy người dùng nào phù hợp bộ lọc.</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var user in Model)
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var user in Model)
                         {
-                            <tr>
-                                <td class="ps-4">
-                                    <div class="d-flex align-items-center">
-                                        <div class="avatar-sm me-3 bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px;">
-                                            @user.FullName.Substring(0, 1).ToUpper()
+                            string initial = string.IsNullOrWhiteSpace(user.FullName) ? "U" : user.FullName.Trim()[..1].ToUpperInvariant();
+                            int cvCount = resumeCounts.GetValueOrDefault(user.UserID, 0);
+                            bool isSelf = user.UserID == currentAdminId;
+                            string lastLoginStr = user.LastLoginTime.HasValue && user.LastLoginTime.Value > 0
+                                ? new DateTime(user.LastLoginTime.Value, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm dd/MM/yyyy")
+                                : "Chưa ghi nhận";
+                            <tr class="scv-admin-row user-admin-row"
+                                data-id="@user.UserID"
+                                data-fullname="@user.FullName"
+                                data-email="@user.Email"
+                                data-phone="@(user.Phone ?? "Chưa cập nhật")"
+                                data-role="@(user.Role ?? "User")"
+                                data-ispro="@(user.IsPro ? "true" : "false")"
+                                data-proexp="@(user.ProExpirationDate?.ToString("dd/MM/yyyy") ?? "—")"
+                                data-islocked="@(user.IsLocked ? "true" : "false")"
+                                data-companyid="@(user.CompanyID?.ToString() ?? "")"
+                                data-companyname="@(user.Company?.Name ?? "—")"
+                                data-cvcount="@cvCount"
+                                data-created="@user.CreatedAt.ToString("dd/MM/yyyy")"
+                                data-lastlogin="@lastLoginStr"
+                                data-lastdevice="@(user.LastLoginDevice ?? "—")"
+                                data-lastip="@(user.LastLoginIP ?? "—")"
+                                data-isself="@(isSelf ? "true" : "false")"
+                                title="Nhấp để xem thông tin chi tiết thành viên">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="scv-admin-avatar @(user.IsLocked ? "bg-danger-subtle text-danger" : "bg-primary-subtle text-primary")">@initial</span>
+                                        <div>
+                                            <div class="fw-semibold scv-admin-item-title d-flex align-items-center gap-1 flex-wrap">
+                                                <span>@user.FullName</span>
+                                                @if (user.IsPro)
+                                                {
+                                                    <span class="badge bg-warning text-dark rounded-pill px-2 py-0" style="font-size: 0.65rem;">
+                                                        <i class="fa-solid fa-crown me-1"></i>PRO
+                                                    </span>
+                                                }
+                                                @if (isSelf)
+                                                {
+                                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill" style="font-size: 0.65rem;">Bạn</span>
+                                                }
+                                            </div>
+                                            <div class="small text-muted">@user.Email</div>
                                         </div>
-                                        <strong class="text-dark">@user.FullName</strong>
-                                        @if (user.IsPro)
-                                        {
-                                            <span class="ms-2 badge bg-warning rounded-pill" style="font-size: 0.6rem; vertical-align: middle; color: #000 !important;">
-                                                <i class='bx bxs-crown'></i> PRO
-                                            </span>
-                                        }
                                     </div>
                                 </td>
-                                <td class="text-muted">@user.Email</td>
                                 <td>
                                     @if (user.Role == "Admin")
                                     {
-                                        <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3">Quản trị viên</span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Quản trị viên</span>
                                     }
                                     else if (user.Role == "Recruiter")
                                     {
-                                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3">Nhà tuyển dụng</span>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Nhà tuyển dụng</span>
                                     }
                                     else
                                     {
-                                        <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3">Ứng viên</span>
+                                        <span class="badge scv-admin-neutral-badge">Ứng viên</span>
                                     }
                                 </td>
-                                <td>
+                                <td class="small">
                                     @if (user.Company != null)
                                     {
-                                        <span class="text-dark fw-semibold"><i class='bx bx-buildings me-1'></i>@user.Company.Name</span>
+                                        <span class="fw-medium"><i class="fa-regular fa-building text-muted me-1"></i>@user.Company.Name</span>
                                     }
                                     else
                                     {
-                                        <span class="text-muted small">---</span>
+                                        <span class="text-muted">—</span>
                                     }
                                 </td>
-                                <td class="text-muted small">@user.CreatedAt.ToString("dd/MM/yyyy")</td>
+                                <td class="text-center fw-semibold">@cvCount</td>
+                                <td class="small text-muted">@user.CreatedAt.ToString("dd/MM/yyyy")</td>
                                 <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-2">
-                                        <button type="button" class="btn btn-sm btn-white border rounded-pill px-3 shadow-sm btn-edit-user" data-id="@user.UserID" data-fullname="@user.FullName" data-email="@user.Email" data-role="@user.Role" data-ispro="@user.IsPro.ToString().ToLower()" data-companyid="@user.CompanyID">
-                                            <i class='bx bxs-edit text-warning'></i> Sửa
+                                    @if (user.IsLocked)
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                            <i class="fa-solid fa-lock me-1"></i>Đã khóa
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Hoạt động</span>
+                                    }
+                                </td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-primary btn-edit-user" title="Chỉnh sửa thành viên">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Sửa
                                         </button>
-                                        <button class="btn btn-sm btn-white border rounded-pill px-3 shadow-sm" onclick="confirmDelete(@user.UserID, '@user.FullName')">
-                                            <i class='bx bxs-lock-alt text-danger'></i> Khóa
+                                        <button type="button"
+                                                class="btn @(user.IsLocked ? "btn-outline-success" : "btn-outline-danger") btn-lock-user"
+                                                data-id="@user.UserID"
+                                                data-name="@user.FullName"
+                                                data-locked="@(user.IsLocked ? "true" : "false")"
+                                                @(isSelf ? "disabled" : "")
+                                                title="@(isSelf ? "Không thể tự khóa tài khoản đang đăng nhập" : (user.IsLocked ? "Mở khóa tài khoản" : "Khóa tài khoản & thu hồi phiên"))">
+                                            <i class="fa-solid @(user.IsLocked ? "fa-lock-open" : "fa-lock")"></i>
                                         </button>
                                     </div>
                                 </td>
                             </tr>
                         }
-                    </tbody>
-                </table>
-            </div>
+                    }
+                </tbody>
+            </table>
         </div>
 
-        <!-- Phân trang thông minh -->
-        @if (Model != null && Model.PageCount > 1)
+        @if (totalPages > 1)
         {
-            var paginationModel = new DoAnCS.Models.PaginationModel
-            {
-                CurrentPage = Model.PageNumber,
-                TotalPages = Model.PageCount,
-                TotalItems = Model.TotalItemCount,
-                PageSize = Model.PageSize,
-                PageUrlTemplate = Url.Action("Users", new { page = -99999 })?.Replace("-99999", "{page}") ?? "?page={page}",
-                GenerateUrl = p => Url.Action("Users", new { page = p }) ?? $"?page={p}"
-            };
-
-            <div class="p-3 bg-white border-top">
-                <partial name="_Pagination" model="paginationModel" />
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> thành viên (Trang @currentPage / @totalPages)
+                </div>
+                <nav aria-label="Phân trang người dùng">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Users"
+                               asp-route-q="@searchQuery"
+                               asp-route-role="@roleFilter"
+                               asp-route-status="@statusFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="Users"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-role="@roleFilter"
+                                   asp-route-status="@statusFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Users"
+                               asp-route-q="@searchQuery"
+                               asp-route-role="@roleFilter"
+                               asp-route-status="@statusFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
             </div>
         }
     </div>
 </div>
 
-<style>
-    .bg-light { background-color: #f8f9fa !important; }
-    .btn-white { background: white; transition: all 0.2s; }
-    .btn-white:hover { background: #f1f5f9; transform: translateY(-2px); }
-    
-    /* Màu sắc Badge theo chuẩn hiện đại */
-    .bg-danger-subtle { background-color: #fee2e2 !important; }
-    .bg-primary-subtle { background-color: #e0f2fe !important; }
-    .bg-secondary-subtle { background-color: #f3f4f6 !important; }
-</style>
-
-@* ================================================================= *@
-@* MODAL CHỈNH SỬA THÀNH VIÊN *@
-@* ================================================================= *@
-<div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-warning text-dark py-3">
-                <h5 class="modal-title fw-bold" id="editUserModalLabel">
-                    <i class='bx bx-user-pin me-2'></i>Chỉnh sửa thành viên
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+<!-- Modal 2 bước: Xem chi tiết -> Chỉnh sửa Thành viên -->
+<div class="modal fade scv-admin-modal" id="userDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
             <form id="editUserForm" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Họ và tên</label>
-                        <input type="text" name="FullName" id="editUserFullName" class="form-control border-2 py-2 rounded-3" required />
+                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+
+                <div class="modal-header border-bottom px-3 py-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="modal-title fw-bold mb-0 fs-6" id="userModalTitle">Chi tiết thành viên</h5>
+                        <span class="badge scv-admin-neutral-badge" id="userModalModeBadge">Chế độ xem</span>
+                        <small class="text-muted ms-1">ID: <code id="userModalIdLabel"></code></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+
+                <div class="modal-body p-3">
+                    <!-- Tóm tắt bảo mật & hoạt động (luôn hiển thị) -->
+                    <div class="scv-admin-detail-box mb-3">
+                        <div class="row g-2 small">
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Ngày tham gia</span>
+                                <strong id="detailUserCreated">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Số hồ sơ CV đã tạo</span>
+                                <strong id="detailUserCvCount">0</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Hạn gói PRO</span>
+                                <strong id="detailUserProExp">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Đăng nhập gần nhất</span>
+                                <strong id="detailUserLastLogin">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Thiết bị / Trình duyệt</span>
+                                <strong id="detailUserDevice" class="text-truncate d-block">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Địa chỉ IP &amp; SĐT</span>
+                                <strong><span id="detailUserIp">—</span> · <span id="detailUserPhone">—</span></strong>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Email (Không được sửa)</label>
-                        <input type="text" id="editUserEmail" class="form-control bg-light border-2 py-2 rounded-3" readonly />
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Vai trò hệ thống</label>
-                        <select name="Role" id="editUserRole" class="form-select border-2 py-2 rounded-3">
-                            <option value="User">Ứng viên</option>
-                            <option value="Recruiter">Nhà tuyển dụng</option>
-                            <option value="Admin">Quản trị viên</option>
-                        </select>
-                    </div>
-
-                    <div class="mb-3 form-check form-switch bg-light p-3 rounded-3 border">
-                        <input class="form-check-input ms-0" type="checkbox" name="IsPro" id="editUserIsPro" value="true">
-                        <label class="form-check-label fw-bold ms-2" for="editUserIsPro">
-                            <i class='bx bxs-crown text-warning'></i> Kích hoạt gói PRO
-                        </label>
-                        <div class="small text-muted mt-1 ms-2">Người dùng Pro được dùng mô hình AI cao cấp và không giới hạn mẫu CV.</div>
-                    </div>
-
-                    <div class="mb-3" id="editUserCompanySection" style="display: none;">
-                        <label class="form-label fw-bold">Thuộc Công ty</label>
-                        <select name="CompanyID" id="editUserCompanyID" class="form-select border-2 py-2 rounded-3">
-                            <option value="">-- Chọn công ty --</option>
-                            @if (ViewBag.Companies != null)
-                            {
-                                foreach (var comp in ViewBag.Companies)
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label">Họ và tên <span class="text-danger">*</span></label>
+                            <input type="text" name="FullName" id="editUserFullName" class="form-control form-control-sm user-editable" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Email đăng nhập (cố định)</label>
+                            <input type="text" id="editUserEmail" class="form-control form-control-sm" readonly disabled />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Vai trò hệ thống</label>
+                            <select name="Role" id="editUserRole" class="form-select form-select-sm user-editable">
+                                <option value="User">Ứng viên</option>
+                                <option value="Recruiter">Nhà tuyển dụng</option>
+                                <option value="Admin">Quản trị viên</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6" id="editUserCompanySection">
+                            <label class="form-label">Công ty trực thuộc (cho Nhà tuyển dụng)</label>
+                            <select name="CompanyID" id="editUserCompanyID" class="form-select form-select-sm user-editable">
+                                <option value="">-- Chưa gắn công ty --</option>
+                                @foreach (var comp in companies)
                                 {
                                     <option value="@comp.CompanyID">@comp.Name</option>
                                 }
-                            }
-                        </select>
+                            </select>
+                        </div>
+                        <div class="col-12 pt-2">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input user-editable" type="checkbox" name="IsPro" id="editUserIsPro" value="true" />
+                                <label class="form-check-label small fw-semibold" for="editUserIsPro">
+                                    <i class="fa-solid fa-crown text-warning me-1"></i>Kích hoạt quyền lợi gói PRO (1 tháng nếu chưa có hạn)
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light border-0 py-3">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 shadow fw-bold">Lưu thay đổi</button>
+
+                <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="btnModalToggleLock">
+                            <i class="fa-solid fa-lock me-1"></i>Khóa tài khoản
+                        </button>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary px-4" id="btnUserSwitchEdit">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Chỉnh sửa thành viên
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnUserCancelEdit">Hủy sửa</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-4 d-none" id="btnUserSave">
+                            <i class="fa-solid fa-floppy-disk me-1"></i>Lưu thay đổi
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<script>
-    function confirmDelete(id, name) {
-        if (confirm(`Bạn có chắc chắn muốn KHÓA tài khoản của [${name}] không?\nNgười dùng này sẽ không thể đăng nhập vào hệ thống.`)) {
-            // Khoa dùng URL này để gọi action khóa nhé
-            window.location.href = `/Admin/LockUser/${id}`;
-        }
-    }
+@section Scripts {
+    <script>
+        (function () {
+            const csrfToken = window.getSmartCvCsrfToken ? window.getSmartCvCsrfToken() : '';
+            const modalEl = document.getElementById('userDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+            const form = document.getElementById('editUserForm');
+            const roleSelect = document.getElementById('editUserRole');
+            const companyWrap = document.getElementById('editUserCompanySection');
+            const companySelect = document.getElementById('editUserCompanyID');
+            const btnModalLock = document.getElementById('btnModalToggleLock');
+            let currentRow = null;
 
-    // --- XỬ LÝ SỬA USER QUA MODAL ---
-    document.addEventListener("DOMContentLoaded", function () {
-        const editUserButtons = document.querySelectorAll('.btn-edit-user');
-        const editUserModalEl = document.getElementById('editUserModal');
-        const editUserForm = document.getElementById('editUserForm');
-
-        const editUserFullName = document.getElementById('editUserFullName');
-        const editUserEmail = document.getElementById('editUserEmail');
-        const editUserRole = document.getElementById('editUserRole');
-        const editUserIsPro = document.getElementById('editUserIsPro');
-        const editUserCompanySection = document.getElementById('editUserCompanySection');
-        const editUserCompanyID = document.getElementById('editUserCompanyID');
-
-        // Hàm kiểm tra và hiện ô chọn công ty
-        function toggleCompanySection(role) {
-            if (role === 'Recruiter') {
-                editUserCompanySection.style.display = 'block';
-            } else {
-                editUserCompanySection.style.display = 'none';
-                editUserCompanyID.value = ''; // Reset công ty nếu không là Recruiter
+            function toggleCompanyVisibility(role) {
+                const isRecruiter = role === 'Recruiter';
+                companyWrap.classList.toggle('opacity-50', !isRecruiter);
+                if (!isRecruiter) companySelect.value = '';
             }
-        }
 
-        // Lắng nghe thay đổi của select Role
-        editUserRole.addEventListener('change', function() {
-            toggleCompanySection(this.value);
-        });
+            function setMode(editMode) {
+                document.getElementById('userModalTitle').textContent = editMode ? 'Chỉnh sửa thành viên' : 'Chi tiết thành viên';
+                const badge = document.getElementById('userModalModeBadge');
+                badge.textContent = editMode ? 'Đang chỉnh sửa' : 'Chế độ xem';
+                badge.className = editMode
+                    ? 'badge bg-primary-subtle text-primary border border-primary-subtle'
+                    : 'badge scv-admin-neutral-badge';
 
-        // Click sửa
-        editUserButtons.forEach(button => {
-            button.addEventListener('click', function() {
-                const id = this.getAttribute('data-id');
-                const fullName = this.getAttribute('data-fullname');
-                const email = this.getAttribute('data-email');
-                const role = this.getAttribute('data-role');
-                const isPro = this.getAttribute('data-ispro') === 'true';
-                const companyId = this.getAttribute('data-companyid') || '';
+                document.querySelectorAll('#userDetailModal .user-editable').forEach(el => { el.disabled = !editMode; });
+                if (editMode && roleSelect.value !== 'Recruiter') {
+                    companySelect.disabled = true;
+                }
+                document.getElementById('btnUserSwitchEdit').classList.toggle('d-none', editMode);
+                document.getElementById('btnUserCancelEdit').classList.toggle('d-none', !editMode);
+                document.getElementById('btnUserSave').classList.toggle('d-none', !editMode);
+            }
 
-                // Set form action động
-                editUserForm.action = '/Admin/EditUser/' + id;
+            function populate(row) {
+                currentRow = row;
+                const id = row.dataset.id;
+                const isLocked = row.dataset.islocked === 'true';
+                const isSelf = row.dataset.isself === 'true';
 
-                // Gán dữ liệu
-                editUserFullName.value = fullName;
-                editUserEmail.value = email;
-                editUserRole.value = role;
-                editUserIsPro.checked = isPro;
-                editUserCompanyID.value = companyId;
+                form.action = '/Admin/EditUser/' + id;
+                document.getElementById('userModalIdLabel').textContent = '#' + id;
+                document.getElementById('editUserFullName').value = row.dataset.fullname || '';
+                document.getElementById('editUserEmail').value = row.dataset.email || '';
+                roleSelect.value = row.dataset.role || 'User';
+                document.getElementById('editUserIsPro').checked = row.dataset.ispro === 'true';
+                companySelect.value = row.dataset.companyid || '';
+                toggleCompanyVisibility(roleSelect.value);
 
-                // Cập nhật ẩn/hiển phần chọn công ty
-                toggleCompanySection(role);
+                document.getElementById('detailUserCreated').textContent = row.dataset.created || '—';
+                document.getElementById('detailUserCvCount').textContent = (row.dataset.cvcount || '0') + ' bản CV';
+                document.getElementById('detailUserProExp').textContent = row.dataset.proexp || '—';
+                document.getElementById('detailUserLastLogin').textContent = row.dataset.lastlogin || '—';
+                document.getElementById('detailUserDevice').textContent = row.dataset.lastdevice || '—';
+                document.getElementById('detailUserIp').textContent = row.dataset.lastip || '—';
+                document.getElementById('detailUserPhone').textContent = row.dataset.phone || '—';
 
-                // Show modal
-                const modal = new bootstrap.Modal(editUserModalEl);
-                modal.show();
+                btnModalLock.disabled = isSelf;
+                btnModalLock.className = isLocked ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-danger';
+                btnModalLock.innerHTML = isLocked
+                    ? '<i class="fa-solid fa-lock-open me-1"></i>Mở khóa tài khoản'
+                    : '<i class="fa-solid fa-lock me-1"></i>Khóa tài khoản';
+            }
+
+            function openModal(row, editMode) {
+                populate(row);
+                setMode(editMode);
+                modal?.show();
+            }
+
+            async function executeToggleLock(id, name, currentlyLocked, triggerBtn) {
+                const actionWord = currentlyLocked ? 'MỞ KHÓA' : 'KHÓA';
+                const extraNote = currentlyLocked
+                    ? 'Người dùng có thể đăng nhập trở lại bình thường.'
+                    : 'Phiên đăng nhập hiện tại của họ sẽ bị thu hồi ngay lập tức.';
+                if (!confirm(`Xác nhận ${actionWord} tài khoản "${name}"?\n${extraNote}`)) return;
+
+                if (triggerBtn) triggerBtn.disabled = true;
+                try {
+                    const resp = await fetch('/Admin/ToggleLockUser', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': csrfToken
+                        },
+                        body: JSON.stringify({ id: parseInt(id, 10) })
+                    });
+                    const data = await resp.json();
+                    if (resp.ok && data.success) {
+                        window.scvAdminToast?.(data.message || 'Đã cập nhật trạng thái tài khoản.', 'success');
+                        setTimeout(() => window.location.reload(), 400);
+                    } else {
+                        window.scvAdminToast?.(data.message || 'Không thể đổi trạng thái khóa.', 'warning');
+                    }
+                } catch {
+                    window.scvAdminToast?.('Lỗi kết nối máy chủ.', 'danger');
+                } finally {
+                    if (triggerBtn) triggerBtn.disabled = false;
+                }
+            }
+
+            roleSelect?.addEventListener('change', function () {
+                toggleCompanyVisibility(this.value);
+                companySelect.disabled = this.value !== 'Recruiter';
             });
-        });
-    });
-</script>
+
+            document.querySelectorAll('.user-admin-row').forEach(r => r.addEventListener('click', () => openModal(r, false)));
+            document.querySelectorAll('.btn-edit-user').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.user-admin-row');
+                    if (row) openModal(row, true);
+                });
+            });
+
+            document.getElementById('btnUserSwitchEdit')?.addEventListener('click', () => setMode(true));
+            document.getElementById('btnUserCancelEdit')?.addEventListener('click', () => {
+                if (currentRow) populate(currentRow);
+                setMode(false);
+            });
+
+            document.querySelectorAll('.btn-lock-user').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    executeToggleLock(btn.dataset.id, btn.dataset.name, btn.dataset.locked === 'true', btn);
+                });
+            });
+
+            btnModalLock?.addEventListener('click', () => {
+                if (!currentRow || currentRow.dataset.isself === 'true') return;
+                executeToggleLock(currentRow.dataset.id, currentRow.dataset.fullname, currentRow.dataset.islocked === 'true', btnModalLock);
+            });
+        })();
+    </script>
+}

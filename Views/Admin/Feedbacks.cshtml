@@ -1,222 +1,413 @@
 @model X.PagedList.IPagedList<DoAnCS.Models.SiteFeedback>
-@using X.PagedList.Mvc.Core;
-
 @{
     ViewData["Title"] = "Quản lý Đánh giá Trang Web";
-    double avgRating = ViewBag.AvgRating ?? 0;
-    int totalFeedbacks = ViewBag.TotalFeedbacks ?? 0;
+
+    double avgRating = ViewBag.AvgRating is double ar ? ar : 0;
+    int totalFeedbacks = ViewBag.TotalFeedbacks is int tf ? tf : (Model?.TotalItemCount ?? 0);
+    int positiveCount = ViewBag.PositiveCount is int pc ? pc : 0;
+    int withCommentCount = ViewBag.WithCommentCount is int wc ? wc : 0;
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string ratingFilter = ViewBag.RatingFilter as string ?? "all";
+    string commentFilter = ViewBag.CommentFilter as string ?? "all";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : (Model?.PageNumber ?? 1);
+    int totalPages = ViewBag.TotalPages is int tp ? tp : Math.Max(1, Model?.PageCount ?? 1);
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : (Model?.TotalItemCount ?? 0);
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
 }
 
-<link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+@section Styles {
+    <style>
+        /* Thẻ điểm sao sắc nét, tương phản cao ở cả Light Mode & Dark Mode */
+        .fb-rating-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.32rem 0.72rem;
+            border-radius: 9999px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            background-color: #fffbeb;
+            color: #b45309;
+            border: 1px solid #fcd34d;
+        }
+        .fb-rating-pill i {
+            color: #f59e0b;
+        }
+        .fb-stars-inline {
+            color: #f59e0b;
+            font-size: 0.85rem;
+            letter-spacing: 1px;
+        }
+        .fb-stars-inline .is-empty {
+            color: #cbd5e1;
+        }
+        .fb-comment-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 1.15rem 1.35rem;
+            font-size: 1rem;
+            line-height: 1.65;
+            white-space: pre-wrap;
+            color: #0f172a;
+        }
 
-<div class="container-fluid admin-feedback-wrapper px-5 py-4" style="background-color: #f8fbff; min-height: 100vh;">
-    <!-- Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+        [data-bs-theme="dark"] .fb-rating-pill {
+            background-color: rgba(245, 158, 11, 0.18) !important;
+            color: #fde68a !important;
+            border-color: rgba(251, 191, 36, 0.42) !important;
+        }
+        [data-bs-theme="dark"] .fb-rating-pill i,
+        [data-bs-theme="dark"] .fb-stars-inline {
+            color: #fbbf24 !important;
+        }
+        [data-bs-theme="dark"] .fb-stars-inline .is-empty {
+            color: #475569 !important;
+        }
+        [data-bs-theme="dark"] .fb-comment-box {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+            color: #f8fafc !important;
+        }
+    </style>
+}
+
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@TempData["Success"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    <!-- Tiêu đề & Dải Badge thống kê đồng bộ chuẩn /TemplateAdmin -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
-            <h2 class="fw-bold m-0">
-                <i class='bx bxs-star text-warning me-2'></i>Đánh giá trang web
-            </h2>
-            <p class="text-muted small mb-0">Hệ thống đang có <span class="badge bg-warning text-dark rounded-pill">@totalFeedbacks phản hồi</span></p>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-star text-warning me-2"></i>Đánh giá trang web
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem toàn văn nội dung góp ý, mức điểm chi tiết và thông tin người dùng phản hồi.
+            </p>
         </div>
-        <div class="d-flex gap-2">
-            <a href="/Admin" class="btn btn-white border shadow-sm rounded-pill px-4 fw-bold text-secondary">
-                <i class='bx bx-left-arrow-alt'></i> Dashboard
-            </a>
-        </div>
-    </div>
-
-    <!-- Tổng quan Cards -->
-    <div class="row mb-4 g-4">
-        <div class="col-xl-3 col-md-6">
-            <div class="card rating-summary-card border-0 shadow-sm rounded-4 h-100 overflow-hidden" style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);">
-                <div class="card-body p-4 position-relative">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="text-xs fw-bold text-warning text-uppercase mb-1" style="letter-spacing: 1px;">Điểm Trung Bình</div>
-                            <div class="h3 mb-0 fw-bold text-dark">
-                                @avgRating <span class="fs-5 text-muted fw-normal">/ 5</span>
-                            </div>
-                        </div>
-                        <div class="text-warning opacity-75">
-                            <i class='bx bxs-star bx-md'></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="col-xl-3 col-md-6">
-            <div class="card total-summary-card border-0 shadow-sm rounded-4 h-100 overflow-hidden bg-white">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="text-xs fw-bold text-primary text-uppercase mb-1" style="letter-spacing: 1px;">Tổng Lượt Đánh Giá</div>
-                            <div class="h3 mb-0 fw-bold text-dark">@totalFeedbacks</div>
-                        </div>
-                        <div class="text-primary opacity-50">
-                            <i class='bx bx-message-rounded-dots bx-md'></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">
+                <i class="fa-solid fa-star text-warning me-1"></i>Điểm TB: @avgRating.ToString("0.0") / 5
+            </span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalFeedbacks đánh giá</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Tích cực (≥ 4★): @positiveCount</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">Có nhận xét: @withCommentCount</span>
         </div>
     </div>
 
-    <!-- Table Danh sách -->
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light text-muted small text-uppercase">
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" asp-action="Feedbacks" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo họ tên, email hoặc nội dung góp ý..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Mức đánh giá</label>
+                <select name="rating" class="form-select form-select-sm">
+                    <option value="all" selected="@(ratingFilter == "all")">Tất cả mức sao</option>
+                    <option value="5" selected="@(ratingFilter == "5")">Tuyệt đối (5 sao)</option>
+                    <option value="4" selected="@(ratingFilter == "4")">Khá – Tốt (4 – 4.5 sao)</option>
+                    <option value="low" selected="@(ratingFilter == "low")">Cần cải thiện (&lt; 4 sao)</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Nội dung góp ý</label>
+                <select name="comment" class="form-select form-select-sm">
+                    <option value="all" selected="@(commentFilter == "all")">Tất cả phản hồi</option>
+                    <option value="with" selected="@(commentFilter == "with")">Có lời nhận xét</option>
+                    <option value="empty" selected="@(commentFilter == "empty")">Chỉ chấm sao</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
+                </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || ratingFilter != "all" || commentFilter != "all")
+                {
+                    <a asp-action="Feedbacks" class="btn btn-sm btn-outline-secondary" title="Xóa bộ lọc">
+                        <i class="fa-solid fa-rotate-left"></i>
+                    </a>
+                }
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng phẳng danh sách đánh giá -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-center" style="width: 60px;">STT</th>
+                        <th style="min-width: 250px;">Người dùng</th>
+                        <th class="text-center" style="width: 190px;">Mức đánh giá</th>
+                        <th>Nội dung góp ý</th>
+                        <th style="width: 165px;">Cập nhật lần cuối</th>
+                        <th class="text-end" style="width: 130px;">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model == null || !Model.Any())
+                    {
                         <tr>
-                            <th class="ps-4 py-3">Người dùng</th>
-                            <th class="text-center">Đánh giá</th>
-                            <th>Nội dung góp ý</th>
-                            <th>Cập nhật lần cuối</th>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                Không có phản hồi đánh giá nào phù hợp bộ lọc hiện tại.
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @if (Model != null && Model.Any())
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var f in Model)
                         {
-                            @foreach (var f in Model)
-                            {
-                                <tr>
-                                    <td class="ps-4">
-                                        <div class="d-flex align-items-center">
-                                            @if (!string.IsNullOrEmpty(f.User?.AvatarUrl))
-                                            {
-                                                <img src="@f.User.AvatarUrl" class="rounded-circle me-3 border shadow-sm" style="width:42px;height:42px;object-fit:cover;" />
-                                            }
-                                            else
-                                            {
-                                                <div class="avatar-sm me-3 bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 42px; height: 42px;">
-                                                    @(f.User?.FullName?.Substring(0, 1).ToUpper() ?? "U")
-                                                </div>
-                                            }
-                                            <div>
-                                                <strong class="text-dark d-block">@f.User?.FullName</strong>
-                                                <span class="small text-muted">@f.User?.Email</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="text-center">
-                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-2 fs-6 fw-bold">
-                                            @f.Rating <i class='bx bxs-star ms-1'></i>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        @if (!string.IsNullOrEmpty(f.Comment))
+                            string userName = f.User?.FullName ?? "Người dùng ẩn danh";
+                            string userEmail = f.User?.Email ?? "—";
+                            string userRole = f.User?.Role == "Recruiter" ? "Nhà tuyển dụng" : (f.User?.Role == "Admin" ? "Quản trị viên" : "Ứng viên");
+                            string initial = string.IsNullOrWhiteSpace(userName) ? "U" : userName.Trim()[..1].ToUpperInvariant();
+                            bool hasComment = !string.IsNullOrWhiteSpace(f.Comment);
+
+                            <tr class="scv-admin-row fb-admin-row"
+                                data-id="@f.Id"
+                                data-user="@userName"
+                                data-email="@userEmail"
+                                data-role="@userRole"
+                                data-rating="@f.Rating.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                data-comment="@(f.Comment ?? "")"
+                                data-created="@f.CreatedAt.ToString("HH:mm dd/MM/yyyy")"
+                                data-updated="@f.UpdatedAt.ToString("HH:mm dd/MM/yyyy")"
+                                title="Nhấp để xem chi tiết phản hồi đánh giá">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(f.User?.AvatarUrl))
                                         {
-                                            <div class="text-dark" style="max-width: 450px; white-space: normal; line-height: 1.5;">@f.Comment</div>
+                                            <img src="@f.User.AvatarUrl"
+                                                 alt="@userName"
+                                                 class="rounded-circle border flex-shrink-0"
+                                                 style="width: 42px; height: 42px; object-fit: cover;"
+                                                 onerror="this.onerror=null;this.style.display='none';" />
                                         }
                                         else
                                         {
-                                            <span class="text-muted fst-italic small">Không có nội dung</span>
+                                            <span class="scv-admin-avatar bg-primary-subtle text-primary">@initial</span>
                                         }
-                                    </td>
-                                    <td class="text-muted small">
-                                        <i class='bx bx-time-five me-1'></i>@f.UpdatedAt.ToString("dd/MM/yyyy HH:mm")
-                                    </td>
-                                </tr>
-                            }
-                        }
-                        else
-                        {
-                            <tr>
-                                <td colspan="4" class="text-center py-5 text-muted">
-                                    <i class='bx bx-ghost fs-1 mb-3 text-secondary opacity-50'></i>
-                                    <p class="mb-0">Chưa có đánh giá nào.</p>
+                                        <div>
+                                            <div class="fw-semibold scv-admin-item-title">@userName</div>
+                                            <div class="small text-muted">@userEmail</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    <span class="fb-rating-pill">
+                                        <span>@f.Rating.ToString("0.#")</span>
+                                        <i class="fa-solid fa-star"></i>
+                                    </span>
+                                    <div class="fb-stars-inline mt-1" aria-hidden="true">
+                                        @for (int s = 1; s <= 5; s++)
+                                        {
+                                            if (f.Rating >= s)
+                                            {
+                                                <i class="fa-solid fa-star"></i>
+                                            }
+                                            else if (f.Rating >= s - 0.5)
+                                            {
+                                                <i class="fa-solid fa-star-half-stroke"></i>
+                                            }
+                                            else
+                                            {
+                                                <i class="fa-regular fa-star is-empty"></i>
+                                            }
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (hasComment)
+                                    {
+                                        <div style="max-width: 560px; line-height: 1.55;">@f.Comment</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted fst-italic small">Không kèm nội dung nhận xét</span>
+                                    }
+                                </td>
+                                <td class="small text-muted">
+                                    <div>@f.UpdatedAt.ToString("dd/MM/yyyy")</div>
+                                    <div>@f.UpdatedAt.ToString("HH:mm")</div>
+                                </td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-primary btn-view-fb" title="Xem chi tiết phản hồi">
+                                            <i class="fa-solid fa-eye me-1"></i>Xem
+                                        </button>
+                                        <form asp-action="DeleteFeedback" asp-route-id="@f.Id" method="post" class="d-inline"
+                                              onsubmit="return confirm('Xác nhận xóa phản hồi đánh giá này?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa phản hồi">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         }
-                    </tbody>
-                </table>
-            </div>
+                    }
+                </tbody>
+            </table>
+        </div>
 
-            <!-- Phân trang thông minh -->
-            @if (Model != null && Model.PageCount > 1)
-            {
-                var paginationModel = new DoAnCS.Models.PaginationModel
-                {
-                    CurrentPage = Model.PageNumber,
-                    TotalPages = Model.PageCount,
-                    TotalItems = Model.TotalItemCount,
-                    PageSize = Model.PageSize,
-                    PageUrlTemplate = Url.Action("Feedbacks", new { page = -99999 })?.Replace("-99999", "{page}") ?? "?page={page}",
-                    GenerateUrl = p => Url.Action("Feedbacks", new { page = p }) ?? $"?page={p}"
-                };
-
-                <div class="p-3 bg-white border-top">
-                    <partial name="_Pagination" model="paginationModel" />
+        @if (totalPages > 1)
+        {
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> đánh giá (Trang @currentPage / @totalPages)
                 </div>
-            }
+                <nav aria-label="Phân trang đánh giá">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Feedbacks"
+                               asp-route-q="@searchQuery"
+                               asp-route-rating="@ratingFilter"
+                               asp-route-comment="@commentFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="Feedbacks"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-rating="@ratingFilter"
+                                   asp-route-comment="@commentFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Feedbacks"
+                               asp-route-q="@searchQuery"
+                               asp-route-rating="@ratingFilter"
+                               asp-route-comment="@commentFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Modal Chi tiết Phản hồi Đánh giá Trang web -->
+<div class="modal fade scv-admin-modal" id="feedbackDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h5 class="modal-title fw-bold mb-0">Chi tiết phản hồi đánh giá</h5>
+                    <span class="fb-rating-pill" id="fbModalRatingPill">5 ★</span>
+                    <small class="text-muted ms-1">Mã: <code id="fbModalIdLabel">#0</code></small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="scv-admin-detail-box mb-3">
+                    <div class="row g-3">
+                        <div class="col-sm-5">
+                            <span class="text-muted d-block">Người gửi đánh giá</span>
+                            <strong id="fbModalUser">—</strong>
+                            <div class="text-muted small" id="fbModalEmail">—</div>
+                        </div>
+                        <div class="col-sm-3">
+                            <span class="text-muted d-block">Vai trò tài khoản</span>
+                            <strong id="fbModalRole">—</strong>
+                        </div>
+                        <div class="col-sm-4">
+                            <span class="text-muted d-block">Thời gian gửi / Cập nhật</span>
+                            <strong id="fbModalUpdated">—</strong>
+                            <div class="text-muted small">Tạo lúc: <span id="fbModalCreated">—</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label">Nội dung góp ý chi tiết</label>
+                    <div class="fb-comment-box" id="fbModalComment">—</div>
+                </div>
+            </div>
+            <div class="modal-footer border-top d-flex justify-content-between">
+                <form asp-action="DeleteFeedback" method="post" class="d-inline" id="fbModalDeleteForm"
+                      onsubmit="return confirm('Xác nhận xóa phản hồi đánh giá này?');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="fbModalDeleteId" />
+                    <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="fa-solid fa-trash-can me-1"></i>Xóa phản hồi này
+                    </button>
+                </form>
+                <button type="button" class="btn btn-primary px-4" data-bs-dismiss="modal">Đóng</button>
+            </div>
         </div>
     </div>
 </div>
 
-<style>
-    .bg-light { background-color: #f8f9fa !important; }
-    .btn-white { background: white; transition: all 0.2s; }
-    .btn-white:hover { background: #f1f5f9; transform: translateY(-2px); }
-    
-    .bg-warning-subtle { background-color: #fef3c7 !important; }
-    .text-warning { color: #f59e0b !important; }
-    .border-warning-subtle { border-color: #fde68a !important; }
-    
-    .bg-primary-subtle { background-color: #e0f2fe !important; }
+@section Scripts {
+    <script>
+        (function () {
+            const modalEl = document.getElementById('feedbackDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
 
-    /* CSS Dark Mode cho trang Feedbacks */
-    [data-bs-theme="dark"] .admin-feedback-wrapper {
-        background-color: #121212 !important;
-    }
-    
-    /* Card Điểm Trung Bình */
-    [data-bs-theme="dark"] .rating-summary-card {
-        background: linear-gradient(135deg, #2d2206 0%, #1e1602 100%) !important;
-        border: 1px solid #453008 !important;
-    }
-    [data-bs-theme="dark"] .rating-summary-card .text-dark {
-        color: #fef08a !important;
-    }
-    [data-bs-theme="dark"] .rating-summary-card .text-muted {
-        color: #ca8a04 !important;
-    }
+            function openDetail(row) {
+                const id = row.dataset.id;
+                const rating = row.dataset.rating || '5';
+                const comment = (row.dataset.comment || '').trim();
 
-    /* Card Tổng Lượt Đánh Giá */
-    [data-bs-theme="dark"] .total-summary-card {
-        background-color: #1e1e1e !important;
-        border: 1px solid #2d2d2d !important;
-    }
-    [data-bs-theme="dark"] .total-summary-card .text-dark {
-        color: #ffffff !important;
-    }
-    [data-bs-theme="dark"] .total-summary-card .text-primary {
-        color: #60a5fa !important;
-    }
+                document.getElementById('fbModalIdLabel').textContent = '#' + id;
+                document.getElementById('fbModalDeleteId').value = id;
+                document.getElementById('fbModalRatingPill').innerHTML = `<span>${rating} / 5</span> <i class="fa-solid fa-star"></i>`;
+                document.getElementById('fbModalUser').textContent = row.dataset.user || '—';
+                document.getElementById('fbModalEmail').textContent = row.dataset.email || '—';
+                document.getElementById('fbModalRole').textContent = row.dataset.role || 'Ứng viên';
+                document.getElementById('fbModalCreated').textContent = row.dataset.created || '—';
+                document.getElementById('fbModalUpdated').textContent = row.dataset.updated || '—';
 
-    /* Bảng Đánh Giá */
-    [data-bs-theme="dark"] .table tbody tr td {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .table tbody tr td strong.text-dark {
-        color: #f8fafc !important;
-    }
-    [data-bs-theme="dark"] .table tbody tr td div.text-dark {
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .table thead.bg-light {
-        background-color: #1a202c !important;
-    }
-    [data-bs-theme="dark"] .table thead th {
-        color: #94a3b8 !important;
-    }
-    [data-bs-theme="dark"] .btn-white {
-        background-color: #1e1e1e !important;
-        border-color: #2d2d2d !important;
-        color: #cbd5e1 !important;
-    }
-    [data-bs-theme="dark"] .btn-white:hover {
-        background-color: #2d2d2d !important;
-        color: #ffffff !important;
-    }
-</style>
+                const commentBox = document.getElementById('fbModalComment');
+                if (comment) {
+                    commentBox.textContent = comment;
+                    commentBox.classList.remove('fst-italic', 'text-muted');
+                } else {
+                    commentBox.textContent = 'Người dùng chỉ chấm sao, không để lại nhận xét văn bản.';
+                    commentBox.classList.add('fst-italic', 'text-muted');
+                }
+
+                modal?.show();
+            }
+
+            document.querySelectorAll('.fb-admin-row').forEach(r => {
+                r.addEventListener('click', () => openDetail(r));
+            });
+            document.querySelectorAll('.btn-view-fb').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.fb-admin-row');
+                    if (row) openDetail(row);
+                });
+            });
+        })();
+    </script>
+}

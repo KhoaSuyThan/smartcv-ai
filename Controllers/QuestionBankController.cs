@@ -739,6 +739,33 @@ namespace DoAnCS.Controllers
             return Ok(new { success = true, message = "Đã cập nhật câu hỏi và đồng bộ lại kho đề." });
         }
 
+        /// <summary>
+        /// Tạm rút / ẩn nhanh một câu hỏi khỏi bộ đề đang mở thi (chuyển sang tab Chờ duyệt / Cần rà soát và làm mới RAM cache).
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> WithdrawFromExam(long id, CancellationToken ct)
+        {
+            var item = await _db.QuestionBankItems.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (item == null)
+                return NotFound(new { success = false, message = "Không tìm thấy câu hỏi." });
+
+            item.Status = QuestionBankItem.StatusNeedsReview;
+            item.ReviewNote = "Quản trị viên tạm rút khỏi đề thi để rà soát.";
+            item.ReviewedBy = CurrentUserId;
+            item.ReviewedAt = DateTime.UtcNow;
+            item.UpdatedAt = DateTime.UtcNow;
+
+            await _db.SaveChangesAsync(ct);
+            await _bank.ReloadFromDatabaseAsync(_db, ct);
+
+            return Ok(new
+            {
+                success = true,
+                message = $"Đã tạm rút câu hỏi \"{item.ExternalKey}\" sang mục Chờ duyệt và cập nhật kho đề thi."
+            });
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ResolveReport(long id, [FromBody] ResolveReportRequest req, CancellationToken ct)
