@@ -430,6 +430,21 @@
     },
     {
       key: 'skills',
+      name: 'Kỹ Năng Chuyên Môn',
+      category: 'Skills',
+      description: 'Từng dòng kỹ năng riêng lẻ giống mẫu CV, dễ nhân bản (Ctrl+D) hoặc chỉnh sửa từng ý.',
+      icon: 'fa-list-check',
+      elements: [
+        { type: 'text', x: 48, y: 0, width: 694, height: 22, text: 'KỸ NĂNG CHUYÊN MÔN', fontSize: 13, fontWeight: 'bold', fontFamily: 'Inter, sans-serif', color: '#0f172a', themeRole: 'primary', zIndex: 3 },
+        { type: 'shape', shapeType: 'line', x: 48, y: 26, width: 694, height: 1, stroke: '#e2e8f0', strokeWidth: 1, zIndex: 2 },
+        { type: 'text', x: 48, y: 36, width: 694, height: 22, text: '• Ngôn ngữ & Framework: HTML, CSS, JS/TypeScript, React, Vue.js, C#, Python', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.45, zIndex: 3 },
+        { type: 'text', x: 48, y: 62, width: 694, height: 22, text: '• Cơ sở dữ liệu & DevOps: SQL Server, MySQL, PostgreSQL, Docker, Git/GitHub', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.45, zIndex: 3 },
+        { type: 'text', x: 48, y: 88, width: 694, height: 22, text: '• Công cụ & Quy trình: RESTful API, Postman, Jira, Kiểm thử tự động', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.45, zIndex: 3 },
+        { type: 'text', x: 48, y: 114, width: 694, height: 22, text: '• Kỹ năng mềm: Làm việc nhóm, giải quyết vấn đề, tiếp thu công nghệ nhanh', fontSize: 11, fontWeight: 'normal', fontFamily: 'Inter, sans-serif', color: '#334155', lineHeight: 1.45, zIndex: 3 }
+      ]
+    },
+    {
+      key: 'skills_badges',
       name: 'Kỹ Năng Chuyên Môn (Thẻ Badges)',
       category: 'Skills',
       description: 'Thẻ tag kỹ năng nổi bật phân màu hài hòa, có thể chỉnh sửa linh hoạt.',

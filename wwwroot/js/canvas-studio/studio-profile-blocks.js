@@ -633,64 +633,217 @@
     } catch { /* ignore */ }
   }
 
-  // Chèn khối vào CV theo đúng bố cục chuẩn của template (Trường/Vị trí trái — Thời gian phải — Chuyên ngành/Công ty xanh — Mô tả)
-  function insertSavedProfileBlock(block) {
+  // Bảng nhận diện tiêu đề section tương ứng với từng nhóm trong Kho cá nhân (hỗ trợ cả section gộp)
+  const SECTION_HEADING_PATTERNS = {
+    education: [/học\s*vấn/i, /trình\s*độ/i, /\beducation\b/i],
+    experience: [/kinh\s*nghiệm/i, /\bexperience\b/i, /\bwork\s*history\b/i],
+    project: [/dự\s*án/i, /\bprojects?\b/i],
+    certificate: [/chứng\s*chỉ/i, /bằng\s*cấp/i, /\bcertificat/i, /chứng\s*chỉ\s*[&và]+\s*giải\s*thưởng/i],
+    award: [/giải\s*thưởng/i, /danh\s*hiệu/i, /thành\s*tích/i, /\bawards?\b/i, /chứng\s*chỉ\s*[&và]+\s*giải\s*thưởng/i],
+    skill: [/kỹ\s*năng/i, /\bskills?\b/i],
+    hobby: [/sở\s*thích/i, /\bhobb(y|ies)\b/i]
+  };
+  const ANY_SECTION_HEADING_RE = /^(mục\s*tiêu|tóm\s*tắt|giới\s*thiệu|summary|objective|học\s*vấn|trình\s*độ|education|kinh\s*nghiệm|experience|dự\s*án|projects?|kỹ\s*năng|skills?|chứng\s*chỉ|bằng\s*cấp|certifications?|giải\s*thưởng|awards?|sở\s*thích|hobbies|ngoại\s*ngữ|languages?|người\s*tham\s*chiếu|references?|hoạt\s*động|activities|liên\s*hệ|contact)\b/i;
+
+  function isLikelyHeadingElement(el) {
+    if (!el || el.type !== 'text') return false;
+    const raw = String(el.text || '').trim();
+    if (!raw || raw.length > 60 || raw.includes('\n')) return false;
+    const isIdTitle = /sec-.*-title|section-title|left-.*-title|side-.*-title/i.test(String(el.id || ''));
+    const isBold = String(el.fontWeight || '').toLowerCase() === 'bold' || Number(el.fontWeight) >= 700;
+    const isUpper = raw === raw.toUpperCase() && raw.length >= 4;
+    if (isIdTitle) return true;
+    return (isBold || isUpper) && ANY_SECTION_HEADING_RE.test(raw);
+  }
+
+  function horizOverlapRatio(a, b) {
+    const aL = a.x || 0, aR = aL + (a.width || 0);
+    const bL = b.x || 0, bR = bL + (b.width || 0);
+    const overlap = Math.max(0, Math.min(aR, bR) - Math.max(aL, bL));
+    const minW = Math.max(1, Math.min(aR - aL, bR - bL));
+    return overlap / minW;
+  }
+
+  // Tìm đúng vị trí section khớp trên trang A4 (tọa độ X, độ rộng cột, điểm Y chèn và các phần tử cần đẩy xuống cùng cột)
+  function findSectionInsertPlan(page, categoryKey) {
+    if (!page || !Array.isArray(page.elements)) return null;
+    const patterns = SECTION_HEADING_PATTERNS[categoryKey] || [];
+    if (!patterns.length) return null;
+
+    const headingCandidates = page.elements.filter(isLikelyHeadingElement);
+    const targetHeading = headingCandidates.find(el => {
+      const txt = String(el.text || '').trim();
+      return patterns.some(re => re.test(txt));
+    });
+    if (!targetHeading) return null;
+
+    const colX = targetHeading.x || 48;
+    const colW = Math.max(150, targetHeading.width || 240);
+    const headBottom = (targetHeading.y || 0) + (targetHeading.height || 22);
+    const colBox = { x: colX, width: colW };
+
+    // Tìm heading tiếp theo nằm phía dưới trong cùng cột để khoanh vùng section
+    const nextHeading = headingCandidates
+      .filter(el => el.id !== targetHeading.id && (el.y || 0) > headBottom + 2 && horizOverlapRatio(el, colBox) >= 0.45)
+      .sort((a, b) => (a.y || 0) - (b.y || 0))[0];
+    const sectionEndY = nextHeading ? (nextHeading.y || 1123) : 1090;
+
+    // Phần tử nội dung đang nằm trong section này (cùng cột, loại trừ hình/viền nền)
+    const sectionContentEls = page.elements.filter(el => {
+      if (el.id === targetHeading.id || el.locked) return false;
+      const elY = el.y || 0;
+      const elB = elY + (el.height || 0);
+      if (el.type === 'shape' && elB >= 1095) return false;
+      if (elY < headBottom - 2 || elY >= sectionEndY - 2) return false;
+      return horizOverlapRatio(el, colBox) >= 0.35;
+    });
+
+    const maxSectionW = sectionContentEls.reduce((m, el) => Math.max(m, el.width || 0), colW);
+    const effectiveW = Math.min(maxSectionW, 794 - colX - 36);
+    const insertY = sectionContentEls.length > 0
+      ? Math.max(...sectionContentEls.map(el => (el.y || 0) + (el.height || 0))) + 10
+      : headBottom + 10;
+
+    // Các phần tử nằm dưới ranh giới section trong cùng cột để tự đẩy xuống mượt mà
+    const shiftTargets = nextHeading
+      ? page.elements.filter(el => {
+          if (el.locked) return false;
+          if (el.type === 'shape' && ((el.y || 0) + (el.height || 0) >= 1095 || (el.height || 0) >= 500)) return false;
+          return (el.y || 0) >= (nextHeading.y || 0) - 4 && horizOverlapRatio(el, colBox) >= 0.35;
+        })
+      : [];
+
+    return { colX, colW: effectiveW, insertY, sectionEndY, shiftTargets, nextHeading };
+  }
+
+  // Chèn khối vào CV: kéo thả -> đúng vị trí chuột; bấm "+ Chèn" -> tự chèn đúng section & đẩy các mục dưới cùng cột xuống
+  function insertSavedProfileBlock(block, mouseX = null, mouseY = null, pageId = null, explicitOrigin = null) {
     if (!block || typeof Studio.insertBlockIntoActivePage !== 'function') return;
     const theme = Studio.appState?.theme || {};
     const primaryColor = theme.primaryColor || '#2563eb';
     const fontFamily = theme.bodyFont || theme.headingFont || 'Inter, sans-serif';
     const schema = getGroupSchema(block.category);
+    const targetPageId = pageId || Studio.appState?.activePageId;
+    const isClickInsert = mouseX === null && mouseY === null && !explicitOrigin;
+    const page = isClickInsert && Studio.appState?.documentData?.pages
+      ? Studio.appState.documentData.pages.find(p => p.id === targetPageId)
+      : null;
+    const plan = page ? findSectionInsertPlan(page, block.category) : null;
 
+    const totalW = plan ? Math.max(160, plan.colW) : 460;
+    const isCompactCol = totalW < 300;
     const elements = [];
-    const totalW = 460;
-    const hasTime = schema.showTime && Boolean(block.timeRange);
-    const titleW = hasTime ? 335 : totalW;
 
-    // Dòng 1 trái: Tên trường / Vị trí / Tên dự án / Nhóm kỹ năng
-    elements.push({
-      type: 'text', x: 0, y: 0, width: titleW, height: 22,
-      text: `${block.title}`, fontSize: 12.5, fontWeight: 'bold',
-      color: '#0f172a', fontFamily, textAlign: 'left', lineHeight: 1.3,
-      sourceBlockId: block.id, sourceBlockRole: 'title'
-    });
+    // Thống nhất cấu trúc Kỹ năng: tách thành từng dòng phần tử riêng lẻ giống mẫu CV
+    if (block.category === 'skill') {
+      const descLines = String(block.descriptionHtml || '')
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const skillLines = descLines.length > 0
+        ? descLines.map(ln => ln.startsWith('•') ? ln : `• ${ln}`)
+        : [String(block.title || '').startsWith('•') ? block.title : `• ${block.title}`];
 
-    // Dòng 1 phải: Thời gian căn phải
-    if (hasTime) {
-      elements.push({
-        type: 'text', x: 340, y: 0, width: 120, height: 20,
-        text: `${block.timeRange}`, fontSize: 11, fontWeight: '600',
-        color: '#64748b', fontFamily, textAlign: 'right', lineHeight: 1.3,
-        sourceBlockId: block.id, sourceBlockRole: 'time'
+      let sy = 0;
+      const lineEstW = totalW;
+      skillLines.forEach((ln) => {
+        const linesWrapped = Math.max(1, Math.ceil((ln.length * 6.2) / Math.max(120, lineEstW)));
+        const h = linesWrapped * 18 + 4;
+        elements.push({
+          type: 'text', x: 0, y: sy, width: lineEstW, height: h,
+          text: ln, fontSize: 11, fontWeight: 'normal',
+          color: '#334155', fontFamily, textAlign: 'left', lineHeight: 1.4,
+          sourceBlockId: block.id, sourceBlockRole: 'title'
+        });
+        sy += h + 4;
       });
+    } else {
+      const hasTime = schema.showTime && Boolean(block.timeRange);
+      const timeW = isCompactCol ? 0 : (hasTime ? Math.min(120, Math.floor(totalW * 0.28)) : 0);
+      const titleW = timeW > 0 ? totalW - timeW - 8 : totalW;
+
+      // Dòng 1 trái: Tên trường / Vị trí / Tên dự án / Chứng chỉ / Giải thưởng
+      elements.push({
+        type: 'text', x: 0, y: 0, width: titleW, height: 21,
+        text: `${block.title}`, fontSize: isCompactCol ? 11.5 : 12.5, fontWeight: 'bold',
+        color: '#0f172a', fontFamily, textAlign: 'left', lineHeight: 1.3,
+        sourceBlockId: block.id, sourceBlockRole: 'title'
+      });
+
+      let curY = 21;
+      // Cột rộng -> thời gian căn phải cùng dòng; cột hẹp -> đặt dòng phụ ngay bên dưới cho không đè chữ
+      if (hasTime && !isCompactCol) {
+        elements.push({
+          type: 'text', x: titleW + 8, y: 0, width: timeW, height: 20,
+          text: `${block.timeRange}`, fontSize: 10.5, fontWeight: '600',
+          color: '#64748b', fontFamily, textAlign: 'right', lineHeight: 1.3,
+          sourceBlockId: block.id, sourceBlockRole: 'time'
+        });
+      } else if (hasTime && isCompactCol) {
+        elements.push({
+          type: 'text', x: 0, y: curY, width: totalW, height: 18,
+          text: `${block.timeRange}`, fontSize: 10, fontWeight: '500',
+          color: '#64748b', fontFamily, textAlign: 'left', lineHeight: 1.3,
+          sourceBlockId: block.id, sourceBlockRole: 'time'
+        });
+        curY += 18;
+      }
+
+      // Dòng 2: Chuyên ngành / Công ty / Vai trò / Đơn vị cấp (màu chủ đề)
+      if (schema.showOrg && block.organization) {
+        elements.push({
+          type: 'text', x: 0, y: curY, width: totalW, height: 20,
+          text: `${block.organization}`, fontSize: isCompactCol ? 10.5 : 11.5, fontWeight: '600',
+          color: primaryColor, fontFamily, textAlign: 'left', lineHeight: 1.35,
+          themeRole: 'primary',
+          sourceBlockId: block.id, sourceBlockRole: 'org'
+        });
+        curY += 20;
+      }
+
+      // Dòng 3: GPA / Thành tích / Mô tả bullets
+      if (block.descriptionHtml) {
+        const lines = block.descriptionHtml.split('\n');
+        const estLines = lines.reduce((sum, ln) => sum + Math.max(1, Math.ceil((ln.length * 6.0) / Math.max(120, totalW))), 0);
+        const estH = Math.max(22, Math.min(260, estLines * 17 + 6));
+        elements.push({
+          type: 'text', x: 0, y: curY, width: totalW, height: estH,
+          text: `${block.descriptionHtml}`, fontSize: 10.8, fontWeight: 'normal',
+          color: '#334155', fontFamily, textAlign: 'left', lineHeight: 1.48,
+          sourceBlockId: block.id, sourceBlockRole: 'desc'
+        });
+      }
     }
 
-    let curY = 22;
-    // Dòng 2: Chuyên ngành / Công ty / Vai trò / Đơn vị cấp (màu chủ đề)
-    if (schema.showOrg && block.organization) {
-      elements.push({
-        type: 'text', x: 0, y: curY, width: totalW, height: 20,
-        text: `${block.organization}`, fontSize: 11.5, fontWeight: '600',
-        color: primaryColor, fontFamily, textAlign: 'left', lineHeight: 1.35,
-        themeRole: 'primary',
-        sourceBlockId: block.id, sourceBlockRole: 'org'
-      });
-      curY += 20;
+    // Khi bấm "+ Chèn" và tìm thấy section tương ứng -> tự đẩy nội dung phía dưới cùng cột xuống rồi chèn đúng chỗ
+    if (plan) {
+      const groupHeight = Math.max(...elements.map(el => (el.y || 0) + (el.height || 0)));
+      const gapBelow = 14;
+      const neededBottom = plan.insertY + groupHeight + gapBelow;
+      if (plan.nextHeading && neededBottom > (plan.nextHeading.y || 0)) {
+        const deltaY = Math.ceil(neededBottom - (plan.nextHeading.y || 0));
+        plan.shiftTargets.forEach(el => {
+          el.y = Math.round((el.y || 0) + deltaY);
+        });
+      }
+      Studio.insertBlockIntoActivePage({ elements }, null, null, targetPageId, { x: Math.round(plan.colX), y: Math.round(plan.insertY) });
+      if (typeof Studio.renderA4Pages === 'function') Studio.renderA4Pages();
+      if (typeof Studio.measureAndReflowAllPages === 'function') Studio.measureAndReflowAllPages();
+      if (typeof Studio.markDocumentDirty === 'function') Studio.markDocumentDirty();
+      if (typeof Studio.pushHistory === 'function') Studio.pushHistory();
+      notify(`Đã chèn "${block.title}" đúng vào mục ${schema.label}.`, 'success');
+      return;
     }
 
-    // Dòng 3: GPA / Thành tích / Mô tả bullets / Danh sách kỹ năng
-    if (block.descriptionHtml) {
-      const estH = Math.max(24, Math.min(240, block.descriptionHtml.split('\n').length * 18 + 10));
-      elements.push({
-        type: 'text', x: 0, y: curY, width: totalW, height: estH,
-        text: `${block.descriptionHtml}`, fontSize: 11, fontWeight: 'normal',
-        color: '#334155', fontFamily, textAlign: 'left', lineHeight: 1.5,
-        sourceBlockId: block.id, sourceBlockRole: 'desc'
-      });
-    }
-
-    Studio.insertBlockIntoActivePage({ elements }, null, null, Studio.appState?.activePageId);
+    Studio.insertBlockIntoActivePage({ elements }, mouseX, mouseY, targetPageId, explicitOrigin);
     notify(`Đã chèn "${block.title}".`, 'success');
   }
+
+  // Cho phép handlePageDrop gọi lại khi kéo thả mục từ Kho cá nhân vào đúng tọa độ A4
+  Studio.insertSavedProfileBlockById = function (blockId, mouseX, mouseY, pageId, explicitOrigin) {
+    const found = cachedBlocks.find(x => x.id === Number(blockId));
+    if (found) insertSavedProfileBlock(found, mouseX, mouseY, pageId, explicitOrigin);
+  };
 
   // Cập nhật nhãn, placeholder và ẩn/hiện các ô nhập theo đúng cấu trúc của nhóm được chọn
   function applySchemaToModal(categoryKey) {
@@ -1098,8 +1251,8 @@
               ? `<div class="pb-item-tags">${tags.map(t => `<span class="pb-item-tag">${escapeHtml(t)}</span>`).join('')}</div>`
               : '';
             return `
-            <div class="pb-compact-item ${b.isDefault ? 'is-priority' : ''}">
-              <div class="pb-compact-title">${b.isDefault ? '<i class="fa-solid fa-star text-warning me-1" style="font-size:9.5px;"></i>' : ''}${escapeHtml(b.title)}</div>
+            <div class="pb-compact-item ${b.isDefault ? 'is-priority' : ''}" draggable="true" data-drag-block-id="${b.id}" title="Kéo thả trực tiếp vào CV hoặc bấm + Chèn" style="cursor:grab;">
+              <div class="pb-compact-title"><i class="fa-solid fa-grip-vertical text-muted me-1" style="font-size:10px;opacity:0.55;"></i>${b.isDefault ? '<i class="fa-solid fa-star text-warning me-1" style="font-size:9.5px;"></i>' : ''}${escapeHtml(b.title)}</div>
               ${(b.organization || b.timeRange) ? `<div class="pb-compact-meta">${escapeHtml([b.organization, b.timeRange].filter(Boolean).join(' • '))}</div>` : ''}
               ${b.descriptionHtml ? `<div class="pb-compact-desc">${escapeHtml(b.descriptionHtml)}</div>` : ''}
               ${tagsHtml}
@@ -1159,6 +1312,34 @@
       });
     });
 
+    // Kéo thả trực tiếp từng mục trong Kho cá nhân lên đúng vị trí trên trang A4
+    listEl.querySelectorAll('[data-drag-block-id]').forEach(card => {
+      card.addEventListener('dragstart', (e) => {
+        if (e.target.closest('button, input, label')) {
+          e.preventDefault();
+          return;
+        }
+        const blockId = Number(card.dataset.dragBlockId);
+        const found = cachedBlocks.find(x => x.id === blockId);
+        if (!found) {
+          e.preventDefault();
+          return;
+        }
+        const payload = { kind: 'profile-block', blockId };
+        window.__SMARTCV_ACTIVE_DRAG = payload;
+        if (e.dataTransfer) {
+          e.dataTransfer.setData('application/json', JSON.stringify(payload));
+          e.dataTransfer.setData('text/plain', found.title || '');
+          e.dataTransfer.effectAllowed = 'copy';
+        }
+        card.style.opacity = '0.55';
+      });
+      card.addEventListener('dragend', () => {
+        card.style.opacity = '';
+        window.__SMARTCV_ACTIVE_DRAG = null;
+      });
+    });
+
     listEl.querySelectorAll('[data-edit-block-id]').forEach(btn => {
       btn.addEventListener('click', () => {
         const found = cachedBlocks.find(x => x.id === Number(btn.dataset.editBlockId));
@@ -1213,21 +1394,59 @@
     });
   }
 
-  function detectVaultCategoryFromElements(els) {
-    for (const e of els) {
-      const target = String(e.binding?.target || '').toLowerCase();
-      if (target.includes('education')) return 'education';
-      if (target.includes('experience') || target.includes('work')) return 'experience';
-      if (target.includes('project')) return 'project';
-      if (target.includes('certificate')) return 'certificate';
-      if (target.includes('award')) return 'award';
-      if (target.includes('skill')) return 'skill';
-      if (target.includes('hobb')) return 'hobby';
+  function detectVaultCategoryFromNearestHeading(page, els) {
+    if (!page || !Array.isArray(page.elements) || !els.length) return '';
+    const ref = els[0];
+    const refY = ref.y || 0;
+    const aboveHeading = page.elements
+      .filter(el => isLikelyHeadingElement(el) && (el.y || 0) < refY + 2 && horizOverlapRatio(el, ref) >= 0.35)
+      .sort((a, b) => (b.y || 0) - (a.y || 0))[0];
+    if (!aboveHeading) return '';
+
+    const hText = String(aboveHeading.text || '').toLowerCase();
+    if (/học\s*vấn|trình\s*độ|\beducation\b/.test(hText)) return 'education';
+    if (/dự\s*án|\bprojects?\b/.test(hText)) return 'project';
+    if (/kỹ\s*năng|\bskills?\b/.test(hText)) return 'skill';
+    if (/sở\s*thích|\bhobb(y|ies)\b/.test(hText)) return 'hobby';
+    if (/kinh\s*nghiệm|\bexperience\b|\bwork\b/.test(hText)) return 'experience';
+    if (/giải\s*thưởng|thành\s*tích|\bawards?\b/.test(hText) && !/chứng\s*chỉ/.test(hText)) return 'award';
+    if (/chứng\s*chỉ|bằng\s*cấp|\bcertif/.test(hText)) {
+      const blob = els.map(e => String(e.text || '')).join(' ').toLowerCase();
+      if (/giải|chung kết|finalist|hackathon|code war|got talent|open day|quán quân|á quân|học bổng|top \d/.test(blob)) {
+        return 'award';
+      }
+      return 'certificate';
     }
+    return '';
+  }
+
+  function detectVaultCategoryFromElements(els, activePage = null) {
     const blob = els.map(e => String(e.text || '')).join(' ').toLowerCase();
+
+    for (const e of els) {
+      const meta = `${e.binding?.target || ''} ${e.groupId || ''} ${e.id || ''}`.toLowerCase();
+      if (meta.includes('education') || meta.includes('edu-')) return 'education';
+      if (meta.includes('experience') || meta.includes('exp-') || meta.includes('work')) return 'experience';
+      if (meta.includes('project') || meta.includes('proj-')) return 'project';
+      if (meta.includes('award')) return 'award';
+      if (meta.includes('certif') || meta.includes('cert-')) {
+        // Section gộp "Chứng chỉ & Giải thưởng": phân biệt theo từ khóa nội dung
+        if (/giải|chung kết|finalist|hackathon|code war|got talent|open day|quán quân|á quân|học bổng|top \d/.test(blob)) {
+          return 'award';
+        }
+        return 'certificate';
+      }
+      if (meta.includes('skill')) return 'skill';
+      if (meta.includes('hobb')) return 'hobby';
+    }
+
+    // Nhận diện theo tiêu đề section ngay phía trên trong cùng cột
+    const byHeading = detectVaultCategoryFromNearestHeading(activePage, els);
+    if (byHeading) return byHeading;
+
     if (/đại học|cao đẳng|hutech|gpa|chuyên ngành/.test(blob)) return 'education';
-    if (/chứng chỉ|ielts|toeic|aws|coursera/.test(blob)) return 'certificate';
-    if (/giải thưởng|giải nhất|giải nhì|danh hiệu|học bổng/.test(blob)) return 'award';
+    if (/giải thưởng|giải nhất|giải nhì|giải ba|danh hiệu|học bổng|chung kết|finalist|hackathon|code war|got talent|open day/.test(blob)) return 'award';
+    if (/chứng chỉ|chứng nhận|ielts|toeic|toefl|aws|coursera|tiếng anh|ngoại ngữ|\bb[12]\b|\bc[12]\b|jlpt|hsk/.test(blob)) return 'certificate';
     if (/dự án|github|website|ứng dụng|hệ thống/.test(blob)) return 'project';
     if (/kỹ năng|javascript|python|c#|sql|react/.test(blob)) return 'skill';
     if (/sở thích|chạy bộ|đọc sách|thể thao/.test(blob)) return 'hobby';
@@ -1258,7 +1477,7 @@
       return;
     }
 
-    const detectedCat = detectVaultCategoryFromElements(groupEls);
+    const detectedCat = detectVaultCategoryFromElements(groupEls, activePage);
     let title = '', org = '', timeRange = '', desc = '';
 
     // Ưu tiên bóc tách chính xác từ binding.target có sẵn của template CV

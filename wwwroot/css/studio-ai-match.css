@@ -242,12 +242,26 @@
     color: #64748b;
 }
 
+.ats-evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 640px) {
+    .ats-evidence-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .ats-evidence-item {
     padding: 7px 10px;
     border-radius: 8px;
     background: #f0fdf4;
     border: 1px solid #bbf7d0;
     font-size: 12px;
+    height: 100%;
+    word-break: break-word;
 }
 
 .ats-evidence-item.is-warn {

@@ -310,9 +310,8 @@ namespace DoAnCS.Controllers
             int userId = GetCurrentUserId();
             if (userId <= 0) return Unauthorized(new { success = false });
 
-            var user = await _db.Users.AsNoTracking()
+            var user = await _db.Users
                 .Where(u => u.UserID == userId)
-                .Select(u => new { u.FullName, u.Email, u.Phone, u.Address, u.PortfolioLinks })
                 .FirstOrDefaultAsync(ct);
 
             var avatarBlocks = await _db.UserProfileBlocks.AsNoTracking()
@@ -321,6 +320,21 @@ namespace DoAnCS.Controllers
                 .ThenByDescending(b => b.UpdatedAt)
                 .Select(b => new { b.Id, b.IsDefault, b.UpdatedAt })
                 .ToListAsync(ct);
+
+            // Tự đồng bộ 1 lần ảnh đại diện từ /Account/Profile sang Kho cá nhân nếu Kho chưa có ảnh
+            if (avatarBlocks.Count == 0 && user != null && !string.IsNullOrWhiteSpace(user.AvatarUrl))
+            {
+                string uploadsRoot = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
+                if (await ProfileContactLinksHelper.SyncAvatarFromUserProfileAsync(_db, user, uploadsRoot, ct))
+                {
+                    avatarBlocks = await _db.UserProfileBlocks.AsNoTracking()
+                        .Where(b => b.UserID == userId && (b.Category == AvatarCategory || b.Category == LegacyAvatarCategory))
+                        .OrderByDescending(b => b.IsDefault)
+                        .ThenByDescending(b => b.UpdatedAt)
+                        .Select(b => new { b.Id, b.IsDefault, b.UpdatedAt })
+                        .ToListAsync(ct);
+                }
+            }
 
             var avatars = avatarBlocks.Select(a => new
             {
@@ -531,6 +545,17 @@ namespace DoAnCS.Controllers
         {
             int userId = GetCurrentUserId();
             if (userId <= 0) return Unauthorized(new { success = false });
+
+            // Tự đồng bộ kỹ năng từ /Account/Profile sang Kho cá nhân nếu người dùng có dữ liệu sẵn
+            if (string.IsNullOrWhiteSpace(category) ||
+                string.Equals(category.Trim(), ProfileContactLinksHelper.SkillCategory, StringComparison.OrdinalIgnoreCase))
+            {
+                var currentUser = await _db.Users.FirstOrDefaultAsync(u => u.UserID == userId, ct);
+                if (currentUser != null && !string.IsNullOrWhiteSpace(currentUser.Skills))
+                {
+                    await ProfileContactLinksHelper.SyncSkillsFromUserProfileAsync(_db, currentUser, ct);
+                }
+            }
 
             var query = _db.UserProfileBlocks.AsNoTracking()
                 .Where(b => b.UserID == userId &&

@@ -1520,6 +1520,8 @@
     if (payload.kind === 'cv-block') {
       const tpl = cvBlockTemplates.find(t => t.key === payload.templateKey);
       if (tpl) insertBlockIntoActivePage(tpl, e.clientX, e.clientY, pageId, explicitOrigin);
+    } else if (payload.kind === 'profile-block' && typeof Studio.insertSavedProfileBlockById === 'function') {
+      Studio.insertSavedProfileBlockById(payload.blockId, e.clientX, e.clientY, pageId, explicitOrigin);
     } else if (payload.kind === 'preset-heading-level') {
       const lvl = payload.level || 'h2';
       const sz = Number(payload.fontSize) || 22;
@@ -1603,10 +1605,18 @@
       targetOriginX = coords.x;
       targetOriginY = coords.y;
     } else {
-      // Nếu chèn bằng nút bấm: đặt ở vị trí hợp lý dưới phần tử cuối cùng
-      if (page.elements.length > 0) {
-        const lowestEl = page.elements.reduce((max, el) => (el.y + el.height > max.y + max.height ? el : max), page.elements[0]);
-        targetOriginY = Math.min(lowestEl.y + lowestEl.height + 24, 1123 - groupHeight - 30);
+      // Nếu chèn bằng nút bấm: bỏ qua khung/viền trang trí nền, đặt ngay dưới phần tử nội dung cuối cùng
+      const contentEls = page.elements.filter(el => {
+        if (el.locked) return false;
+        const bottom = (el.y || 0) + (el.height || 0);
+        if (el.type === 'shape' && ((el.width || 0) >= 680 && (el.height || 0) >= 400 || bottom >= 1095)) return false;
+        if (el.type === 'shape' && (el.y || 0) >= 1060) return false;
+        return el.type === 'text' || el.type === 'image' || bottom < 1095;
+      });
+      if (contentEls.length > 0) {
+        const lowestEl = contentEls.reduce((max, el) => (el.y + el.height > max.y + max.height ? el : max), contentEls[0]);
+        targetOriginX = Math.max(24, Math.min(lowestEl.x || 48, 794 - groupWidth - 24));
+        targetOriginY = Math.max(36, Math.min(lowestEl.y + lowestEl.height + 18, 1123 - groupHeight - 36));
       }
     }
 
