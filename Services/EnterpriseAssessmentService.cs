@@ -75,6 +75,11 @@ namespace DoAnCS.Services
         public List<SubmitAssessmentAnswerItemDto> Answers { get; set; } = new();
     }
 
+    public sealed class SaveEnterpriseDraftRequestDto
+    {
+        public List<SubmitAssessmentAnswerItemDto> Answers { get; set; } = new();
+    }
+
     public sealed class EnterpriseAssessmentActionResult
     {
         public bool Success { get; set; }
@@ -92,6 +97,9 @@ namespace DoAnCS.Services
         Task<EnterpriseAssessmentActionResult> SendAssessmentAsync(int? companyId, int recruiterUserId, bool isAdmin, SendEnterpriseAssessmentRequestDto req, string? baseUrl, CancellationToken ct = default);
         Task<EnterpriseAssessmentActionResult> GetReportForEnterpriseAsync(int? companyId, bool isAdmin, int assessmentId, CancellationToken ct = default);
         Task<EnterpriseAssessment?> LoadForCandidateAsync(int assessmentId, int candidateUserId, bool isAdmin, CancellationToken ct = default);
+        Task<(EnterpriseAssessment? Assessment, bool ReloadPenalized)> HandleCandidateAccessAndAutoFinalizeAsync(int assessmentId, int candidateUserId, bool isAdmin, bool countReloadViolation, CancellationToken ct = default);
+        Task<EnterpriseAssessmentActionResult> SaveDraftAnswersAsync(int assessmentId, int candidateUserId, bool isAdmin, SaveEnterpriseDraftRequestDto? req, CancellationToken ct = default);
+        Task<(bool Ok, string? Error)> ResetAssessmentForDemoAsync(int assessmentId, int candidateUserId, bool isAdmin, CancellationToken ct = default);
         Task<(bool Ok, string? Error, EnterpriseAssessment? Assessment)> StartAttemptAsync(int assessmentId, int candidateUserId, bool isAdmin, CancellationToken ct = default);
         Task<EnterpriseAssessmentActionResult> RecordProctoringEventAsync(int assessmentId, int candidateUserId, bool isAdmin, ProctoringEventRequestDto evt, CancellationToken ct = default);
         Task<EnterpriseAssessmentActionResult> SubmitAssessmentAsync(int assessmentId, int candidateUserId, bool isAdmin, SubmitEnterpriseAssessmentRequestDto req, CancellationToken ct = default);
@@ -670,8 +678,8 @@ namespace DoAnCS.Services
         public async Task<EnterpriseAssessmentActionResult> GetReportForEnterpriseAsync(int? companyId, bool isAdmin, int assessmentId, CancellationToken ct = default)
         {
             var assessment = await _db.EnterpriseAssessments
-                .AsNoTracking()
                 .Include(a => a.Questions)
+                .Include(a => a.Job)
                 .FirstOrDefaultAsync(a => a.Id == assessmentId, ct);
 
             if (assessment == null)
@@ -679,6 +687,12 @@ namespace DoAnCS.Services
 
             if (!isAdmin && (!companyId.HasValue || assessment.CompanyID != companyId.Value))
                 return new EnterpriseAssessmentActionResult { Success = false, StatusCode = 403, Message = "Bạn không có quyền xem báo cáo bài phỏng vấn này." };
+
+            // Nếu ứng viên tắt hẳn tab khi đang làm dở và đã hết giờ -> tự thu bản nháp & chấm điểm trước khi xuất báo cáo cho HR
+            if (IsInProgressExpired(assessment))
+            {
+                await AutoFinalizeFromSavedDraftAsync(assessment, "time_up", ct);
+            }
 
             return new EnterpriseAssessmentActionResult
             {
@@ -689,6 +703,217 @@ namespace DoAnCS.Services
                     assessment = ProjectAssessmentDto(assessment, includeSolutions: true)
                 }
             };
+        }
+
+        private static bool IsInProgressExpired(EnterpriseAssessment a) =>
+            a.Status == EnterpriseAssessment.StatusInProgress
+            && a.StartedAt.HasValue
+            && DateTime.UtcNow >= a.StartedAt.Value.AddMinutes(Math.Max(1, a.TimeLimitMinutes)).AddSeconds(15);
+
+        /// <summary>
+        /// Xử lý truy cập phòng thi của ứng viên (GET Take):
+        /// 1. Nếu đề đang mở nhưng đã quá thời lượng -> tự thu bản nháp và chấm điểm ngay (`time_up`).
+        /// 2. Nếu đề đang `in_progress` mà ứng viên tải lại trang (F5 / mở lại tab) -> ghi nhận +1 lần rời màn hình (-15đ toàn vẹn);
+        ///    nếu chạm ngưỡng `MaxOutCount` thì tự khóa đề (`disqualified`) và chấm bản nháp ngay trên máy chủ.
+        /// </summary>
+        public async Task<(EnterpriseAssessment? Assessment, bool ReloadPenalized)> HandleCandidateAccessAndAutoFinalizeAsync(
+            int assessmentId,
+            int candidateUserId,
+            bool isAdmin,
+            bool countReloadViolation,
+            CancellationToken ct = default)
+        {
+            var assessment = await LoadForCandidateAsync(assessmentId, candidateUserId, isAdmin, ct);
+            if (assessment == null) return (null, false);
+
+            if (IsInProgressExpired(assessment))
+            {
+                await AutoFinalizeFromSavedDraftAsync(assessment, "time_up", ct);
+                return (assessment, false);
+            }
+
+            bool penalized = false;
+            if (countReloadViolation && !isAdmin && assessment.Status == EnterpriseAssessment.StatusInProgress && assessment.StartedAt.HasValue)
+            {
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var logs = ParseJsonList<JObject>(assessment.ProctoringLogJson);
+                long lastReloadMs = logs
+                    .Where(x => string.Equals(x["type"]?.ToString(), "page_reload", StringComparison.OrdinalIgnoreCase))
+                    .Select(x => x["utcMs"]?.Value<long>() ?? 0L)
+                    .DefaultIfEmpty(0L)
+                    .Max();
+
+                // Chống tính trùng nếu trình duyệt redirect hoặc gọi GET lặp trong vòng 3 giây
+                double sinceStartSec = (DateTime.UtcNow - assessment.StartedAt.Value).TotalSeconds;
+                if (sinceStartSec >= 3.0 && (nowMs - lastReloadMs) >= 3000)
+                {
+                    penalized = true;
+                    assessment.OutOfFocusCount += 1;
+                    assessment.IntegrityScore = Math.Clamp(assessment.IntegrityScore - 15, 0, 100);
+                    assessment.IntegrityVerdict = ResolveIntegrityVerdict(assessment.IntegrityScore);
+
+                    logs.Add(new JObject
+                    {
+                        ["at"] = DateTime.UtcNow.AddHours(7).ToString("HH:mm:ss"),
+                        ["utcMs"] = nowMs,
+                        ["type"] = "page_reload",
+                        ["severity"] = "critical",
+                        ["detail"] = $"Ứng viên tải lại trang (F5) hoặc mở lại tab khi bài thi đang diễn ra (Lần {assessment.OutOfFocusCount}/{assessment.MaxOutCount}).",
+                        ["penalty"] = 15,
+                        ["durationSec"] = 0
+                    });
+                    if (logs.Count > 120) logs = logs.TakeLast(120).ToList();
+                    assessment.ProctoringLogJson = JsonConvert.SerializeObject(logs);
+                    assessment.UpdatedAt = DateTime.UtcNow;
+                    await _db.SaveChangesAsync(ct);
+
+                    if (assessment.OutOfFocusCount >= assessment.MaxOutCount)
+                    {
+                        await AutoFinalizeFromSavedDraftAsync(assessment, "max_out_count", ct);
+                    }
+                }
+            }
+
+            return (assessment, penalized);
+        }
+
+        /// <summary>
+        /// Lưu nháp đáp án tự động trong lúc ứng viên làm bài vào `CandidateAnswerJson` sẵn có (0 sửa cấu trúc CSDL)
+        /// để khôi phục khi F5 và đảm bảo máy chủ luôn có bài làm thực tế khi tự thu bài.
+        /// </summary>
+        public async Task<EnterpriseAssessmentActionResult> SaveDraftAnswersAsync(
+            int assessmentId,
+            int candidateUserId,
+            bool isAdmin,
+            SaveEnterpriseDraftRequestDto? req,
+            CancellationToken ct = default)
+        {
+            var assessment = await LoadForCandidateAsync(assessmentId, candidateUserId, isAdmin, ct);
+            if (assessment == null)
+                return new EnterpriseAssessmentActionResult { Success = false, StatusCode = 404, Message = "Không tìm thấy bài phỏng vấn." };
+
+            if (assessment.Status != EnterpriseAssessment.StatusInProgress)
+            {
+                return new EnterpriseAssessmentActionResult
+                {
+                    Success = true,
+                    Payload = new { success = false, alreadyClosed = true, status = assessment.Status }
+                };
+            }
+
+            if (IsInProgressExpired(assessment))
+            {
+                await AutoFinalizeFromSavedDraftAsync(assessment, "time_up", ct);
+                return new EnterpriseAssessmentActionResult
+                {
+                    Success = true,
+                    Payload = new { success = false, alreadyClosed = true, expired = true, status = assessment.Status }
+                };
+            }
+
+            var items = req?.Answers ?? new List<SubmitAssessmentAnswerItemDto>();
+            if (items.Count == 0)
+            {
+                return new EnterpriseAssessmentActionResult
+                {
+                    Success = true,
+                    Payload = new { success = true, saved = 0 }
+                };
+            }
+
+            var ansMap = items.GroupBy(a => a.QuestionId).ToDictionary(g => g.Key, g => g.Last());
+            int updated = 0;
+            foreach (var q in assessment.Questions)
+            {
+                if (!ansMap.TryGetValue(q.Id, out var draftAns)) continue;
+                q.CandidateAnswerJson = JsonConvert.SerializeObject(draftAns);
+                updated++;
+            }
+
+            if (updated > 0)
+            {
+                assessment.UpdatedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync(ct);
+            }
+
+            return new EnterpriseAssessmentActionResult
+            {
+                Success = true,
+                Payload = new { success = true, saved = updated }
+            };
+        }
+
+        /// <summary>
+        /// Reset đề phỏng vấn Online về trạng thái mới phát hành (`sent`), xóa đáp án nháp và lịch sử vi phạm
+        /// để phục vụ quay demo / bảo vệ hội đồng trên Localhost hoặc tài khoản Admin (giữ nguyên bộ câu hỏi).
+        /// </summary>
+        public async Task<(bool Ok, string? Error)> ResetAssessmentForDemoAsync(
+            int assessmentId,
+            int candidateUserId,
+            bool isAdmin,
+            CancellationToken ct = default)
+        {
+            var assessment = await LoadForCandidateAsync(assessmentId, candidateUserId, isAdmin, ct);
+            if (assessment == null)
+                return (false, "Không tìm thấy đề phỏng vấn Online.");
+
+            assessment.Status = EnterpriseAssessment.StatusSent;
+            assessment.StartedAt = null;
+            assessment.SubmittedAt = null;
+            assessment.SubmitReason = null;
+            assessment.Round1Score = null;
+            assessment.Round2Score = null;
+            assessment.OverallScore = null;
+            assessment.IntegrityScore = 100;
+            assessment.IntegrityVerdict = "clean";
+            assessment.OutOfFocusCount = 0;
+            assessment.TotalOutSeconds = 0;
+            assessment.ProctoringLogJson = null;
+            assessment.ViolationSnapshotsJson = null;
+            if (assessment.ExpiresAt.HasValue && assessment.ExpiresAt.Value < DateTime.UtcNow.AddDays(1))
+                assessment.ExpiresAt = DateTime.UtcNow.AddDays(7);
+
+            foreach (var q in assessment.Questions)
+            {
+                q.CandidateAnswerJson = null;
+                q.AiScore = null;
+                q.AiFeedback = null;
+                q.GradedAt = null;
+            }
+
+            assessment.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            return (true, null);
+        }
+
+        private async Task AutoFinalizeFromSavedDraftAsync(EnterpriseAssessment assessment, string reason, CancellationToken ct)
+        {
+            var savedAnswers = new List<SubmitAssessmentAnswerItemDto>();
+            foreach (var q in assessment.Questions)
+            {
+                if (string.IsNullOrWhiteSpace(q.CandidateAnswerJson)) continue;
+                try
+                {
+                    var parsed = JsonConvert.DeserializeObject<SubmitAssessmentAnswerItemDto>(q.CandidateAnswerJson);
+                    if (parsed != null)
+                    {
+                        parsed.QuestionId = q.Id;
+                        savedAnswers.Add(parsed);
+                    }
+                }
+                catch { }
+            }
+
+            await GradeAndFinalizeCoreAsync(
+                assessment,
+                new SubmitEnterpriseAssessmentRequestDto
+                {
+                    SubmitReason = reason,
+                    OutOfFocusCount = assessment.OutOfFocusCount,
+                    TotalOutSeconds = assessment.TotalOutSeconds,
+                    Answers = savedAnswers
+                },
+                ct);
         }
 
         public async Task<EnterpriseAssessment?> LoadForCandidateAsync(int assessmentId, int candidateUserId, bool isAdmin, CancellationToken ct = default)
@@ -777,7 +1002,8 @@ namespace DoAnCS.Services
                         ["at"] = DateTime.UtcNow.AddHours(7).ToString("HH:mm:ss"),
                         ["type"] = evtType,
                         ["detail"] = safeDetail.Length > 140 ? safeDetail[..140] : safeDetail,
-                        ["image"] = evt.SnapshotDataUrl
+                        ["image"] = evt.SnapshotDataUrl,
+                        ["dataUrl"] = evt.SnapshotDataUrl
                     });
                     assessment.ViolationSnapshotsJson = JsonConvert.SerializeObject(snaps);
                 }
@@ -831,6 +1057,24 @@ namespace DoAnCS.Services
                 };
             }
 
+            await GradeAndFinalizeCoreAsync(assessment, req ?? new SubmitEnterpriseAssessmentRequestDto(), ct);
+
+            return new EnterpriseAssessmentActionResult
+            {
+                Success = true,
+                Payload = new
+                {
+                    success = true,
+                    assessment = ProjectAssessmentDto(assessment, includeSolutions: false)
+                }
+            };
+        }
+
+        private async Task GradeAndFinalizeCoreAsync(
+            EnterpriseAssessment assessment,
+            SubmitEnterpriseAssessmentRequestDto req,
+            CancellationToken ct)
+        {
             var ansMap = (req.Answers ?? new List<SubmitAssessmentAnswerItemDto>())
                 .GroupBy(a => a.QuestionId)
                 .ToDictionary(g => g.Key, g => g.Last());
@@ -841,7 +1085,11 @@ namespace DoAnCS.Services
 
             foreach (var q in assessment.Questions.OrderBy(x => x.RoundNumber).ThenBy(x => x.SortOrder).ThenBy(x => x.Id))
             {
-                ansMap.TryGetValue(q.Id, out var ans);
+                if (!ansMap.TryGetValue(q.Id, out var ans) && !string.IsNullOrWhiteSpace(q.CandidateAnswerJson))
+                {
+                    // Khôi phục từ bản nháp đã lưu trên máy chủ khi hệ thống tự thu bài
+                    try { ans = JsonConvert.DeserializeObject<SubmitAssessmentAnswerItemDto>(q.CandidateAnswerJson); } catch { }
+                }
                 q.CandidateAnswerJson = ans != null ? JsonConvert.SerializeObject(ans) : null;
 
                 if (q.RoundType == "quiz")
@@ -918,16 +1166,6 @@ namespace DoAnCS.Services
                 }
             }
             catch { }
-
-            return new EnterpriseAssessmentActionResult
-            {
-                Success = true,
-                Payload = new
-                {
-                    success = true,
-                    assessment = ProjectAssessmentDto(assessment, includeSolutions: false)
-                }
-            };
         }
 
         public static (int Score, string Feedback) GradeQuizQuestion(EnterpriseAssessmentQuestion q, SubmitAssessmentAnswerItemDto? ans)
@@ -1064,12 +1302,7 @@ namespace DoAnCS.Services
 
                 if (!res.IsError && !string.IsNullOrWhiteSpace(res.Content))
                 {
-                    string rawJson = res.Content.Trim();
-                    int sIdx = rawJson.IndexOf('{');
-                    int eIdx = rawJson.LastIndexOf('}');
-                    if (sIdx >= 0 && eIdx > sIdx) rawJson = rawJson[sIdx..(eIdx + 1)];
-
-                    var jo = JObject.Parse(rawJson);
+                    var jo = LlmJsonRepairHelper.ParseOrRepairJsonObject(res.Content);
                     int s = (int?)jo["situationScore"] ?? 10;
                     int t = (int?)jo["taskScore"] ?? 10;
                     int a = (int?)jo["actionScore"] ?? 20;

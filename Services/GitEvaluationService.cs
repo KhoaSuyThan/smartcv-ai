@@ -2098,8 +2098,7 @@ CHỈ trả về đúng 1 JSON tiếng Việt hợp lệ (không markdown fence)
                 if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
                     return (false, null, provider);
 
-                string cleaned = StripJsonFence(aiRes.Content);
-                var parsed = JObject.Parse(cleaned);
+                var parsed = LlmJsonRepairHelper.ParseOrRepairJsonObject(aiRes.Content);
                 if (includeInterviewQuestions)
                 {
                     // Post-generation Citation Validator: khóa trích dẫn vào bằng chứng thật & gỡ hộp code lạc đề

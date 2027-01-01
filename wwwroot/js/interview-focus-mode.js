@@ -102,12 +102,77 @@
         return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
     }
 
-    function isCurrentlyFullscreen(doc) {
-        if (!doc) return false;
-        return !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement);
+    function isEmbeddedInRunShell(win) {
+        try {
+            const w = win || (typeof window !== 'undefined' ? window : null);
+            if (!w || !w.parent || w.parent === w) return false;
+            if (w.name === 'scvRunExamFrame') return true;
+            const qs = w.location && w.location.search ? String(w.location.search) : '';
+            return /[?&]inShell=1\b/.test(qs);
+        } catch {
+            return false;
+        }
     }
 
-    function requestFullscreenSafe(doc) {
+    function notifyRunShellStepDone(payload, win) {
+        try {
+            const w = win || (typeof window !== 'undefined' ? window : null);
+            if (!isEmbeddedInRunShell(w)) return false;
+            const qs = w.location && w.location.search ? String(w.location.search) : '';
+            const isDrill = Boolean((payload && payload.isDrill) || /[?&]drill=1\b/.test(qs));
+            w.parent.postMessage({
+                type: 'scv-shell-step-done',
+                sessionId: payload && payload.sessionId ? payload.sessionId : 0,
+                overallScore: payload && payload.overallScore != null ? payload.overallScore : null,
+                isDrill: isDrill
+            }, w.location.origin);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function isCurrentlyFullscreen(doc, win) {
+        if (doc && (doc.fullscreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement)) {
+            return true;
+        }
+        try {
+            const w = win || (typeof window !== 'undefined' ? window : null);
+            if (isEmbeddedInRunShell(w) && w.top && w.top.document) {
+                const td = w.top.document;
+                if (td.fullscreenElement || td.webkitFullscreenElement || td.msFullscreenElement) {
+                    return true;
+                }
+            }
+        } catch { }
+        return false;
+    }
+
+    function requestFullscreenSafe(doc, win) {
+        try {
+            const w = win || (typeof window !== 'undefined' ? window : null);
+            if (isEmbeddedInRunShell(w)) {
+                try {
+                    w.parent.postMessage({ type: 'scv-shell-request-fs' }, w.location.origin);
+                } catch { }
+                if (w.top && w.top.document && w.top.document.documentElement) {
+                    const topDoc = w.top.document;
+                    if (topDoc.fullscreenElement || topDoc.webkitFullscreenElement) {
+                        return Promise.resolve(true);
+                    }
+                    const topEl = topDoc.documentElement;
+                    const topFn = topEl.requestFullscreen || topEl.webkitRequestFullscreen || topEl.msRequestFullscreen;
+                    if (typeof topFn === 'function') {
+                        const r = topFn.call(topEl);
+                        if (r && typeof r.then === 'function') {
+                            return r.then(() => true).catch(() => false);
+                        }
+                        return Promise.resolve(true);
+                    }
+                }
+            }
+        } catch { }
+
         if (!doc || !doc.documentElement) return Promise.resolve(false);
         const el = doc.documentElement;
         const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
@@ -141,13 +206,21 @@
                 pointer-events: none !important;
                 user-select: none !important;
             }
-            /* An thanh dieu huong dau trang (navbar), footer & chatbot khi dang Fullscreen trong phong thi */
+            /* An thanh dieu huong dau trang (navbar), footer & chatbot khi dang Fullscreen trong phong thi hoac trong Run Fullscreen Shell */
             html.scv-exam-in-fullscreen > body > header,
             html.scv-exam-in-fullscreen header > nav.navbar,
             html.scv-exam-in-fullscreen > body > footer,
             html.scv-exam-in-fullscreen #ai-chatbox,
             html.scv-exam-in-fullscreen #chatbot-widget,
-            html.scv-exam-in-fullscreen .chatbot-fab {
+            html.scv-exam-in-fullscreen .chatbot-fab,
+            html.scv-in-run-shell > body > header,
+            html.scv-in-run-shell header > nav.navbar,
+            html.scv-in-run-shell > body > footer,
+            html.scv-in-run-shell #ai-chatbox,
+            html.scv-in-run-shell #chatbot-widget,
+            html.scv-in-run-shell .chatbot-fab,
+            html.scv-in-run-shell a[href*="/Interview/Run"],
+            html.scv-in-run-shell a[href*="/Interview/Practice"] {
                 display: none !important;
             }
             html.scv-exam-in-fullscreen .scv-exam-fullscreen {
@@ -346,6 +419,10 @@
         const markStartedUrl = config.markStartedUrl || ('/Interview/MarkStarted/' + sessionId);
         const exitUrl = config.exitUrl || '/Interview/Practice';
         const contentRoot = config.contentRootSelector ? doc.querySelector(config.contentRootSelector) : null;
+        const inShellMode = isEmbeddedInRunShell(win);
+        if (inShellMode && doc.documentElement && doc.documentElement.classList) {
+            doc.documentElement.classList.add('scv-in-run-shell');
+        }
 
         ensureStylesInjected(doc);
 
@@ -366,7 +443,7 @@
             totalAwayMs: Math.max(0, Number(existing.totalAwayMs) || 0),
             submitting: false,
             active: false,
-            inFullscreen: isCurrentlyFullscreen(doc),
+            inFullscreen: isCurrentlyFullscreen(doc, win),
             awayStartMs: null,
             lastHiddenAtMs: 0,
             blurTimer: null
@@ -404,7 +481,7 @@
         function renderFsBar() {
             if (!state.active || !fsBarEl) return;
             const totalSwitches = state.tabSwitchCount + state.windowBlurCount;
-            const isFs = isCurrentlyFullscreen(doc);
+            const isFs = isCurrentlyFullscreen(doc, win);
             fsBarEl.classList.remove('d-none');
             if (isFs) {
                 fsBarEl.classList.add('is-ok');
@@ -424,7 +501,7 @@
                 const reBtn = fsBarEl.querySelector('#scvReenterFsBtn');
                 if (reBtn) {
                     reBtn.addEventListener('click', () => {
-                        requestFullscreenSafe(doc).then((entered) => {
+                        requestFullscreenSafe(doc, win).then((entered) => {
                             if (entered) {
                                 state.enteredFullscreen = true;
                                 state.inFullscreen = true;
@@ -451,7 +528,7 @@
 
         function handleFullscreenChange() {
             if (!state.active) return;
-            const nowFs = isCurrentlyFullscreen(doc);
+            const nowFs = isCurrentlyFullscreen(doc, win);
             if (nowFs && !state.inFullscreen) {
                 state.enteredFullscreen = true;
             } else if (!nowFs && state.inFullscreen && !state.submitting) {
@@ -522,7 +599,7 @@
         function attachTelemetryListeners() {
             if (state.active) return;
             state.active = true;
-            state.inFullscreen = isCurrentlyFullscreen(doc);
+            state.inFullscreen = isCurrentlyFullscreen(doc, win);
             syncFullscreenBodyClass(state.inFullscreen);
             if (state.inFullscreen && !state.enteredFullscreen) {
                 state.enteredFullscreen = true;
@@ -538,6 +615,13 @@
 
             doc.addEventListener('fullscreenchange', handleFullscreenChange);
             doc.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+            if (inShellMode) {
+                try {
+                    if (win.top && win.top.document && win.top.document !== doc) {
+                        win.top.document.addEventListener('fullscreenchange', handleFullscreenChange);
+                    }
+                } catch { }
+            }
             doc.addEventListener('visibilitychange', handleVisibilityChange);
             win.addEventListener('blur', handleWindowBlur);
             win.addEventListener('focus', handleWindowFocus);
@@ -620,9 +704,11 @@
                         '<button type="button" id="scvExamStartBtn" class="btn btn-primary btn-lg rounded-pill fw-bold py-2 shadow-sm">' +
                             '<i class="fas fa-play-circle me-2"></i>' + escapeHtml(actionButtonText) +
                         '</button>' +
-                        '<a href="' + escapeHtml(exitUrl) + '" class="btn btn-outline-secondary rounded-pill py-2 fw-semibold">' +
-                            '<i class="fas fa-arrow-left me-1"></i>' + escapeHtml(labels.exitButton) +
-                        '</a>' +
+                        (inShellMode ? '' : (
+                            '<a href="' + escapeHtml(exitUrl) + '" class="btn btn-outline-secondary rounded-pill py-2 fw-semibold">' +
+                                '<i class="fas fa-arrow-left me-1"></i>' + escapeHtml(labels.exitButton) +
+                            '</a>'
+                        )) +
                     '</div>' +
                 '</div>';
 
@@ -639,13 +725,13 @@
                     if (errBox) errBox.classList.add('d-none');
 
                     // Mo Fullscreen ngay trong user gesture click (khong chan neu trinh duyet tu choi)
-                    const fsPromise = requestFullscreenSafe(doc);
+                    const fsPromise = requestFullscreenSafe(doc, win);
 
                     // Neu phien da chot gio (sau khi F5): KHONG goi lai MarkStarted, chi mo Fullscreen & tiep tuc dong ho thuc te
                     if (isResume) {
                         const fsEntered = await fsPromise;
-                        state.enteredFullscreen = !!(state.enteredFullscreen || fsEntered || isCurrentlyFullscreen(doc));
-                        state.inFullscreen = isCurrentlyFullscreen(doc);
+                        state.enteredFullscreen = !!(state.enteredFullscreen || fsEntered || isCurrentlyFullscreen(doc, win));
+                        state.inFullscreen = isCurrentlyFullscreen(doc, win);
                         persist();
 
                         unlockAndActivate({
@@ -678,8 +764,8 @@
                         const parsedStart = Date.parse(state.startedAtIso);
                         state.startedAtMs = !Number.isNaN(parsedStart) ? parsedStart : Date.now();
                         state.deadlineAtIso = data.deadlineAt || null;
-                        state.enteredFullscreen = !!(fsEntered || isCurrentlyFullscreen(doc));
-                        state.inFullscreen = isCurrentlyFullscreen(doc);
+                        state.enteredFullscreen = !!(fsEntered || isCurrentlyFullscreen(doc, win));
+                        state.inFullscreen = isCurrentlyFullscreen(doc, win);
                         persist();
 
                         const rem = typeof data.remainingSeconds === 'number'
@@ -742,6 +828,13 @@
             }
             doc.removeEventListener('fullscreenchange', handleFullscreenChange);
             doc.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+            if (inShellMode) {
+                try {
+                    if (win.top && win.top.document && win.top.document !== doc) {
+                        win.top.document.removeEventListener('fullscreenchange', handleFullscreenChange);
+                    }
+                } catch { }
+            }
             doc.removeEventListener('visibilitychange', handleVisibilityChange);
             win.removeEventListener('blur', handleWindowBlur);
             win.removeEventListener('focus', handleWindowFocus);
@@ -785,7 +878,7 @@
             markSubmitting,
             unmarkSubmitting,
             clearStorage: () => clearSessionStorage(sessionId),
-            enterFullscreen: () => requestFullscreenSafe(doc),
+            enterFullscreen: () => requestFullscreenSafe(doc, win),
             destroy
         };
     }
@@ -794,6 +887,8 @@
         init,
         clearSessionStorage,
         markSkipNextResumeGate,
-        formatMinutesLabel
+        formatMinutesLabel,
+        isEmbeddedInRunShell,
+        notifyRunShellStepDone
     };
 });

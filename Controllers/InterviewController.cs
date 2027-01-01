@@ -5276,6 +5276,119 @@ THÔNG TIN ỨNG VIÊN:
             return View("RunDashboard", vm);
         }
 
+        /// <summary>
+        /// API trả về trạng thái tức thời của Phiên tự luyện 2 vòng (/Interview/RunState/{id})
+        /// phục vụ Khung phòng thi Toàn màn hình liền mạch (#scvRunFullscreenShell) chuyển chặng không thoát Fullscreen.
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> RunState(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null)
+                return NotFound(new { success = false, message = "Không tìm thấy phiên phỏng vấn 2 vòng." });
+
+            var sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == run.Id && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var quiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var code = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var cs = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var star = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            bool quizDone = quiz == null || quiz.Status == 1;
+            bool codeDone = code == null || code.Status == 1;
+            bool r1Finished = quizDone && codeDone && (quiz != null || code != null);
+            bool r1Eliminated = (quiz != null && quizDone && (quiz.OverallScore ?? 0) < 40)
+                || (code != null && codeDone && (code.OverallScore ?? 0) < 40);
+            bool r1Passed = r1Finished && run.Round1Score.HasValue && run.Round1Score.Value >= run.PassThreshold && !r1Eliminated;
+
+            bool csDone = cs == null || cs.Status == 1;
+            bool starDone = star == null || star.Status == 1;
+            bool r2Started = cs != null || star != null;
+            bool r2Finished = r2Started && csDone && starDone;
+            bool r2Eliminated = (cs != null && csDone && (cs.OverallScore ?? 0) < 40)
+                || (star != null && starDone && (star.OverallScore ?? 0) < 40);
+            bool r2Passed = r2Finished && run.Round2Score.HasValue && run.Round2Score.Value >= run.PassThreshold && !r2Eliminated;
+
+            int retriesLeft = Math.Max(0, run.MaxRetries - run.RetriesUsed);
+            bool canRetry = run.Status != InterviewRun.StatusPassed && retriesLeft > 0
+                && ((r1Finished && !r1Passed && run.CurrentRound == 1) || (r2Finished && !r2Passed && run.CurrentRound == 2));
+
+            object? MapStep(InterviewSession? s, string label, string actionName)
+            {
+                if (s == null) return null;
+                int qCount = s.Messages.Count(m => m.Role == "interviewer");
+                int timeLimitSec = 600;
+                if (!string.IsNullOrWhiteSpace(s.AiEvaluation))
+                {
+                    var mMax = System.Text.RegularExpressions.Regex.Match(s.AiEvaluation, @"MaxQuestions:(\d+)");
+                    if (mMax.Success && int.TryParse(mMax.Groups[1].Value, out int parsedMax) && parsedMax > 0)
+                        qCount = parsedMax;
+                    var mTime = System.Text.RegularExpressions.Regex.Match(s.AiEvaluation, @"TimeLimit:(\d+)");
+                    if (mTime.Success && int.TryParse(mTime.Groups[1].Value, out int parsedSec) && parsedSec > 0)
+                        timeLimitSec = parsedSec;
+                }
+                int durationMin = Math.Max(1, (int)Math.Ceiling(timeLimitSec / 60.0));
+                string baseUrl = Url.Action(actionName, "Interview", new { sessionId = s.SessionID }) ?? $"/Interview/{actionName}?sessionId={s.SessionID}";
+                string shellUrl = baseUrl.Contains('?') ? $"{baseUrl}&inShell=1" : $"{baseUrl}?inShell=1";
+                return new
+                {
+                    sessionId = s.SessionID,
+                    label,
+                    url = shellUrl,
+                    done = s.Status == 1,
+                    score = s.OverallScore,
+                    questionCount = Math.Max(1, qCount),
+                    durationMinutes = durationMin
+                };
+            }
+
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(run.TargetTrackKey, null, run.TargetRole);
+            var weakNotes = ExtractWeakStudyNotesFromSessions(new[] { quiz, code, cs });
+
+            string statusStr = run.Status == InterviewRun.StatusPassed
+                ? "passed"
+                : (run.Status == InterviewRun.StatusFailed ? "failed" : "in_progress");
+
+            return Ok(new
+            {
+                success = true,
+                runId = run.Id,
+                status = statusStr,
+                currentRound = (int)run.CurrentRound,
+                passThreshold = run.PassThreshold,
+                round1Score = run.Round1Score,
+                round2Score = run.Round2Score,
+                finalScore = run.FinalScore,
+                r1Finished,
+                r1Passed,
+                r2Started,
+                r2Finished,
+                r2Passed,
+                canRetry,
+                retriesLeft,
+                trackKey,
+                difficultyLevel = (int)(run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : (byte)1),
+                quiz = MapStep(quiz, "Trắc nghiệm IT", nameof(PracticeQuiz)),
+                code = MapStep(code, "Code & Săn lỗi", nameof(PracticeCode)),
+                caseStudy = MapStep(cs, "Tình huống IT", nameof(PracticeCaseStudy)),
+                starChat = MapStep(star, "Tự luận AI 1-1", nameof(PracticeChat)),
+                weakStudyNotes = weakNotes.Select(n => new
+                {
+                    topic = n.Topic,
+                    explanation = n.Explanation,
+                    sourceName = n.SourceName,
+                    sourceUrl = n.SourceUrl
+                }).ToList()
+            });
+        }
+
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]

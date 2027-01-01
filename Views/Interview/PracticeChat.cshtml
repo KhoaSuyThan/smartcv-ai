@@ -3152,14 +3152,24 @@
                 lastVoiceActivityAtMs = Date.now();
                 autoStoppedBySilence = false;
 
-                navigator.mediaDevices.getUserMedia({
-                    audio: {
-                        channelCount: 1,
-                        echoCancellation: true,
-                        noiseSuppression: true,
-                        autoGainControl: true
-                    }
-                })
+                // Giữ luồng Micro "ấm" và tắt hoàn toàn autoGainControl để trình duyệt không tự kéo tụt âm lượng Micro hệ thống Windows khi quay màn hình / OBS
+                var acquireMicPromise = (window.__scvWarmPracticeMic && window.__scvWarmPracticeMic.getAudioTracks().some(function (t) { return t.readyState === 'live'; }))
+                    ? Promise.resolve(window.__scvWarmPracticeMic)
+                    : navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            channelCount: 1,
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false
+                        }
+                    }).catch(function () {
+                        return navigator.mediaDevices.getUserMedia({ audio: true });
+                    }).then(function (s) {
+                        window.__scvWarmPracticeMic = s;
+                        return s;
+                    });
+
+                acquireMicPromise
                 .then(function (stream) {
                     mediaStream = stream;
                     var AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -3333,12 +3343,13 @@
                     sourceNode.disconnect();
                     sourceNode = null;
                 }
-                if (mediaStream) {
+                // Giữ nguyên luồng __scvWarmPracticeMic ở trạng thái ấm cho các câu hỏi tiếp theo; chỉ đóng hẳn khi rời trang (pagehide)
+                if (mediaStream && mediaStream !== window.__scvWarmPracticeMic) {
                     mediaStream.getTracks().forEach(function (track) {
                         try { track.stop(); } catch (e) {}
                     });
-                    mediaStream = null;
                 }
+                mediaStream = null;
 
                 var inSampleRate = audioContext ? audioContext.sampleRate : 44100;
                 if (audioContext && audioContext.state !== 'closed') {
@@ -5819,6 +5830,14 @@
                 if (window.SmartCvFocusMode) {
                     window.SmartCvFocusMode.clearSessionStorage(@Model.SessionID);
                 }
+                if (window.parent && window.parent !== window && (window.name === 'scvRunExamFrame' || /[?&]inShell=1\b/.test(window.location.search))) {
+                    window.parent.postMessage({
+                        type: 'scv-shell-step-done',
+                        sessionId: @Model.SessionID,
+                        overallScore: @(Model.OverallScore ?? 0),
+                        isDrill: false
+                    }, window.location.origin);
+                }
             } else {
                 paintChatTimerText(chatRemaining);
                 var chatFocusConfig = @Html.Raw(chatFocusConfigJson);
@@ -5840,11 +5859,17 @@
                 }
             });
 
-            // Giải phóng GPU VRAM và dừng âm thanh khi người dùng rời phòng phỏng vấn
+            // Giải phóng GPU VRAM, đóng luồng Micro ấm và dừng âm thanh khi người dùng rời phòng phỏng vấn
             window.addEventListener('pagehide', function (e) {
                 if (window.VoiceManager) {
                     window.VoiceManager.stopRecording();
                     window.VoiceManager.stopSpeaking();
+                }
+                if (window.__scvWarmPracticeMic) {
+                    try {
+                        window.__scvWarmPracticeMic.getTracks().forEach(function (t) { t.stop(); });
+                    } catch (err) {}
+                    window.__scvWarmPracticeMic = null;
                 }
                 if (!isSubmitting && navigator.sendBeacon) {
                     navigator.sendBeacon('/Interview/ReleaseInterviewAi');

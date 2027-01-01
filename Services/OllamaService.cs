@@ -202,7 +202,7 @@ namespace DoAnCS.Services
                 prompt = prompt,
                 format = "json",
                 stream = false,
-                keep_alive = "30m", // Giữ model trong GPU VRAM 30 phút, chống trễ do nạp lại weights từ đĩa
+                keep_alive = "60m", // Giữ model ấm trong RAM/VRAM 60 phút, tránh trễ cold-load từ ổ đĩa
                 options = new
                 {
                     temperature = temperature,
@@ -283,7 +283,7 @@ namespace DoAnCS.Services
                 ["messages"] = messages,
                 ["format"] = "json",
                 ["stream"] = false,
-                ["keep_alive"] = "30m",
+                ["keep_alive"] = "60m",
                 ["options"] = new
                 {
                     temperature = temperature,
@@ -343,7 +343,7 @@ namespace DoAnCS.Services
                 system = systemInstruction ?? "You are a professional hiring manager and interviewer.",
                 prompt = prompt,
                 stream = false,
-                keep_alive = "30m", // Giữ model trong GPU VRAM 30 phút, chống trễ do nạp lại weights từ đĩa
+                keep_alive = "60m", // Giữ model ấm trong RAM/VRAM 60 phút, tránh trễ cold-load từ ổ đĩa
                 options = new
                 {
                     temperature = temperature,
@@ -433,7 +433,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
                 system = systemInstruction,
                 prompt = promptBuilder.ToString(),
                 stream = false,
-                keep_alive = "30m",
+                keep_alive = "60m",
                 options = new
                 {
                     temperature = 0.35,
@@ -467,7 +467,7 @@ QUY TẮC BẮT BUỘC (CRITICAL RULES):
         /// Nạp trước model vào GPU VRAM ngay khi người dùng bước vào phòng phỏng vấn
         /// Giúp triệt tiêu hoàn toàn thời gian chờ khởi động model khi gửi câu trả lời
         /// </summary>
-        public async Task PreloadModelAsync(string keepAlive = "5m", string? preferredModel = null)
+        public async Task PreloadModelAsync(string keepAlive = "60m", string? preferredModel = null)
         {
             if (!_isEnabled) return;
             try

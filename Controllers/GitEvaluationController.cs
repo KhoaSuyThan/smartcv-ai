@@ -28,6 +28,8 @@ namespace DoAnCS.Controllers
     public sealed class RecruiterGitEvalRequest
     {
         public int ApplicationId { get; set; }
+        public int? JobId { get; set; }
+        public int? ResumeId { get; set; }
         public string? GithubUrl { get; set; }
         public string EvalMode { get; set; } = "auto";
         public bool ForceRefresh { get; set; } = false;
@@ -137,31 +139,75 @@ namespace DoAnCS.Controllers
             return StatusCode(result.StatusCode, result.Payload);
         }
 
-        // 2. Nhà tuyển dụng / Admin chấm Git ứng viên từ trang /Jobs/Candidates/{id}
+        // 2. Nhà tuyển dụng / Admin chấm Git ứng viên từ trang /Jobs/Candidates/{id} hoặc /SmartMatch
         [HttpPost("/api/git-eval/evaluate")]
         [HttpPost("/Jobs/EvaluateCandidateGit")]
         [Authorize(Roles = "Recruiter,Admin")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> EvaluateCandidateGit([FromBody] RecruiterGitEvalRequest? req, CancellationToken ct)
         {
-            if (req == null || req.ApplicationId <= 0)
-                return BadRequest(new { success = false, message = "Thiếu mã đơn ứng tuyển cần đánh giá." });
+            if (req == null || (req.ApplicationId <= 0 && (!req.JobId.HasValue || req.JobId.Value <= 0 || !req.ResumeId.HasValue || req.ResumeId.Value <= 0)))
+                return BadRequest(new { success = false, message = "Thiếu mã đơn ứng tuyển hoặc cặp (jobId, resumeId) cần đánh giá." });
 
-            var app = await _db.Applications
-                .AsNoTracking()
-                .Include(a => a.Job)
-                .FirstOrDefaultAsync(a => a.ApplicationID == req.ApplicationId, ct);
+            int companyId;
+            int? resolvedAppId = null;
+            int resolvedResumeId;
 
-            if (app == null || app.Job == null)
-                return NotFound(new { success = false, message = "Không tìm thấy đơn ứng tuyển." });
-
-            // SEC-03: Chống IDOR giữa các Recruiter theo CompanyID
-            int companyId = app.Job.CompanyID;
-            if (User.IsInRole("Recruiter"))
+            if (req.ApplicationId > 0)
             {
-                var currentComp = GetCurrentCompanyId();
-                if (!currentComp.HasValue || currentComp.Value != companyId)
-                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền đánh giá ứng viên thuộc doanh nghiệp khác." });
+                var app = await _db.Applications
+                    .AsNoTracking()
+                    .Include(a => a.Job)
+                    .FirstOrDefaultAsync(a => a.ApplicationID == req.ApplicationId, ct);
+
+                if (app == null || app.Job == null)
+                    return NotFound(new { success = false, message = "Không tìm thấy đơn ứng tuyển." });
+
+                companyId = app.Job.CompanyID;
+                if (User.IsInRole("Recruiter"))
+                {
+                    var currentComp = GetCurrentCompanyId();
+                    if (!currentComp.HasValue || currentComp.Value != companyId)
+                        return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền đánh giá ứng viên thuộc doanh nghiệp khác." });
+                }
+
+                resolvedAppId = app.ApplicationID;
+                resolvedResumeId = app.ResumeID;
+            }
+            else
+            {
+                var job = await _db.Jobs.AsNoTracking().FirstOrDefaultAsync(j => j.JobID == req.JobId!.Value, ct);
+                if (job == null)
+                    return NotFound(new { success = false, message = "Không tìm thấy tin tuyển dụng." });
+
+                companyId = job.CompanyID;
+                if (User.IsInRole("Recruiter"))
+                {
+                    var currentComp = GetCurrentCompanyId();
+                    if (!currentComp.HasValue || currentComp.Value != companyId)
+                        return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền thao tác trên tin tuyển dụng của doanh nghiệp khác." });
+                }
+
+                var linkedApp = await _db.Applications
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.JobID == job.JobID && a.ResumeID == req.ResumeId!.Value, ct);
+
+                if (linkedApp != null)
+                {
+                    resolvedAppId = linkedApp.ApplicationID;
+                    resolvedResumeId = linkedApp.ResumeID;
+                }
+                else
+                {
+                    var resume = await _db.Resumes.AsNoTracking().FirstOrDefaultAsync(r => r.ResumeID == req.ResumeId!.Value, ct);
+                    if (resume == null)
+                        return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV của ứng viên." });
+
+                    if (!User.IsInRole("Admin") && !(resume.IsPublic && !resume.IsDraft))
+                        return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Hồ sơ CV đang ở chế độ riêng tư và chưa ứng tuyển vào vị trí này." });
+
+                    resolvedResumeId = resume.ResumeID;
+                }
             }
 
             string rawMode = (req.EvalMode ?? "auto").Trim().ToLowerInvariant();
@@ -170,8 +216,8 @@ namespace DoAnCS.Controllers
             var result = await _gitEval.EvaluateAsync(new GitEvaluateRequestDto
             {
                 CompanyId = companyId,
-                ApplicationId = app.ApplicationID,
-                ResumeId = app.ResumeID,
+                ApplicationId = resolvedAppId,
+                ResumeId = resolvedResumeId,
                 GithubUrl = string.IsNullOrWhiteSpace(req.GithubUrl) ? null : req.GithubUrl.Trim(),
                 EvalMode = safeMode,
                 ForceRefresh = req.ForceRefresh,

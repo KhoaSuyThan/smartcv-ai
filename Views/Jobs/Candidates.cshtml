@@ -52,6 +52,9 @@
             <p class="text-muted mb-0">Việc làm: <strong class="scv-cand-jobtitle">@ViewBag.JobTitle</strong> (#@ViewBag.JobId)</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="/Jobs/ExportCandidatesExcel/@ViewBag.JobId" class="btn btn-success rounded-pill fw-bold" title="Xuất danh sách ứng viên kèm điểm AI, GitHub, PV Online & Toàn vẹn ra Excel (.xlsx)">
+                <i class="fas fa-file-excel me-2"></i>Xuất Excel
+            </a>
             <button type="button" id="btnStandaloneGitEval" class="btn btn-dark rounded-pill fw-bold">
                 <i class="fab fa-github me-2"></i>Đánh giá GitHub độc lập
             </button>

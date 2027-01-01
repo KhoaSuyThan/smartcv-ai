@@ -7,6 +7,10 @@
     string jobTitleName = ViewBag.JobTitleName as string ?? Model.Title;
     string assessmentJson = ViewBag.AssessmentJson as string ?? "{}";
     bool isAlreadySubmitted = Model.Status is DoAnCS.Models.EnterpriseAssessment.StatusSubmitted or DoAnCS.Models.EnterpriseAssessment.StatusDisqualified;
+    bool isResumedInProgress = Model.Status == DoAnCS.Models.EnterpriseAssessment.StatusInProgress;
+    bool reloadPenalized = ViewBag.ReloadPenalized is bool rp && rp;
+    bool isLocalDemoAllowed = ViewBag.IsLocalDemoAllowed is bool lda && lda;
+    int initialRemainSeconds = ViewBag.RemainSeconds is int rs ? rs : (Model.TimeLimitMinutes * 60);
 }
 
 <style>
@@ -93,8 +97,22 @@
                 <div class="text-end">
                     <div class="small text-secondary">Cấu trúc tự động chia vòng</div>
                     <div class="fw-bold text-dark" id="eaGateStructureSummary">Đang tải...</div>
+                    <button type="button" id="btnEnterPrecheckFs" class="btn btn-sm btn-outline-primary fw-bold mt-1">
+                        <i class="fas fa-expand me-1"></i>Bật Toàn màn hình ngay
+                    </button>
                 </div>
             </div>
+
+            @if (isResumedInProgress)
+            {
+                <div class="alert alert-danger py-2 px-3 small fw-semibold mb-3">
+                    <i class="fas fa-exclamation-triangle me-1"></i>
+                    @(reloadPenalized
+                        ? $"Phát hiện tải lại trang (F5) / rời phòng thi khi đề đang mở! Hệ thống đã ghi nhận vi phạm ({Model.OutOfFocusCount}/{Model.MaxOutCount} lần · Toàn vẹn còn {Model.IntegrityScore}/100)."
+                        : $"Bài phỏng vấn đang diễn ra ({Model.OutOfFocusCount}/{Model.MaxOutCount} lần rời màn hình).")
+                    Bản nháp câu trả lời của bạn đã được khôi phục — vui lòng kiểm tra lại Camera và vào Toàn màn hình để tiếp tục làm bài ngay.
+                </div>
+            }
 
             <div class="row g-3 mb-3">
                 <div class="col-md-7">
@@ -219,9 +237,20 @@
         <div id="eaResultScreen" class="ea-card p-4 @(isAlreadySubmitted ? "" : "d-none")">
             <div class="text-center pb-3 mb-3 border-bottom">
                 <div class="mb-2" style="font-size:2.5rem;" id="eaResultIcon">
-                    <i class="fas fa-check-circle text-success"></i>
+                    @if (Model.Status == DoAnCS.Models.EnterpriseAssessment.StatusDisqualified)
+                    {
+                        <i class="fas fa-exclamation-triangle text-danger"></i>
+                    }
+                    else
+                    {
+                        <i class="fas fa-check-circle text-success"></i>
+                    }
                 </div>
-                <h3 class="fw-bold text-dark mb-1" id="eaResultTitle">Đã hoàn thành &amp; gửi kết quả tới @companyName</h3>
+                <h3 class="fw-bold text-dark mb-1" id="eaResultTitle">
+                    @(Model.Status == DoAnCS.Models.EnterpriseAssessment.StatusDisqualified
+                        ? "Bài phỏng vấn đã tự động khóa & thu bài do vượt giới hạn rời màn hình / F5"
+                        : $"Đã hoàn thành & gửi kết quả tới {companyName}")
+                </h3>
                 <p class="text-secondary small mb-0" id="eaResultSub">Nhà tuyển dụng đã nhận được bài làm, điểm từng vòng và báo cáo tính toàn vẹn để xem xét mời phỏng vấn trực tiếp hoặc gửi Offer.</p>
             </div>
             <div class="row g-3 text-center mb-4">
@@ -293,9 +322,11 @@
     let noCameraMode = false;
     let previewProbeTimer = null;
     let micTestCleanup = null;
+    let warmMicStream = null;
+    let requestingMediaPermission = false;
     let proctor = null;
 
-    let remainSeconds = (initialData.timeLimitMinutes || 30) * 60;
+    let remainSeconds = @initialRemainSeconds;
     let maxOutCount = initialData.maxOutCount || 3;
     let maxOutSeconds = initialData.maxOutSeconds || 30;
     let outCount = initialData.outOfFocusCount || 0;
@@ -305,11 +336,197 @@
     let awayStartMs = null;
     let awayTimer = null;
     let examTimer = null;
+    let draftSaveTimer = null;
     const answersState = {};
     let activeRec = null;
+    const isLocalDemoAllowed = @(isLocalDemoAllowed ? "true" : "false");
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const draftStorageKey = `scv_ea_draft_${assessmentId}`;
+
+    // Khôi phục bản nháp câu trả lời từ Server (candidateAnswer) kết hợp sessionStorage (gồm cả vòng đang làm dở)
+    (function restoreSavedDraft() {
+        allQuestions.forEach(q => {
+            const ca = q.candidateAnswer;
+            if (ca && typeof ca === 'object') {
+                answersState[q.id] = {
+                    questionId: q.id,
+                    selectedOptionIndex: (ca.selectedOptionIndex ?? ca.SelectedOptionIndex) ?? null,
+                    selectedBugLine: (ca.selectedBugLine ?? ca.SelectedBugLine) ?? null,
+                    fixedCodeLine: (ca.fixedCodeLine ?? ca.FixedCodeLine) || '',
+                    textAnswer: (ca.textAnswer ?? ca.TextAnswer) || ''
+                };
+            }
+        });
+        try {
+            const raw = sessionStorage.getItem(draftStorageKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed?.currentRoundIdx === 'number' && parsed.currentRoundIdx >= 0 && parsed.currentRoundIdx < activeRounds.length) {
+                    currentRoundIdx = parsed.currentRoundIdx;
+                }
+                if (parsed?.answers && typeof parsed.answers === 'object') {
+                    Object.keys(parsed.answers).forEach(k => {
+                        const qid = Number(k);
+                        const item = parsed.answers[k];
+                        if (qid > 0 && item && typeof item === 'object') {
+                            answersState[qid] = {
+                                questionId: qid,
+                                selectedOptionIndex: item.selectedOptionIndex ?? null,
+                                selectedBugLine: item.selectedBugLine ?? null,
+                                fixedCodeLine: item.fixedCodeLine || '',
+                                textAnswer: item.textAnswer || ''
+                            };
+                        }
+                    });
+                }
+            }
+        } catch {}
+    })();
+
+    function persistLocalDraft() {
+        if (examSubmitted) return;
+        try {
+            sessionStorage.setItem(draftStorageKey, JSON.stringify({
+                currentRoundIdx,
+                answers: answersState
+            }));
+        } catch {}
+    }
+
+    async function flushDraftToServer(useKeepalive) {
+        if (!examStarted || examSubmitted) return;
+        if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+        const list = allQuestions.map(q => ensureAns(q.id));
+        try {
+            const resp = await fetch(`/EnterpriseAssessment/SaveDraft/${assessmentId}`, {
+                method: 'POST',
+                keepalive: Boolean(useKeepalive),
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrfToken },
+                body: JSON.stringify({ answers: list })
+            });
+            if (!useKeepalive && resp.ok) {
+                const d = await resp.json().catch(() => ({}));
+                if (d && d.expired && d.alreadyClosed) {
+                    await finishAndSubmit('time_up');
+                }
+            }
+        } catch {}
+    }
+
+    function scheduleDraftSync() {
+        persistLocalDraft();
+        if (!examStarted || examSubmitted) return;
+        if (draftSaveTimer) clearTimeout(draftSaveTimer);
+        draftSaveTimer = setTimeout(() => { flushDraftToServer(false); }, 1200);
+    }
+
+    window.addEventListener('pagehide', () => {
+        if (examStarted && !examSubmitted) {
+            persistLocalDraft();
+            flushDraftToServer(true);
+        }
+        releaseWarmMicStream();
+    });
+
+    // Tắt Auto-Gain / Echo-Cancellation để trình duyệt không tự kéo tụt mức âm lượng Micro hệ thống Windows khi quay màn hình / OBS
+    const MIC_RAW_CONSTRAINTS = {
+        audio: {
+            autoGainControl: false,
+            echoCancellation: false,
+            noiseSuppression: false
+        }
+    };
+
+    // Giữ luồng Micro "ấm" xuyên suốt từ bước Kiểm tra thiết bị qua Vòng 1 -> Vòng 2
+    async function ensureWarmMicStream() {
+        if (warmMicStream && warmMicStream.getAudioTracks().some(t => t.readyState === 'live')) {
+            return warmMicStream;
+        }
+        requestingMediaPermission = true;
+        try {
+            try {
+                warmMicStream = await navigator.mediaDevices.getUserMedia(MIC_RAW_CONSTRAINTS);
+            } catch {
+                warmMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            }
+            return warmMicStream;
+        } finally {
+            setTimeout(() => { requestingMediaPermission = false; }, 700);
+        }
+    }
+
+    function releaseWarmMicStream() {
+        if (warmMicStream) {
+            try { warmMicStream.getTracks().forEach(t => t.stop()); } catch {}
+            warmMicStream = null;
+        }
+    }
+
+    // Phím tắt ẩn Alt + Shift + R (chỉ hoạt động trên Localhost hoặc tài khoản Admin): Reset nhanh đề về trạng thái mới gửi
+    document.addEventListener('keydown', async (e) => {
+        if (!isLocalDemoAllowed) return;
+        if (e.altKey && e.shiftKey && (e.key || '').toLowerCase() === 'r') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!confirm('Làm mới (Reset) đề phỏng vấn này về trạng thái ban đầu (100/100 toàn vẹn, 0 lần rời màn hình) để quay demo lại?')) return;
+            examStarted = false;
+            examSubmitted = true;
+            if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+            if (examTimer) clearInterval(examTimer);
+            if (awayTimer) clearInterval(awayTimer);
+            if (activeRec) activeRec.stop();
+            if (proctor) { try { proctor.stop(); } catch {} }
+            releaseWarmMicStream();
+            try { sessionStorage.removeItem(draftStorageKey); } catch {}
+            try {
+                if (document.fullscreenElement && document.exitFullscreen) {
+                    await document.exitFullscreen();
+                }
+            } catch {}
+            try {
+                const r = await fetch(`/EnterpriseAssessment/ResetDemo/${assessmentId}`, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': csrfToken }
+                });
+                const d = await r.json().catch(() => ({}));
+                if (r.ok && d.success) {
+                    window.location.href = d.redirectUrl || `/EnterpriseAssessment/Take/${assessmentId}`;
+                    return;
+                }
+                alert(d.message || 'Không thể reset đề (chỉ mở trên Localhost hoặc Admin).');
+            } catch {
+                window.location.href = `/EnterpriseAssessment/Take/${assessmentId}?reset=1`;
+            }
+        }
+    }, true);
+
+    function syncPrecheckFsBtn() {
+        const btn = $('btnEnterPrecheckFs');
+        if (!btn) return;
+        if (document.fullscreenElement) {
+            btn.className = 'btn btn-sm btn-success fw-bold mt-1';
+            btn.innerHTML = '<i class="fas fa-check me-1"></i>Đã bật Toàn màn hình';
+        } else {
+            btn.className = 'btn btn-sm btn-outline-primary fw-bold mt-1';
+            btn.innerHTML = '<i class="fas fa-expand me-1"></i>Bật Toàn màn hình ngay';
+        }
+    }
+    async function enterPrecheckFullscreen() {
+        if (isInitiallyDone || document.fullscreenElement) {
+            syncPrecheckFsBtn();
+            return;
+        }
+        try {
+            if (document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch {}
+        syncPrecheckFsBtn();
+    }
+    $('btnEnterPrecheckFs')?.addEventListener('click', enterPrecheckFullscreen);
+    document.addEventListener('fullscreenchange', syncPrecheckFsBtn);
 
     if ($('eaGateStructureSummary')) {
         const parts = [];
@@ -360,6 +577,7 @@
 
     // Kiểm tra bật Camera & nhận diện đúng 1 khuôn mặt (phát hiện nắp che tối đen / thiếu cam)
     $('btnCheckCamera')?.addEventListener('click', async () => {
+        await enterPrecheckFullscreen();
         if (previewProbeTimer) { clearInterval(previewProbeTimer); previewProbeTimer = null; }
         if (proctor) { try { proctor.stop(); } catch {} proctor = null; }
         cameraReady = false;
@@ -368,6 +586,7 @@
         $('eaCamCheckStatus').textContent = 'Đang khởi động Camera & nhận diện khuôn mặt...';
         if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-info text-dark'; $('eaFaceCheckBadge').textContent = 'Đang kiểm tra...'; }
 
+        requestingMediaPermission = true;
         try {
             proctor = window.createEnterpriseProctor({
                 videoEl: $('eaPreviewVideo'),
@@ -440,15 +659,18 @@
             if ($('eaFaceCheckBadge')) { $('eaFaceCheckBadge').className = 'badge bg-danger'; $('eaFaceCheckBadge').textContent = 'Không có Cam'; }
             $('eaNoCamFallbackBox')?.classList.remove('d-none');
             updateStartBtnState();
+        } finally {
+            setTimeout(() => { requestingMediaPermission = false; }, 700);
         }
     });
 
-    // Kiểm tra Micro & thanh âm lượng realtime AudioContext/AnalyserNode
+    // Kiểm tra Micro & thanh âm lượng realtime AudioContext/AnalyserNode (giữ warmMicStream không đóng driver)
     $('btnCheckMic')?.addEventListener('click', async () => {
+        await enterPrecheckFullscreen();
         if (micTestCleanup) { micTestCleanup(); micTestCleanup = null; return; }
         if ($('eaMicStatus')) { $('eaMicStatus').className = 'small text-info'; $('eaMicStatus').textContent = 'Đang nghe thử...'; }
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await ensureWarmMicStream();
             const Ctx = window.AudioContext || window.webkitAudioContext;
             const ctx = new Ctx();
             const src = ctx.createMediaStreamSource(stream);
@@ -469,7 +691,7 @@
             $('btnCheckMic').innerHTML = '<i class="fas fa-stop me-1"></i>Dừng Mic';
             micTestCleanup = () => {
                 if (rafId) cancelAnimationFrame(rafId);
-                stream.getTracks().forEach(t => t.stop());
+                try { src.disconnect(); } catch {}
                 try { ctx.close(); } catch {}
                 if ($('eaMicLevelBar')) $('eaMicLevelBar').style.width = '0%';
                 $('btnCheckMic').innerHTML = '<i class="fas fa-microphone me-1"></i>Thử Mic';
@@ -652,13 +874,13 @@
 
     function bindStrictProctoringListeners() {
         document.addEventListener('fullscreenchange', () => {
-            if (!examStarted || examSubmitted) return;
+            if (!examStarted || examSubmitted || requestingMediaPermission) return;
             if (!document.fullscreenElement) {
                 enterAwayLock('Bạn vừa thoát chế độ Toàn màn hình!', 'Quy chế bắt buộc giữ Toàn màn hình liên tục suốt cả 2 vòng.', 'exit_fullscreen');
             }
         });
         document.addEventListener('visibilitychange', () => {
-            if (!examStarted || examSubmitted) return;
+            if (!examStarted || examSubmitted || requestingMediaPermission) return;
             if (document.hidden) {
                 enterAwayLock('Phát hiện chuyển Tab / Ẩn cửa sổ thi!', `Vui lòng quay lại ngay trước khi hết ${maxOutSeconds} giây.`, 'out_of_focus');
             } else if (awayStartMs !== null) {
@@ -670,7 +892,7 @@
             }
         });
         window.addEventListener('blur', () => {
-            if (!examStarted || examSubmitted) return;
+            if (!examStarted || examSubmitted || requestingMediaPermission) return;
             enterAwayLock('Mất tiêu điểm cửa sổ làm bài!', 'Phát hiện bạn chuyển sang ứng dụng/màn hình khác.', 'out_of_focus');
         });
 
@@ -843,6 +1065,7 @@
                 el.classList.add('selected-bug');
                 const badge = $(`bugPickBadge_${qid}`);
                 if (badge) badge.textContent = `Đã chọn dòng #${lineNo}`;
+                scheduleDraftSync();
             });
         });
 
@@ -853,6 +1076,7 @@
                 document.querySelectorAll(`input[name="${rb.name}"]`).forEach(x => {
                     x.closest('label')?.classList.toggle('is-picked', x.checked);
                 });
+                scheduleDraftSync();
             });
         });
 
@@ -866,6 +1090,7 @@
                 const field = inp.dataset.field;
                 const val = inp.value || '';
                 ensureAns(qid)[field] = val;
+                scheduleDraftSync();
 
                 const now = Date.now();
                 const delta = val.length - lastLen;
@@ -945,50 +1170,69 @@
         const textarea = document.querySelector(`textarea[data-qid="${qid}"]`);
         if (!textarea) return;
 
-        // Ưu tiên Web Speech API 0ms nếu hỗ trợ, fallback MediaRecorder -> Groq Whisper trên server
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (SpeechRec) {
-            try {
-                const rec = new SpeechRec();
-                rec.lang = 'vi-VN';
-                rec.continuous = true;
-                rec.interimResults = false;
-                rec.onresult = (e) => {
-                    let appended = '';
-                    for (let i = e.resultIndex; i < e.results.length; i++) {
-                        if (e.results[i].isFinal) appended += e.results[i][0].transcript + ' ';
-                    }
-                    if (appended.trim()) {
-                        textarea.dataset.fromVoice = '1';
-                        textarea.value = (textarea.value ? textarea.value + ' ' : '') + appended.trim();
-                        ensureAns(qid).textAnswer = textarea.value;
-                    }
-                };
-                rec.onend = () => {
-                    btn.className = 'btn btn-sm btn-outline-danger fw-bold ea-mic-btn';
+        // Tái sử dụng luồng warmMicStream (autoGainControl: false) + chạy song song Web Speech API 0ms & dự phòng Groq Whisper trên server
+        try {
+            const stream = await ensureWarmMicStream();
+            const baseBefore = (textarea.value || '').trim();
+            let liveFinal = '';
+            let liveInterim = '';
+            let speechRec = null;
+
+            const applyVoiceText = (txt) => {
+                textarea.dataset.fromVoice = '1';
+                textarea.value = txt;
+                textarea.dispatchEvent(new Event('input'));
+            };
+
+            const SpeechApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (SpeechApi) {
+                try {
+                    speechRec = new SpeechApi();
+                    speechRec.lang = 'vi-VN';
+                    speechRec.continuous = true;
+                    speechRec.interimResults = true;
+                    speechRec.onresult = (ev) => {
+                        let interim = '';
+                        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+                            const part = ev.results[i][0]?.transcript || '';
+                            if (ev.results[i].isFinal) liveFinal += ' ' + part;
+                            else interim += part;
+                        }
+                        liveInterim = interim;
+                        const spoken = (liveFinal + ' ' + liveInterim).replace(/\s+/g, ' ').trim();
+                        if (spoken) {
+                            applyVoiceText(baseBefore ? `${baseBefore} ${spoken}` : spoken);
+                        }
+                    };
+                    speechRec.start();
+                } catch {
+                    speechRec = null;
+                }
+            }
+
+            const chunks = [];
+            const preferredMime = (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))
+                ? 'audio/webm;codecs=opus'
+                : ((typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) ? 'audio/webm' : '');
+            const mr = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
+            mr.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            mr.onstop = async () => {
+                if (speechRec) {
+                    try { speechRec.stop(); } catch {}
+                    speechRec = null;
+                }
+                const liveCaptured = (liveFinal + ' ' + liveInterim).replace(/\s+/g, ' ').trim();
+                btn.className = 'btn btn-sm btn-outline-danger fw-bold ea-mic-btn';
+
+                // Nếu Web Speech API đã nhận diện trực tiếp -> giữ ngay kết quả 0ms, không chờ server
+                if (liveCaptured.length >= 2) {
+                    applyVoiceText(baseBefore ? `${baseBefore} ${liveCaptured}` : liveCaptured);
                     btn.innerHTML = '<i class="fas fa-microphone me-1"></i><span>Nói trả lời (Micro)</span>';
                     activeRec = null;
-                };
-                rec.onerror = () => {
-                    try { rec.stop(); } catch {}
-                };
-                rec.start();
-                btn.className = 'btn btn-sm btn-danger fw-bold ea-mic-btn';
-                btn.innerHTML = '<i class="fas fa-stop me-1"></i><span>Dừng ghi âm</span>';
-                activeRec = { qid, stop: () => { try { rec.stop(); } catch {} } };
-                return;
-            } catch {}
-        }
+                    return;
+                }
 
-        // Fallback ghi âm MediaRecorder -> Groq Whisper trên server
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const chunks = [];
-            const mr = new MediaRecorder(stream);
-            mr.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
-            mr.onstop = async () => {
-                stream.getTracks().forEach(t => t.stop());
-                btn.className = 'btn btn-sm btn-outline-danger fw-bold ea-mic-btn';
+                // Dự phòng gửi âm thanh lên Groq Whisper nếu trình duyệt không hỗ trợ Web Speech API
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Đang nhận dạng...';
                 try {
                     const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
@@ -1001,9 +1245,7 @@
                     });
                     const d = await r.json();
                     if (d && d.success && d.text) {
-                        textarea.dataset.fromVoice = '1';
-                        textarea.value = (textarea.value ? textarea.value + ' ' : '') + d.text.trim();
-                        ensureAns(qid).textAnswer = textarea.value;
+                        applyVoiceText(baseBefore ? `${baseBefore} ${d.text.trim()}` : d.text.trim());
                     } else {
                         showBanner(d?.message || 'Chưa nhận dạng được giọng nói, hãy nói gần micro hơn hoặc gõ phím.', 'warning');
                     }
@@ -1011,10 +1253,16 @@
                 btn.innerHTML = '<i class="fas fa-microphone me-1"></i><span>Nói trả lời (Micro)</span>';
                 activeRec = null;
             };
-            mr.start();
+            mr.start(250);
             btn.className = 'btn btn-sm btn-danger fw-bold ea-mic-btn';
             btn.innerHTML = '<i class="fas fa-stop me-1"></i><span>Dừng ghi âm</span>';
-            activeRec = { qid, stop: () => { if (mr.state === 'recording') mr.stop(); } };
+            activeRec = {
+                qid,
+                stop: () => {
+                    if (speechRec) { try { speechRec.stop(); } catch {} }
+                    if (mr.state === 'recording') mr.stop();
+                }
+            };
         } catch {
             showBanner('Không truy cập được Micro — bạn có thể tiếp tục gõ bàn phím bình thường.', 'warning');
         }
@@ -1025,6 +1273,8 @@
         if (window.SmartCvTts) window.SmartCvTts.stop();
         if (activeRec) activeRec.stop();
         currentRoundIdx++;
+        persistLocalDraft();
+        flushDraftToServer(false);
         renderCurrentRound();
     });
 
@@ -1041,6 +1291,7 @@
         if (window.SmartCvTts) window.SmartCvTts.stop();
         if (activeRec) activeRec.stop();
         if (proctor) proctor.stop();
+        releaseWarmMicStream();
 
         $('eaLockOverlay').style.display = 'none';
         $('eaProctorPip').classList.add('d-none');
@@ -1057,12 +1308,14 @@
         };
 
         try {
+            if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
             const resp = await fetch(`/EnterpriseAssessment/Submit/${assessmentId}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrfToken },
                 body: JSON.stringify(payload)
             });
             const d = await resp.json();
+            try { sessionStorage.removeItem(draftStorageKey); } catch {}
             if (document.fullscreenElement && document.exitFullscreen) {
                 try { await document.exitFullscreen(); } catch {}
             }

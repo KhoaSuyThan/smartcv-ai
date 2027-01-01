@@ -1922,5 +1922,23 @@
         } else {
             initQuizPage();
         }
+
+        // Nếu bài Trắc nghiệm vừa hoàn tất bên trong Khung Toàn màn hình liền mạch (#scvRunFullscreenShell) -> báo ngay cho trang cha chuyển chặng
+        @if (isCompleted)
+        {
+            <text>
+            (function () {
+                if (window.parent && window.parent !== window && (window.name === 'scvRunExamFrame' || /[?&]inShell=1\b/.test(window.location.search))) {
+                    var isDrillQuiz = /[?&]drill=1\b/.test(window.location.search) || @(Model.Questions.Count <= 5 && Model.TotalTimeSeconds <= 360 ? "true" : "false");
+                    window.parent.postMessage({
+                        type: 'scv-shell-step-done',
+                        sessionId: @Model.SessionID,
+                        overallScore: @(Model.ResultSummary?.ScorePercentage ?? 0),
+                        isDrill: isDrillQuiz
+                    }, window.location.origin);
+                }
+            })();
+            </text>
+        }
     </script>
 }

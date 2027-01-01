@@ -51,6 +51,7 @@
   const state = {
     mode: 'studio', // 'studio' | 'candidate' | 'standalone'
     resumeId: 0,
+    jobId: 0,
     applicationId: 0,
     candidateName: '',
     busy: false,
@@ -61,6 +62,18 @@
     studioCacheEval: null,
     onCandidateEvaluated: null
   };
+
+  function canQueueToEnterpriseAssessment() {
+    return state.mode === 'candidate'
+      && (state.applicationId > 0 || (state.jobId > 0 && state.resumeId > 0))
+      && !!global.EnterpriseAssessmentHr;
+  }
+
+  function buildEnterpriseHrTarget() {
+    return state.applicationId > 0
+      ? { applicationId: state.applicationId, jobId: state.jobId || undefined, resumeId: state.resumeId || undefined, candidateName: state.candidateName }
+      : { jobId: state.jobId, resumeId: state.resumeId, candidateName: state.candidateName };
+  }
 
   function getEls() {
     return {
@@ -253,7 +266,7 @@
   function renderLiveCodeChallengesSection(challenges) {
     if (!Array.isArray(challenges) || challenges.length === 0) return '';
     const letters = ['A', 'B', 'C', 'D'];
-    const canQueueHr = state.mode === 'candidate' && state.applicationId > 0 && !!global.EnterpriseAssessmentHr;
+    const canQueueHr = canQueueToEnterpriseAssessment();
     const cards = challenges.map((ch, idx) => {
       const startLn = Number(ch.startLineNumber || 1);
       const bugIdx = Number(ch.bugLine || 1) - 1;
@@ -440,7 +453,7 @@
 
       const isRecruiterView = state.mode !== 'studio';
       const qsList = isRecruiterView && Array.isArray(ai.interviewQuestions) ? ai.interviewQuestions : [];
-      const canQueueHr = state.mode === 'candidate' && state.applicationId > 0 && !!global.EnterpriseAssessmentHr;
+      const canQueueHr = canQueueToEnterpriseAssessment();
       if (qsList.length > 0) {
         const qItems = qsList.map((q, qi) => {
           const hasVerifiedCode = q.citationVerified === true && q.codeSnippet;
@@ -481,6 +494,19 @@
 
     // Chế độ sinh viên tự chấm trong Studio chỉ hiển thị điểm & góp ý cải thiện (không hiện Live Code / câu hỏi PV của HR)
     const isRecruiterEval = state.mode !== 'studio';
+    const canQueueAllBanner = canQueueToEnterpriseAssessment();
+    const totalQueueableCount = (Array.isArray(codeEv?.liveCodeChallenges) ? codeEv.liveCodeChallenges.length : 0)
+      + (Array.isArray(ai?.interviewQuestions) ? ai.interviewQuestions.length : 0);
+    const hrQuickQueueBannerBtns = canQueueAllBanner
+      ? `${totalQueueableCount > 0
+          ? `<button type="button" class="btn btn-sm btn-success fw-semibold scv-btn-queue-all-both scv-hr-private-note">
+               <i class="fa-solid fa-layer-group me-1"></i>Lưu tất cả vào PV (${totalQueueableCount})
+             </button>`
+          : ''}
+         <button type="button" class="btn btn-sm btn-outline-primary fw-semibold scv-btn-open-ea-from-git scv-hr-private-note">
+           <i class="fa-solid fa-clipboard-list me-1"></i>Mở Đề PV Online
+         </button>`
+      : '';
     const studioPracticeBtn = '';
 
     const riskHeading = state.mode === 'studio' ? 'Cần cải thiện trước khi nộp CV' : 'Điểm cần lưu ý / xác minh thêm';
@@ -517,6 +543,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
           ${studioPracticeBtn}
+          ${hrQuickQueueBannerBtns}
           <a href="${escHtml(viewData.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-dark fw-semibold">
             <i class="fa-brands ${m.platform === 'gitlab' ? 'fa-gitlab' : 'fa-github'} me-1"></i>${escHtml(viewData.linkLabel)}
           </a>
@@ -582,9 +609,9 @@
       });
     });
 
-    // Nút gom đề PV Online Doanh nghiệp (Vòng 1 Live Code & Vòng 2 Tự luận 1-1)
-    if (state.mode === 'candidate' && state.applicationId > 0 && global.EnterpriseAssessmentHr) {
-      const hrTarget = { applicationId: state.applicationId, candidateName: state.candidateName };
+    // Nút gom đề PV Online Doanh nghiệp (Vòng 1 Live Code & Vòng 2 Tự luận 1-1 — hỗ trợ cả /Jobs/Candidates lẫn /SmartMatch)
+    if (canQueueToEnterpriseAssessment()) {
+      const hrTarget = buildEnterpriseHrTarget();
       const liveChallenges = Array.isArray(codeEv?.liveCodeChallenges) ? codeEv.liveCodeChallenges : [];
       const v2Questions = Array.isArray(ai?.interviewQuestions) ? ai.interviewQuestions : [];
 
@@ -633,6 +660,19 @@
 
       els.result.querySelector('.scv-btn-queue-all-v2')?.addEventListener('click', (e) => {
         global.EnterpriseAssessmentHr.addBatchQuestions(hrTarget, v2Questions.map(mapV2Item), e.currentTarget);
+      });
+
+      els.result.querySelector('.scv-btn-queue-all-both')?.addEventListener('click', (e) => {
+        const allItems = [
+          ...liveChallenges.map(mapLiveCodeItem),
+          ...v2Questions.map(mapV2Item)
+        ];
+        global.EnterpriseAssessmentHr.addBatchQuestions(hrTarget, allItems, e.currentTarget);
+      });
+
+      els.result.querySelector('.scv-btn-open-ea-from-git')?.addEventListener('click', () => {
+        closeModal();
+        global.EnterpriseAssessmentHr.openModal(hrTarget);
       });
     }
 
@@ -705,7 +745,9 @@
 
       const body = state.mode === 'candidate'
         ? {
-            applicationId: state.applicationId,
+            applicationId: state.applicationId || 0,
+            jobId: state.jobId || null,
+            resumeId: state.resumeId || null,
             githubUrl: (els.urlInput?.value || '').trim() || null,
             evalMode,
             forceRefresh: !!forceRefresh
@@ -815,6 +857,8 @@
     if (!els.modal) return;
     state.mode = 'candidate';
     state.applicationId = Number(opts?.applicationId || 0);
+    state.jobId = Number(opts?.jobId || 0);
+    state.resumeId = Number(opts?.resumeId || 0);
     state.candidateName = opts?.candidateName || 'Ứng viên';
     state.onCandidateEvaluated = opts?.onEvaluated || null;
     state.liveInterviewMode = false;
@@ -912,6 +956,8 @@
       e.preventDefault();
       openForCandidate({
         applicationId: Number(btn.dataset.appId || 0),
+        jobId: Number(btn.dataset.jobId || 0),
+        resumeId: Number(btn.dataset.resumeId || 0),
         candidateName: btn.dataset.candidate || 'Ứng viên'
       });
     });

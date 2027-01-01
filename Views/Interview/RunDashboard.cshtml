@@ -28,6 +28,9 @@
 
     bool canRetry = run.Status != InterviewRun.StatusPassed && run.RetriesUsed < run.MaxRetries
         && ((r1Finished && !r1Passed && run.CurrentRound == 1) || (r2Finished && !r2Passed && run.CurrentRound == 2));
+    string AppendShellQuery(string? rawUrl) => string.IsNullOrWhiteSpace(rawUrl)
+        ? string.Empty
+        : (rawUrl.Contains('?') ? $"{rawUrl}&inShell=1" : $"{rawUrl}?inShell=1");
 }
 
 <style>
@@ -95,6 +98,95 @@
     [data-bs-theme="dark"] #scvRunDashboard .text-dark {
         color: #f1f5f9 !important;
     }
+
+    /* Khung phòng thi Toàn màn hình liền mạch xuyên suốt 2 vòng (dùng inset:0 + width/height:100% chuẩn với zoom:80%) */
+    .scv-run-shell {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2100;
+        background: #020617;
+        display: none;
+        flex-direction: column;
+    }
+    .scv-run-shell.open {
+        display: flex;
+    }
+    .scv-run-shell-topbar {
+        background: #0f172a;
+        color: #f8fafc;
+        border-bottom: 1px solid #1e293b;
+        padding: 0.55rem 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-shrink: 0;
+    }
+    .scv-run-shell-body {
+        position: relative;
+        flex: 1 1 auto;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0f172a;
+    }
+    .scv-run-shell-frame {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #ffffff;
+        display: block;
+    }
+    [data-bs-theme="dark"] .scv-run-shell-frame {
+        background: #0b1220;
+    }
+    .scv-run-shell-pane,
+    .scv-run-shell-fslock {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        z-index: 20;
+    }
+    .scv-run-shell-pane {
+        background: rgba(15, 23, 42, 0.92);
+        backdrop-filter: blur(8px);
+    }
+    .scv-run-shell-fslock {
+        background: rgba(2, 6, 23, 0.95);
+        backdrop-filter: blur(8px);
+        z-index: 30;
+        text-align: center;
+        color: #ffffff;
+    }
+    .scv-run-shell-pane.show,
+    .scv-run-shell-fslock.show {
+        display: flex;
+    }
+    .scv-run-shell-card {
+        background: #ffffff;
+        color: #0f172a;
+        border-radius: 18px;
+        border: 1px solid #cbd5e1;
+    }
+    [data-bs-theme="dark"] .scv-run-shell-card {
+        background: #111827;
+        color: #f1f5f9;
+        border-color: #334155;
+    }
+    [data-bs-theme="dark"] .scv-run-shell-card .text-dark {
+        color: #f1f5f9 !important;
+    }
+    [data-bs-theme="dark"] .scv-run-shell-card .bg-light {
+        background: #1e293b !important;
+        border-color: #334155 !important;
+    }
+    :fullscreen header, :fullscreen nav.navbar, :fullscreen footer { display: none !important; }
+    :-webkit-full-screen header, :-webkit-full-screen nav.navbar, :-webkit-full-screen footer { display: none !important; }
 </style>
 
 <div class="container py-4" id="scvRunDashboard" style="max-width: 1140px;">
@@ -141,6 +233,45 @@
     </div>
 
     <div id="runErrBox" class="alert alert-danger d-none small py-2 mb-3"></div>
+
+    @* Cổng Kiểm tra nhanh Thiết bị & Vào phòng làm bài Toàn màn hình liền mạch xuyên suốt 2 vòng *@
+    @if (run.Status != InterviewRun.StatusPassed && !(run.Status == InterviewRun.StatusFailed && !canRetry))
+    {
+        <div class="run-surface-card p-3 px-4 shadow-sm mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex flex-column gap-1">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="fw-bold text-dark small"><i class="fas fa-desktop text-primary me-2"></i>Chế độ Phòng thi 2 Vòng Toàn màn hình liền mạch</span>
+                        <span id="runPrecheckFsBadge" class="badge bg-secondary" style="font-size:0.72rem;">Chưa bật Toàn màn hình</span>
+                        <span id="runDevStatusTxt" class="small text-muted">Kiểm tra nhanh Loa / Mic / Cam trước khi vào bài</span>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <button type="button" id="btnRunPrecheckFs" class="btn btn-outline-primary btn-sm fw-semibold px-3">
+                            <i class="fas fa-expand me-1"></i>Bật Toàn màn hình kiểm tra thiết bị
+                        </button>
+                        <button type="button" id="btnRunTestTts" class="btn btn-outline-secondary btn-sm fw-semibold">
+                            <i class="fas fa-volume-up me-1"></i>Thử Loa
+                        </button>
+                        <button type="button" id="btnRunTestMic" class="btn btn-outline-secondary btn-sm fw-semibold">
+                            <i class="fas fa-microphone me-1"></i>Thử Mic
+                        </button>
+                        <div class="progress" style="width:72px;height:6px;">
+                            <div id="runMicLevelBar" class="progress-bar bg-success" style="width:0%;transition:width 80ms;"></div>
+                        </div>
+                        <button type="button" id="btnRunTestCam" class="btn btn-outline-secondary btn-sm fw-semibold">
+                            <i class="fas fa-video me-1"></i>Thử Cam
+                        </button>
+                        <video id="runPreviewCam" class="rounded-2 bg-black d-none" style="width:88px;height:52px;object-fit:cover;transform:scaleX(-1);" autoplay playsinline muted></video>
+                    </div>
+                </div>
+                <div class="ms-auto">
+                    <button type="button" id="btnLaunchSeamlessRun" class="btn btn-primary fw-bold px-4 py-2 rounded-pill shadow-sm">
+                        <i class="fas fa-play-circle me-2"></i>@(quizDone && (quiz != null) ? "Tiếp tục làm bài liền mạch (Toàn màn hình)" : "Bắt đầu Phiên 2 Vòng liền mạch (Toàn màn hình)")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
 
     @* Banner thông báo thăng / lùi bậc năng lực thích ứng 3 cấp (SMARTCV-81) *@
     @if (Model.LevelOutcome != null)
@@ -197,7 +328,9 @@
                                 <div class="fw-bold small text-dark"><i class="fas fa-list-check text-primary me-1"></i>Trắc nghiệm IT <span class="text-muted fw-normal">(40%)</span></div>
                                 <div class="text-muted" style="font-size:0.78rem;">@quiz.Messages.Count câu @(qDone ? $"· {quiz.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
                             </div>
-                            <a href="@Url.Action("PracticeQuiz", "Interview", new { sessionId = quiz.SessionID })" class="btn btn-sm @(qDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                            <a href="@Url.Action("PracticeQuiz", "Interview", new { sessionId = quiz.SessionID })"
+                               class="btn btn-sm @(qDone ? "btn-outline-secondary" : "btn-primary js-open-in-shell") fw-semibold"
+                               data-shell-step-url="@(qDone ? "" : AppendShellQuery(Url.Action("PracticeQuiz", "Interview", new { sessionId = quiz.SessionID })))">
                                 @(qDone ? "Xem lại" : "Làm bài")
                             </a>
                         </div>
@@ -210,7 +343,9 @@
                                 <div class="fw-bold small text-dark"><i class="fas fa-code text-success me-1"></i>Code &amp; Săn lỗi <span class="text-muted fw-normal">(60%)</span></div>
                                 <div class="text-muted" style="font-size:0.78rem;">@code.Messages.Count bài @(cDone ? $"· {code.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
                             </div>
-                            <a href="@Url.Action("PracticeCode", "Interview", new { sessionId = code.SessionID })" class="btn btn-sm @(cDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                            <a href="@Url.Action("PracticeCode", "Interview", new { sessionId = code.SessionID })"
+                               class="btn btn-sm @(cDone ? "btn-outline-secondary" : "btn-primary js-open-in-shell") fw-semibold"
+                               data-shell-step-url="@(cDone ? "" : AppendShellQuery(Url.Action("PracticeCode", "Interview", new { sessionId = code.SessionID })))">
                                 @(cDone ? "Xem lại" : "Làm bài")
                             </a>
                         </div>
@@ -259,7 +394,9 @@
                                     <div class="fw-bold small text-dark"><i class="fas fa-chess-knight text-warning me-1"></i>Tình huống IT <span class="text-muted fw-normal">(40%)</span></div>
                                     <div class="text-muted" style="font-size:0.78rem;">@cs.Messages.Count tình huống @(csDone ? $"· {cs.OverallScore ?? 0}/100" : "· Chưa nộp")</div>
                                 </div>
-                                <a href="@Url.Action("PracticeCaseStudy", "Interview", new { sessionId = cs.SessionID })" class="btn btn-sm @(csDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                <a href="@Url.Action("PracticeCaseStudy", "Interview", new { sessionId = cs.SessionID })"
+                                   class="btn btn-sm @(csDone ? "btn-outline-secondary" : "btn-primary js-open-in-shell") fw-semibold"
+                                   data-shell-step-url="@(csDone ? "" : AppendShellQuery(Url.Action("PracticeCaseStudy", "Interview", new { sessionId = cs.SessionID })))">
                                     @(csDone ? "Xem lại" : "Làm bài")
                                 </a>
                             </div>
@@ -271,7 +408,9 @@
                                     <div class="fw-bold small text-dark"><i class="fas fa-comments text-primary me-1"></i>Tự luận AI 1-1 STAR <span class="text-muted fw-normal">(60%)</span></div>
                                     <div class="text-muted" style="font-size:0.78rem;">@(starDone ? $"Hoàn tất · {star.OverallScore ?? 0}/100" : "Sẵn sàng phỏng vấn")</div>
                                 </div>
-                                <a href="@Url.Action("PracticeChat", "Interview", new { sessionId = star.SessionID })" class="btn btn-sm @(starDone ? "btn-outline-secondary" : "btn-primary") fw-semibold">
+                                <a href="@Url.Action("PracticeChat", "Interview", new { sessionId = star.SessionID })"
+                                   class="btn btn-sm @(starDone ? "btn-outline-secondary" : "btn-primary js-open-in-shell") fw-semibold"
+                                   data-shell-step-url="@(starDone ? "" : AppendShellQuery(Url.Action("PracticeChat", "Interview", new { sessionId = star.SessionID })))">
                                     @(starDone ? "Xem lại" : "Vào PV AI")
                                 </a>
                             </div>
@@ -480,6 +619,42 @@
     }
 </div>
 
+<!-- KHUNG PHÒNG THI TOÀN MÀN HÌNH LIỀN MẠCH XUYÊN SUỐT 2 VÒNG -->
+<div id="scvRunFullscreenShell" class="scv-run-shell" aria-hidden="true">
+    <div class="scv-run-shell-topbar">
+        <div class="d-flex align-items-center gap-2 text-truncate">
+            <span class="badge bg-primary"><i class="fas fa-expand me-1"></i>Phiên 2 Vòng Toàn màn hình</span>
+            <span class="fw-bold text-truncate">@run.TargetRole</span>
+        </div>
+        <div id="scvShellStepsBar" class="d-none d-md-flex align-items-center gap-2 small"></div>
+        <button type="button" id="btnExitRunShell" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size:0.76rem;">
+            <i class="fas fa-sign-out-alt me-1"></i>Tạm dừng ra Tổng quan
+        </button>
+    </div>
+    <div class="scv-run-shell-body">
+        <iframe id="scvRunExamFrame" name="scvRunExamFrame" class="scv-run-shell-frame" title="Phòng thi 2 vòng liền mạch" allow="camera; microphone; fullscreen; autoplay" allowfullscreen></iframe>
+
+        <!-- Màn hình chuyển tiếp tóm tắt điểm / mở Vòng 2 / Ôn nhanh / Thi lại ngay trong Toàn màn hình -->
+        <div id="scvShellTransitionPane" class="scv-run-shell-pane">
+            <div class="scv-run-shell-card shadow-lg p-4" style="max-width:640px;width:100%;" id="scvShellTransitionContent"></div>
+        </div>
+
+        <!-- Lớp chắn tạm che đề khi bấm Esc thoát Fullscreen giữa giờ tự luyện (không trừ điểm) -->
+        <div id="scvShellFsLock" class="scv-run-shell-fslock">
+            <div class="p-4 rounded-4 bg-dark border border-primary shadow-lg" style="max-width:480px;width:100%;">
+                <div class="text-warning mb-2" style="font-size:2.3rem;"><i class="fas fa-expand"></i></div>
+                <h5 class="fw-bold text-white mb-2">Đang tạm dừng — Bạn vừa thoát Toàn màn hình</h5>
+                <p class="small text-light opacity-75 mb-3">
+                    Đề bài đang được tạm ẩn để giữ trải nghiệm phỏng vấn liền mạch từ đầu tới cuối (chỉ ghi nhận thống kê tự luyện, <b>không trừ điểm</b>).
+                </p>
+                <button type="button" id="btnResumeShellFs" class="btn btn-primary fw-bold px-4 py-2 rounded-pill">
+                    <i class="fas fa-expand me-2"></i>Quay lại Toàn màn hình &amp; Tiếp tục
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @* Modal Ôn nhanh kiến thức vừa sai trong 30 giây (SMARTCV-81) *@
 @if (Model.WeakStudyNotes.Count > 0)
 {
@@ -541,12 +716,16 @@
         })();
     </script>
 }
+<script src="~/js/tts-reader.js" asp-append-version="true"></script>
 <script>
 (function () {
     const csrf = document.querySelector('input[name="__RequestVerificationToken"]')?.value
         || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const runId = @run.Id;
+    const defaultTrackKey = @Html.Raw(JsonConvert.SerializeObject(Model.TrackKey));
+    const defaultTargetLevel = @Model.DifficultyLevel;
     const errBox = document.getElementById('runErrBox');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     function showErr(msg) {
         if (!errBox) return;
@@ -554,31 +733,469 @@
         errBox.classList.remove('d-none');
     }
 
-    document.getElementById('btnStartRound2')?.addEventListener('click', async function () {
-        this.disabled = true;
-        this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang khởi tạo Vòng 2...';
+    // =========================================================================
+    // 1. KIỂM TRA THIẾT BỊ ĐẦU PHIÊN & TỰ BẬT FULLSCREEN NGAY TỪ THAO TÁC ĐẦU TIÊN
+    // =========================================================================
+    let precheckMicCleanup = null;
+    let precheckCamStream = null;
+    let shellActive = false;
+    let shellFinishedAll = false;
+
+    function syncPrecheckFsBadge() {
+        const b = document.getElementById('runPrecheckFsBadge');
+        const btn = document.getElementById('btnRunPrecheckFs');
+        const isFs = Boolean(document.fullscreenElement);
+        if (b) {
+            b.className = isFs ? 'badge bg-success' : 'badge bg-secondary';
+            b.textContent = isFs ? '✓ Đang ở Toàn màn hình' : 'Chưa bật Toàn màn hình';
+        }
+        if (btn) {
+            btn.className = isFs ? 'btn btn-success btn-sm fw-semibold px-3' : 'btn btn-outline-primary btn-sm fw-semibold px-3';
+            btn.innerHTML = isFs ? '<i class="fas fa-check me-1"></i>Đã bật Toàn màn hình' : '<i class="fas fa-expand me-1"></i>Bật Toàn màn hình kiểm tra thiết bị';
+        }
+        const fsLock = document.getElementById('scvShellFsLock');
+        if (fsLock) {
+            fsLock.classList.toggle('show', shellActive && !shellFinishedAll && !isFs);
+        }
+    }
+
+    async function requestFullscreenSafe() {
         try {
-            const resp = await fetch(`/Interview/StartRound2/${runId}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
-                body: JSON.stringify({})
+            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch {}
+        syncPrecheckFsBadge();
+        return Boolean(document.fullscreenElement);
+    }
+
+    function cleanupPrecheckDevices() {
+        if (precheckMicCleanup) { precheckMicCleanup(); precheckMicCleanup = null; }
+        if (precheckCamStream) {
+            precheckCamStream.getTracks().forEach(t => t.stop());
+            precheckCamStream = null;
+        }
+        const vid = document.getElementById('runPreviewCam');
+        if (vid) { vid.srcObject = null; vid.classList.add('d-none'); }
+        const btnCam = document.getElementById('btnRunTestCam');
+        if (btnCam) btnCam.innerHTML = '<i class="fas fa-video me-1"></i>Thử Cam';
+        if (window.SmartCvTts) window.SmartCvTts.stop();
+    }
+
+    document.addEventListener('fullscreenchange', syncPrecheckFsBadge);
+    document.getElementById('btnRunPrecheckFs')?.addEventListener('click', requestFullscreenSafe);
+    document.getElementById('btnResumeShellFs')?.addEventListener('click', requestFullscreenSafe);
+
+    document.getElementById('btnRunTestTts')?.addEventListener('click', async () => {
+        await requestFullscreenSafe();
+        const st = document.getElementById('runDevStatusTxt');
+        if (st) st.textContent = 'Đang phát thử giọng đọc...';
+        if (window.SmartCvTts) {
+            window.SmartCvTts.speak('Hệ thống đọc câu hỏi tự luyện hai vòng đã sẵn sàng.', {
+                endpoint: '/EnterpriseAssessment/SpeakText',
+                csrfToken: csrf,
+                gender: 'female',
+                rate: '+0%',
+                onEnd: () => { if (st) st.textContent = '✓ Loa hoạt động tốt'; }
             });
-            const data = await resp.json();
-            if (resp.ok && data.success && data.redirectUrl) {
-                window.location.href = data.redirectUrl;
+        } else if ('speechSynthesis' in window) {
+            const u = new SpeechSynthesisUtterance('Hệ thống đọc câu hỏi tự luyện hai vòng đã sẵn sàng.');
+            u.lang = 'vi-VN';
+            u.onend = () => { if (st) st.textContent = '✓ Loa hoạt động tốt'; };
+            window.speechSynthesis.speak(u);
+        }
+    });
+
+    document.getElementById('btnRunTestMic')?.addEventListener('click', async function () {
+        await requestFullscreenSafe();
+        const st = document.getElementById('runDevStatusTxt');
+        if (precheckMicCleanup) { precheckMicCleanup(); precheckMicCleanup = null; if (st) st.textContent = 'Đã dừng thử Mic'; return; }
+        try {
+            let stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    audio: { autoGainControl: false, echoCancellation: false, noiseSuppression: false }
+                });
+            } catch {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            }
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            const ctx = new Ctx();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            src.connect(analyser);
+            const buf = new Uint8Array(analyser.frequencyBinCount);
+            let rafId = null;
+            const bar = document.getElementById('runMicLevelBar');
+            const loop = () => {
+                analyser.getByteFrequencyData(buf);
+                const avg = buf.reduce((a, b) => a + b, 0) / buf.length;
+                if (bar) bar.style.width = Math.min(100, Math.round(avg * 2.2)) + '%';
+                rafId = requestAnimationFrame(loop);
+            };
+            loop();
+            if (st) st.textContent = '✓ Micro hoạt động tốt (không tụt gain)';
+            this.innerHTML = '<i class="fas fa-stop me-1"></i>Dừng Mic';
+            precheckMicCleanup = () => {
+                if (rafId) cancelAnimationFrame(rafId);
+                stream.getTracks().forEach(t => t.stop());
+                try { ctx.close(); } catch {}
+                if (bar) bar.style.width = '0%';
+                this.innerHTML = '<i class="fas fa-microphone me-1"></i>Thử Mic';
+            };
+        } catch {
+            if (st) st.textContent = 'Không có Mic (vẫn gõ phím bình thường)';
+        }
+    });
+
+    document.getElementById('btnRunTestCam')?.addEventListener('click', async function () {
+        await requestFullscreenSafe();
+        const st = document.getElementById('runDevStatusTxt');
+        const vid = document.getElementById('runPreviewCam');
+        if (precheckCamStream) {
+            precheckCamStream.getTracks().forEach(t => t.stop());
+            precheckCamStream = null;
+            if (vid) { vid.srcObject = null; vid.classList.add('d-none'); }
+            this.innerHTML = '<i class="fas fa-video me-1"></i>Thử Cam';
+            if (st) st.textContent = 'Đã tắt Cam thử';
+            return;
+        }
+        try {
+            precheckCamStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 240 } }, audio: false });
+            if (vid) {
+                vid.srcObject = precheckCamStream;
+                vid.classList.remove('d-none');
+                await vid.play();
+            }
+            this.innerHTML = '<i class="fas fa-video-slash me-1"></i>Tắt Cam';
+            if (st) st.textContent = '✓ Webcam sẵn sàng';
+        } catch {
+            if (st) st.textContent = 'Không mở được Cam (tùy chọn)';
+        }
+    });
+
+    // =========================================================================
+    // 2. ĐIỀU PHỐI KHUNG PHÒNG THI TOÀN MÀN HÌNH LIỀN MẠCH (VÒNG 1 -> VÒNG 2 -> HOÀN TẤT)
+    // =========================================================================
+    const shellEl = document.getElementById('scvRunFullscreenShell');
+    const frameEl = document.getElementById('scvRunExamFrame');
+    const paneEl = document.getElementById('scvShellTransitionPane');
+    const paneContentEl = document.getElementById('scvShellTransitionContent');
+    const stepsBarEl = document.getElementById('scvShellStepsBar');
+
+    async function fetchRunState() {
+        const r = await fetch(`/Interview/RunState/${runId}`, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+        if (!r.ok) throw new Error('Không đọc được trạng thái phiên phỏng vấn.');
+        return await r.json();
+    }
+
+    function renderTopStepsBar(st, activeUrl) {
+        if (!stepsBarEl || !st) return;
+        const items = [st.quiz, st.code, st.caseStudy, st.starChat].filter(Boolean);
+        stepsBarEl.innerHTML = items.map(it => {
+            const isCur = activeUrl && it.url && activeUrl.includes(`sessionId=${it.sessionId}`);
+            const cls = it.done ? 'bg-success text-white' : (isCur ? 'bg-warning text-dark fw-bold' : 'bg-secondary bg-opacity-50 text-light');
+            const scoreTxt = it.done && it.score != null ? ` (${it.score}đ)` : '';
+            return `<span class="badge ${cls}">${it.done ? '✓ ' : ''}${esc(it.label)}${scoreTxt}</span>`;
+        }).join('<i class="fas fa-chevron-right opacity-50" style="font-size:0.65rem;"></i>');
+    }
+
+    function loadStepIntoShell(url, st) {
+        if (!shellEl || !frameEl || !url) return;
+        cleanupPrecheckDevices();
+        shellActive = true;
+        shellFinishedAll = false;
+        document.body.style.overflow = 'hidden';
+        shellEl.classList.add('open');
+        shellEl.setAttribute('aria-hidden', 'false');
+        paneEl?.classList.remove('show');
+        renderTopStepsBar(st, url);
+        frameEl.src = url;
+        syncPrecheckFsBadge();
+    }
+
+    async function closeShellAndRefresh() {
+        shellActive = false;
+        shellFinishedAll = true;
+        if (frameEl) frameEl.src = 'about:blank';
+        shellEl?.classList.remove('open');
+        shellEl?.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+        if (document.fullscreenElement && document.exitFullscreen) {
+            try { await document.exitFullscreen(); } catch {}
+        }
+        window.location.reload();
+    }
+
+    document.getElementById('btnExitRunShell')?.addEventListener('click', async () => {
+        if (!confirm('Tạm dừng chế độ làm bài liền mạch và ra Bảng tổng quan? (Tiến độ các phần đã nộp vẫn được giữ nguyên)')) return;
+        await closeShellAndRefresh();
+    });
+
+    async function createRound2AndGetState() {
+        const resp = await fetch(`/Interview/StartRound2/${runId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+            body: JSON.stringify({})
+        });
+        const d = await resp.json().catch(() => ({}));
+        if (!resp.ok || !d.success) throw new Error(d.message || 'Không khởi tạo được Vòng 2.');
+        return await fetchRunState();
+    }
+
+    function pickNextPendingStep(st) {
+        if (!st) return null;
+        if (st.quiz && !st.quiz.done) return st.quiz;
+        if (st.code && !st.code.done) return st.code;
+        if (st.r1Passed && st.r2Started) {
+            if (st.caseStudy && !st.caseStudy.done) return st.caseStudy;
+            if (st.starChat && !st.starChat.done) return st.starChat;
+        }
+        return null;
+    }
+
+    function renderTransitionScreen(st, lastStepInfo) {
+        if (!shellEl || !paneEl || !paneContentEl) return;
+        cleanupPrecheckDevices();
+        shellActive = true;
+        document.body.style.overflow = 'hidden';
+        shellEl.classList.add('open');
+        shellEl.setAttribute('aria-hidden', 'false');
+        if (frameEl) frameEl.src = 'about:blank';
+        renderTopStepsBar(st, '');
+
+        const nextStep = pickNextPendingStep(st);
+        const needInitR2 = st.r1Passed && !st.r2Started;
+        const isAllFinished = (st.status === 'passed')
+            || ((st.status === 'failed' || (st.r1Finished && !st.r1Passed) || (st.r2Finished && !st.r2Passed)) && !st.canRetry && !nextStep && !needInitR2);
+        shellFinishedAll = isAllFinished;
+        syncPrecheckFsBadge();
+
+        const lastBanner = lastStepInfo && lastStepInfo.overallScore != null
+            ? `<div class="alert alert-primary py-2 px-3 small fw-semibold mb-3">
+                 <i class="fas fa-check-circle me-1"></i>
+                 ${lastStepInfo.isDrill ? 'Hoàn thành 5 câu ôn tập nhanh' : 'Điểm phần vừa nộp'}: <strong>${lastStepInfo.overallScore}/100</strong>
+               </div>`
+            : '';
+
+        if (nextStep) {
+            paneContentEl.innerHTML = `
+                ${lastBanner}
+                <span class="badge bg-primary-subtle text-primary fw-bold mb-2">Chuyển chặng liền mạch · Toàn màn hình</span>
+                <h4 class="fw-bold text-dark mb-2">Sẵn sàng vào phần tiếp theo</h4>
+                <p class="text-muted small mb-3">
+                    Phần kế tiếp: <strong>${esc(nextStep.label)}</strong> (${nextStep.questionCount} câu · ${nextStep.durationMinutes} phút).
+                </p>
+                <div class="d-flex justify-content-end gap-2">
+                    <button type="button" class="btn btn-primary btn-lg fw-bold px-4" id="btnShellGoNext">
+                        Sang phần tiếp theo <i class="fas fa-arrow-right ms-2"></i>
+                    </button>
+                </div>
+            `;
+            paneEl.classList.add('show');
+            document.getElementById('btnShellGoNext')?.addEventListener('click', async () => {
+                await requestFullscreenSafe();
+                loadStepIntoShell(nextStep.url, st);
+            });
+            return;
+        }
+
+        if (needInitR2) {
+            paneContentEl.innerHTML = `
+                ${lastBanner}
+                <div class="text-success mb-2" style="font-size:2.2rem;"><i class="fas fa-trophy"></i></div>
+                <h4 class="fw-bold text-dark mb-1">Chúc mừng! Bạn đã ĐẠT Vòng 1 (${st.round1Score}/100)</h4>
+                <p class="text-muted small mb-3">
+                    Vượt ngưỡng ${st.passThreshold}%. Bấm nút bên dưới để mở thẳng <b>Vòng 2 (Tình huống Thực tế &amp; Tự luận AI 1-1)</b> ngay trong Toàn màn hình.
+                </p>
+                <div id="shellR2Err" class="alert alert-danger py-2 small d-none"></div>
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-success btn-lg fw-bold px-4" id="btnShellOpenR2">
+                        <i class="fas fa-play me-2"></i>Mở &amp; Vào ngay Vòng 2
+                    </button>
+                </div>
+            `;
+            paneEl.classList.add('show');
+            document.getElementById('btnShellOpenR2')?.addEventListener('click', async function () {
+                await requestFullscreenSafe();
+                this.disabled = true;
+                this.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang khởi tạo Vòng 2...';
+                try {
+                    const nextSt = await createRound2AndGetState();
+                    const firstR2 = pickNextPendingStep(nextSt);
+                    if (firstR2) loadStepIntoShell(firstR2.url, nextSt);
+                    else renderTransitionScreen(nextSt, null);
+                } catch (e) {
+                    const eb = document.getElementById('shellR2Err');
+                    if (eb) { eb.textContent = e.message || 'Lỗi mở Vòng 2.'; eb.classList.remove('d-none'); }
+                    this.disabled = false;
+                    this.innerHTML = '<i class="fas fa-play me-2"></i>Mở &amp; Vào ngay Vòng 2';
+                }
+            });
+            return;
+        }
+
+        if (st.canRetry) {
+            const curScore = st.currentRound === 2 ? (st.round2Score ?? 0) : (st.round1Score ?? 0);
+            const notesHtml = Array.isArray(st.weakStudyNotes) && st.weakStudyNotes.length
+                ? `<div class="bg-light border rounded-3 p-2 mb-3 small" style="max-height:170px;overflow-y:auto;">
+                     <div class="fw-bold text-dark mb-1"><i class="fas fa-book-reader text-primary me-1"></i>Tóm tắt nhanh các câu vừa sai:</div>
+                     ${st.weakStudyNotes.map(n => `<div class="mb-1"><b>${esc(n.topic)}:</b> ${esc(n.explanation)}</div>`).join('')}
+                   </div>`
+                : '';
+            paneContentEl.innerHTML = `
+                ${lastBanner}
+                <span class="badge bg-warning text-dark fw-bold mb-2">Vòng ${st.currentRound} chưa đạt (${curScore}/100 · Cần ≥ ${st.passThreshold}%)</span>
+                <h4 class="fw-bold text-dark mb-2">Bạn còn ${st.retriesLeft} lượt làm lại ngay trong Toàn màn hình</h4>
+                ${notesHtml}
+                <div id="shellRetryErr" class="alert alert-danger py-2 small d-none"></div>
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnShellQuitToDash">
+                        Thoát ra Tổng quan
+                    </button>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-primary fw-bold" id="btnShellQuickDrill">
+                            <i class="fas fa-dumbbell me-1"></i>Ôn nhanh 5 câu
+                        </button>
+                        <button type="button" class="btn btn-warning fw-bold" id="btnShellDoRetry">
+                            <i class="fas fa-rotate-right me-1"></i>Thi lại Vòng ${st.currentRound}
+                        </button>
+                    </div>
+                </div>
+            `;
+            paneEl.classList.add('show');
+            document.getElementById('btnShellQuitToDash')?.addEventListener('click', closeShellAndRefresh);
+            document.getElementById('btnShellQuickDrill')?.addEventListener('click', async function () {
+                await requestFullscreenSafe();
+                this.disabled = true;
+                this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo 5 câu...';
+                try {
+                    const r = await fetch('/Interview/StartWeakTopicDrill', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
+                        body: JSON.stringify({ runId, trackKey: st.trackKey || defaultTrackKey, targetLevel: st.difficultyLevel || defaultTargetLevel })
+                    });
+                    const d = await r.json();
+                    if (r.ok && d.success && d.redirectUrl) {
+                        const sep = d.redirectUrl.includes('?') ? '&' : '?';
+                        loadStepIntoShell(`${d.redirectUrl}${sep}inShell=1&drill=1`, st);
+                        return;
+                    }
+                    throw new Error(d.message || 'Không tạo được bài ôn nhanh.');
+                } catch (e) {
+                    const eb = document.getElementById('shellRetryErr');
+                    if (eb) { eb.textContent = e.message; eb.classList.remove('d-none'); }
+                    this.disabled = false;
+                    this.innerHTML = '<i class="fas fa-dumbbell me-1"></i>Ôn nhanh 5 câu';
+                }
+            });
+            document.getElementById('btnShellDoRetry')?.addEventListener('click', async function () {
+                await requestFullscreenSafe();
+                this.disabled = true;
+                this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo đề mới...';
+                try {
+                    const r = await fetch(`/Interview/RetryRound/${runId}`, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': csrf }
+                    });
+                    const d = await r.json();
+                    if (!r.ok || !d.success) throw new Error(d.message || 'Không thể tạo lượt thi lại.');
+                    const nextSt = await fetchRunState();
+                    const firstRetryStep = pickNextPendingStep(nextSt);
+                    if (firstRetryStep) loadStepIntoShell(firstRetryStep.url, nextSt);
+                    else renderTransitionScreen(nextSt, null);
+                } catch (e) {
+                    const eb = document.getElementById('shellRetryErr');
+                    if (eb) { eb.textContent = e.message; eb.classList.remove('d-none'); }
+                    this.disabled = false;
+                    this.innerHTML = `<i class="fas fa-rotate-right me-1"></i>Thi lại Vòng ${st.currentRound}`;
+                }
+            });
+            return;
+        }
+
+        // Hoàn thành toàn bộ phiên phỏng vấn 2 vòng -> tổng kết & thoát Fullscreen
+        const passedAll = st.status === 'passed';
+        paneContentEl.innerHTML = `
+            ${lastBanner}
+            <div class="text-center">
+                <div class="${passedAll ? 'text-success' : 'text-warning'} mb-2" style="font-size:2.6rem;">
+                    <i class="fas ${passedAll ? 'fa-check-circle' : 'fa-flag-checkered'}"></i>
+                </div>
+                <h4 class="fw-bold text-dark mb-1">${passedAll ? 'Hoàn thành xuất sắc Phiên Phỏng vấn 2 Vòng!' : 'Đã kết thúc Phiên Phỏng vấn 2 Vòng'}</h4>
+                <p class="text-muted small mb-3">
+                    Vòng 1: <strong>${st.round1Score ?? '—'}/100</strong> ·
+                    Vòng 2: <strong>${st.round2Score ?? '—'}/100</strong> ·
+                    Tổng kết: <strong>${st.finalScore ?? st.round1Score ?? 0}/100</strong>
+                </p>
+                <button type="button" id="btnShellFinishExitFs" class="btn btn-primary btn-lg fw-bold px-4">
+                    <i class="fas fa-compress me-2"></i>Thoát Toàn màn hình &amp; Xem giải thích chi tiết
+                </button>
+            </div>
+        `;
+        paneEl.classList.add('show');
+        document.getElementById('btnShellFinishExitFs')?.addEventListener('click', closeShellAndRefresh);
+    }
+
+    async function launchSeamlessFlow(preferredUrl) {
+        await requestFullscreenSafe();
+        try {
+            let st = await fetchRunState();
+            if (preferredUrl) {
+                loadStepIntoShell(preferredUrl, st);
                 return;
             }
-            showErr(data.message || 'Không khởi tạo được Vòng 2.');
-        } catch {
-            showErr('Lỗi kết nối khi mở Vòng 2.');
+            if (st.r1Passed && !st.r2Started) {
+                st = await createRound2AndGetState();
+            }
+            const nextStep = pickNextPendingStep(st);
+            if (nextStep) {
+                loadStepIntoShell(nextStep.url, st);
+            } else {
+                renderTransitionScreen(st, null);
+            }
+        } catch (e) {
+            showErr(e.message || 'Không thể khởi động chế độ làm bài liền mạch.');
         }
-        this.disabled = false;
-        this.innerHTML = '<i class="fas fa-play me-1"></i>Mở Vòng 2';
+    }
+
+    document.getElementById('btnLaunchSeamlessRun')?.addEventListener('click', () => launchSeamlessFlow(null));
+
+    document.querySelectorAll('.js-open-in-shell').forEach(link => {
+        link.addEventListener('click', (e) => {
+            const shellUrl = link.getAttribute('data-shell-step-url');
+            if (!shellUrl) return;
+            e.preventDefault();
+            launchSeamlessFlow(shellUrl);
+        });
+    });
+
+    window.addEventListener('message', async (ev) => {
+        if (ev.origin !== window.location.origin || !ev.data) return;
+        if (ev.data.type === 'scv-shell-request-fs') {
+            await requestFullscreenSafe();
+            return;
+        }
+        if (ev.data.type === 'scv-shell-step-done') {
+            try {
+                const st = await fetchRunState();
+                renderTransitionScreen(st, ev.data);
+            } catch {
+                await closeShellAndRefresh();
+            }
+        }
+    });
+
+    document.getElementById('btnStartRound2')?.addEventListener('click', async function () {
+        await launchSeamlessFlow(null);
     });
 
     document.getElementById('btnRetryRound')?.addEventListener('click', async function () {
-        if (!confirm('Dùng lượt làm lại cho vòng này?')) return;
+        if (!confirm('Dùng lượt làm lại cho vòng này ngay trong chế độ Toàn màn hình?')) return;
+        await requestFullscreenSafe();
         this.disabled = true;
+        const oldHtml = this.innerHTML;
         this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo đề mới...';
         try {
             const resp = await fetch(`/Interview/RetryRound/${runId}`, {
@@ -586,8 +1203,10 @@
                 headers: { 'RequestVerificationToken': csrf }
             });
             const data = await resp.json();
-            if (resp.ok && data.success && data.redirectUrl) {
-                window.location.href = data.redirectUrl;
+            if (resp.ok && data.success) {
+                await launchSeamlessFlow(null);
+                this.disabled = false;
+                this.innerHTML = oldHtml;
                 return;
             }
             showErr(data.message || 'Không thể làm lại vòng này.');
@@ -595,13 +1214,14 @@
             showErr('Lỗi kết nối máy chủ.');
         }
         this.disabled = false;
-        this.innerHTML = '<i class="fas fa-rotate-right me-1"></i>Dùng lượt làm lại Vòng @run.CurrentRound';
+        this.innerHTML = oldHtml;
     });
 
-    // Khởi tạo bài Ôn nhanh 5 câu chủ đề yếu (không trừ lượt ngày, không khóa Fullscreen gắt)
+    // Khởi tạo bài Ôn nhanh 5 câu chủ đề yếu ngay trong Fullscreen Shell
     document.querySelectorAll('.btn-start-weak-drill').forEach(btn => {
         btn.addEventListener('click', async function () {
             const orig = this.innerHTML;
+            await requestFullscreenSafe();
             this.disabled = true;
             this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tạo 5 câu ôn...';
             try {
@@ -610,13 +1230,20 @@
                     headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': csrf },
                     body: JSON.stringify({
                         runId: runId,
-                        trackKey: @Html.Raw(JsonConvert.SerializeObject(Model.TrackKey)),
-                        targetLevel: @Model.DifficultyLevel
+                        trackKey: defaultTrackKey,
+                        targetLevel: defaultTargetLevel
                     })
                 });
                 const data = await resp.json();
                 if (resp.ok && data.success && data.redirectUrl) {
-                    window.location.href = data.redirectUrl;
+                    const modalEl = document.getElementById('weakStudyNotesModal');
+                    if (modalEl && window.bootstrap?.Modal) {
+                        window.bootstrap.Modal.getInstance(modalEl)?.hide();
+                    }
+                    const sep = data.redirectUrl.includes('?') ? '&' : '?';
+                    await launchSeamlessFlow(`${data.redirectUrl}${sep}inShell=1&drill=1`);
+                    this.disabled = false;
+                    this.innerHTML = orig;
                     return;
                 }
                 showErr(data.message || 'Không tạo được bài ôn tập nhanh.');

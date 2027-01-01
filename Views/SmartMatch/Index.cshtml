@@ -200,10 +200,13 @@
     </div>
 </div>
 
+<link rel="stylesheet" href="~/css/git-evaluation-modal.css" asp-append-version="true" />
+@await Html.PartialAsync("_GitEvaluationModal")
 @await Html.PartialAsync("_EnterpriseAssessmentModal")
 
 @section Scripts {
 <script src="~/js/enterprise-assessment-hr.js" asp-append-version="true"></script>
+<script src="~/js/git-evaluation-modal.js" asp-append-version="true"></script>
 <script>
     const jobSelect = document.getElementById('jobSelect');
     const btnAnalyze = document.getElementById('btnAnalyze');
@@ -434,6 +437,21 @@
                             title="Vòng 3: Chấm Rubric 4 tiêu chí & trích dẫn nguyên văn chống ảo giác bằng Local QLoRA (smartcv-ats-3b)">
                         <i class="fas fa-microchip me-1"></i>QLoRA ATS
                     </button>
+                    ${(c.source === 'live' || currentSource === 'live') ? `
+                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill js-open-git-eval"
+                                data-job-id="${Number(jobSelect.value) || 0}"
+                                data-resume-id="${c.resumeId}"
+                                data-candidate="${safeFullNameAttr}"
+                                title="Đánh giá GitHub / GitLab & gom câu hỏi Live Code / Tự luận vào Đề PV Online">
+                            <i class="fab fa-github me-1"></i>Chấm Git
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill js-open-ea-modal"
+                                data-job-id="${Number(jobSelect.value) || 0}"
+                                data-resume-id="${c.resumeId}"
+                                data-candidate="${safeFullNameAttr}"
+                                title="Mở & phát hành Đề Phỏng vấn Online 2 vòng">
+                            <i class="fas fa-clipboard-list me-1"></i>Đề PV
+                        </button>` : ''}
                     <button class="btn btn-sm btn-outline-primary rounded-pill" id="btn-detail-${c.resumeId}" onclick="toggleDetail(${c.resumeId})">
                         <i class="fas fa-chevron-down"></i> Chi tiết
                     </button>

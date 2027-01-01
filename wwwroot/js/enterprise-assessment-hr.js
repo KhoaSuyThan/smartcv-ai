@@ -202,7 +202,12 @@
             <h6 class="fw-bold small mb-2"><i class="fas fa-camera text-danger me-1"></i>Ảnh bằng chứng khoảnh khắc vi phạm (${snaps.length}/5)</h6>
             ${snaps.length === 0
               ? '<div class="small text-muted fst-italic">Không có ảnh vi phạm nào được ghi nhận.</div>'
-              : `<div class="row g-2">${snaps.map(s => `<div class="col-4"><img src="${esc(s.image)}" class="ea-hr-snap-img" title="${esc(s.at + ' - ' + s.detail)}" onclick="window.open(this.src,'_blank')" /><div class="text-muted text-truncate" style="font-size:10px;">${esc(s.at)} · ${esc(s.type)}</div></div>`).join('')}</div>`}
+              : `<div class="row g-2">${snaps.map(s => {
+                  const snapSrc = s.image || s.dataUrl || '';
+                  return snapSrc
+                    ? `<div class="col-4"><img src="${esc(snapSrc)}" class="ea-hr-snap-img" title="${esc((s.at || '') + ' - ' + (s.detail || ''))}" onclick="window.open(this.src,'_blank')" /><div class="text-muted text-truncate" style="font-size:10px;">${esc(s.at || '')} · ${esc(s.type || '')}</div></div>`
+                    : '';
+                }).join('')}</div>`}
           </div>
         </div>
       </div>

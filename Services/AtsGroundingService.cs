@@ -121,24 +121,15 @@ namespace DoAnCS.Services
             }
             catch
             {
-                string stripped = MarkdownFenceRegex.Replace(trimmed, string.Empty).Trim();
-                int firstBrace = stripped.IndexOf('{');
-                int lastBrace = stripped.LastIndexOf('}');
-                if (firstBrace >= 0 && lastBrace > firstBrace)
+                if (LlmJsonRepairHelper.TryParseOrRepairJsonObject(trimmed, out parsedObj, out _) && parsedObj != null)
                 {
-                    stripped = stripped.Substring(firstBrace, lastBrace - firstBrace + 1);
-                }
-
-                try
-                {
-                    parsedObj = JObject.Parse(stripped);
                     result.GroundingSummary.StrictRawJsonValid = false;
-                    result.GroundingSummary.Warnings.Add("Đầu ra có chứa ký tự ngoài JSON đã được Guardrail làm sạch tự động.");
+                    result.GroundingSummary.Warnings.Add("Đầu ra có chứa ký tự ngoài JSON hoặc bị cắt đuôi đã được Guardrail tự động khôi phục.");
                 }
-                catch (Exception ex)
+                else
                 {
                     result.Success = false;
-                    result.ErrorMessage = $"Không thể phân tích JSON từ mô hình cục bộ: {ex.Message}";
+                    result.ErrorMessage = "Không thể phân tích hoặc khôi phục JSON từ mô hình cục bộ.";
                     result.GroundingSummary.Warnings.Add(result.ErrorMessage);
                     return result;
                 }

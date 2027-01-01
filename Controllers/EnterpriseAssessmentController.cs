@@ -39,6 +39,17 @@ namespace DoAnCS.Controllers
 
         private bool IsAdmin => User.IsInRole("Admin");
 
+        /// <summary>
+        /// Chỉ cho phép tính năng Reset nhanh đề Demo khi chạy trên Localhost (localhost / 127.0.0.1 / ::1) hoặc tài khoản Admin.
+        /// Khóa cứng HTTP 403 trên Production đối với ứng viên thông thường.
+        /// </summary>
+        public bool IsLocalDemoAllowed()
+        {
+            if (IsAdmin) return true;
+            string host = (HttpContext?.Request?.Host.Host ?? string.Empty).Trim().ToLowerInvariant();
+            return host is "localhost" or "127.0.0.1" or "::1";
+        }
+
         // =========================================================================
         // 1. NHÁNH DOANH NGHIỆP (HR / ADMIN): GOM ĐỀ, PHÁT HÀNH & XEM BÁO CÁO
         // =========================================================================
@@ -112,13 +123,40 @@ namespace DoAnCS.Controllers
         {
             if (CurrentUserId <= 0) return RedirectToAction("Login", "Account");
 
-            var assessment = await _svc.LoadForCandidateAsync(id, CurrentUserId, IsAdmin, ct);
+            // Hỗ trợ ?reset=1 để làm mới nhanh đề Demo trên Localhost hoặc tài khoản Admin
+            if (string.Equals(Request?.Query["reset"], "1", StringComparison.Ordinal))
+            {
+                if (!IsLocalDemoAllowed())
+                    return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng làm mới đề Demo chỉ được mở trên Localhost hoặc cho Quản trị viên." });
+
+                var (resetOk, _) = await _svc.ResetAssessmentForDemoAsync(id, CurrentUserId, IsAdmin, ct);
+                if (resetOk)
+                    return Redirect($"/EnterpriseAssessment/Take/{id}");
+            }
+
+            var (assessment, reloadPenalized) = await _svc.HandleCandidateAccessAndAutoFinalizeAsync(
+                id,
+                CurrentUserId,
+                IsAdmin,
+                countReloadViolation: true,
+                ct);
+
             if (assessment == null) return NotFound("Không tìm thấy đề phỏng vấn Online dành cho tài khoản của bạn.");
             if (assessment.Status == EnterpriseAssessment.StatusDraft && !IsAdmin)
                 return Forbid();
 
+            int remainSec = assessment.TimeLimitMinutes * 60;
+            if (assessment.Status == EnterpriseAssessment.StatusInProgress && assessment.StartedAt.HasValue)
+            {
+                int elapsed = (int)(DateTime.UtcNow - assessment.StartedAt.Value).TotalSeconds;
+                remainSec = Math.Max(0, assessment.TimeLimitMinutes * 60 - elapsed);
+            }
+
             ViewBag.CompanyName = assessment.Company?.Name ?? "Doanh nghiệp tuyển dụng";
             ViewBag.JobTitleName = assessment.Job?.Title ?? assessment.Title;
+            ViewBag.ReloadPenalized = reloadPenalized;
+            ViewBag.RemainSeconds = remainSec;
+            ViewBag.IsLocalDemoAllowed = IsLocalDemoAllowed();
             // Bắt buộc dùng System.Text.Json vì ProjectAssessmentDto chứa JsonElement (tránh {"ValueKind":1})
             ViewBag.AssessmentJson = System.Text.Json.JsonSerializer.Serialize(
                 EnterpriseAssessmentService.ProjectAssessmentDto(
@@ -126,6 +164,31 @@ namespace DoAnCS.Controllers
                     includeSolutions: assessment.Status is EnterpriseAssessment.StatusSubmitted or EnterpriseAssessment.StatusDisqualified));
             ViewData["Title"] = $"Phỏng vấn Online chính thức — {ViewBag.CompanyName}";
             return View(assessment);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveDraft(int id, [FromBody] SaveEnterpriseDraftRequestDto? req, CancellationToken ct = default)
+        {
+            var res = await _svc.SaveDraftAnswersAsync(id, CurrentUserId, IsAdmin, req, ct);
+            if (!res.Success) return StatusCode(res.StatusCode, new { success = false, message = res.Message });
+            return Ok(res.Payload);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResetDemo(int id, CancellationToken ct = default)
+        {
+            if (!IsLocalDemoAllowed())
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Chức năng làm mới đề Demo chỉ bật trên môi trường Localhost hoặc cho Quản trị viên." });
+
+            var (ok, err) = await _svc.ResetAssessmentForDemoAsync(id, CurrentUserId, IsAdmin, ct);
+            if (!ok)
+                return BadRequest(new { success = false, message = err ?? "Không thể làm mới đề phỏng vấn." });
+
+            return Ok(new { success = true, redirectUrl = $"/EnterpriseAssessment/Take/{id}" });
         }
 
         [HttpPost]

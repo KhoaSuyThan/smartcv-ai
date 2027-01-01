@@ -2053,4 +2053,19 @@
             })();
         </script>
     }
+    else
+    {
+        <script>
+            (function () {
+                if (window.parent && window.parent !== window && (window.name === 'scvRunExamFrame' || /[?&]inShell=1\b/.test(window.location.search))) {
+                    window.parent.postMessage({
+                        type: 'scv-shell-step-done',
+                        sessionId: @Model.SessionId,
+                        overallScore: @(Model.OverallScore ?? 0),
+                        isDrill: false
+                    }, window.location.origin);
+                }
+            })();
+        </script>
+    }
 }

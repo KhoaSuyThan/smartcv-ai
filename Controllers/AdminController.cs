@@ -251,7 +251,32 @@ namespace DoAnCS.Controllers
                 TimelineMonthValues = timelineMonthValues
             };
 
+            var online = DoAnCS.Hubs.UserSessionHub.GetOnlineStats();
+            ViewBag.OnlineTotal = online.TotalOnline;
+            ViewBag.OnlineAuthUsers = online.AuthenticatedUsers;
+            ViewBag.OnlineGuests = online.GuestTabs;
+            ViewBag.OnlineConnections = online.TotalConnections;
+
             return View(stats);
+        }
+
+        /// <summary>
+        /// API nhẹ (0 truy vấn DB) trả về số người dùng đang trực tuyến thời gian thực qua SignalR cho Admin Dashboard.
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "Admin")]
+        public IActionResult OnlineStats()
+        {
+            var (totalOnline, authUsers, guestTabs, totalConns) = DoAnCS.Hubs.UserSessionHub.GetOnlineStats();
+            return Json(new
+            {
+                success = true,
+                totalOnline,
+                authenticatedUsers = authUsers,
+                guestTabs,
+                totalConnections = totalConns,
+                serverTime = DateTime.Now.ToString("HH:mm:ss")
+            });
         }
 
         // 2. Danh sách tất cả người dùng (đồng bộ chuẩn bộ lọc & thống kê /TemplateAdmin)
