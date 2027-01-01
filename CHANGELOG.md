@@ -5,6 +5,27 @@ Các thay đổi mới nhất sẽ luôn được đưa lên đầu file.
 
 ---
 
+## [2027-01-02]
+
+- **Bổ sung nút `Ứng tuyển nhanh` trên `/Home/Jobs` & giới hạn chỉ chọn tối đa 4 CV công khai trên Hồ sơ (`Controllers/HomeController.cs`, `Views/Home/{Jobs,Details}.cshtml`):**
+  - Thêm nút **`Ứng tuyển nhanh`** (tự khóa thành **`Đã ứng tuyển`** nếu đã nộp) và hộp thoại `#jobsQuickApplyModal` gọi thẳng `POST /Jobs/ApplyOneClick`; tin có câu hỏi sàng lọc tự điều hướng sang `/Home/Details/{id}`.
+  - Lọc danh sách CV trong Modal ứng tuyển ở **cả `/Home/Jobs` lẫn `/Home/Details`** chỉ hiển thị tối đa **4 CV đang bật công khai (`IsPublic == true`)** trên `/Account/Profile?t=cv` (mặc định tích sẵn CV đang chọn so khớp AI).
+- **Nút Hủy / Xóa đơn ứng tuyển nhanh phục vụ demo (`Controllers/JobsController.cs`, `Views/Home/Jobs.cshtml`, `Views/Jobs/Candidates.cshtml`):** Bổ sung `POST /Jobs/QuickCancelApplication` (tự ngắt khóa ngoại `ApplicationTrackers`, `CandidateInterviewEvents`, `GitEvaluations`, `EnterpriseAssessments` và xóa `InterviewSchedules`/`JobOffers` kèm theo; bảo mật chỉ cho xóa đơn đã xử lý trên Localhost/Admin), gắn nút `×` cạnh `Đã ứng tuyển` trên `/Home/Jobs` và nút thùng rác trên `/Jobs/Candidates`.
+- **Modal Chấm GitHub (`wwwroot/css/git-evaluation-modal.css`):** Bù tỷ lệ `html { zoom: 80% }` cho `.scv-git-dialog.is-modal-expanded` (`118vh` / `118vw`) để khi bấm **`Mở rộng`** sẽ nở gần kín cả chiều ngang lẫn chiều cao màn hình thật.
+- **Sửa 2 lỗi UI tại `/Jobs/Candidates` (`Views/Jobs/Candidates.cshtml`, `Views/Shared/_EnterpriseAssessmentModal.cshtml`):** Thêm nút **`Bỏ tiềm năng`** (đưa `Reviewing` quay về `Pending`, kèm hộp thoại xác nhận đúng nghĩa) ở chế độ Bảng và khóa tương phản chữ `#eaHrTabs .nav-link.active` trắng trên nền xanh `#2563eb` ở cả Light & Dark Mode (khắc phục mất chữ tab *Soạn & Phát hành Đề*).
+- **Phòng PV Online (`Views/EnterpriseAssessment/Take.cshtml`):** Sửa lỗi xuất hiện thanh cuộn ngang riêng trên từng dòng Live Code bằng `white-space: pre-wrap; word-break: break-word;` (tự xuống dòng sạch sẽ) và bổ sung tô màu cú pháp kiểu **VS Code Dark+** (`highlightCodeLine`, chạy 100% offline, chống XSS).
+
+## [2027-01-01]
+
+- **Tự động đồng bộ Ảnh đại diện & Kỹ năng từ `/Account/Profile` sang Kho cá nhân (`UserProfileBlocks`, `0` sửa CSDL) (`Services/ProfileContactLinksHelper.cs`, `Controllers/{AccountController,ProfileBlocksController}.cs`, `tests/DoAnCS.Tests/ProfileBlocksTests.cs`):**
+  - Mở rộng `SyncFromUserProfileToVaultAsync` đồng bộ cả `Users.Skills` (`Category = "skill"`) và `Users.AvatarUrl` (`Category = "avatar"`, sao chép an toàn từ `avt/` sang `profile-avatars/`, tôn trọng giới hạn 3 ảnh) mà không ghi đè các khối người dùng tự tạo riêng.
+  - Tự động nạp 1 lần ảnh đại diện & kỹ năng sẵn có từ `Users` khi mở `GET /api/profile-blocks/basic-profile` và `GET /api/profile-blocks`.
+- **Cập nhật 3 ảnh sơ đồ PNG sắc nét phục vụ báo cáo (`docs/reports/diagrams/{ERD_RutGon_SmartCV_v2,SoDo_SoKhop_3Vong_Slide14_wide,KichBan_Demo_5Chang}.png`).**
+- **Canvas Studio (`wwwroot/js/canvas-studio/studio-state.js`):** Thống nhất khối **`Kỹ Năng Chuyên Môn`** thành **từng dòng phần tử riêng lẻ** giống y hệt mẫu CV (`tran-hoai-thu.json`), dễ nhân bản (`Ctrl+D`) hoặc sửa từng ý; tách riêng bản **`Kỹ Năng Chuyên Môn (Thẻ Badges)`**.
+- **Kho cá nhân Canvas Studio (`wwwroot/js/canvas-studio/{studio-interactions,studio-profile-blocks}.js`):** Sửa nút **`+ Chèn`** tự dò đúng section tương ứng (`KINH NGHIỆM`, `HỌC VẤN`, `DỰ ÁN`, `CHỨNG CHỈ & GIẢI THƯỞNG`, `KỸ NĂNG`, `SỞ THÍCH`), căn đúng cột trái/phải, **tự đẩy phần tử phía dưới cùng cột xuống** (hết đè/lệch mục), tách từng dòng riêng khi chèn `Kỹ năng`, hỗ trợ **kéo thả trực tiếp** từng mục lên trang A4, và sửa lỗi **`detectVaultCategoryFromElements`** nhận diện nhầm `sections.certifications` / `grp-left-cert` thành `Kinh nghiệm` (tự phân biệt `certificate` vs `award` và fallback theo heading phía trên).
+- **Modal Chấm ATS chuyên sâu (`wwwroot/js/canvas-studio/studio-ai-match.js`, `wwwroot/css/studio-ai-match.css`):** Tách danh sách **`Kỹ năng phù hợp kèm trích dẫn nguyên văn từ CV`** thành lưới **2 cột** (`.ats-evidence-grid`, tự về 1 cột trên màn hình nhỏ) giúp gọn và dễ đối chiếu hơn.
+- **Đưa CV lên Hồ sơ cá nhân 1 chạm (`Views/Resume/Studio.cshtml`, `wwwroot/js/canvas-studio/studio-ui-panels.js`):** Thêm nút **`Đưa lên Hồ sơ (1 chạm)`** trong hộp thoại *Chia sẻ CV*, tự động sinh `Slug` sạch không dấu từ tên CV (`buildAutoSlugFromTitle`), bật `IsPublic` lưu ngay vào 4 CV công khai trên `/Account/Profile?t=cv` kèm nút `Xem Hồ sơ`; tự điền sẵn `Slug` khi gạt công tắc bật công khai.
+
 ## [2026-12-30]
 
 - **Tích hợp 7 hạng mục tinh chỉnh thực chiến từ `hutech-it-open-day` sang `DoAnWeb` (`0` sửa CSDL, giữ nguyên 3 vai trò) (`Services/{LlmJsonRepairHelper,SimpleXlsxBuilder,EnterpriseAssessmentService,AtsGroundingService,OllamaService,GitEvaluationService}.cs`, `Controllers/{EnterpriseAssessmentController,InterviewController,JobsController,GitEvaluationController,HomeController,AdminController}.cs`, `Hubs/UserSessionHub.cs`, `Views/EnterpriseAssessment/Take.cshtml`, `Views/Interview/{RunDashboard,PracticeQuiz,PracticeCode,PracticeCaseStudy,PracticeChat}.cshtml`, `Views/Jobs/Candidates.cshtml`, `Views/SmartMatch/Index.cshtml`, `Views/Admin/Index.cshtml`, `Views/Shared/_Layout.cshtml`, `wwwroot/js/{interview-focus-mode,git-evaluation-modal,enterprise-assessment-hr}.js`, `tests/DoAnCS.Tests/OpenDayParityUpgradesTests.cs`):**

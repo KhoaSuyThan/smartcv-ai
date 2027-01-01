@@ -1524,8 +1524,12 @@
                             <div class="text-md-end mt-3 mt-md-0 ms-md-3" style="min-width: 185px; flex-shrink: 0;">
                                 @{
                                     var savedIds = ViewBag.SavedJobIds as HashSet<int> ?? new HashSet<int>();
+                                    var appliedIds = ViewBag.AppliedJobIds as HashSet<int> ?? new HashSet<int>();
+                                    var screeningJobIds = ViewBag.JobsWithScreeningIds as HashSet<int> ?? new HashSet<int>();
                                     int.TryParse(job.job_id, out int currentJobId);
                                     bool isJobSaved = savedIds.Contains(currentJobId);
+                                    bool isJobApplied = appliedIds.Contains(currentJobId);
+                                    bool hasScreening = screeningJobIds.Contains(currentJobId);
                                 }
                                 <div class="d-flex align-items-center justify-content-md-end gap-2 mb-2">
                                     <div class="text-primary fw-bold text-nowrap" style="font-size: 1.05rem;">@job.job_salary</div>
@@ -1536,18 +1540,56 @@
                                         <i class='bx @(isJobSaved ? "bxs-bookmark-star" : "bx-bookmark") fs-5'></i>
                                     </button>
                                 </div>
-                                @if (!string.IsNullOrEmpty(job.job_apply_link) && job.job_apply_link != "#")
-                                {
-                                    <a href="@job.job_apply_link" target="_blank" class="btn btn-sm btn-outline-primary px-3 py-1.5 rounded-pill mb-0 d-block w-100 fw-bold" style="font-size: 0.825rem;">
-                                        Đến Website <i class='bx bx-link-external ms-1'></i>
-                                    </a>
-                                }
-                                else
-                                {
-                                    <a href="/Home/Details/@job.job_id" class="btn btn-sm btn-apply-1click px-3 py-1.5 rounded-pill fw-bold d-block w-100" style="font-size: 0.825rem;">
-                                        Ứng tuyển ngay <i class="fas fa-paper-plane ms-1"></i>
-                                    </a>
-                                }
+                                <div class="d-flex flex-column gap-1">
+                                    @if (User.Identity != null && User.Identity.IsAuthenticated)
+                                    {
+                                        if (isJobApplied)
+                                        {
+                                            <div class="d-flex gap-1 w-100 js-applied-actions">
+                                                <button type="button" class="btn btn-sm btn-success px-2 py-1.5 rounded-pill fw-bold flex-grow-1 text-nowrap" style="font-size: 0.8rem;" disabled>
+                                                    <i class="fas fa-check-circle me-1"></i>Đã ứng tuyển
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-danger px-2 py-1.5 rounded-pill fw-semibold js-quick-cancel-apply"
+                                                        style="font-size: 0.78rem;"
+                                                        data-job-id="@job.job_id"
+                                                        data-job-title="@job.job_title"
+                                                        title="Hủy ứng tuyển vị trí này">
+                                                    <i class="fas fa-times"></i>
+                                                </button>
+                                            </div>
+                                        }
+                                        else if (hasScreening)
+                                        {
+                                            <a href="/Home/Details/@job.job_id@(ViewBag.SelectedResumeId != null ? $"?selectedResumeId={ViewBag.SelectedResumeId}" : "")" class="btn btn-sm btn-primary px-3 py-1.5 rounded-pill fw-bold w-100" style="font-size: 0.825rem;" title="Vị trí này có câu hỏi sàng lọc">
+                                                <i class="fas fa-paper-plane me-1"></i>Ứng tuyển nhanh
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-primary px-3 py-1.5 rounded-pill fw-bold w-100 js-open-quick-apply"
+                                                    style="font-size: 0.825rem;"
+                                                    data-job-id="@job.job_id"
+                                                    data-job-title="@job.job_title"
+                                                    data-company-name="@job.employer_name">
+                                                <i class="fas fa-paper-plane me-1"></i>Ứng tuyển nhanh
+                                            </button>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <a href="/Account/Login?returnUrl=@Uri.EscapeDataString(Context.Request.Path + Context.Request.QueryString)" class="btn btn-sm btn-primary px-3 py-1.5 rounded-pill fw-bold w-100" style="font-size: 0.825rem;">
+                                            <i class="fas fa-paper-plane me-1"></i>Ứng tuyển nhanh
+                                        </a>
+                                    }
+                                    @if (!string.IsNullOrEmpty(job.job_apply_link) && job.job_apply_link != "#")
+                                    {
+                                        <a href="@job.job_apply_link" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary px-3 py-1 rounded-pill mb-0 d-block w-100 fw-semibold" style="font-size: 0.78rem;">
+                                            Đến Website <i class='bx bx-link-external ms-1'></i>
+                                        </a>
+                                    }
+                                </div>
                             </div>
                         </div>
                     }
@@ -2095,3 +2137,203 @@
         });
     });
 </script>
+
+@if (User.Identity != null && User.Identity.IsAuthenticated)
+{
+    var quickApplyResumes = (ViewBag.UserResumes as List<DoAnCS.Models.Resume> ?? new List<DoAnCS.Models.Resume>())
+        .Where(r => r.IsPublic)
+        .Take(4)
+        .ToList();
+    <div class="modal fade" id="jobsQuickApplyModal" tabindex="-1" aria-labelledby="jobsQuickApplyLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="jobsQuickApplyLabel">
+                        <i class="fas fa-paper-plane text-primary"></i>
+                        <span>Xác nhận ứng tuyển</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <div class="small fw-bold text-uppercase text-muted mb-1" style="font-size: 0.72rem;">Vị trí ứng tuyển</div>
+                        <div class="p-3 rounded-3 border bg-body-tertiary d-flex align-items-center gap-3">
+                            <div class="d-flex align-items-center justify-content-center rounded-2 bg-primary-subtle text-primary flex-shrink-0" style="width: 40px; height: 40px;">
+                                <i class="fas fa-briefcase"></i>
+                            </div>
+                            <div class="overflow-hidden">
+                                <div class="fw-bold text-truncate" id="qaJobTitle">—</div>
+                                <div class="small text-muted text-truncate" id="qaCompanyName">—</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="small fw-bold text-uppercase text-muted mb-2" style="font-size: 0.72rem;">
+                        <i class="fas fa-file-alt text-primary me-1"></i>Chọn 1 trong tối đa 4 CV công khai trên Hồ sơ
+                    </div>
+                    <input type="hidden" id="qaJobId" value="" />
+                    @if (quickApplyResumes.Any())
+                    {
+                        <div class="d-flex flex-column gap-2" style="max-height: 290px; overflow-y: auto;">
+                            @foreach (var cv in quickApplyResumes)
+                            {
+                                var isPdf = !string.IsNullOrEmpty(cv.FileUploadUrl) || string.Equals(cv.EditorType, "pdf", StringComparison.OrdinalIgnoreCase);
+                                var isCanvas = !isPdf && string.Equals(cv.EditorType, "canvas", StringComparison.OrdinalIgnoreCase);
+                                int? preselectedResumeId = ViewBag.SelectedResumeId != null ? (int?)Convert.ToInt32(ViewBag.SelectedResumeId) : null;
+                                bool isPrechecked = (preselectedResumeId.HasValue && preselectedResumeId.Value == cv.ResumeID)
+                                    || (!preselectedResumeId.HasValue && cv == quickApplyResumes.First());
+                                <label class="p-3 rounded-3 border d-flex align-items-center gap-3 mb-0 qa-cv-option" style="cursor: pointer;">
+                                    <input type="radio" class="form-check-input m-0 flex-shrink-0" name="qaResumeId" value="@cv.ResumeID" @(isPrechecked ? "checked" : "") />
+                                    <div class="flex-grow-1 overflow-hidden">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span class="fw-bold text-truncate" style="font-size: 0.92rem;">@(cv.Title ?? "CV chưa đặt tên")</span>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 0.64rem;">Trên Profile</span>
+                                            @if (isPdf)
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.64rem;">PDF</span>
+                                            }
+                                            else if (isCanvas)
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.64rem;">Canvas CV</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.64rem;">Vue CV</span>
+                                            }
+                                        </div>
+                                        <div class="small text-muted" style="font-size: 0.78rem;">Cập nhật: @cv.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</div>
+                                    </div>
+                                </label>
+                            }
+                        </div>
+                        <div id="qaErrorBox" class="alert alert-danger py-2 px-3 small mt-3 mb-0 d-none"></div>
+                    }
+                    else
+                    {
+                        <div class="p-3 rounded-3 border bg-warning-subtle text-warning-emphasis">
+                            <div class="fw-bold mb-1">Chưa có CV công khai nào trên Hồ sơ cá nhân</div>
+                            <p class="small mb-2">Hãy mở Tạo CV hoặc Quản lý CV và đưa ít nhất 1 CV lên Hồ sơ (tối đa 4 CV) để ứng tuyển nhanh.</p>
+                            <a href="/Account/Profile?t=cv" class="btn btn-sm btn-primary fw-semibold">Mở Quản lý CV</a>
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                    @if (quickApplyResumes.Any())
+                    {
+                        <button type="button" id="btnConfirmQuickApply" class="btn btn-primary rounded-pill px-4 fw-bold">
+                            <i class="fas fa-paper-plane me-1"></i>Gửi Ứng tuyển
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            let activeQuickApplyBtn = null;
+            const modalEl = document.getElementById('jobsQuickApplyModal');
+            const errBox = document.getElementById('qaErrorBox');
+            const btnSubmit = document.getElementById('btnConfirmQuickApply');
+
+            document.addEventListener('click', function (e) {
+                const trigger = e.target.closest('.js-open-quick-apply');
+                if (!trigger || !modalEl) return;
+                e.preventDefault();
+                activeQuickApplyBtn = trigger;
+                document.getElementById('qaJobId').value = trigger.dataset.jobId || '';
+                document.getElementById('qaJobTitle').textContent = trigger.dataset.jobTitle || '—';
+                document.getElementById('qaCompanyName').textContent = trigger.dataset.companyName || '—';
+                if (errBox) { errBox.classList.add('d-none'); errBox.textContent = ''; }
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+
+            document.addEventListener('click', async function (e) {
+                const cancelBtn = e.target.closest('.js-quick-cancel-apply');
+                if (!cancelBtn) return;
+                e.preventDefault();
+                const jobId = parseInt(cancelBtn.dataset.jobId || '0', 10);
+                const jobTitle = cancelBtn.dataset.jobTitle || 'vị trí này';
+                if (!jobId) return;
+                const ok = window.Swal
+                    ? (await window.Swal.fire({
+                        icon: 'warning',
+                        title: 'Hủy ứng tuyển?',
+                        text: `Xóa đơn đã nộp cho "${jobTitle}" để ứng tuyển lại.`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Hủy đơn',
+                        cancelButtonText: 'Giữ lại',
+                        confirmButtonColor: '#dc2626'
+                    })).isConfirmed
+                    : confirm(`Hủy ứng tuyển vị trí "${jobTitle}"?`);
+                if (!ok) return;
+
+                cancelBtn.disabled = true;
+                try {
+                    const resp = await fetch('/Jobs/QuickCancelApplication', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ JobId: jobId })
+                    });
+                    const data = await resp.json().catch(() => ({}));
+                    if (data.success) {
+                        location.reload();
+                    } else {
+                        cancelBtn.disabled = false;
+                        if (window.Swal) window.Swal.fire({ icon: 'error', title: 'Không thể hủy', text: data.message || 'Thao tác thất bại.' });
+                        else alert(data.message || 'Không thể hủy.');
+                    }
+                } catch {
+                    cancelBtn.disabled = false;
+                    alert('Lỗi kết nối máy chủ.');
+                }
+            });
+
+            if (btnSubmit) {
+                btnSubmit.addEventListener('click', async function () {
+                    const jobId = parseInt(document.getElementById('qaJobId')?.value || '0', 10);
+                    const selected = document.querySelector('input[name="qaResumeId"]:checked');
+                    if (!jobId || !selected) {
+                        if (errBox) { errBox.textContent = 'Vui lòng chọn 1 CV công khai để gửi nhà tuyển dụng.'; errBox.classList.remove('d-none'); }
+                        return;
+                    }
+                    const oldHtml = btnSubmit.innerHTML;
+                    btnSubmit.disabled = true;
+                    btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Đang gửi...';
+                    if (errBox) errBox.classList.add('d-none');
+
+                    try {
+                        const resp = await fetch('/Jobs/ApplyOneClick', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ JobId: jobId, ResumeId: parseInt(selected.value, 10) })
+                        });
+                        const data = await resp.json().catch(() => ({}));
+                        if (data.success) {
+                            bootstrap.Modal.getInstance(modalEl)?.hide();
+                            if (activeQuickApplyBtn) {
+                                activeQuickApplyBtn.disabled = true;
+                                activeQuickApplyBtn.classList.remove('btn-primary', 'js-open-quick-apply');
+                                activeQuickApplyBtn.classList.add('btn-success');
+                                activeQuickApplyBtn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Đã ứng tuyển';
+                            }
+                            if (window.Swal) {
+                                window.Swal.fire({ icon: 'success', title: 'Ứng tuyển thành công', text: data.message || 'Hồ sơ của bạn đã được gửi tới nhà tuyển dụng.' });
+                            } else {
+                                alert(data.message || 'Ứng tuyển thành công!');
+                            }
+                        } else {
+                            if (errBox) { errBox.textContent = data.message || 'Không thể gửi đơn ứng tuyển.'; errBox.classList.remove('d-none'); }
+                        }
+                    } catch {
+                        if (errBox) { errBox.textContent = 'Lỗi kết nối máy chủ. Vui lòng thử lại.'; errBox.classList.remove('d-none'); }
+                    } finally {
+                        btnSubmit.disabled = false;
+                        btnSubmit.innerHTML = oldHtml;
+                    }
+                });
+            }
+        })();
+    </script>
+}

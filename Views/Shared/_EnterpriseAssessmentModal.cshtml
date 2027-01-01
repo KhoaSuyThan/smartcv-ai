@@ -63,6 +63,31 @@
         border-color: #475569;
         color: #f1f5f9;
     }
+    /* Cố định tương phản chữ tab ở cả Light Mode & Dark Mode (tránh mất chữ trắng trên nền xanh) */
+    #eaHrTabs .nav-link {
+        color: #334155 !important;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+    }
+    #eaHrTabs .nav-link.active {
+        color: #ffffff !important;
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+    }
+    #eaHrTabs .nav-link.active .badge {
+        background: #ffffff !important;
+        color: #1d4ed8 !important;
+    }
+    [data-bs-theme="dark"] #eaHrTabs .nav-link {
+        color: #e2e8f0 !important;
+        background: #1e293b;
+        border-color: #475569;
+    }
+    [data-bs-theme="dark"] #eaHrTabs .nav-link.active {
+        color: #ffffff !important;
+        background: #2563eb !important;
+        border-color: #3b82f6 !important;
+    }
 </style>
 
 <div class="modal fade" id="enterpriseAssessmentModal" tabindex="-1" aria-labelledby="eaHrModalTitle" aria-hidden="true">

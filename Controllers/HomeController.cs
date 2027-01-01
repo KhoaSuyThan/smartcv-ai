@@ -307,12 +307,25 @@ namespace DoAnCS.Controllers
 
                 ViewBag.SavedJobIds = savedJobsList.Select(s => s.JobId).ToHashSet();
                 ViewBag.SavedJobs = savedJobsList;
+
+                // Danh sách việc đã ứng tuyển (chưa hủy/rút) để khóa nút Ứng tuyển nhanh trùng lặp
+                var appliedJobIds = await _context.Applications
+                    .AsNoTracking()
+                    .Where(a => a.Resume != null && a.Resume.UserID == userId && a.Status != "Withdrawn")
+                    .Select(a => a.JobID)
+                    .Distinct()
+                    .ToListAsync();
+                ViewBag.AppliedJobIds = appliedJobIds.ToHashSet();
             }
 
             if (ViewBag.SavedJobIds == null)
             {
                 ViewBag.SavedJobIds = new HashSet<int>();
                 ViewBag.SavedJobs = new List<SavedJob>();
+            }
+            if (ViewBag.AppliedJobIds == null)
+            {
+                ViewBag.AppliedJobIds = new HashSet<int>();
             }
 
             // Trích xuất hồ sơ sạch trước bước phân trang để hỗ trợ Global Semantic Ranking toàn bộ kho việc làm
@@ -609,6 +622,11 @@ namespace DoAnCS.Controllers
             ViewBag.MatchDetails = matchDetails;
             ViewBag.UserResumes = userResumes;
             ViewBag.IsCvEmpty = isCvEmpty;
+            // Các tin tuyển dụng có câu hỏi sàng lọc sẽ mở trang chi tiết để trả lời đầy đủ
+            ViewBag.JobsWithScreeningIds = jobsRaw
+                .Where(j => !string.IsNullOrWhiteSpace(j.ScreeningQuestionsJson) && j.ScreeningQuestionsJson.Trim() != "[]")
+                .Select(j => j.JobID)
+                .ToHashSet();
 
             // 6. Mapping sang JobDto (chỉ map tối đa 10 tin hiển thị trên trang hiện tại)
             var jobDtos = jobsRaw.Select(j => new JobDto
@@ -782,13 +800,13 @@ namespace DoAnCS.Controllers
                         .ThenByDescending(r => r.UpdatedAt)
                         .ToListAsync();
 
-                    ViewBag.UserResumes = userResumes;
-
-                    // Chỉ so khớp AI bằng các CV đã đẩy lên /Account/Profile?t=cv (đồng bộ với /Home/Jobs)
+                    // Chỉ cho phép dùng tối đa 4 CV đã công khai trên /Account/Profile?t=cv cho cả AI So khớp & Ứng tuyển
                     var profilePublicResumes = userResumes
                         .Where(r => r.IsPublic)
                         .Take(4)
                         .ToList();
+
+                    ViewBag.UserResumes = profilePublicResumes;
 
                     string prefCookieKey = $"SmartCV_PreferredMatchResume_{userId}";
                     Resume? latestResume = null;

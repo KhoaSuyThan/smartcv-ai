@@ -331,4 +331,78 @@ public sealed class ProfileBlocksTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public async Task SyncFromUserProfileToVault_SyncsAvatarAndSkills_WithoutOverwritingCustomBlocks()
+    {
+        using var db = TestHelpers.CreateInMemoryDb();
+        string tempDir = Path.Combine(Path.GetTempPath(), $"smartcv_sync_{Guid.NewGuid():N}");
+        string avtDir = Path.Combine(tempDir, "avt");
+        Directory.CreateDirectory(avtDir);
+
+        try
+        {
+            string avatarFile = "profile1.png";
+            await File.WriteAllBytesAsync(Path.Combine(avtDir, avatarFile), MinimalPngBytes);
+
+            var user = new User
+            {
+                UserID = 10,
+                FullName = "Nguyễn An",
+                Email = "an@smartcv.vn",
+                AvatarUrl = "/avt/" + avatarFile,
+                Skills = "C#, .NET Core; SQL Server\n• Docker, c#",
+                PortfolioLinks = "https://github.com/an-dev",
+                Address = "TP.HCM"
+            };
+            db.Users.Add(user);
+            // Block kỹ năng tự tạo riêng của người dùng phải được bảo toàn
+            db.UserProfileBlocks.Add(new UserProfileBlock
+            {
+                UserID = 10,
+                Category = "skill",
+                Title = "Kỹ năng mềm riêng",
+                DescriptionHtml = "• Thuyết trình",
+                ContentJson = "{}",
+                IsDefault = false,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+
+            await ProfileContactLinksHelper.SyncFromUserProfileToVaultAsync(db, user, default, tempDir);
+
+            // Gọi lại lần 2 không tạo bản sao trùng
+            await ProfileContactLinksHelper.SyncFromUserProfileToVaultAsync(db, user, default, tempDir);
+
+            var blocks = await db.UserProfileBlocks.Where(b => b.UserID == 10).ToListAsync();
+            var syncedSkills = blocks.Where(b => b.Category == "skill" && b.Title == ProfileContactLinksHelper.SyncedSkillTitle).ToList();
+            var syncedAvatars = blocks.Where(b => b.Category == "avatar").ToList();
+            var customSkill = blocks.FirstOrDefault(b => b.Title == "Kỹ năng mềm riêng");
+
+            Assert.Single(syncedSkills);
+            Assert.Contains("• C#", syncedSkills[0].DescriptionHtml);
+            Assert.Contains("• .NET Core", syncedSkills[0].DescriptionHtml);
+            Assert.Contains("• SQL Server", syncedSkills[0].DescriptionHtml);
+            Assert.Contains("• Docker", syncedSkills[0].DescriptionHtml);
+            Assert.Equal(4, syncedSkills[0].DescriptionHtml!.Split('\n').Length);
+            Assert.NotNull(customSkill);
+
+            Assert.Single(syncedAvatars);
+            Assert.True(syncedAvatars[0].IsDefault);
+            var avatarMeta = JObject.Parse(syncedAvatars[0].ContentJson!);
+            string copiedFile = Path.Combine(tempDir, "profile-avatars", avatarMeta["fileName"]!.ToString());
+            Assert.True(File.Exists(copiedFile));
+
+            // Xóa ảnh trên /Account/Profile -> chỉ xóa block avatar đồng bộ
+            user.AvatarUrl = null;
+            await ProfileContactLinksHelper.SyncAvatarFromUserProfileAsync(db, user, tempDir, default);
+            Assert.Empty(await db.UserProfileBlocks.Where(b => b.UserID == 10 && b.Category == "avatar").ToListAsync());
+            Assert.False(File.Exists(copiedFile));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+    }
 }

@@ -5602,10 +5602,28 @@
     const btnCopyShareLink = document.getElementById('btnStudioCopyShareLink');
     const linkOpenShare = document.getElementById('studioShareOpenLink');
     const btnSaveShare = document.getElementById('btnStudioSaveShare');
+    const btnQuickPublish = document.getElementById('btnStudioQuickPublish');
+    const linkGoProfile = document.getElementById('studioShareGoProfileLink');
     const shareStatusMsg = document.getElementById('studioShareStatusMsg');
     const btnExportPersonalJson = document.getElementById('btnStudioExportPersonalJson');
     const btnImportPersonalJson = document.getElementById('btnStudioImportPersonalJson');
     const inpImportJsonFile = document.getElementById('inputStudioImportJsonFile');
+
+    function buildAutoSlugFromTitle() {
+      const titleInput = document.getElementById('studioDocTitleInput') || document.getElementById('docTitleInput');
+      const raw = (appState.title || titleInput?.value || window.CANVAS_STUDIO_CONFIG?.title || 'cv-ung-tuyen').trim();
+      const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId || '';
+      const clean = raw
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 64);
+      const baseSlug = clean || 'cv-ung-tuyen';
+      return docId ? `${baseSlug}-${docId}` : baseSlug;
+    }
 
     function showStudioShareMsg(text, isError = false) {
       if (!shareStatusMsg) return;
@@ -5615,14 +5633,75 @@
     }
 
     function syncStudioShareOpenLink() {
-      if (!linkOpenShare || !inpShareSlug) return;
-      const slug = inpShareSlug.value.trim();
-      const isPub = chkSharePublic && chkSharePublic.checked;
-      if (isPub && slug) {
-        linkOpenShare.href = `/cv/p/${encodeURIComponent(slug)}`;
-        linkOpenShare.style.display = 'inline-flex';
-      } else {
-        linkOpenShare.style.display = 'none';
+      const slug = (inpShareSlug?.value || '').trim();
+      const isPub = !!(chkSharePublic && chkSharePublic.checked);
+      if (linkOpenShare) {
+        if (isPub && slug) {
+          linkOpenShare.href = `/cv/p/${encodeURIComponent(slug)}`;
+          linkOpenShare.style.display = 'inline-flex';
+        } else {
+          linkOpenShare.style.display = 'none';
+        }
+      }
+      if (linkGoProfile) {
+        linkGoProfile.style.display = isPub ? 'inline-flex' : 'none';
+      }
+      if (btnQuickPublish) {
+        if (isPub) {
+          btnQuickPublish.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i>Đã có trên Hồ sơ';
+          btnQuickPublish.classList.remove('btn-success');
+          btnQuickPublish.classList.add('btn-outline-success');
+        } else {
+          btnQuickPublish.innerHTML = '<i class="fa-solid fa-rocket me-1"></i>Đưa lên Hồ sơ (1 chạm)';
+          btnQuickPublish.classList.remove('btn-outline-success');
+          btnQuickPublish.classList.add('btn-success');
+        }
+      }
+    }
+
+    async function saveStudioShareSettings(forcePublic = null, successText = 'Đã lưu cài đặt chia sẻ CV trực tuyến!') {
+      const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+      if (!docId) return;
+      const targetPublic = forcePublic !== null ? !!forcePublic : !!(chkSharePublic && chkSharePublic.checked);
+      if (targetPublic && inpShareSlug && !inpShareSlug.value.trim()) {
+        inpShareSlug.value = buildAutoSlugFromTitle();
+      }
+      if (btnSaveShare) btnSaveShare.disabled = true;
+      if (btnQuickPublish) btnQuickPublish.disabled = true;
+      try {
+        if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+          await saveDocumentToServer(false);
+        }
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const res = await fetch('/Resume/UpdateShareSettings', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'RequestVerificationToken': csrfToken
+          },
+          body: JSON.stringify({
+            resumeId: Number(docId),
+            isPublic: targetPublic,
+            slug: (inpShareSlug?.value || '').trim() || null,
+            allowSearchIndexing: !!(chkShareIndex && chkShareIndex.checked),
+            passcodeAction: 'keep'
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          throw new Error(data.message || 'Không thể lưu cài đặt chia sẻ.');
+        }
+        const updated = data.data || data;
+        if (inpShareSlug && updated.slug) inpShareSlug.value = updated.slug;
+        if (chkSharePublic && typeof updated.isPublic === 'boolean') chkSharePublic.checked = updated.isPublic;
+        else if (chkSharePublic) chkSharePublic.checked = targetPublic;
+        syncStudioShareOpenLink();
+        showStudioShareMsg(successText, false);
+      } catch (err) {
+        showStudioShareMsg(err.message || 'Có lỗi khi lưu cài đặt chia sẻ.', true);
+      } finally {
+        if (btnSaveShare) btnSaveShare.disabled = false;
+        if (btnQuickPublish) btnQuickPublish.disabled = false;
       }
     }
 
@@ -5657,48 +5736,21 @@
     if (btnCloseShareBackup && modalShareBackup) {
       btnCloseShareBackup.addEventListener('click', () => { modalShareBackup.style.display = 'none'; });
     }
-    if (chkSharePublic) chkSharePublic.addEventListener('change', syncStudioShareOpenLink);
+    if (chkSharePublic) {
+      chkSharePublic.addEventListener('change', () => {
+        if (chkSharePublic.checked && inpShareSlug && !inpShareSlug.value.trim()) {
+          inpShareSlug.value = buildAutoSlugFromTitle();
+        }
+        syncStudioShareOpenLink();
+      });
+    }
     if (inpShareSlug) inpShareSlug.addEventListener('input', syncStudioShareOpenLink);
 
     if (btnSaveShare) {
-      btnSaveShare.addEventListener('click', async () => {
-        const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
-        if (!docId) return;
-        btnSaveShare.disabled = true;
-        try {
-          if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
-            await saveDocumentToServer(false);
-          }
-          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-          const res = await fetch('/Resume/UpdateShareSettings', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'RequestVerificationToken': csrfToken
-            },
-            body: JSON.stringify({
-              resumeId: Number(docId),
-              isPublic: !!(chkSharePublic && chkSharePublic.checked),
-              slug: (inpShareSlug?.value || '').trim() || null,
-              allowSearchIndexing: !!(chkShareIndex && chkShareIndex.checked),
-              passcodeAction: 'keep'
-            })
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || data.success === false) {
-            throw new Error(data.message || 'Không thể lưu cài đặt chia sẻ.');
-          }
-          const updated = data.data || data;
-          if (inpShareSlug && updated.slug) inpShareSlug.value = updated.slug;
-          if (chkSharePublic && typeof updated.isPublic === 'boolean') chkSharePublic.checked = updated.isPublic;
-          syncStudioShareOpenLink();
-          showStudioShareMsg('Đã lưu cài đặt chia sẻ CV trực tuyến!', false);
-        } catch (err) {
-          showStudioShareMsg(err.message || 'Lỗi khi lưu cài đặt chia sẻ.', true);
-        } finally {
-          btnSaveShare.disabled = false;
-        }
-      });
+      btnSaveShare.addEventListener('click', () => saveStudioShareSettings(null, 'Đã lưu cài đặt chia sẻ CV trực tuyến!'));
+    }
+    if (btnQuickPublish) {
+      btnQuickPublish.addEventListener('click', () => saveStudioShareSettings(true, 'Đã tự tạo đường dẫn và đưa CV lên Hồ sơ cá nhân (/Account/Profile?t=cv)!'));
     }
 
     if (btnCopyShareLink) {

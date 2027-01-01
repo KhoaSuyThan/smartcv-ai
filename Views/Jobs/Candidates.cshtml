@@ -533,6 +533,16 @@
                                                     <i class="fas fa-star me-1"></i> Tiềm năng
                                                 </button>
                                             }
+                                            else if (app.Status == "Reviewing")
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-secondary rounded-pill fw-bold js-demote-potential"
+                                                        data-app-id="@app.ApplicationID"
+                                                        data-candidate="@candName"
+                                                        title="Bỏ đánh dấu Tiềm năng, đưa về Chờ xử lý">
+                                                    <i class="far fa-star me-1"></i> Bỏ tiềm năng
+                                                </button>
+                                            }
 
                                             @if (app.Status == "Pending" || app.Status == "Reviewing")
                                             {
@@ -653,6 +663,14 @@
                                             <a href="/Jobs/PreviewCV?applicationId=@app.ApplicationID" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill fw-bold hover-primary">
                                                 <i class="fas fa-eye me-1"></i> Xem CV
                                             </a>
+
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger rounded-pill fw-bold js-delete-app-demo"
+                                                    data-app-id="@app.ApplicationID"
+                                                    data-candidate="@candName"
+                                                    title="Hủy / Xóa đơn ứng tuyển này (reset demo)">
+                                                <i class="fas fa-trash-alt"></i>
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>
@@ -2010,6 +2028,11 @@
                 quickUpdateStatus(promoteBtn.dataset.appId, 'Reviewing');
                 return;
             }
+            const demoteBtn = e.target.closest('.js-demote-potential');
+            if (demoteBtn) {
+                quickUpdateStatus(demoteBtn.dataset.appId, 'Pending');
+                return;
+            }
             const schedBtn = e.target.closest('.js-open-schedule');
             if (schedBtn) {
                 openApproveActionModal(schedBtn.dataset.appId, schedBtn.dataset.candidate || 'Ứng viên');
@@ -2175,7 +2198,11 @@
     });
 
     async function quickUpdateStatus(applicationId, newStatus) {
-        if (newStatus !== 'Reviewing') {
+        if (newStatus === 'Pending') {
+            if (!confirm('Bỏ đánh dấu Tiềm năng và đưa ứng viên về Chờ xử lý?')) {
+                return;
+            }
+        } else if (newStatus !== 'Reviewing') {
             const label = newStatus === 'Accepted' ? 'DUYỆT' : 'TỪ CHỐI';
             if (!confirm(`Bạn có chắc muốn ${label} ứng viên này?`)) {
                 return;
@@ -2860,3 +2887,47 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('click', async function (e) {
+        const delBtn = e.target.closest('.js-delete-app-demo');
+        if (!delBtn) return;
+        e.preventDefault();
+        const appId = parseInt(delBtn.dataset.appId || '0', 10);
+        const candName = delBtn.dataset.candidate || 'ứng viên này';
+        if (!appId) return;
+
+        const ok = window.Swal
+            ? (await window.Swal.fire({
+                icon: 'warning',
+                title: 'Xóa đơn ứng tuyển?',
+                text: `Hủy và xóa đơn của "${candName}" để dễ demo lại.`,
+                showCancelButton: true,
+                confirmButtonText: 'Xóa đơn',
+                cancelButtonText: 'Giữ lại',
+                confirmButtonColor: '#dc2626'
+            })).isConfirmed
+            : confirm(`Xóa đơn ứng tuyển của "${candName}"?`);
+        if (!ok) return;
+
+        delBtn.disabled = true;
+        try {
+            const resp = await fetch('/Jobs/QuickCancelApplication', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ApplicationId: appId })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (data.success) {
+                location.reload();
+            } else {
+                delBtn.disabled = false;
+                if (window.Swal) window.Swal.fire({ icon: 'error', title: 'Không thể xóa', text: data.message || 'Thao tác thất bại.' });
+                else alert(data.message || 'Không thể xóa.');
+            }
+        } catch {
+            delBtn.disabled = false;
+            alert('Lỗi kết nối máy chủ.');
+        }
+    });
+</script>

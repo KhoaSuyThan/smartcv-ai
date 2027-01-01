@@ -836,10 +836,11 @@ namespace DoAnCS.Controllers
 
                 await _context.SaveChangesAsync();
 
-                // Đồng bộ 2 chiều SMARTCV-72: cập nhật ngược 4 liên kết IT & Địa chỉ sang Kho cá nhân (UserProfileBlocks)
+                // Đồng bộ 2 chiều SMARTCV-72: cập nhật 4 liên kết IT, Địa chỉ, Kỹ năng & Ảnh đại diện sang Kho cá nhân (UserProfileBlocks)
                 if (user.Role != "Admin")
                 {
-                    await ProfileContactLinksHelper.SyncFromUserProfileToVaultAsync(_context, user);
+                    string uploadsRoot = AppRuntimeHelper.GetUploadsFolder(_config, _webHostEnvironment.ContentRootPath);
+                    await ProfileContactLinksHelper.SyncFromUserProfileToVaultAsync(_context, user, default, uploadsRoot);
                 }
 
                 // Cập nhật lại Claims để Header/Sidebar hiện tên mới ngay lập tức

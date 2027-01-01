@@ -285,7 +285,7 @@
         </div>
         <div class="mb-2">
           <div style="font-size:12px; font-weight:700;" class="text-success"><i class="fa-solid fa-quote-left me-1"></i>Kỹ năng phù hợp kèm trích dẫn nguyên văn từ CV</div>
-          <div class="mt-1 d-flex flex-column gap-1">${evHtml}</div>
+          <div class="ats-evidence-grid mt-1">${evHtml}</div>
         </div>
         <div class="mb-2">
           <div style="font-size:12px; font-weight:700;" class="text-danger"><i class="fa-solid fa-circle-xmark me-1"></i>Kỹ năng còn thiếu so với JD</div>

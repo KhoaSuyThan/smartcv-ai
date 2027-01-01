@@ -17,12 +17,19 @@
     .ea-shell { min-height: 100vh; background: #f1f5f9; padding-bottom: 84px; }
     .ea-topbar { background: #0f172a; color: #fff; padding: 0.72rem 1.25rem; position: sticky; top: 0; z-index: 1040; border-bottom: 2px solid #1e293b; }
     .ea-card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; box-shadow: 0 2px 10px rgba(15, 23, 42, .05); color: #0f172a; }
-    .ea-code-box { background: #0f172a; color: #e2e8f0; border-radius: 10px; overflow: hidden; border: 1px solid #334155; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.84rem; }
-    .ea-code-line { display: flex; align-items: stretch; padding: 0.24rem 0.65rem; cursor: pointer; border-left: 3px solid transparent; transition: background .12s; }
+    .ea-code-box { background: #1e1e1e; color: #d4d4d4; border-radius: 10px; overflow-x: auto; overflow-y: hidden; border: 1px solid #334155; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; line-height: 1.55; }
+    .ea-code-line { display: flex; align-items: flex-start; padding: 0.18rem 0.75rem; cursor: pointer; border-left: 3px solid transparent; transition: background .12s; }
     .ea-code-line:hover { background: rgba(56, 189, 248, .12); }
     .ea-code-line.selected-bug { background: rgba(239, 68, 68, .28); border-left-color: #ef4444; }
-    .ea-line-no { width: 42px; flex-shrink: 0; color: #94a3b8; user-select: none; text-align: right; padding-right: 12px; }
-    .ea-line-txt { white-space: pre; overflow-x: auto; flex: 1; }
+    .ea-line-no { width: 42px; flex-shrink: 0; color: #858585; user-select: none; text-align: right; padding-right: 12px; }
+    .ea-line-txt { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; flex: 1; min-width: 0; }
+    /* Tô màu cú pháp kiểu VS Code Dark+ (100% offline) */
+    .ea-tok-comment { color: #6a9955; font-style: italic; }
+    .ea-tok-string { color: #ce9178; }
+    .ea-tok-kw { color: #569cd6; font-weight: 600; }
+    .ea-tok-type { color: #4ec9b0; }
+    .ea-tok-num { color: #b5cea8; }
+    .ea-tok-fn { color: #dcdcaa; }
     .ea-proctor-pip { position: fixed; right: 18px; bottom: 18px; width: 232px; background: #0f172a; border: 2px solid #334155; border-radius: 12px; overflow: hidden; z-index: 1060; box-shadow: 0 12px 30px rgba(15, 23, 42, .35); color: #fff; }
     .ea-proctor-pip.tone-danger { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .35); }
     .ea-proctor-pip.tone-warning { border-color: #f59e0b; }
@@ -343,6 +350,30 @@
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Bộ tô màu cú pháp 1 lượt (VS Code Dark+, chạy offline, chống XSS vì chỉ bọc token trên văn bản gốc đã tách)
+    const EA_CODE_TOKEN_RE = /(\/\/.*$|#(?![a-fA-F0-9]{3,8}\b).*$|\/\*.*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:public|private|protected|internal|static|readonly|const|async|await|return|if|else|for|foreach|while|switch|case|break|continue|new|var|let|function|def|class|interface|struct|enum|void|bool|string|int|long|double|float|decimal|object|null|true|false|try|catch|finally|throw|using|import|from|export|default|SELECT|FROM|WHERE|JOIN|INSERT|UPDATE|DELETE|GROUP|ORDER|BY|AS|AND|OR|NOT|IN|LIKE|LIMIT)\b|\b(?:Task|List|Dictionary|HashSet|IEnumerable|IActionResult|String|Int32|Boolean|CancellationToken|DateTime|Guid|JObject|JArray|Regex|Math|Console|JsonConvert|Enumerable)\b|\b\d+(?:\.\d+)?\b|\b[a-zA-Z_][a-zA-Z0-9_]*(?=\s*\())/g;
+    function highlightCodeLine(raw) {
+        const line = String(raw ?? '');
+        if (!line) return ' ';
+        let out = '';
+        let last = 0;
+        EA_CODE_TOKEN_RE.lastIndex = 0;
+        let m;
+        while ((m = EA_CODE_TOKEN_RE.exec(line)) !== null) {
+            if (m.index > last) out += esc(line.slice(last, m.index));
+            const tok = m[0];
+            let cls = 'ea-tok-fn';
+            if (tok.startsWith('//') || tok.startsWith('/*') || tok.startsWith('#')) cls = 'ea-tok-comment';
+            else if (tok.startsWith('"') || tok.startsWith("'") || tok.startsWith('`')) cls = 'ea-tok-string';
+            else if (/^\d/.test(tok)) cls = 'ea-tok-num';
+            else if (/^(?:Task|List|Dictionary|HashSet|IEnumerable|IActionResult|String|Int32|Boolean|CancellationToken|DateTime|Guid|JObject|JArray|Regex|Math|Console|JsonConvert|Enumerable)$/.test(tok)) cls = 'ea-tok-type';
+            else if (!line.slice(m.index + tok.length).trimStart().startsWith('(')) cls = 'ea-tok-kw';
+            out += `<span class="${cls}">${esc(tok)}</span>`;
+            last = m.index + tok.length;
+        }
+        if (last < line.length) out += esc(line.slice(last));
+        return out;
+    }
     const draftStorageKey = `scv_ea_draft_${assessmentId}`;
 
     // Khôi phục bản nháp câu trả lời từ Server (candidateAnswer) kết hợp sessionStorage (gồm cả vòng đang làm dở)
@@ -979,7 +1010,7 @@
                             ${lines.map((ln, li) => `
                                 <div class="ea-code-line ${ans.selectedBugLine === (li + 1) ? 'selected-bug' : ''}" data-qid="${q.id}" data-line="${li + 1}">
                                     <span class="ea-line-no">${startNo + li}</span>
-                                    <span class="ea-line-txt">${esc(ln)}</span>
+                                    <span class="ea-line-txt">${highlightCodeLine(ln)}</span>
                                 </div>
                             `).join('')}
                         </div>
@@ -1017,7 +1048,7 @@
                             <span class="text-info fw-bold"><i class="fab fa-github me-1"></i>${esc(p.filePath || '')} (${esc(p.lineRange || '')}) ${p.commitShaShort ? '@@' + esc(p.commitShaShort) : ''}</span>
                             <span class="text-secondary">Mã nguồn thật từ GitHub của bạn</span>
                         </div>
-                        <pre class="m-0 p-3 text-light" style="max-height:210px;overflow:auto;"><code>${esc(p.codeSnippet)}</code></pre>
+                        <pre class="m-0 p-3" style="max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word;"><code>${String(p.codeSnippet || '').split('\n').map(highlightCodeLine).join('\n')}</code></pre>
                     </div>
                 ` : '';
                 bodyHtml = `

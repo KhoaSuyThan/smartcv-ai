@@ -28,12 +28,15 @@
     flex-direction: column;
     overflow: hidden;
     border: 1px solid #e2e8f0;
-    transition: width 0.2s ease, max-width 0.2s ease, height 0.2s ease;
+    transition: width 0.2s ease, max-width 0.2s ease, height 0.2s ease, max-height 0.2s ease;
 }
 
+/* Bù tỷ lệ html { zoom: 80% } để khi bấm Mở rộng sẽ nở kín cả chiều ngang lẫn chiều cao màn hình thật */
 .scv-git-dialog.is-modal-expanded {
-    width: min(1520px, 96vw) !important;
-    height: 93vh;
+    width: min(1760px, 118vw) !important;
+    max-width: 122vw !important;
+    height: 118vh !important;
+    max-height: 120vh !important;
 }
 
 .scv-git-header {

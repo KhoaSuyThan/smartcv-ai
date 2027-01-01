@@ -1562,6 +1562,123 @@ namespace DoAnCS.Controllers
             }
         }
 
+        private bool IsLocalDemoHost()
+        {
+            if (User.IsInRole("Admin")) return true;
+            var host = Request?.Host.Host ?? string.Empty;
+            return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Hủy / xóa nhanh đơn ứng tuyển (phục vụ nút Hủy nhanh trên /Home/Jobs và nút Xóa demo trên /Jobs/Candidates).
+        /// Chỉ cho phép hủy đơn đã xử lý (Accepted/Rejected/Interviewing/Offered) trên Localhost hoặc tài khoản Admin.
+        /// </summary>
+        [HttpPost]
+        [Authorize(Roles = "User,Recruiter,Admin")]
+        public async Task<IActionResult> QuickCancelApplication([FromBody] QuickCancelApplicationRequest request)
+        {
+            try
+            {
+                var userId = CurrentUserId;
+                if (userId == 0) return Json(new { success = false, message = "Hết phiên đăng nhập." });
+
+                Application? application = null;
+                if (request.ApplicationId.HasValue && request.ApplicationId.Value > 0)
+                {
+                    application = await _context.Applications
+                        .Include(a => a.Resume)
+                        .Include(a => a.Job)
+                        .FirstOrDefaultAsync(a => a.ApplicationID == request.ApplicationId.Value);
+                }
+                else if (request.JobId.HasValue && request.JobId.Value > 0)
+                {
+                    application = await _context.Applications
+                        .Include(a => a.Resume)
+                        .Include(a => a.Job)
+                        .Where(a => a.JobID == request.JobId.Value && a.Resume != null && a.Resume.UserID == userId)
+                        .OrderByDescending(a => a.AppliedAt)
+                        .FirstOrDefaultAsync();
+                }
+
+                if (application == null)
+                    return Json(new { success = false, message = "Không tìm thấy đơn ứng tuyển." });
+
+                bool isAdmin = User.IsInRole("Admin");
+                bool isOwnerCandidate = application.Resume != null && application.Resume.UserID == userId;
+                bool isOwnerRecruiter = false;
+                if (User.IsInRole("Recruiter") && application.Job != null)
+                {
+                    var companyId = await _context.Users
+                        .Where(u => u.UserID == userId)
+                        .Select(u => u.CompanyID)
+                        .FirstOrDefaultAsync();
+                    isOwnerRecruiter = companyId.HasValue && application.Job.CompanyID == companyId.Value;
+                }
+
+                if (!isAdmin && !isOwnerCandidate && !isOwnerRecruiter)
+                    return Json(new { success = false, message = "Bạn không có quyền hủy đơn ứng tuyển này." });
+
+                bool isProcessed = application.Status != "Pending" && application.Status != "Reviewing";
+                if (isProcessed && !IsLocalDemoHost())
+                    return Json(new { success = false, message = "Không thể hủy đơn đã xử lý trên môi trường thật." });
+
+                int appId = application.ApplicationID;
+
+                // Ngắt liên kết các bảng có FK NO ACTION trỏ tới Applications
+                var linkedTrackers = await _context.ApplicationTrackers
+                    .Where(t => t.ApplicationID == appId)
+                    .ToListAsync();
+                foreach (var tracker in linkedTrackers)
+                {
+                    tracker.ApplicationID = null;
+                    tracker.LastSyncedOfficialStatus = null;
+                    tracker.UpdatedAt = DateTime.Now;
+                }
+
+                var linkedEvents = await _context.CandidateInterviewEvents
+                    .Include(e => e.SourceSchedule)
+                    .Where(e => e.SourceSchedule != null && e.SourceSchedule.ApplicationID == appId)
+                    .ToListAsync();
+                foreach (var ev in linkedEvents)
+                {
+                    ev.SourceScheduleID = null;
+                    ev.SourceType = "Personal";
+                }
+
+                var linkedGit = await _context.GitEvaluations
+                    .Where(g => g.ApplicationId == appId)
+                    .ToListAsync();
+                foreach (var g in linkedGit) g.ApplicationId = null;
+
+                var linkedAssessments = await _context.EnterpriseAssessments
+                    .Where(e => e.ApplicationID == appId)
+                    .ToListAsync();
+                foreach (var ea in linkedAssessments) ea.ApplicationID = null;
+
+                var linkedSchedules = await _context.InterviewSchedules
+                    .Where(s => s.ApplicationID == appId)
+                    .ToListAsync();
+                if (linkedSchedules.Count > 0) _context.InterviewSchedules.RemoveRange(linkedSchedules);
+
+                var linkedOffers = await _context.JobOffers
+                    .Where(o => o.ApplicationID == appId)
+                    .ToListAsync();
+                if (linkedOffers.Count > 0) _context.JobOffers.RemoveRange(linkedOffers);
+
+                _context.Applications.Remove(application);
+                await _context.SaveChangesAsync();
+
+                return Json(new { success = true, message = "Đã hủy/xóa đơn ứng tuyển thành công." });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Lỗi QuickCancelApplication: " + ex.Message);
+                return Json(new { success = false, message = "Không thể xóa đơn ứng tuyển: " + ex.Message });
+            }
+        }
+
         // Đồng bộ tự động thẻ Kanban của ứng viên khi trạng thái đơn ứng tuyển thay đổi
         private async Task SyncTrackerForApplicationAsync(Application application, int applicantUserId, string note)
         {
@@ -1625,6 +1742,12 @@ namespace DoAnCS.Controllers
         public int JobId { get; set; }
         public int ResumeId { get; set; }
         public string? ScreeningAnswersJson { get; set; }
+    }
+
+    public class QuickCancelApplicationRequest
+    {
+        public int? ApplicationId { get; set; }
+        public int? JobId { get; set; }
     }
 
     public class SkillStat

@@ -33,6 +33,10 @@ namespace DoAnCS.Services
         public const string ContactLinksCategory = "contact_links";
         public const string AvatarCategory = "avatar";
         public const string LegacyAvatarCategory = "profile_avatar";
+        public const string SkillCategory = "skill";
+        public const string AccountProfileSourceTag = "account_profile";
+        public const string SyncedAvatarTitle = "Ảnh đại diện hồ sơ";
+        public const string SyncedSkillTitle = "Kỹ năng từ Hồ sơ cá nhân";
 
         public static string NormalizeOptionalUrl(string? raw, int maxLen = 300)
         {
@@ -255,12 +259,244 @@ namespace DoAnCS.Services
         }
 
         /// <summary>
-        /// Đồng bộ ngược từ trang /Account/Profile -> bảng UserProfileBlocks ('contact_links').
+        /// Tách chuỗi kỹ năng (phẩy, chấm phẩy hoặc xuống dòng) thành danh sách không trùng lặp để lưu vào Kho cá nhân.
+        /// </summary>
+        public static List<string> ParseSkillsList(string? rawSkills)
+        {
+            if (string.IsNullOrWhiteSpace(rawSkills))
+                return new List<string>();
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result = new List<string>();
+            var tokens = rawSkills.Split(new[] { "\r\n", "\n", ",", ";" }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var raw in tokens)
+            {
+                string clean = Regex.Replace(raw.Trim(), @"^[•\-*]\s*", "").Trim();
+                if (clean.Length == 0 || clean.Length > 100) continue;
+                if (seen.Add(clean))
+                    result.Add(clean);
+            }
+            return result;
+        }
+
+        private static bool IsSyncedFromAccountProfile(string? contentJson)
+        {
+            if (string.IsNullOrWhiteSpace(contentJson)) return false;
+            try
+            {
+                var jo = JObject.Parse(contentJson);
+                return string.Equals(jo["source"]?.ToString(), AccountProfileSourceTag, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void TryDeleteProfileAvatarFile(string profileAvatarsDir, string? contentJson)
+        {
+            if (string.IsNullOrWhiteSpace(contentJson)) return;
+            try
+            {
+                var jo = JObject.Parse(contentJson);
+                string fileName = System.IO.Path.GetFileName(jo["fileName"]?.ToString() ?? string.Empty);
+                if (!string.IsNullOrEmpty(fileName) &&
+                    FileSecurityHelper.TryResolveSafePath(profileAvatarsDir, fileName, out string fullPath) &&
+                    System.IO.File.Exists(fullPath))
+                {
+                    System.IO.File.Delete(fullPath);
+                }
+            }
+            catch
+            {
+                // Bỏ qua lỗi dọn tệp cũ để không chặn thao tác lưu hồ sơ
+            }
+        }
+
+        /// <summary>
+        /// Đồng bộ ngược ảnh đại diện từ Users.AvatarUrl (thư mục /avt) sang Kho cá nhân (profile-avatars).
+        /// Chỉ cập nhật/xóa đúng block ảnh có nguồn account_profile, không đụng ảnh CV user tự tải riêng.
+        /// </summary>
+        public static async Task<bool> SyncAvatarFromUserProfileAsync(
+            AppDbContext db,
+            User user,
+            string? uploadsRoot,
+            CancellationToken ct = default)
+        {
+            if (user == null || user.UserID <= 0 || string.IsNullOrWhiteSpace(uploadsRoot))
+                return false;
+
+            string profileAvatarsDir = System.IO.Path.Combine(uploadsRoot, "profile-avatars");
+            System.IO.Directory.CreateDirectory(profileAvatarsDir);
+
+            var avatars = await db.UserProfileBlocks
+                .Where(b => b.UserID == user.UserID && (b.Category == AvatarCategory || b.Category == LegacyAvatarCategory))
+                .OrderByDescending(b => b.IsDefault)
+                .ThenByDescending(b => b.UpdatedAt)
+                .ToListAsync(ct);
+
+            var syncedBlock = avatars.FirstOrDefault(b =>
+                string.Equals(b.Title, SyncedAvatarTitle, StringComparison.OrdinalIgnoreCase) ||
+                IsSyncedFromAccountProfile(b.ContentJson));
+
+            // Nếu người dùng đã xóa ảnh đại diện trên /Account/Profile -> xóa block đồng bộ tương ứng
+            if (string.IsNullOrWhiteSpace(user.AvatarUrl))
+            {
+                if (syncedBlock == null) return false;
+                TryDeleteProfileAvatarFile(profileAvatarsDir, syncedBlock.ContentJson);
+                db.UserProfileBlocks.Remove(syncedBlock);
+                await db.SaveChangesAsync(ct);
+                return true;
+            }
+
+            // Chỉ copy các tệp cục bộ nằm an toàn trong thư mục uploads/avt
+            if (!user.AvatarUrl.StartsWith("/avt/", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string avtDir = System.IO.Path.Combine(uploadsRoot, "avt");
+            string sourceFileName = System.IO.Path.GetFileName(user.AvatarUrl);
+            if (!FileSecurityHelper.TryResolveSafePath(avtDir, sourceFileName, out string sourcePath) ||
+                !System.IO.File.Exists(sourcePath))
+            {
+                return false;
+            }
+
+            // Nếu đã đồng bộ đúng file nguồn này rồi thì bỏ qua để tránh copy lặp
+            if (syncedBlock != null && !string.IsNullOrWhiteSpace(syncedBlock.ContentJson))
+            {
+                try
+                {
+                    var prev = JObject.Parse(syncedBlock.ContentJson);
+                    if (string.Equals(prev["sourceAvatarFile"]?.ToString(), sourceFileName, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+                catch { }
+            }
+
+            // Giữ giới hạn tối đa 3 ảnh trong Kho cá nhân
+            if (syncedBlock == null && avatars.Count >= 3)
+                return false;
+
+            string ext = System.IO.Path.GetExtension(sourceFileName).ToLowerInvariant();
+            string mime = ext switch
+            {
+                ".png" => "image/png",
+                ".webp" => "image/webp",
+                ".gif" => "image/gif",
+                ".bmp" => "image/bmp",
+                ".avif" => "image/avif",
+                _ => "image/jpeg"
+            };
+
+            string copiedName = $"avatar_{user.UserID}_profile_{Guid.NewGuid():N}{(string.IsNullOrEmpty(ext) ? ".jpg" : ext)}";
+            string destPath = System.IO.Path.Combine(profileAvatarsDir, copiedName);
+            System.IO.File.Copy(sourcePath, destPath, overwrite: true);
+
+            string newJson = JsonConvert.SerializeObject(new
+            {
+                fileName = copiedName,
+                mimeType = mime,
+                source = AccountProfileSourceTag,
+                sourceAvatarFile = sourceFileName
+            });
+
+            if (syncedBlock != null)
+            {
+                TryDeleteProfileAvatarFile(profileAvatarsDir, syncedBlock.ContentJson);
+                syncedBlock.Title = SyncedAvatarTitle;
+                syncedBlock.ContentJson = newJson;
+                syncedBlock.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                bool makeDefault = avatars.All(a => !a.IsDefault);
+                db.UserProfileBlocks.Add(new UserProfileBlock
+                {
+                    UserID = user.UserID,
+                    Category = AvatarCategory,
+                    Title = SyncedAvatarTitle,
+                    ContentJson = newJson,
+                    IsDefault = makeDefault,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+            }
+
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+
+        /// <summary>
+        /// Đồng bộ kỹ năng từ Users.Skills sang UserProfileBlocks (Category = 'skill').
+        /// Không đụng vào các khối kỹ năng người dùng tự tạo riêng cho từng CV.
+        /// </summary>
+        public static async Task<bool> SyncSkillsFromUserProfileAsync(
+            AppDbContext db,
+            User user,
+            CancellationToken ct = default)
+        {
+            if (user == null || user.UserID <= 0) return false;
+
+            var skills = ParseSkillsList(user.Skills);
+            var existingSkills = await db.UserProfileBlocks
+                .Where(b => b.UserID == user.UserID && b.Category == SkillCategory)
+                .OrderByDescending(b => b.Id)
+                .ToListAsync(ct);
+
+            var syncedBlock = existingSkills.FirstOrDefault(b =>
+                IsSyncedFromAccountProfile(b.ContentJson) ||
+                string.Equals(b.Title, SyncedSkillTitle, StringComparison.OrdinalIgnoreCase));
+
+            if (skills.Count == 0)
+            {
+                if (syncedBlock == null) return false;
+                db.UserProfileBlocks.Remove(syncedBlock);
+                await db.SaveChangesAsync(ct);
+                return true;
+            }
+
+            string descLines = string.Join("\n", skills.Select(s => "• " + s));
+            string metaJson = JsonConvert.SerializeObject(new { source = AccountProfileSourceTag });
+
+            if (syncedBlock != null)
+            {
+                if (string.Equals(syncedBlock.DescriptionHtml, descLines, StringComparison.Ordinal))
+                    return false;
+                syncedBlock.Title = SyncedSkillTitle;
+                syncedBlock.DescriptionHtml = descLines;
+                syncedBlock.ContentJson = metaJson;
+                syncedBlock.UpdatedAt = DateTime.UtcNow;
+            }
+            else
+            {
+                bool makeDefault = existingSkills.All(b => !b.IsDefault);
+                db.UserProfileBlocks.Add(new UserProfileBlock
+                {
+                    UserID = user.UserID,
+                    Category = SkillCategory,
+                    Title = SyncedSkillTitle,
+                    DescriptionHtml = descLines,
+                    ContentJson = metaJson,
+                    IsDefault = makeDefault,
+                    DisplayOrder = 0,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+            }
+
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+
+        /// <summary>
+        /// Đồng bộ ngược từ trang /Account/Profile -> bảng UserProfileBlocks
+        /// (4 liên kết IT + Địa chỉ, Kỹ năng và Ảnh đại diện nếu truyền uploadsRoot).
         /// </summary>
         public static async Task SyncFromUserProfileToVaultAsync(
             AppDbContext db,
             User user,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            string? uploadsRoot = null)
         {
             if (user == null || user.UserID <= 0) return;
 
@@ -299,6 +535,13 @@ namespace DoAnCS.Services
             }
 
             await db.SaveChangesAsync(ct);
+
+            // Đồng bộ tiếp Kỹ năng & Ảnh đại diện từ Hồ sơ người dùng sang Kho cá nhân
+            await SyncSkillsFromUserProfileAsync(db, user, ct);
+            if (!string.IsNullOrWhiteSpace(uploadsRoot))
+            {
+                await SyncAvatarFromUserProfileAsync(db, user, uploadsRoot, ct);
+            }
         }
 
         /// <summary>
