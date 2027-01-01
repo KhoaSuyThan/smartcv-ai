@@ -9,10 +9,12 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using DoAnCS.Data;
 using DoAnCS.Hubs;
 using DoAnCS.Models;
 using DoAnCS.Models.Dtos;
+using DoAnCS.Models.ViewModels;
 using DoAnCS.Services;
 
 namespace DoAnCS.Controllers
@@ -25,6 +27,9 @@ namespace DoAnCS.Controllers
         private readonly IOllamaService _ollamaService;
         private readonly IFillerWordAnalysisService _fillerAnalysisService;
         private readonly ISpeechWpmService _speechWpmService;
+        private readonly IEmotionDeliveryService _emotionDeliveryService;
+        private readonly IInterviewEmotionConfigService _emotionConfigService;
+        private readonly IInterviewConfigService? _interviewConfigService;
         private readonly IAiQuotaService _aiQuotaService;
         private readonly IInterviewQuestionBankService _questionBankService;
         private readonly IHubContext<UserSessionHub> _hubContext;
@@ -32,6 +37,9 @@ namespace DoAnCS.Controllers
         private readonly ICvParsingService _cvParsingService;
         private readonly IWebHostEnvironment _env;
         private readonly IConfiguration _config;
+        private readonly IMemoryCache? _cache;
+        private readonly InterviewAiBackgroundService? _interviewAiBg;
+        private readonly IAdaptiveLevelService? _adaptiveLevelService;
 
         public InterviewController(
             AppDbContext context,
@@ -39,19 +47,28 @@ namespace DoAnCS.Controllers
             IOllamaService ollamaService,
             IFillerWordAnalysisService fillerAnalysisService,
             ISpeechWpmService speechWpmService,
+            IEmotionDeliveryService emotionDeliveryService,
+            IInterviewEmotionConfigService emotionConfigService,
             IAiQuotaService aiQuotaService,
             IInterviewQuestionBankService questionBankService,
             IHubContext<UserSessionHub> hubContext,
             IResumeDataExtractor resumeDataExtractor,
             ICvParsingService cvParsingService,
             IWebHostEnvironment env,
-            IConfiguration config)
+            IConfiguration config,
+            IInterviewConfigService? interviewConfigService = null,
+            IMemoryCache? cache = null,
+            InterviewAiBackgroundService? interviewAiBg = null,
+            IAdaptiveLevelService? adaptiveLevelService = null)
         {
             _context = context;
             _aiService = aiService;
             _ollamaService = ollamaService;
             _fillerAnalysisService = fillerAnalysisService;
             _speechWpmService = speechWpmService;
+            _emotionDeliveryService = emotionDeliveryService;
+            _emotionConfigService = emotionConfigService;
+            _interviewConfigService = interviewConfigService;
             _aiQuotaService = aiQuotaService;
             _questionBankService = questionBankService;
             _hubContext = hubContext;
@@ -59,6 +76,22 @@ namespace DoAnCS.Controllers
             _cvParsingService = cvParsingService;
             _env = env;
             _config = config;
+            _cache = cache;
+            _interviewAiBg = interviewAiBg;
+            _adaptiveLevelService = adaptiveLevelService;
+        }
+
+        private async Task<InterviewConfig> GetInterviewConfigAsync()
+        {
+            if (_interviewConfigService != null)
+            {
+                return await _interviewConfigService.GetAsync();
+            }
+            return new InterviewConfig
+            {
+                Id = 1,
+                EnableEmotionTracking = _emotionConfigService.IsEmotionTrackingEnabled()
+            };
         }
 
         /// <summary>
@@ -310,10 +343,11 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // Lấy thông tin user để kiểm tra Pro
+            // Lấy thông tin user để kiểm tra Pro & cấu hình phỏng vấn động từ Admin Tab 3
             var user = await _context.Users.FindAsync(userId);
             bool isPro = user != null && user.IsPro;
-            int maxDailySessions = isPro ? 5 : 3;
+            var ivCfg = await GetInterviewConfigAsync();
+            int maxDailySessions = ivCfg.DailySessionLimit;
 
             // Đếm số lượt phỏng vấn tự do đã thực hiện trong ngày hôm nay (tổng cả 2 loại Tự luận và Trắc nghiệm)
             var today = DateTime.Today;
@@ -386,6 +420,45 @@ namespace DoAnCS.Controllers
             ViewBag.SelectedResumeId = selectedResumeId;
             // Đồng bộ trạng thái mặc định công tắc Dự phòng Cloud AI (Groq) từ /Admin/GeminiConfig
             ViewBag.DefaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
+            ViewBag.InterviewConfig = ivCfg;
+            ViewBag.EnableEmotionTracking = ivCfg.EnableEmotionTracking;
+            ViewBag.PassThresholdPercent = ivCfg.PassThresholdPercent;
+
+            // Nạp lịch sử & bộ đếm Phiên phỏng vấn 2 vòng hôm nay (Multi-Round)
+            var recentRuns = new List<InterviewRun>();
+            int todayRunsCount = 0;
+            try
+            {
+                recentRuns = await _context.InterviewRuns
+                    .AsNoTracking()
+                    .Where(r => r.UserID == userId)
+                    .OrderByDescending(r => r.StartedAt)
+                    .Take(10)
+                    .ToListAsync();
+                todayRunsCount = await _context.InterviewRuns
+                    .CountAsync(r => r.UserID == userId && r.StartedAt >= today);
+            }
+            catch { }
+            ViewBag.RecentRuns = recentRuns;
+            ViewBag.TodayRunsCount = todayRunsCount;
+
+            // SMARTCV-81 & SMARTCV-82: Bậc năng lực thích ứng 3 cấp, Lộ trình 7 ngày hợp nhất & Biểu đồ tiến bộ
+            ViewBag.Tracks = _questionBankService.GetTrackOptions().ToList();
+            ViewBag.TotalApprovedBankCount = _questionBankService.TotalPoolCount;
+
+            var trackLevels = _adaptiveLevelService != null
+                ? await _adaptiveLevelService.GetStudentTrackLevelsAsync(userId)
+                : _questionBankService.GetTrackOptions().Select(t => new StudentTrackLevelDto
+                {
+                    TrackKey = t.Key,
+                    TrackLabel = t.Label,
+                    CurrentLevel = 1,
+                    LevelLabel = "Cơ bản"
+                }).ToList();
+            ViewBag.TrackLevels = trackLevels;
+
+            ViewBag.UnifiedRoadmap = await BuildUnifiedStudentRoadmapAsync(userId, recentRuns, ivCfg);
+            ViewBag.ProgressChartPoints = BuildStudentProgressChartPoints(recentRuns, history);
             return View();
         }
 
@@ -396,10 +469,13 @@ namespace DoAnCS.Controllers
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AiApiPolicy")]
-        public async Task<IActionResult> StartPracticeSession(int resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = true, int? durationMinutes = null)
+        public async Task<IActionResult> StartPracticeSession(int? resumeId, int interviewType, int questionCount, int? jobId = null, string targetMode = "cv", bool enableCloudFallback = true, int? durationMinutes = null, string? trackKey = null, byte? targetLevel = null)
         {
             int userId = CurrentUserId;
             bool isZeroAiBankMode = interviewType == 3 || interviewType == 4;
+            targetMode = (targetMode ?? "cv").Trim().ToLowerInvariant();
+            if (targetMode != "cv" && targetMode != "jd" && targetMode != "track")
+                targetMode = "cv";
             // User thường luôn dùng trạng thái công tắc tổng từ /Admin/GeminiConfig; Admin có thể ghi đè tạm ngay tại phòng phỏng vấn
             bool defaultCloudFallback = await _aiService.IsCloudFallbackEnabledAsync();
             bool effectiveCloudFallback = User.IsInRole("Admin") ? enableCloudFallback : defaultCloudFallback;
@@ -410,7 +486,8 @@ namespace DoAnCS.Controllers
                 return RedirectToAction(nameof(Practice));
             }
 
-            // 1. Chỉ áp dụng hạn mức gọi AI & giới hạn lượt/ngày cho chế độ dùng AI (Type 0: STAR, Type 1: Quiz)
+            // 1. Đọc cấu hình phỏng vấn động từ Admin Tab 3 (có hiệu lực tức thì)
+            var ivCfg = await GetInterviewConfigAsync();
             var user = await _context.Users.FindAsync(userId);
             bool isPro = user != null && user.IsPro;
 
@@ -423,7 +500,7 @@ namespace DoAnCS.Controllers
                     return RedirectToAction(nameof(Practice));
                 }
 
-                int maxDailySessions = isPro ? 5 : 3;
+                int maxDailySessions = ivCfg.DailySessionLimit;
                 var today = DateTime.Today;
                 var todaySessionsCount = await _context.InterviewSessions
                     .CountAsync(s => s.UserID == userId &&
@@ -437,26 +514,41 @@ namespace DoAnCS.Controllers
                 }
             }
 
-            // 2. Kiểm tra CV có tồn tại và thuộc về user không
-            var resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId && r.UserID == userId);
-            if (resume == null)
+            // 2. Xác thực CV khi chọn nguồn "Theo CV" hoặc "Theo CV + JD"; nguồn "Theo chuyên ngành" không bắt buộc có CV
+            Resume? resume = null;
+            if (targetMode != "track")
             {
-                TempData["ErrorMessage"] = "Không tìm thấy CV hợp lệ.";
-                return RedirectToAction(nameof(Practice));
+                if (!resumeId.HasValue || resumeId.Value <= 0)
+                {
+                    TempData["ErrorMessage"] = "Vui lòng chọn hồ sơ CV hợp lệ hoặc chuyển sang chế độ Theo chuyên ngành.";
+                    return RedirectToAction(nameof(Practice));
+                }
+
+                resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId.Value && r.UserID == userId);
+                if (resume == null)
+                {
+                    TempData["ErrorMessage"] = "Không tìm thấy CV hợp lệ.";
+                    return RedirectToAction(nameof(Practice));
+                }
+            }
+            else
+            {
+                resumeId = null;
+                jobId = null;
             }
 
             Job? targetJob = null;
             string jobProfessionalContext = "";
 
-            // 3. Phân biệt rõ nguồn phỏng vấn: "Theo CV" hay "Theo JD"
-            if (targetMode == "cv")
+            // 3. Phân biệt rõ 3 nguồn phỏng vấn: "Theo CV" | "Theo CV + JD" | "Theo chuyên ngành"
+            if (targetMode == "cv" || targetMode == "track")
             {
-                // Người dùng chọn "Theo CV": Tuyệt đối KHÔNG tự động tìm hay gán JobID, đề thi 100% bám sát hồ sơ
+                // Tuyệt đối KHÔNG tự động gán JobID khi luyện theo CV hoặc theo Chuyên ngành
                 jobId = null;
             }
             else if (targetMode == "jd")
             {
-                // Người dùng chọn "Theo JD": Bắt buộc phải chọn JD cụ thể và kiểm tra quyền truy cập
+                // Người dùng chọn "Theo CV + JD": Bắt buộc phải chọn JD cụ thể và kiểm tra quyền truy cập
                 if (!jobId.HasValue || jobId.Value <= 0)
                 {
                     TempData["ErrorMessage"] = "Vui lòng chọn một tin tuyển dụng (JD) cụ thể để bắt đầu phỏng vấn.";
@@ -488,85 +580,106 @@ namespace DoAnCS.Controllers
 
                 // Giới hạn ngữ cảnh gửi AI vào chức danh, yêu cầu và nhiệm vụ chuyên môn cần thiết
                 jobProfessionalContext = BuildJobProfessionalContext(targetJob);
-
             }
 
-            // 4. Giới hạn số câu hỏi hợp lệ (phòng ngừa Client gửi sai lệch)
+            // 4. Giới hạn số câu hỏi hợp lệ theo cấu hình động Admin Tab 3 (phòng ngừa Client gửi sai lệch)
             if (interviewType == 0) // STAR
             {
-                int minQ = 3;
-                int maxQ = isPro ? 10 : 5;
-                if (questionCount < minQ || questionCount > maxQ)
-                {
-                    questionCount = minQ;
-                }
+                int minQ = 1;
+                int maxQ = Math.Max(1, ivCfg.StarMaxQuestionCount);
+                questionCount = Math.Clamp(questionCount, minQ, maxQ);
             }
             else if (interviewType == 1) // Trắc nghiệm
             {
                 int minQ = 1;
-                int maxQ = isPro ? 50 : 20;
+                int maxQ = Math.Max(1, ivCfg.QuizMaxQuestionCount);
                 questionCount = Math.Clamp(questionCount, minQ, maxQ);
             }
             else if (interviewType == 3) // Thực chiến Code & Săn lỗi (Zero-AI Bank)
             {
-                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
+                int maxPool = Math.Min(Math.Max(1, ivCfg.CodeMaxQuestionCount), Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
                 questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
             else if (interviewType == 4) // Tình huống Thực tế / Case Study (Zero-AI Bank)
             {
-                int maxPool = Math.Min(30, Math.Max(1, _questionBankService.CaseStudyPoolCount));
+                int maxPool = Math.Min(Math.Max(1, ivCfg.CaseMaxQuestionCount), Math.Max(1, _questionBankService.CaseStudyPoolCount));
                 questionCount = Math.Clamp(questionCount, 1, maxPool);
             }
 
-            // Trích xuất hồ sơ sạch thống nhất cho cả CV Vue, CV Canvas và CV PDF (tự động quét cứu hộ PDF nếu thiếu clean_text)
-            var resumeProfile = await EnsureAndExtractResumeProfileAsync(resume);
-            string effectiveJobTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
-                ? resume.JobTitle.Trim()
-                : (!string.IsNullOrWhiteSpace(resumeProfile.Title) ? resumeProfile.Title.Trim()
-                : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title.Trim() : "Ứng viên chuyên môn"));
+            // Trích xuất ngữ cảnh chuyên môn từ CV (nếu có) hoặc từ Chuyên ngành IT đã chọn
+            var allTracks = _questionBankService.GetTrackOptions();
+            var selectedTrackOpt = allTracks.FirstOrDefault(t => string.Equals(t.Key, trackKey, StringComparison.OrdinalIgnoreCase))
+                ?? allTracks.FirstOrDefault();
 
-            var extractedSkills = resumeProfile.Skills
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
+            CandidateMatchProfile? resumeProfile = null;
+            string effectiveJobTitle;
+            List<string> extractedSkills;
             string cvSummary = "";
-            if (interviewType == 1)
+
+            if (resume != null)
             {
-                // CHẾ ĐỘ TRẮC NGHIỆM: Chỉ truyền Vị trí chuyên môn, Kỹ năng (và trích đoạn chuyên môn đã lọc PII với CV PDF/đa ngành)
-                cvSummary = $"Vị trí chuyên môn: {effectiveJobTitle}. Kỹ năng công nghệ: {string.Join(", ", extractedSkills)}.";
-                if (extractedSkills.Count < 3 && !string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
+                resumeProfile = await EnsureAndExtractResumeProfileAsync(resume);
+                effectiveJobTitle = !string.IsNullOrWhiteSpace(resume.JobTitle)
+                    ? resume.JobTitle.Trim()
+                    : (!string.IsNullOrWhiteSpace(resumeProfile.Title) ? resumeProfile.Title.Trim()
+                    : (!string.IsNullOrWhiteSpace(resume.Title) ? resume.Title.Trim() : "Ứng viên chuyên môn"));
+
+                extractedSkills = resumeProfile.Skills
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (interviewType == 1)
                 {
-                    string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 600
-                        ? resumeProfile.CleanTextForEmbedding.Substring(0, 600)
-                        : resumeProfile.CleanTextForEmbedding;
-                    cvSummary += $" Nội dung chuyên môn (đã lọc PII): {cleanExcerpt}";
+                    // CHẾ ĐỘ TRẮC NGHIỆM: Chỉ truyền Vị trí chuyên môn, Kỹ năng (và trích đoạn chuyên môn đã lọc PII với CV PDF/đa ngành)
+                    cvSummary = $"Vị trí chuyên môn: {effectiveJobTitle}. Kỹ năng công nghệ: {string.Join(", ", extractedSkills)}.";
+                    if (extractedSkills.Count < 3 && !string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
+                    {
+                        string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 600
+                            ? resumeProfile.CleanTextForEmbedding.Substring(0, 600)
+                            : resumeProfile.CleanTextForEmbedding;
+                        cvSummary += $" Nội dung chuyên môn (đã lọc PII): {cleanExcerpt}";
+                    }
+                }
+                else
+                {
+                    // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Đầy đủ ngữ cảnh dự án/kinh nghiệm sạch cho cả Vue, Canvas và PDF
+                    string summaryPart = !string.IsNullOrWhiteSpace(resumeProfile.Summary) ? resumeProfile.Summary : (resume.Summary ?? "");
+                    cvSummary = $"Vị trí ứng tuyển: {effectiveJobTitle}.";
+                    if (!string.IsNullOrWhiteSpace(summaryPart))
+                    {
+                        cvSummary += $" Giới thiệu: {summaryPart}.";
+                    }
+                    if (!string.IsNullOrWhiteSpace(resumeProfile.ExperienceSummary))
+                    {
+                        string expExcerpt = resumeProfile.ExperienceSummary.Length > 1500
+                            ? resumeProfile.ExperienceSummary.Substring(0, 1500)
+                            : resumeProfile.ExperienceSummary;
+                        cvSummary += $" Kinh nghiệm & Dự án: {expExcerpt}.";
+                    }
+                    else if (!string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
+                    {
+                        string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 1500
+                            ? resumeProfile.CleanTextForEmbedding.Substring(0, 1500)
+                            : resumeProfile.CleanTextForEmbedding;
+                        cvSummary += $" Nội dung hồ sơ (đã lọc PII): {cleanExcerpt}.";
+                    }
+                    cvSummary += $" Kỹ năng chuyên môn: {string.Join(", ", extractedSkills)}.";
                 }
             }
             else
             {
-                // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Đầy đủ ngữ cảnh dự án/kinh nghiệm sạch cho cả Vue, Canvas và PDF
-                string summaryPart = !string.IsNullOrWhiteSpace(resumeProfile.Summary) ? resumeProfile.Summary : (resume.Summary ?? "");
-                cvSummary = $"Vị trí ứng tuyển: {effectiveJobTitle}.";
-                if (!string.IsNullOrWhiteSpace(summaryPart))
-                {
-                    cvSummary += $" Giới thiệu: {summaryPart}.";
-                }
-                if (!string.IsNullOrWhiteSpace(resumeProfile.ExperienceSummary))
-                {
-                    string expExcerpt = resumeProfile.ExperienceSummary.Length > 1500
-                        ? resumeProfile.ExperienceSummary.Substring(0, 1500)
-                        : resumeProfile.ExperienceSummary;
-                    cvSummary += $" Kinh nghiệm & Dự án: {expExcerpt}.";
-                }
-                else if (!string.IsNullOrWhiteSpace(resumeProfile.CleanTextForEmbedding))
-                {
-                    string cleanExcerpt = resumeProfile.CleanTextForEmbedding.Length > 1500
-                        ? resumeProfile.CleanTextForEmbedding.Substring(0, 1500)
-                        : resumeProfile.CleanTextForEmbedding;
-                    cvSummary += $" Nội dung hồ sơ (đã lọc PII): {cleanExcerpt}.";
-                }
-                cvSummary += $" Kỹ năng chuyên môn: {string.Join(", ", extractedSkills)}.";
+                // Chế độ "Theo chuyên ngành" (không cần CV): xây ngữ cảnh trực tiếp từ chuyên ngành IT mục tiêu
+                effectiveJobTitle = selectedTrackOpt?.Label ?? "Kỹ sư Công nghệ Thông tin";
+                string shortDesc = selectedTrackOpt?.ShortDesc ?? effectiveJobTitle;
+                extractedSkills = shortDesc
+                    .Split(new[] { ',', '/', '·', ';', '(', ')' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => x.Trim())
+                    .Where(x => x.Length >= 2)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (!extractedSkills.Any()) extractedSkills.Add(effectiveJobTitle);
+                cvSummary = $"Chuyên ngành luyện tập: {effectiveJobTitle}. Kiến thức trọng tâm: {shortDesc}.";
             }
 
             // Bắt đầu Transaction bảo vệ toàn vẹn dữ liệu: Không bao giờ để lại session dở dang nếu có lỗi
@@ -596,43 +709,58 @@ namespace DoAnCS.Controllers
                     diagnostic = DiagnoseSkillGaps(extractedSkills, targetMode == "jd" ? jobInfo : null);
                 }
 
-                // Tính thời gian làm bài (1 - 60 phút): ưu tiên giá trị người dùng chọn, mặc định theo gợi ý từng hình thức
-                int suggestedMinutes = interviewType switch
+                // Khóa thời gian làm bài 100% theo cấu hình phút/câu động từ Admin Tab 3 (không nhận sửa tay từ client)
+                decimal minPerQ = interviewType switch
                 {
-                    0 => questionCount * 4,
-                    1 => questionCount * 1,
-                    3 => Math.Max(5, questionCount * 3),
-                    4 => Math.Max(5, questionCount * 4),
-                    _ => 15
+                    0 => ivCfg.StarMinutesPerQuestion,
+                    1 => ivCfg.QuizMinutesPerQuestion,
+                    3 => ivCfg.CodeMinutesPerQuestion,
+                    4 => ivCfg.CaseMinutesPerQuestion,
+                    _ => 3.0m
                 };
-                int effectiveDurationMinutes = Math.Clamp(durationMinutes ?? suggestedMinutes, 1, 60);
+                int suggestedMinutes = Math.Max(1, (int)Math.Ceiling(questionCount * minPerQ));
+                int effectiveDurationMinutes = Math.Clamp(suggestedMinutes, 1, 180);
                 int timeLimitSec = effectiveDurationMinutes * 60;
-                DateTime sessionDeadline = DateTime.Now.AddSeconds(timeLimitSec);
+
+                // Xác định chuyên ngành & bậc năng lực thích ứng 3 cấp (không cho nhảy cóc vượt bậc hiện tại)
+                string resolvedTrackKey = targetMode == "track" && selectedTrackOpt != null
+                    ? selectedTrackOpt.Key
+                    : AdaptiveLevelService.ResolveTrackKey(trackKey, extractedSkills, targetJob?.Title ?? effectiveJobTitle);
+                byte effectiveLevel = 1;
+                if (_adaptiveLevelService != null)
+                {
+                    var (_, effLvl) = await _adaptiveLevelService.ResolveEffectiveLevelAsync(userId, resolvedTrackKey, targetLevel);
+                    effectiveLevel = effLvl;
+                }
 
                 string diagJson = diagnostic != null ? JsonSerializer.Serialize(diagnostic) : "";
+                // Không ghi Deadline tại lúc khởi tạo — chỉ chốt StartedAt/Deadline 1 lần qua POST /Interview/MarkStarted/{id}
                 var session = new InterviewSession
                 {
                     UserID = userId,
                     JobID = jobId,
-                    ResumeID = resumeId,
+                    ResumeID = resume?.ResumeID,
                     InterviewType = interviewType, // 0: Tự luận chat 1-1, 1: Trắc nghiệm, 3: Code & Săn lỗi, 4: Case Study
                     Status = 0, // Đang diễn ra
                     CreatedAt = DateTime.Now,
-                    AiEvaluation = interviewType == 1 
-                        ? $"TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}|Diagnostic:{diagJson}"
-                        : $"MaxQuestions:{questionCount}|TimeLimit:{timeLimitSec}|Deadline:{sessionDeadline:O}"
+                    AiEvaluation = interviewType == 1
+                        ? $"TimeLimit:{timeLimitSec}|Diagnostic:{diagJson}|Level:{effectiveLevel}|Track:{resolvedTrackKey}"
+                        : $"MaxQuestions:{questionCount}|TimeLimit:{timeLimitSec}|Level:{effectiveLevel}|Track:{resolvedTrackKey}"
                 };
 
                 _context.InterviewSessions.Add(session);
                 await _context.SaveChangesAsync();
 
+                string bankContextBase = resume != null
+                    ? BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile)
+                    : $"{effectiveJobTitle} {selectedTrackOpt?.ShortDesc} {resolvedTrackKey}";
+
                 if (interviewType == 3)
                 {
-                    // CHẾ ĐỘ 3: THỰC CHIẾN CODE & SĂN LỖI (ZERO-AI BANK)
-                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
-                    var selectedChallenges = _questionBankService.SelectCodeAndBugHuntItems(questionCount, bankContext, out var detectedTags);
+                    // CHẾ ĐỘ 3: THỰC CHIẾN CODE & SĂN LỖI (ZERO-AI BANK · THÍCH ỨNG 3 CẤP)
+                    var selectedChallenges = _questionBankService.SelectCodeAndBugHuntItems(questionCount, bankContextBase, out var detectedTags, effectiveLevel, resolvedTrackKey);
 
-                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Tags:{string.Join(",", detectedTags)}|Level:{effectiveLevel}|Track:{resolvedTrackKey}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -657,11 +785,10 @@ namespace DoAnCS.Controllers
                 }
                 else if (interviewType == 4)
                 {
-                    // CHẾ ĐỘ 4: TÌNH HUỐNG THỰC TẾ / CASE STUDY (ZERO-AI BANK)
-                    string bankContext = BuildBankMatchingContext(resume, extractedSkills, jobInfo, resumeProfile);
-                    var selectedScenarios = _questionBankService.SelectCaseStudyItems(questionCount, bankContext, out var detectedTags);
+                    // CHẾ ĐỘ 4: TÌNH HUỐNG THỰC TẾ / CASE STUDY (ZERO-AI BANK · THÍCH ỨNG 3 CẤP)
+                    var selectedScenarios = _questionBankService.SelectCaseStudyItems(questionCount, bankContextBase, out var detectedTags, effectiveLevel, resolvedTrackKey);
 
-                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|Tags:{string.Join(",", detectedTags)}";
+                    session.AiEvaluation = $"TimeLimit:{timeLimitSec}|Tags:{string.Join(",", detectedTags)}|Level:{effectiveLevel}|Track:{resolvedTrackKey}";
                     await _context.SaveChangesAsync();
 
                     int idx = 1;
@@ -686,14 +813,26 @@ namespace DoAnCS.Controllers
                 }
                 else if (interviewType == 1)
                 {
-                    // Bộ 2 (Trắc nghiệm Chuyên môn): Đồng bộ theo /Admin/GeminiConfig; nếu AI lỗi tự động rơi về Offline Technical Template kèm cảnh báo nhỏ
-                    var (quizQuestions, aiProvider, quizFallbackWarning) = await GenerateQuizQuestionsWithFailoverAsync(
-                        cvSummary,
-                        questionCount,
-                        jobInfo,
-                        isPro: isPro,
-                        enableCloudFallback: effectiveCloudFallback,
-                        diagnostic: diagnostic);
+                    // Bộ 2 (Trắc nghiệm Chuyên môn): Ưu tiên Kho đề APPROVED chuẩn hóa (680+ bài) phân bổ theo bậc thích ứng 3 cấp
+                    List<QuizQuestionDto> quizQuestions;
+                    string aiProvider;
+                    string? quizFallbackWarning = null;
+
+                    if (_questionBankService.McqPoolCount > 0)
+                    {
+                        quizQuestions = _questionBankService.SelectQuizQuestions(questionCount, $"{cvSummary} {jobInfo}", out _, effectiveLevel, resolvedTrackKey);
+                        aiProvider = $"IT MCQ Bank (Bậc {AdaptiveLevelService.GetLevelLabel(effectiveLevel)})";
+                    }
+                    else
+                    {
+                        (quizQuestions, aiProvider, quizFallbackWarning) = await GenerateQuizQuestionsWithFailoverAsync(
+                            cvSummary,
+                            questionCount,
+                            jobInfo,
+                            isPro: isPro,
+                            enableCloudFallback: effectiveCloudFallback,
+                            diagnostic: diagnostic);
+                    }
 
                     if (!string.IsNullOrWhiteSpace(quizFallbackWarning))
                     {
@@ -703,12 +842,17 @@ namespace DoAnCS.Controllers
                     int index = 1;
                     foreach (var q in quizQuestions)
                     {
-                        // Đóng gói Explanation và Topic vào cột Feedback dưới dạng JSON có version (không sửa schema DB)
+                        // Đóng gói Explanation, Topic và Nguồn tham khảo + Bloom vào cột Feedback JSON (không sửa schema InterviewMessages)
                         string feedbackJson = JsonSerializer.Serialize(new QuizFeedbackMetadata
                         {
                             V = 1,
                             Topic = !string.IsNullOrWhiteSpace(q.Topic) ? q.Topic.Trim() : "Kiến thức chuyên môn",
-                            Explanation = !string.IsNullOrWhiteSpace(q.Explanation) ? q.Explanation.Trim() : "Đáp án đúng theo chuẩn kỹ thuật chuyên ngành."
+                            Explanation = !string.IsNullOrWhiteSpace(q.Explanation) ? q.Explanation.Trim() : "Đáp án đúng theo chuẩn kỹ thuật chuyên ngành.",
+                            QuestionItemId = q.QuestionItemId,
+                            BankId = q.BankId,
+                            SourceName = q.SourceName,
+                            SourceUrl = q.SourceUrl,
+                            BloomLevel = q.BloomLevel
                         });
 
                         var msg = new InterviewMessage
@@ -734,7 +878,9 @@ namespace DoAnCS.Controllers
                 else
                 {
                     // CHẾ ĐỘ CHAT TỰ LUẬN 1-1: Phỏng vấn chuyên sâu chuẩn STAR với Local AI (Qwen 2.5 3B)
-                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = await ExtractSkillDiagnosticsAsync(resume, jobId, targetJob, resumeProfile);
+                    var (unverifiedSkills, missingSkills, seniority, matchedJobTitle) = resume != null
+                        ? await ExtractSkillDiagnosticsAsync(resume, jobId, targetJob, resumeProfile)
+                        : (extractedSkills.Take(5).ToList(), new List<string>(), AdaptiveLevelService.GetLevelLabel(effectiveLevel), effectiveJobTitle);
 
                     // Tổng hợp danh sách kỹ năng mục tiêu (ưu tiên unverified -> missing -> technical skills)
                     var targetSkillsList = new List<string>();
@@ -745,8 +891,8 @@ namespace DoAnCS.Controllers
                         targetSkillsList.Add("Kiến trúc ứng dụng và giải quyết bài toán kỹ thuật");
                     }
 
-                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|Deadline:ISO|CloudFallback:0/1
-                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|Deadline:{DateTime.Now.AddSeconds(timeLimitSec):O}|CloudFallback:{(effectiveCloudFallback ? 1 : 0)}";
+                    // Cập nhật cấu hình phiên vào AiEvaluation: MaxQuestions:X|Job:Title|Skills:...|TimeLimit:Y|CloudFallback:0/1|Level:L|Track:T
+                    session.AiEvaluation = $"MaxQuestions:{questionCount}|Job:{matchedJobTitle}|Skills:{string.Join(",", targetSkillsList)}|TimeLimit:{timeLimitSec}|CloudFallback:{(effectiveCloudFallback ? 1 : 0)}|Level:{effectiveLevel}|Track:{resolvedTrackKey}";
                     await _context.SaveChangesAsync();
 
                     string primaryTarget = targetSkillsList.First();
@@ -800,6 +946,19 @@ Yêu cầu bắt buộc:
                     await _context.SaveChangesAsync();
                     await transaction.CommitAsync();
 
+                    // SMARTCV-79: Sinh ngầm sẵn các câu hỏi STAR 2..N trong nền để chuyển câu tức thì (< 50ms)
+                    _interviewAiBg?.EnqueuePrefetchSessionQuestions(
+                        session.SessionID,
+                        userId,
+                        matchedJobTitle,
+                        cvSummary,
+                        jobProfessionalContext,
+                        questionCount,
+                        isPro,
+                        effectiveCloudFallback,
+                        effectiveLevel,
+                        firstQuestion);
+
                     return RedirectToAction(nameof(PracticeChat), new { sessionId = session.SessionID });
                 }
             }
@@ -809,6 +968,85 @@ Yêu cầu bắt buộc:
                 TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Không thể khởi tạo phiên phỏng vấn lúc này.", ex, "Interview.StartPractice") ;
                 return RedirectToAction(nameof(Practice));
             }
+        }
+
+        /// <summary>
+        /// Chốt thời điểm bắt đầu (StartedAt) và hạn chót (Deadline) đúng 1 lần phía server cho cả 4 phòng thi (chống F5 cộng thêm giờ).
+        /// </summary>
+        [HttpPost("/Interview/MarkStarted/{id:int}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkStarted(int id)
+        {
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == id && s.UserID == userId);
+
+            if (session == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy phiên làm bài hợp lệ." });
+            }
+
+            if (session.Status == 1)
+            {
+                return Ok(new
+                {
+                    success = true,
+                    alreadyStarted = true,
+                    alreadyCompleted = true,
+                    remainingSeconds = 0
+                });
+            }
+
+            int defaultLimitSec = 900;
+            if (session.InterviewType == 0)
+            {
+                int maxQ = 3;
+                if (!string.IsNullOrWhiteSpace(session.AiEvaluation))
+                {
+                    foreach (var seg in session.AiEvaluation.Split('|'))
+                    {
+                        if (seg.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
+                            int.TryParse(seg.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
+                        {
+                            maxQ = parsedMax;
+                            break;
+                        }
+                    }
+                }
+                defaultLimitSec = Math.Max(180, maxQ * 240);
+            }
+            else if (session.InterviewType == 1)
+            {
+                int qCount = session.Messages.Count(m => m.Role == "interviewer");
+                defaultLimitSec = Math.Max(60, qCount * 60);
+            }
+            else if (session.InterviewType == 3)
+            {
+                defaultLimitSec = Math.Max(300, session.Messages.Count * 180);
+            }
+            else if (session.InterviewType == 4)
+            {
+                defaultLimitSec = Math.Max(300, session.Messages.Count * 240);
+            }
+
+            var started = InterviewFocusHelper.EnsureStartedOnce(session, defaultLimitSec);
+            if (!started.AlreadyStarted)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new
+            {
+                success = true,
+                alreadyStarted = started.AlreadyStarted,
+                alreadyCompleted = false,
+                startedAt = started.StartedAt.ToString("O"),
+                deadlineAt = started.DeadlineAt.ToString("O"),
+                timeLimitSeconds = started.TimeLimitSeconds,
+                remainingSeconds = started.RemainingSeconds
+            });
         }
 
         // Màn hình chat tự luận tương tác 1-1
@@ -832,38 +1070,49 @@ Yêu cầu bắt buộc:
 
             // Đọc cấu hình số câu hỏi & giới hạn thời gian từ AiEvaluation (nếu phiên đang diễn ra)
             int maxQuestions = 3;
-            int chatTimeLimitSec = 0;
-            int chatRemainingSec = 0;
             if (session.Status == 0 && !string.IsNullOrWhiteSpace(session.AiEvaluation))
             {
-                var segments = session.AiEvaluation.Split('|');
-                foreach (var seg in segments)
+                foreach (var seg in session.AiEvaluation.Split('|'))
                 {
                     if (seg.StartsWith("MaxQuestions:", StringComparison.OrdinalIgnoreCase) &&
                         int.TryParse(seg.Substring("MaxQuestions:".Length), out int parsedMax) && parsedMax > 0)
                     {
                         maxQuestions = parsedMax;
-                    }
-                    else if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
-                             int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
-                    {
-                        chatTimeLimitSec = parsedLimit;
-                    }
-                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
-                             DateTime.TryParse(seg.Substring("Deadline:".Length), null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime parsedDl))
-                    {
-                        chatRemainingSec = Math.Max(0, (int)(parsedDl - DateTime.Now).TotalSeconds);
+                        break;
                     }
                 }
             }
+            var chatTiming = session.Status == 0
+                ? InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, maxQuestions * 240)
+                : new SessionTimingInfo(0, null, null, true);
+            int chatTimeLimitSec = session.Status == 0 ? chatTiming.TimeLimitSeconds : 0;
+            int chatRemainingSec = session.Status == 0
+                ? (chatTiming.IsStarted && chatTiming.DeadlineAt.HasValue
+                    ? Math.Max(0, (int)Math.Ceiling((chatTiming.DeadlineAt.Value - DateTime.Now).TotalSeconds))
+                    : chatTiming.TimeLimitSeconds)
+                : 0;
+
             ViewBag.MaxQuestions = maxQuestions;
             ViewBag.TimeLimitSeconds = chatTimeLimitSec;
             ViewBag.RemainingSeconds = chatRemainingSec;
+            ViewBag.IsStarted = chatTiming.IsStarted;
+            ViewBag.StartedAtIso = chatTiming.StartedAt?.ToString("O");
+            ViewBag.DeadlineAtIso = chatTiming.DeadlineAt?.ToString("O");
+
+            if (session.Status == 1)
+            {
+                var (cleanEval, focusTel) = InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation);
+                ViewBag.CleanAiEvaluation = cleanEval;
+                ViewBag.FocusTelemetry = focusTel;
+            }
 
             // Tổng hợp số liệu phân tích từ ngập ngừng & tốc độ nói WPM trên các câu trả lời đã lưu (SMARTCV-25, SMARTCV-24)
             ViewBag.SessionFillerSummary = _fillerAnalysisService.AnalyzeSession(session.Messages);
             ViewBag.SessionWpmSummary = _speechWpmService.AnalyzeSession(session.Messages);
             ViewBag.VoiceWpmConfig = _speechWpmService.GetDefaultOptions();
+            // Tổng hợp phong thái đa phương thức & đọc công tắc Admin (SMARTCV-83 / SMARTCV-84)
+            ViewBag.EnableEmotionTracking = (await GetInterviewConfigAsync()).EnableEmotionTracking;
+            ViewBag.EmotionSessionSummary = _emotionDeliveryService.BuildSessionSummary(session.Messages);
 
             // Cơ chế Pre-warm / Pre-load Model:
             // Chỉ preload VRAM khi Admin đang cấu hình Local Ollama (bỏ qua hoàn toàn nếu đang dùng Cloud API).
@@ -900,7 +1149,7 @@ Yêu cầu bắt buộc:
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
         [EnableRateLimiting("AiApiPolicy")]
-        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null)
+        public async Task<IActionResult> SubmitChatAnswer(int sessionId, string answer, string? speechMetricsJson = null, string? emotionMetricsJson = null, string? focusTelemetryJson = null)
         {
             int userId = CurrentUserId;
 
@@ -949,12 +1198,26 @@ Yêu cầu bắt buộc:
 
             // 1. Chuẩn bị bản ghi câu trả lời ứng viên (chưa lưu DB trước khi AI chấm thành công để tránh chấm giả 70 điểm khi AI lỗi)
             string trimmedAnswer = answer.Trim();
+            string? normalizedSpeechJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson);
+            var normalizedSpeechDto = _speechWpmService.ParseStoredMetrics(normalizedSpeechJson);
+            int nextQuestionIndex = session.Messages.Count(m => m.Role == "candidate") + 1;
+            int? detectedFillerCount = null;
+            if (normalizedSpeechDto != null && normalizedSpeechDto.Status == "ok")
+            {
+                var ansFiller = _fillerAnalysisService.AnalyzeText(trimmedAnswer);
+                detectedFillerCount = ansFiller.FillerCount;
+            }
+            var sanitizedEmotion = _emotionConfigService.IsEmotionTrackingEnabled()
+                ? _emotionDeliveryService.SanitizeClientMetrics(emotionMetricsJson, nextQuestionIndex, normalizedSpeechDto, detectedFillerCount)
+                : null;
+            string? mergedMetricsJson = _emotionDeliveryService.MergeIntoSpeechMetricsJson(normalizedSpeechJson, sanitizedEmotion, trimmedAnswer);
+
             var candidateMsg = new InterviewMessage
             {
                 SessionID = sessionId,
                 Role = "candidate",
                 Content = trimmedAnswer,
-                SpeechMetricsJson = _speechWpmService.NormalizeClientSubmittedMetrics(trimmedAnswer, speechMetricsJson),
+                SpeechMetricsJson = mergedMetricsJson,
                 CreatedAt = DateTime.Now
             };
 
@@ -1012,61 +1275,154 @@ Yêu cầu bắt buộc:
             bool sessionCloudFallback = sessionCloudFallbackOverride ?? await _aiService.IsCloudFallbackEnabledAsync();
             bool isProSession = aiQuota.IsPro;
 
-            // 2. Chấm điểm định lượng STAR 4 trụ cột và English Polishing qua AI Gateway JSON Mode (thân thiện, công bằng với sinh viên/fresher)
-            string evaluationPrompt = $@"Bạn là Giám khảo Phỏng vấn Kỹ thuật thân thiện, thực tế (Tech Lead). Hãy đánh giá công bằng và linh hoạt câu trả lời của ứng viên cho câu hỏi dưới đây (KHÔNG rập khuôn bắt buộc phải ghi nhãn chữ S/T/A/R, và bỏ qua các lỗi chính tả nhỏ do nhận diện giọng nói nếu ý kỹ thuật vẫn rõ ràng).
+            // Đọc bậc năng lực thích ứng nếu phiên gắn với Phiên 2 vòng
+            byte sessionLevel = 1;
+            if (session.RunId.HasValue)
+            {
+                var runLvl = await _context.InterviewRuns.AsNoTracking()
+                    .Where(r => r.Id == session.RunId.Value)
+                    .Select(r => r.DifficultyLevel)
+                    .FirstOrDefaultAsync();
+                if (runLvl is >= 1 and <= 3) sessionLevel = runLvl;
+            }
 
-Ngữ cảnh:
-- Vị trí: {evalJobTitle}{evalJdLine}
-- Câu hỏi của bạn: ""{cleanQuestion}""
-- Câu trả lời của ứng viên: ""{answer}""
+            // SMARTCV-79: Khi InterviewAiBackgroundService khả dụng -> lưu câu trả lời & đẩy chấm STAR chạy ngầm
+            // để trả về câu kế tiếp tức thì (< 50ms), không khóa mạch hội thoại chờ Ollama/Cloud LLM.
+            if (_interviewAiBg != null)
+            {
+                int nextAnswerNumber = session.Messages.Count(m => m.Role == "candidate") + 1;
+                bool isFinalAnswer = nextAnswerNumber >= maxQuestions;
 
-TIÊU CHÍ CHẤM ĐIỂM ĐỊNH LƯỢNG STAR (Tổng 100 điểm):
-1. Situation (Tình huống / Bối cảnh dự án) [0 - 20 điểm]: Nêu rõ bối cảnh dự án hoặc bài toán/khó khăn gặp phải (nêu rõ -> 15..19 điểm).
-2. Task (Nhiệm vụ / Trách nhiệm) [0 - 20 điểm]: Làm rõ vai trò và mục tiêu cần giải quyết (nêu rõ -> 15..19 điểm).
-3. Action (Hành động kỹ thuật thực tế) [0 - 40 điểm]: Trình bày cụ thể công nghệ/framework/thuật toán và giải pháp đã áp dụng (cụ thể, hợp lý -> 30..37 điểm).
-4. Result (Kết quả & Đo lường) [0 - 20 điểm]: Nêu kết quả đạt được hoặc số liệu đo lường cụ thể (%, ms, số người dùng...) -> 16..20 điểm.
+                candidateMsg.Score = null;
+                candidateMsg.Feedback = null;
+                candidateMsg.AiProvider = "pending_grade";
+                _context.InterviewMessages.Add(candidateMsg);
 
-THANG NEO PHÂN HÓA ĐIỂM SỐ (BẮT BUỘC PHÂN HÓA RÕ, KHÔNG NEO MẶC ĐỊNH MỐC 70):
-- 80 - 95 điểm (Tốt / Xuất sắc): Đúng trọng tâm, đủ bối cảnh + vai trò + giải pháp kỹ thuật/công nghệ cụ thể VÀ có kết quả/số liệu rõ ràng (hasQuantifiedMetrics = true).
-- 65 - 79 điểm (Khá): Đủ ý chính và công nghệ thực tế, thiếu nhẹ chi tiết hoặc số liệu đo lường.
-- 45 - 64 điểm (Trung bình): Có liên quan nhưng còn chung chung, ít chi tiết kỹ thuật.
-- 0 - 40 điểm (Yếu / Lạc đề): Trả lời quá sơ sài, né tránh câu hỏi hoặc hoàn toàn sai lệch kỹ thuật.
+                // Lưu tạm FocusTelemetry vào AiEvaluation trước khi câu cuối tổng kết ngầm
+                if (isFinalAnswer && !string.IsNullOrWhiteSpace(focusTelemetryJson))
+                {
+                    var timingSnap = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, maxQuestions * 240);
+                    var ft = InterviewFocusHelper.SanitizeTelemetry(
+                        InterviewFocusHelper.TryDeserialize(focusTelemetryJson),
+                        timingSnap.StartedAt ?? session.CreatedAt,
+                        DateTime.Now,
+                        timingSnap.TimeLimitSeconds);
+                    session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(session.AiEvaluation ?? string.Empty, ft);
+                }
 
-YÊU CẦU KIỂM TRA SỐ LIỆU (Metric Verification):
-- Kiểm tra xem câu trả lời có chứa con số đo lường định lượng thực tế hay không (ví dụ: giảm 40% latency, tăng 2x RPS, giảm 30% RAM). Nếu có số liệu cụ thể đặt hasQuantifiedMetrics = true, nếu chỉ nói chung chung đặt hasQuantifiedMetrics = false.
+                // Trích xuất ngữ cảnh đoạn mã GitHub (nếu câu hỏi hiện tại là câu vấn đáp xoáy dòng code)
+                string? activeCodeEvidenceText = null;
+                if (!string.IsNullOrWhiteSpace(lastQuestionMsg?.ChoicesJson) && lastQuestionMsg.ChoicesJson.TrimStart().StartsWith("{"))
+                {
+                    try
+                    {
+                        var metaJo = Newtonsoft.Json.Linq.JObject.Parse(lastQuestionMsg.ChoicesJson);
+                        var ce = metaJo["codeEvidence"];
+                        if (ce != null && !string.IsNullOrWhiteSpace(ce["codeSnippet"]?.ToString()))
+                        {
+                            activeCodeEvidenceText =
+                                $"Repo: {ce["repo"]} (@{ce["commitShaShort"]}) | File: {ce["filePath"]} ({ce["lineRange"]}) | Symbol: {ce["symbolName"]}\n{ce["codeSnippet"]}";
+                        }
+                    }
+                    catch { }
+                }
 
-YÊU CẦU ENGLISH POLISHING (CHỐNG BỊA SỐ LIỆU — HMIR = 0%):
-- Dù ứng viên trả lời bằng Tiếng Việt hay Tiếng Anh, hãy viết lại câu trả lời thành 2 - 3 câu TIẾNG ANH KỸ THUẬT CHUYÊN NGHIỆP CẤP ĐỘ SENIOR cô đọng, súc tích (khoảng 60 - 90 từ).
-- TUYỆT ĐỐI KHÔNG tự bịa thêm con số, tỷ lệ phần trăm hay mốc thời gian mà ứng viên không hề nói trong câu trả lời gốc. Nếu ứng viên chưa nêu số liệu, hãy dùng diễn đạt định tính trung thực (ví dụ: ""significantly reduced latency"").
-- Trích xuất 2 - 4 cụm từ tiếng Anh kỹ thuật đắt giá (powerPhrases) kèm giải nghĩa tiếng Việt.
+                string? nextQuestionContent = null;
+                if (!isFinalAnswer)
+                {
+                    // Lấy ngay câu hỏi kế tiếp từ bộ đã sinh ngầm (hoặc fallback bám vị trí & bậc)
+                    string nextTopic = "Kỹ thuật & Dự án IT";
+                    string nextQText;
+                    string nextProv;
+                    InterviewCodeEvidenceContext? nextCodeCtx = null;
 
-QUY TẮC BẮT BUỘC:
-- TUYỆT ĐỐI KHÔNG sao chép điểm mẫu hoặc neo cố định 70 điểm; phải tính totalScore = situationScore + taskScore + actionScore + resultScore dựa đúng vào chất lượng câu trả lời thực tế.
-- Mỗi mục nhận xét trong breakdownFeedback viết ngắn gọn 1 - 2 câu súc tích đi thẳng vào bản chất kỹ thuật.
+                    if (_interviewAiBg.TryGetPlannedQuestionForIndex(session.SessionID, nextAnswerNumber, out var plannedQ, out var planProv)
+                        && plannedQ != null
+                        && !string.IsNullOrWhiteSpace(plannedQ.Question))
+                    {
+                        nextTopic = plannedQ.Topic;
+                        nextQText = plannedQ.Question;
+                        nextProv = planProv;
+                        nextCodeCtx = plannedQ.CodeContext;
+                    }
+                    else
+                    {
+                        var fbPool = StarEvaluationCalibrator.BuildFallbackInterviewQuestions(evalJobTitle, maxQuestions, sessionLevel);
+                        var fbPick = fbPool[Math.Min(nextAnswerNumber, fbPool.Count - 1)];
+                        nextTopic = targetSkillsList.Count > nextAnswerNumber ? targetSkillsList[nextAnswerNumber] : fbPick.Topic;
+                        nextQText = fbPick.Question;
+                        nextProv = "smart_fallback";
+                    }
 
-BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA CẤU TRÚC SAU:
-{{
-  ""situationScore"": 0,
-  ""taskScore"": 0,
-  ""actionScore"": 0,
-  ""resultScore"": 0,
-  ""totalScore"": 0,
-  ""hasQuantifiedMetrics"": false,
-  ""breakdownFeedback"": {{
-    ""situation"": ""Đánh giá ngắn gọn bối cảnh..."",
-    ""task"": ""Đánh giá ngắn gọn nhiệm vụ..."",
-    ""action"": ""Đánh giá ngắn gọn hành động kỹ thuật..."",
-    ""result"": ""Đánh giá ngắn gọn kết quả đo lường...""
-  }},
-  ""generalFeedback"": ""Nhận xét tổng quan ưu điểm và điểm cần cải thiện của câu trả lời này..."",
-  ""englishPolish"": {{
-    ""detectedLanguage"": ""vi"",
-    ""improvedResponse"": ""Câu trả lời viết lại bằng tiếng Anh chuyên ngành Senior (60 - 90 từ)..."",
-    ""powerPhrases"": [
-      {{ ""phrase"": ""cụm từ tiếng Anh chuyên ngành"", ""meaning"": ""nghĩa tiếng Việt"" }}
-    ]
-  }}
-}}";
+                    nextQuestionContent = $"[TARGET_SKILL:{nextTopic}|TYPE:technical]\n{nextQText}\n\n💡 Gợi ý trả lời theo STAR: Nêu rõ Bối cảnh (S), Nhiệm vụ (T), Hành động kỹ thuật đã làm (A), và Kết quả đo lường (R).";
+                    _context.InterviewMessages.Add(new InterviewMessage
+                    {
+                        SessionID = session.SessionID,
+                        Role = "interviewer",
+                        Content = nextQuestionContent,
+                        ChoicesJson = nextCodeCtx != null
+                            ? Newtonsoft.Json.JsonConvert.SerializeObject(new { codeEvidence = nextCodeCtx })
+                            : null,
+                        AiProvider = nextProv,
+                        CreatedAt = DateTime.Now.AddMilliseconds(250)
+                    });
+                }
+
+                await _context.SaveChangesAsync();
+
+                _interviewAiBg.EnqueueGradeStarAnswer(
+                    sessionId: session.SessionID,
+                    candidateMessageId: candidateMsg.MessageID,
+                    userId: userId,
+                    targetRole: evalJobTitle,
+                    jdContext: jobProfessionalContext,
+                    question: cleanQuestion,
+                    candidateAnswer: trimmedAnswer,
+                    maxQuestions: maxQuestions,
+                    isPro: isProSession,
+                    allowCloudFallback: sessionCloudFallback,
+                    finalizeAfterGrade: isFinalAnswer,
+                    focusTelemetryJson: focusTelemetryJson,
+                    codeEvidenceContext: activeCodeEvidenceText);
+
+                if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                {
+                    return Json(new
+                    {
+                        success = true,
+                        isCompleted = false,
+                        gradingInBackground = true,
+                        finalizingInBackground = isFinalAnswer,
+                        pendingMessageId = candidateMsg.MessageID,
+                        hasNextQuestion = !isFinalAnswer
+                    });
+                }
+
+                return RedirectToAction(nameof(PracticeChat), new { sessionId = session.SessionID });
+            }
+
+            // 2. Luồng đồng bộ dự phòng (dùng khi không đăng ký BackgroundService) — vẫn áp dụng prompt & Calibrator chống chấm ảo
+            string? syncCodeEvidenceText = null;
+            if (!string.IsNullOrWhiteSpace(lastQuestionMsg?.ChoicesJson) && lastQuestionMsg.ChoicesJson.TrimStart().StartsWith("{"))
+            {
+                try
+                {
+                    var metaJo = Newtonsoft.Json.Linq.JObject.Parse(lastQuestionMsg.ChoicesJson);
+                    var ce = metaJo["codeEvidence"];
+                    if (ce != null && !string.IsNullOrWhiteSpace(ce["codeSnippet"]?.ToString()))
+                    {
+                        syncCodeEvidenceText =
+                            $"Repo: {ce["repo"]} (@{ce["commitShaShort"]}) | File: {ce["filePath"]} ({ce["lineRange"]}) | Symbol: {ce["symbolName"]}\n{ce["codeSnippet"]}";
+                    }
+                }
+                catch { }
+            }
+            string evaluationPrompt = StarEvaluationCalibrator.BuildStarEvaluationPrompt(
+                evalJobTitle,
+                jobProfessionalContext,
+                cleanQuestion,
+                answer,
+                codeEvidenceContext: syncCodeEvidenceText);
 
             int situationScore = 15;
             int taskScore = 15;
@@ -1153,12 +1509,14 @@ BẮT BUỘC TRẢ VỀ DUY NHẤT 1 CHUỖI JSON HỢP LỆ THEO ĐÚNG SCHEMA 
                 englishFeedbackJson = evalResponse;
             }
 
-            // Chuẩn hóa và cộng dồn điểm số thực tế
-            situationScore = Math.Clamp(situationScore, 0, 20);
-            taskScore = Math.Clamp(taskScore, 0, 20);
-            actionScore = Math.Clamp(actionScore, 0, 40);
-            resultScore = Math.Clamp(resultScore, 0, 20);
-            totalScore = situationScore + taskScore + actionScore + resultScore;
+            // Chuẩn hóa và áp dụng lớp hiệu chỉnh chống chấm ảo (SMARTCV-79)
+            var calibrated = StarEvaluationCalibrator.Calibrate(cleanQuestion, answer, situationScore, taskScore, actionScore, resultScore, generalFeedback);
+            situationScore = calibrated.S;
+            taskScore = calibrated.T;
+            actionScore = calibrated.A;
+            resultScore = calibrated.R;
+            totalScore = calibrated.Total;
+            generalFeedback = calibrated.Feedback;
 
             candidateMsg.StarSituationScore = situationScore;
             candidateMsg.StarTaskScore = taskScore;
@@ -1225,8 +1583,18 @@ QUY TẮC: Viết nhận xét cô đọng, súc tích trong khoảng 150 - 200 t
                     ? sumRes.Content.Trim()
                     : $"Ứng viên hoàn thành {candidateMsgs.Count} câu hỏi phỏng vấn{(session.Job != null ? $" cho vị trí {session.Job.Title}" : "")} với điểm trung bình {session.OverallScore}/100 (S: {avgS:F1}/20, T: {avgT:F1}/20, A: {avgA:F1}/40, R: {avgR:F1}/20). Lưu ý: Phần nhận xét tổng kết tự động từ AI tạm gián đoạn ({sumRes.Content}).";
 
-                session.AiEvaluation = finalEvaluation;
+                var chatSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, maxQuestions * 240);
+                var chatFocusTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                    InterviewFocusHelper.TryDeserialize(focusTelemetryJson),
+                    chatSubmitTiming.StartedAt ?? session.CreatedAt,
+                    session.CompletedAt,
+                    chatSubmitTiming.TimeLimitSeconds);
+                session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(finalEvaluation, chatFocusTelemetry);
                 await _context.SaveChangesAsync();
+                if (session.RunId.HasValue)
+                {
+                    await UpdateRunProgressAsync(session.RunId.Value);
+                }
 
                 // PERF-03: Không xả VRAM Ollama toàn cục tại đây; Ollama tự quản lý keep_alive cho nhiều phiên đồng thời
 
@@ -1581,18 +1949,116 @@ Yêu cầu bắt buộc:
             public string? Rate { get; set; }
         }
 
+        public class SpeakQuestionRequestDto
+        {
+            public string? Text { get; set; }
+            public string? Gender { get; set; } = "female";
+            public string? Rate { get; set; } = "+0%";
+        }
+
         private static readonly HashSet<string> AllowedTtsVoices = new(StringComparer.OrdinalIgnoreCase)
         {
             "vi-VN-HoaiMyNeural",
             "vi-VN-NamMinhNeural",
             "en-US-JennyNeural",
+            "en-US-AriaNeural",
             "en-US-GuyNeural"
         };
 
         private static readonly HashSet<string> AllowedTtsRates = new(StringComparer.OrdinalIgnoreCase)
         {
-            "-20%", "-10%", "+0%", "+10%", "+20%"
+            "-20%", "-10%", "+0%", "+10%", "+15%", "+20%"
         };
+
+        /// <summary>
+        /// Proxy Neural TTS 2 tầng (/Interview/SpeakQuestion &amp; /Interview/SpeakText) tới FastAPI /api/tts/speak.
+        /// Giữ bảo mật X-Internal-Api-Key phía server, hỗ trợ preload 0ms cho PracticeChat và phòng PV Online Doanh nghiệp.
+        /// </summary>
+        [HttpPost("/Interview/SpeakQuestion")]
+        [HttpPost("/Interview/SpeakText")]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("AiApiPolicy")]
+        public async Task<IActionResult> SpeakQuestion([FromBody] SpeakQuestionRequestDto? request, CancellationToken ct)
+        {
+            string cleanText = (request?.Text ?? string.Empty).Trim();
+            if (cleanText.Length < 2)
+                return BadRequest(new { success = false, message = "Nội dung cần đọc quá ngắn." });
+            if (cleanText.Length > 1200)
+                cleanText = cleanText[..1200];
+
+            string gender = string.Equals(request?.Gender?.Trim(), "male", StringComparison.OrdinalIgnoreCase) ? "male" : "female";
+            string rate = (request?.Rate ?? "+0%").Trim();
+            if (!AllowedTtsRates.Contains(rate)) rate = "+0%";
+
+            var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            string baseUrl = (config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000").TrimEnd('/');
+            string speakUrl = $"{baseUrl}/api/tts/speak";
+
+            try
+            {
+                var clientFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                var httpClient = clientFactory.CreateClient("VoiceTtsClient");
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(18));
+
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Post, speakUrl)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new { text = cleanText, gender, rate }),
+                        System.Text.Encoding.UTF8,
+                        "application/json"
+                    )
+                };
+                PythonAiAuthHelper.ApplyInternalApiKey(reqMsg, config);
+
+                using var response = await httpClient.SendAsync(reqMsg, timeoutCts.Token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new
+                    {
+                        success = false,
+                        message = "Dịch vụ đọc giọng nói trực tuyến tạm thời không khả dụng."
+                    });
+                }
+
+                if (response.Headers.TryGetValues("X-TTS-Engine", out var engVals))
+                    Response.Headers["X-TTS-Engine"] = string.Join(",", engVals);
+                if (response.Headers.TryGetValues("X-TTS-Voice", out var voiceVals))
+                    Response.Headers["X-TTS-Voice"] = string.Join(",", voiceVals);
+                if (response.Headers.TryGetValues("X-Cache", out var cacheVals))
+                    Response.Headers["X-Cache"] = string.Join(",", cacheVals);
+
+                var audioBytes = await response.Content.ReadAsByteArrayAsync(timeoutCts.Token);
+                if (audioBytes == null || audioBytes.Length < 200)
+                {
+                    return StatusCode(StatusCodes.Status502BadGateway, new
+                    {
+                        success = false,
+                        message = "Không nhận được dữ liệu âm thanh hợp lệ từ máy chủ AI."
+                    });
+                }
+
+                return File(audioBytes, "audio/mpeg");
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(StatusCodes.Status504GatewayTimeout, new
+                {
+                    success = false,
+                    message = "Hết thời gian chờ tổng hợp giọng nói."
+                });
+            }
+            catch (Exception)
+            {
+                return StatusCode(StatusCodes.Status502BadGateway, new
+                {
+                    success = false,
+                    message = "Không thể kết nối tới dịch vụ giọng nói AI."
+                });
+            }
+        }
 
         /// <summary>
         /// Endpoint tổng hợp giọng nói Neural TTS phía máy chủ (Microsoft Edge Neural TTS qua FastAPI).
@@ -1684,10 +2150,18 @@ Yêu cầu bắt buộc:
                     });
                 }
 
-                // Chuyển tiếp các header đo đạc & cache từ FastAPI về trình duyệt
+                // Chuyển tiếp các header đo đạc, engine & cache từ FastAPI về trình duyệt
                 if (response.Headers.TryGetValues("X-Cache", out var cacheValues))
                 {
                     Response.Headers["X-Cache"] = string.Join(",", cacheValues);
+                }
+                if (response.Headers.TryGetValues("X-TTS-Engine", out var engineValues))
+                {
+                    Response.Headers["X-TTS-Engine"] = string.Join(",", engineValues);
+                }
+                if (response.Headers.TryGetValues("X-TTS-Voice", out var ttsVoiceValues))
+                {
+                    Response.Headers["X-TTS-Voice"] = string.Join(",", ttsVoiceValues);
                 }
                 if (response.Headers.TryGetValues("X-Response-Time-Ms", out var procValues))
                 {
@@ -1757,46 +2231,12 @@ Yêu cầu bắt buộc:
             var interviewerMsgs = session.Messages.Where(m => m.Role == "interviewer").OrderBy(m => m.CreatedAt).ToList();
             var candidateMsgs = session.Messages.Where(m => m.Role == "candidate").OrderBy(m => m.CreatedAt).ToList();
 
-            DateTime? parsedDeadline = null;
-            int parsedTimeLimitSec = 0;
-            if (!string.IsNullOrEmpty(session.AiEvaluation))
-            {
-                if (session.AiEvaluation.Contains("TimeLimit:"))
-                {
-                    try
-                    {
-                        int tlIdx = session.AiEvaluation.IndexOf("TimeLimit:") + "TimeLimit:".Length;
-                        string tlStr = session.AiEvaluation.Substring(tlIdx).Trim();
-                        int endIdx = tlStr.IndexOf("|");
-                        if (endIdx > 0) tlStr = tlStr.Substring(0, endIdx);
-                        if (int.TryParse(tlStr, out int parsedLimit) && parsedLimit > 0)
-                        {
-                            parsedTimeLimitSec = parsedLimit;
-                        }
-                    }
-                    catch { }
-                }
+            var quizTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(60, interviewerMsgs.Count * 60));
+            DateTime? parsedDeadline = quizTiming.DeadlineAt;
+            int parsedTimeLimitSec = quizTiming.TimeLimitSeconds;
 
-                if (session.AiEvaluation.Contains("Deadline:"))
-                {
-                    try
-                    {
-                        int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
-                        string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
-                        int endIdx = dlStr.IndexOf("|");
-                        if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
-
-                        if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dl))
-                        {
-                            parsedDeadline = dl;
-                        }
-                    }
-                    catch { }
-                }
-            }
-
-            // KIỂM SOÁT THỜI GIAN KHI TRUY CẬP: Tự động đóng phiên nếu người dùng rời trang và quay lại sau khi đã hết giờ
-            if (session.Status == 0 && parsedDeadline.HasValue && DateTime.Now > parsedDeadline.Value.AddSeconds(15))
+            // KIỂM SOÁT THỜI GIAN KHI TRUY CẬP: Chỉ tự động đóng phiên nếu ĐÃ BẮT ĐẦU và quá hạn chót
+            if (session.Status == 0 && quizTiming.IsStarted && parsedDeadline.HasValue && DateTime.Now > parsedDeadline.Value.AddSeconds(15))
             {
                 session.Status = 1; // Khóa phiên làm bài
                 session.CompletedAt = parsedDeadline.Value;
@@ -1824,6 +2264,10 @@ Yêu cầu bắt buộc:
                 catch { }
             }
 
+            var (cleanQuizEval, quizFocusTelemetry) = session.Status == 1
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (session.AiEvaluation ?? string.Empty, null);
+
             var vm = new PracticeQuizViewModel
             {
                 SessionID = session.SessionID,
@@ -1831,15 +2275,18 @@ Yêu cầu bắt buộc:
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = session.AiEvaluation,
+                AiEvaluation = session.Status == 1 ? cleanQuizEval : session.AiEvaluation,
                 AiProvider = interviewerMsgs.FirstOrDefault()?.AiProvider ?? "Local AI (Ollama)",
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
                 Deadline = parsedDeadline,
-                TotalTimeSeconds = parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60,
-                RemainingSeconds = parsedDeadline.HasValue 
-                    ? Math.Max(0, (int)(parsedDeadline.Value - DateTime.Now).TotalSeconds)
-                    : (parsedTimeLimitSec > 0 ? parsedTimeLimitSec : interviewerMsgs.Count * 60),
+                IsStarted = quizTiming.IsStarted,
+                StartedAt = quizTiming.StartedAt,
+                TotalTimeSeconds = parsedTimeLimitSec,
+                RemainingSeconds = quizTiming.IsStarted && parsedDeadline.HasValue
+                    ? Math.Max(0, (int)Math.Ceiling((parsedDeadline.Value - DateTime.Now).TotalSeconds))
+                    : parsedTimeLimitSec,
+                FocusTelemetry = quizFocusTelemetry,
                 SkillDiagnostic = skillDiagnostic
             };
 
@@ -1903,6 +2350,11 @@ Yêu cầu bắt buộc:
                             {
                                 itemVm.Topic = meta.Topic;
                                 itemVm.Explanation = meta.Explanation;
+                                itemVm.QuestionItemId = meta.QuestionItemId;
+                                itemVm.BankId = meta.BankId;
+                                itemVm.SourceName = meta.SourceName;
+                                itemVm.SourceUrl = meta.SourceUrl;
+                                itemVm.BloomLevel = meta.BloomLevel;
                             }
                         }
                         catch
@@ -1930,7 +2382,11 @@ Yêu cầu bắt buộc:
                 bool isAutoSubmittedOverdue = !string.IsNullOrEmpty(session.AiEvaluation) &&
                     (session.AiEvaluation.Contains("hết giờ") || session.AiEvaluation.Contains("quá thời gian"));
                 int durationSec = 0;
-                if (session.CompletedAt.HasValue && session.CompletedAt > session.CreatedAt)
+                if (quizFocusTelemetry != null && quizFocusTelemetry.ActualDurationSeconds > 0)
+                {
+                    durationSec = quizFocusTelemetry.ActualDurationSeconds;
+                }
+                else if (session.CompletedAt.HasValue && session.CompletedAt > session.CreatedAt)
                 {
                     durationSec = (int)(session.CompletedAt.Value - session.CreatedAt).TotalSeconds;
                 }
@@ -1972,6 +2428,22 @@ Yêu cầu bắt buộc:
                 };
             }
 
+            bool isDrillSession = !string.IsNullOrEmpty(session.AiEvaluation)
+                && session.AiEvaluation.Contains("Source:drill", StringComparison.OrdinalIgnoreCase);
+            int? roadmapDay = null;
+            int? drillRunId = null;
+            if (!string.IsNullOrEmpty(session.AiEvaluation))
+            {
+                var dayM = Regex.Match(session.AiEvaluation, @"RoadmapDay:(\d+)");
+                if (dayM.Success && int.TryParse(dayM.Groups[1].Value, out int parsedDay)) roadmapDay = parsedDay;
+                var drM = Regex.Match(session.AiEvaluation, @"DrillRun:(\d+)");
+                if (drM.Success && int.TryParse(drM.Groups[1].Value, out int parsedDr)) drillRunId = parsedDr;
+            }
+            ViewBag.IsDrillSession = isDrillSession;
+            ViewBag.RoadmapDay = roadmapDay;
+            ViewBag.DrillRunId = drillRunId;
+            ViewBag.CurrentUserId = userId;
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -1979,7 +2451,7 @@ Yêu cầu bắt buộc:
         [HttpPost]
         [Authorize(Roles = "User,Admin")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SubmitQuizAnswer(int sessionId, Dictionary<int, string> answers)
+        public async Task<IActionResult> SubmitQuizAnswer(int sessionId, Dictionary<int, string> answers, string? focusTelemetryJson = null)
         {
             int userId = CurrentUserId;
             var session = await _context.InterviewSessions
@@ -2006,26 +2478,15 @@ Yêu cầu bắt buộc:
             }
 
             // Kiểm tra giới hạn thời gian phía Server (Server-side Timer Deadline Check)
+            var quizSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(60, totalQuestions * 60));
             bool isOverdue = false;
-            if (!string.IsNullOrEmpty(session.AiEvaluation) && session.AiEvaluation.Contains("Deadline:"))
+            if (quizSubmitTiming.IsStarted && quizSubmitTiming.DeadlineAt.HasValue)
             {
-                try
+                // Cho phép thêm 15 giây đệm (Grace Buffer) để bù độ trễ mạng Internet
+                if (DateTime.Now > quizSubmitTiming.DeadlineAt.Value.AddSeconds(15))
                 {
-                    int dlIdx = session.AiEvaluation.IndexOf("Deadline:") + "Deadline:".Length;
-                    string dlStr = session.AiEvaluation.Substring(dlIdx).Trim();
-                    int endIdx = dlStr.IndexOf("|");
-                    if (endIdx > 0) dlStr = dlStr.Substring(0, endIdx);
-
-                    if (DateTime.TryParse(dlStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var deadline))
-                    {
-                        // Cho phép thêm 15 giây đệm (Grace Buffer) để bù độ trễ mạng Internet
-                        if (DateTime.Now > deadline.AddSeconds(15))
-                        {
-                            isOverdue = true;
-                        }
-                    }
+                    isOverdue = true;
                 }
-                catch { }
             }
 
             var validLabels = new HashSet<string> { "A", "B", "C", "D" };
@@ -2083,19 +2544,32 @@ Yêu cầu bắt buộc:
                 session.CompletedAt = DateTime.Now;
                 session.OverallScore = (int)Math.Round((double)correctCount / totalQuestions * 100);
 
+                string quizEvalText;
                 if (isOverdue)
                 {
-                    session.AiEvaluation = $"Kết quả bài thi trắc nghiệm (Tự động nộp khi hết giờ): Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
+                    quizEvalText = $"Kết quả bài thi trắc nghiệm (Tự động nộp khi hết giờ): Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
                     TempData["WarningMessage"] = $"Thời gian làm bài đã kết thúc! Hệ thống đã tự động lưu và chấm điểm bài thi của bạn ({correctCount}/{totalQuestions} câu đúng - {session.OverallScore}%). Những câu chưa làm được tính 0 điểm.";
                 }
                 else
                 {
-                    session.AiEvaluation = $"Kết quả bài thi trắc nghiệm: Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
+                    quizEvalText = $"Kết quả bài thi trắc nghiệm: Đạt {correctCount}/{totalQuestions} câu chính xác ({session.OverallScore}%).";
                     TempData["SuccessMessage"] = $"Đã nộp bài trắc nghiệm thành công! Bạn đạt {correctCount}/{totalQuestions} câu ({session.OverallScore}%).";
                 }
 
+                // Lưu thống kê tập trung chỉ để tham khảo tự luyện (tuyệt đối không trừ điểm / không khóa bài)
+                var quizTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                    InterviewFocusHelper.TryDeserialize(focusTelemetryJson),
+                    quizSubmitTiming.StartedAt ?? session.CreatedAt,
+                    session.CompletedAt,
+                    quizSubmitTiming.TimeLimitSeconds);
+                session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(quizEvalText, quizTelemetry);
+
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
+                if (session.RunId.HasValue)
+                {
+                    await UpdateRunProgressAsync(session.RunId.Value);
+                }
 
                 // Cờ một lần (Flash flag): Kích hoạt tự động mở Modal Báo cáo Tổng kết khi redirect về trang kết quả
                 TempData["OpenQuizReportAfterSubmit"] = true;
@@ -2530,9 +3004,9 @@ Tóm tắt CV của Ứng viên:
             var resultData = new
             {
                 sessionId = session.SessionID,
-                candidateName = session.Resume.FullName,
+                candidateName = session.Resume?.FullName ?? "Ứng viên",
                 overallScore = session.OverallScore,
-                aiEvaluation = session.AiEvaluation,
+                aiEvaluation = InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation).CleanEvaluation,
                 status = session.Status,
                 messages = messages.Select(m => new
                 {
@@ -2723,15 +3197,46 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
             try
             {
                 int userId = CurrentUserId;
-                int tokens = (inputText?.Length ?? 0) / 4 + (outputText?.Length ?? 0) / 4 + 120;
-
+                var snap = LlmTelemetryContext.TakeLastUsage();
                 var config = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
-                string provider = "Gemini";
-                if (config != null && !string.IsNullOrEmpty(config.ModelName) && config.ModelName.Contains("Groq", StringComparison.OrdinalIgnoreCase))
+
+                string provider;
+                string? modelName;
+                int promptTok;
+                int compTok;
+                int? latencyMs;
+                decimal? estCost;
+                bool isSuccess = true;
+                string? errorMsg = null;
+
+                if (snap != null)
                 {
-                    provider = "Groq";
+                    provider = snap.Provider;
+                    modelName = snap.ModelName;
+                    promptTok = snap.PromptTokens;
+                    compTok = snap.CompletionTokens;
+                    latencyMs = snap.LatencyMs > 0 ? snap.LatencyMs : null;
+                    estCost = snap.EstimatedCostUsd;
+                    isSuccess = snap.IsSuccess;
+                    errorMsg = snap.ErrorMessage;
+                }
+                else
+                {
+                    provider = "Gemini";
+                    modelName = null;
+                    if (config != null && !string.IsNullOrEmpty(config.ModelName))
+                    {
+                        var sel = AiProviderCatalog.ParseModelSpec(config.ModelName, false);
+                        provider = sel.Provider;
+                        modelName = sel.ModelId;
+                    }
+                    promptTok = (inputText?.Length ?? 0) / 4;
+                    compTok = (outputText?.Length ?? 0) / 4;
+                    latencyMs = null;
+                    estCost = LlmTelemetryContext.EstimateCostUsd(provider, modelName ?? string.Empty, promptTok, compTok);
                 }
 
+                int tokens = promptTok + compTok;
                 var log = new AILog
                 {
                     UserID = userId > 0 ? userId : (int?)null,
@@ -2740,11 +3245,18 @@ Câu trả lời của Ứng viên: ""{candidateMsg.Content}""";
                     OutputText = outputText ?? string.Empty,
                     UsedTokens = tokens,
                     ApiProvider = provider,
+                    ModelName = modelName,
+                    PromptTokens = promptTok,
+                    CompletionTokens = compTok,
+                    LatencyMs = latencyMs,
+                    EstimatedCostUsd = estCost,
+                    IsSuccess = isSuccess,
+                    ErrorMessage = errorMsg,
                     CreatedAt = DateTime.Now
                 };
 
                 _context.AILogs.Add(log);
-                if (config != null)
+                if (config != null && tokens > 0)
                 {
                     config.TotalTokensUsed += tokens;
                 }
@@ -3891,28 +4403,19 @@ THÔNG TIN ỨNG VIÊN:
             return string.Join(" ", parts);
         }
 
-        private static (int timeLimitSec, int remainingSec, List<string> tags) ParseBankSessionMetadata(InterviewSession session, int defaultSeconds)
+        private static (int timeLimitSec, int remainingSec, bool isStarted, DateTime? startedAt, DateTime? deadlineAt, List<string> tags) ParseBankSessionMetadata(InterviewSession session, int defaultSeconds)
         {
-            int timeLimit = defaultSeconds;
-            int remaining = defaultSeconds;
+            var timing = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, defaultSeconds);
+            int remaining = timing.IsStarted && timing.DeadlineAt.HasValue
+                ? Math.Max(0, (int)Math.Ceiling((timing.DeadlineAt.Value - DateTime.Now).TotalSeconds))
+                : timing.TimeLimitSeconds;
             var tags = new List<string>();
 
             if (!string.IsNullOrWhiteSpace(session.AiEvaluation))
             {
-                var segments = session.AiEvaluation.Split('|');
-                foreach (var seg in segments)
+                foreach (var seg in session.AiEvaluation.Split('|'))
                 {
-                    if (seg.StartsWith("TimeLimit:", StringComparison.OrdinalIgnoreCase) &&
-                        int.TryParse(seg.Substring("TimeLimit:".Length), out int parsedLimit) && parsedLimit > 0)
-                    {
-                        timeLimit = parsedLimit;
-                    }
-                    else if (seg.StartsWith("Deadline:", StringComparison.OrdinalIgnoreCase) &&
-                             DateTime.TryParse(seg.Substring("Deadline:".Length), out DateTime deadline))
-                    {
-                        remaining = Math.Max(0, (int)(deadline - DateTime.Now).TotalSeconds);
-                    }
-                    else if (seg.StartsWith("Tags:", StringComparison.OrdinalIgnoreCase))
+                    if (seg.StartsWith("Tags:", StringComparison.OrdinalIgnoreCase))
                     {
                         var rawTags = seg.Substring("Tags:".Length);
                         if (!string.IsNullOrWhiteSpace(rawTags))
@@ -3923,7 +4426,7 @@ THÔNG TIN ỨNG VIÊN:
                 }
             }
 
-            return (timeLimit, remaining, tags);
+            return (timing.TimeLimitSeconds, remaining, timing.IsStarted, timing.StartedAt, timing.DeadlineAt, tags);
         }
 
         private static string FormatSessionDuration(DateTime start, DateTime? end)
@@ -3955,23 +4458,32 @@ THÔNG TIN ỨNG VIÊN:
 
             bool isCompleted = session.Status == 1;
             var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
-            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 180));
+            var (timeLimitSec, remainingSec, isStarted, startedAt, deadlineAt, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 180));
+            var (cleanCodeEval, codeFocusTelemetry) = isCompleted
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (string.Empty, null);
 
             var vm = new PracticeCodeViewModel
             {
                 SessionId = session.SessionID,
-                ResumeId = session.ResumeID,
-                ResumeTitle = session.Resume?.Title ?? "Hồ sơ CV",
+                ResumeId = session.ResumeID ?? 0,
+                ResumeTitle = session.Resume?.Title ?? "Luyện theo chuyên ngành",
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                AiEvaluation = isCompleted ? cleanCodeEval : null,
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
+                IsStarted = isStarted,
+                StartedAt = startedAt,
+                Deadline = deadlineAt,
                 TimeLimitSeconds = timeLimitSec,
                 RemainingSeconds = isCompleted ? 0 : remainingSec,
+                FocusTelemetry = codeFocusTelemetry,
                 DetectedTags = detectedTags,
-                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+                DurationFormatted = codeFocusTelemetry != null && codeFocusTelemetry.ActualDurationSeconds > 0
+                    ? codeFocusTelemetry.ActualDurationFormatted
+                    : FormatSessionDuration(session.CreatedAt, session.CompletedAt)
             };
 
             var skillBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -4050,6 +4562,8 @@ THÔNG TIN ỨNG VIÊN:
                     qvm.OrderSensitive = stored.CodeSql.OrderSensitive;
                     qvm.ExpectedColumns = stored.CodeSql.ExpectedColumns;
                     qvm.ExpectedRows = stored.CodeSql.ExpectedRows;
+                    qvm.HiddenSetupSql = stored.CodeSql.HiddenSetupSql;
+                    qvm.HiddenExpectedRows = stored.CodeSql.HiddenExpectedRows;
                     if (isCompleted)
                     {
                         qvm.SolutionCode = stored.CodeSql.SolutionSql;
@@ -4074,9 +4588,14 @@ THÔNG TIN ỨNG VIÊN:
 
                 if (isCompleted)
                 {
+                    var ivCfgCode = await GetInterviewConfigAsync();
                     qvm.Score = msg.Score ?? 0;
                     qvm.Feedback = msg.Feedback;
-                    if (qvm.Score >= 70) vm.PassedCount++;
+                    qvm.QuestionItemId = stored.QuestionItemId;
+                    qvm.SourceName = stored.SourceName;
+                    qvm.SourceUrl = stored.SourceUrl;
+                    qvm.BloomLevel = stored.BloomLevel;
+                    if (qvm.Score >= ivCfgCode.PassThresholdPercent) vm.PassedCount++;
 
                     string bucketName = stored.Kind switch
                     {
@@ -4094,15 +4613,33 @@ THÔNG TIN ỨNG VIÊN:
 
             if (isCompleted)
             {
+                var ivCfgCodeSum = await GetInterviewConfigAsync();
+                ViewBag.PassThresholdPercent = ivCfgCodeSum.PassThresholdPercent;
                 vm.SkillBreakdown = skillBuckets.Select(kv => new BankSkillBreakdownItem
                 {
                     SkillName = kv.Key,
                     TotalItems = kv.Value.Count,
                     AverageScore = (int)Math.Round(kv.Value.Average()),
-                    PassedItems = kv.Value.Count(s => s >= 70)
+                    PassedItems = kv.Value.Count(s => s >= ivCfgCodeSum.PassThresholdPercent)
                 }).OrderByDescending(x => x.AverageScore).ToList();
             }
 
+            bool isDrillSession = !string.IsNullOrEmpty(session.AiEvaluation)
+                && session.AiEvaluation.Contains("Source:drill", StringComparison.OrdinalIgnoreCase);
+            int? roadmapDay = null;
+            int? drillRunId = null;
+            if (!string.IsNullOrEmpty(session.AiEvaluation))
+            {
+                var dayM = Regex.Match(session.AiEvaluation, @"RoadmapDay:(\d+)");
+                if (dayM.Success && int.TryParse(dayM.Groups[1].Value, out int parsedDay)) roadmapDay = parsedDay;
+                var drM = Regex.Match(session.AiEvaluation, @"DrillRun:(\d+)");
+                if (drM.Success && int.TryParse(drM.Groups[1].Value, out int parsedDr)) drillRunId = parsedDr;
+            }
+            ViewBag.IsDrillSession = isDrillSession;
+            ViewBag.RoadmapDay = roadmapDay;
+            ViewBag.DrillRunId = drillRunId;
+            ViewBag.CurrentUserId = userId;
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -4173,14 +4710,16 @@ THÔNG TIN ỨNG VIÊN:
                 msg.Score = score;
                 msg.Feedback = feedback;
                 scores.Add(score);
-                if (score >= 70) passedCount++;
+                var passPct = (await GetInterviewConfigAsync()).PassThresholdPercent;
+                if (score >= passPct) passedCount++;
             }
 
+            var codeSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(300, session.Messages.Count * 180));
             int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
             session.OverallScore = overall;
             session.Status = 1;
             session.CompletedAt = DateTime.Now;
-            session.AiEvaluation = overall >= 80
+            string codeEvalText = overall >= 80
                 ? $"Năng lực thực chiến xuất sắc! Đạt yêu cầu {passedCount}/{scores.Count} bài Code & Săn lỗi (Điểm tổng: {overall}/100)."
                 : overall >= 55
                     ? $"Nắm được nền tảng lập trình & gỡ lỗi ({passedCount}/{scores.Count} bài đạt). Cần luyện thêm trường hợp biên và tối ưu truy vấn."
@@ -4188,10 +4727,21 @@ THÔNG TIN ỨNG VIÊN:
 
             if (request.IsAutoSubmit)
             {
-                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+                codeEvalText = "[Tự động nộp khi hết giờ] " + codeEvalText;
             }
 
+            var codeTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                request.FocusTelemetry,
+                codeSubmitTiming.StartedAt ?? session.CreatedAt,
+                session.CompletedAt,
+                codeSubmitTiming.TimeLimitSeconds);
+            session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(codeEvalText, codeTelemetry);
+
             await _context.SaveChangesAsync();
+            if (session.RunId.HasValue)
+            {
+                await UpdateRunProgressAsync(session.RunId.Value);
+            }
             return Ok(new { success = true, overallScore = overall, redirectUrl });
         }
 
@@ -4217,23 +4767,32 @@ THÔNG TIN ỨNG VIÊN:
 
             bool isCompleted = session.Status == 1;
             var orderedMessages = session.Messages.OrderBy(m => m.CreatedAt).ThenBy(m => m.MessageID).ToList();
-            var (timeLimitSec, remainingSec, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 240));
+            var (timeLimitSec, remainingSec, isStarted, startedAt, deadlineAt, detectedTags) = ParseBankSessionMetadata(session, Math.Max(300, orderedMessages.Count * 240));
+            var (cleanCaseEval, caseFocusTelemetry) = isCompleted
+                ? InterviewFocusHelper.ExtractTelemetry(session.AiEvaluation)
+                : (string.Empty, null);
 
             var vm = new PracticeCaseStudyViewModel
             {
                 SessionId = session.SessionID,
-                ResumeId = session.ResumeID,
-                ResumeTitle = session.Resume?.Title ?? "Hồ sơ CV",
+                ResumeId = session.ResumeID ?? 0,
+                ResumeTitle = session.Resume?.Title ?? "Luyện theo chuyên ngành",
                 JobTitle = session.Job?.Title,
                 Status = session.Status,
                 OverallScore = session.OverallScore,
-                AiEvaluation = isCompleted ? session.AiEvaluation : null,
+                AiEvaluation = isCompleted ? cleanCaseEval : null,
                 CreatedAt = session.CreatedAt,
                 CompletedAt = session.CompletedAt,
+                IsStarted = isStarted,
+                StartedAt = startedAt,
+                Deadline = deadlineAt,
                 TimeLimitSeconds = timeLimitSec,
                 RemainingSeconds = isCompleted ? 0 : remainingSec,
+                FocusTelemetry = caseFocusTelemetry,
                 DetectedTags = detectedTags,
-                DurationFormatted = FormatSessionDuration(session.CreatedAt, session.CompletedAt)
+                DurationFormatted = caseFocusTelemetry != null && caseFocusTelemetry.ActualDurationSeconds > 0
+                    ? caseFocusTelemetry.ActualDurationFormatted
+                    : FormatSessionDuration(session.CreatedAt, session.CompletedAt)
             };
 
             var domainBuckets = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -4339,6 +4898,10 @@ THÔNG TIN ỨNG VIÊN:
                     scVm.Score = msg.Score ?? 0;
                     scVm.Feedback = msg.Feedback;
                     scVm.BestSummary = stored.BestSummary;
+                    scVm.QuestionItemId = stored.QuestionItemId;
+                    scVm.SourceName = stored.SourceName;
+                    scVm.SourceUrl = stored.SourceUrl;
+                    scVm.BloomLevel = stored.BloomLevel;
 
                     if (!domainBuckets.ContainsKey(stored.Domain)) domainBuckets[stored.Domain] = new List<int>();
                     domainBuckets[stored.Domain].Add(scVm.Score.Value);
@@ -4349,6 +4912,8 @@ THÔNG TIN ỨNG VIÊN:
 
             if (isCompleted)
             {
+                var ivCfgCase = await GetInterviewConfigAsync();
+                ViewBag.PassThresholdPercent = ivCfgCase.PassThresholdPercent;
                 vm.PillarAnalysis = pillarA.Count > 0 ? (int)Math.Round(pillarA.Average()) : 0;
                 vm.PillarFeasibility = pillarF.Count > 0 ? (int)Math.Round(pillarF.Average()) : 0;
                 vm.PillarRisk = pillarR.Count > 0 ? (int)Math.Round(pillarR.Average()) : 0;
@@ -4359,10 +4924,26 @@ THÔNG TIN ỨNG VIÊN:
                     SkillName = kv.Key,
                     TotalItems = kv.Value.Count,
                     AverageScore = (int)Math.Round(kv.Value.Average()),
-                    PassedItems = kv.Value.Count(s => s >= 70)
+                    PassedItems = kv.Value.Count(s => s >= ivCfgCase.PassThresholdPercent)
                 }).OrderByDescending(x => x.AverageScore).ToList();
             }
 
+            bool isDrillSession = !string.IsNullOrEmpty(session.AiEvaluation)
+                && session.AiEvaluation.Contains("Source:drill", StringComparison.OrdinalIgnoreCase);
+            int? roadmapDay = null;
+            int? drillRunId = null;
+            if (!string.IsNullOrEmpty(session.AiEvaluation))
+            {
+                var dayM = Regex.Match(session.AiEvaluation, @"RoadmapDay:(\d+)");
+                if (dayM.Success && int.TryParse(dayM.Groups[1].Value, out int parsedDay)) roadmapDay = parsedDay;
+                var drM = Regex.Match(session.AiEvaluation, @"DrillRun:(\d+)");
+                if (drM.Success && int.TryParse(drM.Groups[1].Value, out int parsedDr)) drillRunId = parsedDr;
+            }
+            ViewBag.IsDrillSession = isDrillSession;
+            ViewBag.RoadmapDay = roadmapDay;
+            ViewBag.DrillRunId = drillRunId;
+            ViewBag.CurrentUserId = userId;
+            ViewBag.RunId = session.RunId;
             return View(vm);
         }
 
@@ -4427,11 +5008,12 @@ THÔNG TIN ỨNG VIÊN:
                 if (score >= 75) strongCount++;
             }
 
+            var caseSubmitTiming = InterviewFocusHelper.ParseTimingMetadata(session.AiEvaluation, Math.Max(300, session.Messages.Count * 240));
             int overall = scores.Count > 0 ? (int)Math.Round(scores.Average()) : 0;
             session.OverallScore = overall;
             session.Status = 1;
             session.CompletedAt = DateTime.Now;
-            session.AiEvaluation = overall >= 80
+            string caseEvalText = overall >= 80
                 ? $"Tư duy giải quyết vấn đề & ra quyết định rất vững ({strongCount}/{scores.Count} tình huống đạt mức tốt, tổng {overall}/100)."
                 : overall >= 55
                     ? $"Quyết định ở mức hợp lý ({overall}/100). Hãy chú ý cân bằng hơn giữa tính khả thi ngắn hạn và quản trị rủi ro dài hạn."
@@ -4439,11 +5021,1338 @@ THÔNG TIN ỨNG VIÊN:
 
             if (request.IsAutoSubmit)
             {
-                session.AiEvaluation = "[Tự động nộp khi hết giờ] " + session.AiEvaluation;
+                caseEvalText = "[Tự động nộp khi hết giờ] " + caseEvalText;
             }
 
+            var caseTelemetry = InterviewFocusHelper.SanitizeTelemetry(
+                request.FocusTelemetry,
+                caseSubmitTiming.StartedAt ?? session.CreatedAt,
+                session.CompletedAt,
+                caseSubmitTiming.TimeLimitSeconds);
+            session.AiEvaluation = InterviewFocusHelper.EmbedTelemetry(caseEvalText, caseTelemetry);
+
             await _context.SaveChangesAsync();
+            if (session.RunId.HasValue)
+            {
+                await UpdateRunProgressAsync(session.RunId.Value);
+            }
             return Ok(new { success = true, overallScore = overall, redirectUrl });
+        }
+
+        #endregion
+
+        #region Phiên Phỏng vấn 2 Vòng (Multi-Round — đồng bộ hutech-it-open-day)
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartMultiRound([FromBody] StartMultiRoundRequest? req)
+        {
+            if (req == null)
+            {
+                return BadRequest(new { success = false, message = "Dữ liệu khởi tạo phiên không hợp lệ." });
+            }
+
+            string normalizedMode = (req.TargetMode ?? "cv").Trim().ToLowerInvariant();
+            if (normalizedMode != "cv" && normalizedMode != "jd" && normalizedMode != "track")
+                normalizedMode = "cv";
+
+            int userId = CurrentUserId;
+            var ivCfg = await GetInterviewConfigAsync();
+            var today = DateTime.Today;
+            int todayRuns = await _context.InterviewRuns.CountAsync(r => r.UserID == userId && r.StartedAt >= today);
+            if (!User.IsInRole("Admin") && todayRuns >= ivCfg.DailySessionLimit)
+            {
+                return BadRequest(new { success = false, message = $"Bạn đã đạt giới hạn tối đa {ivCfg.DailySessionLimit} phiên phỏng vấn 2 vòng trong ngày hôm nay." });
+            }
+
+            var allTracks = _questionBankService.GetTrackOptions();
+            var selectedTrackOpt = allTracks.FirstOrDefault(t => string.Equals(t.Key, req.TrackKey, StringComparison.OrdinalIgnoreCase))
+                ?? allTracks.FirstOrDefault();
+
+            Resume? resume = null;
+            if (normalizedMode != "track")
+            {
+                if (!req.ResumeId.HasValue || req.ResumeId.Value <= 0)
+                {
+                    return BadRequest(new { success = false, message = "Vui lòng chọn hồ sơ CV hợp lệ hoặc chuyển sang chế độ Theo chuyên ngành." });
+                }
+
+                resume = await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == req.ResumeId.Value && r.UserID == userId);
+                if (resume == null)
+                {
+                    return NotFound(new { success = false, message = "Không tìm thấy hồ sơ CV hợp lệ." });
+                }
+            }
+
+            Job? targetJob = null;
+            int? effectiveJobId = null;
+            string targetRole = resume != null
+                ? (!string.IsNullOrWhiteSpace(resume.JobTitle) ? resume.JobTitle.Trim() : resume.Title)
+                : (selectedTrackOpt?.Label ?? "Kỹ sư Công nghệ Thông tin");
+
+            if (normalizedMode == "jd")
+            {
+                if (!req.JobId.HasValue || req.JobId.Value <= 0)
+                {
+                    return BadRequest(new { success = false, message = "Vui lòng chọn một tin tuyển dụng (JD) cụ thể." });
+                }
+
+                targetJob = await _context.Jobs.Include(j => j.Company).FirstOrDefaultAsync(j => j.JobID == req.JobId.Value);
+                if (targetJob == null)
+                {
+                    return NotFound(new { success = false, message = "Tin tuyển dụng đã chọn không tồn tại." });
+                }
+
+                effectiveJobId = targetJob.JobID;
+                targetRole = targetJob.Company != null ? $"{targetJob.Title} ({targetJob.Company.Name})" : targetJob.Title;
+            }
+
+            int quizCount = Math.Clamp(req.QuizCount, 0, Math.Max(1, ivCfg.QuizMaxQuestionCount));
+            int codeCount = Math.Clamp(req.CodeCount, 0, Math.Max(1, ivCfg.CodeMaxQuestionCount));
+            if (quizCount == 0 && codeCount == 0) quizCount = Math.Max(1, Math.Min(ivCfg.QuizQuestionCount, ivCfg.QuizMaxQuestionCount));
+            int caseCount = Math.Clamp(req.CaseCount, 1, Math.Max(1, ivCfg.CaseMaxQuestionCount));
+            int starCount = Math.Clamp(req.StarCount, 1, Math.Max(1, ivCfg.StarMaxQuestionCount));
+
+            string jdCtx = targetJob != null ? BuildJobProfessionalContext(targetJob) : "";
+            string bankCtx;
+            List<string>? profileSkills = null;
+            if (resume != null)
+            {
+                var profile = _resumeDataExtractor.ExtractProfile(resume);
+                profileSkills = profile.Skills;
+                bankCtx = BuildBankMatchingContext(resume, profile.Skills, jdCtx, profile);
+            }
+            else
+            {
+                bankCtx = $"{targetRole} {selectedTrackOpt?.ShortDesc} {selectedTrackOpt?.Key}";
+            }
+
+            // SMARTCV-81: Nhận diện chuyên ngành & phân bậc năng lực thích ứng 3 cấp (không cho nhảy cóc)
+            string trackKey = normalizedMode == "track" && selectedTrackOpt != null
+                ? selectedTrackOpt.Key
+                : AdaptiveLevelService.ResolveTrackKey(req.TrackKey, profileSkills, targetRole);
+            byte effectiveLevel = 1;
+            if (_adaptiveLevelService != null)
+            {
+                var (_, effLvl) = await _adaptiveLevelService.ResolveEffectiveLevelAsync(userId, trackKey, req.TargetLevel);
+                effectiveLevel = effLvl;
+            }
+
+            string rawSourceLabel = resume != null ? resume.Title : $"Chuyên ngành: {targetRole}";
+            var run = new InterviewRun
+            {
+                UserID = userId,
+                ResumeID = resume?.ResumeID,
+                JobID = effectiveJobId,
+                SourceCvLabel = rawSourceLabel.Length > 195 ? rawSourceLabel[..195] : rawSourceLabel,
+                TargetRole = targetRole.Length > 195 ? targetRole[..195] : targetRole,
+                TargetTrackKey = trackKey,
+                DifficultyLevel = effectiveLevel,
+                CurrentRound = 1,
+                Status = InterviewRun.StatusInProgress,
+                RetriesUsed = 0,
+                MaxRetries = ivCfg.MaxRetriesPerRun,
+                PassThreshold = ivCfg.PassThresholdPercent,
+                StartedAt = DateTime.Now
+            };
+            _context.InterviewRuns.Add(run);
+            await _context.SaveChangesAsync();
+
+            _cache?.Set($"iv_run_v1_plan:{run.Id}", (quizCount, codeCount), TimeSpan.FromHours(24));
+            _cache?.Set($"iv_run_v2_plan:{run.Id}", (caseCount, starCount), TimeSpan.FromHours(24));
+
+            // SMARTCV-79: Sinh ngầm sẵn bộ câu hỏi Tự luận AI Vòng 2 ngay từ khi bắt đầu Vòng 1 (mở Vòng 2 tức thì 0s)
+            bool isProRun = User.IsInRole("Admin") || await _context.Users.AsNoTracking().Where(u => u.UserID == userId).Select(u => u.IsPro).FirstOrDefaultAsync();
+            bool cloudFallbackRun = await _aiService.IsCloudFallbackEnabledAsync();
+            _interviewAiBg?.EnqueuePrefetchRound2Questions(
+                run.Id,
+                userId,
+                run.TargetRole,
+                bankCtx,
+                jdCtx,
+                starCount,
+                isProRun,
+                cloudFallbackRun,
+                effectiveLevel);
+
+            await CreateRound1SessionsForRunAsync(run, bankCtx, quizCount, codeCount, ivCfg);
+
+            return Ok(new { success = true, runId = run.Id, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> Run(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound();
+
+            var sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == run.Id && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var quiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var code = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var cs = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var star = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            var weakTopics = new List<string>();
+            if (!string.IsNullOrWhiteSpace(run.WeakTopicsJson))
+            {
+                try { weakTopics = JsonSerializer.Deserialize<List<string>>(run.WeakTopicsJson) ?? new List<string>(); } catch { }
+            }
+
+            EmotionSessionSummary? emotionSummary = null;
+            if (!string.IsNullOrWhiteSpace(run.EmotionSummaryJson))
+            {
+                try { emotionSummary = JsonSerializer.Deserialize<EmotionSessionSummary>(run.EmotionSummaryJson); } catch { }
+            }
+            if (emotionSummary == null && star != null && star.Status == 1)
+            {
+                emotionSummary = _emotionDeliveryService.BuildSessionSummary(star.Messages);
+            }
+
+            LevelOutcomePayload? levelOutcome = null;
+            if (!string.IsNullOrWhiteSpace(run.LevelOutcomeJson))
+            {
+                try { levelOutcome = JsonSerializer.Deserialize<LevelOutcomePayload>(run.LevelOutcomeJson); } catch { }
+            }
+
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(run.TargetTrackKey, null, run.TargetRole);
+            string trackLabel = _questionBankService.FindTrack(trackKey)?.Label ?? trackKey;
+            byte diffLvl = run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : (byte)1;
+
+            StudentTrackLevelDto? currentTrackLevel = _adaptiveLevelService != null
+                ? await _adaptiveLevelService.GetStudentTrackLevelAsync(userId, trackKey)
+                : null;
+
+            int focusTracked = 0, fsExits = 0, tabSwitches = 0, awaySecs = 0, elapsedSecs = 0;
+            foreach (var sess in new[] { quiz, code, cs, star })
+            {
+                if (sess == null || sess.Status != 1) continue;
+                var (_, tel) = InterviewFocusHelper.ExtractTelemetry(sess.AiEvaluation);
+                if (tel != null)
+                {
+                    focusTracked++;
+                    fsExits += tel.FullscreenExitCount;
+                    tabSwitches += tel.TabSwitchCount;
+                    awaySecs += tel.TotalAwaySeconds;
+                    elapsedSecs += tel.ActualDurationSeconds;
+                }
+            }
+
+            var weakNotes = ExtractWeakStudyNotesFromSessions(new[] { quiz, code, cs });
+            var studyResources = _questionBankService.GetStudyResourcesForTopics(weakTopics, 6, run.TargetRole, trackKey);
+
+            var vm = new InterviewRunDetailViewModel
+            {
+                Run = run,
+                QuizSession = quiz,
+                CodeSession = code,
+                CaseSession = cs,
+                StarSession = star,
+                WeakTopics = weakTopics,
+                EmotionSummary = emotionSummary,
+                AdminConfig = await GetInterviewConfigAsync(),
+                TrackKey = trackKey,
+                TrackLabel = trackLabel,
+                DifficultyLevel = diffLvl,
+                DifficultyLevelLabel = AdaptiveLevelService.GetLevelLabel(diffLvl),
+                LevelOutcome = levelOutcome,
+                CurrentTrackLevel = currentTrackLevel,
+                WeakStudyNotes = weakNotes,
+                StudyResources = studyResources,
+                FocusTrackedSessions = focusTracked,
+                TotalFsExits = fsExits,
+                TotalTabSwitches = tabSwitches,
+                TotalAwaySecs = awaySecs,
+                TotalElapsedSecs = elapsedSecs
+            };
+            return View("RunDashboard", vm);
+        }
+
+        /// <summary>
+        /// API trả về trạng thái tức thời của Phiên tự luyện 2 vòng (/Interview/RunState/{id})
+        /// phục vụ Khung phòng thi Toàn màn hình liền mạch (#scvRunFullscreenShell) chuyển chặng không thoát Fullscreen.
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> RunState(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null)
+                return NotFound(new { success = false, message = "Không tìm thấy phiên phỏng vấn 2 vòng." });
+
+            var sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == run.Id && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var quiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var code = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var cs = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var star = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            bool quizDone = quiz == null || quiz.Status == 1;
+            bool codeDone = code == null || code.Status == 1;
+            bool r1Finished = quizDone && codeDone && (quiz != null || code != null);
+            bool r1Eliminated = (quiz != null && quizDone && (quiz.OverallScore ?? 0) < 40)
+                || (code != null && codeDone && (code.OverallScore ?? 0) < 40);
+            bool r1Passed = r1Finished && run.Round1Score.HasValue && run.Round1Score.Value >= run.PassThreshold && !r1Eliminated;
+
+            bool csDone = cs == null || cs.Status == 1;
+            bool starDone = star == null || star.Status == 1;
+            bool r2Started = cs != null || star != null;
+            bool r2Finished = r2Started && csDone && starDone;
+            bool r2Eliminated = (cs != null && csDone && (cs.OverallScore ?? 0) < 40)
+                || (star != null && starDone && (star.OverallScore ?? 0) < 40);
+            bool r2Passed = r2Finished && run.Round2Score.HasValue && run.Round2Score.Value >= run.PassThreshold && !r2Eliminated;
+
+            int retriesLeft = Math.Max(0, run.MaxRetries - run.RetriesUsed);
+            bool canRetry = run.Status != InterviewRun.StatusPassed && retriesLeft > 0
+                && ((r1Finished && !r1Passed && run.CurrentRound == 1) || (r2Finished && !r2Passed && run.CurrentRound == 2));
+
+            object? MapStep(InterviewSession? s, string label, string actionName)
+            {
+                if (s == null) return null;
+                int qCount = s.Messages.Count(m => m.Role == "interviewer");
+                int timeLimitSec = 600;
+                if (!string.IsNullOrWhiteSpace(s.AiEvaluation))
+                {
+                    var mMax = System.Text.RegularExpressions.Regex.Match(s.AiEvaluation, @"MaxQuestions:(\d+)");
+                    if (mMax.Success && int.TryParse(mMax.Groups[1].Value, out int parsedMax) && parsedMax > 0)
+                        qCount = parsedMax;
+                    var mTime = System.Text.RegularExpressions.Regex.Match(s.AiEvaluation, @"TimeLimit:(\d+)");
+                    if (mTime.Success && int.TryParse(mTime.Groups[1].Value, out int parsedSec) && parsedSec > 0)
+                        timeLimitSec = parsedSec;
+                }
+                int durationMin = Math.Max(1, (int)Math.Ceiling(timeLimitSec / 60.0));
+                string baseUrl = Url.Action(actionName, "Interview", new { sessionId = s.SessionID }) ?? $"/Interview/{actionName}?sessionId={s.SessionID}";
+                string shellUrl = baseUrl.Contains('?') ? $"{baseUrl}&inShell=1" : $"{baseUrl}?inShell=1";
+                return new
+                {
+                    sessionId = s.SessionID,
+                    label,
+                    url = shellUrl,
+                    done = s.Status == 1,
+                    score = s.OverallScore,
+                    questionCount = Math.Max(1, qCount),
+                    durationMinutes = durationMin
+                };
+            }
+
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(run.TargetTrackKey, null, run.TargetRole);
+            var weakNotes = ExtractWeakStudyNotesFromSessions(new[] { quiz, code, cs });
+
+            string statusStr = run.Status == InterviewRun.StatusPassed
+                ? "passed"
+                : (run.Status == InterviewRun.StatusFailed ? "failed" : "in_progress");
+
+            return Ok(new
+            {
+                success = true,
+                runId = run.Id,
+                status = statusStr,
+                currentRound = (int)run.CurrentRound,
+                passThreshold = run.PassThreshold,
+                round1Score = run.Round1Score,
+                round2Score = run.Round2Score,
+                finalScore = run.FinalScore,
+                r1Finished,
+                r1Passed,
+                r2Started,
+                r2Finished,
+                r2Passed,
+                canRetry,
+                retriesLeft,
+                trackKey,
+                difficultyLevel = (int)(run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : (byte)1),
+                quiz = MapStep(quiz, "Trắc nghiệm IT", nameof(PracticeQuiz)),
+                code = MapStep(code, "Code & Săn lỗi", nameof(PracticeCode)),
+                caseStudy = MapStep(cs, "Tình huống IT", nameof(PracticeCaseStudy)),
+                starChat = MapStep(star, "Tự luận AI 1-1", nameof(PracticeChat)),
+                weakStudyNotes = weakNotes.Select(n => new
+                {
+                    topic = n.Topic,
+                    explanation = n.Explanation,
+                    sourceName = n.SourceName,
+                    sourceUrl = n.SourceUrl
+                }).ToList()
+            });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartRound2(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound(new { success = false, message = "Không tìm thấy phiên 2 vòng." });
+
+            var r1Sessions = await _context.InterviewSessions
+                .AsNoTracking()
+                .Where(s => s.RunId == run.Id && s.RoundNumber == 1 && s.UserID == userId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+            var r1Quiz = r1Sessions.FirstOrDefault(s => s.InterviewType == 1);
+            var r1Code = r1Sessions.FirstOrDefault(s => s.InterviewType == 3);
+            bool r1Eliminated = (r1Quiz != null && (r1Quiz.OverallScore ?? 0) < 40)
+                || (r1Code != null && (r1Code.OverallScore ?? 0) < 40);
+
+            if (!run.Round1Score.HasValue || run.Round1Score.Value < run.PassThreshold || r1Eliminated)
+            {
+                return BadRequest(new { success = false, message = $"Cần đạt ≥ {run.PassThreshold}% ở Vòng 1 (không bài liệt < 40đ) để mở Vòng 2." });
+            }
+
+            bool hasActiveR2 = await _context.InterviewSessions
+                .AnyAsync(s => s.RunId == run.Id && s.RoundNumber == 2 && s.Status == 0);
+            if (hasActiveR2)
+            {
+                return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+            }
+
+            var ivCfg = await GetInterviewConfigAsync();
+            (int CaseCnt, int StarCnt) plan = (ivCfg.CaseQuestionCount, ivCfg.StarQuestionCount);
+            if (_cache != null && _cache.TryGetValue($"iv_run_v2_plan:{run.Id}", out (int CaseCnt, int StarCnt) cached))
+            {
+                plan = cached;
+            }
+            await CreateRound2SessionsForRunAsync(run, plan.CaseCnt, plan.StarCnt, ivCfg);
+            return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RetryRound(int id)
+        {
+            int userId = CurrentUserId;
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == id && r.UserID == userId);
+            if (run == null) return NotFound(new { success = false, message = "Không tìm thấy phiên 2 vòng." });
+            if (run.Status == InterviewRun.StatusPassed) return BadRequest(new { success = false, message = "Phiên phỏng vấn đã đạt." });
+            if (run.RetriesUsed >= run.MaxRetries) return BadRequest(new { success = false, message = $"Bạn đã dùng hết {run.MaxRetries} lượt làm lại." });
+
+            var ivCfg = await GetInterviewConfigAsync();
+            var resume = run.ResumeID.HasValue ? await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == run.ResumeID.Value && r.UserID == userId) : null;
+            string bankCtx = resume != null
+                ? BuildBankMatchingContext(resume, _resumeDataExtractor.ExtractProfile(resume).Skills, run.TargetRole, _resumeDataExtractor.ExtractProfile(resume))
+                : run.TargetRole;
+
+            run.RetriesUsed += 1;
+            run.Status = InterviewRun.StatusInProgress;
+            run.CompletedAt = null;
+
+            if (run.CurrentRound == 1)
+            {
+                run.Round1Score = null;
+                await _context.SaveChangesAsync();
+                (int QuizCnt, int CodeCnt) v1Plan = (ivCfg.QuizQuestionCount, ivCfg.CodeQuestionCount);
+                if (_cache != null && _cache.TryGetValue($"iv_run_v1_plan:{run.Id}", out (int QuizCnt, int CodeCnt) cachedV1))
+                {
+                    v1Plan = cachedV1;
+                }
+                await CreateRound1SessionsForRunAsync(run, bankCtx, v1Plan.QuizCnt, v1Plan.CodeCnt, ivCfg);
+            }
+            else
+            {
+                run.Round2Score = null;
+                run.FinalScore = null;
+                await _context.SaveChangesAsync();
+                (int CaseCnt, int StarCnt) v2Plan = (ivCfg.CaseQuestionCount, ivCfg.StarQuestionCount);
+                if (_cache != null && _cache.TryGetValue($"iv_run_v2_plan:{run.Id}", out (int CaseCnt, int StarCnt) cachedV2))
+                {
+                    v2Plan = cachedV2;
+                }
+                await CreateRound2SessionsForRunAsync(run, v2Plan.CaseCnt, v2Plan.StarCnt, ivCfg);
+            }
+
+            return Ok(new { success = true, redirectUrl = Url.Action(nameof(Run), new { id = run.Id }) });
+        }
+
+        private async Task CreateRound1SessionsForRunAsync(InterviewRun run, string bankCtx, int quizCount, int codeCount, InterviewConfig ivCfg)
+        {
+            int? resumeId = run.ResumeID is > 0 ? run.ResumeID : null;
+
+            byte diffLvl = run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : (byte)1;
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(run.TargetTrackKey, null, run.TargetRole);
+
+            if (quizCount > 0)
+            {
+                int safeQuiz = Math.Clamp(quizCount, 1, Math.Max(1, _questionBankService.McqPoolCount));
+                int quizSecs = Math.Max(60, (int)Math.Ceiling(safeQuiz * ivCfg.QuizMinutesPerQuestion) * 60);
+                var picked = _questionBankService.SelectQuizQuestions(safeQuiz, bankCtx, out _, diffLvl, trackKey);
+                var qSession = new InterviewSession
+                {
+                    UserID = run.UserID,
+                    JobID = run.JobID,
+                    ResumeID = resumeId,
+                    InterviewType = 1,
+                    RunId = run.Id,
+                    RoundNumber = 1,
+                    Status = 0,
+                    CreatedAt = DateTime.Now,
+                    AiEvaluation = $"TimeLimit:{quizSecs}|Diagnostic:|Level:{diffLvl}|Track:{trackKey}"
+                };
+                _context.InterviewSessions.Add(qSession);
+                await _context.SaveChangesAsync();
+
+                int qIdx = 1;
+                foreach (var q in picked)
+                {
+                    string feedbackJson = JsonSerializer.Serialize(new QuizFeedbackMetadata
+                    {
+                        V = 1,
+                        Topic = !string.IsNullOrWhiteSpace(q.Topic) ? q.Topic.Trim() : "Kiến thức chuyên môn",
+                        Explanation = !string.IsNullOrWhiteSpace(q.Explanation) ? q.Explanation.Trim() : "Đáp án đúng theo chuẩn kỹ thuật chuyên ngành.",
+                        QuestionItemId = q.QuestionItemId,
+                        BankId = q.BankId,
+                        SourceName = q.SourceName,
+                        SourceUrl = q.SourceUrl,
+                        BloomLevel = q.BloomLevel
+                    });
+                    _context.InterviewMessages.Add(new InterviewMessage
+                    {
+                        SessionID = qSession.SessionID,
+                        Role = "interviewer",
+                        Content = q.Question.Trim(),
+                        ChoicesJson = JsonSerializer.Serialize(q.Options),
+                        SelectedAnswer = q.CorrectAnswer.Trim().ToUpperInvariant(),
+                        Feedback = feedbackJson,
+                        AiProvider = $"IT MCQ Bank (Bậc {AdaptiveLevelService.GetLevelLabel(diffLvl)})",
+                        CreatedAt = DateTime.Now.AddSeconds(qIdx)
+                    });
+                    qIdx++;
+                }
+                await _context.SaveChangesAsync();
+            }
+
+            if (codeCount > 0)
+            {
+                int safeCode = Math.Clamp(codeCount, 1, Math.Max(1, _questionBankService.CodeAndBugHuntPoolCount));
+                int codeSecs = Math.Max(300, (int)Math.Ceiling(safeCode * ivCfg.CodeMinutesPerQuestion) * 60);
+                var items = _questionBankService.SelectCodeAndBugHuntItems(safeCode, bankCtx, out _, diffLvl, trackKey);
+                var cSession = new InterviewSession
+                {
+                    UserID = run.UserID,
+                    JobID = run.JobID,
+                    ResumeID = resumeId,
+                    InterviewType = 3,
+                    RunId = run.Id,
+                    RoundNumber = 1,
+                    Status = 0,
+                    CreatedAt = DateTime.Now,
+                    AiEvaluation = $"MaxQuestions:{items.Count}|TimeLimit:{codeSecs}|Level:{diffLvl}|Track:{trackKey}"
+                };
+                _context.InterviewSessions.Add(cSession);
+                await _context.SaveChangesAsync();
+
+                int cIdx = 1;
+                foreach (var item in items)
+                {
+                    _context.InterviewMessages.Add(new InterviewMessage
+                    {
+                        SessionID = cSession.SessionID,
+                        Role = "interviewer",
+                        Content = item.Title,
+                        ChoicesJson = JsonSerializer.Serialize(item),
+                        AiProvider = "offline_bank",
+                        CreatedAt = DateTime.Now.AddSeconds(cIdx)
+                    });
+                    cIdx++;
+                }
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        private async Task CreateRound2SessionsForRunAsync(InterviewRun run, int caseCount, int starCount, InterviewConfig ivCfg)
+        {
+            int? resumeId = run.ResumeID is > 0 ? run.ResumeID : null;
+
+            byte diffLvl = run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : (byte)1;
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(run.TargetTrackKey, null, run.TargetRole);
+
+            var resume = resumeId.HasValue
+                ? await _context.Resumes.FirstOrDefaultAsync(r => r.ResumeID == resumeId.Value && r.UserID == run.UserID)
+                : null;
+            string bankCtx = resume != null
+                ? BuildBankMatchingContext(resume, _resumeDataExtractor.ExtractProfile(resume).Skills, run.TargetRole, _resumeDataExtractor.ExtractProfile(resume))
+                : run.TargetRole;
+
+            int safeCase = Math.Clamp(caseCount, 1, Math.Max(1, _questionBankService.CaseStudyPoolCount));
+            int caseSecs = Math.Max(300, (int)Math.Ceiling(safeCase * ivCfg.CaseMinutesPerQuestion) * 60);
+            var scenarios = _questionBankService.SelectCaseStudyItems(safeCase, bankCtx, out _, diffLvl, trackKey);
+            var csSession = new InterviewSession
+            {
+                UserID = run.UserID,
+                JobID = run.JobID,
+                ResumeID = resumeId,
+                InterviewType = 4,
+                RunId = run.Id,
+                RoundNumber = 2,
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                AiEvaluation = $"MaxQuestions:{scenarios.Count}|TimeLimit:{caseSecs}|Level:{diffLvl}|Track:{trackKey}"
+            };
+            _context.InterviewSessions.Add(csSession);
+            await _context.SaveChangesAsync();
+
+            int csIdx = 1;
+            foreach (var sc in scenarios)
+            {
+                _context.InterviewMessages.Add(new InterviewMessage
+                {
+                    SessionID = csSession.SessionID,
+                    Role = "interviewer",
+                    Content = sc.Title,
+                    ChoicesJson = JsonSerializer.Serialize(sc),
+                    AiProvider = "offline_bank",
+                    CreatedAt = DateTime.Now.AddSeconds(csIdx)
+                });
+                csIdx++;
+            }
+            await _context.SaveChangesAsync();
+
+            int safeStar = Math.Clamp(starCount, 1, Math.Max(1, ivCfg.StarMaxQuestionCount));
+            int starSecs = Math.Max(300, (int)Math.Ceiling(safeStar * ivCfg.StarMinutesPerQuestion) * 60);
+            var starSession = new InterviewSession
+            {
+                UserID = run.UserID,
+                JobID = run.JobID,
+                ResumeID = resumeId,
+                InterviewType = 0,
+                RunId = run.Id,
+                RoundNumber = 2,
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                AiEvaluation = $"MaxQuestions:{safeStar}|TimeLimit:{starSecs}|Job:{run.TargetRole}|Level:{diffLvl}|Track:{trackKey}"
+            };
+            _context.InterviewSessions.Add(starSession);
+            await _context.SaveChangesAsync();
+
+            // SMARTCV-79: Dùng ngay bộ câu STAR đã sinh ngầm lúc đang thi Vòng 1 (0 giây chờ); nếu chưa xong dùng fallback & sinh ngầm câu 2..N
+            List<PlannedStarQuestion> plannedQs;
+            string starProvider;
+            if (_interviewAiBg != null && _interviewAiBg.TryGetPrefetchedRunQuestions(run.Id, out var prefetched) && prefetched != null && prefetched.Questions.Count > 0)
+            {
+                plannedQs = prefetched.Questions.Take(safeStar).ToList();
+                starProvider = prefetched.Provider;
+            }
+            else
+            {
+                plannedQs = StarEvaluationCalibrator.BuildFallbackInterviewQuestions(run.TargetRole, safeStar, diffLvl)
+                    .Select(x => new PlannedStarQuestion(x.Topic, x.Question))
+                    .ToList();
+                starProvider = "smart_fallback";
+            }
+
+            _interviewAiBg?.SetSessionPlannedQuestions(starSession.SessionID, plannedQs, starProvider);
+
+            var firstPlanned = plannedQs[0];
+            string formattedFirstQ = $"[TARGET_SKILL:{firstPlanned.Topic}|TYPE:technical]\n{firstPlanned.Question}\n\n💡 Gợi ý trả lời theo STAR: Nêu rõ Bối cảnh (S), Nhiệm vụ (T), Hành động kỹ thuật đã làm (A), và Kết quả đo lường (R).";
+
+            _context.InterviewMessages.Add(new InterviewMessage
+            {
+                SessionID = starSession.SessionID,
+                Role = "interviewer",
+                Content = formattedFirstQ,
+                ChoicesJson = firstPlanned.CodeContext != null
+                    ? Newtonsoft.Json.JsonConvert.SerializeObject(new { codeEvidence = firstPlanned.CodeContext })
+                    : null,
+                AiProvider = starProvider,
+                CreatedAt = DateTime.Now
+            });
+            run.CurrentRound = 2;
+            await _context.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Tổng hợp điểm Vòng 1 (40% Quiz + 60% Code), Vòng 2 (40% Case + 60% STAR) và FinalScore (40% V1 + 60% V2),
+        /// chống điểm liệt < 40, lưu WeakTopicsJson & EmotionSummaryJson.
+        /// </summary>
+        public async Task UpdateRunProgressAsync(int runId)
+        {
+            var run = await _context.InterviewRuns.FirstOrDefaultAsync(r => r.Id == runId);
+            if (run == null) return;
+
+            var sessions = await _context.InterviewSessions
+                .Include(s => s.Messages)
+                .Where(s => s.RunId == runId)
+                .OrderByDescending(s => s.SessionID)
+                .ToListAsync();
+
+            var latestQuiz = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 1);
+            var latestCode = sessions.FirstOrDefault(s => s.RoundNumber == 1 && s.InterviewType == 3);
+            var latestCase = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 4);
+            var latestStar = sessions.FirstOrDefault(s => s.RoundNumber == 2 && s.InterviewType == 0);
+
+            var weakTopics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void CollectWeak(InterviewSession? s)
+            {
+                if (s == null || s.Status != 1) return;
+                foreach (var m in s.Messages.Where(x => x.Score.HasValue && x.Score.Value < run.PassThreshold))
+                {
+                    if (s.InterviewType == 1 && !string.IsNullOrWhiteSpace(m.Feedback))
+                    {
+                        try
+                        {
+                            var meta = JsonSerializer.Deserialize<QuizFeedbackMetadata>(m.Feedback);
+                            if (!string.IsNullOrWhiteSpace(meta?.Topic) && meta.Topic.Length <= 60)
+                                weakTopics.Add(meta.Topic.Trim());
+                        }
+                        catch { }
+                    }
+                    else if ((s.InterviewType == 3 || s.InterviewType == 4) && !string.IsNullOrWhiteSpace(m.Content) && m.Content.Length <= 60)
+                    {
+                        weakTopics.Add(m.Content.Trim());
+                    }
+                }
+            }
+
+            bool quizDone = latestQuiz == null || latestQuiz.Status == 1;
+            bool codeDone = latestCode == null || latestCode.Status == 1;
+            if (quizDone && codeDone && (latestQuiz != null || latestCode != null))
+            {
+                int qScore = latestQuiz?.OverallScore ?? 0;
+                int cScore = latestCode?.OverallScore ?? 0;
+                int r1Score = (latestQuiz != null && latestCode != null)
+                    ? (int)Math.Round(qScore * 0.40 + cScore * 0.60)
+                    : (latestQuiz?.OverallScore ?? latestCode?.OverallScore ?? 0);
+                bool r1Eliminated = (latestQuiz != null && qScore < 40) || (latestCode != null && cScore < 40);
+                bool r1Passed = r1Score >= run.PassThreshold && !r1Eliminated;
+
+                run.Round1Score = r1Score;
+                CollectWeak(latestQuiz);
+                CollectWeak(latestCode);
+
+                if (r1Passed)
+                {
+                    if (run.CurrentRound < 2) run.CurrentRound = 2;
+                }
+                else if (run.RetriesUsed >= run.MaxRetries)
+                {
+                    run.Status = InterviewRun.StatusFailed;
+                    run.FinalScore = r1Score;
+                    run.CompletedAt = DateTime.Now;
+                }
+            }
+
+            bool caseDone = latestCase == null || latestCase.Status == 1;
+            bool starDone = latestStar == null || latestStar.Status == 1;
+            if (caseDone && starDone && (latestCase != null || latestStar != null))
+            {
+                int csScore = latestCase?.OverallScore ?? 0;
+                int stScore = latestStar?.OverallScore ?? 0;
+                int r2Score = (latestCase != null && latestStar != null)
+                    ? (int)Math.Round(csScore * 0.40 + stScore * 0.60)
+                    : (latestStar?.OverallScore ?? latestCase?.OverallScore ?? 0);
+                bool r2Eliminated = (latestCase != null && csScore < 40) || (latestStar != null && stScore < 40);
+                bool r2Passed = r2Score >= run.PassThreshold && !r2Eliminated;
+
+                run.Round2Score = r2Score;
+                if (latestStar != null && latestStar.Status == 1)
+                {
+                    var emSummary = _emotionDeliveryService.BuildSessionSummary(latestStar.Messages);
+                    if (emSummary != null && emSummary.TotalSamples > 0)
+                    {
+                        run.EmotionSummaryJson = JsonSerializer.Serialize(emSummary);
+                    }
+                }
+                CollectWeak(latestCase);
+                CollectWeak(latestStar);
+
+                int finalScore = (int)Math.Round((run.Round1Score ?? r2Score) * 0.40 + r2Score * 0.60);
+                if (r2Passed)
+                {
+                    run.Status = InterviewRun.StatusPassed;
+                    run.FinalScore = finalScore;
+                    run.CompletedAt = DateTime.Now;
+                }
+                else if (run.RetriesUsed >= run.MaxRetries)
+                {
+                    run.Status = InterviewRun.StatusFailed;
+                    run.FinalScore = finalScore;
+                    run.CompletedAt = DateTime.Now;
+                }
+            }
+
+            run.WeakTopicsJson = JsonSerializer.Serialize(weakTopics.Take(10).ToList());
+            await _context.SaveChangesAsync();
+
+            // SMARTCV-81: Tự động tính thăng/lùi bậc năng lực thích ứng 3 cấp ngay khi Phiên 2 Vòng kết thúc (idempotent)
+            if (_adaptiveLevelService != null && (run.Status == InterviewRun.StatusPassed || run.Status == InterviewRun.StatusFailed))
+            {
+                await _adaptiveLevelService.ApplyCompletedRunAsync(run);
+            }
+        }
+
+        // =========================================================================
+        // SMARTCV-79: POLLING TRẠNG THÁI CHẤM STAR CHẠY NGẦM (CHỐNG IDOR)
+        // =========================================================================
+
+        [HttpGet("/Interview/ChatStatus/{sessionId:int}")]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> ChatStatus(int sessionId)
+        {
+            int userId = CurrentUserId;
+            var session = await _context.InterviewSessions.AsNoTracking()
+                .Include(s => s.Messages)
+                .FirstOrDefaultAsync(s => s.SessionID == sessionId && s.UserID == userId);
+
+            if (session == null) return NotFound(new { success = false, message = "Không tìm thấy phiên phỏng vấn." });
+
+            var candidateMsgs = session.Messages
+                .Where(m => m.Role == "candidate")
+                .OrderBy(m => m.CreatedAt)
+                .ToList();
+
+            int pendingCount = candidateMsgs.Count(m => !m.Score.HasValue);
+
+            return Ok(new
+            {
+                success = true,
+                sessionId = session.SessionID,
+                status = session.Status,
+                overallScore = session.OverallScore,
+                pendingCount,
+                gradedMessages = candidateMsgs.Where(m => m.Score.HasValue).Select(m => new
+                {
+                    messageId = m.MessageID,
+                    score = m.Score,
+                    s = m.StarSituationScore,
+                    t = m.StarTaskScore,
+                    a = m.StarActionScore,
+                    r = m.StarResultScore,
+                    feedback = m.Feedback,
+                    aiProvider = m.AiProvider
+                }).ToList()
+            });
+        }
+
+        // =========================================================================
+        // SMARTCV-81: ÔN NHANH 5 CÂU CHỦ ĐỀ YẾU & LỘ TRÌNH 7 NGÀY CÁ NHÂN HÓA AI
+        // =========================================================================
+
+        [HttpPost("/Interview/StartWeakTopicDrill")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartWeakTopicDrill([FromBody] StartWeakTopicDrillRequest? req)
+        {
+            int userId = CurrentUserId;
+            req ??= new StartWeakTopicDrillRequest();
+
+            var weakTopics = new List<string>(req.WeakTopics ?? new List<string>());
+            var excludeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string trackKey = req.TrackKey ?? string.Empty;
+            byte targetLevel = req.TargetLevel is >= 1 and <= 3 ? req.TargetLevel.Value : (byte)1;
+            int resumeId = req.ResumeId ?? 0;
+
+            if (req.RunId.HasValue && req.RunId.Value > 0)
+            {
+                var run = await _context.InterviewRuns.AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.Id == req.RunId.Value && r.UserID == userId);
+                if (run != null)
+                {
+                    if (resumeId <= 0) resumeId = run.ResumeID ?? 0;
+                    if (string.IsNullOrWhiteSpace(trackKey)) trackKey = run.TargetTrackKey ?? AdaptiveLevelService.ResolveTrackKey(null, null, run.TargetRole);
+                    targetLevel = run.DifficultyLevel is >= 1 and <= 3 ? run.DifficultyLevel : targetLevel;
+
+                    if (weakTopics.Count == 0 && !string.IsNullOrWhiteSpace(run.WeakTopicsJson))
+                    {
+                        try { weakTopics = JsonSerializer.Deserialize<List<string>>(run.WeakTopicsJson) ?? new List<string>(); } catch { }
+                    }
+
+                    // Né các câu vừa thi trong phiên này
+                    var prevQuizMsgs = await _context.InterviewSessions.AsNoTracking()
+                        .Where(s => s.RunId == run.Id && s.InterviewType == 1 && s.UserID == userId)
+                        .SelectMany(s => s.Messages.Where(m => m.Role == "interviewer"))
+                        .Select(m => m.Feedback)
+                        .ToListAsync();
+                    foreach (var fb in prevQuizMsgs)
+                    {
+                        if (string.IsNullOrWhiteSpace(fb)) continue;
+                        try
+                        {
+                            var meta = JsonSerializer.Deserialize<QuizFeedbackMetadata>(fb);
+                            if (!string.IsNullOrWhiteSpace(meta?.BankId)) excludeKeys.Add(meta.BankId);
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            if (resumeId <= 0)
+            {
+                resumeId = await _context.Resumes.AsNoTracking()
+                    .Where(r => r.UserID == userId)
+                    .OrderByDescending(r => r.UpdatedAt)
+                    .Select(r => r.ResumeID)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (string.IsNullOrWhiteSpace(trackKey)) trackKey = "dotnet";
+            var questions = _questionBankService.SelectWeakTopicDrillQuestions(weakTopics, trackKey, excludeKeys, count: 5, targetLevel: targetLevel);
+            if (questions.Count == 0)
+            {
+                return BadRequest(new { success = false, message = "Chưa có đủ câu hỏi trong kho đề để tạo bài ôn nhanh." });
+            }
+
+            string dayTag = req.RoadmapDay is >= 1 and <= 7 ? $"|RoadmapDay:{req.RoadmapDay.Value}" : "";
+            string runTag = req.RunId is > 0 ? $"|DrillRun:{req.RunId.Value}" : "";
+
+            var session = new InterviewSession
+            {
+                UserID = userId,
+                ResumeID = resumeId > 0 ? resumeId : null,
+                InterviewType = 1,
+                Status = 0,
+                CreatedAt = DateTime.Now,
+                AiEvaluation = $"TimeLimit:300|Source:drill|Track:{trackKey}|Level:{targetLevel}{dayTag}{runTag}"
+            };
+            _context.InterviewSessions.Add(session);
+            await _context.SaveChangesAsync();
+
+            int qIdx = 1;
+            foreach (var q in questions)
+            {
+                string feedbackJson = JsonSerializer.Serialize(new QuizFeedbackMetadata
+                {
+                    V = 1,
+                    Topic = !string.IsNullOrWhiteSpace(q.Topic) ? q.Topic.Trim() : "Ôn tập chủ đề yếu",
+                    Explanation = !string.IsNullOrWhiteSpace(q.Explanation) ? q.Explanation.Trim() : "Xem giải thích kỹ thuật.",
+                    QuestionItemId = q.QuestionItemId,
+                    BankId = q.BankId,
+                    SourceName = q.SourceName,
+                    SourceUrl = q.SourceUrl,
+                    BloomLevel = q.BloomLevel
+                });
+                _context.InterviewMessages.Add(new InterviewMessage
+                {
+                    SessionID = session.SessionID,
+                    Role = "interviewer",
+                    Content = q.Question.Trim(),
+                    ChoicesJson = JsonSerializer.Serialize(q.Options),
+                    SelectedAnswer = q.CorrectAnswer.Trim().ToUpperInvariant(),
+                    Feedback = feedbackJson,
+                    AiProvider = "Weak-Topic Drill (5 câu)",
+                    CreatedAt = DateTime.Now.AddSeconds(qIdx)
+                });
+                qIdx++;
+            }
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                success = true,
+                sessionId = session.SessionID,
+                redirectUrl = Url.Action(nameof(PracticeQuiz), new { sessionId = session.SessionID })
+            });
+        }
+
+        [HttpPost("/Interview/GenerateStudyPlanAi/{runId:int}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GenerateStudyPlanAi(int runId)
+        {
+            int userId = CurrentUserId;
+            var recentRuns = await _context.InterviewRuns.AsNoTracking()
+                .Where(r => r.UserID == userId)
+                .OrderByDescending(r => r.StartedAt)
+                .Take(10)
+                .ToListAsync();
+
+            var targetRun = runId > 0
+                ? recentRuns.FirstOrDefault(r => r.Id == runId)
+                : recentRuns.FirstOrDefault();
+
+            int latestRunId = targetRun?.Id ?? (recentRuns.FirstOrDefault()?.Id ?? 0);
+            string cacheKey = $"iv_user_ai_roadmap:{userId}:{latestRunId}";
+
+            if (_cache != null && _cache.TryGetValue(cacheKey, out StudyRoadmapPayload? cachedPlan) && cachedPlan != null)
+            {
+                return Ok(new { success = true, cached = true, plan = cachedPlan });
+            }
+
+            var ivCfg = await GetInterviewConfigAsync();
+            var unified = await BuildUnifiedStudentRoadmapAsync(userId, recentRuns, ivCfg);
+            var resources = unified.Resources;
+
+            string levelName = AdaptiveLevelService.GetLevelLabel(unified.TargetLevel);
+            string topicsText = unified.ActiveWeakTopics.Count > 0 ? string.Join(", ", unified.ActiveWeakTopics.Take(8)) : "Kiến thức chuyên ngành cốt lõi";
+            string resText = resources.Count > 0
+                ? string.Join("\n", resources.Take(5).Select(r => $"- {r.Title}: {r.Url}"))
+                : "";
+
+            string sysPrompt = @"Bạn là Cố vấn học tập CNTT. Hãy lập Lộ trình ôn tập ĐÚNG 7 NGÀY thực tế, súc tích bằng tiếng Việt giúp ứng viên khắc phục đúng các chủ đề còn yếu.
+QUY TẮC:
+- Mỗi ngày gồm tiêu đề ngắn, chủ đề trọng tâm, 2-3 nhiệm vụ hành động cụ thể (30-45 phút/ngày).
+- Chỉ gắn URL tài liệu có trong danh sách tài liệu chính thống cung cấp bên dưới (tuyệt đối không bịa link hỏng).
+- CHỈ trả về đúng 1 JSON hợp lệ:
+{
+  ""summary"": ""Tóm tắt mục tiêu 7 ngày (1-2 câu)"",
+  ""days"": [
+    { ""dayNumber"": 1, ""title"": ""..."", ""focusTopic"": ""..."", ""estimatedMinutes"": 35, ""tasks"": [""..."", ""...""], ""resourceTitle"": ""..."", ""resourceUrl"": ""https://..."" }
+  ]
+}";
+            string userPrompt = $@"Vị trí mục tiêu: {unified.TargetRole}
+Bậc năng lực hiện tại: {levelName} (Mức {unified.TargetLevel}/3)
+Các chủ đề còn yếu ưu tiên vá: {topicsText}
+Các chủ đề đã khắc phục: {(unified.ResolvedTopics.Count > 0 ? string.Join(", ", unified.ResolvedTopics.Take(5)) : "Chưa có")}
+{(string.IsNullOrWhiteSpace(resText) ? "" : $"Nguồn tài liệu chính thống:\n{resText}")}";
+
+            bool isProUser = User.IsInRole("Admin") || await _context.Users.AsNoTracking().Where(u => u.UserID == userId).Select(u => u.IsPro).FirstOrDefaultAsync();
+            var aiRes = await _aiService.GenerateContentWithMetadataAsync(userPrompt, isPro: isProUser, systemInstruction: sysPrompt, temperature: 0.35, responseJson: true);
+            if (aiRes.IsError || string.IsNullOrWhiteSpace(aiRes.Content))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "AI đang tạm bận, bạn vẫn có thể sử dụng ngay Lộ trình 7 ngày chuẩn hóa có sẵn." });
+            }
+
+            try
+            {
+                string cleaned = CleanJson(aiRes.Content);
+                using var doc = JsonDocument.Parse(cleaned);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("days", out var daysEl) || daysEl.ValueKind != JsonValueKind.Array || daysEl.GetArrayLength() < 3)
+                    return BadRequest(new { success = false, message = "AI chưa sinh đủ danh sách 7 ngày ôn tập." });
+
+                var validUrls = new HashSet<string>(resources.Select(r => r.Url), StringComparer.OrdinalIgnoreCase);
+                var days = new List<StudyRoadmapDayItem>();
+                int dIdx = 1;
+                foreach (var d in daysEl.EnumerateArray())
+                {
+                    if (days.Count >= 7 || d.ValueKind != JsonValueKind.Object) break;
+                    string title = d.TryGetProperty("title", out var tp) ? (tp.GetString() ?? $"Ngày {dIdx}").Trim() : $"Ngày {dIdx}";
+                    string focus = d.TryGetProperty("focusTopic", out var fp) ? (fp.GetString() ?? topicsText).Trim() : topicsText;
+                    int mins = d.TryGetProperty("estimatedMinutes", out var mp) && mp.ValueKind == JsonValueKind.Number ? Math.Clamp(mp.GetInt32(), 15, 90) : 35;
+                    var tasks = new List<string>();
+                    if (d.TryGetProperty("tasks", out var tArr) && tArr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var tk in tArr.EnumerateArray())
+                        {
+                            string? tv = tk.GetString()?.Trim();
+                            if (!string.IsNullOrWhiteSpace(tv)) tasks.Add(tv);
+                        }
+                    }
+                    if (tasks.Count == 0) continue;
+
+                    string? rUrl = d.TryGetProperty("resourceUrl", out var ru) ? ru.GetString()?.Trim() : null;
+                    string? rTitle = d.TryGetProperty("resourceTitle", out var rt) ? rt.GetString()?.Trim() : null;
+                    if (string.IsNullOrWhiteSpace(rUrl) || !validUrls.Contains(rUrl))
+                    {
+                        var fb = resources.Count > 0 ? resources[(dIdx - 1) % resources.Count] : null;
+                        rUrl = fb?.Url;
+                        rTitle = fb?.Title;
+                    }
+
+                    days.Add(new StudyRoadmapDayItem
+                    {
+                        DayNumber = dIdx++,
+                        Title = title.Length > 120 ? title[..120] : title,
+                        FocusTopic = focus.Length > 100 ? focus[..100] : focus,
+                        EstimatedMinutes = mins,
+                        Tasks = tasks.Take(4).ToList(),
+                        ResourceTitle = rTitle,
+                        ResourceUrl = rUrl
+                    });
+                }
+
+                if (days.Count < 3)
+                    return BadRequest(new { success = false, message = "Lộ trình AI trả về chưa đủ nội dung." });
+
+                var plan = new StudyRoadmapPayload
+                {
+                    Source = "ai_personalized",
+                    Provider = string.IsNullOrWhiteSpace(aiRes.ProviderLabel) ? "AI Gateway" : aiRes.ProviderLabel,
+                    Summary = root.TryGetProperty("summary", out var sp) && !string.IsNullOrWhiteSpace(sp.GetString())
+                        ? sp.GetString()!.Trim()
+                        : $"Lộ trình 7 ngày cá nhân hóa bởi AI cho {unified.TargetRole}.",
+                    Days = days
+                };
+
+                _cache?.Set(cacheKey, plan, TimeSpan.FromHours(24));
+                return Ok(new { success = true, cached = false, plan });
+            }
+            catch
+            {
+                return BadRequest(new { success = false, message = "Định dạng lộ trình AI chưa chuẩn, vui lòng thử lại." });
+            }
+        }
+
+        // =========================================================================
+        // SMARTCV-82: BÁO LỖI CÂU HỎI TỪ 3 PHÒNG THI (>= 3 USER KHÁC NHAU -> NEEDS_REVIEW)
+        // =========================================================================
+
+        [HttpPost("/Interview/ReportQuestion")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ReportQuestion([FromBody] ReportQuestionRequest? req)
+        {
+            if (req == null) return BadRequest(new { success = false, message = "Yêu cầu báo lỗi không hợp lệ." });
+
+            int userId = CurrentUserId;
+            string detail = (req.Detail ?? string.Empty).Trim();
+            if (detail.Length < 5)
+                return BadRequest(new { success = false, message = "Vui lòng mô tả ít nhất 5 ký tự để Quản trị viên dễ kiểm tra." });
+            if (detail.Length > 500) detail = detail[..500];
+
+            QuestionBankItem? item = null;
+            if (req.QuestionItemId.HasValue && req.QuestionItemId.Value > 0)
+            {
+                item = await _context.QuestionBankItems.FirstOrDefaultAsync(x => x.Id == req.QuestionItemId.Value);
+            }
+            if (item == null && !string.IsNullOrWhiteSpace(req.BankKey))
+            {
+                string bk = req.BankKey.Trim();
+                item = await _context.QuestionBankItems.FirstOrDefaultAsync(x => x.ExternalKey == bk);
+            }
+            if (item == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy câu hỏi tương ứng trong Ngân hàng Đề." });
+            }
+
+            bool alreadyOpen = await _context.QuestionReports.AnyAsync(r =>
+                r.QuestionItemId == item.Id && r.UserID == userId && r.Status == QuestionReport.StatusOpen);
+            if (alreadyOpen)
+            {
+                return BadRequest(new { success = false, message = "Bạn đã gửi báo lỗi cho câu hỏi này trước đó. Quản trị viên đang kiểm tra." });
+            }
+
+            string reason = (req.Reason ?? "other").Trim().ToLowerInvariant();
+            if (reason is not ("wrong_answer" or "ambiguous" or "outdated" or "typo" or "other"))
+                reason = "other";
+
+            _context.QuestionReports.Add(new QuestionReport
+            {
+                QuestionItemId = item.Id,
+                SessionId = req.SessionId,
+                UserID = userId,
+                Reason = reason,
+                Detail = detail,
+                Status = QuestionReport.StatusOpen,
+                CreatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+
+            // Đếm số người dùng khác nhau báo lỗi đang mở: đạt >= 3 tự chuyển needs_review và rút ngay khỏi phòng thi
+            int distinctOpenReporters = await _context.QuestionReports
+                .Where(r => r.QuestionItemId == item.Id && r.Status == QuestionReport.StatusOpen)
+                .Select(r => r.UserID)
+                .Distinct()
+                .CountAsync();
+
+            item.ReportCount = distinctOpenReporters;
+            bool autoHidden = false;
+            if (distinctOpenReporters >= 3 && item.Status == QuestionBankItem.StatusApproved)
+            {
+                item.Status = QuestionBankItem.StatusNeedsReview;
+                item.ReviewNote = $"Tự động rút khỏi phòng thi sau {distinctOpenReporters} báo lỗi từ ứng viên khác nhau.";
+                autoHidden = true;
+            }
+            item.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            if (autoHidden)
+            {
+                await _questionBankService.ReloadFromDatabaseAsync(_context);
+            }
+
+            return Ok(new
+            {
+                success = true,
+                autoHidden,
+                reportCount = distinctOpenReporters,
+                message = autoHidden
+                    ? "Đã ghi nhận báo lỗi. Câu hỏi đạt ≥ 3 phản ánh nên hệ thống đã tạm rút khỏi phòng thi để Quản trị viên rà soát."
+                    : "Đã gửi báo lỗi thành công. Cảm ơn bạn đã góp ý nâng cao chất lượng kho đề!"
+            });
+        }
+
+        // =========================================================================
+        // HELPER PRIVATE CHO LỘ TRÌNH 7 NGÀY HỢP NHẤT, BIỂU ĐỒ TIẾN BỘ & ÔN NHANH 30S
+        // =========================================================================
+
+        private async Task<UnifiedRoadmapSummaryDto> BuildUnifiedStudentRoadmapAsync(int userId, List<InterviewRun> recentRuns, InterviewConfig ivCfg)
+        {
+            var scoredRuns = recentRuns
+                .Where(r => r.Round1Score.HasValue || r.Round2Score.HasValue || r.FinalScore.HasValue)
+                .OrderBy(r => r.StartedAt) // từ cũ -> mới để tự tiến hóa gỡ bỏ chủ đề đã khắc phục
+                .ToList();
+
+            var latestRun = scoredRuns.LastOrDefault() ?? recentRuns.FirstOrDefault();
+            string targetRole = latestRun?.TargetRole ?? "Kỹ sư Phần mềm CNTT";
+            string trackKey = AdaptiveLevelService.ResolveTrackKey(latestRun?.TargetTrackKey, null, targetRole);
+            byte targetLevel = latestRun != null && latestRun.DifficultyLevel is >= 1 and <= 3 ? latestRun.DifficultyLevel : (byte)1;
+
+            var weakCounter = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var resolvedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var r in scoredRuns)
+            {
+                var rWeak = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (!string.IsNullOrWhiteSpace(r.WeakTopicsJson))
+                {
+                    try
+                    {
+                        var list = JsonSerializer.Deserialize<List<string>>(r.WeakTopicsJson);
+                        if (list != null) foreach (var t in list.Where(x => !string.IsNullOrWhiteSpace(x))) rWeak.Add(t.Trim());
+                    }
+                    catch { }
+                }
+
+                // Nếu phiên mới đạt >= ngưỡng pass thì các chủ đề yếu cũ không còn xuất hiện trong phiên này được xem là đã khắc phục
+                int rScore = r.FinalScore ?? r.Round2Score ?? r.Round1Score ?? 0;
+                if (rScore >= ivCfg.PassThresholdPercent)
+                {
+                    foreach (var prevKey in weakCounter.Keys.ToList())
+                    {
+                        if (!rWeak.Contains(prevKey))
+                        {
+                            weakCounter.Remove(prevKey);
+                            resolvedSet.Add(prevKey);
+                        }
+                    }
+                }
+
+                foreach (var w in rWeak)
+                {
+                    resolvedSet.Remove(w);
+                    weakCounter[w] = weakCounter.GetValueOrDefault(w, 0) + 1;
+                }
+            }
+
+            var activeWeak = weakCounter.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).Take(8).ToList();
+            var resources = _questionBankService.GetStudyResourcesForTopics(activeWeak, 6, targetRole, trackKey);
+
+            // Ưu tiên bản AI cá nhân hóa nếu đã cache cho (userId, latestRunId)
+            StudyRoadmapPayload? roadmap = null;
+            if (_cache != null && _cache.TryGetValue($"iv_user_ai_roadmap:{userId}:{latestRun?.Id ?? 0}", out StudyRoadmapPayload? aiPlan) && aiPlan != null)
+            {
+                roadmap = aiPlan;
+            }
+            roadmap ??= _questionBankService.BuildSevenDayRoadmap(activeWeak, resources, targetLevel, targetRole, ivCfg.LevelPromoteThreshold);
+
+            return await Task.FromResult(new UnifiedRoadmapSummaryDto
+            {
+                LatestRunId = latestRun?.Id,
+                TargetRole = targetRole,
+                TrackKey = trackKey,
+                TargetLevel = targetLevel,
+                LevelLabel = AdaptiveLevelService.GetLevelLabel(targetLevel),
+                TotalRunsAnalyzed = scoredRuns.Count,
+                ActiveWeakTopics = activeWeak,
+                ResolvedTopics = resolvedSet.Take(6).ToList(),
+                Resources = resources,
+                Roadmap = roadmap
+            });
+        }
+
+        private static List<StudentProgressPointDto> BuildStudentProgressChartPoints(List<InterviewRun> recentRuns, List<InterviewSession> history)
+        {
+            // Ưu tiên vẽ riêng chuỗi Phiên 2 Vòng chính thức khi có >= 2 phiên đã có điểm; loại bỏ bài ôn nhanh (drill)
+            var scoredRuns = recentRuns
+                .Where(r => r.FinalScore.HasValue || r.Round1Score.HasValue)
+                .OrderBy(r => r.StartedAt)
+                .ToList();
+
+            if (scoredRuns.Count >= 2)
+            {
+                int idx = 1;
+                return scoredRuns.Select(r => new StudentProgressPointDto
+                {
+                    Label = $"Phiên #{idx++}",
+                    DateLabel = r.StartedAt.ToString("dd/MM"),
+                    Score = r.FinalScore ?? r.Round2Score ?? r.Round1Score ?? 0,
+                    Kind = "multi_round"
+                }).ToList();
+            }
+
+            var standaloneCompleted = history
+                .Where(s => s.Status == 1
+                    && s.OverallScore.HasValue
+                    && !s.RunId.HasValue
+                    && (string.IsNullOrEmpty(s.AiEvaluation) || !s.AiEvaluation.Contains("Source:drill", StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(s => s.CreatedAt)
+                .TakeLast(10)
+                .ToList();
+
+            int sIdx = 1;
+            return standaloneCompleted.Select(s => new StudentProgressPointDto
+            {
+                Label = $"Bài #{sIdx++}",
+                DateLabel = s.CreatedAt.ToString("dd/MM"),
+                Score = s.OverallScore ?? 0,
+                Kind = "standalone"
+            }).ToList();
+        }
+
+        private static List<WeakStudyNoteItem> ExtractWeakStudyNotesFromSessions(IEnumerable<InterviewSession?> sessions)
+        {
+            var notes = new List<WeakStudyNoteItem>();
+            foreach (var s in sessions)
+            {
+                if (s == null || s.Status != 1) continue;
+                if (s.InterviewType == 1)
+                {
+                    var interviewers = s.Messages.Where(m => m.Role == "interviewer").ToList();
+                    var candidates = s.Messages.Where(m => m.Role == "candidate").ToList();
+                    foreach (var q in interviewers)
+                    {
+                        var ans = candidates.FirstOrDefault(c => c.Feedback != null && c.Feedback.StartsWith($"QID:{q.MessageID}|"));
+                        bool isWrong = ans == null || string.IsNullOrWhiteSpace(ans.SelectedAnswer)
+                            || !ans.SelectedAnswer.Equals(q.SelectedAnswer, StringComparison.OrdinalIgnoreCase);
+                        if (!isWrong || string.IsNullOrWhiteSpace(q.Feedback)) continue;
+
+                        try
+                        {
+                            var meta = JsonSerializer.Deserialize<QuizFeedbackMetadata>(q.Feedback);
+                            if (meta == null || string.IsNullOrWhiteSpace(meta.Explanation)) continue;
+                            string qClip = q.Content.Length > 130 ? q.Content[..130] + "…" : q.Content;
+                            notes.Add(new WeakStudyNoteItem
+                            {
+                                Topic = string.IsNullOrWhiteSpace(meta.Topic) ? "Trắc nghiệm IT" : meta.Topic,
+                                QuestionSnippet = qClip,
+                                Explanation = meta.Explanation,
+                                SourceName = meta.SourceName,
+                                SourceUrl = meta.SourceUrl
+                            });
+                        }
+                        catch { }
+                        if (notes.Count >= 6) return notes;
+                    }
+                }
+                else if (s.InterviewType == 3)
+                {
+                    foreach (var m in s.Messages.Where(x => x.Role == "interviewer" && (x.Score ?? 0) < 70))
+                    {
+                        if (string.IsNullOrWhiteSpace(m.ChoicesJson)) continue;
+                        try
+                        {
+                            var item = JsonSerializer.Deserialize<CodeChallengeStoredItem>(m.ChoicesJson);
+                            string exp = item?.CodeJs?.Explanation ?? item?.CodePython?.Explanation ?? item?.CodeSql?.Explanation ?? item?.BugHunt?.Explanation ?? m.Feedback ?? "";
+                            if (string.IsNullOrWhiteSpace(exp)) continue;
+                            notes.Add(new WeakStudyNoteItem
+                            {
+                                Topic = item?.Title ?? m.Content,
+                                QuestionSnippet = $"Điểm đạt: {m.Score ?? 0}/100 ({item?.Language})",
+                                Explanation = exp,
+                                SourceName = item?.SourceName,
+                                SourceUrl = item?.SourceUrl
+                            });
+                        }
+                        catch { }
+                        if (notes.Count >= 6) return notes;
+                    }
+                }
+            }
+            return notes;
         }
 
         #endregion

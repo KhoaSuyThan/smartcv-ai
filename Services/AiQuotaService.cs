@@ -108,8 +108,21 @@ namespace DoAnCS.Services
 
             try
             {
+                var snap = LlmTelemetryContext.TakeLastUsage();
                 string safeInput = string.IsNullOrEmpty(inputText) ? "" : (inputText.Length > 1000 ? inputText.Substring(0, 1000) : inputText);
                 string safeOutput = outputText.Length > 2000 ? outputText.Substring(0, 2000) : outputText;
+
+                int promptTokens = snap?.PromptTokens ?? 0;
+                int completionTokens = snap?.CompletionTokens ?? 0;
+                int effectiveTokens = snap != null && snap.TotalTokens > 0
+                    ? snap.TotalTokens
+                    : Math.Max(0, usedTokens);
+                string effectiveProvider = !string.IsNullOrWhiteSpace(apiProvider)
+                    ? apiProvider
+                    : (snap?.Provider ?? "AI");
+                string? modelName = snap?.ModelName;
+                int? latencyMs = snap != null && snap.LatencyMs > 0 ? snap.LatencyMs : null;
+                decimal? estimatedCost = snap?.EstimatedCostUsd ?? LlmTelemetryContext.EstimateCostUsd(effectiveProvider, modelName ?? string.Empty, promptTokens, completionTokens);
 
                 _context.AILogs.Add(new AILog
                 {
@@ -117,10 +130,24 @@ namespace DoAnCS.Services
                     RequestType = string.IsNullOrWhiteSpace(requestType) ? "ai_call" : requestType,
                     InputText = safeInput,
                     OutputText = safeOutput,
-                    UsedTokens = Math.Max(0, usedTokens),
-                    ApiProvider = string.IsNullOrWhiteSpace(apiProvider) ? "AI" : apiProvider,
+                    UsedTokens = effectiveTokens,
+                    ApiProvider = effectiveProvider,
+                    ModelName = modelName,
+                    PromptTokens = promptTokens > 0 || snap != null ? promptTokens : null,
+                    CompletionTokens = completionTokens > 0 || snap != null ? completionTokens : null,
+                    LatencyMs = latencyMs,
+                    EstimatedCostUsd = estimatedCost,
+                    IsSuccess = snap?.IsSuccess ?? true,
+                    ErrorMessage = snap?.ErrorMessage,
                     CreatedAt = DateTime.Now
                 });
+
+                var trackedConfig = await _context.GeminiConfigs.FirstOrDefaultAsync(c => c.Id == 1);
+                if (trackedConfig != null && effectiveTokens > 0)
+                {
+                    trackedConfig.TotalTokensUsed += effectiveTokens;
+                }
+
                 await _context.SaveChangesAsync();
             }
             catch (Exception ex)

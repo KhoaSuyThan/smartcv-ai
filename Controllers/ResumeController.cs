@@ -711,7 +711,7 @@ namespace DoAnCS.Controllers
 
             // 4. Xóa các bản ghi phụ thuộc gắn cứng ResumeID (FK Restrict / NoAction trên SQL Server)
             var interviewSessions = await _context.InterviewSessions
-                .Where(s => idList.Contains(s.ResumeID))
+                .Where(s => s.ResumeID.HasValue && idList.Contains(s.ResumeID.Value))
                 .ToListAsync();
             if (interviewSessions.Any()) _context.InterviewSessions.RemoveRange(interviewSessions);
 
@@ -1327,6 +1327,244 @@ namespace DoAnCS.Controllers
                 await tx.RollbackAsync();
                 TempData["ErrorMessage"] = AppRuntimeHelper.FormatClientError("Lỗi trong quá trình tạo bản sao Canvas Studio.", ex, "Resume.CloneToCanvas");
                 return RedirectToAction("Index");
+            }
+        }
+
+        /// <summary>
+        /// Chuyển đổi hồ sơ CV PDF đã tải lên sang bản thiết kế CV Canvas Studio chỉnh sửa được
+        /// </summary>
+        [HttpPost("/Resume/ConvertPdfToCanvas/{id:int}")]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConvertPdfToCanvas(int id)
+        {
+            if (!IsCanvasStudioEnabled())
+            {
+                return Json(new { success = false, message = "Tính năng Canvas Studio hiện đang tạm đóng." });
+            }
+
+            int currentUserId = GetCurrentUserId();
+            var pdfCv = await _context.Resumes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.ResumeID == id && r.UserID == currentUserId);
+
+            if (pdfCv == null)
+            {
+                return NotFound(new { success = false, message = "Không tìm thấy hồ sơ PDF hoặc bạn không có quyền sở hữu." });
+            }
+
+            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == currentUserId);
+            string rawText = string.Empty;
+
+            // 1. Ưu tiên lấy văn bản đã bóc sẵn trong JsonContent (clean_text) để tiết kiệm thời gian
+            if (!string.IsNullOrWhiteSpace(pdfCv.JsonContent))
+            {
+                try
+                {
+                    var jObj = Newtonsoft.Json.Linq.JObject.Parse(pdfCv.JsonContent);
+                    rawText = jObj["clean_text"]?.ToString() ?? string.Empty;
+                }
+                catch { }
+            }
+
+            // 2. Nếu chưa có clean_text, đọc lại trực tiếp từ tệp PDF trên ổ đĩa
+            if (string.IsNullOrWhiteSpace(rawText) && !string.IsNullOrWhiteSpace(pdfCv.FileUploadUrl))
+            {
+                try
+                {
+                    string relPath = pdfCv.FileUploadUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+                    var baseUploads = AppRuntimeHelper.GetUploadsFolder(_config, _env.ContentRootPath);
+                    string candidatePath = Path.Combine(baseUploads, relPath);
+                    if (!System.IO.File.Exists(candidatePath))
+                    {
+                        candidatePath = Path.Combine(_env.ContentRootPath, "wwwroot", relPath);
+                    }
+
+                    if (System.IO.File.Exists(candidatePath))
+                    {
+                        await using var fs = new FileStream(candidatePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        var (extractOk, extracted, _, _, _) = await _cvParsingService.ExtractRawTextFromPdfAsync(fs, Path.GetFileName(candidatePath));
+                        if (extractOk && !string.IsNullOrWhiteSpace(extracted))
+                        {
+                            rawText = extracted;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Không thể đọc lại tệp PDF khi chuyển sang Canvas cho Resume #{ResumeId}", id);
+                }
+            }
+
+            // 3. Phân tích văn bản sang cấu trúc CV (nếu AI offline vẫn khởi tạo an toàn với thông tin cơ bản & tóm tắt)
+            ParsedCvDto parsedDto = new ParsedCvDto();
+            if (!string.IsNullOrWhiteSpace(rawText) && rawText.Length >= 20)
+            {
+                try
+                {
+                    parsedDto = await _cvParsingService.ParseRawTextToStructuredCvAsync(rawText);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "AI Parser tạm gián đoạn khi chuyển PDF #{ResumeId} sang Canvas; dùng chế độ dự phòng.", id);
+                }
+            }
+
+            string resolvedFullName = !string.IsNullOrWhiteSpace(parsedDto.General?.FullName)
+                ? parsedDto.General.FullName.Trim()
+                : (!string.IsNullOrWhiteSpace(pdfCv.FullName) ? pdfCv.FullName : (user?.FullName ?? "Ứng viên"));
+            string resolvedJobTitle = !string.IsNullOrWhiteSpace(parsedDto.General?.JobTitle)
+                ? parsedDto.General.JobTitle.Trim()
+                : (!string.IsNullOrWhiteSpace(pdfCv.JobTitle) ? pdfCv.JobTitle : "Chuyên viên");
+            string resolvedEmail = !string.IsNullOrWhiteSpace(parsedDto.General?.Email) && !parsedDto.General.Email.Contains("[EMAIL", StringComparison.OrdinalIgnoreCase)
+                ? parsedDto.General.Email.Trim()
+                : (!string.IsNullOrWhiteSpace(pdfCv.Email) ? pdfCv.Email : (user?.Email ?? string.Empty));
+            string resolvedPhone = !string.IsNullOrWhiteSpace(parsedDto.General?.Phone) && !parsedDto.General.Phone.Contains("[PHONE", StringComparison.OrdinalIgnoreCase)
+                ? parsedDto.General.Phone.Trim()
+                : (!string.IsNullOrWhiteSpace(pdfCv.Phone) ? pdfCv.Phone : (user?.Phone ?? string.Empty));
+            string resolvedAddress = !string.IsNullOrWhiteSpace(parsedDto.General?.Address)
+                ? parsedDto.General.Address.Trim()
+                : (user?.Address ?? string.Empty);
+            string resolvedSummary = !string.IsNullOrWhiteSpace(parsedDto.General?.Summary)
+                ? parsedDto.General.Summary.Trim()
+                : (!string.IsNullOrWhiteSpace(rawText)
+                    ? (rawText.Length > 420 ? rawText.Substring(0, 420).Trim() + "..." : rawText.Trim())
+                    : string.Empty);
+
+            parsedDto.General ??= new ParsedCvGeneralDto();
+            parsedDto.General.FullName = resolvedFullName;
+            parsedDto.General.JobTitle = resolvedJobTitle;
+            parsedDto.General.Email = resolvedEmail;
+            parsedDto.General.Phone = resolvedPhone;
+            parsedDto.General.Address = resolvedAddress;
+            parsedDto.General.Summary = resolvedSummary;
+
+            string vueStructuredJson = _cvParsingService.MapToVueBuilderJson(parsedDto);
+            var parsedStruct = Newtonsoft.Json.Linq.JObject.Parse(vueStructuredJson);
+
+            string targetTemplateKey = "tran-hoai-thu";
+            var matchedCanvasTpl = await CanvasTemplateService.GetDbTemplateByKeyAsync(_context, targetTemplateKey)
+                ?? (await _context.CanvasTemplates.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.SortOrder).FirstOrDefaultAsync());
+            if (matchedCanvasTpl != null)
+            {
+                targetTemplateKey = matchedCanvasTpl.TemplateKey;
+            }
+
+            var (_, initialDesignRec) = CanvasTemplateService.CreateInitialCanvasRecords(
+                matchedCanvasTpl,
+                targetTemplateKey,
+                resolvedFullName,
+                resolvedEmail,
+                resolvedPhone,
+                resolvedAddress);
+
+            var sectionsArray = new Newtonsoft.Json.Linq.JArray();
+            var sectionsToInsert = new List<ResumeSection>();
+            if (parsedStruct["sections"] is Newtonsoft.Json.Linq.JArray mappedSecs)
+            {
+                int order = 0;
+                foreach (var token in mappedSecs.OfType<Newtonsoft.Json.Linq.JObject>())
+                {
+                    string secType = (token["type"]?.ToString() ?? token["id"]?.ToString() ?? "section").ToLowerInvariant();
+                    var items = token["items"] as Newtonsoft.Json.Linq.JArray ?? new Newtonsoft.Json.Linq.JArray();
+                    if (!items.Any()) continue;
+
+                    sectionsArray.Add(new Newtonsoft.Json.Linq.JObject
+                    {
+                        ["id"] = secType,
+                        ["type"] = secType,
+                        ["title"] = token["title"]?.ToString() ?? secType,
+                        ["isVisible"] = true,
+                        ["items"] = items
+                    });
+                    sectionsToInsert.Add(new ResumeSection
+                    {
+                        SectionType = secType,
+                        ContentJSON = items.ToString(Newtonsoft.Json.Formatting.None),
+                        SortOrder = order++
+                    });
+                }
+            }
+
+            var canvasEnvelope = new Newtonsoft.Json.Linq.JObject
+            {
+                ["schemaVersion"] = 2,
+                ["editor"] = "canvas",
+                ["general"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["fullName"] = resolvedFullName,
+                    ["jobTitle"] = resolvedJobTitle,
+                    ["email"] = resolvedEmail,
+                    ["phone"] = resolvedPhone,
+                    ["address"] = resolvedAddress,
+                    ["summary"] = resolvedSummary
+                },
+                ["sections"] = sectionsArray,
+                ["metadata"] = new Newtonsoft.Json.Linq.JObject
+                {
+                    ["templateKey"] = targetTemplateKey,
+                    ["convertedFromPdfResumeId"] = pdfCv.ResumeID,
+                    ["isSampleContent"] = false,
+                    ["needsInitialLayout"] = true,
+                    ["updatedAt"] = DateTime.UtcNow.ToString("o")
+                }
+            };
+            canvasEnvelope = CanvasDataProjector.ProjectCanvasPayload(canvasEnvelope);
+            canvasEnvelope.Remove("designDocument");
+
+            using var tx = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                string cleanBaseTitle = (pdfCv.Title ?? resolvedFullName).Replace("CV Canvas:", "", StringComparison.OrdinalIgnoreCase).Trim();
+                var newCanvasCv = new Resume
+                {
+                    UserID = currentUserId,
+                    EditorType = "canvas",
+                    CanvasTemplateId = matchedCanvasTpl?.Id,
+                    Title = $"CV Canvas: {cleanBaseTitle}",
+                    FullName = resolvedFullName,
+                    JobTitle = resolvedJobTitle,
+                    Email = resolvedEmail,
+                    Phone = resolvedPhone,
+                    Address = resolvedAddress,
+                    Summary = resolvedSummary,
+                    JsonContent = canvasEnvelope.ToString(Newtonsoft.Json.Formatting.None),
+                    IsDraft = false,
+                    IsPublic = false,
+                    Version = 1,
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+
+                _context.Resumes.Add(newCanvasCv);
+                await _context.SaveChangesAsync();
+
+                initialDesignRec.ResumeID = newCanvasCv.ResumeID;
+                _context.ResumeCanvasDocuments.Add(initialDesignRec);
+
+                foreach (var sec in sectionsToInsert)
+                {
+                    sec.ResumeID = newCanvasCv.ResumeID;
+                    _context.ResumeSections.Add(sec);
+                }
+
+                await _context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                string targetUrl = Url.Action("Studio", "Resume", new { id = newCanvasCv.ResumeID }) ?? $"/Resume/Studio/{newCanvasCv.ResumeID}";
+                return Json(new
+                {
+                    success = true,
+                    resumeId = newCanvasCv.ResumeID,
+                    redirectUrl = targetUrl,
+                    message = "Đã chuyển đổi CV PDF sang bản thiết kế Canvas Studio thành công!"
+                });
+            }
+            catch (Exception ex)
+            {
+                await tx.RollbackAsync();
+                _logger?.LogError(ex, "Lỗi chuyển đổi PDF #{ResumeId} sang Canvas", id);
+                return StatusCode(500, new { success = false, message = "Không thể khởi tạo bản CV Canvas từ tệp PDF này." });
             }
         }
 

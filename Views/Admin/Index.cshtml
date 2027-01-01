@@ -21,9 +21,24 @@
                     <p class="text-muted small mb-0">Chào buổi chiều, Admin! Đây là tình hình hệ thống hôm nay.</p>
                 </div>
             </div>
-            <div class="d-none d-md-block text-end">
-                <div class="fw-bold">Phiên bản 2026.1</div>
-                <div class="extra-small text-primary">Hệ thống đang ổn định <i class='bx bxs-circle fs-6'></i></div>
+            <div class="d-flex align-items-center gap-3 flex-wrap justify-content-end">
+                <div id="adminRealtimeOnlineBadge"
+                     class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill bg-white border shadow-sm"
+                     title="Đếm kết nối SignalR trực tuyến thời gian thực (tự động cập nhật mỗi 15 giây)">
+                    <span class="position-relative d-inline-flex" style="width:10px;height:10px;">
+                        <span class="rounded-circle bg-success d-inline-block w-100 h-100"></span>
+                    </span>
+                    <span class="small fw-bold text-dark">
+                        Đang online: <strong class="text-success" id="adminOnlineTotalVal">@(ViewBag.OnlineTotal ?? 1)</strong>
+                    </span>
+                    <span class="text-muted" style="font-size:0.75rem;" id="adminOnlineDetailVal">
+                        (@(ViewBag.OnlineAuthUsers ?? 1) thành viên · @(ViewBag.OnlineGuests ?? 0) khách)
+                    </span>
+                </div>
+                <div class="d-none d-md-block text-end">
+                    <div class="fw-bold">Phiên bản 2026.1</div>
+                    <div class="extra-small text-primary">Hệ thống đang ổn định <i class='bx bxs-circle fs-6'></i></div>
+                </div>
             </div>
         </div>
         
@@ -1054,5 +1069,31 @@
             });
         });
         themeObserver.observe(document.documentElement, { attributes: true });
+
+        // Cập nhật bộ đếm người dùng đang trực tuyến thời gian thực mỗi 15 giây (0 truy vấn CSDL)
+        async function refreshAdminOnlineStats() {
+            if (document.hidden) return;
+            try {
+                const resp = await fetch('/Admin/OnlineStats', { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                if (!resp.ok) return;
+                const d = await resp.json();
+                if (!d || !d.success) return;
+                const totalEl = document.getElementById('adminOnlineTotalVal');
+                const detailEl = document.getElementById('adminOnlineDetailVal');
+                if (totalEl) totalEl.textContent = String(d.totalOnline ?? 0);
+                if (detailEl) detailEl.textContent = `(${d.authenticatedUsers ?? 0} thành viên · ${d.guestTabs ?? 0} khách)`;
+            } catch { }
+        }
+        setTimeout(refreshAdminOnlineStats, 1800);
+        setInterval(refreshAdminOnlineStats, 15000);
     });
 </script>
+<style>
+    [data-bs-theme="dark"] #adminRealtimeOnlineBadge {
+        background: #0f172a !important;
+        border-color: #334155 !important;
+    }
+    [data-bs-theme="dark"] #adminRealtimeOnlineBadge .text-dark {
+        color: #f1f5f9 !important;
+    }
+</style>

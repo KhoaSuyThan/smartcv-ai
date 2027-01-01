@@ -15,6 +15,11 @@ namespace DoAnCS.Services
         Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, string? ErrorMessage)> ExtractRawTextFromPdfAsync(Stream pdfStream, string fileName);
 
         /// <summary>
+        /// Trích xuất văn bản PDF kèm báo cáo Lá chắn CV (phát hiện chữ ẩn, chữ siêu nhỏ, ngoài trang &amp; Prompt Injection)
+        /// </summary>
+        Task<(bool Success, string RawText, int WordCount, bool IsScannedOrEmpty, CvIntegrityAuditDto Integrity, string? ErrorMessage)> ExtractRawTextWithIntegrityFromPdfAsync(Stream pdfStream, string fileName);
+
+        /// <summary>
         /// Sử dụng AI (ưu tiên Local Ollama Qwen 2.5 3B, fallback Gemini) phân tích văn bản thô thành DTO có cấu trúc
         /// </summary>
         Task<ParsedCvDto> ParseRawTextToStructuredCvAsync(string rawText);

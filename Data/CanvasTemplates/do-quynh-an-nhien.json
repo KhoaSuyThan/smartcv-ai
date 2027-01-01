@@ -52,18 +52,18 @@
           }
         ]
       },
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
-            "company": "Minwon Grand Hotel & Suites Hà Nội",
+            "name": "Minwon Grand Hotel & Suites Hà Nội",
             "role": "Giám sát Bộ phận Tiền sảnh & Dịch vụ Khách hàng",
             "time": "01/2023 - Hiện tại",
             "desc": "• Giám sát quy trình đón tiếp khách VIP, phân ca làm việc và đào tạo nghiệp vụ tiêu chuẩn phục vụ cho 14 nhân viên lễ tân.\n• Phối hợp cùng các đối tác lữ hành và kênh đặt phòng trực tuyến, nâng công suất phòng trung bình quý đạt 88%."
           },
           {
-            "company": "C.Han Boutique Hotel & Residences",
+            "name": "C.Han Boutique Hotel & Residences",
             "role": "Chuyên viên Lễ tân & Hành chính Tổng hợp",
             "time": "06/2021 - 12/2022",
             "desc": "• Thực hiện thủ tục nhận - trả phòng, giải quyết phản hồi của khách lưu trú trong nước và quốc tế nhanh chóng, chu đáo.\n• Kiểm soát chứng từ thanh toán, báo cáo doanh thu ca và quản lý vật tư hành chính định kỳ."
@@ -432,6 +432,131 @@
                 "placeholder": "Tốt nghiệp / Ghi chú học tập",
                 "binding": {
                   "target": "sections.education.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
+          {
+            "sectionKey": "projects",
+            "headerHeight": 36,
+            "sectionGap": 14,
+            "maxItemsPage1": 2,
+            "maxItemsPerPage": 4,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 686,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 13.5,
+                "fontWeight": "bold",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "text": "DỰ ÁN NỔI BẬT"
+              },
+              {
+                "id": "el-proj-rule",
+                "type": "shape",
+                "shapeType": "line",
+                "x": 54,
+                "yOffset": 26,
+                "width": 686,
+                "height": 1,
+                "zIndex": 2,
+                "stroke": "$theme.borderColor",
+                "strokeRole": "border",
+                "strokeWidth": 1
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 126,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-company-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 500,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-time-p{p}-{i}",
+                "type": "text",
+                "x": 564,
+                "yOffset": 0,
+                "width": 176,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "textAlign": "right",
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-role-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 22,
+                "width": 686,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11.5,
+                "fontStyle": "italic",
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-desc-p{p}-{i}",
+                "type": "text",
+                "x": 54,
+                "yOffset": 44,
+                "width": 686,
+                "height": 70,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 11,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
                   "mode": "two-way"
                 }
               }

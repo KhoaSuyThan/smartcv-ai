@@ -346,6 +346,12 @@ namespace DoAnCS.Controllers
 
                 if (user != null && BCrypt.Net.BCrypt.Verify(model.Login!.Password, user.PasswordHash))
                 {
+                    if (user.IsLocked)
+                    {
+                        ViewBag.Error = "Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ.";
+                        return View(model);
+                    }
+
                     // Đăng nhập thành công -> Reset bộ đếm cache khóa
                     _cache.Remove(cacheKey);
 
@@ -517,6 +523,12 @@ namespace DoAnCS.Controllers
                 _context.Users.Add(user);
                 await _context.SaveChangesAsync();
             }
+            else if (user.IsLocked)
+            {
+                await HttpContext.SignOutAsync("ExternalCookies");
+                TempData["ErrorMessage"] = "Tài khoản của bạn đã bị khóa bởi Quản trị viên. Vui lòng liên hệ bộ phận hỗ trợ.";
+                return RedirectToAction("Login");
+            }
 
             // THIẾT LẬP COOKIE CHÍNH THỨC CỦA HỆ THỐNG
             long currentLoginTime = DateTime.UtcNow.Ticks;
@@ -619,6 +631,20 @@ namespace DoAnCS.Controllers
                     .Where(r => r.UserID == user.UserID && r.Status == 0)
                     .OrderByDescending(r => r.CreatedAt)
                     .FirstOrDefaultAsync();
+            }
+
+            // Đồng bộ 2 chiều SMARTCV-72: nếu Kho cá nhân (contact_links) có liên kết IT mới hơn, phản ánh vào hiển thị Profile
+            var effectiveLinks = await ProfileContactLinksHelper.LoadEffectiveLinksAsync(
+                _context, user.UserID, user.PortfolioLinks, user.Address);
+            if (!string.IsNullOrEmpty(effectiveLinks.Github) ||
+                !string.IsNullOrEmpty(effectiveLinks.Portfolio) ||
+                !string.IsNullOrEmpty(effectiveLinks.Linkedin))
+            {
+                user.PortfolioLinks = ProfileContactLinksHelper.BuildMergedPortfolioLinks(user.PortfolioLinks, effectiveLinks);
+            }
+            if (string.IsNullOrWhiteSpace(user.Address) && !string.IsNullOrEmpty(effectiveLinks.Address))
+            {
+                user.Address = effectiveLinks.Address;
             }
 
             return View(user);
@@ -809,6 +835,12 @@ namespace DoAnCS.Controllers
                 }
 
                 await _context.SaveChangesAsync();
+
+                // Đồng bộ 2 chiều SMARTCV-72: cập nhật ngược 4 liên kết IT & Địa chỉ sang Kho cá nhân (UserProfileBlocks)
+                if (user.Role != "Admin")
+                {
+                    await ProfileContactLinksHelper.SyncFromUserProfileToVaultAsync(_context, user);
+                }
 
                 // Cập nhật lại Claims để Header/Sidebar hiện tên mới ngay lập tức
                 var existingSessionId = User.FindFirst("SessionId")?.Value ?? Guid.NewGuid().ToString();

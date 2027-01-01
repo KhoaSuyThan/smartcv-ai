@@ -1,397 +1,437 @@
 @model DoAnCS.Models.ViewModels.AdminDashboardVM
 @{
-    ViewData["Title"] = "Quản lý tin tuyển dụng";
+    ViewData["Title"] = "Quản lý Tin tuyển dụng";
+    var jobs = Model.Jobs ?? new List<DoAnCS.Models.Job>();
+    var companies = ViewBag.Companies as List<DoAnCS.Models.Company> ?? new List<DoAnCS.Models.Company>();
+    var appCounts = ViewBag.JobAppCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+
+    int totalAll = ViewBag.TotalAllJobs is int ta ? ta : Model.TotalJobs;
+    int pendingCount = ViewBag.PendingJobsCount is int pc ? pc : 0;
+    int activeCount = ViewBag.ActiveJobsCount is int ac ? ac : 0;
+    int closedCount = ViewBag.ExpiredOrRejectedCount is int cc ? cc : 0;
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string statusFilter = ViewBag.StatusFilter as string ?? "all";
+    int? companyFilter = ViewBag.CompanyFilter as int?;
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : 1;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : jobs.Count;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    var today = DateTime.Today;
 }
 
-@* Nhúng thư viện Icon *@
-<link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null || TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@(TempData["Success"] ?? TempData["SuccessMessage"])
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>@TempData["Error"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
 
-<div class="admin-job-page py-4" style="background-color: #f8fbff; min-height: 100vh;">
-    <div class="container-fluid px-5">
-        
-        @* Header *@
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h3 class="fw-bold text-dark m-0">
-                    <i class='bx bxs-briefcase-alt-2 text-warning me-2'></i>Quản lý Tin Tuyển dụng
-                </h3>
-                <p class="text-muted small mb-0">Hệ thống có tổng cộng <span class="fw-bold text-primary">@Model.TotalJobs</span> bản ghi.</p>
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-briefcase text-primary me-2"></i>Quản lý tin tuyển dụng
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem toàn bộ nội dung JD &amp; yêu cầu ứng viên, hoặc duyệt / sửa nhanh trực tiếp.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalAll tin</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">Chờ duyệt: @pendingCount</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Đang tuyển: @activeCount</span>
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2">Hết hạn / Từ chối: @closedCount</span>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#addJobModal">
+                <i class="fa-solid fa-plus me-1"></i>Đăng tin mới
+            </button>
+        </div>
+    </div>
+
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo vị trí tuyển dụng, công ty, địa điểm, mức lương..." />
             </div>
-            <div class="d-flex gap-2">
-                <a href="/Admin" class="btn btn-white border shadow-sm rounded-pill px-4 fw-bold text-secondary">
-                    <i class='bx bx-left-arrow-alt'></i> Quay lại Dashboard
-                </a>
-                <button class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#addJobModal">
-                    <i class='bx bx-plus-circle'></i> Đăng tin mới
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Công ty</label>
+                <select name="companyId" class="form-select form-select-sm">
+                    <option value="">Tất cả công ty</option>
+                    @foreach (var c in companies)
+                    {
+                        <option value="@c.CompanyID" selected="@(companyFilter == c.CompanyID)">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(statusFilter == "all")">Tất cả trạng thái</option>
+                    <option value="pending" selected="@(statusFilter == "pending")">Chờ duyệt</option>
+                    <option value="active" selected="@(statusFilter == "active")">Đang tuyển</option>
+                    <option value="expired" selected="@(statusFilter == "expired")">Hết hạn nộp</option>
+                    <option value="rejected" selected="@(statusFilter == "rejected")">Đã từ chối</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
                 </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || statusFilter != "all" || companyFilter.HasValue)
+                {
+                    <a asp-action="Jobs" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
             </div>
         </div>
+    </form>
 
-        @* Bảng danh sách *@
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light">
+    <!-- Bảng danh sách tin tuyển dụng -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th>Vị trí &amp; Doanh nghiệp</th>
+                        <th style="width: 145px;">Địa điểm</th>
+                        <th style="width: 140px;">Mức lương</th>
+                        <th style="width: 85px;" class="text-center">Ứng viên</th>
+                        <th style="width: 105px;">Hạn nộp</th>
+                        <th style="width: 115px;" class="text-center">Trạng thái</th>
+                        <th style="width: 195px;" class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!jobs.Any())
+                    {
                         <tr>
-                            <th class="ps-4 py-3" style="width: 80px">Logo</th>
-                            <th>Vị trí tuyển dụng</th>
-                            <th>Mức lương</th>
-                            <th>Hạn nộp</th>
-                            <th>Trạng thái</th>
-                            <th class="text-center">Thao tác</th>
+                            <td colspan="8" class="text-center text-muted py-5">Không tìm thấy tin tuyển dụng nào phù hợp bộ lọc.</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var job in Model.Jobs)
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var job in jobs)
                         {
-                            <tr>
-                                <td class="ps-4">
-                                    <div class="bg-white rounded p-1 border shadow-sm d-flex align-items-center justify-content-center" 
-                                         style="height: 50px; width: 50px;">
-                                        @if (job.Company != null && !string.IsNullOrEmpty(job.Company.LogoUrl))
-                                        {
-                                            <img src="@job.Company.LogoUrl" 
-                                                 class="rounded"
-                                                 style="height: 100%; width: 100%; object-fit: contain;" 
-                                                 onerror="this.onerror=null; this.outerHTML='<i class=\'bx bx-building text-muted fs-4\'></i>';" />
-                                        }
-                                        else
-                                        {
-                                            <i class='bx bx-building text-muted fs-4'></i>
-                                        }
+                            int appCount = appCounts.GetValueOrDefault(job.JobID, 0);
+                            bool isExpired = job.Deadline.HasValue && job.Deadline.Value.Date < today;
+                            <tr class="scv-admin-row job-admin-row"
+                                data-id="@job.JobID"
+                                data-title="@job.Title"
+                                data-companyid="@job.CompanyID"
+                                data-companyname="@(job.Company?.Name ?? "—")"
+                                data-location="@(job.Location ?? "")"
+                                data-salary="@(job.Salary ?? "Thỏa thuận")"
+                                data-deadline="@(job.Deadline?.ToString("yyyy-MM-dd") ?? "")"
+                                data-deadlinelabel="@(job.Deadline?.ToString("dd/MM/yyyy") ?? "—")"
+                                data-created="@job.CreatedAt.ToString("dd/MM/yyyy")"
+                                data-apps="@appCount"
+                                data-status="@job.Status"
+                                data-description="@(job.Description ?? "")"
+                                data-requirements="@(job.Requirements ?? "")"
+                                title="Nhấp để xem chi tiết JD và chỉnh sửa">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="scv-admin-logo-box">
+                                            @if (!string.IsNullOrWhiteSpace(job.Company?.LogoUrl))
+                                            {
+                                                <img src="@job.Company.LogoUrl"
+                                                     alt="@job.Company?.Name"
+                                                     loading="lazy"
+                                                     onerror="this.onerror=null;this.outerHTML='<i class=\'fa-regular fa-building text-muted\'></i>';" />
+                                            }
+                                            else
+                                            {
+                                                <i class="fa-regular fa-building text-muted"></i>
+                                            }
+                                        </div>
+                                        <div>
+                                            <div class="fw-semibold scv-admin-item-title">@job.Title</div>
+                                            <div class="small text-muted">
+                                                <span class="text-primary fw-medium">@(job.Company?.Name ?? "—")</span>
+                                                · <code>#@job.JobID</code>
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
-                                <td>
-                                    <div class="fw-bold text-dark fs-6">@job.Title</div>
-                                    <div class="text-primary small fw-semibold">@job.Company?.Name</div>
-                                    <div class="extra-small text-muted" style="font-size: 0.7rem;">
-                                        ID: #@job.JobID | Đăng: @job.CreatedAt.ToString("dd/MM/yyyy")
-                                    </div>
+                                <td class="small text-truncate" style="max-width: 145px;" title="@job.Location">@(string.IsNullOrWhiteSpace(job.Location) ? "—" : job.Location)</td>
+                                <td><span class="badge bg-success-subtle text-success border border-success-subtle">@job.Salary</span></td>
+                                <td class="text-center fw-semibold">@appCount</td>
+                                <td class="small @(isExpired ? "text-danger fw-semibold" : "text-muted")">
+                                    @(job.Deadline?.ToString("dd/MM/yyyy") ?? "—")
                                 </td>
-                                <td>
-                                    <span class="badge bg-success-soft text-success px-3 py-2">
-                                        <i class='bx bx-dollar-circle me-1'></i>@job.Salary
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="@(job.Deadline < DateTime.Now ? "text-danger" : "text-dark") fw-bold small">
-                                        <i class='bx bx-calendar-event me-1'></i>@job.Deadline?.ToString("dd/MM/yyyy")
-                                    </span>
-                                </td>
-                                <td>
+                                <td class="text-center">
                                     @if (job.Status == 0)
                                     {
-                                        <span class="badge bg-warning-soft text-warning rounded-pill px-3 py-2 animate-pulse">
-                                            <i class='bx bx-time-five me-1'></i>Chờ duyệt
-                                        </span>
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Chờ duyệt</span>
                                     }
-                                    else if (job.Status == 1)
+                                    else if (job.Status == 1 && !isExpired)
                                     {
-                                        @if (job.Deadline >= DateTime.Now)
-                                        {
-                                            <span class="badge bg-info-soft text-info rounded-pill px-3 py-2">
-                                                <i class='bx bx-check-double me-1'></i>Đang tuyển
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-secondary-soft text-secondary rounded-pill px-3 py-2">
-                                                <i class='bx bx-block me-1'></i>Hết hạn
-                                            </span>
-                                        }
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đang tuyển</span>
+                                    }
+                                    else if (job.Status == 1 && isExpired)
+                                    {
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Hết hạn</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-danger-soft text-danger rounded-pill px-3 py-2">
-                                            <i class='bx bx-x-circle me-1'></i>Từ chối
-                                        </span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Từ chối</span>
                                     }
                                 </td>
-                                <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-2">
-                                        @* Nếu đang chờ duyệt: Hiện nút Duyệt/Từ chối (POST + AntiForgeryToken chống CSRF) *@
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
                                         @if (job.Status == 0)
                                         {
-                                            <form asp-controller="Jobs" asp-action="Approve" asp-route-id="@job.JobID" asp-route-returnUrl="@Context.Request.Path" method="post" class="m-0">
+                                            <form asp-controller="Jobs" asp-action="Approve" asp-route-id="@job.JobID" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
-                                                <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-sm">
-                                                    Duyệt
+                                                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success fw-semibold" title="Duyệt mở tin">
+                                                    <i class="fa-solid fa-check"></i>
                                                 </button>
                                             </form>
-                                            <form asp-controller="Jobs" asp-action="Reject" asp-route-id="@job.JobID" asp-route-returnUrl="@Context.Request.Path" method="post" class="m-0">
+                                            <form asp-controller="Jobs" asp-action="Reject" asp-route-id="@job.JobID" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
-                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2" title="Từ chối">
-                                                    <i class='bx bx-x'></i>
+                                                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                                <button type="submit" class="btn btn-sm btn-outline-warning" title="Từ chối tin">
+                                                    <i class="fa-solid fa-ban"></i>
                                                 </button>
                                             </form>
                                         }
-                                        
-                                        @* Nút Sửa *@
-                                        <button type="button" class="btn btn-sm btn-light border rounded-circle btn-edit-job" style="width: 32px; height: 32px;" title="Sửa" data-id="@job.JobID" data-title="@job.Title" data-company="@job.CompanyID" data-location="@job.Location" data-salary="@job.Salary" data-deadline="@(job.Deadline?.ToString("yyyy-MM-dd"))" data-description="@job.Description" data-requirements="@job.Requirements" data-status="@job.Status">
-                                            <i class='bx bxs-edit-alt text-primary'></i>
+                                        <button type="button" class="btn btn-sm btn-outline-primary btn-edit-job" title="Chỉnh sửa tin tuyển dụng">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Sửa
                                         </button>
-
-                                        @* Nút Xóa (Dùng form để bảo mật) *@
-                                        <form asp-controller="Jobs" asp-action="Delete" asp-route-id="@job.JobID" method="post" 
-                                              onsubmit="return confirm('Bạn có chắc muốn xóa tin này vĩnh viễn?');" class="m-0">
-                                            @Html.AntiForgeryToken()
-                                            <button type="submit" class="btn btn-sm btn-light border rounded-circle" style="width: 32px; height: 32px;" title="Xóa">
-                                                <i class='bx bxs-trash text-danger'></i>
-                                            </button>
-                                        </form>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger btn-delete-job"
+                                                data-id="@job.JobID"
+                                                data-title="@job.Title"
+                                                title="Xóa tin tuyển dụng (an toàn khóa ngoại)">
+                                            <i class="fa-solid fa-trash-can"></i>
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
                         }
-                    </tbody>
-                </table>
-            </div>
+                    }
+                </tbody>
+            </table>
         </div>
 
-        @* Phân trang thông minh *@
-        @if (Model != null && Model.TotalPages > 1)
+        @if (totalPages > 1)
         {
-            var paginationModel = new DoAnCS.Models.PaginationModel
-            {
-                CurrentPage = Model.CurrentPage,
-                TotalPages = Model.TotalPages,
-                TotalItems = Model.TotalJobs,
-                PageUrlTemplate = "?page={page}",
-                GenerateUrl = p => $"?page={p}"
-            };
-
-            <div class="mt-4">
-                <partial name="_Pagination" model="paginationModel" />
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> tin (Trang @currentPage / @totalPages)
+                </div>
+                <nav aria-label="Phân trang tin tuyển dụng">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Jobs"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-companyId="@companyFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="Jobs"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-status="@statusFilter"
+                                   asp-route-companyId="@companyFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Jobs"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-companyId="@companyFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
             </div>
         }
     </div>
 </div>
 
-<style>
-    /* CSS MÀU BADGE SOFT - Đã tối ưu cho Khoa */
-    .bg-success-soft { background-color: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; }
-    .bg-warning-soft { background-color: #fff8e1; color: #f57f17; border: 1px solid #ffecb3; }
-    .bg-info-soft    { background-color: #e3f2fd; color: #1976d2; border: 1px solid #bbdefb; }
-    .bg-danger-soft  { background-color: #ffebee; color: #c62828; border: 1px solid #ffcdd2; }
-    .bg-secondary-soft { background-color: #f5f5f5; color: #616161; border: 1px solid #e0e0e0; }
-
-    /* Hiệu ứng nhấp nháy cho tin chờ duyệt */
-    .animate-pulse { animation: pulse-animation 2s infinite; }
-    @@keyframes pulse-animation {
-        0% { opacity: 1; }
-        50% { opacity: 0.6; }
-        100% { opacity: 1; }
-    }
-
-    .table thead th {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: #718096;
-        border-bottom: 1px solid #edf2f7;
-    }
-
-    .table tbody tr:hover { background-color: #fcfdfe; }
-    .custom-pagination .page-link {
-        border: none; margin: 0 3px; border-radius: 8px !important;
-        color: #666; padding: 8px 16px; font-weight: 600;
-    }
-    .custom-pagination .page-item.active .page-link { background: #0d6efd; color: white; }
-
-    .btn-white { background: white; }
-    .hover-primary:hover { color: #0d6efd !important; }
-</style>
-
-@* ================================================================= *@
-@* MODAL ĐĂNG TIN MỚI *@
-@* ================================================================= *@
-<div class="modal fade" id="addJobModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <form asp-controller="Jobs" asp-action="Create" method="post" id="addJobForm">
+<!-- Modal 2 bước: Xem chi tiết JD -> Chỉnh sửa Tin tuyển dụng -->
+<div class="modal fade scv-admin-modal" id="jobDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <form asp-action="SaveJobAdmin" method="post" id="editJobForm">
                 @Html.AntiForgeryToken()
-                <div class="modal-header bg-primary text-white border-0 py-3">
-                    <h5 class="modal-title fw-bold"><i class='bx bx-plus-circle me-2'></i>Đăng tin tuyển dụng mới</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <input type="hidden" name="JobID" id="editJobId" />
+                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+
+                <div class="modal-header border-bottom px-3 py-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="modal-title fw-bold mb-0 fs-6" id="jobModalTitle">Chi tiết tin tuyển dụng</h5>
+                        <span class="badge scv-admin-neutral-badge" id="jobModalModeBadge">Chế độ xem</span>
+                        <small class="text-muted ms-1">Mã tin: <code id="jobModalIdLabel"></code></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        @* Đơn vị tuyển dụng *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Đơn vị tuyển dụng</label>
-                            <select name="CompanyID" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                <option value="">-- Chọn công ty --</option>
-                                @if (ViewBag.Companies is List<DoAnCS.Models.Company> adminCompanies)
+
+                <div class="modal-body p-3">
+                    <div class="scv-admin-detail-box mb-3">
+                        <div class="row g-2 small">
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Ngày đăng tin</span>
+                                <strong id="detailJobCreated">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Hồ sơ đã ứng tuyển</span>
+                                <strong id="detailJobApps">0</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Liên kết trang công khai</span>
+                                <a id="detailJobPublicLink" href="#" target="_blank" class="text-decoration-none fw-semibold">
+                                    Xem trang tin <i class="fa-solid fa-up-right-from-square ms-1" style="font-size: 0.7rem;"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-md-8">
+                            <label class="form-label">Vị trí tuyển dụng <span class="text-danger">*</span></label>
+                            <input type="text" name="Title" id="editJobTitle" class="form-control form-control-sm job-editable" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Trạng thái duyệt</label>
+                            <select name="Status" id="editJobStatus" class="form-select form-select-sm job-editable">
+                                <option value="0">Chờ duyệt</option>
+                                <option value="1">Đã duyệt (Đang tuyển)</option>
+                                <option value="2">Từ chối</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đơn vị tuyển dụng</label>
+                            <select name="CompanyID" id="editJobCompany" class="form-select form-select-sm job-editable" required>
+                                @foreach (var c in companies)
                                 {
-                                    foreach (var c in adminCompanies)
-                                    {
-                                        <option value="@c.CompanyID">@c.Name</option>
-                                    }
+                                    <option value="@c.CompanyID">@c.Name</option>
                                 }
                             </select>
                         </div>
-
-                        @* Vị trí tuyển dụng *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Vị trí tuyển dụng</label>
-                            <input type="text" name="Title" class="form-control border-2 py-2 px-3 rounded-3" required placeholder="Ví dụ: Backend Developer (.NET Core)">
-                        </div>
-
-                        @* Mức lương *@
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Mức lương</label>
-                            <select id="modalSalaryType" class="form-select border-2 py-2 px-3 rounded-3 mb-2">
-                                <option value="Thỏa thuận">Thỏa thuận</option>
-                                <option value="Cạnh tranh">Cạnh tranh</option>
-                                <option value="Nhập liệu">Nhập liệu cụ thể</option>
-                            </select>
-
-                            <div class="input-group" id="modalSalaryInputGroup" style="display: none;">
-                                <span class="input-group-text border-2 bg-light"><i class='bx bx-money'></i></span>
-                                <input type="text" id="modalCustomSalary" class="form-control border-2 py-2 px-3" placeholder="Ví dụ: 20-30" oninput="this.value = this.value.replace(/[^0-9\-\s]/g, '')">
-                                <span class="input-group-text border-2 bg-light">triệu VNĐ/Tháng</span>
-                            </div>
-                            <input type="hidden" name="Salary" id="modalSalaryHidden" />
+                            <label class="form-label">Địa điểm làm việc</label>
+                            <input type="text" name="Location" id="editJobLocation" class="form-control form-control-sm job-editable" required />
                         </div>
-
-                        @* Hạn chót *@
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Hạn chót nộp hồ sơ</label>
-                            <input type="date" name="Deadline" class="form-control border-2 py-2 px-3 rounded-3" required>
+                            <label class="form-label">Mức lương</label>
+                            <input type="text" name="Salary" id="editJobSalary" class="form-control form-control-sm job-editable" required />
                         </div>
-
-                        @* Địa điểm làm việc *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Địa điểm làm việc</label>
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <select id="ModalProvinceSelect" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                        <option value="">Chọn tỉnh/thành phố</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <select id="ModalDistrictSelect" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                        <option value="">Chọn quận/huyện</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <input type="text" name="Location" id="ModalLocationHidden" style="position: absolute; left: -9999px; top: 0;" required />
+                        <div class="col-md-6">
+                            <label class="form-label">Hạn nộp hồ sơ</label>
+                            <input type="date" name="Deadline" id="editJobDeadline" class="form-control form-control-sm job-editable" required />
                         </div>
-
-                        @* Mô tả *@
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Mô tả chi tiết công việc</label>
-                            <textarea name="Description" class="form-control border-2 rounded-3" rows="4" required placeholder="Nêu rõ các đầu việc hàng ngày..."></textarea>
+                            <label class="form-label">Mô tả chi tiết công việc</label>
+                            <textarea name="Description" id="editJobDesc" class="form-control form-control-sm job-editable" rows="4" required></textarea>
                         </div>
-
-                        @* Yêu cầu *@
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Yêu cầu đối với ứng viên</label>
-                            <textarea name="Requirements" class="form-control border-2 rounded-3" rows="4" required placeholder="Kỹ năng chuyên môn, kinh nghiệm, ngoại ngữ..."></textarea>
+                            <label class="form-label">Yêu cầu ứng viên</label>
+                            <textarea name="Requirements" id="editJobReq" class="form-control form-control-sm job-editable" rows="4" required></textarea>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm">Đăng tin ngay</button>
+
+                <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary px-4" id="btnJobSwitchEdit">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Chỉnh sửa tin này
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnJobCancelEdit">Hủy sửa</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-4 d-none" id="btnJobSave">
+                            <i class="fa-solid fa-floppy-disk me-1"></i>Lưu thay đổi
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-@* ================================================================= *@
-@* MODAL CHỈNH SỬA TIN TUYỂN DỤNG *@
-@* ================================================================= *@
-<div class="modal fade" id="editJobModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <form asp-controller="Jobs" asp-action="Edit" method="post" id="editJobForm">
+<!-- Modal Đăng tin tuyển dụng mới -->
+<div class="modal fade scv-admin-modal" id="addJobModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <form asp-controller="Jobs" asp-action="Create" method="post">
                 @Html.AntiForgeryToken()
-                
-                <input type="hidden" name="JobID" id="editJobId" />
-                <input type="hidden" name="CompanyID" id="editJobCompanyId" />
-                <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
-
-                <div class="modal-header bg-warning text-dark border-0 py-3">
-                    <h5 class="modal-title fw-bold"><i class='bx bx-edit me-2'></i>Cập nhật tin tuyển dụng</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <div class="modal-header border-bottom px-3 py-2">
+                    <h5 class="modal-title fw-bold fs-6 mb-0">
+                        <i class="fa-solid fa-plus-circle text-primary me-2"></i>Đăng tin tuyển dụng mới
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        @* Vị trí tuyển dụng *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Vị trí tuyển dụng</label>
-                            <input type="text" name="Title" id="editJobTitle" class="form-control border-2 py-2 px-3 rounded-3" required placeholder="Ví dụ: Backend Developer (.NET Core)">
-                        </div>
-
-                        @* Mức lương *@
+                <div class="modal-body p-3">
+                    <div class="row g-2">
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Mức lương</label>
-                            <select id="editJobSalaryType" class="form-select border-2 py-2 px-3 rounded-3 mb-2">
-                                <option value="Thỏa thuận">Thỏa thuận</option>
-                                <option value="Cạnh tranh">Cạnh tranh</option>
-                                <option value="Nhập liệu">Nhập liệu cụ thể</option>
-                            </select>
-
-                            <div class="input-group" id="editJobSalaryInputGroup" style="display: none;">
-                                <span class="input-group-text border-2 bg-light"><i class='bx bx-money'></i></span>
-                                <input type="text" id="editJobCustomSalary" class="form-control border-2 py-2 px-3" placeholder="Ví dụ: 20-30" oninput="this.value = this.value.replace(/[^0-9\-\s]/g, '')">
-                                <span class="input-group-text border-2 bg-light">triệu VNĐ/Tháng</span>
-                            </div>
-                            <input type="hidden" name="Salary" id="editJobSalaryHidden" />
-                        </div>
-
-                        @* Hạn chót *@
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Hạn chót nộp hồ sơ</label>
-                            <input type="date" name="Deadline" id="editJobDeadline" class="form-control border-2 py-2 px-3 rounded-3" required>
-                        </div>
-
-                        @* Địa điểm làm việc *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Địa điểm làm việc</label>
-                            <div class="row g-2">
-                                <div class="col-md-6">
-                                    <select id="editJobProvinceSelect" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                        <option value="">Chọn tỉnh/thành phố</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <select id="editJobDistrictSelect" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                        <option value="">Chọn quận/huyện</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <input type="text" name="Location" id="editJobLocationHidden" style="position: absolute; left: -9999px; top: 0;" required />
-                        </div>
-
-                        @* Trạng thái *@
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Trạng thái tin tuyển dụng</label>
-                            <select name="Status" id="editJobStatus" class="form-select border-2 py-2 px-3 rounded-3" required>
-                                <option value="0">Chờ duyệt</option>
-                                <option value="1">Đã duyệt (Đang tuyển)</option>
-                                <option value="2">Bị từ chối (Tạm ẩn)</option>
+                            <label class="form-label">Đơn vị tuyển dụng <span class="text-danger">*</span></label>
+                            <select name="CompanyID" class="form-select form-select-sm" required>
+                                <option value="">-- Chọn công ty --</option>
+                                @foreach (var c in companies)
+                                {
+                                    <option value="@c.CompanyID">@c.Name</option>
+                                }
                             </select>
                         </div>
-
-                        @* Mô tả *@
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Mô tả chi tiết công việc</label>
-                            <textarea name="Description" id="editJobDescription" class="form-control border-2 rounded-3" rows="4" required placeholder="Nêu rõ các đầu việc hàng ngày..."></textarea>
+                        <div class="col-md-6">
+                            <label class="form-label">Vị trí tuyển dụng <span class="text-danger">*</span></label>
+                            <input type="text" name="Title" class="form-control form-control-sm" placeholder="Ví dụ: Backend Developer (.NET Core)" required />
                         </div>
-
-                        @* Yêu cầu *@
+                        <div class="col-md-4">
+                            <label class="form-label">Mức lương <span class="text-danger">*</span></label>
+                            <input type="text" name="Salary" value="Thỏa thuận" class="form-control form-control-sm" placeholder="Thỏa thuận hoặc 15-25 triệu VNĐ" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Địa điểm làm việc <span class="text-danger">*</span></label>
+                            <input type="text" name="Location" class="form-control form-control-sm" placeholder="TP. Hồ Chí Minh / Hà Nội" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Hạn chót nộp hồ sơ <span class="text-danger">*</span></label>
+                            <input type="date" name="Deadline" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
+                        </div>
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Yêu cầu đối với ứng viên</label>
-                            <textarea name="Requirements" id="editJobRequirements" class="form-control border-2 rounded-3" rows="4" required placeholder="Kỹ năng chuyên môn, kinh nghiệm, ngoại ngữ..."></textarea>
+                            <label class="form-label">Mô tả chi tiết công việc <span class="text-danger">*</span></label>
+                            <textarea name="Description" class="form-control form-control-sm" rows="4" placeholder="Mô tả trách nhiệm công việc..." required></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Yêu cầu đối với ứng viên <span class="text-danger">*</span></label>
+                            <textarea name="Requirements" class="form-control form-control-sm" rows="4" placeholder="Kỹ năng chuyên môn, kinh nghiệm..." required></textarea>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm">Lưu thay đổi</button>
+                <div class="modal-footer border-top px-3 py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-sm btn-primary px-4">
+                        <i class="fa-solid fa-plus me-1"></i>Đăng tin ngay
+                    </button>
                 </div>
             </form>
         </div>
@@ -399,265 +439,89 @@
 </div>
 
 @section Scripts {
-    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script>
-        document.addEventListener("DOMContentLoaded", function () {
-            // --- XỬ LÝ LƯƠNG TRONG MODAL ---
-            var salaryHidden = document.getElementById("modalSalaryHidden");
-            var salaryType = document.getElementById("modalSalaryType");
-            var salaryInputGroup = document.getElementById("modalSalaryInputGroup");
-            var customSalary = document.getElementById("modalCustomSalary");
+        (function () {
+            const modalEl = document.getElementById('jobDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+            let currentRow = null;
 
-            function updateHiddenValue() {
-                if (salaryType.value === "Nhập liệu") {
-                    if (customSalary.value.trim() !== "") {
-                        salaryHidden.value = customSalary.value.trim() + " triệu VNĐ/Tháng";
-                    } else {
-                        salaryHidden.value = "";
-                    }
-                } else {
-                    salaryHidden.value = salaryType.value;
-                }
+            function setMode(editMode) {
+                document.getElementById('jobModalTitle').textContent = editMode ? 'Chỉnh sửa tin tuyển dụng' : 'Chi tiết tin tuyển dụng';
+                const badge = document.getElementById('jobModalModeBadge');
+                badge.textContent = editMode ? 'Đang chỉnh sửa' : 'Chế độ xem';
+                badge.className = editMode
+                    ? 'badge bg-primary-subtle text-primary border border-primary-subtle'
+                    : 'badge scv-admin-neutral-badge';
+
+                document.querySelectorAll('#jobDetailModal .job-editable').forEach(el => { el.disabled = !editMode; });
+                document.getElementById('btnJobSwitchEdit').classList.toggle('d-none', editMode);
+                document.getElementById('btnJobCancelEdit').classList.toggle('d-none', !editMode);
+                document.getElementById('btnJobSave').classList.toggle('d-none', !editMode);
             }
 
-            salaryType.addEventListener("change", function () {
-                if (this.value === "Nhập liệu") {
-                    salaryInputGroup.style.display = "flex";
-                } else {
-                    salaryInputGroup.style.display = "none";
-                }
-                updateHiddenValue();
-            });
+            function populate(row) {
+                currentRow = row;
+                const id = row.dataset.id;
+                document.getElementById('editJobId').value = id;
+                document.getElementById('jobModalIdLabel').textContent = '#' + id;
+                document.getElementById('detailJobCreated').textContent = row.dataset.created || '—';
+                document.getElementById('detailJobApps').textContent = (row.dataset.apps || '0') + ' hồ sơ';
+                document.getElementById('detailJobPublicLink').href = '/Home/Details/' + id;
 
-            customSalary.addEventListener("input", function () {
-                updateHiddenValue();
-            });
-
-            updateHiddenValue();
-
-            // --- ĐỒNG BỘ ĐỊA ĐIỂM TỈNH/THÀNH VÀ QUẬN/HUYỆN TRONG MODAL ---
-            var provincesData = [];
-            var provinceSelect = document.getElementById("ModalProvinceSelect");
-            var districtSelect = document.getElementById("ModalDistrictSelect");
-            var locationHidden = document.getElementById("ModalLocationHidden");
-
-            async function loadProvinces() {
-                try {
-                    const response = await fetch('/data/provinces.json');
-                    provincesData = await response.json();
-                    
-                    provinceSelect.innerHTML = '<option value="">Chọn tỉnh/thành phố</option>';
-                    provincesData.forEach(p => {
-                        const option = document.createElement('option');
-                        option.value = p.name;
-                        option.text = p.name;
-                        provinceSelect.add(option);
-                    });
-                } catch (e) {
-                    console.error("Error loading provinces in Modal:", e);
-                }
+                document.getElementById('editJobTitle').value = row.dataset.title || '';
+                document.getElementById('editJobStatus').value = row.dataset.status || '0';
+                document.getElementById('editJobCompany').value = row.dataset.companyid || '';
+                document.getElementById('editJobLocation').value = row.dataset.location || '';
+                document.getElementById('editJobSalary').value = row.dataset.salary || '';
+                document.getElementById('editJobDeadline').value = row.dataset.deadline || '';
+                document.getElementById('editJobDesc').value = row.dataset.description || '';
+                document.getElementById('editJobReq').value = row.dataset.requirements || '';
             }
 
-            function populateDistricts(provinceName) {
-                districtSelect.innerHTML = '<option value="">Chọn quận/huyện</option>';
-                if (!provinceName) return;
-
-                const province = provincesData.find(p => p.name === provinceName);
-                if (province && province.districts) {
-                    province.districts.forEach(d => {
-                        const option = document.createElement('option');
-                        option.value = d.name;
-                        option.text = d.name;
-                        districtSelect.add(option);
-                    });
-                }
+            function openModal(row, editMode) {
+                populate(row);
+                setMode(editMode);
+                modal?.show();
             }
 
-            function updateLocationHidden() {
-                const p = provinceSelect.value;
-                const d = districtSelect.value;
-                if (p && d) {
-                    locationHidden.value = d + ', ' + p;
-                } else if (p) {
-                    locationHidden.value = p;
-                } else {
-                    locationHidden.value = '';
-                }
-                if (typeof $ !== 'undefined' && $('#addJobForm').data('validator')) {
-                    $(locationHidden).valid();
-                }
-            }
-
-            provinceSelect.addEventListener('change', function() {
-                populateDistricts(this.value);
-                updateLocationHidden();
-            });
-
-            districtSelect.addEventListener('change', function() {
-                updateLocationHidden();
-            });
-
-            loadProvinces();
-
-            // --- XỬ LÝ SỬA JOB QUA MODAL ---
-            const editJobButtons = document.querySelectorAll('.btn-edit-job');
-            const editJobModalEl = document.getElementById('editJobModal');
-            const editJobForm = document.getElementById('editJobForm');
-            
-            const editJobId = document.getElementById('editJobId');
-            const editJobCompanyId = document.getElementById('editJobCompanyId');
-            const editJobTitle = document.getElementById('editJobTitle');
-            const editJobSalaryType = document.getElementById('editJobSalaryType');
-            const editJobCustomSalary = document.getElementById('editJobCustomSalary');
-            const editJobSalaryInputGroup = document.getElementById('editJobSalaryInputGroup');
-            const editJobSalaryHidden = document.getElementById('editJobSalaryHidden');
-            const editJobDeadline = document.getElementById('editJobDeadline');
-            const editJobProvinceSelect = document.getElementById('editJobProvinceSelect');
-            const editJobDistrictSelect = document.getElementById('editJobDistrictSelect');
-            const editJobLocationHidden = document.getElementById('editJobLocationHidden');
-            const editJobDescription = document.getElementById('editJobDescription');
-            const editJobRequirements = document.getElementById('editJobRequirements');
-            const editJobStatus = document.getElementById('editJobStatus');
-
-            function updateEditHiddenValue() {
-                if (editJobSalaryType.value === "Nhập liệu") {
-                    if (editJobCustomSalary.value.trim() !== "") {
-                        editJobSalaryHidden.value = editJobCustomSalary.value.trim() + " triệu VNĐ/Tháng";
-                    } else {
-                        editJobSalaryHidden.value = "";
-                    }
-                } else {
-                    editJobSalaryHidden.value = editJobSalaryType.value;
-                }
-            }
-
-            editJobSalaryType.addEventListener("change", function () {
-                if (this.value === "Nhập liệu") {
-                    editJobSalaryInputGroup.style.display = "flex";
-                } else {
-                    editJobSalaryInputGroup.style.display = "none";
-                }
-                updateEditHiddenValue();
-            });
-
-            editJobCustomSalary.addEventListener("input", function () {
-                updateEditHiddenValue();
-            });
-
-            // Đồng bộ địa điểm cho editJob
-            var editProvincesData = [];
-            async function loadEditProvinces() {
-                try {
-                    const response = await fetch('/data/provinces.json');
-                    editProvincesData = await response.json();
-                    
-                    editJobProvinceSelect.innerHTML = '<option value="">Chọn tỉnh/thành phố</option>';
-                    editProvincesData.forEach(p => {
-                        const option = document.createElement('option');
-                        option.value = p.name;
-                        option.text = p.name;
-                        editJobProvinceSelect.add(option);
-                    });
-                } catch (e) {
-                    console.error("Error loading edit provinces:", e);
-                }
-            }
-
-            function populateEditDistricts(provinceName) {
-                editJobDistrictSelect.innerHTML = '<option value="">Chọn quận/huyện</option>';
-                if (!provinceName) return;
-
-                const province = editProvincesData.find(p => p.name === provinceName);
-                if (province && province.districts) {
-                    province.districts.forEach(d => {
-                        const option = document.createElement('option');
-                        option.value = d.name;
-                        option.text = d.name;
-                        editJobDistrictSelect.add(option);
-                    });
-                }
-            }
-
-            function updateEditLocationHidden() {
-                const p = editJobProvinceSelect.value;
-                const d = editJobDistrictSelect.value;
-                if (p && d) {
-                    editJobLocationHidden.value = d + ', ' + p;
-                } else if (p) {
-                    editJobLocationHidden.value = p;
-                } else {
-                    editJobLocationHidden.value = '';
-                }
-            }
-
-            editJobProvinceSelect.addEventListener('change', function() {
-                populateEditDistricts(this.value);
-                updateEditLocationHidden();
-            });
-
-            editJobDistrictSelect.addEventListener('change', function() {
-                updateEditLocationHidden();
-            });
-
-            // Khi click nút sửa job
-            editJobButtons.forEach(button => {
-                button.addEventListener('click', async function () {
-                    const id = this.getAttribute('data-id');
-                    const title = this.getAttribute('data-title');
-                    const company = this.getAttribute('data-company');
-                    const location = this.getAttribute('data-location');
-                    const salary = this.getAttribute('data-salary');
-                    const deadline = this.getAttribute('data-deadline');
-                    const desc = this.getAttribute('data-description');
-                    const req = this.getAttribute('data-requirements');
-                    const status = this.getAttribute('data-status');
-
-                    // Gán action form
-                    editJobForm.action = '/Jobs/Edit/' + id;
-
-                    // Điền data basic
-                    editJobId.value = id;
-                    editJobCompanyId.value = company;
-                    editJobTitle.value = title;
-                    editJobDeadline.value = deadline;
-                    editJobDescription.value = desc;
-                    editJobRequirements.value = req;
-                    editJobStatus.value = status;
-
-                    // Điền Lương
-                    if (salary === "Thỏa thuận" || salary === "Cạnh tranh") {
-                        editJobSalaryType.value = salary;
-                        editJobSalaryInputGroup.style.display = "none";
-                        editJobCustomSalary.value = "";
-                    } else {
-                        editJobSalaryType.value = "Nhập liệu";
-                        editJobSalaryInputGroup.style.display = "flex";
-                        editJobCustomSalary.value = salary.replace(" triệu VNĐ/Tháng", "");
-                    }
-                    editJobSalaryHidden.value = salary;
-
-                    // Điền Địa điểm
-                    await loadEditProvinces();
-                    if (location) {
-                        const parts = location.split(', ');
-                        if (parts.length >= 2) {
-                            const districtName = parts[0].trim();
-                            const provinceName = parts[1].trim();
-
-                            editJobProvinceSelect.value = provinceName;
-                            populateEditDistricts(provinceName);
-                            editJobDistrictSelect.value = districtName;
-                        } else {
-                            editJobProvinceSelect.value = location.trim();
-                        }
-                    }
-                    editJobLocationHidden.value = location;
-
-                    // Show modal
-                    const modal = new bootstrap.Modal(editJobModalEl);
-                    modal.show();
+            document.querySelectorAll('.job-admin-row').forEach(r => r.addEventListener('click', () => openModal(r, false)));
+            document.querySelectorAll('.btn-edit-job').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.job-admin-row');
+                    if (row) openModal(row, true);
                 });
             });
-        });
+
+            document.getElementById('btnJobSwitchEdit')?.addEventListener('click', () => setMode(true));
+            document.getElementById('btnJobCancelEdit')?.addEventListener('click', () => {
+                if (currentRow) populate(currentRow);
+                setMode(false);
+            });
+
+            document.querySelectorAll('.btn-delete-job').forEach(btn => {
+                btn.addEventListener('click', async e => {
+                    e.stopPropagation();
+                    const id = btn.dataset.id;
+                    const title = btn.dataset.title || '';
+                    if (!id || !confirm(`Xác nhận xóa vĩnh viễn tin tuyển dụng "${title}"?\nHệ thống sẽ tự động gỡ an toàn các liên kết hồ sơ ứng tuyển.`)) return;
+
+                    btn.disabled = true;
+                    try {
+                        const resp = await fetch('/Admin/DeleteJob/' + id, { method: 'POST' });
+                        if (resp.ok) {
+                            window.scvAdminToast?.(`Đã xóa tin tuyển dụng "${title}".`, 'success');
+                            setTimeout(() => window.location.reload(), 380);
+                        } else {
+                            window.scvAdminToast?.('Không thể xóa tin tuyển dụng.', 'danger');
+                        }
+                    } catch {
+                        window.scvAdminToast?.('Lỗi kết nối máy chủ.', 'danger');
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+        })();
     </script>
 }

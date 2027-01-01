@@ -325,10 +325,17 @@
                                     <div class="scv-cv-actions-row">
                                         @if (isPdfUpload)
                                         {
-                                            <a href="@cv.FileUploadUrl" target="_blank" class="scv-btn scv-btn-outline-danger scv-btn-main">
+                                            <a href="@cv.FileUploadUrl" target="_blank" class="scv-btn scv-btn-outline-danger scv-btn-main" title="Mở xem tệp PDF gốc">
                                                 <i class="bi bi-eye" aria-hidden="true"></i>
                                                 <span>Xem PDF</span>
                                             </a>
+                                            <button type="button"
+                                                    class="scv-btn scv-btn-surface scv-btn-icon"
+                                                    onclick="convertPdfToCanvas(@cv.ResumeID, this)"
+                                                    title="Chuyển nội dung PDF này thành bản CV Canvas để chỉnh sửa bố cục"
+                                                    aria-label="Chuyển PDF sang CV Canvas">
+                                                <i class="bi bi-vector-pen" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                                            </button>
                                         }
                                         else if (isCanvasCV)
                                         {
@@ -336,6 +343,14 @@
                                                 <i class="bi bi-vector-pen" aria-hidden="true"></i>
                                                 <span>Chỉnh sửa</span>
                                             </a>
+                                            <button type="button"
+                                                    class="scv-btn scv-btn-surface scv-btn-icon"
+                                                    data-cv-title="@(cv.Title ?? "SmartCV")"
+                                                    onclick="quickDownloadCanvasPdf(@cv.ResumeID, this)"
+                                                    title="Tải nhanh tệp PDF A4 sắc nét"
+                                                    aria-label="Tải nhanh PDF">
+                                                <i class="bi bi-file-earmark-arrow-down" style="color: #dc2626;" aria-hidden="true"></i>
+                                            </button>
                                         }
                                         else if (isVueCV)
                                         {
@@ -545,6 +560,37 @@
 @await Html.PartialAsync("_ShareSettingsModal")
 @await Html.PartialAsync("~/Views/Shared/_QrContactModal.cshtml")
 
+<!-- Modal Đổi tên CV / Cập nhật Vị trí ứng tuyển hiện đại (Thay thế window.prompt) -->
+<div class="modal fade" id="quickEditCvMetaModal" tabindex="-1" aria-labelledby="quickEditCvMetaTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title d-flex align-items-center gap-2" id="quickEditCvMetaTitle">
+                    <i class="bi bi-pencil-square" style="color: var(--scv-accent);" aria-hidden="true"></i>
+                    <span id="quickEditCvMetaHeading">Đổi tên bản CV</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="quickEditCvId" />
+                <input type="hidden" id="quickEditCvMode" value="title" />
+                <label class="form-label fw-semibold" for="quickEditCvInput" id="quickEditCvLabel">Tên bản CV</label>
+                <input type="text" id="quickEditCvInput" class="form-control" maxlength="140" placeholder="Nhập tên mới cho bản CV..." />
+                <div class="form-text mt-1" id="quickEditCvHint" style="color: var(--scv-text-muted);">
+                    Đặt tên rõ ràng theo vị trí hoặc công ty để dễ quản lý khi ứng tuyển.
+                </div>
+                <div id="quickEditCvError" class="alert alert-danger py-2 px-3 small mt-2 mb-0 d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" id="btnSubmitQuickEditCv" class="btn btn-primary btn-sm px-4 fw-semibold" onclick="submitQuickEditCvMeta()">
+                    <i class="bi bi-check2 me-1"></i>Lưu thay đổi
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script src="~/lib/qrcode/qrcode.js" asp-append-version="true"></script>
     <script src="~/js/qr-contact-card.js" asp-append-version="true"></script>
@@ -616,48 +662,163 @@
             }
         }
 
-        function renameCV(cvId) {
-            let currentTitle = $('#cv-name-' + cvId).text().trim();
-            if (currentTitle === "CV chưa đặt tên") currentTitle = "";
+        function openQuickEditModal(cvId, mode) {
+            const isTitle = mode === 'title';
+            let currentVal = isTitle
+                ? $('#cv-name-' + cvId).text().trim()
+                : $('#cv-job-' + cvId).text().trim();
 
-            let newName = prompt("Nhập tên mới cho bản CV này:", currentTitle);
-            if (newName !== null && newName.trim() !== "" && newName.trim() !== currentTitle) {
-                $.ajax({
-                    url: '@Url.Action("UpdateName", "Resume")',
-                    type: 'POST',
-                    data: { id: cvId, newName: newName.trim() },
-                    success: function(res) {
-                        if (res.success) {
-                            $('#cv-name-' + cvId).text(newName.trim()).fadeOut(100).fadeIn(100);
-                        } else {
-                            alert(res.message || "Lỗi khi đổi tên.");
-                        }
-                    },
-                    error: function() { alert("Lỗi kết nối máy chủ."); }
-                });
+            if (isTitle && currentVal === "CV chưa đặt tên") currentVal = "";
+            if (!isTitle && currentVal === "Chưa cập nhật vị trí") currentVal = "";
+
+            $('#quickEditCvId').val(cvId);
+            $('#quickEditCvMode').val(mode);
+            $('#quickEditCvMetaHeading').text(isTitle ? 'Đổi tên bản CV' : 'Cập nhật vị trí ứng tuyển');
+            $('#quickEditCvLabel').text(isTitle ? 'Tên bản CV *' : 'Vị trí ứng tuyển (Job Title)');
+            $('#quickEditCvInput')
+                .attr('placeholder', isTitle ? 'VD: CV Backend .NET — Nguyễn Văn A' : 'VD: Backend .NET Developer / Thực tập sinh IT')
+                .val(currentVal);
+            $('#quickEditCvHint').text(isTitle
+                ? 'Đặt tên rõ ràng theo vị trí hoặc doanh nghiệp để dễ tìm kiếm.'
+                : 'Giúp hệ thống AI gợi ý việc làm và từ khóa ATS sát chuyên môn hơn (có thể để trống).');
+            $('#quickEditCvError').addClass('d-none').text('');
+
+            const modalEl = document.getElementById('quickEditCvMetaModal');
+            if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                const inst = bootstrap.Modal.getOrCreateInstance(modalEl);
+                inst.show();
+                setTimeout(() => {
+                    const inp = document.getElementById('quickEditCvInput');
+                    if (inp) { inp.focus(); inp.select(); }
+                }, 180);
             }
         }
 
-        function updateJobTitle(cvId) {
-            let currentJob = $('#cv-job-' + cvId).text().trim();
-            if (currentJob === "Chưa cập nhật vị trí") currentJob = "";
-            let newJob = prompt("Nhập Vị trí (Job Title) cho CV này:", currentJob);
+        $(document).on('keydown', '#quickEditCvInput', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submitQuickEditCvMeta();
+            }
+        });
 
-            if (newJob !== null) {
-                $.ajax({
-                    url: '@Url.Action("UpdateJobTitle", "Resume")',
-                    type: 'POST',
-                    data: { id: cvId, jobTitle: newJob.trim() },
-                    success: function(res) {
-                        if (res.success) {
-                            let displayJob = newJob.trim() === "" ? "Chưa cập nhật vị trí" : newJob.trim();
-                            $('#cv-job-' + cvId).text(displayJob).fadeOut(100).fadeIn(100);
+        function submitQuickEditCvMeta() {
+            const cvId = parseInt($('#quickEditCvId').val(), 10);
+            const mode = $('#quickEditCvMode').val();
+            const val = ($('#quickEditCvInput').val() || '').trim();
+            const isTitle = mode === 'title';
+
+            if (isTitle && !val) {
+                $('#quickEditCvError').text('Vui lòng nhập tên cho bản CV.').removeClass('d-none');
+                $('#quickEditCvInput').focus();
+                return;
+            }
+
+            const $btn = $('#btnSubmitQuickEditCv');
+            $btn.prop('disabled', true);
+
+            $.ajax({
+                url: isTitle ? '@Url.Action("UpdateName", "Resume")' : '@Url.Action("UpdateJobTitle", "Resume")',
+                type: 'POST',
+                data: isTitle ? { id: cvId, newName: val } : { id: cvId, jobTitle: val },
+                success: function(res) {
+                    $btn.prop('disabled', false);
+                    if (res.success) {
+                        if (isTitle) {
+                            $('#cv-name-' + cvId).text(val).attr('title', val).fadeOut(90).fadeIn(90);
                         } else {
-                            alert(res.message || "Lỗi khi cập nhật vị trí.");
+                            const displayJob = val === "" ? "Chưa cập nhật vị trí" : val;
+                            $('#cv-job-' + cvId).text(displayJob).fadeOut(90).fadeIn(90);
                         }
+                        const modalEl = document.getElementById('quickEditCvMetaModal');
+                        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        }
+                    } else {
+                        $('#quickEditCvError').text(res.message || 'Không thể lưu thay đổi.').removeClass('d-none');
+                    }
+                },
+                error: function() {
+                    $btn.prop('disabled', false);
+                    $('#quickEditCvError').text('Lỗi kết nối máy chủ. Vui lòng thử lại.').removeClass('d-none');
+                }
+            });
+        }
+
+        function renameCV(cvId) {
+            openQuickEditModal(cvId, 'title');
+        }
+
+        function updateJobTitle(cvId) {
+            openQuickEditModal(cvId, 'job');
+        }
+
+        async function quickDownloadCanvasPdf(cvId, btnEl) {
+            if (!cvId || !btnEl) return;
+            const origHtml = btnEl.innerHTML;
+            btnEl.disabled = true;
+            btnEl.innerHTML = '<span class="spinner-border spinner-border-sm text-danger" role="status" aria-hidden="true"></span>';
+
+            try {
+                const rawTitle = btnEl.getAttribute('data-cv-title') || 'SmartCV';
+                const safeFileName = rawTitle.replace(/^CV Canvas:\s*/i, '').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'SmartCV';
+                const token = $('input[name="__RequestVerificationToken"]').first().val() || '';
+
+                const res = await fetch('/api/canvas-studio/export-pdf/' + cvId, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
                     },
-                    error: function() { alert("Lỗi kết nối máy chủ."); }
+                    body: JSON.stringify({
+                        selectedPages: [],
+                        fileName: safeFileName
+                    })
                 });
+
+                const ct = res.headers.get('content-type') || '';
+                if (!res.ok || !ct.includes('application/pdf')) {
+                    const err = await res.json().catch(() => null);
+                    throw new Error(err?.message || 'Không thể xuất PDF lúc này.');
+                }
+
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = safeFileName + '.pdf';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+            } catch (e) {
+                alert(e.message || 'Lỗi khi tải tệp PDF.');
+            } finally {
+                btnEl.disabled = false;
+                btnEl.innerHTML = origHtml;
+            }
+        }
+
+        async function convertPdfToCanvas(cvId, btnEl) {
+            if (!cvId || !btnEl) return;
+            const origHtml = btnEl.innerHTML;
+            btnEl.disabled = true;
+            btnEl.innerHTML = '<span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>';
+
+            try {
+                const token = $('input[name="__RequestVerificationToken"]').first().val() || '';
+                const res = await fetch('/Resume/ConvertPdfToCanvas/' + cvId, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Không thể chuyển đổi tệp PDF sang Canvas.');
+                }
+                window.location.href = data.redirectUrl || ('/Resume/Studio/' + data.resumeId);
+            } catch (e) {
+                alert(e.message || 'Lỗi khi chuyển đổi PDF sang Canvas Studio.');
+                btnEl.disabled = false;
+                btnEl.innerHTML = origHtml;
             }
         }
 

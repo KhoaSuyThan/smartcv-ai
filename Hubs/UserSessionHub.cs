@@ -11,6 +11,9 @@ namespace DoAnCS.Hubs
         // Tracks active connections for each UserID: UserID -> Dictionary of ConnectionID -> (SessionId, LoginTime)
         private static readonly ConcurrentDictionary<int, ConcurrentDictionary<string, (string SessionId, long LoginTime)>> UserConnections = new();
 
+        // Theo dõi các kết nối tab khách vãng lai chưa đăng nhập (ConnectionId -> ConnectedAtUtcTicks)
+        private static readonly ConcurrentDictionary<string, long> GuestConnections = new();
+
         public override async Task OnConnectedAsync()
         {
             var httpContext = Context.GetHttpContext();
@@ -22,15 +25,25 @@ namespace DoAnCS.Hubs
                 var sessionIdClaim = user.FindFirst("SessionId")?.Value;
                 var loginTimeClaim = user.FindFirst("LoginTime")?.Value;
 
-                if (int.TryParse(userIdClaim, out int userId) && !string.IsNullOrEmpty(sessionIdClaim) && long.TryParse(loginTimeClaim, out long loginTime))
+                if (int.TryParse(userIdClaim, out int userId) && userId > 0)
                 {
-                    // Add this connection to the user's active connections list
-                    var connections = UserConnections.GetOrAdd(userId, _ => new ConcurrentDictionary<string, (string, long)>());
-                    connections[Context.ConnectionId] = (sessionIdClaim, loginTime);
+                    long loginTime = long.TryParse(loginTimeClaim, out long parsedLt) ? parsedLt : 0L;
+                    RegisterAuthenticatedConnection(userId, Context.ConnectionId, sessionIdClaim ?? "default", loginTime);
 
                     // Check for conflicting sessions and logout older sessions if necessary
-                    await CheckSessionConflict(userId);
+                    if (!string.IsNullOrEmpty(sessionIdClaim) && loginTime > 0)
+                    {
+                        await CheckSessionConflict(userId);
+                    }
                 }
+                else
+                {
+                    RegisterGuestConnection(Context.ConnectionId);
+                }
+            }
+            else
+            {
+                RegisterGuestConnection(Context.ConnectionId);
             }
 
             await base.OnConnectedAsync();
@@ -40,22 +53,14 @@ namespace DoAnCS.Hubs
         {
             var httpContext = Context.GetHttpContext();
             var user = httpContext?.User;
-
-            if (user != null && user.Identity != null && user.Identity.IsAuthenticated)
+            int? parsedUserId = null;
+            if (user != null && user.Identity != null && user.Identity.IsAuthenticated
+                && int.TryParse(user.FindFirst("UserID")?.Value, out int uid))
             {
-                var userIdClaim = user.FindFirst("UserID")?.Value;
-                if (int.TryParse(userIdClaim, out int userId))
-                {
-                    if (UserConnections.TryGetValue(userId, out var connections))
-                    {
-                        connections.TryRemove(Context.ConnectionId, out _);
-                        if (connections.IsEmpty)
-                        {
-                            UserConnections.TryRemove(userId, out _);
-                        }
-                    }
-                }
+                parsedUserId = uid;
             }
+
+            UnregisterConnection(Context.ConnectionId, parsedUserId);
 
             await base.OnDisconnectedAsync(exception);
         }
@@ -97,6 +102,67 @@ namespace DoAnCS.Hubs
                 return connections.Keys;
             }
             return Enumerable.Empty<string>();
+        }
+
+        public static void RegisterAuthenticatedConnection(int userId, string connectionId, string sessionId, long loginTime)
+        {
+            if (userId <= 0 || string.IsNullOrWhiteSpace(connectionId)) return;
+            GuestConnections.TryRemove(connectionId, out _);
+            var connections = UserConnections.GetOrAdd(userId, _ => new ConcurrentDictionary<string, (string, long)>());
+            connections[connectionId] = (sessionId, loginTime);
+        }
+
+        public static void RegisterGuestConnection(string connectionId)
+        {
+            if (string.IsNullOrWhiteSpace(connectionId)) return;
+            GuestConnections[connectionId] = DateTime.UtcNow.Ticks;
+        }
+
+        public static void UnregisterConnection(string connectionId, int? userId = null)
+        {
+            if (string.IsNullOrWhiteSpace(connectionId)) return;
+            GuestConnections.TryRemove(connectionId, out _);
+
+            if (userId.HasValue && userId.Value > 0)
+            {
+                if (UserConnections.TryGetValue(userId.Value, out var connections))
+                {
+                    connections.TryRemove(connectionId, out _);
+                    if (connections.IsEmpty)
+                    {
+                        UserConnections.TryRemove(userId.Value, out _);
+                    }
+                }
+                return;
+            }
+
+            foreach (var kv in UserConnections)
+            {
+                if (kv.Value.TryRemove(connectionId, out _) && kv.Value.IsEmpty)
+                {
+                    UserConnections.TryRemove(kv.Key, out _);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Thống kê số lượng người dùng đang trực tuyến thời gian thực hoàn toàn trên RAM (0 truy vấn CSDL).
+        /// </summary>
+        public static (int TotalOnline, int AuthenticatedUsers, int GuestTabs, int TotalConnections) GetOnlineStats()
+        {
+            int authUsers = 0;
+            int authConns = 0;
+            foreach (var kv in UserConnections)
+            {
+                int cnt = kv.Value.Count;
+                if (cnt > 0)
+                {
+                    authUsers++;
+                    authConns += cnt;
+                }
+            }
+            int guestConns = GuestConnections.Count;
+            return (authUsers + guestConns, authUsers, guestConns, authConns + guestConns);
         }
     }
 }

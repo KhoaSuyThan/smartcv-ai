@@ -13,6 +13,7 @@ namespace DoAnCS.Models
         public string? DeepSeekApiKey { get; set; }
         public string? GrokApiKey { get; set; }
         public string? ClaudeApiKey { get; set; }
+        public string? GitHubApiKey { get; set; }   // GitHub Personal Access Token (mã hóa AES, nâng giới hạn lên 5.000 req/giờ)
         public string? ChatbotApiKey { get; set; }  // Key riêng cho Chatbox AI (tách quota)
         public string? ModelName { get; set; } = "gemini::gemini-3.5-flash-lite";
         public double Temperature { get; set; } = 0.7;
@@ -26,6 +27,9 @@ namespace DoAnCS.Models
         // 1.2 Fallback Routing Policy
         /// <summary>Khi chọn Local Ollama mà dịch vụ bận/lỗi, tự động che PII và chuyển sang Groq API (mặc định: true)</summary>
         public bool EnableCloudFallback { get; set; } = true;
+
+        /// <summary>Thứ tự ưu tiên dự phòng giữa các nhà cung cấp AI (CSV lowercase, do Admin kéo-thả)</summary>
+        public string? FallbackOrderJson { get; set; } = "ollama,groq,gemini,deepseek,grok,claude";
 
         // 2. Prompt Management
         public string? SystemInstruction { get; set; }

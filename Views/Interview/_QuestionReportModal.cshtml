@@ -1,0 +1,112 @@
+@* Modal dùng chung cho 3 phòng thi (PracticeQuiz, PracticeCode, PracticeCaseStudy) để ứng viên báo lỗi câu hỏi sau khi nộp bài (SMARTCV-82) *@
+<form id="scvReportCsrfForm" class="d-none">@Html.AntiForgeryToken()</form>
+<div class="modal fade" id="scvReportQuestionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title h6 fw-bold mb-0 d-flex align-items-center gap-2">
+                    <i class="fas fa-flag text-danger"></i>
+                    <span>Báo lỗi câu hỏi tới Quản trị viên</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body small">
+                <input type="hidden" id="rqItemId" />
+                <input type="hidden" id="rqBankKey" />
+                <input type="hidden" id="rqSessionId" />
+                <div class="mb-2 text-muted">Câu hỏi: <strong id="rqTitleLabel"></strong></div>
+                <div class="mb-2">
+                    <label for="rqReason" class="form-label fw-semibold mb-1">Loại lỗi phát hiện</label>
+                    <select id="rqReason" class="form-select form-select-sm">
+                        <option value="wrong_answer">Đáp án chuẩn chưa chính xác</option>
+                        <option value="ambiguous">Đề bài / câu hỏi mơ hồ, gây hiểu nhầm</option>
+                        <option value="outdated">Kiến thức / cú pháp đã lỗi thời</option>
+                        <option value="typo">Lỗi chính tả hoặc hiển thị mã nguồn</option>
+                        <option value="other">Góp ý cải thiện khác</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label for="rqDetail" class="form-label fw-semibold mb-1">Mô tả chi tiết *</label>
+                    <textarea id="rqDetail" class="form-control form-control-sm" rows="3" maxlength="500" placeholder="Nêu ngắn gọn điểm sai hoặc tài liệu đối chiếu (tối thiểu 5 ký tự)..."></textarea>
+                </div>
+                <div id="rqAlertBox" class="alert d-none py-2 small mb-0"></div>
+            </div>
+            <div class="modal-footer border-top py-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" id="btnSubmitQuestionReport" class="btn btn-danger btn-sm fw-semibold">
+                    <i class="fas fa-paper-plane me-1"></i>Gửi báo lỗi
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    let modalInst = null;
+
+    function getCsrfToken() {
+        return document.querySelector('#scvReportCsrfForm input[name="__RequestVerificationToken"]')?.value
+            || document.querySelector('input[name="__RequestVerificationToken"]')?.value
+            || document.querySelector('meta[name="csrf-token"]')?.content
+            || '';
+    }
+
+    window.scvOpenReportQuestionModal = function (opts) {
+        const modalEl = document.getElementById('scvReportQuestionModal');
+        if (!modalEl) return;
+        document.getElementById('rqItemId').value = opts?.questionItemId ? String(opts.questionItemId) : '';
+        document.getElementById('rqBankKey').value = opts?.bankKey || '';
+        document.getElementById('rqSessionId').value = opts?.sessionId ? String(opts.sessionId) : '';
+        document.getElementById('rqTitleLabel').textContent = opts?.title || opts?.bankKey || 'Câu hỏi IT';
+        document.getElementById('rqReason').value = 'wrong_answer';
+        document.getElementById('rqDetail').value = '';
+        const box = document.getElementById('rqAlertBox');
+        if (box) { box.className = 'alert d-none py-2 small mb-0'; box.textContent = ''; }
+        modalInst = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modalInst.show();
+    };
+
+    document.getElementById('btnSubmitQuestionReport')?.addEventListener('click', async function () {
+        const box = document.getElementById('rqAlertBox');
+        const detail = (document.getElementById('rqDetail').value || '').trim();
+        if (detail.length < 5) {
+            box.className = 'alert alert-warning py-2 small mb-0';
+            box.textContent = 'Vui lòng mô tả ít nhất 5 ký tự để Quản trị viên dễ kiểm tra.';
+            return;
+        }
+
+        const btn = this;
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang gửi...';
+
+        try {
+            const itemIdVal = parseInt(document.getElementById('rqItemId').value || '0', 10);
+            const sessIdVal = parseInt(document.getElementById('rqSessionId').value || '0', 10);
+            const resp = await fetch('/Interview/ReportQuestion', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': getCsrfToken() },
+                body: JSON.stringify({
+                    questionItemId: itemIdVal > 0 ? itemIdVal : null,
+                    bankKey: document.getElementById('rqBankKey').value || null,
+                    sessionId: sessIdVal > 0 ? sessIdVal : null,
+                    reason: document.getElementById('rqReason').value,
+                    detail
+                })
+            });
+            const data = await resp.json().catch(() => ({ success: false, message: 'Không thể gửi báo lỗi lúc này.' }));
+            box.className = 'alert py-2 small mb-0 ' + (resp.ok && data.success ? 'alert-success' : 'alert-danger');
+            box.textContent = data.message || (resp.ok ? 'Đã gửi báo lỗi thành công.' : 'Gửi báo lỗi thất bại.');
+            if (resp.ok && data.success) {
+                setTimeout(() => { modalInst?.hide(); }, 1300);
+            }
+        } catch {
+            box.className = 'alert alert-danger py-2 small mb-0';
+            box.textContent = 'Lỗi kết nối máy chủ.';
+        }
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    });
+})();
+</script>

@@ -564,13 +564,287 @@ namespace DoAnCS.Controllers
                 .Where(s => s.JobID == id && s.InterviewType == 2)
                 .ToListAsync();
 
+            // Nạp điểm đánh giá Git gần nhất (nếu có cache) cho từng ứng viên trong 1 truy vấn nhẹ
+            var appIds = applications.Select(a => a.ApplicationID).ToList();
+            var gitScoresByApp = new Dictionary<int, int>();
+            if (appIds.Count > 0)
+            {
+                var recentGitRows = await _context.GitEvaluations
+                    .AsNoTracking()
+                    .Where(g => g.ApplicationId.HasValue && appIds.Contains(g.ApplicationId.Value))
+                    .OrderByDescending(g => g.EvaluatedAt)
+                    .ThenByDescending(g => g.Id)
+                    .Select(g => new { ApplicationId = g.ApplicationId!.Value, g.OverallScore })
+                    .ToListAsync();
+
+                foreach (var row in recentGitRows)
+                {
+                    if (!gitScoresByApp.ContainsKey(row.ApplicationId))
+                        gitScoresByApp[row.ApplicationId] = row.OverallScore;
+                }
+            }
+
+            // Nạp thống kê Đề PV Online Doanh nghiệp (PHẦN IV) cho từng ứng viên trong 1 truy vấn nhẹ
+            var assessmentStatsByApp = new Dictionary<int, (int QuestionCount, string Status, int? OverallScore)>();
+            if (appIds.Count > 0)
+            {
+                var recentAssessments = await _context.EnterpriseAssessments
+                    .AsNoTracking()
+                    .Where(a => a.ApplicationID.HasValue && appIds.Contains(a.ApplicationID.Value))
+                    .OrderByDescending(a => a.Id)
+                    .Select(a => new
+                    {
+                        AppId = a.ApplicationID!.Value,
+                        a.Status,
+                        a.OverallScore,
+                        QCount = a.Questions.Count
+                    })
+                    .ToListAsync();
+
+                foreach (var row in recentAssessments)
+                {
+                    if (!assessmentStatsByApp.ContainsKey(row.AppId))
+                        assessmentStatsByApp[row.AppId] = (row.QCount, row.Status, row.OverallScore);
+                }
+            }
+
             var currentUser = await _context.Users.FindAsync(CurrentUserId);
             ViewBag.IsPro = currentUser?.IsPro ?? false;
 
             ViewBag.JobTitle = job.Title;
             ViewBag.JobId = job.JobID;
             ViewBag.InterviewSessions = interviewSessions;
+            ViewBag.GitScoresByApp = gitScoresByApp;
+            ViewBag.AssessmentStatsByApp = assessmentStatsByApp;
             return View(applications);
+        }
+
+        /// <summary>
+        /// Kết xuất danh sách ứng viên của tin tuyển dụng ra tệp Excel (.xlsx) chuẩn OpenXML:
+        /// gồm thông tin liên hệ, CV, Điểm AI SmartMatch, Điểm GitHub, Điểm PV Online + Điểm Toàn vẹn và Trạng thái ATS Kanban.
+        /// Kiểm tra chặt quyền sở hữu CompanyID chống IDOR.
+        /// </summary>
+        [HttpGet]
+        [Authorize(Roles = "Recruiter,Admin")]
+        public async Task<IActionResult> ExportCandidatesExcel(int id)
+        {
+            var job = await _context.Jobs
+                .AsNoTracking()
+                .Include(j => j.Company)
+                .FirstOrDefaultAsync(j => j.JobID == id);
+            if (job == null) return NotFound();
+
+            if (User.IsInRole("Recruiter") && job.CompanyID != CurrentCompanyId)
+                return Forbid();
+
+            var applications = await _context.Applications
+                .AsNoTracking()
+                .Include(a => a.Resume)
+                    .ThenInclude(r => r!.User)
+                .Include(a => a.InterviewSchedule)
+                .Include(a => a.JobOffer)
+                .Where(a => a.JobID == id)
+                .OrderByDescending(a => a.AppliedAt)
+                .ToListAsync();
+
+            var appIds = applications.Select(a => a.ApplicationID).ToList();
+            var resumeIds = applications.Select(a => a.ResumeID).Distinct().ToList();
+            var candidateUserIds = applications
+                .Where(a => a.Resume != null && a.Resume.UserID > 0)
+                .Select(a => a.Resume!.UserID)
+                .Distinct()
+                .ToList();
+
+            // 1. Điểm AI SmartMatch theo ResumeID
+            var aiScoresByResume = new Dictionary<int, int>();
+            if (resumeIds.Count > 0)
+            {
+                var matchRows = await _context.CVMatchResults
+                    .AsNoTracking()
+                    .Where(m => m.JobID == id && resumeIds.Contains(m.ResumeID))
+                    .OrderByDescending(m => m.AnalyzedAt)
+                    .ThenByDescending(m => m.Id)
+                    .Select(m => new { m.ResumeID, m.MatchScore })
+                    .ToListAsync();
+                foreach (var row in matchRows)
+                {
+                    if (!aiScoresByResume.ContainsKey(row.ResumeID))
+                        aiScoresByResume[row.ResumeID] = row.MatchScore;
+                }
+            }
+
+            // 2. Điểm GitHub theo ApplicationID hoặc ResumeID
+            var gitByApp = new Dictionary<int, int>();
+            var gitByResume = new Dictionary<int, int>();
+            if (appIds.Count > 0 || resumeIds.Count > 0)
+            {
+                var gitRows = await _context.GitEvaluations
+                    .AsNoTracking()
+                    .Where(g => (g.ApplicationId.HasValue && appIds.Contains(g.ApplicationId.Value))
+                             || (g.ResumeId.HasValue && resumeIds.Contains(g.ResumeId.Value)))
+                    .OrderByDescending(g => g.EvaluatedAt)
+                    .ThenByDescending(g => g.Id)
+                    .Select(g => new { g.ApplicationId, g.ResumeId, g.OverallScore })
+                    .ToListAsync();
+                foreach (var row in gitRows)
+                {
+                    if (row.ApplicationId.HasValue && !gitByApp.ContainsKey(row.ApplicationId.Value))
+                        gitByApp[row.ApplicationId.Value] = row.OverallScore;
+                    if (row.ResumeId.HasValue && !gitByResume.ContainsKey(row.ResumeId.Value))
+                        gitByResume[row.ResumeId.Value] = row.OverallScore;
+                }
+            }
+
+            // 3. Điểm & Toàn vẹn Đề Phỏng vấn Online Doanh nghiệp
+            var eaByApp = new Dictionary<int, EnterpriseAssessment>();
+            var eaByCandidate = new Dictionary<int, EnterpriseAssessment>();
+            if (appIds.Count > 0 || candidateUserIds.Count > 0)
+            {
+                var eaRows = await _context.EnterpriseAssessments
+                    .AsNoTracking()
+                    .Where(a => a.CompanyID == job.CompanyID
+                             && ((a.ApplicationID.HasValue && appIds.Contains(a.ApplicationID.Value))
+                                 || (a.JobID == id && candidateUserIds.Contains(a.CandidateUserID))))
+                    .OrderByDescending(a => a.Id)
+                    .ToListAsync();
+                foreach (var ea in eaRows)
+                {
+                    if (ea.ApplicationID.HasValue && !eaByApp.ContainsKey(ea.ApplicationID.Value))
+                        eaByApp[ea.ApplicationID.Value] = ea;
+                    if (!eaByCandidate.ContainsKey(ea.CandidateUserID))
+                        eaByCandidate[ea.CandidateUserID] = ea;
+                }
+            }
+
+            // 4. Điểm bài Test nội bộ truyền thống (InterviewType == 2)
+            var testScoreByResume = new Dictionary<int, int>();
+            if (resumeIds.Count > 0)
+            {
+                var testRows = await _context.InterviewSessions
+                    .AsNoTracking()
+                    .Where(s => s.JobID == id && s.InterviewType == 2 && s.ResumeID.HasValue && s.OverallScore.HasValue)
+                    .OrderByDescending(s => s.SessionID)
+                    .Select(s => new { ResumeId = s.ResumeID!.Value, Score = s.OverallScore!.Value })
+                    .ToListAsync();
+                foreach (var tr in testRows)
+                {
+                    if (!testScoreByResume.ContainsKey(tr.ResumeId))
+                        testScoreByResume[tr.ResumeId] = tr.Score;
+                }
+            }
+
+            var headers = new[]
+            {
+                "STT",
+                "Họ và tên ứng viên",
+                "Email",
+                "Số điện thoại",
+                "Tiêu đề CV",
+                "Ngày ứng tuyển",
+                "Điểm AI SmartMatch (%)",
+                "Điểm GitHub (/100)",
+                "Trạng thái PV Online",
+                "Điểm Năng lực PV (/100)",
+                "Điểm V1 / V2 PV",
+                "Điểm Toàn vẹn PV",
+                "Điểm Test nội bộ",
+                "Trạng thái duyệt (ATS)"
+            };
+            var widths = new double[] { 7, 26, 28, 15, 28, 18, 18, 17, 19, 19, 16, 24, 16, 22 };
+
+            static string MapAtsStatusVi(string? st) => (st ?? string.Empty).Trim() switch
+            {
+                "Pending" => "Chờ xử lý",
+                "Reviewing" => "Tiềm năng",
+                "Interviewing" => "Phỏng vấn",
+                "Offered" => "Đã gửi Offer",
+                "Accepted" => "Đã nhận việc",
+                "Rejected" or "Từ chối" => "Từ chối",
+                "DeclinedOffer" => "Ứng viên từ chối Offer",
+                _ => string.IsNullOrWhiteSpace(st) ? "Chờ xử lý" : st
+            };
+
+            static string MapEaStatusVi(string? st) => (st ?? string.Empty).Trim() switch
+            {
+                EnterpriseAssessment.StatusSubmitted => "Đã nộp",
+                EnterpriseAssessment.StatusDisqualified => "Khóa vi phạm quy chế",
+                EnterpriseAssessment.StatusInProgress => "Đang làm bài",
+                EnterpriseAssessment.StatusSent => "Đã gửi đề",
+                EnterpriseAssessment.StatusDraft => "Đang soạn nháp",
+                _ => "Chưa gửi"
+            };
+
+            static string MapVerdictVi(string? v) => (v ?? string.Empty).Trim() switch
+            {
+                "clean" => "Sạch",
+                "warning" => "Cần lưu ý",
+                "high_risk" => "Rủi ro cao",
+                _ => "Sạch"
+            };
+
+            var rows = new List<IReadOnlyList<object?>>(applications.Count);
+            for (int i = 0; i < applications.Count; i++)
+            {
+                var app = applications[i];
+                var candUser = app.Resume?.User;
+                string fullName = candUser?.FullName ?? app.Resume?.FullName ?? "Ứng viên Tự do";
+                string email = candUser?.Email ?? app.Resume?.Email ?? string.Empty;
+                string phone = candUser?.Phone ?? app.Resume?.Phone ?? string.Empty;
+                string cvTitle = app.Resume?.Title ?? $"CV #{app.ResumeID}";
+
+                object aiScoreCell = aiScoresByResume.TryGetValue(app.ResumeID, out int aiVal) ? aiVal : "Chưa quét";
+                object gitScoreCell = gitByApp.TryGetValue(app.ApplicationID, out int gAppVal)
+                    ? gAppVal
+                    : (gitByResume.TryGetValue(app.ResumeID, out int gResVal) ? gResVal : "Chưa chấm");
+
+                EnterpriseAssessment? ea = null;
+                if (!eaByApp.TryGetValue(app.ApplicationID, out ea) && app.Resume != null && app.Resume.UserID > 0)
+                {
+                    eaByCandidate.TryGetValue(app.Resume.UserID, out ea);
+                }
+
+                string eaStatusCell = ea != null ? MapEaStatusVi(ea.Status) : "Chưa gửi";
+                object eaOverallCell = ea?.OverallScore.HasValue == true ? ea.OverallScore.Value : "—";
+                string eaRoundsCell = ea != null && (ea.Round1Score.HasValue || ea.Round2Score.HasValue)
+                    ? $"{ea.Round1Score?.ToString() ?? "—"} / {ea.Round2Score?.ToString() ?? "—"}"
+                    : "—";
+                string eaIntegrityCell = ea != null && ea.Status != EnterpriseAssessment.StatusDraft
+                    ? $"{ea.IntegrityScore}/100 ({MapVerdictVi(ea.IntegrityVerdict)} · Out {ea.OutOfFocusCount}/{ea.MaxOutCount})"
+                    : "—";
+
+                object testCell = testScoreByResume.TryGetValue(app.ResumeID, out int tVal) ? tVal : "—";
+                string atsStatusCell = MapAtsStatusVi(app.Status);
+
+                rows.Add(new object?[]
+                {
+                    i + 1,
+                    fullName,
+                    email,
+                    phone,
+                    cvTitle,
+                    app.AppliedAt.ToString("dd/MM/yyyy HH:mm"),
+                    aiScoreCell,
+                    gitScoreCell,
+                    eaStatusCell,
+                    eaOverallCell,
+                    eaRoundsCell,
+                    eaIntegrityCell,
+                    testCell,
+                    atsStatusCell
+                });
+            }
+
+            byte[] xlsxBytes = SimpleXlsxBuilder.BuildSingleSheetWorkbook(
+                $"Ứng viên Job #{job.JobID}",
+                headers,
+                rows,
+                widths);
+
+            string fileName = $"UngVien_Job{job.JobID}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx";
+            return File(
+                xlsxBytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                fileName);
         }
 
         [HttpPost]
@@ -603,7 +877,8 @@ namespace DoAnCS.Controllers
             {
                 string statusVi = status switch
                 {
-                    "Reviewing" => "đang được xem xét",
+                    "Pending" => "đã được chuyển về chờ xử lý",
+                    "Reviewing" => "đã được đưa vào danh sách tiềm năng",
                     "Accepted" => "đã được chấp nhận 🎉",
                     "Rejected" => "đã bị từ chối",
                     _ => "đã được cập nhật"
@@ -616,6 +891,61 @@ namespace DoAnCS.Controllers
             }
 
             return Json(new { success = true, message = "Cập nhật trạng thái thành công" });
+        }
+
+        // Cập nhật trạng thái hàng loạt từ Bảng ứng viên (đẩy vào Kanban Tiềm năng hoặc Từ chối)
+        [HttpPost]
+        [Authorize(Roles = "Recruiter,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BulkUpdateApplicationStatus([FromForm] int[] applicationIds, [FromForm] string status)
+        {
+            if (applicationIds == null || applicationIds.Length == 0)
+                return Json(new { success = false, message = "Vui lòng chọn ít nhất 1 ứng viên." });
+
+            var allowedStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Pending", "Reviewing", "Rejected" };
+            if (string.IsNullOrWhiteSpace(status) || !allowedStatuses.Contains(status.Trim()))
+                return Json(new { success = false, message = "Trạng thái cập nhật hàng loạt không hợp lệ." });
+
+            string normalizedStatus = status.Trim() switch
+            {
+                var s when s.Equals("Reviewing", StringComparison.OrdinalIgnoreCase) => "Reviewing",
+                var s when s.Equals("Rejected", StringComparison.OrdinalIgnoreCase) => "Rejected",
+                _ => "Pending"
+            };
+
+            var distinctIds = applicationIds.Where(x => x > 0).Distinct().ToList();
+            var apps = await _context.Applications
+                .Include(a => a.Job)
+                .Include(a => a.Resume)
+                .Where(a => distinctIds.Contains(a.ApplicationID))
+                .ToListAsync();
+
+            if (apps.Count == 0)
+                return Json(new { success = false, message = "Không tìm thấy đơn ứng tuyển hợp lệ." });
+
+            int updated = 0;
+            foreach (var app in apps)
+            {
+                if (User.IsInRole("Recruiter") && app.Job.CompanyID != CurrentCompanyId)
+                    continue;
+                if (string.Equals(app.Status, "Accepted", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                app.Status = normalizedStatus;
+                updated++;
+
+                int applicantUserId = app.Resume?.UserID ?? 0;
+                if (applicantUserId > 0)
+                {
+                    await SyncTrackerForApplicationAsync(app, applicantUserId, $"Nhà tuyển dụng cập nhật trạng thái: {normalizedStatus}");
+                }
+            }
+
+            if (updated == 0)
+                return Json(new { success = false, message = "Không có hồ sơ nào được cập nhật (kiểm tra quyền sở hữu hoặc trạng thái đã nhận việc)." });
+
+            await _context.SaveChangesAsync();
+            return Json(new { success = true, updatedCount = updated, message = $"Đã cập nhật {updated} ứng viên thành công." });
         }
 
         // API đặt lịch phỏng vấn cho ứng viên
@@ -974,16 +1304,8 @@ namespace DoAnCS.Controllers
                 return Forbid();
             }
 
-            // Tự động chuyển trạng thái từ Chờ xử lý (Pending) sang Đang xem xét (Reviewing) khi NTD mở xem CV
-            if (string.Equals(application.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-            {
-                application.Status = "Reviewing";
-                if (application.Resume != null && application.Resume.UserID > 0)
-                {
-                    await SyncTrackerForApplicationAsync(application, application.Resume.UserID, "Nhà tuyển dụng đã xem hồ sơ CV của bạn");
-                }
-                await _context.SaveChangesAsync();
-            }
+            // Giữ nguyên trạng thái Pending khi HR chỉ mới mở xem CV;
+            // HR chủ động bấm "+ Tiềm năng" trong Bảng ứng viên để chuyển sang Reviewing và đưa vào Kanban.
 
             if (application.Resume != null)
             {

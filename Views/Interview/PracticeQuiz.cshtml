@@ -2,9 +2,37 @@
 @using System.Net
 @using System.Text.RegularExpressions
 @using Microsoft.AspNetCore.Html
+@using Newtonsoft.Json
 @{
     ViewData["Title"] = "Trắc nghiệm chuyên môn AI";
     bool isCompleted = Model.Status == 1;
+    var quizFocusConfigJson = JsonConvert.SerializeObject(new
+    {
+        sessionId = Model.SessionID,
+        modeLabel = "Trắc nghiệm chuyên môn AI",
+        subtitle = Model.ResumeTitle + (!string.IsNullOrWhiteSpace(Model.JobTitle) ? $" • {Model.JobTitle}" : string.Empty),
+        questionCountLabel = $"{Model.Questions.Count} câu hỏi",
+        timeLimitSeconds = Model.TotalTimeSeconds,
+        remainingSeconds = Model.RemainingSeconds,
+        isStarted = Model.IsStarted,
+        startedAtIso = Model.StartedAt?.ToString("O"),
+        deadlineAtIso = Model.Deadline?.ToString("O"),
+        markStartedUrl = Url.Action("MarkStarted", "Interview", new { id = Model.SessionID }) ?? $"/Interview/MarkStarted/{Model.SessionID}",
+        exitUrl = Url.Action("Practice", "Interview") ?? "/Interview/Practice",
+        contentRootSelector = "#scvQuizExamRoot",
+        labels = new
+        {
+            badgeTitle = "Phòng thi Trắc nghiệm",
+            startButton = "Sẵn sàng & Vào làm bài",
+            startingButton = "Đang mở phòng thi...",
+            exitButton = "Quay lại",
+            resumeFullscreenButton = "Bật lại Toàn màn hình",
+            ruleStartOnce = "Đề thi đang được che. Đồng hồ chỉ bắt đầu chạy khi bạn bấm Sẵn sàng & Vào làm bài.",
+            ruleFullscreen = "Hệ thống tự động mở chế độ Toàn màn hình để tăng sự tập trung.",
+            ruleNoReset = "Bấm F5 tải lại trang sẽ giữ nguyên hạn chót đã chốt phía máy chủ và không cộng thêm giờ.",
+            ruleNoPenalty = "Thống kê rời tab / thoát Toàn màn hình chỉ để tự đánh giá, tuyệt đối không trừ điểm hay khóa bài."
+        }
+    });
 }
 @functions {
     // Tô sáng mã code trong dấu ```...``` và `...` kèm bảo vệ HTML-encode và giữ nguyên nội dung bên trong code block
@@ -28,7 +56,20 @@
         encoded = Regex.Replace(
             encoded,
             @"`([^`\r\n]+)`",
-            "<code class=\"scv-inline-code\">$1</code>");
+            m =>
+            {
+                string token = m.Groups[1].Value;
+                string cls = "qcode-ident";
+                if (token.Contains('(') && token.Contains(')'))
+                    cls = "qcode-fn";
+                else if (Regex.IsMatch(token, @"^[A-Z0-9_\s\-\.,]+$") && token.Length >= 2)
+                    cls = "qcode-const";
+                else if (token.StartsWith("[") || token.StartsWith("{") || token.StartsWith("&quot;") || token.StartsWith("&#39;") || Regex.IsMatch(token, @"^\d") || token.Contains("@"))
+                    cls = "qcode-lit";
+                else if (token.Contains("Error") || token.Contains("Exception"))
+                    cls = "qcode-err";
+                return $"<code class=\"scv-inline-code {cls}\">{token}</code>";
+            });
         encoded = encoded.Replace("\n", "<br />");
 
         for (int i = 0; i < codeBlocks.Count; i++)
@@ -43,9 +84,23 @@
 <div class="container-fluid px-lg-5 py-4" style="min-height: 85vh;">
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <a asp-action="Practice" class="btn btn-outline-secondary px-4 rounded-pill shadow-sm bg-white">
-            <i class="fas fa-arrow-left me-2"></i> Quay lại
-        </a>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (ViewBag.RunId is int runIdQuiz && runIdQuiz > 0)
+            {
+                <a asp-action="Run" asp-route-id="@runIdQuiz" class="btn btn-outline-primary px-3 rounded-pill shadow-sm bg-white fw-semibold">
+                    <i class="fas fa-layer-group me-2"></i> Phiên 2 Vòng
+                </a>
+            }
+            else if (ViewBag.DrillRunId is int drillRunIdQuiz && drillRunIdQuiz > 0)
+            {
+                <a asp-action="Run" asp-route-id="@drillRunIdQuiz" class="btn btn-primary px-3 rounded-pill shadow-sm fw-semibold">
+                    <i class="fas fa-rotate-right me-2"></i> Về Phiên 2 Vòng làm lại
+                </a>
+            }
+            <a asp-action="Practice" class="btn btn-outline-secondary px-4 rounded-pill shadow-sm bg-white">
+                <i class="fas fa-arrow-left me-2"></i> Quay lại
+            </a>
+        </div>
         <div class="text-end">
             <h5 class="fw-bold text-dark mb-0">Hồ sơ: <span class="text-primary">@Model.ResumeTitle</span></h5>
             <div class="d-flex align-items-center justify-content-end gap-2 mt-1">
@@ -184,6 +239,8 @@
                 </div>
             </div>
 
+            @await Html.PartialAsync("_FocusTelemetryCard", Model.FocusTelemetry)
+
             @if (Model.ResultSummary.IsOverdue)
             {
                 <div class="alert alert-warning border-0 shadow-sm rounded-4 p-3 mb-4 d-flex align-items-center gap-3">
@@ -286,7 +343,7 @@
     }
 
     <!-- GIAI ĐOẠN 3: Bố cục 2 Cột (Master-Detail Split View) -->
-    <div class="row g-4">
+    <div class="row g-4" id="scvQuizExamRoot">
         <!-- Cột Trái: Danh sách Câu hỏi (Question List) -->
         <div class="col-lg-8 col-xl-9">
             <div class="card border-0 shadow-lg rounded-4 p-4 bg-white" id="questionsContainer">
@@ -305,6 +362,7 @@
 
                 <form asp-controller="Interview" asp-action="SubmitQuizAnswer" asp-route-sessionId="@Model.SessionID" method="post" id="quizForm">
                     @Html.AntiForgeryToken()
+                    <input type="hidden" name="focusTelemetryJson" id="quizFocusTelemetryJson" value="" />
 
                     @foreach (var q in Model.Questions)
                     {
@@ -436,6 +494,35 @@
                                         </div>
                                     </div>
                                 }
+
+                                @* SMARTCV-82: Nguồn tham khảo chính thống, nhãn Bloom & nút Báo lỗi câu hỏi (chỉ hiện sau nộp bài) *@
+                                <div class="mt-2 pt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small scv-no-print">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        @if (!string.IsNullOrWhiteSpace(q.BloomLevel))
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis border">Bloom: @q.BloomLevel</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(q.SourceUrl))
+                                        {
+                                            <a href="@q.SourceUrl" target="_blank" rel="noopener noreferrer" class="text-decoration-none fw-medium">
+                                                <i class="fas fa-book-open me-1"></i>@(q.SourceName ?? "Nguồn tham khảo chính thống")
+                                                <i class="fas fa-external-link-alt ms-1" style="font-size: 0.7rem;"></i>
+                                            </a>
+                                        }
+                                    </div>
+                                    @if (q.QuestionItemId.HasValue || !string.IsNullOrWhiteSpace(q.BankId))
+                                    {
+                                        <button type="button"
+                                                class="btn btn-outline-danger btn-sm py-0 px-2 scv-btn-report-q"
+                                                data-q-item-id="@(q.QuestionItemId?.ToString() ?? "")"
+                                                data-q-bank-key="@(q.BankId ?? "")"
+                                                data-q-session-id="@Model.SessionID"
+                                                data-q-title="@(q.Topic ?? $"Câu {q.QuestionIndex}")"
+                                                style="font-size: 0.75rem;">
+                                            <i class="fas fa-flag me-1"></i>Báo lỗi câu hỏi
+                                        </button>
+                                    }
+                                </div>
                             }
                         </div>
                     }
@@ -524,15 +611,15 @@
                     }
                     else
                     {
-                        <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
-                            <span class="d-flex align-items-center gap-1">
-                                <span class="d-inline-block rounded-circle bg-success" style="width: 10px; height: 10px;"></span> Đã làm
-                            </span>
+                        <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top flex-wrap gap-1">
                             <span class="d-flex align-items-center gap-1">
                                 <span class="d-inline-block rounded-circle bg-secondary-subtle border" style="width: 10px; height: 10px;"></span> Chưa làm
                             </span>
                             <span class="d-flex align-items-center gap-1">
-                                <span class="d-inline-block rounded-circle bg-warning" style="width: 10px; height: 10px; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);"></span> Đang xem
+                                <span class="d-inline-block rounded-circle bg-warning" style="width: 10px; height: 10px;"></span> Đang xem / dở
+                            </span>
+                            <span class="d-flex align-items-center gap-1">
+                                <span class="d-inline-block rounded-circle bg-success" style="width: 10px; height: 10px;"></span> Hoàn thành <i class="fas fa-check text-success"></i>
                             </span>
                         </div>
                     }
@@ -763,6 +850,13 @@
                             </div>
                         </div>
                     </div>
+
+                    @if (Model.FocusTelemetry != null)
+                    {
+                        <div class="break-avoid mb-4">
+                            @await Html.PartialAsync("_FocusTelemetryCard", Model.FocusTelemetry)
+                        </div>
+                    }
 
                     <!-- KHỐI 3: PHÂN TÍCH CHUYÊN ĐỀ (RADAR ĐA GIÁC HOẶC BẢNG TIẾN ĐỘ) -->
                     <div class="card border rounded-4 p-4 mb-4 bg-light-subtle break-avoid">
@@ -1088,6 +1182,20 @@
         transform: scale(1.08);
         font-weight: 800 !important;
     }
+    .palette-btn.scv-palette-current-pending {
+        background-color: rgba(245, 158, 11, 0.2) !important;
+        color: #b45309 !important;
+        border: 2px solid #f59e0b !important;
+    }
+    [data-bs-theme="dark"] .palette-btn.scv-palette-current-pending {
+        background-color: rgba(245, 158, 11, 0.26) !important;
+        color: #fbbf24 !important;
+    }
+    .palette-btn .scv-palette-tick {
+        font-size: 0.58rem;
+        top: 3px;
+        right: 4px;
+    }
 
     /* ========================================================
        HỖ TRỢ DARK MODE TOÀN DIỆN & SIÊU SẮC NÉT (DARK MODE FIX)
@@ -1194,14 +1302,21 @@
         color: #ffffff !important;
     }
     .scv-inline-code {
-        background: #e0f2fe;
-        color: #0369a1;
+        background: #eff6ff;
+        color: #1d4ed8;
         padding: 1px 6px;
-        border-radius: 5px;
+        border-radius: 6px;
+        border: 1px solid transparent;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 0.88em;
         font-weight: 600;
+        word-break: break-word;
     }
+    .scv-inline-code.qcode-ident { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .scv-inline-code.qcode-fn    { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .scv-inline-code.qcode-const { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .scv-inline-code.qcode-lit   { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .scv-inline-code.qcode-err   { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
     .scv-quiz-code {
         background: #0f172a;
         color: #e2e8f0;
@@ -1218,7 +1333,13 @@
     [data-bs-theme="dark"] .scv-inline-code {
         background: rgba(56, 189, 248, 0.16);
         color: #7dd3fc;
+        border-color: rgba(56, 189, 248, 0.35);
     }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-ident { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-fn    { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border-color: rgba(167, 139, 250, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-const { background: rgba(251, 146, 60, 0.18); color: #fdba74; border-color: rgba(251, 146, 60, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-lit   { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.38); }
+    [data-bs-theme="dark"] .scv-inline-code.qcode-err   { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border-color: rgba(248, 113, 113, 0.38); }
     [data-bs-theme="dark"] .diagnostic-card {
         background: linear-gradient(135deg, rgba(13, 110, 253, 0.12) 0%, rgba(20, 184, 166, 0.15) 100%) !important;
         border: 1px solid #334155 !important;
@@ -1263,6 +1384,39 @@
 </style>
 
 @section Scripts {
+@if (isCompleted)
+{
+    @await Html.PartialAsync("_QuestionReportModal")
+    <script>
+        (function () {
+            document.addEventListener('click', function (e) {
+                var btn = e.target.closest('.scv-btn-report-q');
+                if (!btn || typeof window.scvOpenReportQuestionModal !== 'function') return;
+                window.scvOpenReportQuestionModal({
+                    questionItemId: btn.dataset.qItemId ? parseInt(btn.dataset.qItemId, 10) : null,
+                    bankKey: btn.dataset.qBankKey || null,
+                    sessionId: btn.dataset.qSessionId ? parseInt(btn.dataset.qSessionId, 10) : null,
+                    title: btn.dataset.qTitle || 'Câu hỏi Trắc nghiệm IT'
+                });
+            });
+            // SMARTCV-81: Tự đánh dấu hoàn thành ngày trên Lộ trình 7 ngày khi bài ôn nhanh đạt >= 60đ
+            var isDrill = @((ViewBag.IsDrillSession is bool dFlag && dFlag) ? "true" : "false");
+            var rmDay = @((ViewBag.RoadmapDay is int rDay && rDay > 0) ? rDay : 0);
+            var scorePct = @(Model.OverallScore ?? 0);
+            var uid = @(ViewBag.CurrentUserId is int uVal ? uVal : 0);
+            if (isDrill && rmDay > 0 && scorePct >= 60 && uid > 0) {
+                try {
+                    var key = 'scv_roadmap_done_u_' + uid;
+                    var arr = JSON.parse(localStorage.getItem(key) || '[]');
+                    var set = new Set(Array.isArray(arr) ? arr.map(Number) : []);
+                    set.add(rmDay);
+                    localStorage.setItem(key, JSON.stringify(Array.from(set)));
+                } catch (e) {}
+            }
+        })();
+    </script>
+}
+    <script src="~/js/interview-focus-mode.js" asp-append-version="true"></script>
     <script>
         // Hàm khởi tạo toàn diện giao diện làm bài thi trắc nghiệm (Chạy an toàn sau khi toàn bộ script deferred như jQuery & Bootstrap đã nạp xong)
         function initQuizPage() {
@@ -1277,6 +1431,8 @@
             var sessionId = @Model.SessionID;
             var totalQuestions = @Model.Questions.Count;
             var storageKey = "smartcv_quiz_answers_" + sessionId;
+            var quizFocusConfig = @Html.Raw(quizFocusConfigJson);
+            var quizFocusGuard = null;
 
             // Xóa triệt để draft lưu trong localStorage và sessionStorage nếu phiên thi đã hoàn thành
             if (isCompleted) {
@@ -1284,6 +1440,19 @@
                     localStorage.removeItem(storageKey);
                     sessionStorage.removeItem(storageKey);
                 } catch (e) { }
+                if (window.SmartCvFocusMode) {
+                    window.SmartCvFocusMode.clearSessionStorage(sessionId);
+                }
+            }
+
+            function attachFocusTelemetryToForm() {
+                if (!quizFocusGuard) return;
+                quizFocusGuard.markSubmitting();
+                var el = document.getElementById('quizFocusTelemetryJson');
+                if (el) {
+                    el.value = JSON.stringify(quizFocusGuard.getPayload());
+                }
+                quizFocusGuard.clearStorage();
             }
 
             // Thiết lập trạng thái focus mặc định cho câu hỏi số 1
@@ -1304,11 +1473,20 @@
 
                     if (checkedInput.length > 0) {
                         answeredCount++;
-                        btn.removeClass('btn-outline-secondary').addClass('btn-success text-white');
+                        btn.removeClass('btn-outline-secondary scv-palette-current-pending').addClass('btn-success text-white');
+                        if (btn.find('.scv-palette-tick').length === 0) {
+                            btn.append('<i class="fas fa-check position-absolute scv-palette-tick" aria-hidden="true"></i>');
+                        }
                         var msgId = checkedInput.data('msgid');
                         currentAnswers[msgId] = checkedInput.val();
                     } else {
                         btn.removeClass('btn-success text-white').addClass('btn-outline-secondary');
+                        btn.find('.scv-palette-tick').remove();
+                        if (btn.hasClass('current-focus')) {
+                            btn.addClass('scv-palette-current-pending');
+                        } else {
+                            btn.removeClass('scv-palette-current-pending');
+                        }
                     }
                 }
 
@@ -1365,9 +1543,13 @@
             function setFocusQuestion(qIdx) {
                 if (!qIdx) return;
                 $('.question-block').removeClass('active-focus');
-                $('.palette-btn').removeClass('current-focus');
+                $('.palette-btn').removeClass('current-focus scv-palette-current-pending');
                 $('#question-block-' + qIdx).addClass('active-focus');
-                $('#palette-btn-' + qIdx).addClass('current-focus');
+                var focusBtn = $('#palette-btn-' + qIdx);
+                focusBtn.addClass('current-focus');
+                if (!isCompleted && !focusBtn.hasClass('btn-success')) {
+                    focusBtn.addClass('scv-palette-current-pending');
+                }
             }
 
             // Bắt sự kiện chọn đáp án (cả change trên radio và click trên option box)
@@ -1404,20 +1586,25 @@
                 }
             });
 
-            // 3. Quản lý Đếm ngược Thời gian thi (đếm chính xác theo Deadline từ Server; hết giờ kể cả khi F5 tự động nộp)
+            // 3. Quản lý Đếm ngược Thời gian thi (chỉ chạy sau khi bấm Sẵn sàng & Vào làm bài qua ExamGuard)
             if (!isCompleted) {
                 var initialRemainingSeconds = Math.max(0, @Model.RemainingSeconds);
-                var targetEndTime = Date.now() + (initialRemainingSeconds * 1000);
+                var targetEndTime = 0;
                 var timerInterval = null;
+
+                function formatTimerText(sec) {
+                    var mins = Math.floor(Math.max(0, sec) / 60);
+                    var secs = Math.max(0, sec) % 60;
+                    return (mins < 10 ? "0" + mins : mins) + ":" + (secs < 10 ? "0" + secs : secs);
+                }
+
+                $('#countdownDisplay').text(formatTimerText(initialRemainingSeconds));
 
                 function updateCountdown() {
                     var now = Date.now();
                     var diffMs = targetEndTime - now;
                     var remainingSeconds = Math.max(0, Math.floor(diffMs / 1000));
-
-                    var mins = Math.floor(remainingSeconds / 60);
-                    var secs = remainingSeconds % 60;
-                    var formatted = (mins < 10 ? "0" + mins : mins) + ":" + (secs < 10 ? "0" + secs : secs);
+                    var formatted = formatTimerText(remainingSeconds);
 
                     var displayEl = $('#countdownDisplay');
                     displayEl.text(formatted);
@@ -1433,7 +1620,8 @@
                             timerInterval = null;
                         }
                         displayEl.text("00:00");
-                        
+                        attachFocusTelemetryToForm();
+
                         // Hết giờ: Xóa draft
                         try {
                             localStorage.removeItem(storageKey);
@@ -1460,9 +1648,30 @@
                     }
                 }
 
-                updateCountdown();
-                if (initialRemainingSeconds > 0) {
-                    timerInterval = setInterval(updateCountdown, 1000);
+                function startQuizCountdown(serverRemainingSec) {
+                    var rem = (typeof serverRemainingSec === 'number' && !isNaN(serverRemainingSec))
+                        ? Math.max(0, serverRemainingSec)
+                        : initialRemainingSeconds;
+                    targetEndTime = Date.now() + (rem * 1000);
+                    if (timerInterval) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                    }
+                    updateCountdown();
+                    if (rem > 0) {
+                        timerInterval = setInterval(updateCountdown, 1000);
+                    }
+                }
+
+                var isDrillQuiz = @((ViewBag.IsDrillSession is bool dr && dr) ? "true" : "false");
+                if (window.SmartCvFocusMode && !isDrillQuiz) {
+                    quizFocusGuard = window.SmartCvFocusMode.init(Object.assign({}, quizFocusConfig, {
+                        onStart: function (info) {
+                            startQuizCountdown(info && typeof info.remainingSeconds === 'number' ? info.remainingSeconds : initialRemainingSeconds);
+                        }
+                    }));
+                } else {
+                    startQuizCountdown(initialRemainingSeconds);
                 }
             }
 
@@ -1514,6 +1723,7 @@
                     submitModal.show();
                 } else {
                     if (confirm("Bạn đã hoàn thành đủ " + totalQuestions + "/" + totalQuestions + " câu hỏi. Bạn có chắc chắn muốn nộp bài thi ngay bây giờ?")) {
+                        attachFocusTelemetryToForm();
                         try {
                             localStorage.removeItem(storageKey);
                             sessionStorage.removeItem(storageKey);
@@ -1541,6 +1751,7 @@
             $(document).on('click', '#modalBtnConfirmSubmit', function () {
                 $(this).prop('disabled', true);
                 $(this).html('<span class="spinner-border spinner-border-sm me-2"></span> Đang nộp bài...');
+                attachFocusTelemetryToForm();
                 try {
                     localStorage.removeItem(storageKey);
                     sessionStorage.removeItem(storageKey);
@@ -1550,6 +1761,7 @@
 
             // Sự kiện submit form
             $('#quizForm').on('submit', function () {
+                attachFocusTelemetryToForm();
                 try {
                     localStorage.removeItem(storageKey);
                     sessionStorage.removeItem(storageKey);
@@ -1648,6 +1860,11 @@
             printDoc.write('.badge { display: inline-block; padding: 2px 7px; font-size: 7.5pt; font-weight: 600; border-radius: 4px; border: 1px solid #cbd5e1; }');
             printDoc.write('.progress { display: flex; height: 6px; overflow: hidden; font-size: .75rem; background-color: #e2e8f0; border-radius: .25rem; }');
             printDoc.write('.progress-bar { display: flex; flex-direction: column; justify-content: center; overflow: hidden; color: #fff; text-align: center; white-space: nowrap; background-color: #0284c7; }');
+            printDoc.write('.scv-focus-result-card { background: #f8fafc !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }');
+            printDoc.write('.scv-focus-tile { background: #ffffff !important; border: 1px solid #cbd5e1 !important; }');
+            printDoc.write('.scv-focus-title, .scv-focus-val { color: #0f172a !important; font-variant-numeric: tabular-nums; }');
+            printDoc.write('.scv-focus-lbl, .scv-focus-note { color: #475569 !important; font-size: 7.5pt !important; }');
+            printDoc.write('.scv-focus-sub { color: #64748b !important; font-size: 6.8pt !important; }');
             printDoc.write('.print-header { border-bottom: 2px solid #0284c7; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }');
             printDoc.write('.print-title { font-size: 13pt; font-weight: 800; color: #0284c7; margin: 0; }');
             printDoc.write('svg { max-width: 100% !important; height: auto !important; }');
@@ -1704,6 +1921,24 @@
             document.addEventListener('DOMContentLoaded', initQuizPage);
         } else {
             initQuizPage();
+        }
+
+        // Nếu bài Trắc nghiệm vừa hoàn tất bên trong Khung Toàn màn hình liền mạch (#scvRunFullscreenShell) -> báo ngay cho trang cha chuyển chặng
+        @if (isCompleted)
+        {
+            <text>
+            (function () {
+                if (window.parent && window.parent !== window && (window.name === 'scvRunExamFrame' || /[?&]inShell=1\b/.test(window.location.search))) {
+                    var isDrillQuiz = /[?&]drill=1\b/.test(window.location.search) || @(Model.Questions.Count <= 5 && Model.TotalTimeSeconds <= 360 ? "true" : "false");
+                    window.parent.postMessage({
+                        type: 'scv-shell-step-done',
+                        sessionId: @Model.SessionID,
+                        overallScore: @(Model.ResultSummary?.ScorePercentage ?? 0),
+                        isDrill: isDrillQuiz
+                    }, window.location.origin);
+                }
+            })();
+            </text>
         }
     </script>
 }

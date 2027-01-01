@@ -238,9 +238,10 @@ namespace DoAnCS.Services
                 return false;
             }
 
-            // Chấp nhận cả route mới (/api/canvas-studio/asset/) và route lịch sử (/api/cvbuilder-beta/asset/)
+            // Chấp nhận cả route mới (/api/canvas-studio/asset/), route avatar Kho cá nhân (/api/profile-blocks/avatar/) và route lịch sử (/api/cvbuilder-beta/asset/)
             if (trimmed.StartsWith("/api/canvas-studio/asset/", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("/api/cvbuilder-beta/asset/", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("/api/profile-blocks/avatar/", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("/uploads/canvas_assets/", StringComparison.OrdinalIgnoreCase) ||
                 trimmed.StartsWith("/images/", StringComparison.OrdinalIgnoreCase))
             {

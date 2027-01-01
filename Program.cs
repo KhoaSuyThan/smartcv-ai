@@ -42,11 +42,17 @@ builder.Services.AddHttpClient("VoiceTtsClient", client =>
     var ttsTimeout = builder.Configuration.GetValue<int>("VoiceTts:TimeoutSeconds", 20);
     client.Timeout = TimeSpan.FromSeconds(ttsTimeout);
 });
+builder.Services.AddHttpClient("github", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCV-GitEvaluator/2.0");
+});
 builder.Services.AddSingleton<IOllamaConcurrencyGate, OllamaConcurrencyGate>(); // Giới hạn luồng đồng thời chống nghẽn Ollama Local
 builder.Services.AddScoped<IAIService, GeminiService>();
 builder.Services.AddScoped<IAiQuotaService, AiQuotaService>(); 
 builder.Services.AddScoped<IOllamaService, OllamaService>(); // Đăng ký dịch vụ Local AI Ollama
 builder.Services.AddSingleton<IAtsGroundingService, AtsGroundingService>(); // Hậu kiểm Grounding chống ảo giác cho QLoRA ATS
+builder.Services.AddSingleton<IPdfExportSyncService, PdfExportSyncService>(); // Xuất PDF HTML -> A4 hỗ trợ VI/EN/JP/KR/CN qua Playwright
 builder.Services.AddSingleton<IAiBenchmarkSnapshotService, AiBenchmarkSnapshotService>(); // Đọc số liệu benchmark RQ1–RQ4 cho trang AI Showcase
 builder.Services.AddScoped<ICvParsingService, CvParsingService>(); // Dịch vụ bóc tách CV PDF và chuẩn hóa sang Vue Schema
 builder.Services.AddScoped<IEmailService, EmailService>();
@@ -62,12 +68,21 @@ builder.Services.AddScoped<IInterviewScheduleService, InterviewScheduleService>(
 builder.Services.AddSingleton<IFillerWordAnalysisService, FillerWordAnalysisService>(); // Phân tích từ ngập ngừng transcript (SMARTCV-25)
 builder.Services.Configure<DoAnCS.Models.Dtos.VoiceWpmOptions>(builder.Configuration.GetSection("VoiceWpm"));
 builder.Services.AddSingleton<ISpeechWpmService, SpeechWpmService>(); // Đo tốc độ nói WPM & thời lượng nói thực (SMARTCV-24)
-builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập Zero-AI (Code, Bug Hunt & Case Study)
+builder.Services.AddSingleton<IEmotionDeliveryService, EmotionDeliveryService>(); // Phân tích phong thái đa phương thức FACS 52 chiều (SMARTCV-83)
+builder.Services.AddSingleton<IInterviewEmotionConfigService, InterviewEmotionConfigService>(); // Công tắc Admin bật/tắt Emotion Tracking (SMARTCV-83)
+builder.Services.AddScoped<IInterviewConfigService, InterviewConfigService>(); // Cấu hình phòng phỏng vấn động (SMARTCV-84)
+builder.Services.AddScoped<ISystemTelemetryService, SystemTelemetryService>(); // Giám sát AI & tài nguyên hệ thống (SMARTCV-84)
+builder.Services.AddSingleton<IInterviewQuestionBankService, InterviewQuestionBankService>(); // Ngân hàng đề luyện tập 680+ bài chuẩn hóa duyệt 2 bước (SMARTCV-82)
+builder.Services.AddScoped<IAdaptiveLevelService, AdaptiveLevelService>(); // Phân bậc năng lực thích ứng 3 cấp theo chuyên ngành IT (SMARTCV-81)
+builder.Services.AddSingleton<InterviewAiBackgroundService>(); // Hàng đợi tuần tự chấm STAR & sinh câu hỏi Vòng 2 chạy ngầm (SMARTCV-79)
+builder.Services.AddHostedService(sp => sp.GetRequiredService<InterviewAiBackgroundService>());
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>(); // Đăng ký dịch vụ mã hóa API Key
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<IPublicShareAccessService, PublicShareAccessService>(); // Bảo mật chia sẻ Portfolio/CV công khai
 builder.Services.AddScoped<ICvViewAnalyticsService, CvViewAnalyticsService>(); // Analytics lượt xem CV (Privacy-by-Design)
 builder.Services.AddScoped<ICareerInsightsService, CareerInsightsService>(); // Thống kê lương IT (Hybrid) & Trắc nghiệm định hướng 6 trục
+builder.Services.AddScoped<IGitEvaluationService, GitEvaluationService>(); // Engine chấm GitHub/GitLab 4 trụ cột · 12 tiêu chí (SMARTCV-77)
+builder.Services.AddScoped<IEnterpriseAssessmentService, EnterpriseAssessmentService>(); // Phỏng vấn Online Chính thức Doanh nghiệp 2 vòng + Proctoring 7 lớp (PHẦN IV)
 builder.Services.AddHostedService<ProExpirationService>();
 builder.Services.AddHostedService<InterviewReminderBackgroundService>(); // Quét và gửi nhắc hẹn phỏng vấn (SMARTCV-21)
 builder.Services.AddHostedService<CvViewAnalyticsRetentionService>(); // Dọn dữ liệu Analytics hết hạn (48h / 90 ngày)
@@ -120,11 +135,11 @@ builder.Services.AddAuthentication(options =>
 
             if (int.TryParse(userIdClaim, out int userId) && long.TryParse(loginTimeClaim, out long loginTime))
             {
-                // === BƯỚC 1: Kiểm tra Session & IsPro từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
+                // === BƯỚC 1: Kiểm tra Session, IsPro & IsLocked từ RAM Cache (PERF-01: 0 DB query khi cache HIT) ===
                 bool? resolvedIsPro = null;
-                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro))
+                if (DoAnCS.Services.SessionTracker.TryGetCachedState(userId, out long cachedLoginTime, out bool? cachedIsPro, out bool cachedIsLocked))
                 {
-                    if (loginTime < cachedLoginTime)
+                    if (cachedIsLocked || loginTime < cachedLoginTime)
                     {
                         context.RejectPrincipal();
                         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -140,15 +155,15 @@ builder.Services.AddAuthentication(options =>
                     var userState = await dbContext.Users
                         .AsNoTracking()
                         .Where(u => u.UserID == userId)
-                        .Select(u => new { u.LastLoginTime, u.IsPro })
+                        .Select(u => new { u.LastLoginTime, u.IsPro, u.IsLocked })
                         .FirstOrDefaultAsync();
 
                     if (userState != null)
                     {
                         long effectiveLoginTime = userState.LastLoginTime ?? loginTime;
-                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro);
+                        DoAnCS.Services.SessionTracker.RefreshCache(userId, effectiveLoginTime, userState.IsPro, userState.IsLocked);
 
-                        if (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value)
+                        if (userState.IsLocked || (userState.LastLoginTime.HasValue && loginTime < userState.LastLoginTime.Value))
                         {
                             context.RejectPrincipal();
                             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -435,6 +450,62 @@ using (var scope = app.Services.CreateScope())
     catch (Exception itPlatformEx)
     {
         Log.Warning(itPlatformEx, "[IT Platform DB Warning] Lỗi đồng bộ CSDL IT-First Platform");
+    }
+
+    try
+    {
+        await GitEvaluationDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Git Evaluation DB] Schema GitEvaluations (SMARTCV-77) đã đồng bộ thành công.");
+    }
+    catch (Exception gitDbEx)
+    {
+        Log.Warning(gitDbEx, "[Git Evaluation DB Warning] Lỗi đồng bộ CSDL GitEvaluations");
+    }
+
+    try
+    {
+        await ProfileBlocksDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[Profile Vault DB] Schema UserProfileBlocks (SMARTCV-72) đã đồng bộ thành công.");
+    }
+    catch (Exception vaultDbEx)
+    {
+        Log.Warning(vaultDbEx, "[Profile Vault DB Warning] Lỗi đồng bộ CSDL UserProfileBlocks");
+    }
+
+    try
+    {
+        var bankSvc = scope.ServiceProvider.GetRequiredService<IInterviewQuestionBankService>();
+        var qbLogger = scope.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("QuestionBankInit");
+        await QuestionBankDatabaseInitializer.EnsureSchemaAndSeedAsync(
+            context,
+            app.Environment.ContentRootPath,
+            bankSvc,
+            qbLogger);
+        Log.Information("[QuestionBank & Adaptive DB] Đã đồng bộ bảng QuestionBankItems/QuestionReports/StudentTrackLevels và nạp {Total} câu hỏi APPROVED.", bankSvc.TotalPoolCount);
+    }
+    catch (Exception qbDbEx)
+    {
+        Log.Warning(qbDbEx, "[QuestionBank DB Warning] Lỗi đồng bộ CSDL Ngân hàng đề & Phân bậc thích ứng");
+    }
+
+    try
+    {
+        await EnterpriseAssessmentDatabaseInitializer.EnsureSchemaAsync(context);
+        Log.Information("[EnterpriseAssessment DB] Đã đồng bộ schema bảng EnterpriseAssessments/EnterpriseAssessmentQuestions và quy chế Proctoring tập trung.");
+    }
+    catch (Exception eaDbEx)
+    {
+        Log.Warning(eaDbEx, "[EnterpriseAssessment DB Warning] Lỗi đồng bộ CSDL Phỏng vấn Online Doanh nghiệp");
+    }
+
+    try
+    {
+        await TestingDatabaseInitializer.EnsureDefaultScenariosAsync(context);
+        Log.Information("[TestingDashboard DB] Đã đồng bộ 6 kịch bản Playwright E2E chuẩn.");
+    }
+    catch (Exception testDbEx)
+    {
+        Log.Warning(testDbEx, "[TestingDashboard DB Warning] Lỗi đồng bộ kịch bản TestSteps");
     }
 }
 

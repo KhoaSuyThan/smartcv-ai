@@ -243,3 +243,21 @@ test('7. Widget Webcam hỗ trợ Dark Mode và có đầy đủ tài sản Medi
   assert.equal(fs.existsSync(path.resolve('wwwroot/lib/mediapipe/models/face_landmarker.task')), true)
   assert.equal(fs.existsSync(path.resolve('wwwroot/lib/mediapipe/wasm/vision_wasm_internal.wasm')), true)
 })
+
+test('8. projectLandmarkForCover ánh xạ chuẩn xác lưới MediaPipe khớp video object-fit: cover', () => {
+  const { sandbox } = setupWebcamSandbox()
+  const mgr = sandbox.window.InterviewWebcamManager
+
+  // Khung rộng 500x230 hiển thị video 640x480 -> scale=500/640, drawW=500, drawH=375, offsetY=-72.5
+  const wideTop = mgr.projectLandmarkForCover({ x: 0.5, y: 0.2 }, 640, 480, 500, 230)
+  assert.equal(wideTop.x, 250)
+  assert.equal(wideTop.y, 2.5) // -72.5 + 0.2 * 375 = 2.5
+
+  // Khung dọc 200x300 hiển thị video 640x480 -> scale=300/480, drawW=400, drawH=300, offsetX=-100
+  const tallCenter = mgr.projectLandmarkForCover({ x: 0.5, y: 0.5 }, 640, 480, 200, 300)
+  assert.equal(tallCenter.x, 100)
+  assert.equal(tallCenter.y, 150)
+
+  const tallLeft = mgr.projectLandmarkForCover({ x: 0.25, y: 0.5 }, 640, 480, 200, 300)
+  assert.equal(tallLeft.x, 0) // -100 + 0.25 * 400 = 0
+})

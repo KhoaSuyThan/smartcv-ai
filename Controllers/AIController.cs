@@ -101,8 +101,10 @@ Quy tắc:
                 var requestMsg = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
                 requestMsg.Headers.Add("Authorization", $"Bearer {chatbotApiKey}");
 
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 var response = await httpClient.SendAsync(requestMsg);
                 var responseString = await response.Content.ReadAsStringAsync();
+                sw.Stop();
 
                 Console.WriteLine($"[Chatbox] HTTP {(int)response.StatusCode}");
 
@@ -114,13 +116,16 @@ Quy tắc:
                     {
                         string reply = firstChoice;
                         
-                        // --- GHI LOG SỬ DỤNG VÀO DATABASE ---
+                        // --- GHI LOG TOKEN THẬT VÀO DATABASE ---
                         try {
                             int userId = 0;
                             var userIdClaim = User.FindFirst("UserID");
                             if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int pid)) userId = pid;
 
-                            int tokens = (request.Message.Length / 4) + (reply.Length / 4) + 100; // Ước lượng + system prompt
+                            const string chatbotModel = "llama-3.1-8b-instant";
+                            int promptTok = (int?)resultObj["usage"]?["prompt_tokens"] ?? Math.Max(1, request.Message.Length / 4);
+                            int compTok = (int?)resultObj["usage"]?["completion_tokens"] ?? Math.Max(0, reply.Length / 4);
+                            int tokens = promptTok + compTok;
                             var log = new AILog {
                                 UserID = userId > 0 ? userId : (int?)null,
                                 RequestType = "chatbot",
@@ -128,6 +133,12 @@ Quy tắc:
                                 OutputText = reply,
                                 UsedTokens = tokens,
                                 ApiProvider = "Groq",
+                                ModelName = chatbotModel,
+                                PromptTokens = promptTok,
+                                CompletionTokens = compTok,
+                                LatencyMs = (int)sw.ElapsedMilliseconds,
+                                EstimatedCostUsd = LlmTelemetryContext.EstimateCostUsd("groq", chatbotModel, promptTok, compTok),
+                                IsSuccess = true,
                                 CreatedAt = DateTime.Now
                             };
                             _context.AILogs.Add(log);
@@ -143,6 +154,27 @@ Quy tắc:
                     }
                     return Json(new { success = false, reply = "AI không tạo được câu trả lời. Vui lòng thử câu hỏi khác!" });
                 }
+
+                // Ghi nhận lỗi API để Tab Giám sát thống kê đúng tỷ lệ lỗi
+                try {
+                    _context.AILogs.Add(new AILog {
+                        UserID = int.TryParse(User.FindFirst("UserID")?.Value, out int errUid) && errUid > 0 ? errUid : null,
+                        RequestType = "chatbot",
+                        InputText = request.Message,
+                        OutputText = string.Empty,
+                        UsedTokens = 0,
+                        ApiProvider = "Groq",
+                        ModelName = "llama-3.1-8b-instant",
+                        PromptTokens = 0,
+                        CompletionTokens = 0,
+                        LatencyMs = (int)sw.ElapsedMilliseconds,
+                        EstimatedCostUsd = 0m,
+                        IsSuccess = false,
+                        ErrorMessage = $"HTTP {(int)response.StatusCode}",
+                        CreatedAt = DateTime.Now
+                    });
+                    await _context.SaveChangesAsync();
+                } catch { }
 
                 // Lỗi API - trả về status code cụ thể
                 string errorMsg = (int)response.StatusCode switch
@@ -247,17 +279,27 @@ Dưới đây là dữ liệu JSON CV cần dịch:
                         parsedGeneral["avatarUrl"] = originalAvatarUrl;
                     }
 
-                    // Ghi log sử dụng AI vào DB
+                    // Ghi log sử dụng AI thật từ AsyncLocal snapshot vào DB
                     try
                     {
-                        int tokens = (payloadJson.Length / 4) + (translatedJson.Length / 4) + 150;
+                        var snap = LlmTelemetryContext.TakeLastUsage();
+                        int promptTok = snap?.PromptTokens ?? (payloadJson.Length / 4);
+                        int compTok = snap?.CompletionTokens ?? (translatedJson.Length / 4);
+                        int tokens = promptTok + compTok;
+                        string effProvider = snap != null ? AiProviderCatalog.GetDisplayName(snap.Provider) : "Gemini";
                         var log = new AILog {
                             UserID = userId > 0 ? userId : (int?)null,
                             RequestType = "translate",
                             InputText = $"Translate to {request.TargetLanguage}",
                             OutputText = "Successfully translated CV JSON.",
                             UsedTokens = tokens,
-                            ApiProvider = "Gemini",
+                            ApiProvider = effProvider,
+                            ModelName = snap?.ModelName,
+                            PromptTokens = promptTok,
+                            CompletionTokens = compTok,
+                            LatencyMs = snap?.LatencyMs,
+                            EstimatedCostUsd = snap?.EstimatedCostUsd ?? LlmTelemetryContext.EstimateCostUsd(effProvider, snap?.ModelName ?? "", promptTok, compTok),
+                            IsSuccess = true,
                             CreatedAt = DateTime.Now
                         };
                         _context.AILogs.Add(log);

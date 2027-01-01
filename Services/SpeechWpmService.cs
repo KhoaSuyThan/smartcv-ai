@@ -522,6 +522,8 @@ namespace DoAnCS.Services
             normalized.PacingStabilityLabel = parsed.PacingStabilityLabel ?? string.Empty;
             normalized.DetectedLanguageMix = detectedMix;
             normalized.EnglishWordRatioPercent = enRatioPct;
+            // Bảo toàn dữ liệu phong thái Webcam (SMARTCV-83) khi chuẩn hóa hoặc sửa transcript
+            normalized.EmotionMetrics = parsed.EmotionMetrics;
 
             return JsonSerializer.Serialize(normalized, JsonOpts);
         }
@@ -574,6 +576,14 @@ namespace DoAnCS.Services
                 qIdx++;
                 var parsed = ParseStoredMetrics(msg.SpeechMetricsJson);
                 if (parsed == null) continue;
+
+                // Bỏ qua bản ghi chỉ dùng để lưu emotion khi gõ phím (không có dữ liệu giọng nói)
+                if (string.Equals(parsed.Status, "keyboard_only", StringComparison.OrdinalIgnoreCase)
+                    && !parsed.Wpm.HasValue
+                    && parsed.TotalRecordingSeconds <= 0)
+                {
+                    continue;
+                }
 
                 summary.Answers.Add(new AnswerWpmBreakdownDto
                 {

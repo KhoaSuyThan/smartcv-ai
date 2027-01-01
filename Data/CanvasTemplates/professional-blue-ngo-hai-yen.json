@@ -79,19 +79,19 @@
           }
         ]
       },
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
+            "name": "Tập đoàn Giải pháp Số Hưng Thịnh",
             "role": "IT Project Manager",
-            "company": "Tập đoàn Giải pháp Số Hưng Thịnh",
             "time": "10/2022 - Hiện tại",
             "desc": "• Điều phối trực tiếp 3 nhóm phát triển phần mềm (18 kỹ sư Backend, Frontend, QA), đảm bảo 95% Sprint hoàn thành đúng tiến độ.\n• Biên soạn tài liệu đặc tả chức năng, làm việc với các bên liên quan và tối ưu quy trình bàn giao UAT."
           },
           {
+            "name": "Công ty Phần mềm Toàn Thắng",
             "role": "Senior Business Analyst / UX Lead",
-            "company": "Công ty Phần mềm Toàn Thắng",
             "time": "03/2020 - 09/2022",
             "desc": "• Khảo sát bài toán nghiệp vụ từ khách hàng tài chính - bán lẻ và chuyển đổi thành bản thiết kế hệ thống chi tiết.\n• Phối hợp chặt chẽ cùng đội ngũ UI/UX chuẩn hóa Design System cho nền tảng Web & Mobile."
           }
@@ -563,6 +563,117 @@
         "maxY": 1045,
         "allowPagination": true,
         "sections": [
+          {
+            "sectionKey": "projects",
+            "headerHeight": 30,
+            "sectionGap": 18,
+            "maxItemsPage1": 3,
+            "maxItemsPerPage": 5,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 316,
+                "yOffset": 0,
+                "width": 432,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "letterSpacing": 1.8,
+                "color": "#4a9eb5",
+                "text": "DỰ ÁN NỔI BẬT"
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 124,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-role-p{p}-{i}",
+                "type": "text",
+                "x": 316,
+                "yOffset": 0,
+                "width": 432,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-company-p{p}-{i}",
+                "type": "text",
+                "x": 316,
+                "yOffset": 22,
+                "width": 270,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-time-p{p}-{i}",
+                "type": "text",
+                "x": 594,
+                "yOffset": 22,
+                "width": 154,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "textAlign": "right",
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-desc-p{p}-{i}",
+                "type": "text",
+                "x": 316,
+                "yOffset": 44,
+                "width": 432,
+                "height": 68,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
           {
             "sectionKey": "experience",
             "headerHeight": 30,

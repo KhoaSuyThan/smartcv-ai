@@ -49,6 +49,15 @@ namespace DoAnCS.Data
         public DbSet<ResumeViewDailyStat> ResumeViewDailyStats { get; set; } // Thống kê lượt xem CV tổng hợp theo ngày
         public DbSet<ResumeViewDedupKey> ResumeViewDedupKeys { get; set; } // Khóa băm ẩn danh chống trùng lặp lượt xem theo ngày
         public DbSet<CompanyReview> CompanyReviews { get; set; } // Đánh giá Công ty IT ẩn danh theo 5 tiêu chí
+        public DbSet<GitEvaluation> GitEvaluations { get; set; } // Cache 24h kết quả chấm điểm GitHub/GitLab (SMARTCV-77)
+        public DbSet<UserProfileBlock> UserProfileBlocks { get; set; } // Kho thông tin cá nhân tái sử dụng Profile Vault (SMARTCV-72)
+        public DbSet<InterviewConfig> InterviewConfigs { get; set; } // Cấu hình phòng luyện phỏng vấn động (SMARTCV-84)
+        public DbSet<InterviewRun> InterviewRuns { get; set; } // Phiên luyện phỏng vấn 2 vòng (SMARTCV-83 / SMARTCV-84)
+        public DbSet<QuestionBankItem> QuestionBankItems { get; set; } // Kho đề IT chuẩn hóa duyệt 2 bước (SMARTCV-82)
+        public DbSet<QuestionReport> QuestionReports { get; set; } // Báo lỗi câu hỏi từ ứng viên (SMARTCV-82)
+        public DbSet<StudentTrackLevel> StudentTrackLevels { get; set; } // Phân bậc năng lực thích ứng 3 cấp (SMARTCV-81)
+        public DbSet<EnterpriseAssessment> EnterpriseAssessments { get; set; } // Đề PV Online Chính thức của Doanh nghiệp (PHẦN IV)
+        public DbSet<EnterpriseAssessmentQuestion> EnterpriseAssessmentQuestions { get; set; } // Câu hỏi Đề PV Online Doanh nghiệp (PHẦN IV)
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -146,6 +155,71 @@ namespace DoAnCS.Data
                 .HasOne(n => n.User)
                 .WithMany()
                 .HasForeignKey(n => n.UserID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // SMARTCV-82: Chỉ mục duy nhất cho ExternalKey và quan hệ 1-N QuestionBankItem -> QuestionReports
+            modelBuilder.Entity<QuestionBankItem>()
+                .HasIndex(q => q.ExternalKey)
+                .IsUnique();
+
+            modelBuilder.Entity<QuestionReport>()
+                .HasOne(r => r.QuestionItem)
+                .WithMany(q => q.Reports)
+                .HasForeignKey(r => r.QuestionItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // SMARTCV-81: Chỉ mục duy nhất (UserID, TrackKey) cho phân bậc năng lực thích ứng 3 cấp
+            modelBuilder.Entity<StudentTrackLevel>()
+                .HasIndex(s => new { s.UserID, s.TrackKey })
+                .IsUnique();
+
+            modelBuilder.Entity<StudentTrackLevel>()
+                .HasOne(s => s.User)
+                .WithMany()
+                .HasForeignKey(s => s.UserID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // PHẦN IV: Đề PV Online Chính thức Doanh nghiệp — khóa ngoại NO ACTION chống Multiple Cascade Paths
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasOne(a => a.Company)
+                .WithMany()
+                .HasForeignKey(a => a.CompanyID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasOne(a => a.RecruiterUser)
+                .WithMany()
+                .HasForeignKey(a => a.RecruiterUserID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasOne(a => a.CandidateUser)
+                .WithMany()
+                .HasForeignKey(a => a.CandidateUserID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasOne(a => a.Application)
+                .WithMany()
+                .HasForeignKey(a => a.ApplicationID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasOne(a => a.Job)
+                .WithMany()
+                .HasForeignKey(a => a.JobID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasIndex(a => new { a.CompanyID, a.ApplicationID, a.Id });
+
+            modelBuilder.Entity<EnterpriseAssessment>()
+                .HasIndex(a => new { a.CandidateUserID, a.Status, a.Id });
+
+            modelBuilder.Entity<EnterpriseAssessmentQuestion>()
+                .HasOne(q => q.Assessment)
+                .WithMany(a => a.Questions)
+                .HasForeignKey(q => q.AssessmentId)
                 .OnDelete(DeleteBehavior.Cascade);
 
             // Seed mặc định cho bảng cấu hình Gemini
@@ -466,6 +540,69 @@ namespace DoAnCS.Data
                       .HasForeignKey(r => r.UserID)
                       .OnDelete(DeleteBehavior.Restrict);
             });
+
+            // Cấu hình bảng Cache Đánh giá GitHub / GitLab (SMARTCV-77 & SMARTCV-78)
+            modelBuilder.Entity<GitEvaluation>(entity =>
+            {
+                entity.HasIndex(g => new { g.NormalizedTarget, g.EvalMode })
+                      .HasDatabaseName("IX_GitEvaluations_Target_Mode");
+
+                entity.HasIndex(g => g.ApplicationId)
+                      .HasDatabaseName("IX_GitEvaluations_ApplicationId");
+
+                entity.HasIndex(g => g.ResumeId)
+                      .HasDatabaseName("IX_GitEvaluations_ResumeId");
+
+                entity.HasOne(g => g.User)
+                      .WithMany()
+                      .HasForeignKey(g => g.UserId)
+                      .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            // Cấu hình bảng Kho cá nhân Profile Vault (SMARTCV-72)
+            modelBuilder.Entity<UserProfileBlock>(entity =>
+            {
+                entity.HasIndex(b => new { b.UserID, b.Category, b.DisplayOrder })
+                      .HasDatabaseName("IX_UserProfileBlocks_User_Category_Order");
+
+                entity.HasOne(b => b.User)
+                      .WithMany()
+                      .HasForeignKey(b => b.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Cấu hình telemetry token & chi phí trên AILogs (SMARTCV-84)
+            modelBuilder.Entity<AILog>(entity =>
+            {
+                entity.Property(a => a.EstimatedCostUsd).HasPrecision(10, 6);
+                entity.HasIndex(a => new { a.CreatedAt, a.ApiProvider })
+                      .HasDatabaseName("IX_AILogs_CreatedAt_ApiProvider");
+            });
+
+            // Cấu hình precision cho bảng InterviewConfigs (SMARTCV-84)
+            modelBuilder.Entity<InterviewConfig>(entity =>
+            {
+                entity.Property(c => c.QuizMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.CodeMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.CaseMinutesPerQuestion).HasPrecision(4, 1);
+                entity.Property(c => c.StarMinutesPerQuestion).HasPrecision(4, 1);
+            });
+
+            // Cấu hình bảng Phiên phỏng vấn 2 vòng InterviewRuns (SMARTCV-83 / SMARTCV-84)
+            modelBuilder.Entity<InterviewRun>(entity =>
+            {
+                entity.HasIndex(r => new { r.UserID, r.StartedAt })
+                      .HasDatabaseName("IX_InterviewRuns_User_StartedAt");
+
+                entity.HasOne(r => r.User)
+                      .WithMany()
+                      .HasForeignKey(r => r.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<InterviewSession>()
+                .HasIndex(s => s.RunId)
+                .HasDatabaseName("IX_InterviewSessions_RunId");
         }
     }
 }

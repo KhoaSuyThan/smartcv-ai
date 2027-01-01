@@ -54,19 +54,19 @@
           }
         ]
       },
-      "experience": {
-        "title": "Kinh nghiệm làm việc",
+      "projects": {
+        "title": "Dự án nổi bật",
         "isVisible": true,
         "items": [
           {
+            "name": "Công ty Công nghệ Sản phẩm Số VietHub",
             "role": "Product Manager",
-            "company": "Công ty Công nghệ Sản phẩm Số VietHub",
             "time": "03/2023 - Hiện tại",
             "desc": "• Phối hợp trực tiếp với khách hàng và các phòng ban để thu thập yêu cầu, xây dựng lộ trình phát triển sản phẩm Web/App.\n• Làm việc cùng Developer, Tester và BA để làm rõ tính năng, tối ưu ưu tiên Backlog theo từng Sprint.\n• Phối hợp Project Manager kiểm soát rủi ro và tiến độ, tăng 24% tỷ lệ người dùng hoạt động hàng tháng."
           },
           {
+            "name": "Công ty Giải pháp Phần mềm NovaTech",
             "role": "Business Analyst",
-            "company": "Công ty Giải pháp Phần mềm NovaTech",
             "time": "02/2021 - 02/2023",
             "desc": "• Phỏng vấn người dùng cuối, phân tích điểm nghẽn hành trình trải nghiệm và đề xuất cải tiến UI/UX.\n• Soạn thảo tài liệu đặc tả nghiệp vụ, quản lý User Story và báo cáo KPI Delivery cùng CTO."
           }
@@ -335,6 +335,116 @@
                 "placeholder": "Liệt kê kỹ năng chuyên môn...",
                 "binding": {
                   "target": "sections.skills.items.{i}.desc",
+                  "mode": "two-way"
+                }
+              }
+            ]
+          },
+          {
+            "sectionKey": "projects",
+            "headerHeight": 30,
+            "sectionGap": 16,
+            "maxItemsPerPage": 4,
+            "continuationTitle": "DỰ ÁN NỔI BẬT (TIẾP THEO)",
+            "headerGroup": "grp-proj-sec",
+            "headerElements": [
+              {
+                "id": "el-sec-proj-title",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 686,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 12,
+                "fontWeight": "bold",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "text": "DỰ ÁN NỔI BẬT"
+              }
+            ],
+            "itemLayout": "stack",
+            "itemHeight": 126,
+            "groupPrefix": "grp-proj",
+            "itemElements": [
+              {
+                "id": "el-proj-{i}-time",
+                "type": "text",
+                "x": 54,
+                "yOffset": 0,
+                "width": 135,
+                "height": 22,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.5,
+                "color": "$theme.mutedColor",
+                "themeRole": "muted",
+                "placeholder": "MM/YYYY - MM/YYYY",
+                "binding": {
+                  "target": "sections.projects.items.{i}.time",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-role",
+                "type": "text",
+                "x": 198,
+                "yOffset": 0,
+                "width": 542,
+                "height": 20,
+                "zIndex": 3,
+                "fontFamily": "$theme.headingFont",
+                "fontRole": "heading",
+                "fontSize": 11.5,
+                "fontWeight": "bold",
+                "color": "$theme.headingColor",
+                "themeRole": "heading",
+                "placeholder": "Vai trò & Công nghệ chính",
+                "binding": {
+                  "target": "sections.projects.items.{i}.role",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-company",
+                "type": "text",
+                "x": 198,
+                "yOffset": 21,
+                "width": 542,
+                "height": 18,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.8,
+                "fontWeight": "600",
+                "color": "$theme.primaryColor",
+                "themeRole": "primary",
+                "placeholder": "Tên dự án / Đồ án",
+                "binding": {
+                  "target": "sections.projects.items.{i}.name",
+                  "mode": "two-way"
+                }
+              },
+              {
+                "id": "el-proj-{i}-desc",
+                "type": "text",
+                "x": 198,
+                "yOffset": 43,
+                "width": 542,
+                "height": 74,
+                "zIndex": 3,
+                "fontFamily": "$theme.bodyFont",
+                "fontRole": "body",
+                "fontSize": 10.6,
+                "lineHeight": 1.5,
+                "color": "$theme.textColor",
+                "themeRole": "body",
+                "placeholder": "• Mô tả mục tiêu, tính năng và kết quả dự án...",
+                "binding": {
+                  "target": "sections.projects.items.{i}.desc",
                   "mode": "two-way"
                 }
               }

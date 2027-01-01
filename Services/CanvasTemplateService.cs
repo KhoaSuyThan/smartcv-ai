@@ -107,6 +107,22 @@ namespace DoAnCS.Services
             return resolved;
         }
 
+        /// <summary>
+        /// Lấy toàn bộ danh mục mẫu CV (bao gồm cả mẫu đang bật và mẫu đang ẩn) phục vụ trang Quản trị /TemplateAdmin.
+        /// </summary>
+        public static async Task<IReadOnlyList<CanvasTemplateMetadata>> GetAllTemplatesAsync(AppDbContext context)
+        {
+            var dbTemplates = await context.CanvasTemplates
+                .AsNoTracking()
+                .OrderBy(t => t.SortOrder)
+                .ThenBy(t => t.Id)
+                .ToListAsync();
+
+            return dbTemplates.Any()
+                ? dbTemplates.Select(MapToMetadata).ToList()
+                : _fallbackCatalog.Values.ToList();
+        }
+
         public static IReadOnlyList<CanvasTemplateMetadata> GetTemplates()
         {
             return _fallbackCatalog.Values.ToList();

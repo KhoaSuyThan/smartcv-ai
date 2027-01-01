@@ -1,192 +1,446 @@
 @model X.PagedList.IPagedList<DoAnCS.Models.UpgradeRequest>
 @{
     ViewData["Title"] = "Quản lý Yêu cầu Nâng cấp Pro";
+    int totalAll = ViewBag.TotalAllRequests is int ta ? ta : Model.TotalItemCount;
+    int pendingCount = ViewBag.PendingCount is int pc ? pc : Model.Count(r => r.Status == 0);
+    int approvedCount = ViewBag.ApprovedCount is int ac ? ac : Model.Count(r => r.Status == 1);
+    int rejectedCount = ViewBag.RejectedCount is int rc ? rc : Model.Count(r => r.Status == 2);
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string statusFilter = ViewBag.StatusFilter as string ?? "all";
+    string packageFilter = ViewBag.PackageFilter as string ?? "all";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : Model.PageNumber;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : Model.PageCount;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : Model.TotalItemCount;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+
+    string ResolvePackageLabel(DoAnCS.Models.UpgradeRequest item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.PackageType))
+            return item.PackageType == "RecruiterPro" ? "HR PRO (RecruiterPro)" : "Ứng viên PRO";
+        if (!string.IsNullOrWhiteSpace(item.Notes) && item.Notes.Contains("RecruiterPro", StringComparison.OrdinalIgnoreCase))
+            return "HR PRO (RecruiterPro)";
+        return "Ứng viên PRO";
+    }
+
+    int ResolveAmount(DoAnCS.Models.UpgradeRequest item)
+    {
+        if (item.ExpectedAmount.HasValue && item.ExpectedAmount.Value > 0)
+            return item.ExpectedAmount.Value;
+        bool isHr = item.PackageType == "RecruiterPro"
+            || (!string.IsNullOrWhiteSpace(item.Notes) && item.Notes.Contains("RecruiterPro", StringComparison.OrdinalIgnoreCase));
+        return isHr ? 100000 : 20000;
+    }
 }
 
-<div class="container-fluid py-4">
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="card border-0 shadow-sm rounded-4">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <h3 class="fw-bold text-primary mb-1">Yêu cầu Nâng cấp Pro</h3>
-                            <p class="text-muted mb-0">Xem và xét duyệt các yêu cầu nâng cấp tài khoản từ người dùng.</p>
-                        </div>
-                        <div class="stats-badges d-flex gap-3">
-                            <div class="badge bg-soft-info text-info p-3 rounded-3 border">
-                                <span class="d-block small opacity-75">Chờ duyệt</span>
-                                <span class="fs-5 fw-bold">@(ViewBag.PendingCount ?? Model.Count(r => r.Status == 0))</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@TempData["Success"]
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-crown text-warning me-2"></i>Quản lý yêu cầu nâng cấp PRO
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để đối soát mã đơn PayOS, xem ảnh minh chứng thanh toán và phê duyệt trực tiếp.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalAll</span>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2">Chờ duyệt: @pendingCount</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">Đã duyệt: @approvedCount</span>
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">Từ chối: @rejectedCount</span>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa đối soát</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo họ tên, email, mã đơn PayOS (OrderCode), mã giao dịch..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Trạng thái</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(statusFilter == "all")">Tất cả trạng thái</option>
+                    <option value="pending" selected="@(statusFilter == "pending")">Chờ duyệt</option>
+                    <option value="approved" selected="@(statusFilter == "approved")">Đã duyệt</option>
+                    <option value="rejected" selected="@(statusFilter == "rejected")">Từ chối</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold text-muted mb-1">Gói nâng cấp</label>
+                <select name="package" class="form-select form-select-sm">
+                    <option value="all" selected="@(packageFilter == "all")">Tất cả gói</option>
+                    <option value="CandidatePro" selected="@(packageFilter == "CandidatePro")">Ứng viên PRO</option>
+                    <option value="RecruiterPro" selected="@(packageFilter == "RecruiterPro")">HR PRO</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
+                </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || statusFilter != "all" || packageFilter != "all")
+                {
+                    <a asp-action="UpgradeRequests" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng danh sách yêu cầu nâng cấp -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="bg-light">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
                     <tr>
-                        <th class="ps-4 py-3 text-secondary small fw-bold text-uppercase">Người dùng</th>
-                        <th class="py-3 text-secondary small fw-bold text-uppercase">Ngày gửi</th>
-                        <th class="py-3 text-secondary small fw-bold text-uppercase">Minh chứng</th>
-                        <th class="py-3 text-secondary small fw-bold text-uppercase">Ghi chú</th>
-                        <th class="py-3 text-secondary small fw-bold text-uppercase">Trạng thái</th>
-                        <th class="pe-4 py-3 text-end text-secondary small fw-bold text-uppercase">Thao tác</th>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th>Người yêu cầu</th>
+                        <th style="width: 170px;">Gói &amp; Số tiền</th>
+                        <th style="width: 165px;">Mã đơn PayOS</th>
+                        <th style="width: 85px;" class="text-center">Minh chứng</th>
+                        <th style="width: 125px;">Thời gian gửi</th>
+                        <th style="width: 115px;" class="text-center">Trạng thái</th>
+                        <th style="width: 170px;" class="text-end">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var item in Model)
-                    {
-                        <tr>
-                            <td class="ps-4">
-                                <div class="d-flex align-items-center">
-                                    <div class="avatar-sm me-3 bg-soft-primary text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold">
-                                        @item.User.FullName.Substring(0, 1)
-                                    </div>
-                                    <div>
-                                        <div class="fw-bold">@item.User.FullName</div>
-                                        <div class="small text-muted">@item.User.Email</div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="small">@item.RequestDate.ToString("HH:mm")</div>
-                                <div class="small text-muted">@item.RequestDate.ToString("dd/MM/yyyy")</div>
-                            </td>
-                            <td>
-                                @if (!string.IsNullOrEmpty(item.EvidenceImageUrl))
-                                {
-                                    <a href="@item.EvidenceImageUrl" target="_blank" class="evidence-thumb">
-                                        <img src="@item.EvidenceImageUrl" class="rounded-2 border shadow-sm" style="width: 60px; height: 60px; object-fit: cover;">
-                                        <div class="zoom-overlay"><i class="fas fa-search-plus"></i></div>
-                                    </a>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">Không có ảnh</span>
-                                }
-                            </td>
-                            <td>
-                                <div class="small text-truncate" style="max-width: 200px;" title="@item.Notes">
-                                    @(string.IsNullOrEmpty(item.Notes) ? "---" : item.Notes)
-                                </div>
-                            </td>
-                            <td>
-                                @if (item.Status == 0)
-                                {
-                                    <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-clock me-1"></i> Chờ duyệt</span>
-                                }
-                                else if (item.Status == 1)
-                                {
-                                    <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check me-1"></i> Đã duyệt</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-danger px-3 py-2 rounded-pill"><i class="fas fa-times me-1"></i> Từ chối</span>
-                                }
-                            </td>
-                            <td class="pe-4 text-end">
-                                @if (item.Status == 0)
-                                {
-                                    <div class="d-flex justify-content-end gap-2">
-                                        <form asp-action="ApproveUpgrade" method="post" onsubmit="return confirm('Bạn có chắc chắn muốn phê duyệt yêu cầu này?')">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="id" value="@item.Id" />
-                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-3">Duyệt</button>
-                                        </form>
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="showRejectModal(@item.Id, '@item.User.FullName')">Từ chối</button>
-                                    </div>
-                                }
-                                else
-                                {
-                                    <span class="small text-muted">
-                                        Xử lý lúc: @item.DecisionDate?.ToString("dd/MM/yyyy HH:mm")
-                                    </span>
-                                }
-                            </td>
-                        </tr>
-                    }
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="6" class="text-center py-5 text-muted">
-                                <i class="fas fa-inbox fa-3x mb-3 d-block opacity-25"></i>
-                                Không có yêu cầu nâng cấp nào.
-                            </td>
+                            <td colspan="8" class="text-center text-muted py-5">Không có yêu cầu nâng cấp nào phù hợp bộ lọc.</td>
                         </tr>
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var item in Model)
+                        {
+                            string userName = item.User?.FullName ?? "Người dùng";
+                            string userEmail = item.User?.Email ?? "";
+                            string initial = string.IsNullOrWhiteSpace(userName) ? "U" : userName.Trim()[..1].ToUpperInvariant();
+                            string pkgLabel = ResolvePackageLabel(item);
+                            int amount = ResolveAmount(item);
+                            string orderStr = item.OrderCode.HasValue ? $"#{item.OrderCode.Value}" : (!string.IsNullOrWhiteSpace(item.TransactionId) ? item.TransactionId : "Thủ công");
+                            <tr class="scv-admin-row upg-admin-row"
+                                data-id="@item.Id"
+                                data-user="@userName"
+                                data-email="@userEmail"
+                                data-pkg="@pkgLabel"
+                                data-amount="@($"{amount:N0} VNĐ")"
+                                data-order="@orderStr"
+                                data-tx="@(item.TransactionId ?? "—")"
+                                data-reqdate="@item.RequestDate.ToString("HH:mm dd/MM/yyyy")"
+                                data-decdate="@(item.DecisionDate?.ToString("HH:mm dd/MM/yyyy") ?? "Chưa xử lý")"
+                                data-status="@item.Status"
+                                data-notes="@(item.Notes ?? "—")"
+                                data-evidence="@(item.EvidenceImageUrl ?? "")"
+                                title="Nhấp để xem chi tiết giao dịch & minh chứng thanh toán">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="scv-admin-avatar bg-primary-subtle text-primary">@initial</span>
+                                        <div>
+                                            <div class="fw-semibold scv-admin-item-title">@userName</div>
+                                            <div class="small text-muted">@userEmail</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="fw-semibold small">@pkgLabel</div>
+                                    <div class="small text-success fw-bold">@($"{amount:N0} đ")</div>
+                                </td>
+                                <td>
+                                    <code class="small">@orderStr</code>
+                                    @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                    {
+                                        <div class="small text-muted text-truncate" style="max-width: 155px;" title="@item.Notes">@item.Notes</div>
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    @if (!string.IsNullOrWhiteSpace(item.EvidenceImageUrl))
+                                    {
+                                        <img src="@item.EvidenceImageUrl"
+                                             alt="Minh chứng"
+                                             class="rounded border"
+                                             style="width: 40px; height: 40px; object-fit: cover;" />
+                                    }
+                                    else
+                                    {
+                                        <span class="badge scv-admin-neutral-badge">VietQR</span>
+                                    }
+                                </td>
+                                <td class="small text-muted">
+                                    <div>@item.RequestDate.ToString("dd/MM/yyyy")</div>
+                                    <div>@item.RequestDate.ToString("HH:mm")</div>
+                                </td>
+                                <td class="text-center">
+                                    @if (item.Status == 0)
+                                    {
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Chờ duyệt</span>
+                                    }
+                                    else if (item.Status == 1)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">Đã duyệt</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Từ chối</span>
+                                    }
+                                </td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    @if (item.Status == 0)
+                                    {
+                                        <div class="btn-group btn-group-sm">
+                                            <form asp-action="ApproveUpgrade" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Phê duyệt nâng cấp gói PRO cho tài khoản này?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success fw-semibold">
+                                                    <i class="fa-solid fa-check me-1"></i>Duyệt
+                                                </button>
+                                            </form>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-danger btn-open-reject"
+                                                    data-id="@item.Id"
+                                                    data-name="@userName">
+                                                Từ chối
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="small text-muted">@(item.DecisionDate?.ToString("dd/MM HH:mm") ?? "Đã xử lý")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
         </div>
 
-        <!-- Phân trang thông minh -->
-        @if (Model != null && Model.PageCount > 1)
+        @if (totalPages > 1)
         {
-            var paginationModel = new DoAnCS.Models.PaginationModel
-            {
-                CurrentPage = Model.PageNumber,
-                TotalPages = Model.PageCount,
-                TotalItems = Model.TotalItemCount,
-                PageSize = Model.PageSize,
-                PageUrlTemplate = Url.Action("UpgradeRequests", new { page = -99999 })?.Replace("-99999", "{page}") ?? "?page={page}",
-                GenerateUrl = p => Url.Action("UpgradeRequests", new { page = p }) ?? $"?page={p}"
-            };
-
-            <div class="p-3 bg-white border-top">
-                <partial name="_Pagination" model="paginationModel" />
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> yêu cầu (Trang @currentPage / @totalPages)
+                </div>
+                <nav aria-label="Phân trang yêu cầu nâng cấp">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="UpgradeRequests"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-package="@packageFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="UpgradeRequests"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-status="@statusFilter"
+                                   asp-route-package="@packageFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="UpgradeRequests"
+                               asp-route-q="@searchQuery"
+                               asp-route-status="@statusFilter"
+                               asp-route-package="@packageFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
             </div>
         }
     </div>
 </div>
 
-<!-- Reject Modal -->
-<div class="modal fade" id="rejectModal" tabindex="-1">
+<!-- Modal Xem chi tiết Yêu cầu nâng cấp & Minh chứng -->
+<div class="modal fade scv-admin-modal" id="upgradeDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom px-3 py-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="modal-title fw-bold mb-0 fs-6">Chi tiết yêu cầu nâng cấp PRO</h5>
+                    <span class="badge scv-admin-neutral-badge" id="upgDetailStatusBadge">Chờ duyệt</span>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="scv-admin-detail-box mb-3">
+                    <div class="row g-2 small">
+                        <div class="col-sm-6">
+                            <span class="text-muted d-block">Người yêu cầu</span>
+                            <strong id="upgDetailUser">—</strong>
+                            <div class="text-muted" id="upgDetailEmail"></div>
+                        </div>
+                        <div class="col-sm-3">
+                            <span class="text-muted d-block">Gói đăng ký</span>
+                            <strong id="upgDetailPkg">—</strong>
+                        </div>
+                        <div class="col-sm-3">
+                            <span class="text-muted d-block">Số tiền đối soát</span>
+                            <strong class="text-success" id="upgDetailAmount">—</strong>
+                        </div>
+                        <div class="col-sm-4">
+                            <span class="text-muted d-block">Mã đơn PayOS</span>
+                            <code id="upgDetailOrder">—</code>
+                        </div>
+                        <div class="col-sm-4">
+                            <span class="text-muted d-block">Thời gian gửi</span>
+                            <strong id="upgDetailReqDate">—</strong>
+                        </div>
+                        <div class="col-sm-4">
+                            <span class="text-muted d-block">Thời gian xử lý</span>
+                            <strong id="upgDetailDecDate">—</strong>
+                        </div>
+                        <div class="col-12">
+                            <span class="text-muted d-block">Ghi chú / Lý do</span>
+                            <span id="upgDetailNotes">—</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="upgEvidenceWrap" class="text-center d-none">
+                    <div class="small fw-semibold text-muted mb-2">Ảnh minh chứng thanh toán</div>
+                    <a id="upgEvidenceLink" href="#" target="_blank" rel="noopener noreferrer">
+                        <img id="upgEvidenceImg" src="" alt="Minh chứng thanh toán" class="img-fluid rounded-3 border shadow-sm" style="max-height: 340px;" />
+                    </a>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <div class="d-flex gap-2" id="upgModalPendingActions">
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btnModalRejectUpg">Từ chối</button>
+                    <form asp-action="ApproveUpgrade" method="post" class="d-inline" id="modalApproveUpgForm">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" id="modalApproveUpgId" />
+                        <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                        <button type="submit" class="btn btn-sm btn-success px-4 fw-semibold">
+                            <i class="fa-solid fa-check me-1"></i>Phê duyệt PRO
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Từ chối yêu cầu nâng cấp -->
+<div class="modal fade scv-admin-modal" id="rejectModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-4">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
             <form asp-action="RejectUpgrade" method="post">
                 @Html.AntiForgeryToken()
-                <div class="modal-header border-0 pb-0">
-                    <h5 class="modal-title fw-bold">Từ chối nâng cấp</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <input type="hidden" name="id" id="rejectId" />
+                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                <div class="modal-header border-bottom px-3 py-2">
+                    <h5 class="modal-title fw-bold fs-6 mb-0">Từ chối yêu cầu nâng cấp</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-body py-4">
-                    <input type="hidden" name="id" id="rejectId" />
-                    <p>Bạn sắp từ chối yêu cầu của <strong id="rejectName"></strong>. Vui lòng nhập lý do (người dùng sẽ nhìn thấy):</p>
-                    <textarea name="reason" class="form-control rounded-3" rows="3" placeholder="Ví dụ: Minh chứng thanh toán không hợp lệ hoặc chưa nhận được tiền..."></textarea>
+                <div class="modal-body p-3">
+                    <p class="small mb-2">Từ chối yêu cầu nâng cấp của <strong id="rejectName"></strong>. Nhập lý do phản hồi cho người dùng:</p>
+                    <textarea name="reason" class="form-control form-control-sm" rows="3" placeholder="Ví dụ: Minh chứng thanh toán chưa hợp lệ hoặc chưa nhận được giao dịch..."></textarea>
                 </div>
-                <div class="modal-footer border-0 pt-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-modal="modal">Hủy</button>
-                    <button type="submit" class="btn btn-danger rounded-pill px-4">Xác nhận từ chối</button>
+                <div class="modal-footer border-top px-3 py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-sm btn-danger px-3">Xác nhận từ chối</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-@section Styles {
-    <style>
-        .bg-soft-primary { background-color: rgba(13, 110, 253, 0.1); }
-        .bg-soft-info { background-color: rgba(13, 202, 240, 0.1); }
-        .avatar-sm { width: 40px; height: 40px; }
-        .evidence-thumb { position: relative; display: inline-block; }
-        .evidence-thumb img { transition: 0.3s; }
-        .evidence-thumb:hover img { filter: brightness(0.7); }
-        .zoom-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; opacity: 0; transition: 0.3s; pointer-events: none; }
-        .evidence-thumb:hover .zoom-overlay { opacity: 1; }
-    </style>
-}
-
 @section Scripts {
     <script>
-        function showRejectModal(id, name) {
-            document.getElementById('rejectId').value = id;
-            document.getElementById('rejectName').textContent = name;
-            var modal = new bootstrap.Modal(document.getElementById('rejectModal'));
-            modal.show();
-        }
+        (function () {
+            const detailModalEl = document.getElementById('upgradeDetailModal');
+            const detailModal = detailModalEl ? new bootstrap.Modal(detailModalEl) : null;
+            const rejectModalEl = document.getElementById('rejectModal');
+            const rejectModal = rejectModalEl ? new bootstrap.Modal(rejectModalEl) : null;
+            let currentRow = null;
+
+            function openReject(id, name) {
+                document.getElementById('rejectId').value = id;
+                document.getElementById('rejectName').textContent = name;
+                detailModal?.hide();
+                rejectModal?.show();
+            }
+
+            document.querySelectorAll('.btn-open-reject').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    openReject(btn.dataset.id, btn.dataset.name);
+                });
+            });
+
+            document.querySelectorAll('.upg-admin-row').forEach(row => {
+                row.addEventListener('click', () => {
+                    currentRow = row;
+                    const status = parseInt(row.dataset.status || '0', 10);
+                    const badge = document.getElementById('upgDetailStatusBadge');
+                    if (status === 0) {
+                        badge.textContent = 'Chờ duyệt';
+                        badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    } else if (status === 1) {
+                        badge.textContent = 'Đã duyệt';
+                        badge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+                    } else {
+                        badge.textContent = 'Từ chối';
+                        badge.className = 'badge bg-danger-subtle text-danger border border-danger-subtle';
+                    }
+
+                    document.getElementById('upgDetailUser').textContent = row.dataset.user || '—';
+                    document.getElementById('upgDetailEmail').textContent = row.dataset.email || '';
+                    document.getElementById('upgDetailPkg').textContent = row.dataset.pkg || '—';
+                    document.getElementById('upgDetailAmount').textContent = row.dataset.amount || '—';
+                    document.getElementById('upgDetailOrder').textContent = row.dataset.order || '—';
+                    document.getElementById('upgDetailReqDate').textContent = row.dataset.reqdate || '—';
+                    document.getElementById('upgDetailDecDate').textContent = row.dataset.decdate || '—';
+                    document.getElementById('upgDetailNotes').textContent = row.dataset.notes || '—';
+                    document.getElementById('modalApproveUpgId').value = row.dataset.id || '';
+
+                    const ev = row.dataset.evidence || '';
+                    const evWrap = document.getElementById('upgEvidenceWrap');
+                    if (ev) {
+                        evWrap.classList.remove('d-none');
+                        document.getElementById('upgEvidenceImg').src = ev;
+                        document.getElementById('upgEvidenceLink').href = ev;
+                    } else {
+                        evWrap.classList.add('d-none');
+                    }
+
+                    document.getElementById('upgModalPendingActions').classList.toggle('d-none', status !== 0);
+                    detailModal?.show();
+                });
+            });
+
+            document.getElementById('btnModalRejectUpg')?.addEventListener('click', () => {
+                if (currentRow) openReject(currentRow.dataset.id, currentRow.dataset.user);
+            });
+        })();
     </script>
 }

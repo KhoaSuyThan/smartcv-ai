@@ -650,18 +650,10 @@
                                             </a>
                                         </li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() != "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
                                                 <i class="fas fa-brain me-2"></i> Smart Match (AI) <span class="badge bg-warning ms-1 rounded-pill" style="font-size: 0.6rem; padding: 2px 6px; color: #000 !important;">PRO</span>
                                             </a>
                                         </li>
-                                        @if (User.IsInRole("Admin"))
-                                        {
-                                            <li>
-                                                <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() == "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="AiShowcase" style="color: #4f46e5 !important;">
-                                                    <i class="fas fa-microchip me-2"></i> Kiểm chứng AI Showcase
-                                                </a>
-                                            </li>
-                                        }
                                     </ul>
                                 </li>
                             }
@@ -688,18 +680,10 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1 opacity-10"></li>
                                         <li>
-                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() != "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
+                                            <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="Index" style="color: #7c3aed !important;">
                                                 <i class="fas fa-brain me-2"></i> Smart Match (AI) <span class="badge bg-warning ms-1 rounded-pill" style="font-size: 0.6rem; padding: 2px 6px; color: #000 !important;">PRO</span>
                                             </a>
                                         </li>
-                                        @if (User.IsInRole("Admin"))
-                                        {
-                                            <li>
-                                                <a class="dropdown-item py-2 px-3 fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "SmartMatch" && ViewContext.RouteData.Values["action"]?.ToString() == "AiShowcase" ? "active-item" : "")" asp-controller="SmartMatch" asp-action="AiShowcase" style="color: #4f46e5 !important;">
-                                                    <i class="fas fa-microchip me-2"></i> Kiểm chứng AI Showcase
-                                                </a>
-                                            </li>
-                                        }
                                     </ul>
                                 </li>
                             }
@@ -737,7 +721,7 @@
                             {
                                 @* Đặt tab Quản trị hệ thống ở vị trí cuối cùng của menu trái *@
                                 <li class="nav-item">
-                                    <a class="nav-link text-danger fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" ? "active" : "")"
+                                    <a class="nav-link text-danger fw-bold @(ViewContext.RouteData.Values["controller"]?.ToString() is "Admin" or "TemplateAdmin" or "QuestionBank" ? "active" : "")"
                                        asp-controller="Admin" asp-action="Index">
                                         <i class="fas fa-user-shield me-1"></i> Quản trị hệ thống
                                     </a>
@@ -903,9 +887,39 @@
 
     <div class="content-wrapper">
         <main role="main">
-            @if (ViewContext.RouteData.Values["controller"]?.ToString() == "Admin")
+            @{
+                var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+            }
+            @if (currentController == "Admin" || currentController == "QuestionBank" || currentController == "TemplateAdmin")
             {
                 var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
+                <link rel="stylesheet" href="~/css/admin-unified.css" asp-append-version="true" />
+                <script>
+                    window.scvAdminToast = window.scvAdminToast || function (message, type) {
+                        var kind = ['success', 'danger', 'warning', 'info'].indexOf(type) >= 0 ? type : 'info';
+                        var host = document.getElementById('scvAdminToastHost');
+                        if (!host) {
+                            host = document.createElement('div');
+                            host.id = 'scvAdminToastHost';
+                            host.className = 'scv-admin-toast-host';
+                            document.body.appendChild(host);
+                        }
+                        var icon = kind === 'success' ? 'fa-circle-check'
+                            : (kind === 'danger' ? 'fa-circle-xmark'
+                                : (kind === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-info'));
+                        var el = document.createElement('div');
+                        el.className = 'scv-admin-toast is-' + kind;
+                        el.setAttribute('role', 'status');
+                        el.innerHTML = '<i class="fa-solid ' + icon + '"></i><span></span>';
+                        el.querySelector('span').textContent = String(message || '');
+                        host.appendChild(el);
+                        requestAnimationFrame(function () { el.classList.add('show'); });
+                        setTimeout(function () {
+                            el.classList.remove('show');
+                            setTimeout(function () { el.remove(); }, 220);
+                        }, 3200);
+                    };
+                </script>
                 <div class="d-flex">
                     <!-- Admin Sidebar Cố định dạng Sticky bản sáng -->
                     <div class="admin-sidebar-container d-none d-lg-block bg-white shadow-sm" style="width: 280px; height: 100vh; position: sticky; top: 0; align-self: flex-start; overflow-y: auto;">
@@ -917,13 +931,13 @@
                         <div class="px-3 pb-3">
                             <!-- Nhóm Tổng quan -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
-                                <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
+                                <a href="/Admin" class="menu-item @(currentController == "Admin" && currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                             </div>
 
                             <!-- Nhóm Dữ liệu -->
                             <div class="sidebar-group border rounded-3 p-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                                <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                                <a href="/TemplateAdmin" class="menu-item @(currentController == "TemplateAdmin" ? "active" : "")"><i class='bx bxs-layer text-primary'></i> Quản lý mẫu CV</a>
                                 <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                                 <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                                 <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
@@ -934,8 +948,9 @@
                             <div class="sidebar-group border rounded-3 p-2 pb-2 mb-2">
                                 <div class="menu-label mb-1 mt-1">HỆ THỐNG</div>
                                 <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
-                                <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
-                                <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
+                                <a href="/Admin/GeminiConfig" class="menu-item @(currentController == "Admin" && currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                                <a href="/QuestionBank" class="menu-item @(currentController == "QuestionBank" ? "active" : "")"><i class='bx bxs-book-content text-info'></i> Ngân hàng Đề (AI)</a>
+                                <a href="/Admin/AiShowcase" class="menu-item @(currentController == "Admin" && currentAction == "AiShowcase" ? "active" : "")"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI</a>
                                 <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                                 <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>
                             </div>
@@ -955,8 +970,9 @@
         </main>
     </div>
 
-    @if (ViewContext.RouteData.Values["controller"]?.ToString() == "Admin")
+    @if (ViewContext.RouteData.Values["controller"]?.ToString() is "Admin" or "QuestionBank" or "TemplateAdmin")
     {
+        var currentControllerMob = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
         var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
         <!-- Mobile Offcanvas Sidebar bản sáng có khối -->
         <div class="offcanvas offcanvas-start border-0 shadow admin-sidebar-container" tabindex="-1" id="adminSidebar" style="width: 280px; background: #ffffff;">
@@ -969,13 +985,13 @@
             <div class="offcanvas-body px-3 p-0 pb-4 border-0">
                 <!-- Nhóm Tổng quan -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
-                    <a href="/Admin" class="menu-item @(currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
+                    <a href="/Admin" class="menu-item @(currentControllerMob == "Admin" && currentAction == "Index" ? "active" : "")"><i class='bx bxs-dashboard'></i> Tổng quan</a>
                 </div>
 
                 <!-- Nhóm Dữ liệu -->
                 <div class="sidebar-group border rounded-3 p-2 mb-3">
                     <div class="menu-label mb-2 mt-1">QUẢN LÝ DỮ LIỆU</div>
-                    <a href="/Admin/CanvasTemplates" class="menu-item @(currentAction == "CanvasTemplates" ? "active" : "")"><i class='bx bxs-palette text-primary'></i> Mẫu CV Canvas</a>
+                    <a href="/TemplateAdmin" class="menu-item @(currentControllerMob == "TemplateAdmin" ? "active" : "")"><i class='bx bxs-layer text-primary'></i> Quản lý mẫu CV</a>
                     <a href="/Admin/VueTemplates" class="menu-item @(currentAction == "VueTemplates" ? "active" : "")"><i class='bx bxs-id-card'></i> Mẫu CV Vue</a>
                     <a href="/Admin/Jobs" class="menu-item @(currentAction == "Jobs" ? "active" : "")"><i class='bx bxs-briefcase-alt-2'></i> Tin tuyển dụng</a>
                     <a href="/Admin/Companies" class="menu-item @(currentAction == "Companies" ? "active" : "")"><i class='bx bxs-business'></i> Công ty</a>
@@ -986,8 +1002,9 @@
                 <div class="sidebar-group border rounded-3 p-2 pb-3 mb-3">
                     <div class="menu-label mb-2 mt-1">HỆ THỐNG</div>
                     <a href="/Admin/Users" class="menu-item @(currentAction == "Users" ? "active" : "")"><i class='bx bxs-group'></i> Người dùng</a>
-                    <a href="/Admin/GeminiConfig" class="menu-item @(currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
-                    <a href="/SmartMatch/AiShowcase" class="menu-item"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI Showcase</a>
+                    <a href="/Admin/GeminiConfig" class="menu-item @(currentControllerMob == "Admin" && currentAction == "GeminiConfig" ? "active" : "")"><i class='bx bxs-bot'></i> Cấu hình AI</a>
+                    <a href="/QuestionBank" class="menu-item @(currentControllerMob == "QuestionBank" ? "active" : "")"><i class='bx bxs-book-content text-info'></i> Ngân hàng Đề (AI)</a>
+                    <a href="/Admin/AiShowcase" class="menu-item @(currentControllerMob == "Admin" && currentAction == "AiShowcase" ? "active" : "")"><i class='bx bx-chip' style="color: #6366f1;"></i> Kiểm chứng AI</a>
                     <a href="/Admin/TestingDashboard" class="menu-item @(currentAction == "TestingDashboard" ? "active" : "")"><i class='bx bxs-shield'></i> Automation Test</a>
                     <a href="/Admin/Feedbacks" class="menu-item @(currentAction == "Feedbacks" ? "active" : "")"><i class='bx bxs-star text-warning'></i> Đánh giá trang web</a>
                 </div>
@@ -1986,6 +2003,22 @@
                     connection.start().catch(function (err) {
                         console.error("SignalR connection error: ", err.toString());
                     });
+                }
+            });
+        </script>
+    }
+    else
+    {
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/6.0.1/signalr.min.js" defer></script>
+        <script>
+            window.addEventListener('load', function () {
+                if (typeof signalR !== 'undefined') {
+                    const guestConn = new signalR.HubConnectionBuilder()
+                        .withUrl("/userSessionHub")
+                        .withAutomaticReconnect()
+                        .build();
+                    window._userSessionConnection = guestConn;
+                    guestConn.start().catch(function () {});
                 }
             });
         </script>

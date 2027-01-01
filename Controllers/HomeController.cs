@@ -112,30 +112,32 @@ namespace DoAnCS.Controllers
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList() ?? new List<string>();
 
-            // 2. Bộ lọc tìm kiếm theo từ khóa (hỗ trợ nhiều từ khóa phân cách bằng dấu phẩy ',' khi click chọn nhiều Tech)
+            // 2. Bộ lọc tìm kiếm theo từ khóa đa cụm + Tên công ty + Fallback xếp hạng độ khớp từ khóa
+            List<List<string>>? pendingPhraseGroups = null;
+            List<string> allDistinctSearchWords = new();
             if (!string.IsNullOrEmpty(searchQuery))
             {
                 var rawQueryTokens = searchQuery
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(t => t.Trim())
                     .Where(t => !string.IsNullOrWhiteSpace(t))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                if (rawQueryTokens.Count > 1 || IsKnownTechFilterToken(rawQueryTokens.FirstOrDefault()))
+                if ((rawQueryTokens.Count > 1 && rawQueryTokens.All(IsKnownTechFilterToken))
+                    || (rawQueryTokens.Count == 1 && IsKnownTechFilterToken(rawQueryTokens[0])))
                 {
                     var expandedQueryTerms = ExpandTechFilterTokens(rawQueryTokens);
-                    query = query.Where(j => expandedQueryTerms.Any(kw =>
-                        j.Title.Contains(kw) ||
-                        (j.Description != null && j.Description.Contains(kw)) ||
-                        (j.Requirements != null && j.Requirements.Contains(kw))));
+                    allDistinctSearchWords = expandedQueryTerms;
+                    query = query.Where(BuildJobAnyTermPredicate(expandedQueryTerms));
                 }
                 else
                 {
-                    query = query.Where(j =>
-                        j.Title.Contains(searchQuery) ||
-                        (j.Description != null && j.Description.Contains(searchQuery)) ||
-                        (j.Requirements != null && j.Requirements.Contains(searchQuery)));
+                    pendingPhraseGroups = ParseJobSearchPhraseGroups(searchQuery);
+                    allDistinctSearchWords = pendingPhraseGroups
+                        .SelectMany(g => g)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                 }
             }
 
@@ -206,6 +208,35 @@ namespace DoAnCS.Controllers
                         (!string.IsNullOrEmpty(j.Location) && j.Location.Contains(selectedProvince)) ||
                         (string.IsNullOrEmpty(j.Location) && j.Company != null && !string.IsNullOrEmpty(j.Company.Address) && j.Company.Address.Contains(selectedProvince))
                     );
+                }
+            }
+
+            // 4.6. Áp dụng tìm kiếm đa từ khóa + Tên công ty (ưu tiên khớp AND trong từng cụm; tự động fallback sang OR xếp hạng độ khớp nếu 0 kết quả)
+            bool usedKeywordOrFallback = false;
+            if (pendingPhraseGroups != null && pendingPhraseGroups.Count > 0)
+            {
+                var strictPredicate = BuildJobPhraseGroupsPredicate(pendingPhraseGroups);
+                var strictQuery = query.Where(strictPredicate);
+                if (await strictQuery.AnyAsync())
+                {
+                    query = strictQuery;
+                }
+                else if (allDistinctSearchWords.Count >= 2)
+                {
+                    var fallbackWords = allDistinctSearchWords.Where(w => w.Length >= 2).ToList();
+                    if (fallbackWords.Count > 0)
+                    {
+                        query = query.Where(BuildJobAnyTermPredicate(fallbackWords));
+                        usedKeywordOrFallback = true;
+                    }
+                    else
+                    {
+                        query = strictQuery;
+                    }
+                }
+                else
+                {
+                    query = strictQuery;
                 }
             }
 
@@ -390,6 +421,53 @@ namespace DoAnCS.Controllers
                     .ToListAsync();
 
                 // Giữ đúng thứ tự sắp xếp lương theo pageIds
+                jobsRaw = pageIds
+                    .Select(id => loadedJobs.FirstOrDefault(j => j.JobID == id))
+                    .Where(j => j != null)
+                    .ToList()!;
+            }
+            else if (!string.IsNullOrWhiteSpace(searchQuery) && allDistinctSearchWords.Count > 0 && (usedKeywordOrFallback || effectiveSortBy == "latest"))
+            {
+                // Xếp hạng ưu tiên theo độ khớp từ khóa (Tiêu đề & Tên Công ty > Yêu cầu & Địa điểm > Mô tả), sau đó mới tới ngày đăng mới nhất
+                var searchCandidates = await query
+                    .Select(j => new
+                    {
+                        j.JobID,
+                        j.Title,
+                        CompanyName = j.Company != null ? j.Company.Name : string.Empty,
+                        j.Location,
+                        j.Requirements,
+                        j.Description,
+                        j.CreatedAt
+                    })
+                    .ToListAsync();
+
+                var rankedIds = searchCandidates
+                    .OrderByDescending(c => ComputeJobKeywordRelevanceScore(
+                        c.Title,
+                        c.CompanyName,
+                        c.Location,
+                        c.Requirements,
+                        c.Description,
+                        searchQuery!,
+                        allDistinctSearchWords))
+                    .ThenByDescending(c => c.CreatedAt)
+                    .ThenByDescending(c => c.JobID)
+                    .Select(c => c.JobID)
+                    .ToList();
+
+                totalItemCount = rankedIds.Count;
+                int totalPages = Math.Max(1, (int)Math.Ceiling((double)totalItemCount / pageSize));
+                pageNumber = Math.Clamp(pageNumber, 1, totalPages);
+
+                var pageIds = rankedIds.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+                var loadedJobs = pageIds.Count > 0
+                    ? await _context.Jobs
+                        .Include(j => j.Company)
+                        .Where(j => pageIds.Contains(j.JobID))
+                        .ToListAsync()
+                    : new List<Job>();
+
                 jobsRaw = pageIds
                     .Select(id => loadedJobs.FirstOrDefault(j => j.JobID == id))
                     .Where(j => j != null)
@@ -1545,6 +1623,158 @@ namespace DoAnCS.Controllers
                 }
             }
             return expanded.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>
+        /// Tách chuỗi tìm kiếm việc làm thành danh sách các cụm từ khóa (phân cách bằng dấu ',' hoặc ';').
+        /// Mỗi cụm lại được tách thành danh sách từ thành phần (AND bên trong cụm, OR giữa các cụm).
+        /// </summary>
+        public static List<List<string>> ParseJobSearchPhraseGroups(string? rawSearch)
+        {
+            var groups = new List<List<string>>();
+            if (string.IsNullOrWhiteSpace(rawSearch)) return groups;
+
+            var rawPhrases = rawSearch
+                .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (var phrase in rawPhrases)
+            {
+                var words = phrase
+                    .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(w => w.Trim())
+                    .Where(w => w.Length >= 2 || string.Equals(w, "c", StringComparison.OrdinalIgnoreCase) || string.Equals(w, "r", StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (words.Count == 0 && phrase.Length > 0)
+                    words.Add(phrase);
+
+                if (words.Count > 0)
+                    groups.Add(words);
+            }
+
+            return groups;
+        }
+
+        /// <summary>
+        /// Tính điểm độ khớp từ khóa của tin tuyển dụng (ưu tiên khớp nguyên cụm, khớp Tiêu đề &amp; Tên công ty).
+        /// </summary>
+        public static int ComputeJobKeywordRelevanceScore(
+            string? title,
+            string? companyName,
+            string? location,
+            string? requirements,
+            string? description,
+            string rawQuery,
+            IReadOnlyList<string> distinctWords)
+        {
+            string t = title ?? string.Empty;
+            string c = companyName ?? string.Empty;
+            string loc = location ?? string.Empty;
+            string req = requirements ?? string.Empty;
+            string desc = description ?? string.Empty;
+            string fullPhrase = (rawQuery ?? string.Empty).Trim();
+
+            int score = 0;
+            if (fullPhrase.Length >= 2 && !fullPhrase.Contains(',') && !fullPhrase.Contains(';'))
+            {
+                if (t.Contains(fullPhrase, StringComparison.OrdinalIgnoreCase)) score += 35;
+                if (c.Contains(fullPhrase, StringComparison.OrdinalIgnoreCase)) score += 32;
+                if (req.Contains(fullPhrase, StringComparison.OrdinalIgnoreCase)) score += 10;
+            }
+
+            int matchedWordCount = 0;
+            foreach (var w in distinctWords)
+            {
+                if (string.IsNullOrWhiteSpace(w)) continue;
+                bool matchedAny = false;
+                if (t.Contains(w, StringComparison.OrdinalIgnoreCase)) { score += 14; matchedAny = true; }
+                if (c.Contains(w, StringComparison.OrdinalIgnoreCase)) { score += 12; matchedAny = true; }
+                if (loc.Contains(w, StringComparison.OrdinalIgnoreCase)) { score += 5; matchedAny = true; }
+                if (req.Contains(w, StringComparison.OrdinalIgnoreCase)) { score += 4; matchedAny = true; }
+                if (desc.Contains(w, StringComparison.OrdinalIgnoreCase)) { score += 2; matchedAny = true; }
+                if (matchedAny) matchedWordCount++;
+            }
+
+            // Thưởng đậm theo tổng số từ khóa khác nhau cùng xuất hiện trong tin tuyển dụng
+            score += matchedWordCount * 15;
+            return score;
+        }
+
+        private static System.Linq.Expressions.Expression<Func<Job, bool>> BuildJobAnyTermPredicate(IReadOnlyList<string> terms)
+        {
+            var param = System.Linq.Expressions.Expression.Parameter(typeof(Job), "j");
+            System.Linq.Expressions.Expression? body = null;
+            foreach (var term in terms)
+            {
+                if (string.IsNullOrWhiteSpace(term)) continue;
+                var termExpr = BuildSingleWordJobMatchExpression(param, term);
+                body = body == null ? termExpr : System.Linq.Expressions.Expression.OrElse(body, termExpr);
+            }
+            return System.Linq.Expressions.Expression.Lambda<Func<Job, bool>>(
+                body ?? System.Linq.Expressions.Expression.Constant(true),
+                param);
+        }
+
+        private static System.Linq.Expressions.Expression<Func<Job, bool>> BuildJobPhraseGroupsPredicate(IReadOnlyList<List<string>> phraseGroups)
+        {
+            var param = System.Linq.Expressions.Expression.Parameter(typeof(Job), "j");
+            System.Linq.Expressions.Expression? orBody = null;
+
+            foreach (var group in phraseGroups)
+            {
+                System.Linq.Expressions.Expression? andBody = null;
+                foreach (var word in group)
+                {
+                    if (string.IsNullOrWhiteSpace(word)) continue;
+                    var wordExpr = BuildSingleWordJobMatchExpression(param, word);
+                    andBody = andBody == null ? wordExpr : System.Linq.Expressions.Expression.AndAlso(andBody, wordExpr);
+                }
+                if (andBody != null)
+                {
+                    orBody = orBody == null ? andBody : System.Linq.Expressions.Expression.OrElse(orBody, andBody);
+                }
+            }
+
+            return System.Linq.Expressions.Expression.Lambda<Func<Job, bool>>(
+                orBody ?? System.Linq.Expressions.Expression.Constant(true),
+                param);
+        }
+
+        private static System.Linq.Expressions.Expression BuildSingleWordJobMatchExpression(
+            System.Linq.Expressions.ParameterExpression jobParam,
+            string keyword)
+        {
+            string kw = keyword;
+            System.Linq.Expressions.Expression<Func<Job, bool>> template = j =>
+                j.Title.Contains(kw)
+                || (j.Company != null && j.Company.Name.Contains(kw))
+                || (j.Location != null && j.Location.Contains(kw))
+                || (j.Description != null && j.Description.Contains(kw))
+                || (j.Requirements != null && j.Requirements.Contains(kw));
+
+            return new ParameterReplacerVisitor(template.Parameters[0], jobParam).Visit(template.Body);
+        }
+
+        private sealed class ParameterReplacerVisitor : System.Linq.Expressions.ExpressionVisitor
+        {
+            private readonly System.Linq.Expressions.ParameterExpression _from;
+            private readonly System.Linq.Expressions.ParameterExpression _to;
+
+            public ParameterReplacerVisitor(
+                System.Linq.Expressions.ParameterExpression from,
+                System.Linq.Expressions.ParameterExpression to)
+            {
+                _from = from;
+                _to = to;
+            }
+
+            protected override System.Linq.Expressions.Expression VisitParameter(System.Linq.Expressions.ParameterExpression node) =>
+                node == _from ? _to : base.VisitParameter(node);
         }
     }
 }

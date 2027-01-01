@@ -1,105 +1,113 @@
 @model DoAnCS.Models.ViewModels.AdminDashboardVM
 @{
-    ViewData["Title"] = "Quản lý Công ty";
+    ViewData["Title"] = "Quản lý Đối tác Công ty";
+    var companies = Model.Companies ?? new List<DoAnCS.Models.Company>();
+    var pendingJoinRequests = ViewBag.PendingCompanyJoinRequests as List<DoAnCS.Models.CompanyJoinRequest> ?? new List<DoAnCS.Models.CompanyJoinRequest>();
+    var jobCounts = ViewBag.CompanyJobCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var hrCounts = ViewBag.CompanyHrCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+
+    int totalAll = ViewBag.TotalAllCompanies is int ta ? ta : Model.TotalCompanies;
+    int pendingJoinCount = ViewBag.PendingJoinCount is int pj ? pj : pendingJoinRequests.Count;
+    int totalJobsAll = ViewBag.TotalCompanyJobs is int tj ? tj : jobCounts.Values.Sum();
+
+    string searchQuery = ViewBag.SearchQuery as string ?? "";
+    string jobFilter = ViewBag.JobFilter as string ?? "all";
+    int currentPage = ViewBag.CurrentPage is int cp ? cp : 1;
+    int totalPages = ViewBag.TotalPages is int tp ? tp : 1;
+    int pageSize = ViewBag.PageSize is int ps ? ps : 10;
+    int filteredCount = ViewBag.FilteredCount is int fc ? fc : companies.Count;
+    int fromItem = filteredCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    int toItem = Math.Min(currentPage * pageSize, filteredCount);
+    string currentReturnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
 }
 
-<link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-
-<div class="container-fluid px-5 py-4" style="background-color: #f8fbff; min-height: 100vh;">
-    @* --- HEADER --- *@
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h3 class="fw-bold m-0"><i class='bx bxs-business text-success me-2'></i>Quản lý đối tác Công ty</h3>
-            <p class="text-muted small mb-0">Hệ thống đang có @Model.TotalCompanies đơn vị liên kết</p>
+<div class="container-fluid px-3 px-lg-4 py-4 scv-admin-page">
+    @if (TempData["Success"] != null || TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-circle-check me-1"></i>@(TempData["Success"] ?? TempData["SuccessMessage"])
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
         </div>
-        <div class="d-flex gap-2">
-            <a href="/Admin" class="btn btn-white border shadow-sm rounded-pill px-4 fw-bold text-secondary">
-                <i class='bx bx-left-arrow-alt'></i> Quay lại Dashboard
-            </a>
-            <button class="btn btn-success rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#addCompanyModal">
-                <i class='bx bx-plus-circle'></i> Thêm công ty mới
+    }
+    @if (TempData["Error"] != null || TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-3 py-2 small mb-3" role="alert">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>@(TempData["Error"] ?? TempData["ErrorMessage"])
+            <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    }
+
+    <!-- Tiêu đề & Thống kê nhanh -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1 scv-admin-title">
+                <i class="fa-solid fa-building text-primary me-2"></i>Quản lý đối tác công ty
+            </h1>
+            <p class="text-muted small mb-0">
+                Nhấp vào <strong>hàng bất kỳ</strong> để xem hồ sơ doanh nghiệp, mã số thuế &amp; chủ sở hữu, hoặc duyệt yêu cầu HR gia nhập.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">Tổng: @totalAll công ty</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-3 py-2">Tin tuyển dụng: @totalJobsAll</span>
+            <span class="badge @(pendingJoinCount > 0 ? "bg-warning-subtle text-warning-emphasis border border-warning-subtle" : "scv-admin-neutral-badge") px-3 py-2">HR chờ duyệt: @pendingJoinCount</span>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" data-bs-toggle="modal" data-bs-target="#addCompanyModal">
+                <i class="fa-solid fa-plus me-1"></i>Thêm công ty
             </button>
         </div>
     </div>
 
-    @* --- THÔNG BÁO --- *@
-    @if (TempData["Success"] != null || TempData["SuccessMessage"] != null)
+    <!-- Khối Yêu cầu HR xin gia nhập doanh nghiệp chờ duyệt (SEC-02) -->
+    @if (pendingJoinRequests.Any())
     {
-        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
-            <div class="d-flex align-items-center">
-                <i class='bx bxs-check-circle fs-4 me-2'></i>
-                <span>@(TempData["Success"] ?? TempData["SuccessMessage"])</span>
-            </div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-4 mb-4" role="alert">
-            <div class="d-flex align-items-center">
-                <i class='bx bxs-error-circle fs-4 me-2'></i>
-                <span>@TempData["ErrorMessage"]</span>
-            </div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-
-    @* --- YÊU CẦU HR XIN GIA NHẬP DOANH NGHIỆP (SEC-02) --- *@
-    @{
-        var pendingJoinRequests = ViewBag.PendingCompanyJoinRequests as List<DoAnCS.Models.CompanyJoinRequest>;
-    }
-    @if (pendingJoinRequests != null && pendingJoinRequests.Any())
-    {
-        <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
-            <div class="card-header bg-warning bg-opacity-10 border-0 py-3 px-4 d-flex align-items-center justify-content-between">
-                <div class="fw-bold text-dark">
-                    <i class='bx bxs-user-check text-warning me-2 fs-5 align-middle'></i>
-                    Yêu cầu HR xin gia nhập doanh nghiệp chờ duyệt (@pendingJoinRequests.Count)
+        <div class="card border shadow-sm rounded-4 overflow-hidden mb-4">
+            <div class="card-header bg-warning-subtle border-bottom py-2 px-3 d-flex align-items-center justify-content-between">
+                <div class="fw-semibold small text-warning-emphasis">
+                    <i class="fa-solid fa-user-shield me-1"></i>Yêu cầu HR xin gia nhập doanh nghiệp chờ duyệt (@pendingJoinRequests.Count)
                 </div>
-                <span class="badge bg-warning text-dark rounded-pill">Chống chiếm quyền doanh nghiệp</span>
+                <span class="badge bg-warning text-dark">Bảo mật chống mạo danh doanh nghiệp</span>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light text-muted small text-uppercase">
+                <table class="table table-hover align-middle mb-0 scv-admin-table">
+                    <thead class="table-light">
                         <tr>
-                            <th class="ps-4">Người yêu cầu</th>
+                            <th>Người yêu cầu</th>
                             <th>Doanh nghiệp xin gia nhập</th>
                             <th>Ghi chú xác minh</th>
-                            <th>Thời gian</th>
-                            <th class="text-center">Xử lý</th>
+                            <th style="width: 140px;">Thời gian</th>
+                            <th style="width: 165px;" class="text-end">Xử lý</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (var req in pendingJoinRequests)
                         {
                             <tr>
-                                <td class="ps-4">
-                                    <div class="fw-bold text-dark">@req.User?.FullName</div>
+                                <td>
+                                    <div class="fw-semibold scv-admin-item-title">@req.User?.FullName</div>
                                     <div class="small text-muted">@req.User?.Email</div>
                                 </td>
                                 <td>
-                                    <div class="fw-bold text-primary">@req.Company?.Name</div>
-                                    <div class="small text-muted">MST: @(req.Company?.TaxCode ?? "N/A")</div>
+                                    <div class="fw-semibold text-primary">@req.Company?.Name</div>
+                                    <div class="small text-muted">MST: <code>@(req.Company?.TaxCode ?? "N/A")</code></div>
                                 </td>
-                                <td class="small text-muted">@(string.IsNullOrEmpty(req.Note) ? "—" : req.Note)</td>
+                                <td class="small text-muted">@(string.IsNullOrWhiteSpace(req.Note) ? "—" : req.Note)</td>
                                 <td class="small text-muted">@req.CreatedAt.ToString("HH:mm dd/MM/yyyy")</td>
-                                <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-2">
-                                        <form asp-controller="Account" asp-action="ApproveCompanyJoinRequest" method="post" class="m-0">
+                                <td class="text-end">
+                                    <div class="btn-group btn-group-sm">
+                                        <form asp-controller="Account" asp-action="ApproveCompanyJoinRequest" method="post" class="d-inline">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="requestId" value="@req.RequestID" />
-                                            <input type="hidden" name="returnUrl" value="/Admin/Companies" />
-                                            <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
-                                                <i class='bx bx-check me-1'></i>Duyệt
+                                            <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                            <button type="submit" class="btn btn-sm btn-outline-success fw-semibold">
+                                                <i class="fa-solid fa-check me-1"></i>Duyệt
                                             </button>
                                         </form>
-                                        <form asp-controller="Account" asp-action="RejectCompanyJoinRequest" method="post" class="m-0" onsubmit="return confirm('Từ chối yêu cầu gia nhập này?');">
+                                        <form asp-controller="Account" asp-action="RejectCompanyJoinRequest" method="post" class="d-inline"
+                                              onsubmit="return confirm('Từ chối yêu cầu gia nhập doanh nghiệp này?');">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="requestId" value="@req.RequestID" />
-                                            <input type="hidden" name="returnUrl" value="/Admin/Companies" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
-                                                <i class='bx bx-x me-1'></i>Từ chối
-                                            </button>
+                                            <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Từ chối</button>
                                         </form>
                                     </div>
                                 </td>
@@ -111,237 +119,381 @@
         </div>
     }
 
-    @* --- BẢNG DỮ LIỆU --- *@
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <!-- Bộ lọc tìm kiếm -->
+    <form method="get" class="card border shadow-sm rounded-4 p-3 mb-4">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label class="form-label small fw-semibold text-muted mb-1">Từ khóa</label>
+                <input type="text" name="q" value="@searchQuery" class="form-control form-control-sm" placeholder="Tìm theo tên công ty, mã số thuế, lĩnh vực ngành nghề, địa chỉ hoặc website..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold text-muted mb-1">Hoạt động tuyển dụng</label>
+                <select name="jobFilter" class="form-select form-select-sm">
+                    <option value="all" selected="@(jobFilter == "all")">Tất cả doanh nghiệp</option>
+                    <option value="has_jobs" selected="@(jobFilter == "has_jobs")">Đang có tin tuyển dụng</option>
+                    <option value="no_jobs" selected="@(jobFilter == "no_jobs")">Chưa đăng tin nào</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i>Lọc
+                </button>
+                @if (!string.IsNullOrWhiteSpace(searchQuery) || jobFilter != "all")
+                {
+                    <a asp-action="Companies" class="btn btn-sm btn-outline-secondary">Xóa</a>
+                }
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng danh sách công ty -->
+    <div class="card border shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="bg-light text-muted small text-uppercase">
+            <table class="table table-hover align-middle mb-0 scv-admin-table">
+                <thead class="table-light">
                     <tr>
-                        <th class="ps-4 py-3">Logo</th>
-                        <th>Tên công ty</th>
-                        <th>Website</th>
-                        <th>Địa chỉ</th>
-                        <th>Ngày tham gia</th>
-                        <th class="text-center">Thao tác</th>
+                        <th style="width: 56px;" class="text-center">STT</th>
+                        <th>Doanh nghiệp</th>
+                        <th style="width: 140px;">Mã số thuế</th>
+                        <th style="width: 170px;">Lĩnh vực</th>
+                        <th style="width: 220px;">Địa chỉ</th>
+                        <th style="width: 95px;" class="text-center">HR / Tin</th>
+                        <th style="width: 110px;">Ngày tạo</th>
+                        <th style="width: 145px;" class="text-end">Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var c in Model.Companies)
+                    @if (!companies.Any())
                     {
                         <tr>
-                            <td class="ps-4">
-                                <div class="me-3 d-flex align-items-center justify-content-center shadow-sm" 
-                                    style="width: 55px; height: 55px; background-color: #f0f7ff; border-radius: 12px; flex-shrink: 0; border: 1px solid #e2e8f0;">
-                                    
-                                    @* Kiểm tra LogoUrl từ Model Company liên kết với Job *@
-                                    @if (!string.IsNullOrEmpty(c.LogoUrl))
-                                    {
-                                        <img src="@c.LogoUrl" 
-                                            alt="Logo @c.Name"
-                                            style="width: 100%; height: 100%; object-fit: contain; border-radius: 12px; padding: 5px;"
-                                            @* FIX: Nếu link từ database bị lỗi, tự động thay bằng icon tòa nhà *@
-                                            onerror="this.onerror=null; this.outerHTML='<i class=\'bx bx-building text-muted fs-3\'></i>';">
-                                    }
-                                    else
-                                    {
-                                        @* Trường hợp không có LogoUrl ngay từ đầu *@
-                                        <i class='bx bx-building text-muted fs-3'></i>
-                                    }
-                                </div>
-                            </td>
-                            <td>
-                                <div class="fw-bold text-dark">@c.Name</div>
-                                <div class="extra-small text-muted">ID: #@c.CompanyID</div>
-                            </td>
-                            <td>
-                                <a href="@c.Website" target="_blank" class="badge bg-light text-primary border text-decoration-none py-2 px-3 rounded-pill">
-                                    <i class='bx bx-link-external me-1'></i>Website
-                                </a>
-                            </td>
-                            <td class="small text-muted">
-                                <div class="text-truncate" style="max-width: 250px;" title="@c.Address">@c.Address</div>
-                            </td>
-                            <td class="small text-muted">@c.CreatedAt.ToString("dd/MM/yyyy")</td>
-                            <td class="text-center">
-                                <div class="d-flex justify-content-center gap-2">
-                                    @* Nút Sửa *@
-                                    <button class="btn btn-sm btn-white border rounded-pill px-3 shadow-sm btn-edit-company" 
-                                        data-id="@c.CompanyID"
-                                        data-name="@c.Name"
-                                        data-website="@c.Website"
-                                        data-logo="@c.LogoUrl"
-                                        data-address="@c.Address"
-                                        data-description="@c.Description"> @* Dữ liệu mô tả nằm an toàn ở đây, không sợ xuống dòng *@
-                                        <i class='bx bxs-edit text-warning me-1'></i>Sửa
-                                    </button>
-                                    
-                                    @* Nút Xóa *@
-                                    <form asp-action="DeleteCompany" asp-route-id="@c.CompanyID" method="post" 
-                                          onsubmit="return confirm('CẢNH BÁO: Xóa công ty sẽ xóa TẤT CẢ các Tin tuyển dụng liên quan. Bạn có chắc chắn không?');">
-                                        @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-sm btn-white border rounded-pill px-3 shadow-sm">
-                                            <i class='bx bxs-trash text-danger me-1'></i>Xóa
-                                        </button>
-                                    </form>
-                                </div>
-                            </td>
+                            <td colspan="8" class="text-center text-muted py-5">Không tìm thấy công ty nào phù hợp bộ lọc.</td>
                         </tr>
+                    }
+                    else
+                    {
+                        int stt = fromItem;
+                        foreach (var c in companies)
+                        {
+                            int jCount = jobCounts.GetValueOrDefault(c.CompanyID, 0);
+                            int hCount = hrCounts.GetValueOrDefault(c.CompanyID, 0);
+                            string ownerLabel = c.OwnerUser != null ? $"{c.OwnerUser.FullName} ({c.OwnerUser.Email})" : "Chưa gán chủ sở hữu";
+                            <tr class="scv-admin-row cmp-admin-row"
+                                data-id="@c.CompanyID"
+                                data-name="@c.Name"
+                                data-tax="@(c.TaxCode ?? "")"
+                                data-industry="@(c.Industry ?? "")"
+                                data-website="@(c.Website ?? "")"
+                                data-logo="@(c.LogoUrl ?? "")"
+                                data-address="@(c.Address ?? "")"
+                                data-description="@(c.Description ?? "")"
+                                data-owner="@ownerLabel"
+                                data-jobs="@jCount"
+                                data-hrs="@hCount"
+                                data-created="@c.CreatedAt.ToString("dd/MM/yyyy")"
+                                title="Nhấp để xem thông tin chi tiết doanh nghiệp">
+                                <td class="text-center fw-semibold text-muted">@(stt++)</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="scv-admin-logo-box">
+                                            @if (!string.IsNullOrWhiteSpace(c.LogoUrl))
+                                            {
+                                                <img src="@c.LogoUrl"
+                                                     alt="@c.Name"
+                                                     loading="lazy"
+                                                     onerror="this.onerror=null;this.outerHTML='<i class=\'fa-regular fa-building text-muted\'></i>';" />
+                                            }
+                                            else
+                                            {
+                                                <i class="fa-regular fa-building text-muted"></i>
+                                            }
+                                        </div>
+                                        <div>
+                                            <div class="fw-semibold scv-admin-item-title">@c.Name</div>
+                                            <div class="small text-muted">
+                                                <code>#@c.CompanyID</code>
+                                                @if (!string.IsNullOrWhiteSpace(c.Website))
+                                                {
+                                                    <span> · </span>
+                                                    <a href="@c.Website" target="_blank" rel="noopener noreferrer" class="text-decoration-none" onclick="event.stopPropagation();">Website</a>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td><code class="small">@(string.IsNullOrWhiteSpace(c.TaxCode) ? "—" : c.TaxCode)</code></td>
+                                <td class="small">@(string.IsNullOrWhiteSpace(c.Industry) ? "Công nghệ thông tin" : c.Industry)</td>
+                                <td class="small text-muted">
+                                    <div class="text-truncate" style="max-width: 280px;" title="@c.Address">@(string.IsNullOrWhiteSpace(c.Address) ? "—" : c.Address)</div>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge scv-admin-neutral-badge">@hCount HR · @jCount tin</span>
+                                </td>
+                                <td class="small text-muted">@c.CreatedAt.ToString("dd/MM/yyyy")</td>
+                                <td class="text-end" onclick="event.stopPropagation();">
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-primary btn-edit-company" title="Chỉnh sửa thông tin đối tác">
+                                            <i class="fa-solid fa-pen-to-square me-1"></i>Sửa
+                                        </button>
+                                        <form asp-action="DeleteCompany" asp-route-id="@c.CompanyID" method="post" class="d-inline"
+                                              onsubmit="return confirm('CẢNH BÁO: Xóa công ty sẽ xóa toàn bộ Tin tuyển dụng thuộc công ty này và gỡ liên kết HR. Bạn có chắc chắn không?');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa công ty">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
         </div>
-    </div>
 
-    @* Phân trang thông minh *@
-    @if (Model != null && Model.TotalPages > 1)
-    {
-        var paginationModel = new DoAnCS.Models.PaginationModel
+        @if (totalPages > 1)
         {
-            CurrentPage = Model.CurrentPage,
-            TotalPages = Model.TotalPages,
-            TotalItems = Model.TotalCompanies,
-            PageUrlTemplate = "?page={page}",
-            GenerateUrl = p => $"?page={p}"
-        };
-
-        <div class="mt-4">
-            <partial name="_Pagination" model="paginationModel" />
-        </div>
-    }
-</div>
-
-@* ================================================================= *@
-@* MODAL THÊM CÔNG TY *@
-@* ================================================================= *@
-<div class="modal fade" id="addCompanyModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <form asp-action="CreateCompany" method="post">
-                @Html.AntiForgeryToken()
-                <div class="modal-header bg-success text-white border-0 py-3">
-                    <h5 class="modal-title fw-bold"><i class='bx bx-plus-circle me-2'></i>Thêm đối tác mới</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-3 scv-admin-pagination-bar">
+                <div class="small text-muted">
+                    Hiển thị <strong>@fromItem–@toItem</strong> trên tổng <strong>@filteredCount</strong> công ty (Trang @currentPage / @totalPages)
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Tên công ty</label>
-                            <input type="text" name="Name" class="form-control border-2 rounded-3" required placeholder="Ví dụ: Google LLC">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Website</label>
-                            <input type="url" name="Website" class="form-control border-2 rounded-3" placeholder="https://google.com">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Link Logo (Url)</label>
-                            <input type="text" name="LogoUrl" class="form-control border-2 rounded-3" placeholder="Dán URL ảnh logo tại đây">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Địa chỉ trụ sở</label>
-                            <input type="text" name="Address" class="form-control border-2 rounded-3" placeholder="Số 123, Đường ABC, Quận X...">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Mô tả giới thiệu</label>
-                            <textarea name="Description" class="form-control border-2 rounded-3" rows="4" placeholder="Giới thiệu ngắn về công ty..."></textarea>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                    <button type="submit" class="btn btn-success rounded-pill px-5 fw-bold shadow-sm">Lưu dữ liệu</button>
-                </div>
-            </form>
-        </div>
+                <nav aria-label="Phân trang công ty">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Companies"
+                               asp-route-q="@searchQuery"
+                               asp-route-jobFilter="@jobFilter"
+                               asp-route-page="@(currentPage - 1)">
+                                <i class="fa-solid fa-chevron-left me-1"></i>Trước
+                            </a>
+                        </li>
+                        @for (int p = Math.Max(1, currentPage - 3); p <= Math.Min(totalPages, currentPage + 3); p++)
+                        {
+                            <li class="page-item @(p == currentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="Companies"
+                                   asp-route-q="@searchQuery"
+                                   asp-route-jobFilter="@jobFilter"
+                                   asp-route-page="@p">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="Companies"
+                               asp-route-q="@searchQuery"
+                               asp-route-jobFilter="@jobFilter"
+                               asp-route-page="@(currentPage + 1)">
+                                Sau<i class="fa-solid fa-chevron-right ms-1"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
     </div>
 </div>
 
-@* ================================================================= *@
-@* MODAL SỬA CÔNG TY (FIXED) *@
-@* ================================================================= *@
-<div class="modal fade" id="editCompanyModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
+<!-- Modal 2 bước: Xem chi tiết -> Chỉnh sửa Đối tác Công ty -->
+<div class="modal fade scv-admin-modal" id="companyDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
             <form asp-action="EditCompany" method="post">
                 @Html.AntiForgeryToken()
-                @* Cực kỳ quan trọng: Hidden ID *@
                 <input type="hidden" name="CompanyID" id="editCompanyId" />
+                <input type="hidden" name="returnUrl" value="@currentReturnUrl" />
 
-                <div class="modal-header bg-warning text-dark border-0 py-3">
-                    <h5 class="modal-title fw-bold"><i class='bx bxs-edit me-2'></i>Cập nhật thông tin đối tác</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <div class="modal-header border-bottom px-3 py-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h5 class="modal-title fw-bold mb-0 fs-6" id="cmpModalTitle">Chi tiết đối tác công ty</h5>
+                        <span class="badge scv-admin-neutral-badge" id="cmpModalModeBadge">Chế độ xem</span>
+                        <small class="text-muted ms-1">ID: <code id="cmpModalIdLabel"></code></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Tên công ty</label>
-                            <input type="text" name="Name" id="editName" class="form-control border-2 rounded-3" required>
+
+                <div class="modal-body p-3">
+                    <div class="scv-admin-detail-box mb-3">
+                        <div class="row g-2 small">
+                            <div class="col-sm-5">
+                                <span class="text-muted d-block">Chủ sở hữu doanh nghiệp (Owner HR)</span>
+                                <strong id="detailCmpOwner">—</strong>
+                            </div>
+                            <div class="col-sm-4">
+                                <span class="text-muted d-block">Quy mô tuyển dụng trên hệ thống</span>
+                                <strong id="detailCmpScale">—</strong>
+                            </div>
+                            <div class="col-sm-3">
+                                <span class="text-muted d-block">Trang thương hiệu</span>
+                                <a id="detailCmpPublicLink" href="#" target="_blank" class="text-decoration-none fw-semibold">
+                                    Xem hồ sơ <i class="fa-solid fa-up-right-from-square ms-1" style="font-size: 0.7rem;"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label">Tên công ty <span class="text-danger">*</span></label>
+                            <input type="text" name="Name" id="editCmpName" class="form-control form-control-sm cmp-editable" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Mã số thuế</label>
+                            <input type="text" name="TaxCode" id="editCmpTax" class="form-control form-control-sm font-monospace cmp-editable" placeholder="031xxxxxxx" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Lĩnh vực / Ngành</label>
+                            <input type="text" name="Industry" id="editCmpIndustry" class="form-control form-control-sm cmp-editable" placeholder="Công nghệ thông tin / Phần mềm" />
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-uppercase">Website</label>
-                            <input type="url" name="Website" id="editWebsite" class="form-control border-2 rounded-3">
+                            <label class="form-label">Website</label>
+                            <input type="text" name="Website" id="editCmpWebsite" class="form-control form-control-sm cmp-editable" placeholder="https://..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đường dẫn Logo (URL)</label>
+                            <input type="text" name="LogoUrl" id="editCmpLogo" class="form-control form-control-sm cmp-editable" placeholder="https://..." />
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Link Logo (Url)</label>
-                            <input type="text" name="LogoUrl" id="editLogoUrl" class="form-control border-2 rounded-3">
+                            <label class="form-label">Địa chỉ trụ sở</label>
+                            <input type="text" name="Address" id="editCmpAddress" class="form-control form-control-sm cmp-editable" />
                         </div>
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Địa chỉ trụ sở</label>
-                            <input type="text" name="Address" id="editAddress" class="form-control border-2 rounded-3">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase">Mô tả giới thiệu</label>
-                            <textarea name="Description" id="editDescription" class="form-control border-2 rounded-3" rows="4"></textarea>
+                            <label class="form-label">Giới thiệu doanh nghiệp</label>
+                            <textarea name="Description" id="editCmpDesc" class="form-control form-control-sm cmp-editable" rows="5"></textarea>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-warning rounded-pill px-5 fw-bold shadow-sm">Cập nhật ngay</button>
+
+                <div class="modal-footer border-top px-3 py-2 d-flex justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary px-4" id="btnCmpSwitchEdit">
+                            <i class="fa-solid fa-pen-to-square me-1"></i>Chỉnh sửa công ty
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnCmpCancelEdit">Hủy sửa</button>
+                        <button type="submit" class="btn btn-sm btn-primary px-4 d-none" id="btnCmpSave">
+                            <i class="fa-solid fa-floppy-disk me-1"></i>Lưu thay đổi
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        // Tìm tất cả các nút có class 'btn-edit-company'
-        const editButtons = document.querySelectorAll('.btn-edit-company');
+<!-- Modal Thêm Công ty mới -->
+<div class="modal fade scv-admin-modal" id="addCompanyModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <form asp-action="CreateCompany" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-header border-bottom px-3 py-2">
+                    <h5 class="modal-title fw-bold fs-6 mb-0">
+                        <i class="fa-solid fa-plus-circle text-primary me-2"></i>Thêm đối tác công ty mới
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label">Tên công ty <span class="text-danger">*</span></label>
+                            <input type="text" name="Name" class="form-control form-control-sm" placeholder="Ví dụ: FPT Software" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Mã số thuế</label>
+                            <input type="text" name="TaxCode" class="form-control form-control-sm font-monospace" placeholder="0101248141" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Lĩnh vực / Ngành</label>
+                            <input type="text" name="Industry" value="Công nghệ thông tin / Phần mềm" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Website</label>
+                            <input type="url" name="Website" class="form-control form-control-sm" placeholder="https://..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Đường dẫn Logo (URL)</label>
+                            <input type="text" name="LogoUrl" class="form-control form-control-sm" placeholder="https://..." />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Địa chỉ trụ sở</label>
+                            <input type="text" name="Address" class="form-control form-control-sm" placeholder="Địa chỉ văn phòng..." />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Giới thiệu ngắn</label>
+                            <textarea name="Description" class="form-control form-control-sm" rows="3" placeholder="Giới thiệu về quy mô, sản phẩm, văn hóa công ty..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-3 py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-sm btn-primary px-4">
+                        <i class="fa-solid fa-plus me-1"></i>Thêm đối tác
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
-        editButtons.forEach(button => {
-            button.addEventListener('click', function () {
-                // 1. Lấy dữ liệu từ các thuộc tính data- của nút vừa bấm
-                const id = this.getAttribute('data-id');
-                const name = this.getAttribute('data-name');
-                const web = this.getAttribute('data-website');
-                const logo = this.getAttribute('data-logo');
-                const addr = this.getAttribute('data-address');
-                const desc = this.getAttribute('data-description');
+@section Scripts {
+    <script>
+        (function () {
+            const modalEl = document.getElementById('companyDetailModal');
+            const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
+            let currentRow = null;
 
-                // 2. Điền chính xác vào các ô Input trong Modal Sửa (Dùng đúng ID của bạn)
+            function setMode(editMode) {
+                document.getElementById('cmpModalTitle').textContent = editMode ? 'Chỉnh sửa thông tin đối tác' : 'Chi tiết đối tác công ty';
+                const badge = document.getElementById('cmpModalModeBadge');
+                badge.textContent = editMode ? 'Đang chỉnh sửa' : 'Chế độ xem';
+                badge.className = editMode
+                    ? 'badge bg-primary-subtle text-primary border border-primary-subtle'
+                    : 'badge scv-admin-neutral-badge';
+
+                document.querySelectorAll('#companyDetailModal .cmp-editable').forEach(el => { el.disabled = !editMode; });
+                document.getElementById('btnCmpSwitchEdit').classList.toggle('d-none', editMode);
+                document.getElementById('btnCmpCancelEdit').classList.toggle('d-none', !editMode);
+                document.getElementById('btnCmpSave').classList.toggle('d-none', !editMode);
+            }
+
+            function populate(row) {
+                currentRow = row;
+                const id = row.dataset.id;
                 document.getElementById('editCompanyId').value = id;
-                document.getElementById('editName').value = name;
-                document.getElementById('editWebsite').value = web;
-                document.getElementById('editLogoUrl').value = logo;
-                document.getElementById('editAddress').value = addr;
-                document.getElementById('editDescription').value = desc; // Giờ nó sẽ hiện đầy đủ!
+                document.getElementById('cmpModalIdLabel').textContent = '#' + id;
+                document.getElementById('detailCmpOwner').textContent = row.dataset.owner || '—';
+                document.getElementById('detailCmpScale').textContent = `${row.dataset.hrs || 0} tài khoản HR · ${row.dataset.jobs || 0} tin tuyển dụng`;
+                document.getElementById('detailCmpPublicLink').href = '/Companies/Details/' + id;
 
-                // 3. Khởi tạo và hiển thị Modal
-                var editModal = new bootstrap.Modal(document.getElementById('editCompanyModal'));
-                editModal.show();
+                document.getElementById('editCmpName').value = row.dataset.name || '';
+                document.getElementById('editCmpTax').value = row.dataset.tax || '';
+                document.getElementById('editCmpIndustry').value = row.dataset.industry || '';
+                document.getElementById('editCmpWebsite').value = row.dataset.website || '';
+                document.getElementById('editCmpLogo').value = row.dataset.logo || '';
+                document.getElementById('editCmpAddress').value = row.dataset.address || '';
+                document.getElementById('editCmpDesc').value = row.dataset.description || '';
+            }
+
+            function openModal(row, editMode) {
+                populate(row);
+                setMode(editMode);
+                modal?.show();
+            }
+
+            document.querySelectorAll('.cmp-admin-row').forEach(r => r.addEventListener('click', () => openModal(r, false)));
+            document.querySelectorAll('.btn-edit-company').forEach(btn => {
+                btn.addEventListener('click', e => {
+                    e.stopPropagation();
+                    const row = btn.closest('.cmp-admin-row');
+                    if (row) openModal(row, true);
+                });
             });
-        });
-    });
-</script>
 
-<style>
-    .bg-light { background-color: #f1f5f9 !important; }
-    .extra-small { font-size: 0.7rem; }
-    .btn-white { background: white; }
-    .btn-white:hover { background: #f8f9fa; border-color: #dee2e6 !important; }
-    .form-control:focus { border-color: #0d6efd; box-shadow: none; }
-    
-    /* Tùy chỉnh phân trang cho đồng bộ với VueTemplates */
-    .custom-pagination .page-link { border: none; margin: 0 3px; border-radius: 8px !important; color: #666; padding: 8px 16px; font-weight: 600; }
-    .custom-pagination .page-item.active .page-link { background: #0d6efd; color: white; }
-</style>
+            document.getElementById('btnCmpSwitchEdit')?.addEventListener('click', () => setMode(true));
+            document.getElementById('btnCmpCancelEdit')?.addEventListener('click', () => {
+                if (currentRow) populate(currentRow);
+                setMode(false);
+            });
+        })();
+    </script>
+}

@@ -79,3 +79,11 @@ BEGIN
         CREATE INDEX [IX_UpgradeRequests_OrderCode] ON [dbo].[UpgradeRequests] ([OrderCode]);
 END
 GO
+
+-- 4. Users: IsLocked (Khóa / Mở khóa tài khoản tức thì bởi Quản trị viên)
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'Users')
+BEGIN
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('Users') AND name = 'IsLocked')
+        ALTER TABLE [dbo].[Users] ADD [IsLocked] BIT NOT NULL CONSTRAINT [DF_Users_IsLocked] DEFAULT 0;
+END
+GO

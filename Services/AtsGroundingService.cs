@@ -121,24 +121,15 @@ namespace DoAnCS.Services
             }
             catch
             {
-                string stripped = MarkdownFenceRegex.Replace(trimmed, string.Empty).Trim();
-                int firstBrace = stripped.IndexOf('{');
-                int lastBrace = stripped.LastIndexOf('}');
-                if (firstBrace >= 0 && lastBrace > firstBrace)
+                if (LlmJsonRepairHelper.TryParseOrRepairJsonObject(trimmed, out parsedObj, out _) && parsedObj != null)
                 {
-                    stripped = stripped.Substring(firstBrace, lastBrace - firstBrace + 1);
-                }
-
-                try
-                {
-                    parsedObj = JObject.Parse(stripped);
                     result.GroundingSummary.StrictRawJsonValid = false;
-                    result.GroundingSummary.Warnings.Add("Đầu ra có chứa ký tự ngoài JSON đã được Guardrail làm sạch tự động.");
+                    result.GroundingSummary.Warnings.Add("Đầu ra có chứa ký tự ngoài JSON hoặc bị cắt đuôi đã được Guardrail tự động khôi phục.");
                 }
-                catch (Exception ex)
+                else
                 {
                     result.Success = false;
-                    result.ErrorMessage = $"Không thể phân tích JSON từ mô hình cục bộ: {ex.Message}";
+                    result.ErrorMessage = "Không thể phân tích hoặc khôi phục JSON từ mô hình cục bộ.";
                     result.GroundingSummary.Warnings.Add(result.ErrorMessage);
                     return result;
                 }
@@ -163,17 +154,17 @@ namespace DoAnCS.Services
             int rawMatchScore = ClampInt(parsedObj["match_score"], 0, 100);
             int subSum = result.SubScores.ComputedTotal;
 
-            // Hậu kiểm nhất quán toán học giữa match_score và tổng 4 tiêu chí Rubric
-            if (hasAllSubScores && Math.Abs(rawMatchScore - subSum) > 1)
+            // Hậu kiểm nhất quán toán học tuyệt đối giữa match_score và tổng 4 tiêu chí Rubric (0 sai số)
+            if (hasAllSubScores && rawMatchScore != subSum)
             {
                 result.MatchScore = Math.Clamp(subSum, 0, 100);
                 result.GroundingSummary.ScoreAdjustedToSubScores = true;
                 result.GroundingSummary.Warnings.Add(
-                    $"Đã tự động hiệu chỉnh tổng điểm từ {rawMatchScore} về {result.MatchScore} để khớp tổng 4 tiêu chí Rubric.");
+                    $"Đã tự động hiệu chỉnh tổng điểm từ {rawMatchScore} về {result.MatchScore} để khớp chính xác tổng 4 tiêu chí Rubric.");
             }
             else
             {
-                result.MatchScore = hasAllSubScores ? rawMatchScore : subSum;
+                result.MatchScore = hasAllSubScores ? Math.Clamp(subSum, 0, 100) : rawMatchScore;
             }
 
             // 3. Chuẩn hóa recommendation khớp tuyệt đối với ngưỡng điểm Rubric (>=75 Strong Fit, 45-74 Potential Fit, <45 Weak Fit)

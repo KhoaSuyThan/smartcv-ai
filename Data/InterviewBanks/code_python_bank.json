@@ -68,6 +68,52 @@
           "redis"
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            "",
+            "   ",
+            "\t"
+          ]
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "React",
+            "react",
+            "REACT",
+            "Vue",
+            " vue ",
+            "Node.js"
+          ]
+        ],
+        "expected": [
+          "react",
+          "vue",
+          "node.js"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "C#",
+            "c#",
+            "SQL Server",
+            "sql server",
+            "Docker"
+          ]
+        ],
+        "expected": [
+          "c#",
+          "sql server",
+          "docker"
+        ],
+        "hidden": true
       }
     ]
   },
@@ -127,6 +173,37 @@
           "git",
           "aws"
         ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "python java c#",
+          5
+        ],
+        "expected": [
+          "c#",
+          "java",
+          "python"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "Go go GO rust RUST ai",
+          2
+        ],
+        "expected": [
+          "go",
+          "rust"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "one two three",
+          0
+        ],
+        "expected": [],
         "hidden": true
       }
     ]
@@ -193,6 +270,49 @@
         ],
         "expected": 0,
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            0
+          ]
+        ],
+        "expected": 1,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            0,
+            2,
+            3,
+            4,
+            1,
+            6
+          ]
+        ],
+        "expected": 5,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        ],
+        "expected": 0,
+        "hidden": true
       }
     ]
   },
@@ -237,6 +357,27 @@
           "0P"
         ],
         "expected": false,
+        "hidden": true
+      },
+      {
+        "input": [
+          ""
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          "123454321"
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          "Was it a car or a cat I saw?"
+        ],
+        "expected": true,
         "hidden": true
       }
     ]
@@ -307,6 +448,48 @@
           ]
         ],
         "expected": 1.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [],
+          [
+            "Python"
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "a",
+            "b",
+            "c"
+          ],
+          [
+            "b",
+            "c",
+            "d",
+            "e"
+          ]
+        ],
+        "expected": 0.4,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "AI",
+            "ML",
+            "ai"
+          ],
+          [
+            "ml",
+            "DL"
+          ]
+        ],
+        "expected": 0.33,
         "hidden": true
       }
     ]
@@ -392,6 +575,61 @@
           9
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "expected": [
+          1,
+          2,
+          3
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [],
+            [
+              [],
+              [
+                []
+              ]
+            ]
+          ]
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "a",
+            [
+              "b",
+              [
+                "c",
+                [
+                  "d"
+                ]
+              ]
+            ],
+            "e"
+          ]
+        ],
+        "expected": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e"
+        ],
+        "hidden": true
       }
     ]
   },
@@ -457,6 +695,55 @@
         ],
         "expected": [
           10
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            -5,
+            -3,
+            -2
+          ]
+        ],
+        "expected": [
+          -5,
+          -8,
+          -10
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            10,
+            -10,
+            5,
+            -5,
+            20
+          ]
+        ],
+        "expected": [
+          10,
+          0,
+          5,
+          0,
+          20
         ],
         "hidden": true
       }
@@ -555,6 +842,74 @@
           ]
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60
+          ],
+          3
+        ],
+        "expected": [
+          [
+            10,
+            20,
+            30
+          ],
+          [
+            40,
+            50,
+            60
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "x"
+          ],
+          1
+        ],
+        "expected": [
+          [
+            "x"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          4
+        ],
+        "expected": [
+          [
+            1,
+            2,
+            3,
+            4
+          ],
+          [
+            5,
+            6,
+            7
+          ]
+        ],
+        "hidden": true
       }
     ]
   },
@@ -629,6 +984,78 @@
           ],
           [
             "b"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "ab",
+            "ba",
+            "abc",
+            "bca",
+            "cab",
+            "z"
+          ]
+        ],
+        "expected": [
+          [
+            "ab",
+            "ba"
+          ],
+          [
+            "abc",
+            "bca",
+            "cab"
+          ],
+          [
+            "z"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "listen",
+            "silent",
+            "enlist",
+            "rat",
+            "tar",
+            "art"
+          ]
+        ],
+        "expected": [
+          [
+            "art",
+            "rat",
+            "tar"
+          ],
+          [
+            "enlist",
+            "listen",
+            "silent"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "x"
+          ]
+        ],
+        "expected": [
+          [
+            "x"
           ]
         ],
         "hidden": true
@@ -740,6 +1167,93 @@
           ]
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              5,
+              8
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            5,
+            8
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              2
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              7,
+              8
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            2
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            7,
+            8
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              1,
+              4
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              6,
+              9
+            ],
+            [
+              8,
+              12
+            ],
+            [
+              0,
+              2
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            0,
+            4
+          ],
+          [
+            6,
+            12
+          ]
+        ],
+        "hidden": true
       }
     ]
   },
@@ -782,6 +1296,34 @@
       {
         "input": [
           "((("
+        ],
+        "expected": false,
+        "hidden": true
+      },
+      {
+        "input": [
+          ""
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          ")("
+        ],
+        "expected": false,
+        "hidden": true
+      },
+      {
+        "input": [
+          "def f(x): return [x, {\"k\": (1 + 2)}]"
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          "{[()]}()[](]"
         ],
         "expected": false,
         "hidden": true
@@ -864,6 +1406,52 @@
         ],
         "expected": 0.9746,
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            -1,
+            -2,
+            -3
+          ]
+        ],
+        "expected": -1.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            3,
+            4
+          ],
+          [
+            4,
+            3
+          ]
+        ],
+        "expected": 0.96,
+        "hidden": true
       }
     ]
   },
@@ -903,6 +1491,34 @@
           "hr@company.vn - 0987654321"
         ],
         "expected": "[EMAIL] - [PHONE]",
+        "hidden": true
+      },
+      {
+        "input": [
+          "Không có thông tin nhạy cảm"
+        ],
+        "expected": "Không có thông tin nhạy cảm",
+        "hidden": true
+      },
+      {
+        "input": [
+          "Mail: dev1@a.io, dev2@b.vn; Call 0901234567 hoặc 0912345679"
+        ],
+        "expected": "Mail: [EMAIL], [EMAIL]; Call [PHONE] hoặc [PHONE]",
+        "hidden": true
+      },
+      {
+        "input": [
+          "1234567890 không bắt đầu bằng 0"
+        ],
+        "expected": "1234567890 không bắt đầu bằng 0",
+        "hidden": true
+      },
+      {
+        "input": [
+          "0356789012"
+        ],
+        "expected": "[PHONE]",
         "hidden": true
       }
     ]
@@ -949,6 +1565,34 @@
           ""
         ],
         "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          "a"
+        ],
+        "expected": 1,
+        "hidden": true
+      },
+      {
+        "input": [
+          "abba"
+        ],
+        "expected": 2,
+        "hidden": true
+      },
+      {
+        "input": [
+          "dvdf"
+        ],
+        "expected": 3,
+        "hidden": true
+      },
+      {
+        "input": [
+          "abcdefghi12345"
+        ],
+        "expected": 14,
         "hidden": true
       }
     ]
@@ -1003,6 +1647,57 @@
         ],
         "expected": {
           "/cv": 1
+        },
+        "hidden": true
+      },
+      {
+        "input": [
+          []
+        ],
+        "expected": {},
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "GET /a 400",
+            "POST /a 404",
+            "PUT /b 503",
+            "GET /b 201",
+            "GET /c 500"
+          ]
+        ],
+        "expected": {
+          "/a": 2,
+          "/b": 1,
+          "/c": 1
+        },
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "GET /x 399",
+            "GET /x 400",
+            "GET /x 200"
+          ]
+        ],
+        "expected": {
+          "/x": 1
+        },
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            "",
+            "ONLYTWO /x",
+            "GET /ok 200",
+            "PATCH /api/v1 502"
+          ]
+        ],
+        "expected": {
+          "/api/v1": 1
         },
         "hidden": true
       }
@@ -1069,6 +1764,70 @@
         "expected": [
           5,
           2
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            0,
+            0
+          ]
+        ],
+        "expected": [
+          0,
+          0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            1,
+            1,
+            1
+          ]
+        ],
+        "expected": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            -2,
+            -3,
+            -4
+          ]
+        ],
+        "expected": [
+          12,
+          8,
+          6
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            2,
+            3,
+            0,
+            4,
+            5
+          ]
+        ],
+        "expected": [
+          0,
+          0,
+          120,
+          0,
+          0
         ],
         "hidden": true
       }
@@ -1140,6 +1899,39 @@
         ],
         "expected": 0,
         "hidden": true
+      },
+      {
+        "input": [
+          [],
+          5
+        ],
+        "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1
+          ],
+          1
+        ],
+        "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            3,
+            5,
+            7,
+            9,
+            11
+          ],
+          6
+        ],
+        "expected": 3,
+        "hidden": true
       }
     ]
   },
@@ -1198,6 +1990,67 @@
           {}
         ],
         "expected": {},
+        "hidden": true
+      },
+      {
+        "input": [
+          {
+            "a": 1,
+            "b": 2
+          }
+        ],
+        "expected": {
+          "a": 1,
+          "b": 2
+        },
+        "hidden": true
+      },
+      {
+        "input": [
+          {
+            "a": {},
+            "b": {
+              "c": {}
+            }
+          }
+        ],
+        "expected": {},
+        "hidden": true
+      },
+      {
+        "input": [
+          {
+            "x": {
+              "y": {
+                "z": 0
+              },
+              "w": false
+            },
+            "k": ""
+          }
+        ],
+        "expected": {
+          "x.y.z": 0,
+          "x.w": false,
+          "k": ""
+        },
+        "hidden": true
+      },
+      {
+        "input": [
+          {
+            "p": {
+              "q": 10
+            },
+            "p2": {
+              "q2": 20
+            }
+          }
+        ],
+        "expected": {
+          "p.q": 10,
+          "p2.q2": 20
+        },
         "hidden": true
       }
     ]
@@ -1260,6 +2113,73 @@
           5
         ],
         "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            10,
+            20,
+            30
+          ],
+          0
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            10,
+            20,
+            30
+          ],
+          3
+        ],
+        "expected": [
+          20.0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          1
+        ],
+        "expected": [
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            4,
+            9,
+            16,
+            25
+          ],
+          2
+        ],
+        "expected": [
+          2.5,
+          6.5,
+          12.5,
+          20.5
+        ],
         "hidden": true
       }
     ]
@@ -1339,6 +2259,82 @@
           false
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [],
+          3,
+          10
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          2,
+          3
+        ],
+        "expected": [
+          true,
+          true,
+          false,
+          true,
+          true
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            10,
+            10,
+            10,
+            15,
+            16
+          ],
+          2,
+          5
+        ],
+        "expected": [
+          true,
+          true,
+          false,
+          true,
+          true
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            10,
+            11,
+            12,
+            20
+          ],
+          3,
+          10
+        ],
+        "expected": [
+          true,
+          true,
+          true,
+          false,
+          true,
+          true,
+          true
+        ],
+        "hidden": true
       }
     ]
   },
@@ -1396,6 +2392,54 @@
           ]
         ],
         "expected": 23,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            7
+          ]
+        ],
+        "expected": 7,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            -2,
+            3,
+            5,
+            -1,
+            2,
+            -10,
+            4
+          ]
+        ],
+        "expected": 9,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            -10,
+            -1,
+            -5,
+            -3
+          ]
+        ],
+        "expected": -1,
         "hidden": true
       }
     ]
@@ -1482,6 +2526,68 @@
             [
               2,
               0
+            ]
+          ]
+        ],
+        "expected": false,
+        "hidden": true
+      },
+      {
+        "input": [
+          1,
+          []
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          5,
+          [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              3,
+              2
+            ],
+            [
+              4,
+              3
+            ]
+          ]
+        ],
+        "expected": true,
+        "hidden": true
+      },
+      {
+        "input": [
+          4,
+          [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              3
+            ],
+            [
+              3,
+              1
             ]
           ]
         ],
@@ -1601,6 +2707,156 @@
           9
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              "get",
+              100
+            ]
+          ]
+        ],
+        "expected": [
+          -1
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          2,
+          [
+            [
+              "put",
+              1,
+              1
+            ],
+            [
+              "put",
+              2,
+              2
+            ],
+            [
+              "get",
+              2
+            ],
+            [
+              "put",
+              3,
+              3
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              2
+            ],
+            [
+              "get",
+              3
+            ]
+          ]
+        ],
+        "expected": [
+          2,
+          -1,
+          2,
+          3
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          3,
+          [
+            [
+              "put",
+              1,
+              10
+            ],
+            [
+              "put",
+              2,
+              20
+            ],
+            [
+              "put",
+              3,
+              30
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "put",
+              4,
+              40
+            ],
+            [
+              "get",
+              2
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              4
+            ]
+          ]
+        ],
+        "expected": [
+          10,
+          -1,
+          10,
+          40
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          1,
+          [
+            [
+              "put",
+              1,
+              1
+            ],
+            [
+              "put",
+              1,
+              2
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "put",
+              2,
+              3
+            ],
+            [
+              "get",
+              1
+            ],
+            [
+              "get",
+              2
+            ]
+          ]
+        ],
+        "expected": [
+          2,
+          -1,
+          3
+        ],
+        "hidden": true
       }
     ]
   },
@@ -1662,6 +2918,43 @@
         ],
         "expected": 0,
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            186,
+            419,
+            83,
+            408
+          ],
+          6249
+        ],
+        "expected": 20,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            5,
+            10
+          ],
+          3
+        ],
+        "expected": -1,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            2,
+            5,
+            10,
+            1
+          ],
+          27
+        ],
+        "expected": 4,
+        "hidden": true
       }
     ]
   },
@@ -1708,6 +3001,34 @@
           "/a/b/c/.."
         ],
         "expected": "/a/b",
+        "hidden": true
+      },
+      {
+        "input": [
+          "/"
+        ],
+        "expected": "/",
+        "hidden": true
+      },
+      {
+        "input": [
+          "/a/../../b/../c//.//"
+        ],
+        "expected": "/c",
+        "hidden": true
+      },
+      {
+        "input": [
+          "/.../hidden"
+        ],
+        "expected": "/.../hidden",
+        "hidden": true
+      },
+      {
+        "input": [
+          "/usr/local/../bin/./python/"
+        ],
+        "expected": "/usr/bin/python",
         "hidden": true
       }
     ]
@@ -1779,6 +3100,70 @@
         ],
         "expected": 1,
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0
+          ]
+        ],
+        "expected": 0.6667,
+        "hidden": true
+      },
+      {
+        "input": [
+          [],
+          []
+        ],
+        "expected": 0.0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            0,
+            0,
+            1
+          ]
+        ],
+        "expected": 0.75,
+        "hidden": true
       }
     ]
   },
@@ -1830,6 +3215,57 @@
           1
         ],
         "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          "one two three four five",
+          2,
+          0
+        ],
+        "expected": [
+          "one two",
+          "three four",
+          "five"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "a b c d e f g h",
+          4,
+          2
+        ],
+        "expected": [
+          "a b c d",
+          "c d e f",
+          "e f g h"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "single",
+          3,
+          1
+        ],
+        "expected": [
+          "single"
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          "w1 w2 w3 w4 w5 w6",
+          3,
+          2
+        ],
+        "expected": [
+          "w1 w2 w3",
+          "w2 w3 w4",
+          "w3 w4 w5",
+          "w4 w5 w6"
+        ],
         "hidden": true
       }
     ]
@@ -1885,6 +3321,66 @@
           []
         ],
         "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            42
+          ]
+        ],
+        "expected": [
+          0.0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            -10,
+            0,
+            10
+          ]
+        ],
+        "expected": [
+          0.0,
+          0.5,
+          1.0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1.5,
+            2.5,
+            4.5,
+            5.5
+          ]
+        ],
+        "expected": [
+          0.0,
+          0.25,
+          0.75,
+          1.0
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            100,
+            200,
+            150,
+            125
+          ]
+        ],
+        "expected": [
+          0.0,
+          1.0,
+          0.5,
+          0.25
+        ],
         "hidden": true
       }
     ]
@@ -1999,6 +3495,143 @@
           ]
         ],
         "hidden": true
+      },
+      {
+        "input": [
+          [
+            [],
+            []
+          ]
+        ],
+        "expected": [],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                1,
+                "a"
+              ],
+              [
+                10,
+                "d"
+              ]
+            ],
+            [
+              [
+                2,
+                "b"
+              ],
+              [
+                3,
+                "c"
+              ]
+            ],
+            [
+              [
+                0,
+                "z"
+              ],
+              [
+                5,
+                "e"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            0,
+            "z"
+          ],
+          [
+            1,
+            "a"
+          ],
+          [
+            2,
+            "b"
+          ],
+          [
+            3,
+            "c"
+          ],
+          [
+            5,
+            "e"
+          ],
+          [
+            10,
+            "d"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                5,
+                "only"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            5,
+            "only"
+          ]
+        ],
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            [
+              [
+                1,
+                "x"
+              ],
+              [
+                3,
+                "y"
+              ]
+            ],
+            [
+              [
+                1,
+                "z"
+              ],
+              [
+                2,
+                "w"
+              ]
+            ]
+          ]
+        ],
+        "expected": [
+          [
+            1,
+            "x"
+          ],
+          [
+            1,
+            "z"
+          ],
+          [
+            2,
+            "w"
+          ],
+          [
+            3,
+            "y"
+          ]
+        ],
+        "hidden": true
       }
     ]
   },
@@ -2070,6 +3703,68 @@
           []
         ],
         "expected": 0,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            42
+          ]
+        ],
+        "expected": 42,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            50,
+            10,
+            30,
+            20,
+            40
+          ]
+        ],
+        "expected": 50,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            100
+          ]
+        ],
+        "expected": 19,
+        "hidden": true
+      },
+      {
+        "input": [
+          [
+            5,
+            5,
+            5,
+            5
+          ]
+        ],
+        "expected": 5,
         "hidden": true
       }
     ]

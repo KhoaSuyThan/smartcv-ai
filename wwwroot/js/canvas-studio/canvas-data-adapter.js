@@ -23,6 +23,9 @@
     'general.email': 'email@example.com',
     'general.phone': '0912 345 678',
     'general.address': 'Hà Nội, Việt Nam',
+    'general.github': 'github.com/username',
+    'general.portfolio': 'portfolio.dev',
+    'general.linkedin': 'linkedin.com/in/username',
     'general.summary': 'Tóm tắt mục tiêu nghề nghiệp, thế mạnh chuyên môn và định hướng phát triển bản thân.'
   };
 
@@ -276,6 +279,8 @@
         if (el.fillRole) runtimeEl.fillRole = el.fillRole;
         if (el.strokeRole) runtimeEl.strokeRole = el.strokeRole;
         if (el.fontRole) runtimeEl.fontRole = el.fontRole;
+        if (el.sourceBlockId !== undefined && el.sourceBlockId !== null) runtimeEl.sourceBlockId = el.sourceBlockId;
+        if (el.sourceBlockRole) runtimeEl.sourceBlockRole = el.sourceBlockRole;
 
         // Làm phẳng thuộc tính style lồng nhau nếu có
         if (el.style && typeof el.style === 'object') {
@@ -295,6 +300,7 @@
           if (el.style.letterSpacing !== undefined) runtimeEl.letterSpacing = el.style.letterSpacing;
           if (el.style.textDecoration) runtimeEl.textDecoration = el.style.textDecoration;
           if (el.style.objectFit) runtimeEl.objectFit = el.style.objectFit;
+          if (el.style.objectPosition) runtimeEl.objectPosition = el.style.objectPosition;
         }
 
         // Bổ sung các thuộc tính khai báo phẳng trên phần tử
@@ -302,6 +308,9 @@
         if (el.iconClass) runtimeEl.iconClass = el.iconClass;
         if (el.src) runtimeEl.src = el.src;
         if (el.text !== undefined) runtimeEl.text = el.text;
+        if (Array.isArray(el.runs) && el.runs.length > 0) {
+          runtimeEl.runs = JSON.parse(JSON.stringify(el.runs));
+        }
         if (el.fontFamily && !runtimeEl.fontFamily) runtimeEl.fontFamily = el.fontFamily;
         if (el.fontSize && !runtimeEl.fontSize) runtimeEl.fontSize = el.fontSize;
         if (el.fontWeight && !runtimeEl.fontWeight) runtimeEl.fontWeight = el.fontWeight;
@@ -318,6 +327,7 @@
         if (el.strokeStyle && !runtimeEl.strokeStyle) runtimeEl.strokeStyle = el.strokeStyle;
         if (el.borderRadius !== undefined && runtimeEl.borderRadius === undefined) runtimeEl.borderRadius = el.borderRadius;
         if (el.objectFit && !runtimeEl.objectFit) runtimeEl.objectFit = el.objectFit;
+        if (el.objectPosition && !runtimeEl.objectPosition) runtimeEl.objectPosition = el.objectPosition;
 
         // Xử lý 3-state Data Binding: UserData -> Placeholder -> Empty
         if (el.binding) {
@@ -344,6 +354,20 @@
         } else if (el.isPlaceholder === true && runtimeEl.placeholder) {
           runtimeEl.text = runtimeEl.placeholder;
           runtimeEl.isPlaceholder = true;
+        }
+
+        // Chỉ giữ runs khi khớp chính xác với nội dung text sau khi bind dữ liệu (tránh lệch nếu nguồn text ngoài đã đổi)
+        if (runtimeEl.isPlaceholder || !Array.isArray(runtimeEl.runs) || runtimeEl.runs.length === 0) {
+          delete runtimeEl.runs;
+        } else {
+          const decodeRun = (s) => typeof s === 'string'
+            ? s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+            : '';
+          const joinedRuns = runtimeEl.runs.map(r => decodeRun(r?.t || '')).join('');
+          const normalizedPlain = decodeRun(runtimeEl.text || '');
+          if (joinedRuns !== normalizedPlain) {
+            delete runtimeEl.runs;
+          }
         }
 
         return runtimeEl;
@@ -417,6 +441,7 @@
         if (el.letterSpacing !== undefined) style.letterSpacing = el.letterSpacing;
         if (el.textDecoration) style.textDecoration = el.textDecoration;
         if (el.objectFit) style.objectFit = el.objectFit;
+        if (el.objectPosition) style.objectPosition = el.objectPosition;
 
         const persistedEl = {
           id: el.id,
@@ -437,6 +462,9 @@
         if (el.iconClass) persistedEl.iconClass = el.iconClass;
         if (el.src) persistedEl.src = el.src;
         if (el.text !== undefined) persistedEl.text = el.text;
+        if (!isPlaceholder && Array.isArray(el.runs) && el.runs.length > 0) {
+          persistedEl.runs = JSON.parse(JSON.stringify(el.runs));
+        }
         if (el.placeholder) persistedEl.placeholder = el.placeholder;
         if (isPlaceholder) persistedEl.isPlaceholder = true;
         if (el.groupId) persistedEl.groupId = el.groupId;
@@ -445,6 +473,8 @@
         if (el.fillRole) persistedEl.fillRole = el.fillRole;
         if (el.strokeRole) persistedEl.strokeRole = el.strokeRole;
         if (el.fontRole) persistedEl.fontRole = el.fontRole;
+        if (el.sourceBlockId !== undefined && el.sourceBlockId !== null) persistedEl.sourceBlockId = el.sourceBlockId;
+        if (el.sourceBlockRole) persistedEl.sourceBlockRole = el.sourceBlockRole;
         if (el.binding) persistedEl.binding = JSON.parse(JSON.stringify(el.binding));
 
         return persistedEl;

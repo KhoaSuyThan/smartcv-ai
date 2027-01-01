@@ -6,3 +6,5 @@ pymupdf
 python-multipart
 numpy
 edge-tts>=7.0.0
+aiohttp>=3.9.0
+httpx>=0.27.0

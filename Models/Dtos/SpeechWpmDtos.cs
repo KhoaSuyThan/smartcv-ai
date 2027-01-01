@@ -74,6 +74,9 @@ namespace DoAnCS.Models.Dtos
         public string PacingStabilityLabel { get; set; } = string.Empty;
         public string DetectedLanguageMix { get; set; } = "vi"; // "vi" | "en" | "vi-en"
         public double EnglishWordRatioPercent { get; set; }
+
+        // Chỉ số phong thái & biểu cảm đa phương thức (SMARTCV-83 — nhúng trong SpeechMetricsJson, 0 sửa DB)
+        public EmotionMetricsPayload? EmotionMetrics { get; set; }
     }
 
     /// <summary>

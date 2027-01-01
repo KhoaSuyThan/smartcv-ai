@@ -1,0 +1,566 @@
+/* ==========================================================================
+   SMARTCV ADMIN UNIFIED DESIGN SYSTEM (Đồng bộ chuẩn /TemplateAdmin)
+   Tối ưu tỷ lệ hiển thị lớn rõ dưới html { zoom: 80% } & hỗ trợ Dark Mode toàn diện
+   ========================================================================== */
+
+.scv-admin-page {
+    max-width: 1760px;
+}
+
+.scv-admin-page h1,
+.scv-admin-title {
+    color: #0f172a;
+    font-size: 1.55rem;
+}
+
+/* Dải badge thống kê & nút trên Header thoáng, dễ đọc dưới zoom 80% */
+.scv-admin-page > .d-flex .badge {
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.scv-admin-page > .d-flex .btn-sm {
+    font-size: 0.92rem;
+    padding: 0.46rem 0.95rem;
+    border-radius: 9px;
+}
+
+/* Thanh bộ lọc tìm kiếm trên các trang Admin */
+.scv-admin-page form.card .form-label {
+    font-size: 0.88rem !important;
+}
+
+.scv-admin-page form.card .form-control,
+.scv-admin-page form.card .form-select {
+    font-size: 0.95rem;
+    min-height: 41px;
+    padding: 0.45rem 0.8rem;
+    border-radius: 8px;
+}
+
+.scv-admin-page form.card .btn {
+    font-size: 0.94rem;
+    min-height: 41px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.scv-admin-row {
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.scv-admin-row:hover {
+    background-color: #f8fafc;
+}
+
+/* Khung thu nhỏ A4 (56x80px) cho Mẫu CV trực tuyến & Mẫu CV Vue */
+.scv-admin-thumb-a4 {
+    width: 56px;
+    height: 80px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    flex-shrink: 0;
+}
+
+.scv-admin-thumb-a4 img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* Hộp Logo Công ty / Tin tuyển dụng (48x48px) */
+.scv-admin-logo-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    padding: 5px;
+}
+
+.scv-admin-logo-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Avatar tròn chữ cái đầu cho Người dùng / Yêu cầu nâng cấp */
+.scv-admin-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.96rem;
+    flex-shrink: 0;
+}
+
+/* Nhãn trung tính & Thanh phân trang đáy bảng */
+.scv-admin-neutral-badge {
+    background-color: #f8fafc;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-weight: 600;
+}
+
+.scv-admin-pagination-bar {
+    background-color: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    font-size: 0.92rem;
+}
+
+/* Bảng phẳng chuẩn: cỡ chữ rõ ràng, đệm dòng thoáng */
+.scv-admin-table thead th {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
+    padding: 0.88rem 0.95rem;
+}
+
+.scv-admin-table tbody td {
+    font-size: 0.95rem;
+    padding: 0.85rem 0.95rem;
+}
+
+.scv-admin-table tbody td .small,
+.scv-admin-table tbody td small {
+    font-size: 0.86rem;
+}
+
+.scv-admin-table .btn-group-sm > .btn,
+.scv-admin-table .btn-sm {
+    font-size: 0.86rem;
+    padding: 0.34rem 0.68rem;
+}
+
+/* ==========================================================================
+   MODAL CHI TIẾT / CHỈNH SỬA 2 BƯỚC (PHÓNG TO CÂN ĐỐI DƯỚI ZOOM 80%)
+   ========================================================================== */
+.scv-admin-modal .modal-dialog {
+    --bs-modal-width: min(680px, 94vw);
+    max-width: var(--bs-modal-width);
+}
+
+.scv-admin-modal .modal-dialog.modal-lg {
+    --bs-modal-width: min(1140px, 94vw);
+    max-width: var(--bs-modal-width);
+}
+
+.scv-admin-modal .modal-dialog.modal-xl {
+    --bs-modal-width: min(1420px, 95vw);
+    max-width: var(--bs-modal-width);
+}
+
+.scv-admin-modal .modal-header {
+    padding: 1.15rem 1.65rem !important;
+    background-color: #f8fafc;
+}
+
+.scv-admin-modal .modal-title {
+    font-size: 1.25rem !important;
+    line-height: 1.35;
+    color: #0f172a;
+}
+
+.scv-admin-modal .modal-header .badge {
+    font-size: 0.85rem;
+    padding: 0.38rem 0.75rem;
+}
+
+.scv-admin-modal .modal-header small {
+    font-size: 0.92rem;
+}
+
+.scv-admin-modal .modal-body:not(.p-0) {
+    padding: 1.45rem 1.65rem !important;
+    font-size: 0.98rem;
+}
+
+/* Cột form bên phải của Modal 2 cột (TemplateAdmin & VueTemplates) */
+.scv-admin-modal .modal-body.p-0 .col-lg-7 {
+    padding: 1.45rem 1.65rem !important;
+}
+
+.scv-admin-modal .modal-body .row.g-2 {
+    --bs-gutter-x: 1.15rem;
+    --bs-gutter-y: 1rem;
+}
+
+/* Khối thông tin tóm tắt ở đầu Modal 2 bước */
+.scv-admin-detail-box {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.05rem 1.35rem;
+    font-size: 0.95rem;
+}
+
+.scv-admin-detail-box .row.small,
+.scv-admin-detail-box .small {
+    font-size: 0.95rem !important;
+}
+
+.scv-admin-detail-box .text-muted.d-block {
+    font-size: 0.85rem;
+    margin-bottom: 0.2rem;
+}
+
+.scv-admin-detail-box strong,
+.scv-admin-detail-box a,
+.scv-admin-detail-box code {
+    font-size: 1.02rem;
+}
+
+.scv-admin-modal-preview-col {
+    background: #f1f5f9;
+    border-right: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1.35rem 1.4rem;
+}
+
+.scv-admin-modal .form-label {
+    margin-bottom: 0.38rem;
+    font-size: 0.94rem !important;
+    font-weight: 600;
+    color: #334155;
+}
+
+/* Toàn bộ ô nhập liệu trong Modal được nâng lên kích thước chuẩn, rõ chữ */
+.scv-admin-modal .form-control:not(.form-control-color),
+.scv-admin-modal .form-select {
+    font-size: 0.98rem !important;
+    padding: 0.58rem 0.9rem !important;
+    min-height: 44px;
+    border-radius: 9px;
+}
+
+.scv-admin-modal .form-control.form-control-color {
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0.25rem !important;
+    border-radius: 9px 0 0 9px;
+}
+
+.scv-admin-modal textarea.form-control {
+    min-height: 120px;
+    line-height: 1.55;
+}
+
+/* Light Mode: phân biệt nhẹ nhàng giữa Chế độ xem (disabled) và Chế độ sửa */
+.scv-admin-modal .form-control:disabled,
+.scv-admin-modal .form-select:disabled {
+    background-color: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #0f172a;
+    opacity: 1;
+}
+
+.scv-admin-modal .form-check-label {
+    font-size: 0.95rem !important;
+}
+
+.scv-admin-modal .modal-footer {
+    padding: 1.05rem 1.65rem !important;
+    background-color: #f8fafc;
+}
+
+.scv-admin-modal .modal-footer .btn {
+    font-size: 0.96rem !important;
+    padding: 0.52rem 1.25rem !important;
+    border-radius: 9px;
+    font-weight: 600;
+}
+
+/* Toast thông báo nổi góc dưới phải dùng chung toàn bộ Admin */
+.scv-admin-toast-host {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 1095;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.scv-admin-toast {
+    min-width: 290px;
+    max-width: 460px;
+    padding: 12px 16px;
+    border-radius: 11px;
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #ffffff;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.scv-admin-toast.show {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.scv-admin-toast.is-success { background: #059669; }
+.scv-admin-toast.is-danger  { background: #dc2626; }
+.scv-admin-toast.is-warning { background: #d97706; }
+.scv-admin-toast.is-info    { background: #2563eb; }
+
+/* ==========================================================================
+   DARK MODE TOÀN DIỆN ([data-bs-theme="dark"])
+   Khắc phục triệt để xung đột màu input từ site.css & đồng bộ Navy Slate
+   ========================================================================== */
+[data-bs-theme="dark"] #adminSidebar.offcanvas {
+    background-color: #1e293b !important;
+    color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page h1,
+[data-bs-theme="dark"] .scv-admin-title,
+[data-bs-theme="dark"] .scv-admin-item-title,
+[data-bs-theme="dark"] .scv-admin-modal .modal-title {
+    color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .card {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .card-header {
+    background-color: #162033 !important;
+    border-bottom-color: #334155 !important;
+    color: #f8fafc;
+}
+
+/* Đồng bộ bảng Bootstrap 5 sang Navy Slate (xóa màu xám #212529 mặc định) */
+[data-bs-theme="dark"] .scv-admin-table {
+    --bs-table-bg: #1e293b;
+    --bs-table-color: #e2e8f0;
+    --bs-table-border-color: #334155;
+    --bs-table-striped-bg: #162033;
+    --bs-table-striped-color: #f8fafc;
+    --bs-table-hover-bg: rgba(59, 130, 246, 0.14);
+    --bs-table-hover-color: #f8fafc;
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+[data-bs-theme="dark"] .scv-admin-table thead,
+[data-bs-theme="dark"] .scv-admin-table thead.table-light th {
+    background-color: #0f172a !important;
+    color: #cbd5e1 !important;
+    border-bottom-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-table tbody td {
+    background-color: transparent;
+    border-bottom-color: #293548;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .scv-admin-row:hover,
+[data-bs-theme="dark"] .scv-admin-row:hover td {
+    background-color: rgba(59, 130, 246, 0.13) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-thumb-a4 {
+    border-color: #475569;
+    background-color: #ffffff;
+}
+
+/* Giữ nền sáng dịu cho hộp logo để các logo doanh nghiệp chữ tối không bị chìm */
+[data-bs-theme="dark"] .scv-admin-logo-box {
+    border-color: #475569;
+    background-color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .scv-admin-logo-box i {
+    color: #475569 !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-neutral-badge {
+    background-color: #0f172a !important;
+    color: #e2e8f0 !important;
+    border-color: #334155 !important;
+}
+
+/* Tương phản cao cho toàn bộ nhóm badge bg-*-subtle trên nền tối */
+[data-bs-theme="dark"] .scv-admin-page .bg-primary-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-primary-subtle {
+    background-color: rgba(59, 130, 246, 0.2) !important;
+    color: #93c5fd !important;
+    border-color: rgba(96, 165, 250, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .bg-success-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-success-subtle {
+    background-color: rgba(34, 197, 94, 0.2) !important;
+    color: #86efac !important;
+    border-color: rgba(74, 222, 128, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .bg-warning-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-warning-subtle {
+    background-color: rgba(245, 158, 11, 0.2) !important;
+    color: #fcd34d !important;
+    border-color: rgba(251, 191, 36, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .bg-danger-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-danger-subtle {
+    background-color: rgba(239, 68, 68, 0.2) !important;
+    color: #fca5a5 !important;
+    border-color: rgba(248, 113, 113, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .bg-info-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-info-subtle {
+    background-color: rgba(6, 182, 212, 0.2) !important;
+    color: #67e8f9 !important;
+    border-color: rgba(34, 211, 238, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page .bg-secondary-subtle,
+[data-bs-theme="dark"] .scv-admin-modal .bg-secondary-subtle {
+    background-color: rgba(148, 163, 184, 0.16) !important;
+    color: #cbd5e1 !important;
+    border-color: rgba(148, 163, 184, 0.32) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page code,
+[data-bs-theme="dark"] .scv-admin-modal code {
+    color: #93c5fd !important;
+}
+
+/* Thanh phân trang Dark Mode */
+[data-bs-theme="dark"] .scv-admin-pagination-bar {
+    background-color: #162033 !important;
+    border-top-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-pagination-bar .page-link {
+    background-color: #0f172a;
+    border-color: #334155;
+    color: #cbd5e1;
+}
+
+[data-bs-theme="dark"] .scv-admin-pagination-bar .page-link:hover {
+    background-color: #1e293b;
+    border-color: #475569;
+    color: #93c5fd;
+}
+
+[data-bs-theme="dark"] .scv-admin-pagination-bar .page-item.active .page-link {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+}
+
+[data-bs-theme="dark"] .scv-admin-pagination-bar .page-item.disabled .page-link {
+    background-color: rgba(15, 23, 42, 0.5);
+    border-color: #263248;
+    color: #64748b;
+}
+
+/* Bề mặt Modal, Header, Footer và Form Controls trong Dark Mode */
+[data-bs-theme="dark"] .scv-admin-modal .modal-content {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    color: #f8fafc !important;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65) !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-modal .modal-header,
+[data-bs-theme="dark"] .scv-admin-modal .modal-footer {
+    background-color: #162033 !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-modal .btn-close,
+[data-bs-theme="dark"] .scv-admin-page .btn-close,
+[data-bs-theme="dark"] #adminSidebar .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-bs-theme="dark"] .scv-admin-detail-box,
+[data-bs-theme="dark"] .scv-admin-modal-preview-col {
+    background-color: #0f172a !important;
+    border-color: #334155 !important;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .scv-admin-modal .form-label {
+    color: #cbd5e1 !important;
+}
+
+/* Ô nhập liệu đang bật (Thanh lọc & Chế độ chỉnh sửa): tách nổi rõ trên nền #1e293b */
+[data-bs-theme="dark"] .scv-admin-page form.card input.form-control:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-page form.card select.form-select:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-page input.form-control:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-page select.form-select:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-page textarea.form-control:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-modal input.form-control:not(:disabled):not([readonly]),
+[data-bs-theme="dark"] .scv-admin-modal select.form-select:not(:disabled),
+[data-bs-theme="dark"] .scv-admin-modal textarea.form-control:not(:disabled):not([readonly]) {
+    background-color: #0b1324 !important;
+    border-color: #475569 !important;
+    color: #f8fafc !important;
+}
+
+[data-bs-theme="dark"] .scv-admin-page input.form-control:focus,
+[data-bs-theme="dark"] .scv-admin-page select.form-select:focus,
+[data-bs-theme="dark"] .scv-admin-page textarea.form-control:focus,
+[data-bs-theme="dark"] .scv-admin-modal input.form-control:focus,
+[data-bs-theme="dark"] .scv-admin-modal select.form-select:focus,
+[data-bs-theme="dark"] .scv-admin-modal textarea.form-control:focus {
+    background-color: #0b1324 !important;
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
+    color: #ffffff !important;
+}
+
+/* Ô nhập liệu ở Bước 1 - Chế độ xem (:disabled / [readonly]): nền chìm dịu, chữ sáng rõ */
+[data-bs-theme="dark"] .scv-admin-modal input.form-control:disabled,
+[data-bs-theme="dark"] .scv-admin-modal input.form-control[readonly],
+[data-bs-theme="dark"] .scv-admin-modal select.form-select:disabled,
+[data-bs-theme="dark"] .scv-admin-modal textarea.form-control:disabled,
+[data-bs-theme="dark"] .scv-admin-modal textarea.form-control[readonly] {
+    background-color: #131c2e !important;
+    border-color: #293548 !important;
+    color: #e2e8f0 !important;
+    -webkit-text-fill-color: #e2e8f0 !important;
+    opacity: 1 !important;
+}
+
+@media (max-width: 991.98px) {
+    .scv-admin-modal-preview-col {
+        border-right: none;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    [data-bs-theme="dark"] .scv-admin-modal-preview-col {
+        border-bottom-color: #334155;
+    }
+}

@@ -29,6 +29,17 @@
         "Chi",
         2900
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Khoa",
+        4100
+      ],
+      [
+        "My",
+        3100
+      ]
     ]
   },
   {
@@ -69,6 +80,29 @@
         "Sales",
         2
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Data",
+        2
+      ],
+      [
+        "Engineering",
+        3
+      ],
+      [
+        "Legal",
+        0
+      ],
+      [
+        "Operations",
+        1
+      ],
+      [
+        "Product",
+        3
+      ]
     ]
   },
   {
@@ -105,6 +139,21 @@
         "Nam",
         300
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "Bao",
+        3500
+      ],
+      [
+        "Khang",
+        800
+      ],
+      [
+        "Chau",
+        600
+      ]
     ]
   },
   {
@@ -131,6 +180,13 @@
       [
         4,
         "Oanh"
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        14,
+        "Ha"
       ]
     ]
   },
@@ -162,6 +218,17 @@
       [
         "Sales",
         2500.0
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Engineering",
+        3200
+      ],
+      [
+        "Product",
+        3033
       ]
     ]
   },
@@ -196,6 +263,24 @@
         "Frontend Vue",
         "TechViet",
         2000
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "ML Engineer",
+        "GammaAI",
+        4200
+      ],
+      [
+        "Security Lead",
+        "GammaAI",
+        3900
+      ],
+      [
+        "Senior Backend",
+        "AlphaTech",
+        3600
       ]
     ]
   },
@@ -234,6 +319,29 @@
       [
         "Huy",
         "Giang"
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "My",
+        "Khoa"
+      ],
+      [
+        "Phuc",
+        "Khoa"
+      ],
+      [
+        "Son",
+        "Quynh"
+      ],
+      [
+        "Tam",
+        "Quynh"
+      ],
+      [
+        "Vu",
+        "Uyen"
       ]
     ]
   },
@@ -274,6 +382,24 @@
         2,
         88
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "ML Engineer",
+        3,
+        97
+      ],
+      [
+        "Senior Backend",
+        2,
+        92
+      ],
+      [
+        "Data Analyst",
+        1,
+        86
+      ]
     ]
   },
   {
@@ -309,6 +435,29 @@
         "Binh",
         2600
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Khoa",
+        4100
+      ],
+      [
+        "Tam",
+        3300
+      ],
+      [
+        "My",
+        3100
+      ],
+      [
+        "Quynh",
+        2900
+      ],
+      [
+        "Son",
+        2900
+      ]
     ]
   },
   {
@@ -335,6 +484,17 @@
         "Huy",
         2500
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Son",
+        2900
+      ],
+      [
+        "Tam",
+        3300
+      ]
     ]
   },
   {
@@ -359,6 +519,12 @@
     "expectedRows": [
       [
         2900
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        3300
       ]
     ]
   },
@@ -386,6 +552,17 @@
       [
         "Lan",
         3
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "Bao",
+        3
+      ],
+      [
+        "Khang",
+        2
       ]
     ]
   },
@@ -422,6 +599,25 @@
       [
         "2026-03",
         200
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "2026-04",
+        1800
+      ],
+      [
+        "2026-05",
+        1500
+      ],
+      [
+        "2026-06",
+        1300
+      ],
+      [
+        "2026-07",
+        300
       ]
     ]
   },
@@ -490,6 +686,63 @@
         2500,
         1
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Data",
+        "Uyen",
+        2600,
+        1
+      ],
+      [
+        "Data",
+        "Vu",
+        1900,
+        2
+      ],
+      [
+        "Engineering",
+        "Khoa",
+        4100,
+        1
+      ],
+      [
+        "Engineering",
+        "My",
+        3100,
+        2
+      ],
+      [
+        "Engineering",
+        "Phuc",
+        2400,
+        3
+      ],
+      [
+        "Operations",
+        "Yen",
+        1700,
+        1
+      ],
+      [
+        "Product",
+        "Tam",
+        3300,
+        1
+      ],
+      [
+        "Product",
+        "Quynh",
+        2900,
+        2
+      ],
+      [
+        "Product",
+        "Son",
+        2900,
+        2
+      ]
     ]
   },
   {
@@ -523,6 +776,24 @@
         "Dung",
         2,
         2100
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Khoa",
+        1,
+        4100
+      ],
+      [
+        "Tam",
+        2,
+        3300
+      ],
+      [
+        "Uyen",
+        3,
+        2600
       ]
     ]
   },
@@ -559,6 +830,21 @@
         "Mid",
         3
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Entry",
+        2
+      ],
+      [
+        "High",
+        5
+      ],
+      [
+        "Mid",
+        2
+      ]
     ]
   },
   {
@@ -589,6 +875,25 @@
       [
         "HN",
         900
+      ],
+      [
+        "DN",
+        0
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "HCM",
+        4300
+      ],
+      [
+        "HN",
+        600
+      ],
+      [
+        "CT",
+        0
       ],
       [
         "DN",
@@ -633,6 +938,24 @@
         "Khoa",
         88
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "ML Engineer",
+        "Trang",
+        97
+      ],
+      [
+        "Senior Backend",
+        "Minh",
+        92
+      ],
+      [
+        "Data Analyst",
+        "Linh",
+        86
+      ]
     ]
   },
   {
@@ -657,6 +980,12 @@
     "expectedRows": [
       [
         83.33
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        75
       ]
     ]
   },
@@ -713,6 +1042,45 @@
         200,
         2600
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        201,
+        "2026-04-05",
+        1200,
+        1200
+      ],
+      [
+        204,
+        "2026-04-18",
+        600,
+        1800
+      ],
+      [
+        202,
+        "2026-05-11",
+        1500,
+        3300
+      ],
+      [
+        203,
+        "2026-06-02",
+        800,
+        4100
+      ],
+      [
+        207,
+        "2026-06-15",
+        500,
+        4600
+      ],
+      [
+        208,
+        "2026-07-01",
+        300,
+        4900
+      ]
     ]
   },
   {
@@ -767,6 +1135,49 @@
         "Sales",
         "Huy",
         2500
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Data",
+        "Uyen",
+        2600
+      ],
+      [
+        "Data",
+        "Vu",
+        1900
+      ],
+      [
+        "Engineering",
+        "Khoa",
+        4100
+      ],
+      [
+        "Engineering",
+        "My",
+        3100
+      ],
+      [
+        "Operations",
+        "Yen",
+        1700
+      ],
+      [
+        "Product",
+        "Tam",
+        3300
+      ],
+      [
+        "Product",
+        "Quynh",
+        2900
+      ],
+      [
+        "Product",
+        "Son",
+        2900
       ]
     ]
   },
@@ -823,6 +1234,45 @@
         300,
         null
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        11,
+        201,
+        1200,
+        null
+      ],
+      [
+        11,
+        202,
+        1500,
+        300
+      ],
+      [
+        11,
+        203,
+        800,
+        -700
+      ],
+      [
+        12,
+        204,
+        600,
+        null
+      ],
+      [
+        15,
+        207,
+        500,
+        null
+      ],
+      [
+        15,
+        208,
+        300,
+        -200
+      ]
     ]
   },
   {
@@ -851,6 +1301,13 @@
         "CloudVN",
         88.5
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "GammaAI",
+        89.7
+      ]
     ]
   },
   {
@@ -878,6 +1335,14 @@
       [
         3,
         2500,
+        2
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        2,
+        2900,
         2
       ]
     ]
@@ -920,6 +1385,24 @@
         300,
         11.5
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "Bao",
+        3500,
+        71.4
+      ],
+      [
+        "Khang",
+        800,
+        16.3
+      ],
+      [
+        "Chau",
+        600,
+        12.2
+      ]
     ]
   },
   {
@@ -946,6 +1429,17 @@
       [
         13,
         "QA Engineer"
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        22,
+        "DevOps Engineer"
+      ],
+      [
+        25,
+        "Security Lead"
       ]
     ]
   },
@@ -987,6 +1481,29 @@
         2,
         0
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "AlphaTech",
+        1,
+        1
+      ],
+      [
+        "BetaCloud",
+        1,
+        0
+      ],
+      [
+        "DeltaSoft",
+        0,
+        0
+      ],
+      [
+        "GammaAI",
+        2,
+        0
+      ]
     ]
   },
   {
@@ -1021,6 +1538,25 @@
       ],
       [
         "FinSoft",
+        0
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE companies (company_id INT, company_name TEXT, city TEXT);\nCREATE TABLE jobs (job_id INT, company_id INT, title TEXT, salary_max INT, is_active INT);\nCREATE TABLE applications (app_id INT, job_id INT, candidate_name TEXT, score INT);\nINSERT INTO companies VALUES\n  (1,'AlphaTech','HCM'),\n  (2,'BetaCloud','HN'),\n  (3,'GammaAI','HCM'),\n  (4,'DeltaSoft','DN');\nINSERT INTO jobs VALUES\n  (21,1,'Senior Backend',3600,1),\n  (22,1,'DevOps Engineer',2800,0),\n  (23,2,'Data Analyst',2200,1),\n  (24,3,'ML Engineer',4200,1),\n  (25,3,'Security Lead',3900,1);\nINSERT INTO applications VALUES\n  (301,21,'Minh',92),\n  (302,21,'Tuan',78),\n  (303,23,'Linh',86),\n  (304,24,'Trang',97),\n  (305,24,'Hieu',89),\n  (306,24,'Phat',83);\n",
+    "hiddenExpectedRows": [
+      [
+        "GammaAI",
+        2
+      ],
+      [
+        "AlphaTech",
+        1
+      ],
+      [
+        "BetaCloud",
+        1
+      ],
+      [
+        "DeltaSoft",
         0
       ]
     ]
@@ -1090,6 +1626,63 @@
         2500,
         2500
       ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE departments (dept_id INT, dept_name TEXT);\nCREATE TABLE employees (emp_id INT, full_name TEXT, dept_id INT, salary INT, manager_id INT, hire_year INT);\nINSERT INTO departments VALUES (1,'Engineering'),(2,'Product'),(3,'Data'),(4,'Operations'),(5,'Legal');\nINSERT INTO employees VALUES\n  (10,'Khoa',1,4100,NULL,2020),\n  (11,'My',1,3100,10,2021),\n  (12,'Phuc',1,2400,10,2023),\n  (13,'Quynh',2,2900,NULL,2020),\n  (14,'Son',2,2900,13,2022),\n  (15,'Tam',2,3300,13,2023),\n  (16,'Uyen',3,2600,NULL,2021),\n  (17,'Vu',3,1900,16,2024),\n  (18,'Yen',4,1700,NULL,2022);\n",
+    "hiddenExpectedRows": [
+      [
+        "Khoa",
+        1,
+        4100,
+        3200
+      ],
+      [
+        "My",
+        1,
+        3100,
+        3200
+      ],
+      [
+        "Phuc",
+        1,
+        2400,
+        3200
+      ],
+      [
+        "Tam",
+        2,
+        3300,
+        3033.3
+      ],
+      [
+        "Quynh",
+        2,
+        2900,
+        3033.3
+      ],
+      [
+        "Son",
+        2,
+        2900,
+        3033.3
+      ],
+      [
+        "Uyen",
+        3,
+        2600,
+        2250
+      ],
+      [
+        "Vu",
+        3,
+        1900,
+        2250
+      ],
+      [
+        "Yen",
+        4,
+        1700,
+        1700
+      ]
     ]
   },
   {
@@ -1117,6 +1710,13 @@
       [
         "Lan",
         1400
+      ]
+    ],
+    "hiddenSetupSql": "\nCREATE TABLE customers (customer_id INT, name TEXT, city TEXT);\nCREATE TABLE orders (order_id INT, customer_id INT, amount INT, status TEXT, order_date TEXT);\nINSERT INTO customers VALUES\n  (11,'Bao','HCM'),\n  (12,'Chau','HN'),\n  (13,'Dat','DN'),\n  (14,'Ha','CT'),\n  (15,'Khang','HCM');\nINSERT INTO orders VALUES\n  (201,11,1200,'PAID','2026-04-05'),\n  (202,11,1500,'PAID','2026-05-11'),\n  (203,11,800,'PAID','2026-06-02'),\n  (204,12,600,'PAID','2026-04-18'),\n  (205,12,400,'CANCELLED','2026-05-03'),\n  (206,13,900,'PENDING','2026-05-20'),\n  (207,15,500,'PAID','2026-06-15'),\n  (208,15,300,'PAID','2026-07-01');\n",
+    "hiddenExpectedRows": [
+      [
+        "Bao",
+        3500
       ]
     ]
   }

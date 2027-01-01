@@ -828,10 +828,37 @@
       return page.elements.filter(el => ids.includes(el.id) && !el.isLocked && (!filterType || el.type === filterType));
     }
 
-    // 2. Định dạng Văn bản (Hỗ trợ Bulk Edit đồng loạt cho đa lựa chọn): Bold, Italic, Underline, Chữ hoa/thường
+    // Ngăn các nút định dạng văn bản làm mất vùng bôi đen khi đang sửa chữ inline (contenteditable)
+    ['btnBold', 'btnItalic', 'btnUnderline', 'btnToggleTextCase', 'btnFontSizeDec', 'btnFontSizeInc', 'btnOpenTextColorPopover'].forEach(btnId => {
+      const b = document.getElementById(btnId);
+      if (b) {
+        b.addEventListener('mousedown', (e) => {
+          if (typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+            e.preventDefault();
+          }
+        });
+      }
+    });
+
+    ['toolbarColorPopover', 'colorToolbarPopover'].forEach(popId => {
+      const pop = document.getElementById(popId);
+      if (pop) {
+        pop.addEventListener('mousedown', (e) => {
+          if (e.target && (e.target.id === 'toolbarColorHexInput' || e.target.id === 'colorPopoverHexInput')) return;
+          if (typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+            e.preventDefault();
+          }
+        });
+      }
+    });
+
+    // 2. Định dạng Văn bản (Hỗ trợ cả vùng bôi đen cục bộ trong đoạn lẫn Bulk Edit cho đa lựa chọn): Bold, Italic, Underline, Chữ hoa/thường
     const btnBold = document.getElementById('btnBold');
     if (btnBold) {
       btnBold.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'fontWeight')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allBold = texts.every(el => el.fontWeight === 'bold' || el.fontWeight === '700');
@@ -842,6 +869,9 @@
     const btnItalic = document.getElementById('btnItalic');
     if (btnItalic) {
       btnItalic.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'fontStyle')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allItalic = texts.every(el => el.fontStyle === 'italic');
@@ -852,6 +882,9 @@
     const btnUnderline = document.getElementById('btnUnderline');
     if (btnUnderline) {
       btnUnderline.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('toggle', 'textDecoration')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text');
         if (texts.length === 0) return;
         const allUnder = texts.every(el => el.textDecoration === 'underline');
@@ -859,14 +892,18 @@
       });
     }
 
-    // 2.1. Chuyển đổi chữ HOA / Viết Hoa Đầu Từ / Câu thường (Aa — hỗ trợ cả 1 & nhiều text)
+    // 2.1. Chuyển đổi chữ HOA / Viết Hoa Đầu Từ / Câu thường (Aa — hỗ trợ đoạn bôi đen cục bộ, 1 & nhiều text)
     const btnToggleCase = document.getElementById('btnToggleTextCase');
     if (btnToggleCase) {
       btnToggleCase.addEventListener('click', () => {
+        if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('case')) {
+          return;
+        }
         const texts = getEditableSelectedElements('text').filter(el => (el.text || '').trim().length > 0);
         if (texts.length === 0) return;
 
         const beforeSnap = takeSnapshot();
+        const rt = window.StudioRichText;
         const toTitleCase = (s) => s.replace(/(^|[\s\n•\-])(\S)/g, (m, p1, p2) => p1 + p2.toUpperCase());
         const toSentenceCase = (s) => {
           const lower = s.toLowerCase();
@@ -875,26 +912,34 @@
 
         texts.forEach(el => {
           const raw = el.text || '';
-          const isAllUpper = raw === raw.toUpperCase() && raw !== raw.toLowerCase();
-          let nextText;
-          if (!isAllUpper && raw !== toTitleCase(raw.toLowerCase())) {
-            nextText = raw.toUpperCase();
-          } else if (isAllUpper) {
-            nextText = toTitleCase(raw.toLowerCase());
+          if (rt && typeof rt.hasValidRuns === 'function' && rt.hasValidRuns(el) && typeof rt.transformCaseInRange === 'function') {
+            rt.transformCaseInRange(el, 0, raw.length);
           } else {
-            nextText = toSentenceCase(raw);
+            const isAllUpper = raw === raw.toUpperCase() && raw !== raw.toLowerCase();
+            let nextText;
+            if (!isAllUpper && raw !== toTitleCase(raw.toLowerCase())) {
+              nextText = raw.toUpperCase();
+            } else if (isAllUpper) {
+              nextText = toTitleCase(raw.toLowerCase());
+            } else {
+              nextText = toSentenceCase(raw);
+            }
+            el.text = nextText;
           }
 
-          el.text = nextText;
           el.isPlaceholder = false;
           const node = document.getElementById(`node_${el.id}`);
           if (node) {
-            node.textContent = nextText;
+            if (rt && typeof rt.renderElementContent === 'function') {
+              rt.renderElementContent(node, el);
+            } else {
+              node.textContent = el.text;
+            }
             node.classList.remove('is-placeholder-node');
           }
           if (el.binding?.target && window.CanvasDataAdapter?.setNestedValue) {
             const wrapper = { general: appState.generalData, sections: appState.sectionsData };
-            window.CanvasDataAdapter.setNestedValue(wrapper, el.binding.target, nextText);
+            window.CanvasDataAdapter.setNestedValue(wrapper, el.binding.target, el.text);
             appState.generalData = wrapper.general;
             appState.sectionsData = wrapper.sections;
           }
@@ -925,7 +970,14 @@
       inputTextColor.addEventListener('focus', () => { if (!colorEditSnap) colorEditSnap = takeSnapshot(); });
       inputTextColor.addEventListener('input', (e) => {
         if (!colorEditSnap) colorEditSnap = takeSnapshot();
-        applyFormattingToSelected('color', e.target.value, { skipUndo: true });
+        const hasInline = typeof Studio.getActiveInlineRange === 'function' && !!Studio.getActiveInlineRange();
+        if (hasInline && typeof Studio.applyInlineRangeAction === 'function') {
+          const typingHex = document.activeElement &&
+            (document.activeElement.id === 'toolbarColorHexInput' || document.activeElement.id === 'colorPopoverHexInput');
+          Studio.applyInlineRangeAction('style', 'color', e.target.value, { skipUndo: true, keepExternalFocus: typingHex });
+        } else {
+          applyFormattingToSelected('color', e.target.value, { skipUndo: true });
+        }
         if (barTextColor) barTextColor.style.background = e.target.value;
       });
       inputTextColor.addEventListener('change', () => {
@@ -1495,8 +1547,10 @@
           el.textAlign = 'left';
           el.color = baseColor;
           el.backgroundColor = 'transparent';
+          delete el.runs;
           const node = document.getElementById(`node_${el.id}`);
           if (node) {
+            node.textContent = el.text || '';
             node.style.fontFamily = baseFont;
             node.style.fontWeight = 'normal';
             node.style.fontStyle = 'normal';
@@ -1675,6 +1729,14 @@
       el[actualProp] = value;
       changedAny = true;
 
+      // Khi chỉnh định dạng cho CẢ KHUNG chữ -> xóa override cùng thuộc tính trong el.runs (giữ các thuộc tính cục bộ khác)
+      const rt = window.StudioRichText;
+      const clearedInlineOverride = el.type === 'text' && Array.isArray(el.runs) && el.runs.length > 0 &&
+        ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecoration', 'color'].includes(actualProp);
+      if (clearedInlineOverride && rt && typeof rt.clearStyleOverrideInRuns === 'function') {
+        rt.clearStyleOverrideInRuns(el, actualProp);
+      }
+
       const node = document.getElementById(`node_${el.id}`);
       if (node) {
         if (actualProp === 'fontFamily') node.style.fontFamily = value;
@@ -1691,6 +1753,9 @@
             const iconEl = node.querySelector('i');
             if (iconEl) iconEl.style.color = value;
           }
+        }
+        if (clearedInlineOverride && rt && typeof rt.renderElementContent === 'function') {
+          rt.renderElementContent(node, el);
         }
         if (actualProp === 'fill' || actualProp === 'backgroundColor') {
           const isGrad = typeof value === 'string' && value.includes('gradient(');
@@ -1788,9 +1853,19 @@
     const selectFontSidebar = document.getElementById('selectFontFamilySidebar');
 
     if (el.type === 'text') {
-      if (selectFont && el.fontFamily) selectFont.value = el.fontFamily;
+      // Nếu đang đặt con trỏ hoặc bôi đen bên trong đoạn văn bản -> hiển thị định dạng tại đúng vị trí đó
+      const rt = window.StudioRichText;
+      const inlineSel = appState.inlineSelection && appState.inlineSelection.elementId === el.id
+        ? appState.inlineSelection
+        : null;
+      const rangeFmt = (inlineSel && rt && typeof rt.getRangeFormatState === 'function')
+        ? rt.getRangeFormatState(el, inlineSel.start, inlineSel.end)
+        : null;
 
-      const fs = el.fontSize || 12;
+      const displayFont = rangeFmt?.fontFamily || el.fontFamily;
+      if (selectFont && displayFont) selectFont.value = displayFont;
+
+      const fs = rangeFmt?.fontSize || el.fontSize || 12;
       if (selectSize) {
         const fsStr = Math.round(fs).toString();
         let hasOpt = Array.from(selectSize.options).some(o => o.value === fsStr);
@@ -1823,18 +1898,19 @@
       if (sliderLetterS) sliderLetterS.value = ls;
       if (inputLetterSNum) inputLetterSNum.value = ls;
 
-      if (btnBold) btnBold.classList.toggle('active', el.fontWeight === 'bold' || el.fontWeight === '700');
-      if (btnItalic) btnItalic.classList.toggle('active', el.fontStyle === 'italic');
-      if (btnUnderline) btnUnderline.classList.toggle('active', el.textDecoration === 'underline');
+      if (btnBold) btnBold.classList.toggle('active', rangeFmt ? rangeFmt.isBold : (el.fontWeight === 'bold' || el.fontWeight === '700'));
+      if (btnItalic) btnItalic.classList.toggle('active', rangeFmt ? rangeFmt.isItalic : (el.fontStyle === 'italic'));
+      if (btnUnderline) btnUnderline.classList.toggle('active', rangeFmt ? rangeFmt.isUnderline : (el.textDecoration === 'underline'));
 
       const curAlign = (el.textAlign || 'left').toLowerCase();
       Object.entries(alignBtns).forEach(([k, b]) => {
         if (b) b.classList.toggle('active', k === curAlign);
       });
 
-      if (el.color && el.color.startsWith('#')) {
-        if (barTextColor) barTextColor.style.background = el.color;
-        if (inputTextColor) inputTextColor.value = el.color;
+      const displayColor = rangeFmt?.color || el.color;
+      if (displayColor && displayColor.startsWith('#')) {
+        if (barTextColor) barTextColor.style.background = displayColor;
+        if (inputTextColor) inputTextColor.value = displayColor;
       }
       if (el.backgroundColor && el.backgroundColor !== 'transparent') {
         if (barBgColor) {
@@ -1986,6 +2062,7 @@
       layout: 'Bố cục & Quản lý Trang',
       templates: 'Đổi mẫu giao diện',
       ai: 'Trợ lý AI & Độ hoàn thiện CV',
+      vault: 'Kho cá nhân',
       layers: 'Thuộc tính phần tử'
     };
 
@@ -2027,9 +2104,14 @@
           syncInspectorWithSelectedElement();
         } else if (tabTarget === 'templates') {
           renderSidebarTemplates();
+        } else if (tabTarget === 'vault' && typeof Studio.refreshVaultTab === 'function') {
+          Studio.refreshVaultTab();
         }
       });
     });
+
+    // Đồng bộ trạng thái ẩn/hiện tab Thuộc tính ngay khi khởi tạo thanh bên
+    togglePropertiesTabVisibility(Boolean(getSelectedElement()));
 
     // 2. Nút Thu gọn / Mở rộng panel (đồng bộ hoàn toàn giữa <, > và Rail tabs chuẩn Canva)
     const btnToggle = document.getElementById('btnCollapseSidebar');
@@ -2063,6 +2145,157 @@
     if (btnExpandRail) {
       btnExpandRail.addEventListener('click', () => {
         setSidebarCollapsed(false);
+      });
+    }
+
+    // 2.1. Thanh kéo thay đổi độ rộng Sidebar trái (tối đa 1/3 màn hình, bù chính xác html { zoom: 80% })
+    const resizeHandle = document.getElementById('sidebarResizeHandle');
+    const designerApp = document.querySelector('.designer-app');
+    const SIDEBAR_WIDTH_STORAGE_KEY = 'smartcv_studio_sidebar_width';
+    const SIDEBAR_MIN_W = 330;
+    const SIDEBAR_DEFAULT_W = 384;
+
+    function getRootCssZoom() {
+      const z = parseFloat(window.getComputedStyle(document.documentElement).zoom);
+      return (!isNaN(z) && z > 0) ? z : 1;
+    }
+
+    function getMaxAllowedSidebarWidth() {
+      const rootZoom = getRootCssZoom();
+      const containerCssWidth = designerApp && designerApp.clientWidth > 0
+        ? designerApp.clientWidth
+        : Math.round(window.innerWidth / rootZoom);
+      return Math.max(SIDEBAR_MIN_W, Math.floor(containerCssWidth / 3));
+    }
+
+    function applySidebarWidth(rawWidth, persist = false) {
+      const clamped = Math.min(getMaxAllowedSidebarWidth(), Math.max(SIDEBAR_MIN_W, Math.round(rawWidth)));
+      sidebarLeft.style.setProperty('--studio-sidebar-w', `${clamped}px`);
+      if (persist) {
+        try { window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped)); } catch { }
+      }
+      return clamped;
+    }
+
+    // Khôi phục độ rộng đã lưu từ phiên trước (luôn kẹp <= 1/3 màn hình)
+    try {
+      const savedW = parseInt(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY) || '', 10);
+      if (!isNaN(savedW) && savedW >= SIDEBAR_MIN_W) {
+        applySidebarWidth(savedW, false);
+      } else {
+        applySidebarWidth(SIDEBAR_DEFAULT_W, false);
+      }
+    } catch {
+      applySidebarWidth(SIDEBAR_DEFAULT_W, false);
+    }
+
+    if (resizeHandle && !resizeHandle.dataset.resizeBound) {
+      resizeHandle.dataset.resizeBound = '1';
+      let isResizingSidebar = false;
+      let dragStartX = 0;
+      let dragStartWidth = SIDEBAR_DEFAULT_W;
+      let activeRootZoom = 1;
+      let lastAppliedWidth = SIDEBAR_DEFAULT_W;
+
+      resizeHandle.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || sidebarLeft.classList.contains('collapsed')) return;
+        e.preventDefault();
+        isResizingSidebar = true;
+        dragStartX = e.clientX;
+        dragStartWidth = sidebarLeft.offsetWidth || SIDEBAR_DEFAULT_W;
+        activeRootZoom = getRootCssZoom();
+        lastAppliedWidth = dragStartWidth;
+        sidebarLeft.classList.add('is-resizing');
+        document.body.style.cursor = 'col-resize';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isResizingSidebar) return;
+        const deltaCssPx = (e.clientX - dragStartX) / activeRootZoom;
+        lastAppliedWidth = applySidebarWidth(dragStartWidth + deltaCssPx, false);
+        refreshBoundingBox();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isResizingSidebar) return;
+        isResizingSidebar = false;
+        sidebarLeft.classList.remove('is-resizing');
+        document.body.style.cursor = '';
+        applySidebarWidth(lastAppliedWidth, true);
+        refreshBoundingBox();
+        // Dựng lại tỷ lệ Live Mini A4 nếu đang mở tab Đổi mẫu
+        const tplPane = document.getElementById('sidebarPane_templates');
+        if (tplPane && tplPane.classList.contains('active')) {
+          renderSidebarTemplates();
+        }
+      });
+
+      // Nhấp đúp vào thanh kéo để đặt lại chiều rộng mặc định 384px
+      resizeHandle.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        applySidebarWidth(SIDEBAR_DEFAULT_W, true);
+        refreshBoundingBox();
+      });
+    }
+
+    // Tự động kẹp lại không vượt quá 1/3 màn hình khi người dùng thu nhỏ cửa sổ trình duyệt
+    window.addEventListener('resize', () => {
+      if (sidebarLeft.classList.contains('collapsed')) return;
+      const currentVar = parseInt(sidebarLeft.style.getPropertyValue('--studio-sidebar-w') || '', 10);
+      if (!isNaN(currentVar) && currentVar > 0) {
+        applySidebarWidth(currentVar, false);
+      }
+    });
+
+    // 2.2. Mật độ bố cục nhanh & Gói gọn 1 trang (Compact / Standard / Spacious — hỗ trợ Ctrl+Z, không trôi sai số)
+    const densityPresetsWrap = document.getElementById('sbDensityPresets');
+    if (densityPresetsWrap && !densityPresetsWrap.dataset.densityBound) {
+      densityPresetsWrap.dataset.densityBound = '1';
+      const DENSITY_CONFIG = {
+        compact:  { scale: 0.91, lineHeight: 1.32, label: 'Đã áp dụng mật độ Gọn 1 trang' },
+        standard: { scale: 1.00, lineHeight: 1.48, label: 'Đã khôi phục mật độ Tiêu chuẩn' },
+        spacious: { scale: 1.07, lineHeight: 1.62, label: 'Đã áp dụng mật độ Thoáng' }
+      };
+
+      densityPresetsWrap.querySelectorAll('.sb-density-btn[data-density]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.density || 'standard';
+          const cfg = DENSITY_CONFIG[mode] || DENSITY_CONFIG.standard;
+          const pages = appState.documentData?.pages || [];
+          if (pages.length === 0) return;
+
+          const beforeSnap = takeSnapshot();
+          pages.forEach(pg => {
+            if (pg.isLocked) return;
+            (pg.elements || []).forEach(el => {
+              if (el.type !== 'text' || el.isLocked) return;
+              // Neo cỡ chữ gốc lần đầu tiên để bấm qua lại giữa 3 mức không bị cộng dồn sai số làm tròn
+              if (typeof el._baseFontSize !== 'number' || el._baseFontSize <= 0) {
+                el._baseFontSize = Number(el.fontSize) || 12;
+              }
+              const scaledFs = Math.max(9.5, Math.min(48, Math.round(el._baseFontSize * cfg.scale * 2) / 2));
+              el.fontSize = scaledFs;
+              el.lineHeight = cfg.lineHeight;
+              if (Array.isArray(el.runs) && el.runs.length > 0) {
+                el.runs.forEach(r => {
+                  if (r && typeof r === 'object' && r.fontSize) {
+                    if (typeof r._baseFontSize !== 'number') r._baseFontSize = Number(r.fontSize) || el._baseFontSize;
+                    r.fontSize = Math.max(9.5, Math.min(48, Math.round(r._baseFontSize * cfg.scale * 2) / 2));
+                  }
+                });
+              }
+            });
+          });
+
+          densityPresetsWrap.querySelectorAll('.sb-density-btn').forEach(b => b.classList.toggle('active', b === btn));
+          renderA4Pages();
+          if (typeof Studio.measureAndReflowAllPages === 'function') {
+            Studio.measureAndReflowAllPages();
+          }
+          refreshBoundingBox();
+          pushUndoSnapshot(beforeSnap);
+          setSaveStatus('dirty', cfg.label);
+        });
       });
     }
 
@@ -2127,10 +2360,16 @@
           appState.theme,
           { headingFont: newFont, bodyFont: newFont }
         );
-        // Bảo đảm mọi phần tử text (kể cả phần tử tự thêm) đều đồng bộ theo font toàn CV
+        // Bảo đảm mọi phần tử text (kể cả phần tử tự thêm & runs cục bộ) đều đồng bộ theo font toàn CV
+        const rt = window.StudioRichText;
         (appState.documentData.pages || []).forEach(pg => {
           (pg.elements || []).forEach(el => {
-            if (el.type === 'text') el.fontFamily = newFont;
+            if (el.type === 'text') {
+              el.fontFamily = newFont;
+              if (rt && typeof rt.clearStyleOverrideInRuns === 'function') {
+                rt.clearStyleOverrideInRuns(el, 'fontFamily');
+              }
+            }
           });
         });
         renderA4Pages();
@@ -2145,8 +2384,12 @@
       syncCanvaFontPickerUi(newFont);
     }
 
-    // THANH TRÊN (NAVBAR FORMAT): Chỉ chỉnh cho phần tử đơn hoặc nhóm đang chọn (nếu không chọn gì thì chỉnh toàn CV)
+    // THANH TRÊN (NAVBAR FORMAT): Ưu tiên vùng đang bôi đen cục bộ; nếu không thì chỉnh phần tử/nhóm đang chọn (hoặc toàn CV)
     function applyContextualFontChange(newFont) {
+      if (typeof Studio.applyInlineRangeAction === 'function' && Studio.applyInlineRangeAction('style', 'fontFamily', newFont)) {
+        if (fontToolbar) fontToolbar.value = newFont;
+        return;
+      }
       const selIds = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds : [];
       const selected = getSelectedElement();
       if (selected || selIds.length > 0) {
@@ -2250,6 +2493,17 @@
     }
 
     function applyGlobalOrSelectedTypography(prop, val, isFromSliderInput) {
+      // Nếu đang bôi đen 1 phần văn bản và chỉnh cỡ chữ -> chỉ áp dụng đúng cho đoạn bôi đen đó
+      if (prop === 'fontSize' && typeof Studio.getActiveInlineRange === 'function' && Studio.getActiveInlineRange()) {
+        if (isFromSliderInput) {
+          beginTypoBatch();
+          Studio.applyInlineRangeAction('style', 'fontSize', val, { skipUndo: true, keepExternalFocus: true });
+        } else {
+          Studio.applyInlineRangeAction('style', 'fontSize', val);
+        }
+        return;
+      }
+
       const selIds = Array.isArray(appState.selectedElementIds) ? appState.selectedElementIds : [];
       const hasSelection = selIds.length > 0 || !!getSelectedElement();
       if (hasSelection) {
@@ -2861,11 +3115,13 @@
       if (headingMenu && !headingMenu.contains(e.target) && (!btnHeadingDropdown || !btnHeadingDropdown.contains(e.target))) {
         headingMenu.style.display = 'none';
       }
-      if (shapesMenu && !shapesMenu.contains(e.target) && (!btnShapesDropdown || !btnShapesDropdown.contains(e.target))) {
-        shapesMenu.style.display = 'none';
+      const shapesMenuEl = document.getElementById('canvaShapesMenu');
+      const linesMenuEl = document.getElementById('canvaLinesMenu');
+      if (shapesMenuEl && !shapesMenuEl.contains(e.target) && (!btnShapesDropdown || !btnShapesDropdown.contains(e.target))) {
+        shapesMenuEl.style.display = 'none';
       }
-      if (linesMenu && !linesMenu.contains(e.target) && (!btnLinesDropdown || !btnLinesDropdown.contains(e.target))) {
-        linesMenu.style.display = 'none';
+      if (linesMenuEl && !linesMenuEl.contains(e.target) && (!btnLinesDropdown || !btnLinesDropdown.contains(e.target))) {
+        linesMenuEl.style.display = 'none';
       }
       if (spacingPop && !spacingPop.contains(e.target) && (!btnSpacingPop || !btnSpacingPop.contains(e.target))) {
         spacingPop.style.display = 'none';
@@ -3123,7 +3379,7 @@
   function detectUsedBlockKeys() {
     const used = new Set();
     const pages = appState.documentData?.pages || [];
-    const allTexts = [];
+    const headingTexts = [];
     pages.forEach(p => {
       (p.elements || []).forEach(el => {
         if (el.isHidden) return;
@@ -3139,11 +3395,26 @@
         if (target.includes('activit')) used.add('activities');
         if (target.includes('lang')) used.add('languages');
         if (target.includes('ref')) used.add('references');
-        if (el.type === 'text' && el.text) allTexts.push(el.text.toLowerCase());
+        if (target.includes('hobb') || target.includes('interest')) used.add('hobbies');
+
+        // Chỉ quét fallback trên các phần tử tiêu đề mục (ngắn 1 dòng, không phải nội dung thân bài)
+        // để tránh báo nhầm "Dự Án Nổi Bật: Đã có" khi thân bài Kinh nghiệm/Mục tiêu có chữ "dự án".
+        if (el.type === 'text' && el.text && !target) {
+          const clean = String(el.text).trim();
+          const isShortSingleLine = clean.length >= 3 && clean.length <= 48 && !clean.includes('\n');
+          const looksLikeHeading = el.fontRole === 'heading'
+            || el.themeRole === 'primary'
+            || String(el.fontWeight || '').toLowerCase() === 'bold'
+            || Number(el.fontWeight) >= 600
+            || clean === clean.toUpperCase();
+          if (isShortSingleLine && looksLikeHeading) {
+            headingTexts.push(clean.toLowerCase());
+          }
+        }
       });
     });
 
-    const blob = allTexts.join(' | ');
+    const blob = headingTexts.join(' | ');
     if (/(mục tiêu|giới thiệu|tóm tắt|summary|objective)/i.test(blob)) used.add('summary');
     if (/(kinh nghiệm|experience|work history)/i.test(blob)) used.add('experience');
     if (/(học vấn|bằng cấp|education)/i.test(blob)) used.add('education');
@@ -3154,6 +3425,7 @@
     if (/(hoạt động|activities|volunteer)/i.test(blob)) used.add('activities');
     if (/(ngoại ngữ|languages)/i.test(blob)) used.add('languages');
     if (/(người tham chiếu|references)/i.test(blob)) used.add('references');
+    if (/(sở thích|hobbies|interests)/i.test(blob)) used.add('hobbies');
     return used;
   }
 
@@ -4015,12 +4287,28 @@
   // Hai chiều (2-way data binding): X, Y, W, H, Rotation, zIndex, Opacity, Bo góc, Viền
   // Batching: Sự kiện 'input' cập nhật live, 'change'/'blur' mới đẩy Undo snapshot
   // ========================================================
+  // Ẩn nút tab "Thuộc tính" trên rail trái khi không chọn khung nào; tự quay về tab Thiết kế nếu đang mở
+  function togglePropertiesTabVisibility(hasSelection) {
+    const layersBtn = document.querySelector('.sidebar-rail .rail-btn[data-sidebar-tab="layers"]');
+    if (!layersBtn) return;
+
+    layersBtn.classList.toggle('d-none', !hasSelection);
+    if (!hasSelection && layersBtn.classList.contains('active')) {
+      const fallbackBtn = document.querySelector('.sidebar-rail .rail-btn[data-sidebar-tab="design"]');
+      if (fallbackBtn) {
+        fallbackBtn.click();
+      }
+    }
+  }
+
   function syncInspectorWithSelectedElement() {
+    const el = getSelectedElement();
+    togglePropertiesTabVisibility(Boolean(el));
+
     const emptyState = document.getElementById('inspectorEmptyState');
     const content = document.getElementById('inspectorContent');
     if (!emptyState || !content) return;
 
-    const el = getSelectedElement();
     if (!el) {
       emptyState.style.display = 'block';
       content.style.display = 'none';
@@ -4107,7 +4395,7 @@
       }
     }
 
-    // Phần định dạng ảnh (Avatar tròn / Bo góc / Object-Fit / Viền / Thay ảnh)
+    // Phần định dạng ảnh (Avatar tròn / Bo góc / Object-Fit / Căn tâm chân dung / Viền / Thay ảnh)
     const imgSection = document.getElementById('inspectorImageStyles');
     if (imgSection) {
       if (el.type === 'image') {
@@ -4120,6 +4408,11 @@
         if (imgFit) { imgFit.value = el.objectFit || 'cover'; imgFit.disabled = isLocked; }
         if (imgSW) { imgSW.value = el.strokeWidth || 0; imgSW.disabled = isLocked; }
         if (imgSC) { imgSC.value = (el.stroke && el.stroke.startsWith('#')) ? el.stroke : '#2563eb'; imgSC.disabled = isLocked; }
+        const curPos = (el.objectPosition || '50% 50%').trim();
+        document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(b => {
+          b.disabled = isLocked;
+          b.classList.toggle('active', (b.dataset.imgPos || '') === curPos);
+        });
       } else {
         imgSection.style.display = 'none';
       }
@@ -4345,6 +4638,24 @@
         }
       });
     }
+
+    // Các nút Căn tâm khung ảnh chân dung (Trên / Giữa / Dưới / Trái / Phải)
+    document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const el = getSelectedElement();
+        if (!el || el.type !== 'image' || el.isLocked || isPageLocked(appState.selectedPageId)) return;
+        const pos = btn.dataset.imgPos || '50% 50%';
+        const beforeSnap = takeSnapshot();
+        el.objectPosition = pos;
+        const img = document.querySelector(`#node_${el.id} img`);
+        if (img) img.style.objectPosition = pos;
+        document.querySelectorAll('#inspectorImgFocusGroup .btn-img-focus').forEach(b => {
+          b.classList.toggle('active', b === btn);
+        });
+        pushUndoSnapshot(beforeSnap);
+        setSaveStatus('dirty');
+      });
+    });
 
     // Độ trong suốt Opacity
     const sliderOp = document.getElementById('propSliderOpacity');
@@ -4752,8 +5063,8 @@
       if (currentPageLabel) currentPageLabel.textContent = `Trang hiện tại (Trang ${activeIdx + 1})`;
 
       pagesGrid.innerHTML = '';
-      const thumbW = 106;
-      const thumbH = 150;
+      const thumbW = 120;
+      const thumbH = 170;
       const thumbScale = thumbW / 794;
       const scaleX = thumbW / 794;
       const scaleY = thumbH / 1123;
@@ -5280,6 +5591,231 @@
         }
       });
     }
+
+    // 4. Hộp thoại Chia sẻ Link CV công khai & Sao lưu / Khôi phục tệp .json ngay trong Studio
+    const btnShareBackup = document.getElementById('btnShareAndBackupStudio');
+    const modalShareBackup = document.getElementById('modalShareBackupStudio');
+    const btnCloseShareBackup = document.getElementById('btnCloseShareBackupModal');
+    const chkSharePublic = document.getElementById('studioShareIsPublic');
+    const inpShareSlug = document.getElementById('studioShareSlugInput');
+    const chkShareIndex = document.getElementById('studioShareAllowIndexing');
+    const btnCopyShareLink = document.getElementById('btnStudioCopyShareLink');
+    const linkOpenShare = document.getElementById('studioShareOpenLink');
+    const btnSaveShare = document.getElementById('btnStudioSaveShare');
+    const shareStatusMsg = document.getElementById('studioShareStatusMsg');
+    const btnExportPersonalJson = document.getElementById('btnStudioExportPersonalJson');
+    const btnImportPersonalJson = document.getElementById('btnStudioImportPersonalJson');
+    const inpImportJsonFile = document.getElementById('inputStudioImportJsonFile');
+
+    function showStudioShareMsg(text, isError = false) {
+      if (!shareStatusMsg) return;
+      shareStatusMsg.textContent = text;
+      shareStatusMsg.className = `small mt-2 fw-semibold ${isError ? 'text-danger' : 'text-success'}`;
+      shareStatusMsg.style.display = 'block';
+    }
+
+    function syncStudioShareOpenLink() {
+      if (!linkOpenShare || !inpShareSlug) return;
+      const slug = inpShareSlug.value.trim();
+      const isPub = chkSharePublic && chkSharePublic.checked;
+      if (isPub && slug) {
+        linkOpenShare.href = `/cv/p/${encodeURIComponent(slug)}`;
+        linkOpenShare.style.display = 'inline-flex';
+      } else {
+        linkOpenShare.style.display = 'none';
+      }
+    }
+
+    async function loadStudioShareSettings() {
+      const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+      if (!docId) return;
+      if (shareStatusMsg) shareStatusMsg.style.display = 'none';
+      try {
+        const res = await fetch(`/Resume/GetShareSettings/${docId}`);
+        const json = await res.json();
+        const d = json?.data || json;
+        if (res.ok && d) {
+          if (chkSharePublic) chkSharePublic.checked = !!d.isPublic;
+          if (inpShareSlug) inpShareSlug.value = d.slug || '';
+          if (chkShareIndex) chkShareIndex.checked = !!d.allowSearchIndexing;
+          syncStudioShareOpenLink();
+        }
+      } catch {
+        showStudioShareMsg('Không thể tải trạng thái chia sẻ hiện tại.', true);
+      }
+    }
+
+    if (btnShareBackup && modalShareBackup) {
+      btnShareBackup.addEventListener('click', () => {
+        modalShareBackup.style.display = 'flex';
+        loadStudioShareSettings();
+      });
+      modalShareBackup.addEventListener('click', (e) => {
+        if (e.target === modalShareBackup) modalShareBackup.style.display = 'none';
+      });
+    }
+    if (btnCloseShareBackup && modalShareBackup) {
+      btnCloseShareBackup.addEventListener('click', () => { modalShareBackup.style.display = 'none'; });
+    }
+    if (chkSharePublic) chkSharePublic.addEventListener('change', syncStudioShareOpenLink);
+    if (inpShareSlug) inpShareSlug.addEventListener('input', syncStudioShareOpenLink);
+
+    if (btnSaveShare) {
+      btnSaveShare.addEventListener('click', async () => {
+        const docId = appState.documentId || appState.resumeId || window.CANVAS_STUDIO_CONFIG?.resumeId;
+        if (!docId) return;
+        btnSaveShare.disabled = true;
+        try {
+          if (appState.saveStatus === 'dirty' && typeof saveDocumentToServer === 'function') {
+            await saveDocumentToServer(false);
+          }
+          const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+          const res = await fetch('/Resume/UpdateShareSettings', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'RequestVerificationToken': csrfToken
+            },
+            body: JSON.stringify({
+              resumeId: Number(docId),
+              isPublic: !!(chkSharePublic && chkSharePublic.checked),
+              slug: (inpShareSlug?.value || '').trim() || null,
+              allowSearchIndexing: !!(chkShareIndex && chkShareIndex.checked),
+              passcodeAction: 'keep'
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success === false) {
+            throw new Error(data.message || 'Không thể lưu cài đặt chia sẻ.');
+          }
+          const updated = data.data || data;
+          if (inpShareSlug && updated.slug) inpShareSlug.value = updated.slug;
+          if (chkSharePublic && typeof updated.isPublic === 'boolean') chkSharePublic.checked = updated.isPublic;
+          syncStudioShareOpenLink();
+          showStudioShareMsg('Đã lưu cài đặt chia sẻ CV trực tuyến!', false);
+        } catch (err) {
+          showStudioShareMsg(err.message || 'Lỗi khi lưu cài đặt chia sẻ.', true);
+        } finally {
+          btnSaveShare.disabled = false;
+        }
+      });
+    }
+
+    if (btnCopyShareLink) {
+      btnCopyShareLink.addEventListener('click', async () => {
+        const slug = (inpShareSlug?.value || '').trim();
+        if (!slug) {
+          showStudioShareMsg('Hãy bật Công khai và bấm "Lưu cài đặt chia sẻ" để hệ thống cấp đường dẫn trước.', true);
+          return;
+        }
+        const fullUrl = `${window.location.origin}/cv/p/${encodeURIComponent(slug)}`;
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          showStudioShareMsg(chkSharePublic?.checked
+            ? `Đã sao chép: ${fullUrl}`
+            : `Đã sao chép link (lưu ý: hãy bật công tắc Công khai & Lưu để HR xem được).`, false);
+        } catch {
+          showStudioShareMsg(`Đường dẫn CV: ${fullUrl}`, false);
+        }
+      });
+    }
+
+    // 4.1. Sao lưu tệp .json cá nhân
+    if (btnExportPersonalJson) {
+      btnExportPersonalJson.addEventListener('click', () => {
+        const adapter = window.CanvasDataAdapter;
+        const envelope = adapter && typeof adapter.toPersistenceEnvelope === 'function'
+          ? adapter.toPersistenceEnvelope(
+              appState.documentData,
+              appState.generalData,
+              appState.sectionsData,
+              appState.metadata,
+              appState.theme,
+              appState.unplacedItems
+            )
+          : {
+              schemaVersion: 2,
+              editor: 'canvas',
+              general: appState.generalData || {},
+              sections: appState.sectionsData || [],
+              metadata: appState.metadata || {},
+              theme: appState.theme || {},
+              designDocument: appState.documentData || {}
+            };
+
+        const safeTitle = String(appState.title || 'SmartCV_Backup')
+          .replace(/[\\/:*?"<>|]+/g, '_')
+          .trim() || 'SmartCV_Backup';
+        const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeTitle}.smartcv.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        showStudioShareMsg('Đã tải tệp sao lưu .json về máy!', false);
+      });
+    }
+
+    // 4.2. Khôi phục bản thiết kế từ tệp .json cá nhân (hỗ trợ Ctrl+Z hoàn tác)
+    if (btnImportPersonalJson && inpImportJsonFile) {
+      btnImportPersonalJson.addEventListener('click', () => {
+        inpImportJsonFile.value = '';
+        inpImportJsonFile.click();
+      });
+
+      inpImportJsonFile.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+          showStudioShareMsg('Tệp JSON vượt quá giới hạn 5MB.', true);
+          return;
+        }
+        try {
+          const rawText = await file.text();
+          const parsed = JSON.parse(rawText);
+          // Hỗ trợ cả định dạng sao lưu cá nhân (.smartcv.json) lẫn định dạng Blueprint mẫu
+          const candidateEnvelope = parsed.designDocument || parsed.pages
+            ? (parsed.designDocument ? parsed : { ...parsed, designDocument: { width: 794, height: 1123, pages: parsed.pages } })
+            : (parsed.blueprint ? {
+                general: parsed.sampleData?.general || appState.generalData || {},
+                sections: parsed.sampleData?.sections || appState.sectionsData || [],
+                theme: parsed.theme || appState.theme || {},
+                metadata: { ...(appState.metadata || {}), ...(parsed.metadata || {}) },
+                designDocument: parsed.blueprint
+              } : null);
+
+          if (!candidateEnvelope || !window.CanvasDataAdapter?.toRuntimeState) {
+            throw new Error('Cấu trúc tệp JSON không đúng chuẩn SmartCV Canvas.');
+          }
+
+          const adapted = window.CanvasDataAdapter.toRuntimeState(candidateEnvelope);
+          if (!adapted || !adapted.documentData || !Array.isArray(adapted.documentData.pages) || adapted.documentData.pages.length === 0) {
+            throw new Error('Tệp JSON không chứa trang CV A4 hợp lệ.');
+          }
+
+          const beforeSnap = takeSnapshot();
+          appState.documentData = adapted.documentData;
+          if (adapted.general) appState.generalData = adapted.general;
+          if (Array.isArray(adapted.sections)) appState.sectionsData = adapted.sections;
+          if (adapted.theme) appState.theme = adapted.theme;
+          if (adapted.metadata) appState.metadata = { ...(appState.metadata || {}), ...adapted.metadata };
+
+          clearSelection();
+          renderA4Pages();
+          setActivePage(appState.documentData.pages[0].id);
+          updatePageCounter();
+          renderBlocksCatalog();
+          pushUndoSnapshot(beforeSnap);
+          setSaveStatus('dirty', 'Đã khôi phục từ tệp .json');
+          showStudioShareMsg('Đã nạp thành công bản thiết kế từ tệp .json! (Bấm Ctrl+Z nếu muốn hoàn tác)', false);
+        } catch (err) {
+          showStudioShareMsg(err.message || 'Tệp JSON không hợp lệ.', true);
+        }
+      });
+    }
   }
 
 
@@ -5315,6 +5851,7 @@
     renderLayersTree,
     moveLayer,
     highlightLayerItem,
+    togglePropertiesTabVisibility,
     syncInspectorWithSelectedElement,
     bindInspectorEvents,
     bindAdminTemplateControls,

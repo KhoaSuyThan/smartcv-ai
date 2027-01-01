@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -53,35 +54,34 @@ namespace DoAnCS.Services
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly IAIService _aiService;
         private readonly IConfiguration _config;
+        private readonly IInterviewQuestionBankService? _questionBank;
 
         public AutomationTestRunner(
-            AppDbContext context, 
-            IHttpClientFactory httpClientFactory, 
-            IAIService aiService, 
-            IConfiguration config)
+            AppDbContext context,
+            IHttpClientFactory httpClientFactory,
+            IAIService aiService,
+            IConfiguration config,
+            IInterviewQuestionBankService? questionBank = null)
         {
             _context = context;
             _httpClientFactory = httpClientFactory;
             _aiService = aiService;
             _config = config;
+            _questionBank = questionBank;
         }
 
-        // Chạy toàn bộ các suite kiểm thử (System Health, API, Performance) và tự động lưu DB
         public async Task<List<TestSuiteResult>> RunAllTestsAsync(string localBaseUrl)
         {
             var results = new List<TestSuiteResult>();
 
-            // 1. Chạy Suite kiểm tra sức khỏe hệ thống
             var healthSuite = await RunSystemHealthSuiteAsync();
             results.Add(healthSuite);
             await SaveTestRunToDbAsync(healthSuite);
 
-            // 2. Chạy Suite xác thực tích hợp API
             var apiSuite = await RunApiVerificationSuiteAsync(localBaseUrl);
             results.Add(apiSuite);
             await SaveTestRunToDbAsync(apiSuite);
 
-            // 3. Chạy Suite kiểm thử hiệu năng
             var perfSuite = await RunPerformanceSuiteAsync(localBaseUrl);
             results.Add(perfSuite);
             await SaveTestRunToDbAsync(perfSuite);
@@ -89,19 +89,21 @@ namespace DoAnCS.Services
             return results;
         }
 
-        // Kiểm tra kết nối SQL Server, FastAPI Python AI và Google Gemini API
+        /// <summary>
+        /// Kiểm tra 4 trụ cột hạ tầng: SQL Server, Python FastAPI (ONNX & AST), Ollama Local SLM và Cổng AI Gateway đa nhà cung cấp.
+        /// </summary>
         public async Task<TestSuiteResult> RunSystemHealthSuiteAsync()
         {
             var suite = new TestSuiteResult { SuiteName = "System Health Check" };
             var client = _httpClientFactory.CreateClient();
 
-            // Ca kiểm thử Database SQL Server
-            var dbTest = new TestCaseResult 
-            { 
-                Name = "Cơ sở dữ liệu SQL Server", 
-                Method = "EF Core Connect", 
-                Url = "SQL Server LocalInstance",
-                Expected = "Kết nối thành công đến database và kiểm tra trạng thái hoạt động."
+            // 1. Cơ sở dữ liệu SQL Server
+            var dbTest = new TestCaseResult
+            {
+                Name = "Cơ sở dữ liệu SQL Server",
+                Method = "EF Core",
+                Url = "SQL Server Connection",
+                Expected = "Kết nối thành công tới SQL Server và sẵn sàng truy vấn các bảng cốt lõi."
             };
             var sw = Stopwatch.StartNew();
             try
@@ -109,7 +111,7 @@ namespace DoAnCS.Services
                 if (await _context.Database.CanConnectAsync())
                 {
                     dbTest.Status = "Success";
-                    dbTest.Actual = "Kết nối SQL Server thành công và sẵn sàng xử lý truy vấn.";
+                    dbTest.Actual = "Kết nối SQL Server ổn định và sẵn sàng phục vụ truy vấn.";
                 }
                 else
                 {
@@ -126,14 +128,14 @@ namespace DoAnCS.Services
             dbTest.ResponseTimeMs = sw.ElapsedMilliseconds;
             suite.TestCases.Add(dbTest);
 
-            // Ca kiểm thử FastAPI Python AI
+            // 2. Dịch vụ Python FastAPI AI (ONNX Embedding, Lá chắn PDF & AST Code Evidence)
             var pythonBaseUrl = (_config["PythonAI:BaseUrl"] ?? "http://127.0.0.1:8000").TrimEnd('/');
-            var pythonTest = new TestCaseResult 
-            { 
-                Name = "Dịch vụ Python FastAPI AI", 
-                Method = "GET", 
+            var pythonTest = new TestCaseResult
+            {
+                Name = "Dịch vụ Python FastAPI AI (ONNX & AST)",
+                Method = "GET",
                 Url = pythonBaseUrl + "/health",
-                Expected = "HTTP 200 OK từ endpoint kiểm tra sức khỏe /health của server FastAPI."
+                Expected = "HTTP 200 OK từ động cơ Python FastAPI (Vector ONNX, Lá chắn PDF, AST Code Evidence)."
             };
             sw.Restart();
             try
@@ -143,229 +145,290 @@ namespace DoAnCS.Services
                 if (response.IsSuccessStatusCode)
                 {
                     pythonTest.Status = "Success";
-                    pythonTest.Actual = $"Dịch vụ FastAPI phản hồi thành công. HTTP {(int)response.StatusCode}";
+                    pythonTest.Actual = $"FastAPI AI hoạt động ổn định (HTTP {(int)response.StatusCode}).";
                 }
                 else
                 {
                     pythonTest.Status = "Failed";
-                    pythonTest.Actual = $"Dịch vụ FastAPI trả về mã lỗi: HTTP {(int)response.StatusCode}";
+                    pythonTest.Actual = $"FastAPI trả về mã lỗi HTTP {(int)response.StatusCode}.";
                 }
             }
             catch (Exception ex)
             {
                 pythonTest.Status = "Failed";
-                pythonTest.Actual = "Không thể kết nối FastAPI. Vui lòng kiểm tra cổng 8000. Chi tiết: " + ex.Message;
-                pythonTest.ErrorMessage = ex.ToString();
+                pythonTest.Actual = "Chưa bật dịch vụ Python FastAPI (cổng 8000): " + ex.Message;
+                pythonTest.ErrorMessage = ex.Message;
             }
             pythonTest.ResponseTimeMs = sw.ElapsedMilliseconds;
             suite.TestCases.Add(pythonTest);
 
-            // Ca kiểm thử API Gemini
-            var geminiTest = new TestCaseResult 
-            { 
-                Name = "Google Gemini AI API", 
-                Method = "IAIService Generate", 
-                Url = "Google Gemini Endpoints",
-                Expected = "Hệ thống gọi API của Gemini thành công và nhận phản hồi mong muốn."
+            // 3. Dịch vụ Ollama Local SLM (smartcv-ats-3b / mô hình cục bộ)
+            var ollamaBaseUrl = AppRuntimeHelper.GetOllamaBaseUrl(_config).TrimEnd('/');
+            var ollamaTest = new TestCaseResult
+            {
+                Name = "Ollama Local SLM",
+                Method = "GET",
+                Url = ollamaBaseUrl + "/api/tags",
+                Expected = "Kết nối dịch vụ Ollama cục bộ và nhận diện danh sách mô hình SLM đã nạp."
             };
             sw.Restart();
             try
             {
-                var response = await _aiService.GenerateContent("hello, reply 'ok' only.");
-                if (!string.IsNullOrEmpty(response) && !response.StartsWith("Lỗi"))
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                var response = await client.GetAsync(ollamaTest.Url, cts.Token);
+                if (response.IsSuccessStatusCode)
                 {
-                    geminiTest.Status = "Success";
-                    geminiTest.Actual = $"Kết nối API Gemini thành công. Nội dung phản hồi: '{response.Trim()}'";
+                    string raw = await response.Content.ReadAsStringAsync();
+                    int modelCount = 0;
+                    bool hasAtsModel = false;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(raw);
+                        if (doc.RootElement.TryGetProperty("models", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var m in arr.EnumerateArray())
+                            {
+                                modelCount++;
+                                string mName = m.TryGetProperty("name", out var nEl) ? (nEl.GetString() ?? "") : "";
+                                if (mName.StartsWith("smartcv-ats", StringComparison.OrdinalIgnoreCase))
+                                    hasAtsModel = true;
+                            }
+                        }
+                    }
+                    catch { }
+
+                    ollamaTest.Status = "Success";
+                    ollamaTest.Actual = hasAtsModel
+                        ? $"Ollama trực tuyến ({modelCount} model, đã sẵn sàng smartcv-ats-3b)."
+                        : $"Ollama trực tuyến ({modelCount} model đã nạp).";
                 }
                 else
                 {
-                    geminiTest.Status = "Failed";
-                    geminiTest.Actual = $"Không nhận được phản hồi hợp lệ từ Gemini API. Nội dung: {response}";
+                    ollamaTest.Status = "Failed";
+                    ollamaTest.Actual = $"Ollama trả về HTTP {(int)response.StatusCode}.";
                 }
             }
             catch (Exception ex)
             {
-                geminiTest.Status = "Failed";
-                geminiTest.Actual = "Lỗi xác thực API Key hoặc kết nối mạng đến Google API: " + ex.Message;
-                geminiTest.ErrorMessage = ex.ToString();
+                ollamaTest.Status = "Failed";
+                ollamaTest.Actual = $"Ollama cục bộ chưa khởi chạy tại {ollamaBaseUrl} (hệ thống sẽ dùng Cloud Fallback nếu bật).";
+                ollamaTest.ErrorMessage = ex.Message;
             }
-            geminiTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(geminiTest);
+            ollamaTest.ResponseTimeMs = sw.ElapsedMilliseconds;
+            suite.TestCases.Add(ollamaTest);
+
+            // 4. Cổng AI Gateway đa nhà cung cấp (kiểm tra luồng suy luận thực tế theo cấu hình Admin)
+            var gatewayTest = new TestCaseResult
+            {
+                Name = "Cổng AI Gateway đa nhà cung cấp",
+                Method = "AI Gateway",
+                Url = "/Admin/GeminiConfig",
+                Expected = "AI Gateway điều phối thành công qua nhà cung cấp đang cấu hình (Local / Groq / Gemini)."
+            };
+            sw.Restart();
+            try
+            {
+                var aiRes = await _aiService.GenerateContentWithMetadataAsync("Reply with one word: OK", isPro: false);
+                if (!aiRes.IsError && !string.IsNullOrWhiteSpace(aiRes.Content))
+                {
+                    string preview = aiRes.Content.Trim();
+                    if (preview.Length > 60) preview = preview[..60] + "…";
+                    gatewayTest.Status = "Success";
+                    gatewayTest.Actual = $"Nhà cung cấp [{aiRes.ProviderLabel}] phản hồi hợp lệ: '{preview}'";
+                }
+                else
+                {
+                    gatewayTest.Status = "Failed";
+                    gatewayTest.Actual = $"AI Gateway chưa trả về phản hồi hợp lệ: {aiRes.Content}";
+                }
+            }
+            catch (Exception ex)
+            {
+                gatewayTest.Status = "Failed";
+                gatewayTest.Actual = "Lỗi điều phối AI Gateway: " + ex.Message;
+                gatewayTest.ErrorMessage = ex.ToString();
+            }
+            gatewayTest.ResponseTimeMs = sw.ElapsedMilliseconds;
+            suite.TestCases.Add(gatewayTest);
 
             return suite;
         }
 
-        // Kiểm tra các API đầu vào quan trọng của trang web
+        /// <summary>
+        /// Kiểm tra tích hợp các phân hệ cốt lõi hiện hành của SmartCV.
+        /// </summary>
         public async Task<TestSuiteResult> RunApiVerificationSuiteAsync(string localBaseUrl)
         {
             var suite = new TestSuiteResult { SuiteName = "API Integration Verification" };
             var client = _httpClientFactory.CreateClient();
+            string baseClean = localBaseUrl.TrimEnd('/');
 
-            // 1. Kiểm tra Trang chủ /
-            var homeTest = new TestCaseResult 
-            { 
-                Name = "Tải giao diện Trang chủ", 
-                Method = "GET", 
-                Url = localBaseUrl,
-                Expected = "Mã phản hồi HTTP 200 OK khi người dùng truy cập trang chủ."
+            var endpoints = new (string Name, string Path, string Expected)[]
+            {
+                ("Giao diện Trang chủ", "/", "HTTP 200 OK khi truy cập Trang chủ SmartCV."),
+                ("Kho mẫu CV trực tuyến (Canvas Live A4)", "/Resume/CanvasTemplates", "HTTP 200 OK và kết xuất danh sách 20+ mẫu CV trực tuyến."),
+                ("Kho mẫu CV Vue (Cổ điển)", "/Resume/VueTemplates", "HTTP 200 OK từ trang đối chiếu kho mẫu CV Vue."),
+                ("Sàn việc làm IT-First (Job Board)", "/Home/Jobs", "HTTP 200 OK và nạp danh sách tin tuyển dụng đang mở."),
+                ("Danh bạ & Đánh giá Công ty IT", "/Companies", "HTTP 200 OK từ phân hệ tra cứu doanh nghiệp IT.")
             };
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                var response = await client.GetAsync(localBaseUrl);
-                if (response.IsSuccessStatusCode)
-                {
-                    homeTest.Status = "Success";
-                    homeTest.Actual = $"Trang chủ tải thành công. HTTP {(int)response.StatusCode}";
-                }
-                else
-                {
-                    homeTest.Status = "Failed";
-                    homeTest.Actual = $"Trang chủ trả về lỗi: HTTP {(int)response.StatusCode}";
-                }
-            }
-            catch (Exception ex)
-            {
-                homeTest.Status = "Failed";
-                homeTest.Actual = "Lỗi kết nối mạng: " + ex.Message;
-                homeTest.ErrorMessage = ex.ToString();
-            }
-            homeTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(homeTest);
 
-            // 2. API CV Templates
-            var templatesUrl = localBaseUrl.TrimEnd('/') + "/Resume/VueTemplates";
-            var templatesTest = new TestCaseResult 
-            { 
-                Name = "API Danh sách mẫu CV", 
-                Method = "GET", 
-                Url = templatesUrl,
-                Expected = "HTTP 200 OK và trả về danh sách template dạng JSON chứa dữ liệu mẫu CV."
-            };
-            sw.Restart();
-            try
+            var sw = new Stopwatch();
+            foreach (var ep in endpoints)
             {
-                var response = await client.GetAsync(templatesUrl);
-                if (response.IsSuccessStatusCode)
+                string fullUrl = baseClean + ep.Path;
+                var tc = new TestCaseResult
                 {
-                    var content = await response.Content.ReadAsStringAsync();
-                    templatesTest.Status = "Success";
-                    templatesTest.Actual = $"API hoạt động ổn định. Nhận JSON độ dài: {content.Length} kí tự.";
-                }
-                else
+                    Name = ep.Name,
+                    Method = "GET",
+                    Url = fullUrl,
+                    Expected = ep.Expected
+                };
+                sw.Restart();
+                try
                 {
-                    templatesTest.Status = "Failed";
-                    templatesTest.Actual = $"API trả về lỗi: HTTP {(int)response.StatusCode}";
+                    var resp = await client.GetAsync(fullUrl);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        var body = await resp.Content.ReadAsStringAsync();
+                        tc.Status = "Success";
+                        tc.Actual = $"Phản hồi HTTP {(int)resp.StatusCode} ({body.Length:N0} ký tự).";
+                    }
+                    else
+                    {
+                        tc.Status = "Failed";
+                        tc.Actual = $"Phản hồi lỗi HTTP {(int)resp.StatusCode}.";
+                    }
                 }
+                catch (Exception ex)
+                {
+                    tc.Status = "Failed";
+                    tc.Actual = "Lỗi kết nối HTTP: " + ex.Message;
+                    tc.ErrorMessage = ex.ToString();
+                }
+                tc.ResponseTimeMs = sw.ElapsedMilliseconds;
+                suite.TestCases.Add(tc);
             }
-            catch (Exception ex)
-            {
-                templatesTest.Status = "Failed";
-                templatesTest.Actual = "Lỗi kết nối API: " + ex.Message;
-                templatesTest.ErrorMessage = ex.ToString();
-            }
-            templatesTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(templatesTest);
 
-            // 3. Job Board /Home/Jobs
-            var jobsUrl = localBaseUrl.TrimEnd('/') + "/Home/Jobs";
-            var jobsTest = new TestCaseResult 
-            { 
-                Name = "Tải trang Tìm việc làm (Job Board)", 
-                Method = "GET", 
-                Url = jobsUrl,
-                Expected = "HTTP 200 OK từ giao diện danh sách việc làm."
+            // Kiểm tra Ngân hàng Đề phỏng vấn IT (RAM Cache + SQL)
+            var qbTest = new TestCaseResult
+            {
+                Name = "Ngân hàng Đề phỏng vấn IT (RAM Pool & SQL)",
+                Method = "Service Check",
+                Url = "/QuestionBank",
+                Expected = "Kho câu hỏi đã duyệt (Status = approved) được nạp sẵn trong RAM > 0 câu."
             };
             sw.Restart();
             try
             {
-                var response = await client.GetAsync(jobsUrl);
-                if (response.IsSuccessStatusCode)
+                int dbApproved = await _context.QuestionBankItems.CountAsync(x => x.Status == QuestionBankItem.StatusApproved);
+                int ramPool = _questionBank?.TotalPoolCount ?? dbApproved;
+                if (dbApproved > 0 && ramPool > 0)
                 {
-                    jobsTest.Status = "Success";
-                    jobsTest.Actual = $"Tải trang danh sách việc làm thành công. HTTP {(int)response.StatusCode}";
+                    qbTest.Status = "Success";
+                    qbTest.Actual = $"Sẵn sàng {ramPool} câu trong RAM Pool / {dbApproved} câu APPROVED trong SQL.";
                 }
                 else
                 {
-                    jobsTest.Status = "Failed";
-                    jobsTest.Actual = $"Trang việc làm trả về lỗi: HTTP {(int)response.StatusCode}";
+                    qbTest.Status = "Failed";
+                    qbTest.Actual = $"Kho đề đang trống (RAM: {ramPool}, SQL: {dbApproved}).";
                 }
             }
             catch (Exception ex)
             {
-                jobsTest.Status = "Failed";
-                jobsTest.Actual = "Lỗi kết nối trang việc làm: " + ex.Message;
-                jobsTest.ErrorMessage = ex.ToString();
+                qbTest.Status = "Failed";
+                qbTest.Actual = "Lỗi truy vấn Ngân hàng Đề: " + ex.Message;
+                qbTest.ErrorMessage = ex.ToString();
             }
-            jobsTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(jobsTest);
+            qbTest.ResponseTimeMs = sw.ElapsedMilliseconds;
+            suite.TestCases.Add(qbTest);
+
+            // Kiểm tra Kho mẫu CV trực tuyến trong DB
+            var canvasDbTest = new TestCaseResult
+            {
+                Name = "Đồng bộ Kho mẫu CV trực tuyến (CanvasTemplates)",
+                Method = "EF Query",
+                Url = "/TemplateAdmin",
+                Expected = "Bảng CanvasTemplates có ít nhất 1 mẫu CV đang bật cho ứng viên."
+            };
+            sw.Restart();
+            try
+            {
+                int activeCanvas = await _context.CanvasTemplates.CountAsync(t => t.IsActive);
+                int totalCanvas = await _context.CanvasTemplates.CountAsync();
+                canvasDbTest.Status = activeCanvas > 0 ? "Success" : "Failed";
+                canvasDbTest.Actual = $"Đang bật {activeCanvas}/{totalCanvas} mẫu CV trực tuyến chuẩn A4.";
+            }
+            catch (Exception ex)
+            {
+                canvasDbTest.Status = "Failed";
+                canvasDbTest.Actual = "Lỗi kiểm tra bảng CanvasTemplates: " + ex.Message;
+                canvasDbTest.ErrorMessage = ex.ToString();
+            }
+            canvasDbTest.ResponseTimeMs = sw.ElapsedMilliseconds;
+            suite.TestCases.Add(canvasDbTest);
 
             return suite;
         }
 
-        // Kiểm thử hiệu năng và độ trễ
+        /// <summary>
+        /// Kiểm thử chịu tải HTTP đồng thời và độ trễ truy vấn EF Core trên các bảng thực tế.
+        /// </summary>
         public async Task<TestSuiteResult> RunPerformanceSuiteAsync(string localBaseUrl)
         {
             var suite = new TestSuiteResult { SuiteName = "Performance & Stress Testing" };
             var client = _httpClientFactory.CreateClient();
 
-            // 1. Stress Test gửi 15 requests đồng thời
-            var stressTest = new TestCaseResult 
-            { 
-                Name = "Stress Test: 15 Requests Đồng Thời", 
-                Method = "GET Concurrent", 
+            // 1. Stress Test 15 requests đồng thời
+            var stressTest = new TestCaseResult
+            {
+                Name = "Stress Test: 15 Requests HTTP Đồng Thời",
+                Method = "GET Concurrent",
                 Url = localBaseUrl,
-                Expected = "Gửi 15 request đồng thời và tất cả đều phản hồi thành công (100% success rate)."
+                Expected = "Xử lý thành công 15/15 request đồng thời (tỷ lệ đạt 100%)."
             };
             var sw = Stopwatch.StartNew();
             try
             {
-                int concurrentCount = 15;
-                var tasks = new List<Task<HttpResponseMessage>>();
-                for (int i = 0; i < concurrentCount; i++)
-                {
-                    tasks.Add(client.GetAsync(localBaseUrl));
-                }
-
+                const int concurrentCount = 15;
+                var tasks = Enumerable.Range(0, concurrentCount).Select(_ => client.GetAsync(localBaseUrl)).ToList();
                 var responses = await Task.WhenAll(tasks);
-                int successCount = 0;
-                foreach (var resp in responses)
-                {
-                    if (resp.IsSuccessStatusCode) successCount++;
-                }
+                int successCount = responses.Count(r => r.IsSuccessStatusCode);
 
-                stressTest.Status = (successCount == concurrentCount) ? "Success" : "Failed";
-                stressTest.Actual = $"Xử lý thành công {successCount}/{concurrentCount} requests. Tổng thời gian: {sw.ElapsedMilliseconds} ms.";
+                stressTest.Status = successCount == concurrentCount ? "Success" : "Failed";
+                stressTest.Actual = $"Thành công {successCount}/{concurrentCount} requests trong {sw.ElapsedMilliseconds} ms.";
             }
             catch (Exception ex)
             {
                 stressTest.Status = "Failed";
-                stressTest.Actual = "Gặp lỗi khi stress test: " + ex.Message;
+                stressTest.Actual = "Lỗi khi chạy Stress Test: " + ex.Message;
                 stressTest.ErrorMessage = ex.ToString();
             }
             stressTest.ResponseTimeMs = sw.ElapsedMilliseconds;
             suite.TestCases.Add(stressTest);
 
-            // 2. Độ trễ truy vấn Database EF Core
-            var dbLatencyTest = new TestCaseResult 
-            { 
-                Name = "Độ trễ truy vấn Database EF Core", 
-                Method = "EF Count Query", 
-                Url = "SQL Server LocalInstance",
-                Expected = "Thời gian truy vấn cơ sở dữ liệu để lấy số lượng bản ghi phải dưới 100ms."
+            // 2. Độ trễ truy vấn EF Core trên các bảng đang vận hành
+            var dbLatencyTest = new TestCaseResult
+            {
+                Name = "Độ trễ truy vấn EF Core (Users, Canvas, Jobs, QuestionBank)",
+                Method = "EF Count",
+                Url = "SQL Server Query",
+                Expected = "Tổng thời gian đếm 4 bảng cốt lõi dưới 150 ms."
             };
             sw.Restart();
             try
             {
-                var userCount = await _context.Users.CountAsync();
-                var templateCount = await _context.Templates.CountAsync();
-                dbLatencyTest.Status = sw.ElapsedMilliseconds < 100 ? "Success" : "Failed";
-                dbLatencyTest.Actual = $"Truy vấn đếm (Users: {userCount}, Templates: {templateCount}) thành công trong {sw.ElapsedMilliseconds} ms.";
+                int userCount = await _context.Users.CountAsync();
+                int canvasCount = await _context.CanvasTemplates.CountAsync();
+                int jobCount = await _context.Jobs.CountAsync();
+                int qbCount = await _context.QuestionBankItems.CountAsync();
+
+                dbLatencyTest.Status = sw.ElapsedMilliseconds < 150 ? "Success" : "Failed";
+                dbLatencyTest.Actual = $"Truy vấn 4 bảng (Users: {userCount}, Canvas: {canvasCount}, Jobs: {jobCount}, Đề: {qbCount}) hoàn tất trong {sw.ElapsedMilliseconds} ms.";
             }
             catch (Exception ex)
             {
                 dbLatencyTest.Status = "Failed";
-                dbLatencyTest.Actual = "Truy vấn database lỗi: " + ex.Message;
+                dbLatencyTest.Actual = "Lỗi đo độ trễ EF Core: " + ex.Message;
                 dbLatencyTest.ErrorMessage = ex.ToString();
             }
             dbLatencyTest.ResponseTimeMs = sw.ElapsedMilliseconds;
@@ -374,18 +437,31 @@ namespace DoAnCS.Services
             return suite;
         }
 
-        // Hàm phụ trợ thực thi động danh sách các bước kịch bản kiểm thử
+        // Thực thi động từng bước Playwright E2E
         private async Task ExecuteDynamicStepsAsync(IPage page, List<TestStep> steps, string localBaseUrl)
         {
+            string baseClean = localBaseUrl.TrimEnd('/');
+
             foreach (var step in steps)
             {
-                // In log ra debug console
-                Console.WriteLine($"[Playwright E2E] Running Step {step.StepOrder}: {step.Description} (Action: {step.ActionType}, Selector: {step.TargetSelector}, Value: {step.Value})");
-                
                 switch (step.ActionType)
                 {
                     case "Navigate":
-                        await page.GotoAsync(localBaseUrl + step.Value);
+                        if (string.Equals(step.Value, "/Account/Logout", StringComparison.OrdinalIgnoreCase))
+                        {
+                            await PerformSafePostLogoutAsync(page, baseClean);
+                        }
+                        else
+                        {
+                            string navTarget = (step.Value ?? "/").StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                                ? step.Value!
+                                : baseClean + (step.Value?.StartsWith("/") == true ? step.Value : "/" + step.Value);
+                            await page.GotoAsync(navTarget);
+                        }
+                        break;
+
+                    case "PostLogout":
+                        await PerformSafePostLogoutAsync(page, baseClean);
                         break;
 
                     case "Click":
@@ -393,22 +469,31 @@ namespace DoAnCS.Services
                         {
                             page.Dialog += (_, dialog) => dialog.AcceptAsync();
                         }
-                        
-                        // Chờ selector hiển thị trước khi click
+
                         string clickSelector = step.TargetSelector ?? string.Empty;
-                        await page.WaitForSelectorAsync(clickSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        
+                        await page.WaitForSelectorAsync(clickSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
                         await page.ClickAsync(clickSelector);
-                        
-                        if (int.TryParse(step.Value, out int timeoutClickMs))
+
+                        if (int.TryParse(step.Value, out int timeoutClickMs) && timeoutClickMs > 0)
                         {
                             await page.WaitForTimeoutAsync(timeoutClickMs);
+                        }
+                        break;
+
+                    case "EvalClick":
+                        string evalClickSelector = step.TargetSelector ?? string.Empty;
+                        await page.WaitForSelectorAsync(evalClickSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 10000 });
+                        await page.EvalOnSelectorAsync(evalClickSelector, "el => el.click()");
+                        if (int.TryParse(step.Value, out int evalWaitMs) && evalWaitMs > 0)
+                        {
+                            await page.WaitForTimeoutAsync(evalWaitMs);
                         }
                         break;
 
                     case "Fill":
                         if (step.TargetSelector == ".otp-input")
                         {
+                            await page.WaitForSelectorAsync(".otp-input", new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 8000 });
                             var otpInputs = await page.QuerySelectorAllAsync(".otp-input");
                             if (otpInputs.Count == 6)
                             {
@@ -430,30 +515,31 @@ namespace DoAnCS.Services
                             {
                                 fillValue = DateTime.Now.AddDays(1).ToString("yyyy-MM-dd");
                             }
-                            // Chờ element xuất hiện trong DOM (attached), sau đó thử fill
+
                             string fillSelector = step.TargetSelector ?? string.Empty;
                             try
                             {
-                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 4000 });
                                 await page.FillAsync(fillSelector, fillValue);
                             }
                             catch (TimeoutException)
                             {
-                                // Fallback: element tồn tại nhưng bị ẩn (off-screen/hidden input) → fill bằng JS
-                                Console.WriteLine($"[Playwright E2E] Selector '{fillSelector}' không visible, thử fill bằng JavaScript...");
-                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 10000 });
-                                await page.EvalOnSelectorAsync(fillSelector, $"(el, val) => {{ el.value = val; el.dispatchEvent(new Event('input', {{bubbles: true}})); el.dispatchEvent(new Event('change', {{bubbles: true}})); }}", fillValue);
+                                await page.WaitForSelectorAsync(fillSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Attached, Timeout = 8000 });
+                                await page.EvalOnSelectorAsync(
+                                    fillSelector,
+                                    "(el, val) => { el.value = val; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }",
+                                    fillValue);
                             }
                         }
                         break;
 
                     case "Select":
                         string selectSelector = step.TargetSelector ?? string.Empty;
-                        await page.WaitForSelectorAsync(selectSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
+                        await page.WaitForSelectorAsync(selectSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 8000 });
                         await page.SelectOptionAsync(selectSelector, new[] { step.Value ?? string.Empty });
                         if (selectSelector == "#roleSelect")
                         {
-                            await page.WaitForTimeoutAsync(500);
+                            await page.WaitForTimeoutAsync(400);
                         }
                         break;
 
@@ -461,45 +547,44 @@ namespace DoAnCS.Services
                         string expectedUrl = step.Value ?? "";
                         if (expectedUrl.Contains("**/"))
                         {
-                            await page.WaitForURLAsync(expectedUrl);
+                            await page.WaitForURLAsync(expectedUrl, new PageWaitForURLOptions { Timeout = 12000 });
                         }
                         else
                         {
-                            string fullExpected = expectedUrl.StartsWith("/") ? (localBaseUrl + expectedUrl) : expectedUrl;
+                            string fullExpected = expectedUrl.StartsWith("/") ? (baseClean + expectedUrl) : expectedUrl;
                             if (expectedUrl == "/" || expectedUrl == "")
                             {
-                                await page.WaitForURLAsync(url => url == localBaseUrl || url == localBaseUrl + "/");
+                                await page.WaitForURLAsync(url => url == baseClean || url == baseClean + "/", new PageWaitForURLOptions { Timeout = 12000 });
                             }
                             else if (fullExpected.EndsWith("*"))
                             {
                                 string prefix = fullExpected.TrimEnd('*');
-                                await page.WaitForURLAsync(url => url.StartsWith(prefix));
+                                await page.WaitForURLAsync(url => url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase), new PageWaitForURLOptions { Timeout = 12000 });
                             }
                             else
                             {
-                                await page.WaitForURLAsync(url => url == fullExpected || url + "/" == fullExpected || fullExpected + "/" == url);
+                                await page.WaitForURLAsync(url => url == fullExpected || url + "/" == fullExpected || fullExpected + "/" == url, new PageWaitForURLOptions { Timeout = 12000 });
                             }
                         }
                         break;
 
                     case "AssertText":
                         string assertSelector = step.TargetSelector ?? string.Empty;
-                        await page.WaitForSelectorAsync(assertSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        var element = page.Locator(assertSelector);
-                        var text = await element.InnerTextAsync();
-                        if (!text.Contains(step.Value ?? ""))
+                        await page.WaitForSelectorAsync(assertSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+                        var text = await page.Locator(assertSelector).First.InnerTextAsync();
+                        if (!text.Contains(step.Value ?? "", StringComparison.OrdinalIgnoreCase))
                         {
-                            throw new Exception($"Kiểm tra nội dung thất bại ở selector '{assertSelector}'. Mong đợi chứa: '{step.Value}', Thực tế: '{text}'");
+                            throw new Exception($"Kiểm tra nội dung thất bại ở selector '{assertSelector}'. Mong đợi chứa: '{step.Value}'.");
                         }
                         break;
 
                     case "AssertTextNot":
                         string assertNotSelector = step.TargetSelector ?? string.Empty;
-                        await page.WaitForSelectorAsync(assertNotSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible });
-                        var textContent = await page.Locator(assertNotSelector).InnerTextAsync();
-                        if (textContent.Contains(step.Value ?? ""))
+                        await page.WaitForSelectorAsync(assertNotSelector, new PageWaitForSelectorOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+                        var textContent = await page.Locator(assertNotSelector).First.InnerTextAsync();
+                        if (textContent.Contains(step.Value ?? "", StringComparison.OrdinalIgnoreCase))
                         {
-                            throw new Exception($"Kiểm tra phủ định thất bại ở selector '{assertNotSelector}'. Mong đợi KHÔNG chứa: '{step.Value}', nhưng nội dung thực tế vẫn chứa.");
+                            throw new Exception($"Kiểm tra phủ định thất bại ở selector '{assertNotSelector}'. Không mong đợi chứa: '{step.Value}'.");
                         }
                         break;
 
@@ -509,263 +594,292 @@ namespace DoAnCS.Services
             }
         }
 
-        // Chạy kiểm thử luồng người dùng E2E sử dụng Playwright và các bước cấu hình động từ database
+        /// <summary>
+        /// Thực hiện đăng xuất chuẩn POST + AntiForgeryToken trên trang hiện tại (tương thích SEC-06).
+        /// </summary>
+        private static async Task PerformSafePostLogoutAsync(IPage page, string baseClean)
+        {
+            bool submittedForm = await page.EvaluateAsync<bool>(@"() => {
+                const form = document.querySelector(""form[action*='/Account/Logout']"");
+                if (form) { form.submit(); return true; }
+                return false;
+            }");
+
+            if (submittedForm)
+            {
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+                return;
+            }
+
+            // Fallback: gửi POST fetch kèm CSRF meta token rồi chuyển về trang chủ
+            await page.EvaluateAsync(@"async () => {
+                const token = document.querySelector('meta[name=""csrf-token""]')?.content
+                    || document.querySelector('input[name=""__RequestVerificationToken""]')?.value || '';
+                await fetch('/Account/Logout', {
+                    method: 'POST',
+                    headers: token ? { 'RequestVerificationToken': token } : {}
+                });
+            }");
+            await page.GotoAsync(baseClean + "/");
+        }
+
+        private static (string Title, string UrlSuffix, string Expected) GetScenarioMetadata(string scenarioName) => scenarioName switch
+        {
+            "Auth E2E" => (
+                "Luồng Đăng ký, OTP & Đăng nhập Ứng viên (Auth E2E)",
+                "/Account/Login",
+                "Đăng ký ứng viên mới -> Xác thực OTP 123456 -> Đăng nhập -> Đăng xuất an toàn qua POST CSRF."),
+            "Jobs E2E" => (
+                "Luồng Nhà tuyển dụng & Đăng tin việc làm (Jobs E2E)",
+                "/Jobs/Create",
+                "Đăng ký HR & Công ty -> OTP 123456 -> Đăng nhập -> Tạo tin tuyển dụng -> Kiểm tra hiển thị trên Quản lý tin."),
+            "Auth Validation E2E" => (
+                "Kiểm thử Ràng buộc & Bảo mật Đăng nhập (Auth Validation E2E)",
+                "/Account/Login",
+                "Chặn đăng ký trùng Email đã tồn tại và cảnh báo khi nhập sai mật khẩu."),
+            "Jobs Validation E2E" => (
+                "Kiểm thử Nghiệp vụ & Ràng buộc Đăng tin (Jobs Validation E2E)",
+                "/Jobs/Create",
+                "Chặn biểu mẫu đăng tin trống và từ chối hạn nộp hồ sơ trong quá khứ."),
+            "Canvas CV E2E" => (
+                "Luồng Kho mẫu Live A4 & Thiết kế CV Canvas Studio (Canvas CV E2E)",
+                "/Resume/CanvasTemplates",
+                "Ứng viên mở Kho mẫu CV trực tuyến -> Khởi tạo bản thiết kế trong Canvas Studio -> Xác nhận khung A4 & công cụ Xuất PDF."),
+            "Interview Practice E2E" => (
+                "Luồng Luyện phỏng vấn AI & Ngân hàng Đề Trắc nghiệm IT (Interview Practice E2E)",
+                "/Interview/Practice",
+                "Ứng viên vào Phòng luyện phỏng vấn thích ứng -> Mở nhanh đề ôn 5 câu từ Kho đề IT -> Tải thành công giao diện làm bài."),
+            _ => (scenarioName, "/", "Thực thi kịch bản Playwright E2E cấu hình động từ CSDL.")
+        };
+
         public async Task<TestSuiteResult> RunE2EFlowSuiteAsync(string localBaseUrl)
         {
             var suite = new TestSuiteResult { SuiteName = "E2E User Flow Testing" };
 
-            // Tự động kiểm tra/cài đặt Chromium trước khi chạy bộ E2E
             try
             {
-                Console.WriteLine("[Playwright E2E] Đang kiểm tra và tải trình duyệt Chromium...");
                 Microsoft.Playwright.Program.Main(new[] { "install", "chromium" });
-                Console.WriteLine("[Playwright E2E] Chromium đã sẵn sàng.");
             }
             catch (Exception ex)
             {
-                Console.WriteLine("[Playwright E2E] Lỗi tự động cài đặt Chromium: " + ex.Message);
+                Console.WriteLine("[Playwright E2E] Lưu ý cài đặt Chromium: " + ex.Message);
             }
 
-            // Khởi tạo các bản ghi dọn dẹp dữ liệu kiểm thử trùng lặp trước khi bắt đầu
-            await CleanE2ETestDataAsync();
+            await TestingDatabaseInitializer.EnsureDefaultScenariosAsync(_context);
 
-            // 1. CHẠY TEST LUỒNG ĐĂNG KÝ/ĐĂNG NHẬP (AUTH E2E)
-            var authSteps = await _context.TestSteps
-                .Where(s => s.ScenarioName == "Auth E2E")
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync();
-
-            var authTest = new TestCaseResult
+            foreach (var scenarioName in TestingDatabaseInitializer.AllScenarioNames)
             {
-                Name = "Test Luồng Đăng nhập/Đăng ký (Auth E2E)",
-                Method = "Playwright E2E",
-                Url = localBaseUrl + "/Account/Login",
-                Expected = "Người dùng đăng ký mới với OTP 123456 -> Đăng nhập thành công -> Điều hướng về Trang chủ -> Đăng xuất (thực thi động từ DB)."
-            };
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
-                var page = await context.NewPageAsync();
-
-                if (!authSteps.Any())
-                {
-                    throw new Exception("Không tìm thấy các bước cấu hình kiểm thử Auth E2E trong database.");
-                }
-
-                await ExecuteDynamicStepsAsync(page, authSteps, localBaseUrl);
-
-                authTest.Status = "Success";
-                authTest.Actual = $"Hoàn tất thành công {authSteps.Count} bước kiểm thử động.";
+                var tc = await ExecuteScenarioInternalAsync(scenarioName, localBaseUrl, installBrowser: false);
+                suite.TestCases.Add(tc);
             }
-            catch (Exception ex)
-            {
-                authTest.Status = "Failed";
-                authTest.Actual = "Gặp lỗi trong quá trình thực thi E2E Auth động.";
-                authTest.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
-            }
-            authTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(authTest);
 
-            // 2. CHẠY TEST LUỒNG QUẢN LÝ TIN TUYỂN DỤNG (JOBS E2E)
-            var jobsSteps = await _context.TestSteps
-                .Where(s => s.ScenarioName == "Jobs E2E")
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync();
-
-            var jobsTest = new TestCaseResult
-            {
-                Name = "Test Luồng Tin tuyển dụng (Jobs E2E)",
-                Method = "Playwright E2E",
-                Url = localBaseUrl + "/Jobs/Create",
-                Expected = "Đăng ký Recruiter -> Đăng nhập -> Tạo tin tuyển dụng -> Chỉnh sửa bài -> Xóa bài đăng (thực thi động từ DB)."
-            };
-            sw.Restart();
-            try
-            {
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
-                var page = await context.NewPageAsync();
-
-                if (!jobsSteps.Any())
-                {
-                    throw new Exception("Không tìm thấy các bước cấu hình kiểm thử Jobs E2E trong database.");
-                }
-
-                await ExecuteDynamicStepsAsync(page, jobsSteps, localBaseUrl);
-
-                jobsTest.Status = "Success";
-                jobsTest.Actual = $"Hoàn tất thành công {jobsSteps.Count} bước kiểm thử động.";
-            }
-            catch (Exception ex)
-            {
-                jobsTest.Status = "Failed";
-                jobsTest.Actual = "Gặp lỗi trong quá trình thực thi E2E Jobs động.";
-                jobsTest.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
-            }
-            jobsTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(jobsTest);
-
-            // 3. CHẠY TEST LUỒNG AUTH VALIDATION E2E
-            var authValidationSteps = await _context.TestSteps
-                .Where(s => s.ScenarioName == "Auth Validation E2E")
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync();
-
-            var authValidationTest = new TestCaseResult
-            {
-                Name = "Kiểm thử nhập liệu & Validation Auth (Auth Validation E2E)",
-                Method = "Playwright E2E",
-                Url = localBaseUrl + "/Account/Login",
-                Expected = "Kiểm tra chặn form trống, lỗi email/mật khẩu yếu, và thông báo lỗi nhập liệu đăng ký/đăng nhập."
-            };
-            sw.Restart();
-            try
-            {
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
-                var page = await context.NewPageAsync();
-
-                if (!authValidationSteps.Any())
-                {
-                    throw new Exception("Không tìm thấy các bước cấu hình kiểm thử Auth Validation E2E trong database.");
-                }
-
-                await ExecuteDynamicStepsAsync(page, authValidationSteps, localBaseUrl);
-
-                authValidationTest.Status = "Success";
-                authValidationTest.Actual = $"Hoàn tất thành công {authValidationSteps.Count} bước kiểm thử validation.";
-            }
-            catch (Exception ex)
-            {
-                authValidationTest.Status = "Failed";
-                authValidationTest.Actual = "Gặp lỗi trong quá trình thực thi E2E Auth Validation động.";
-                authValidationTest.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
-            }
-            authValidationTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(authValidationTest);
-
-            // 4. CHẠY TEST LUỒNG JOBS VALIDATION E2E
-            var jobsValidationSteps = await _context.TestSteps
-                .Where(s => s.ScenarioName == "Jobs Validation E2E")
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync();
-
-            var jobsValidationTest = new TestCaseResult
-            {
-                Name = "Kiểm thử nghiệp vụ & Validation Đăng tin (Jobs Validation E2E)",
-                Method = "Playwright E2E",
-                Url = localBaseUrl + "/Jobs/Create",
-                Expected = "Kiểm tra chặn form trống và thông báo lỗi khi nhập hạn nộp hồ sơ trong quá khứ."
-            };
-            sw.Restart();
-            try
-            {
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
-                var page = await context.NewPageAsync();
-
-                if (!jobsValidationSteps.Any())
-                {
-                    throw new Exception("Không tìm thấy các bước cấu hình kiểm thử Jobs Validation E2E trong database.");
-                }
-
-                await ExecuteDynamicStepsAsync(page, jobsValidationSteps, localBaseUrl);
-
-                jobsValidationTest.Status = "Success";
-                jobsValidationTest.Actual = $"Hoàn tất thành công {jobsValidationSteps.Count} bước kiểm thử validation.";
-            }
-            catch (Exception ex)
-            {
-                jobsValidationTest.Status = "Failed";
-                jobsValidationTest.Actual = "Gặp lỗi trong quá trình thực thi E2E Jobs Validation động.";
-                jobsValidationTest.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
-            }
-            jobsValidationTest.ResponseTimeMs = sw.ElapsedMilliseconds;
-            suite.TestCases.Add(jobsValidationTest);
-
-            // Dọn dẹp dữ liệu kiểm thử sau khi hoàn thành
-            await CleanE2ETestDataAsync();
-
-            // Lưu kết quả vào database
             await SaveTestRunToDbAsync(suite);
-
             return suite;
         }
 
-        // Dọn dẹp dữ liệu của E2E kiểm thử khỏi database
+        public async Task<TestCaseResult> RunSingleE2EFlowAsync(string scenarioName, string localBaseUrl)
+        {
+            try
+            {
+                Microsoft.Playwright.Program.Main(new[] { "install", "chromium" });
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Playwright E2E] Lưu ý cài đặt Chromium cho {scenarioName}: " + ex.Message);
+            }
+
+            await TestingDatabaseInitializer.EnsureDefaultScenariosAsync(_context);
+            return await ExecuteScenarioInternalAsync(scenarioName, localBaseUrl, installBrowser: false);
+        }
+
+        private async Task<TestCaseResult> ExecuteScenarioInternalAsync(string scenarioName, string localBaseUrl, bool installBrowser)
+        {
+            await CleanE2ETestDataAsync();
+            await EnsureE2EFixturesAsync();
+
+            var steps = await _context.TestSteps
+                .Where(s => s.ScenarioName == scenarioName)
+                .OrderBy(s => s.StepOrder)
+                .ToListAsync();
+
+            var meta = GetScenarioMetadata(scenarioName);
+            var testCase = new TestCaseResult
+            {
+                Name = meta.Title,
+                Method = "Playwright E2E",
+                Url = localBaseUrl.TrimEnd('/') + meta.UrlSuffix,
+                Expected = meta.Expected
+            };
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                if (!steps.Any())
+                {
+                    throw new Exception($"Không tìm thấy cấu hình các bước kiểm thử cho kịch bản '{scenarioName}'.");
+                }
+
+                using var playwright = await Playwright.CreateAsync();
+                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
+                var browserContext = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
+                var page = await browserContext.NewPageAsync();
+
+                await ExecuteDynamicStepsAsync(page, steps, localBaseUrl);
+
+                testCase.Status = "Success";
+                testCase.Actual = $"Hoàn tất thành công {steps.Count}/{steps.Count} bước kiểm thử Playwright.";
+            }
+            catch (Exception ex)
+            {
+                testCase.Status = "Failed";
+                testCase.Actual = $"Dừng tại kịch bản '{scenarioName}': {ex.Message}";
+                testCase.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
+            }
+            finally
+            {
+                testCase.ResponseTimeMs = sw.ElapsedMilliseconds;
+                await CleanE2ETestDataAsync();
+            }
+
+            return testCase;
+        }
+
+        /// <summary>
+        /// Tạo tạm thời 2 tài khoản mẫu phục vụ kiểm thử Validation, Canvas Studio & Luyện phỏng vấn (sẽ tự dọn sạch ngay sau khi chạy xong).
+        /// </summary>
+        private async Task EnsureE2EFixturesAsync()
+        {
+            string hash = BCrypt.Net.BCrypt.HashPassword("Password123!");
+
+            if (!await _context.Users.AnyAsync(u => u.Email == "test_e2e_fixture_user@smartcv.vn"))
+            {
+                _context.Users.Add(new User
+                {
+                    FullName = "E2E Fixture Candidate",
+                    Email = "test_e2e_fixture_user@smartcv.vn",
+                    PasswordHash = hash,
+                    Role = "User",
+                    IsLocked = false,
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            var fixtureCompany = await _context.Companies.FirstOrDefaultAsync(c => c.Name == "E2E Test Fixture Corp");
+            if (fixtureCompany == null)
+            {
+                fixtureCompany = new Company
+                {
+                    Name = "E2E Test Fixture Corp",
+                    TaxCode = "0318889999",
+                    Industry = "Công nghệ thông tin",
+                    Address = "TP. Hồ Chí Minh",
+                    Website = "https://smartcv.local",
+                    Description = "Doanh nghiệp mẫu phục vụ kiểm thử tự động E2E.",
+                    LogoUrl = "/favicon.png",
+                    CreatedAt = DateTime.Now
+                };
+                _context.Companies.Add(fixtureCompany);
+                await _context.SaveChangesAsync();
+            }
+
+            if (!await _context.Users.AnyAsync(u => u.Email == "test_e2e_fixture_hr@smartcv.vn"))
+            {
+                _context.Users.Add(new User
+                {
+                    FullName = "E2E Fixture Recruiter",
+                    Email = "test_e2e_fixture_hr@smartcv.vn",
+                    PasswordHash = hash,
+                    Phone = "0901234567",
+                    AvatarUrl = "/favicon.png",
+                    Role = "Recruiter",
+                    CompanyID = fixtureCompany.CompanyID,
+                    IsLocked = false,
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
+        // Dọn dẹp toàn bộ dữ liệu sinh ra trong quá trình chạy Playwright E2E
         private async Task CleanE2ETestDataAsync()
         {
             try
             {
-                // 1. Tìm tất cả các users của E2E (bắt đầu bằng test_e2e_)
                 var testUsers = await _context.Users.Where(u => u.Email.StartsWith("test_e2e_")).ToListAsync();
                 if (testUsers.Any())
                 {
                     var testUserIds = testUsers.Select(u => u.UserID).ToList();
 
-                    // 2. Tìm tất cả resumes liên quan đến test users này
+                    // Dọn dữ liệu Luyện phỏng vấn (InterviewRuns, InterviewSessions, StudentTrackLevels)
+                    var testRuns = await _context.InterviewRuns.Where(r => testUserIds.Contains(r.UserID)).ToListAsync();
+                    if (testRuns.Any()) _context.InterviewRuns.RemoveRange(testRuns);
+
+                    var testSessions = await _context.InterviewSessions.Where(s => testUserIds.Contains(s.UserID)).ToListAsync();
+                    if (testSessions.Any()) _context.InterviewSessions.RemoveRange(testSessions);
+
+                    var testLevels = await _context.StudentTrackLevels.Where(l => testUserIds.Contains(l.UserID)).ToListAsync();
+                    if (testLevels.Any()) _context.StudentTrackLevels.RemoveRange(testLevels);
+
+                    var testNotifs = await _context.Notifications.Where(n => testUserIds.Contains(n.UserID)).ToListAsync();
+                    if (testNotifs.Any()) _context.Notifications.RemoveRange(testNotifs);
+
+                    var testJoinReqs = await _context.CompanyJoinRequests.Where(jr => testUserIds.Contains(jr.UserID)).ToListAsync();
+                    if (testJoinReqs.Any()) _context.CompanyJoinRequests.RemoveRange(testJoinReqs);
+
+                    // Dọn Resumes & Canvas Documents của test user
                     var testResumes = await _context.Resumes.Where(r => testUserIds.Contains(r.UserID)).ToListAsync();
                     var testResumeIds = testResumes.Select(r => r.ResumeID).ToList();
+                    if (testResumeIds.Any())
+                    {
+                        var canvasDocs = await _context.ResumeCanvasDocuments.Where(d => testResumeIds.Contains(d.ResumeID)).ToListAsync();
+                        if (canvasDocs.Any()) _context.ResumeCanvasDocuments.RemoveRange(canvasDocs);
 
-                    // 3. Tìm tất cả jobs liên quan đến test users này (vai trò recruiter)
+                        var canvasAssets = await _context.ResumeCanvasAssets.Where(a => testResumeIds.Contains(a.ResumeID)).ToListAsync();
+                        if (canvasAssets.Any()) _context.ResumeCanvasAssets.RemoveRange(canvasAssets);
+                    }
+
+                    // Dọn Jobs & Applications
                     var testJobs = await _context.Jobs.Where(j => testUserIds.Contains(j.RecruiterID)).ToListAsync();
                     var testJobIds = testJobs.Select(j => j.JobID).ToList();
 
-                    // 4. Tìm tất cả applications liên quan đến test resumes hoặc test jobs
                     var testApps = await _context.Applications
                         .Where(a => testResumeIds.Contains(a.ResumeID) || testJobIds.Contains(a.JobID))
                         .ToListAsync();
-                    
-                    if (testApps.Any())
-                    {
-                        _context.Applications.RemoveRange(testApps);
-                    }
+                    if (testApps.Any()) _context.Applications.RemoveRange(testApps);
 
-                    // 5. Tìm các UpgradeRequests liên quan đến test users
                     var testUpgrades = await _context.UpgradeRequests.Where(ur => testUserIds.Contains(ur.UserID)).ToListAsync();
-                    if (testUpgrades.Any())
-                    {
-                        _context.UpgradeRequests.RemoveRange(testUpgrades);
-                    }
+                    if (testUpgrades.Any()) _context.UpgradeRequests.RemoveRange(testUpgrades);
 
-                    // 6. Xóa resumes trước
-                    if (testResumes.Any())
-                    {
-                        _context.Resumes.RemoveRange(testResumes);
-                    }
+                    if (testResumes.Any()) _context.Resumes.RemoveRange(testResumes);
+                    if (testJobs.Any()) _context.Jobs.RemoveRange(testJobs);
 
-                    // 7. Xóa jobs trước
-                    if (testJobs.Any())
-                    {
-                        _context.Jobs.RemoveRange(testJobs);
-                    }
+                    // Gỡ OwnerUserID trước khi xóa Users/Companies
+                    var ownedCompanies = await _context.Companies
+                        .Where(c => c.OwnerUserID.HasValue && testUserIds.Contains(c.OwnerUserID.Value))
+                        .ToListAsync();
+                    foreach (var c in ownedCompanies) c.OwnerUserID = null;
+                    await _context.SaveChangesAsync();
 
-                    // 8. Xóa users sau cùng
                     _context.Users.RemoveRange(testUsers);
+                    await _context.SaveChangesAsync();
                 }
 
-                // 9. Xóa các Companies của E2E (E2E Test Company)
-                var testCompanies = await _context.Companies.Where(c => c.Name.StartsWith("E2E Test Company")).ToListAsync();
+                var testCompanies = await _context.Companies
+                    .Where(c => c.Name.StartsWith("E2E Test Company") || c.Name == "E2E Test Fixture Corp")
+                    .ToListAsync();
                 if (testCompanies.Any())
                 {
                     _context.Companies.RemoveRange(testCompanies);
+                    await _context.SaveChangesAsync();
                 }
-
-                await _context.SaveChangesAsync();
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Lỗi dọn dẹp dữ liệu E2E: " + ex.Message);
+                Console.WriteLine("[Playwright E2E] Lưu ý dọn dẹp dữ liệu E2E: " + ex.Message);
             }
         }
 
-        // Lưu kết quả kiểm thử vào Database
         public async Task SaveTestRunToDbAsync(TestSuiteResult suiteResult)
         {
             if (suiteResult == null || suiteResult.TestCases.Count == 0) return;
@@ -800,7 +914,6 @@ namespace DoAnCS.Services
             await _context.SaveChangesAsync();
         }
 
-        // Lấy lịch sử kiểm thử
         public async Task<List<TestRun>> GetTestHistoryAsync()
         {
             return await _context.TestRuns
@@ -809,89 +922,6 @@ namespace DoAnCS.Services
                 .ToListAsync();
         }
 
-        // Chạy một kịch bản E2E đơn lẻ
-        public async Task<TestCaseResult> RunSingleE2EFlowAsync(string scenarioName, string localBaseUrl)
-        {
-            // Tự động kiểm tra/cài đặt Chromium trước khi chạy bộ E2E
-            try
-            {
-                Console.WriteLine($"[Playwright E2E] Đang kiểm tra và tải trình duyệt Chromium cho {scenarioName}...");
-                Microsoft.Playwright.Program.Main(new[] { "install", "chromium" });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("[Playwright E2E] Lỗi tự động cài đặt Chromium: " + ex.Message);
-            }
-
-            // Khởi tạo các bản ghi dọn dẹp dữ liệu kiểm thử trùng lặp trước khi bắt đầu
-            await CleanE2ETestDataAsync();
-
-            var steps = await _context.TestSteps
-                .Where(s => s.ScenarioName == scenarioName)
-                .OrderBy(s => s.StepOrder)
-                .ToListAsync();
-
-            var testCase = new TestCaseResult
-            {
-                Name = scenarioName switch {
-                    "Auth E2E" => "Test Luồng Đăng nhập/Đăng ký (Auth E2E)",
-                    "Jobs E2E" => "Test Luồng Tin tuyển dụng (Jobs E2E)",
-                    "Auth Validation E2E" => "Kiểm thử nhập liệu & Validation Auth (Auth Validation E2E)",
-                    "Jobs Validation E2E" => "Kiểm thử nghiệp vụ & Validation Đăng tin (Jobs Validation E2E)",
-                    _ => scenarioName
-                },
-                Method = "Playwright E2E",
-                Url = scenarioName switch {
-                    "Auth E2E" => localBaseUrl + "/Account/Login",
-                    "Jobs E2E" => localBaseUrl + "/Jobs/Create",
-                    "Auth Validation E2E" => localBaseUrl + "/Account/Login",
-                    "Jobs Validation E2E" => localBaseUrl + "/Jobs/Create",
-                    _ => localBaseUrl
-                },
-                Expected = scenarioName switch {
-                    "Auth E2E" => "Người dùng đăng ký mới với OTP 123456 -> Đăng nhập thành công -> Điều hướng về Trang chủ -> Đăng xuất (thực thi động từ DB).",
-                    "Jobs E2E" => "Đăng ký Recruiter -> Đăng nhập -> Tạo tin tuyển dụng -> Chỉnh sửa bài -> Xóa bài đăng (thực thi động từ DB).",
-                    "Auth Validation E2E" => "Kiểm tra chặn form trống, lỗi email/mật khẩu yếu, và thông báo lỗi nhập liệu đăng ký/đăng nhập.",
-                    "Jobs Validation E2E" => "Kiểm tra chặn form trống và thông báo lỗi khi nhập hạn nộp hồ sơ trong quá khứ.",
-                    _ => ""
-                }
-            };
-
-            var sw = Stopwatch.StartNew();
-            try
-            {
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Headless = true });
-                var context = await browser.NewContextAsync(new BrowserNewContextOptions { IgnoreHTTPSErrors = true });
-                var page = await context.NewPageAsync();
-
-                if (!steps.Any())
-                {
-                    throw new Exception($"Không tìm thấy các bước cấu hình kiểm thử {scenarioName} trong database.");
-                }
-
-                await ExecuteDynamicStepsAsync(page, steps, localBaseUrl);
-
-                testCase.Status = "Success";
-                testCase.Actual = scenarioName.Contains("Validation") 
-                    ? $"Hoàn tất thành công {steps.Count} bước kiểm thử validation."
-                    : $"Hoàn tất thành công {steps.Count} bước kiểm thử động.";
-            }
-            catch (Exception ex)
-            {
-                testCase.Status = "Failed";
-                testCase.Actual = $"Gặp lỗi trong quá trình thực thi E2E {scenarioName} động.";
-                testCase.ErrorMessage = ex.Message + "\n" + ex.StackTrace;
-            }
-            testCase.ResponseTimeMs = sw.ElapsedMilliseconds;
-
-            // Dọn dẹp dữ liệu kiểm thử sau khi hoàn thành
-            await CleanE2ETestDataAsync();
-
-            return testCase;
-        }
-
-        // Xóa một lịch sử kiểm thử
         public async Task<bool> DeleteTestRunAsync(int testRunId)
         {
             var run = await _context.TestRuns.FindAsync(testRunId);

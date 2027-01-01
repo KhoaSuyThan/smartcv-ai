@@ -491,7 +491,36 @@
         if (normalizedShape === 'circle') {
           node.style.borderRadius = '50%';
         } else if (el.borderRadius) {
-          node.style.borderRadius = `${el.borderRadius}px`;
+          const idL = String(el.id || '').toLowerCase();
+          const grpL = String(el.groupId || '').toLowerCase();
+          const isAvatarRing = idL.includes('avatar') || grpL.includes('avatar');
+          const minSide = Math.min(Number(el.width || 0), Number(el.height || 0));
+          const isFullRound = el.borderRadius >= 500 || (isAvatarRing && minSide >= 40 && el.borderRadius >= minSide / 2 - 2);
+          node.style.borderRadius = isFullRound ? '50%' : `${el.borderRadius}px`;
+        }
+        // Cho phép nhấp đúp tải ảnh trực tiếp khi CV chỉ còn khung viền avatar (thiếu node el-avatar)
+        const shapeIdL = String(el.id || '').toLowerCase();
+        const shapeGrpL = String(el.groupId || '').toLowerCase();
+        if ((shapeIdL.includes('avatar') || shapeGrpL.includes('avatar')) && !el.isLocked) {
+          node.addEventListener('dblclick', (e) => {
+            if (el.isLocked || isPageLocked(pageId)) return;
+            const pg = appState.documentData?.pages?.find(p => p.id === pageId);
+            const hasAvatarImg = pg && Array.isArray(pg.elements) && pg.elements.some(other =>
+              other && other.type === 'image' && (
+                String(other.id || '').toLowerCase().includes('avatar') ||
+                String(other.groupId || '').toLowerCase().includes('avatar') ||
+                other.binding?.target === 'general.avatar'
+              )
+            );
+            if (hasAvatarImg) return;
+            e.stopPropagation();
+            const fileInput = document.getElementById('assetImageUploadInput');
+            if (fileInput) {
+              appState.pendingReplaceImageId = el.id;
+              fileInput.value = '';
+              fileInput.click();
+            }
+          });
         }
       } else if (normalizedShape === 'line') {
         const lineStyle = (el.strokeStyle || 'solid').toLowerCase();
@@ -575,14 +604,18 @@
         node.appendChild(svg);
       }
     } else if (el.type === 'text') {
-      // Giải mã HTML entities phổ biến (&amp; -> &) trước khi gán textContent (vẫn an toàn chống XSS 100%)
-      const rawText = typeof el.text === 'string' ? el.text : '';
-      node.textContent = rawText
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'");
+      // Dựng nội dung văn bản (hỗ trợ cả văn bản thuần lẫn các đoạn con định dạng riêng el.runs, an toàn XSS 100%)
+      if (window.StudioRichText && typeof window.StudioRichText.renderElementContent === 'function') {
+        window.StudioRichText.renderElementContent(node, el);
+      } else {
+        const rawText = typeof el.text === 'string' ? el.text : '';
+        node.textContent = rawText
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'");
+      }
       node.style.fontSize = `${el.fontSize || 12}px`;
       node.style.fontWeight = el.fontWeight || 'normal';
       node.style.fontFamily = el.fontFamily || 'Inter, sans-serif';
@@ -632,7 +665,11 @@
       node.style.justifyContent = 'center';
     } else if (el.type === 'image') {
       const hasSrc = typeof el.src === 'string' && el.src.trim().length > 0;
-      const borderRad = el.borderRadius ? `${el.borderRadius}px` : '0px';
+      const minSide = Math.min(Number(el.width || 0), Number(el.height || 0));
+      const isRoundImg = Number(el.borderRadius || 0) >= 500 || (minSide >= 40 && Number(el.borderRadius || 0) >= minSide / 2 - 2);
+      const borderRad = isRoundImg ? '50%' : (el.borderRadius ? `${el.borderRadius}px` : '0px');
+      node.style.borderRadius = borderRad;
+      node.style.overflow = 'hidden';
       const borderCss = (el.stroke && (el.strokeWidth === undefined || el.strokeWidth > 0))
         ? `${el.strokeWidth || 1}px solid ${el.stroke}`
         : 'none';
@@ -667,11 +704,12 @@
         const img = document.createElement('img');
         img.src = el.src;
         img.alt = '';
-        img.loading = 'lazy';
+        img.loading = 'eager';
         img.draggable = false;
         img.style.width = '100%';
         img.style.height = '100%';
         img.style.objectFit = el.objectFit || 'cover';
+        img.style.objectPosition = el.objectPosition || '50% 50%';
         img.style.display = 'block';
         if (el.borderRadius) img.style.borderRadius = borderRad;
         if (borderCss !== 'none') img.style.border = borderCss;
@@ -823,6 +861,11 @@
         Studio.ungroupSelectedElements();
       }
     });
+    const btnSaveVault = mkFloatBtn('bb-float-vault', '<i class="fa-solid fa-bookmark"></i>', 'Lưu nhanh nội dung khung này vào Kho cá nhân', 'Lưu Kho', () => {
+      if (typeof Studio.openSaveSelectedToVaultModal === 'function') {
+        Studio.openSaveSelectedToVaultModal();
+      }
+    });
     const btnDup = mkFloatBtn('bb-float-dup', '<i class="fa-regular fa-clone"></i>', 'Nhân bản phần tử (Ctrl+D)', '', () => {
       if (typeof Studio.duplicateSelectedElement === 'function') {
         Studio.duplicateSelectedElement();
@@ -843,6 +886,7 @@
     floatBar.appendChild(btnReplaceImg);
     floatBar.appendChild(btnGroup);
     floatBar.appendChild(btnUngroup);
+    floatBar.appendChild(btnSaveVault);
     floatBar.appendChild(btnDup);
     floatBar.appendChild(btnLock);
     floatBar.appendChild(btnDel);
@@ -1239,6 +1283,7 @@
     appState.selectedElementIds = [];
     appState.singleChildOverride = false;
     appState.selectedPageId = null;
+    appState.inlineSelection = null;
 
     document.querySelectorAll('.cv-bound-node').forEach(n => {
       n.classList.remove('selected', 'multi-selected', 'in-selected-group');
@@ -1299,6 +1344,7 @@
           const btnImg = multiFloatBar.querySelector('.bb-float-img');
           const btnGrp = multiFloatBar.querySelector('.bb-float-group');
           const btnUngrp = multiFloatBar.querySelector('.bb-float-ungroup');
+          const btnVault = multiFloatBar.querySelector('.bb-float-vault');
           const btnLock = multiFloatBar.querySelector('.bb-float-lock');
           const btnDup = multiFloatBar.querySelector('.bb-float-dup');
           const btnDel = multiFloatBar.querySelector('.bb-float-del');
@@ -1306,6 +1352,7 @@
           if (btnImg) btnImg.style.display = 'none';
           if (btnGrp) btnGrp.style.display = 'inline-flex';
           if (btnUngrp) btnUngrp.style.display = hasAnyGroup ? 'inline-flex' : 'none';
+          if (btnVault) btnVault.style.display = selectedEls.some(e => e.type === 'text') ? 'inline-flex' : 'none';
           if (btnLock) btnLock.style.display = 'none';
           if (btnDup) btnDup.style.display = 'inline-flex';
           if (btnDel) btnDel.style.display = 'inline-flex';
@@ -1354,6 +1401,7 @@
       const btnImg = floatBar.querySelector('.bb-float-img');
       const btnGrp = floatBar.querySelector('.bb-float-group');
       const btnUngrp = floatBar.querySelector('.bb-float-ungroup');
+      const btnVault = floatBar.querySelector('.bb-float-vault');
       const btnDup = floatBar.querySelector('.bb-float-dup');
       const btnLock = floatBar.querySelector('.bb-float-lock');
       const btnDel = floatBar.querySelector('.bb-float-del');
@@ -1361,6 +1409,7 @@
       floatBar.classList.toggle('lock-only-pill', isElLocked);
       if (btnAi) btnAi.style.display = (el.type === 'text' && !isElLocked) ? 'inline-flex' : 'none';
       if (btnImg) btnImg.style.display = (el.type === 'image' && !isElLocked) ? 'inline-flex' : 'none';
+      if (btnVault) btnVault.style.display = (el.type === 'text' && !isElLocked) ? 'inline-flex' : 'none';
       if (btnGrp) btnGrp.style.display = 'none';
       if (btnUngrp) btnUngrp.style.display = (!isElLocked && !!el.groupId) ? 'inline-flex' : 'none';
       if (btnDup) btnDup.style.display = isElLocked ? 'none' : 'inline-flex';
@@ -1430,7 +1479,11 @@
         probe.style.fontStyle = el.fontStyle || 'normal';
         probe.style.lineHeight = el.lineHeight ? String(el.lineHeight) : 'normal';
         probe.style.letterSpacing = el.letterSpacing !== undefined ? `${el.letterSpacing}px` : 'normal';
-        probe.textContent = el.text || ' ';
+        if (window.StudioRichText && typeof window.StudioRichText.renderElementContent === 'function' && window.StudioRichText.hasValidRuns(el)) {
+          window.StudioRichText.renderElementContent(probe, el);
+        } else {
+          probe.textContent = el.text || ' ';
+        }
 
         const domH = probe.scrollHeight;
         if (domH && domH > 0) {
